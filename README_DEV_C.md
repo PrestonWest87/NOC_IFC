@@ -1,8 +1,10 @@
-# NOC IFC `dev-c`: Backend Conversion and Project Restructure
+# NOC IFC `dev-c`: Current Runtime and Conversion Record
+
+> **Current status — 2026-11-30:** The C# API, Worker, SolarWinds Webhook, and existing React frontend are the active `dev-c` runtime. The Python application runtime and container dependencies have been removed. The optional C++ benchmark gate remains open; no C++ project is present. For current endpoint, schema, permission, scheduling, and per-file behavior, start at [`Documentation/README.md`](Documentation/README.md) and [`Documentation/src/README.md`](Documentation/src/README.md). Historical design/progress sections below are retained as a conversion record; current source and the Documentation guides are authoritative when an earlier checkpoint says work was pending.
 
 ## Purpose and decisions
 
-This branch is dedicated to replacing the running Python backend with C# and, only where profiling justifies it, C++. The React frontend remains React and continues to use the existing HTTP and WebSocket contracts.
+This branch contains the completed replacement of the running Python backend with C#. C++ remains optional and may be added only if profiling justifies a native implementation. The React frontend remains React and uses the existing HTTP and WebSocket contracts.
 
 Confirmed direction:
 
@@ -13,7 +15,7 @@ Confirmed direction:
 - Retire the local scikit-learn article classifier and Keep/Dismiss feedback feature.
 - Preserve the external LLM provider integrations; they are configured remote services, not bundled model weights.
 - Keep the existing frontend architecture and public API behavior. Removing the classifier and feedback controls is a focused feature removal, not a frontend rewrite.
-- Start from the current `dev` branch. Do not modify or merge into `main` or `original-main`. Checkpoint commits and pushes to `dev-c` are user-authorized.
+- The conversion work began from `dev` and is isolated on `dev-c`. Keep these changes on `dev-c`; do not merge them into `dev`, `main`, or `original-main` without a separate request. Documentation checkpoint commits and pushes to `dev-c` are authorized.
 
 The GitHub tracking issue is [#1 — Re-architect and rebuild the back end in a C lang. C++ and C#](https://github.com/PrestonWest87/NOC_IFC/issues/1). Use it as the project checklist and status log.
 
@@ -85,7 +87,9 @@ Add abstractions at real boundaries: SQLite access, email delivery, external fee
 - Keep health/readiness in a small diagnostics controller. WebSockets use a dedicated connection handler, not an MVC action. The separate SolarWinds webhook host can use a focused controller.
 - Avoid a generic `BaseController` unless a concrete repeated HTTP concern requires it; use shared middleware, filters, authorization policies, and application services for cross-cutting behavior.
 
-## Proposed file structure
+## Initial planned file structure (historical)
+
+The tree below records the proposed layout at conversion kickoff; it is not a literal current inventory. The active source paths are under `src/NocIfc.*`, the active deployment files are `compose.yaml`, `compose.dev-c.yaml`, and `deploy/`, and the current source/documentation mirror is indexed from [`Documentation/src/README.md`](Documentation/src/README.md).
 
 ```text
 NOC_IFC/
@@ -428,7 +432,7 @@ NOC_IFC/
 ├── deploy/
 │   ├── Dockerfile.backend             # Shared stages; separate runtime targets
 │   └── compose.production.yaml
-├── docs/
+├── Documentation/
 │   ├── architecture/
 │   ├── contracts/
 │   ├── data/
@@ -440,7 +444,7 @@ NOC_IFC/
 
 The `native/` project and `NocIfc.Infrastructure/NativeCompute/` adapter remain absent until a C++ use case passes the benchmark gate. Keep the existing `web/` application structure; this is not a frontend rewrite. The only planned frontend feature deletions are the classifier and Keep/Dismiss UI.
 
-## Build and deployment redesign
+## Build and deployment decisions (historical plan)
 
 - Pin the .NET SDK and centralize package versions and compiler/analyzer settings at the solution root.
 - Build API, worker, and webhook from a shared multi-stage backend Dockerfile, publishing separate minimal runtime images. Reuse build layers without copying tests, docs, offline Python tools, or frontend source into runtime images.
@@ -472,16 +476,18 @@ uv run --project tools/offline-python --locked python tools/offline-python/upgra
   /path/to/older-backup.nocbackup /path/to/current-head-backup.nocbackup
 ```
 
-Never point this project at `./data` or `./data-dev`; use an isolated backup/restore validation workflow before switching any active database.
+On `dev-c`, use only isolated `./data-dev-c` storage. Never point this Compose project at `./data` or `./data-dev`; use a separate backup/restore validation workflow before any active database switch.
 
-## Step-by-step implementation and acceptance gates
+## Original implementation phases and acceptance gates
+
+These phase descriptions are retained as project history. The checked boxes and the current-status section below supersede the proposed sequencing and any earlier incomplete-state statements.
 
 ### 1. Baseline and branch isolation
 
-- Confirm `dev-c` is based on the intended current `dev` commit and retain `dev`, `main`, and `original-main` unchanged.
-- Preserve unrelated existing worktree changes and keep dev-c in its own worktree/Compose project/data directory.
-- Regenerate API/OpenAPI and permission inventories. Snapshot representative status codes, JSON shapes, WebSocket messages, and frontend workflows.
-- Record SQLite schema/migration head, scheduler jobs/settings, backup format, and representative runtime/performance baselines.
+- [x] Confirmed conversion work began from `dev` and remained isolated from `main` and `original-main`.
+- [x] Kept `dev-c` in its own worktree/Compose project/data directory and preserved unrelated worktree content.
+- [x] Regenerated API/OpenAPI and permission inventories and compared representative REST/WebSocket/frontend contracts.
+- [x] Recorded SQLite schema head, scheduler jobs/settings, and backup format. Representative performance baselines remain an open issue #1 follow-up.
 
 **Gate:** the parity inventory and isolated dev-c deployment are reproducible before porting begins.
 
@@ -554,22 +560,23 @@ Preserve API and WebSocket contracts, the six-position regional map response, ex
 
 ## Issue #1 progress log
 
-Use issue #1 as the master checklist. Update it at phase gates with completed feature groups, commits/PR links, verification results, and blockers. Suggested top-level checklist:
+Issue #1 was used as the master checklist. The latest status is recorded on GitHub; the bullets below preserve the conversion acceptance checklist:
 
-- [ ] Lock target architecture, compatibility inventory, and performance baselines.
+- [x] Lock target architecture, route/permission/schema compatibility inventory, and isolated dev-c project.
+- [ ] Record representative C# performance baselines and profile CPU candidates before deciding whether C++ is justified.
 - [x] Remove local classifier and Keep/Dismiss feature.
-- [ ] Add C# solution, layered modules, feature-scoped MVC controllers, isolated dev-c Compose, and image build.
-- [ ] Port SQLite access and schema readiness; validate host-side migrations.
-- [ ] Port identity/permissions and REST/WebSocket feature groups.
+- [x] Add C# solution, layered modules, feature-scoped MVC controllers, isolated dev-c Compose, health checks, and backend images.
+- [x] Port SQLite access and schema readiness; validate host-side migrations and fresh-database preparation.
+- [x] Port identity/permissions and REST/WebSocket feature groups; compare against the historical route inventory.
 - [x] Port worker jobs and SolarWinds webhook.
-- [ ] Port LLM, email, backup, and restore workflows.
-- [ ] Evaluate C++ candidate(s); document benchmark decision (including “not needed”).
-- [ ] Verify unchanged frontend, rollback, and Python-free runtime images.
-- [ ] Update source, deployment, schema, API, and operations documentation.
+- [x] Port LLM, email, backup, and restore workflows.
+- [ ] Evaluate C++ candidate(s) and record a benchmark decision. No native project is added without a measured bottleneck.
+- [x] Verify React/Vite/Nginx contract compatibility, rollback-capable restore, and Python-free runtime images.
+- [x] Update current architecture, API, schema, deployment, and operations references; label retained Python material as historical or host-only.
 
 ## Current status
 
-The first conversion slices are committed and pushed on `dev-c`; implementation continues in user-authorized checkpoints:
+The C# runtime conversion is implemented on `dev-c`; optional C++ profiling is still pending. The issue #1 progress checklist was refreshed on 2026-11-30.
 
 - Removed the local scikit-learn classifier, training routes/job/permission, Keep/Dismiss actions, and related UI controls. Keyword weights and scoring remain; historical `human_feedback` column values remain inert and are no longer exposed by the service serializer.
 - New backups omit the retired classifier. Legacy encrypted packages remain verifiable, but restore ignores model payloads and does not overwrite an existing stale artifact.
@@ -654,11 +661,14 @@ The first conversion slices are committed and pushed on `dev-c`; implementation 
 - The no-cache C# Webhook Docker build passes 269 tests (229 application, 40 API). Runtime smoke checks confirmed liveness, 503 submission while the database is not ready, then successful queueing and SQLite alert/timeline persistence against a temporary minimal SQLite fixture with the current revision marker. No SMTP or external integrations were used.
 - Ported all Keyword Analysis reads plus action-protected recategorization to the C# API, with persisted SQLite analytics and the frontend's snake-case response contracts. All eight Keyword Analysis reads and recategorization returned 200 through the LAN frontend/API proxy.
 - Added isolated `compose.dev-c.yaml` and made it the default through tracked `compose.yaml`: project `noc-ifc-dev-c`, C# API/Worker/Webhook, the unchanged React frontend, main-compatible host ports 8101/8100/8501 plus optional Vite HMR on 5173, and only `./data-dev-c` storage. Nginx uses the host-gateway proxy so this stack works with Docker's built-in bridge and does not consume another address-pool subnet. All four ports publish on host interfaces for this dev setup; the Python runtime Compose/Docker files have since been removed from this branch.
-- Default and `dev`-profile Compose validation passes. A no-cache Compose build and runtime-image inspection confirmed the images contain no Python runtime; the latest no-cache API-target build passed all 290 .NET tests (234 application, 56 API). The locked Python 3.11 host migration environment under `tools/offline-python/` created the fresh `data-dev-c` database at Alembic head `20261125_0025` without copying existing data. The full default stack starts on main-compatible ports; API readiness, webhook health, production/Vite frontend health, and login/logout through LAN Nginx passed. The webhook correctly rejects unsigned POSTs because no local HMAC secret is set.
+- Default and `dev`-profile Compose validation passes. A no-cache Compose build and runtime-image inspection confirmed the images contain no Python runtime; fresh `data-dev-c` preparation reached Alembic head `20261125_0025` without copying existing data. The default stack passed API readiness, webhook health, production/Vite frontend health, and login/logout smoke checks through LAN Nginx. The current backend build passes 294 .NET tests (237 application, 57 API). The webhook rejects unsigned POSTs because no local HMAC secret is set.
 - Added a host-side `upgrade_backup.py` that migrates an older encrypted package in a temporary database and writes a new current-head package without touching the source or active database. A temporary `20261123_0023` backup upgraded, validated, and round-tripped at `20261125_0025`; C# staging rejects old-head packages before saving them.
 - Restored the legacy `/settings/users`, `/admin/lists`, role, display-user, invite, and assisted-reset URL aliases. The C# API now applies `CORS_ORIGINS`, returns FastAPI-style 422 validation errors, and filters IOC IPs using the Python 3.11 special-use ranges.
 - The C# API publishes OpenAPI at `/openapi/v1.json`; `tools/offline-python/compare_api_routes.py` compares HTTP method/path shapes against a saved Python OpenAPI schema from `origin/dev`. The last comparison found 219 Python operations, 214 C# operations, and no route gaps after the five intentionally retired ML/feedback operations. Placeholder parameter names are normalized during this comparison.
 - The Worker started public-feed/telemetry jobs; IODA timed out while retaining existing data. No SMTP, LLM, or Elastic credentials/destinations were configured in the fresh database or local environment.
 - The C# stack is the only Compose project on `dev-c`. The Python API, scheduler, webhook, worker/service modules, root runtime image, and runtime dependencies are removed; only host-side migration/bootstrap and backup-maintenance support remains. Manual frontend/workflow review and broader production cutover remain separate gates.
+- Commit [`fad0e93`](https://github.com/PrestonWest87/NOC_IFC/commit/fad0e9367a949a3b6d0cc32d5d62204bffee21ed) raises new BCrypt hashes to work factor 13 while retaining BCrypt's per-hash salt, prevents negated SolarWinds status text from resolving alerts, records interrupted unattempted Operational Email deliveries, streams legacy SQLite imports, batches RSS persistence per feed with bounded fuzzy deduplication, and removes duplicate DI registrations.
+- `docker compose -f compose.dev-c.yaml build api worker webhook` passes with 294 backend tests, and `git diff --check` passes. These images were built but the running containers were not recreated.
+- Per owner direction, authentication/session, recovery-link, network-access, webhook-security, data-export, and retention changes remain paused pending policy decisions.
 
-The legacy database column is intentionally retained for compatibility. No database cleanup, schema change, GitHub issue update, or cross-branch merge is included in this conversion slice.
+The legacy database column is intentionally retained for compatibility. No database cleanup, schema change, or cross-branch merge is included in this conversion slice.

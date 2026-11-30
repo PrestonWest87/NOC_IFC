@@ -1,0 +1,15 @@
+# `NocIfc.Api/Middleware/SessionAuthenticationMiddleware.cs`
+
+**Source:** [`src/NocIfc.Api/Middleware/SessionAuthenticationMiddleware.cs`](../../../../src/NocIfc.Api/Middleware/SessionAuthenticationMiddleware.cs)
+
+## Route classification and restore gate
+
+The middleware applies to paths beginning `/api/v1`; non-API paths continue unchanged. Public routes are exactly login, registration, registration validation, password-reset request/completion, recovery-email verification, and restore status. Other API operations require an active session resolved by `IUserSessionResolver`.
+
+While a restore marker exists, all `/api/v1` requests except `/api/v1/restore-status`, health/readiness paths, and the staged-backup `.../restore` start path return HTTP 503 with structured `restore_in_progress` detail and `Retry-After: 5`. The restore-start exception allows the coordinator to create/resume the maintenance workflow. Non-OPTIONS API requests are counted for drain, excluding `/ready`, restore status, and restore-start. The counter is released in `finally`, including controller failure/cancellation.
+
+## Token precedence and 401 behavior
+
+Token resolution precedence is Bearer `Authorization`, the `noc_backup_download` cookie for backup download paths, query `token`, then compatibility query `session_token`. Invalid/missing session returns HTTP 401 with `detail.code=unauthenticated`; valid users/tokens are stored in [`AuthenticatedUserContext`](../Authentication/AuthenticatedUserContext.md) before the next middleware/controller.
+
+The middleware does not authorize page/action/site scope; MVC filters and feature commands do that. Public recovery endpoints deliberately receive no authenticated user context unless a separate controller dependency resolves identity. Header/query compatibility and restore gate behavior are part of the API contract; update both API docs and frontend clients when changing them.

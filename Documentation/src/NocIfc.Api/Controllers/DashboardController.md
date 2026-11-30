@@ -1,0 +1,15 @@
+# `NocIfc.Api/Controllers/DashboardController.cs`
+
+**Source:** [`src/NocIfc.Api/Controllers/DashboardController.cs`](../../../../src/NocIfc.Api/Controllers/DashboardController.cs)
+
+## Route and access model
+
+Base route `/api/v1/dashboard`; all actions require Global Dashboards page. Endpoint-specific grants divide Operational, Global Risk, Internal Risk, and Unified Brief tabs. AI generation actions require Generate Reports, risk snapshot requires Generate Risk Snapshot, and article controls use Pin Articles/Boost Threat Score/Trigger AI Functions.
+
+## Read and update surfaces
+
+Reads: operational metrics/pinned/live articles/hazards; daily threat trends and executive intel; latest internal-risk snapshot/history; and saved briefs filtered by the current user's available pages. `GET /briefs` explicitly resolves the authenticated context before calling `DashboardQueries`.
+
+Writes/generation: internal risk snapshot, Unified/Global/Internal asynchronous briefs with process-local generation ID/status routes, pin/score article changes, BLUF generation, rolling SITREP summary, and scoring rationale. Generation endpoints return structured status/error bodies for compatibility; the `DashboardBriefGenerationState` performs long-running work outside the request and its progress routes separately check the relevant tab.
+
+Limits and domain rules are delegated to the query/command services; explicit controller checks include nonnegative article ID and bounded request data. The controller does not write database records directly. See [Dashboard API](../../../API.md) and [`DashboardBriefGenerationState`](../Services/DashboardBriefGenerationState.md).

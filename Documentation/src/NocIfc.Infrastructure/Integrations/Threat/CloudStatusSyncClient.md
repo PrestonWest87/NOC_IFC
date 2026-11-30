@@ -1,0 +1,19 @@
+# `NocIfc.Infrastructure/Integrations/Threat/CloudStatusSyncClient.cs`
+
+**Source:** [`src/NocIfc.Infrastructure/Integrations/Threat/CloudStatusSyncClient.cs`](../../../../../src/NocIfc.Infrastructure/Integrations/Threat/CloudStatusSyncClient.cs)
+
+## Provider synchronization
+
+The client polls a fixed feed catalog for AWS, Google Cloud, Azure, Microsoft 365, and configured SaaS providers. Up to five feeds run concurrently. Each request uses a NOC IFC User-Agent, accepts RSS/Atom/XML, and reads at most 4 MiB. A provider failure is isolated and reported rather than preventing parsing of successful feeds.
+
+Feeds are parsed with `XmlReader` configured to prohibit DTDs and external resolution and to cap document characters. The adapter handles RSS `item` and Atom `entry` shapes, links, summary/description/content, timestamps, status, and ID/GUID. It considers entries updated in the previous seven days and at most 15 entries per provider. Future scheduled maintenance and clearly foreign-region events are filtered, except for the Microsoft 365 feed whose status is tracked separately.
+
+## Status and reconciliation
+
+Provider-specific status parsing recognizes resolved keywords; Microsoft 365 uses explicit active/resolved status-code sets. The adapter extracts service names and US-region hints, limits external Microsoft incident IDs to 255 characters, and status codes to 64. `SqliteCloudStatusSyncStore.ReconcileAsync` performs idempotent upsert/resolution and stores Microsoft 365 last-attempt/last-good freshness. The returned outcome reports added/resolved counts, filtered count, and providers that failed.
+
+For Microsoft 365, fetch/parse failures yield a safe freshness error while preserving the previous last-good status data. Other provider feed failures are likewise represented in the outcome; they are not treated as an empty successful feed. Network exceptions are isolated per feed, but cancellation of the overall sync propagates.
+
+## Important implementation detail
+
+The feed URL catalog and service/status heuristics are code constants; adding a provider or changing its status vocabulary requires updating this adapter and its fixture-based integration tests. See [Cloud Services data flow](../../../../DATA_FLOWS.md) and [`CloudStatusSyncCommands`](../../../NocIfc.Application/Features/Threat/CloudStatusSyncCommands.md).

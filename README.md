@@ -235,7 +235,6 @@ The worker runs scheduled jobs without requiring an analyst to trigger each coll
 | Global Threat Brief | Daily at 02:00 |
 | Daily email brief | 07:00 Central time |
 | Daily Fusion report | Daily at 06:00 Central time |
-| ML retraining | Sunday at 02:00 |
 | Encrypted full-database backup | Sunday at 00:00 Central time; retains the latest three scheduled packages |
 
 The scheduler prevents the same job from overlapping with itself and limits concurrent scheduled work. External errors are logged and do not intentionally stop the scheduler loop.
@@ -262,7 +261,7 @@ Users authenticate with database-backed session tokens. The system is not using 
 - Action permissions for operations such as dispatching RCA tickets.
 - Allowed site types for facility-level access.
 
-Permission keys are exact and case-sensitive. The complete page, tab, action, and site-type catalog, built-in role grants, and enforcement boundaries are in [Permissions](./docs/PERMISSIONS.md). Examples:
+Permission keys are exact and case-sensitive. The complete page, tab, action, and site-type catalog, built-in role grants, and enforcement boundaries are in [Permissions](./Documentation/PERMISSIONS.md). Examples:
 
 - `Action: Dispatch RCA Tickets`
 - `Action: Manage Site Maintenance`
@@ -327,30 +326,30 @@ Before database maintenance or a reset, create a verified backup. Do not remove 
 
 ## Documentation Map
 
-The detailed documentation is organized under [`docs/`](./docs/):
+The detailed documentation is organized under [`Documentation/`](./Documentation/); begin with its [index](./Documentation/README.md):
 
 | Need | Guide |
 |---|---|
-| Install and configure | [Getting Started](./docs/GETTING_STARTED.md) |
-| Deploy and harden | [Deployment](./docs/DEPLOYMENT.md) |
-| Understand the system | [Architecture](./docs/ARCHITECTURE.md) |
-| Review page, tab, action, and site-type access | [Permissions](./docs/PERMISSIONS.md) |
-| Use the workspace | [User Guide](./docs/USER_GUIDE.md) |
-| Review REST endpoints | [API Reference](./docs/API.md) |
-| Understand data storage | [Database Schema](./docs/DATABASE_SCHEMA.md) |
-| Check migration compatibility for older SQLite databases | [Migration Compatibility](./docs/MIGRATION_COMPATIBILITY.md) |
-| Understand scheduled work | [Scheduler](./docs/SCHEDULER.md) |
-| Change frequencies and settings | [Operations Reference](./docs/OPERATIONS_REFERENCE.md) |
-| Diagnose problems | [Troubleshooting](./docs/TROUBLESHOOTING.md) |
-| Work with Git and GitHub safely | [Git Operations](./docs/GIT_OPERATIONS.md) |
-| Maintain, back up, and recover production | [Maintenance Guide](./docs/MAINTENANCE.md) |
-| Follow ingestion and trigger flows | [Data Flows](./docs/DATA_FLOWS.md), [Trigger Flows](./docs/TRIGGER_ACTION_FLOWS.md) |
-| Find function-level detail | [Code Reference](./docs/CODE_REFERENCE.md) |
-| Review the documentation audit | [Documentation Audit](./docs/DOCUMENTATION_AUDIT.md) |
-| Plan future source docstrings/comments | [In-Code Documentation Plan](./docs/IN_CODE_DOCUMENTATION_PLAN.md) |
+| Install and configure | [Getting Started](./Documentation/GETTING_STARTED.md) |
+| Deploy and harden | [Deployment](./Documentation/DEPLOYMENT.md) |
+| Understand the system | [Architecture](./Documentation/ARCHITECTURE.md) |
+| Review page, tab, action, and site-type access | [Permissions](./Documentation/PERMISSIONS.md) |
+| Use the workspace | [User Guide](./Documentation/USER_GUIDE.md) |
+| Review REST endpoints | [API Reference](./Documentation/API.md) |
+| Understand data storage | [Database Schema](./Documentation/DATABASE_SCHEMA.md) |
+| Check migration compatibility for older SQLite databases | [Migration Compatibility](./Documentation/MIGRATION_COMPATIBILITY.md) |
+| Understand scheduled work | [Scheduler](./Documentation/SCHEDULER.md) |
+| Change frequencies and settings | [Operations Reference](./Documentation/OPERATIONS_REFERENCE.md) |
+| Diagnose problems | [Troubleshooting](./Documentation/TROUBLESHOOTING.md) |
+| Work with Git and GitHub safely | [Git Operations](./Documentation/GIT_OPERATIONS.md) |
+| Maintain, back up, and recover production | [Maintenance Guide](./Documentation/MAINTENANCE.md) |
+| Follow ingestion and trigger flows | [Data Flows](./Documentation/DATA_FLOWS.md), [Trigger Flows](./Documentation/TRIGGER_ACTION_FLOWS.md) |
+| Find per-file source detail | [Code Reference](./Documentation/CODE_REFERENCE.md) |
+| Review the documentation audit | [Documentation Audit](./Documentation/DOCUMENTATION_AUDIT.md) |
+| Maintain per-file source documentation | [Source-Documentation Maintenance Standard](./Documentation/IN_CODE_DOCUMENTATION_PLAN.md) |
 | Review changes | [Changelog](./CHANGELOG.md) |
 
-`docs/` is the only documentation root. The `docs/reference/` tree contains detailed module, service, worker, frontend, and configuration references.
+`Documentation/` is the only documentation root. `Documentation/src/` mirrors the active C# backend; `Documentation/src/host-python/` covers retained host-side `src/core/` and `src/models/` support; `Documentation/web/src/` mirrors the React frontend. Each tracked runtime/support source file has a source-linked page. QA tests, CLI scripts, and individual migration revision files are intentionally excluded from per-file pages and covered by the operational/migration guides. Historical `main` branch engineering records are isolated under [`Documentation/history/main/`](./Documentation/history/main/).
 
 ## AI-Generated Project Disclaimer
 

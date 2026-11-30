@@ -1,0 +1,9 @@
+# `NocIfc.Api/Contracts/LoginResponse.cs`
+
+**Source:** [`src/NocIfc.Api/Contracts/LoginResponse.cs`](../../../../src/NocIfc.Api/Contracts/LoginResponse.cs)
+
+## Sanitized response types
+
+`LoginUserResponse.From(LoginUser)` maps the current identity/profile, account type, email/recovery status, activity timestamps, and allowed page/action/site-type grants to the stable API contract. `LoginResponse` wraps that user object with the opaque session `token`.
+
+The DTO deliberately has no password hash, reset/invite/recovery token, or database session row. Token creation and current grant resolution are separate application/persistence behaviors. Properties retain explicit snake_case field names, including `email_normalized` and `recovery_email_status`; consumers rely on these names for login/session bootstrap. See [`AuthenticationController`](../Controllers/AuthenticationController.md) and [authentication API](../../../API.md).

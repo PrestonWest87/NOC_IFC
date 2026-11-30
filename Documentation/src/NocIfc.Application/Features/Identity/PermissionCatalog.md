@@ -1,0 +1,11 @@
+# `PermissionCatalog`
+
+**Source:** [`src/NocIfc.Application/Features/Identity/PermissionCatalog.cs`](../../../../../src/NocIfc.Application/Features/Identity/PermissionCatalog.cs)
+
+## Purpose
+
+Loads the shared embedded `contracts/permission_catalog.json` and exposes canonical page/action/tab keys to C# authorization and role validation.
+
+## Behavior
+
+The static JSON document is loaded from the Application assembly resource at first type use. `PageKeys` and `AdministratorActionKeys` cache catalog keys; `ContainsPage` and `ContainsGrant` use ordinal equality. Missing embedded catalog data fails fast during startup/use rather than silently accepting unknown grants.
