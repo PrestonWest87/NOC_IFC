@@ -1,6 +1,7 @@
 using System.Text;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging.Abstractions;
 using NocIfc.Api.Controllers;
 using NocIfc.Application.Abstractions.BackupRestore;
 using NocIfc.Domain.BackupRestore;
@@ -32,6 +33,7 @@ public sealed class BackupRestoreControllerTests
 
         Assert.IsType<OkObjectResult>(result);
         Assert.Equal("package-bytes", manager.Received);
+        Assert.Equal("upload-test-123", manager.OperationId);
     }
 
     [Fact]
@@ -50,8 +52,9 @@ public sealed class BackupRestoreControllerTests
     {
         var context = new DefaultHttpContext();
         context.Request.ContentType = contentType;
+        context.Request.Headers["X-Backup-Upload-Id"] = "upload-test-123";
         context.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(body.ReplaceLineEndings("\r\n")));
-        return new BackupRestoreController(manager, null!, null!)
+        return new BackupRestoreController(manager, null!, null!, NullLogger<BackupRestoreController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = context },
         };
@@ -60,9 +63,11 @@ public sealed class BackupRestoreControllerTests
     private sealed class RecordingBackupManager : IBackupManager
     {
         public string? Received { get; private set; }
+        public string? OperationId { get; private set; }
 
-        public StagedBackupEntry StageUpload(Stream source)
+        public StagedBackupEntry StageUpload(Stream source, string? operationId = null)
         {
+            OperationId = operationId;
             using var reader = new StreamReader(source);
             Received = reader.ReadToEnd();
             return new StagedBackupEntry("stage-0.nocbackup", "2026-12-01T00:00:00Z", Received.Length, 1, false);

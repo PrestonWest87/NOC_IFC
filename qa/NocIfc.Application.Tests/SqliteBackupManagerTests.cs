@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging.Abstractions;
 using NocIfc.Domain.BackupRestore;
 using NocIfc.Infrastructure.BackupRestore;
 using NocIfc.Infrastructure.Persistence.EntityFramework;
@@ -160,7 +161,8 @@ public sealed class SqliteBackupManagerTests
     }
 
     private static SqliteBackupManager CreateManager(string databasePath) =>
-        new(new SqliteConnectionFactory($"sqlite:///{databasePath}"), Encryption);
+        new(new SqliteConnectionFactory($"sqlite:///{databasePath}"), Encryption,
+            NullLogger<SqliteBackupManager>.Instance);
 
     // A real migrated database. With alembicRevision set it is shaped like a Python-era database
     // (Alembic history instead of EF history), as found in backups taken before the EF cut-over.

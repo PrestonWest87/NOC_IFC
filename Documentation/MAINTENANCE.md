@@ -121,6 +121,8 @@ Staging does the slow work up front, so the restore itself is short. The API str
 
 A 4.45 GB package needs about 13–14 GB of free space while it is staged (upload, decrypted archive, and extracted database). After staging, about 9 GB stays in use (the package plus the prepared database) until the restore or a delete removes it. That is in addition to the live database and retained backups. Check free space on the `data-dev` filesystem before retrying.
 
+For slow or apparently restarting uploads, inspect the browser developer console for `[backup-upload]` (it reports the diagnostic ID, loaded/total/file bytes, percent regressions, and request outcome), and correlate its ID with API logs. Server records report each I/O phase, byte count, throughput, integrity/hash duration, schema migration duration, safety backup, and install/rollback; large transfers log every 256 MiB and long SQLite snapshot/integrity operations heartbeat every 15 seconds. Use `docker compose logs --since=30m api worker` and search for the `upload_id`, `stage_id`, or `backup_id` from the browser/API logs. The HTTP upload percentage reaches 100% before server-side decrypting and database preparation finish.
+
 The older Settings JSON tools remain partial data migration utilities: the legacy JSON backup covers four configuration collections, while `export-all` covers supported ORM models and omits session, recovery, failed-login, audit, and scheduler state. `/admin/upload-db` imports table records into the current database; it does not replace the SQLite file. Use encrypted full snapshots for disaster recovery.
 
 ## Database Initialization and Migrations

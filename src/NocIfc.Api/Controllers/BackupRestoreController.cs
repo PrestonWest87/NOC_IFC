@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.WebUtilities;
@@ -20,7 +22,8 @@ namespace NocIfc.Api.Controllers;
 public sealed class BackupRestoreController(
     IBackupManager backups,
     IBackupDataStore legacyData,
-    RestoreCoordinator restores) : ControllerBase
+    RestoreCoordinator restores,
+    ILogger<BackupRestoreController> logger) : ControllerBase
 {
     [HttpGet("backup")]
     public async Task<IActionResult> GetLegacyBackup(CancellationToken cancellationToken) =>
@@ -141,13 +144,27 @@ public sealed class BackupRestoreController(
     {
         var user = AuthenticatedUserContext.GetUser(HttpContext);
         if (user is null) return Unauthorized();
+        var timer = Stopwatch.StartNew();
+        var traceId = HttpContext.TraceIdentifier;
+        logger.LogInformation("Manual backup HTTP request started http_trace_id={HttpTraceId}", traceId);
         try
         {
-            return Ok(BackupEntryResponse.From(backups.CreateBackup("manual", createdBy: user.Username)));
+            var backup = backups.CreateBackup("manual", createdBy: user.Username);
+            logger.LogInformation("Manual backup HTTP request completed http_trace_id={HttpTraceId} backup_id={BackupId} encrypted_bytes={EncryptedBytes} table_count={TableCount} elapsed_ms={ElapsedMs}",
+                traceId, backup.Id, backup.SizeBytes, backup.TableCount, timer.ElapsedMilliseconds);
+            return Ok(BackupEntryResponse.From(backup));
         }
         catch (BackupException exception)
         {
+            logger.LogWarning(exception, "Manual backup HTTP request rejected http_trace_id={HttpTraceId} elapsed_ms={ElapsedMs}",
+                traceId, timer.ElapsedMilliseconds);
             return StatusCode(StatusCodes.Status503ServiceUnavailable, new { detail = exception.Message });
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Manual backup HTTP request failed http_trace_id={HttpTraceId} elapsed_ms={ElapsedMs}",
+                traceId, timer.ElapsedMilliseconds);
+            throw;
         }
     }
 
@@ -157,6 +174,16 @@ public sealed class BackupRestoreController(
         try
         {
             var stream = backups.OpenBackupRead(backupId);
+            var timer = Stopwatch.StartNew();
+            var bytes = stream.Length;
+            logger.LogInformation("Backup download started backup_id={BackupId} bytes={Bytes} http_trace_id={HttpTraceId}",
+                backupId, bytes, HttpContext.TraceIdentifier);
+            Response.OnCompleted(() =>
+            {
+                logger.LogInformation("Backup download response completed backup_id={BackupId} bytes={Bytes} elapsed_ms={ElapsedMs} http_trace_id={HttpTraceId}",
+                    backupId, bytes, timer.ElapsedMilliseconds, HttpContext.TraceIdentifier);
+                return Task.CompletedTask;
+            });
             Response.Headers.CacheControl = "no-store";
             Response.Cookies.Delete("noc_backup_download", CookieOptionsFor(backupId));
             return File(stream, "application/octet-stream", backupId, enableRangeProcessing: false);
@@ -210,37 +237,77 @@ public sealed class BackupRestoreController(
     [RequestSizeLimit(100L * 1024 * 1024 * 1024)]
     public async Task<IActionResult> StageBackup(CancellationToken cancellationToken)
     {
+        var timer = Stopwatch.StartNew();
+        var httpTraceId = HttpContext.TraceIdentifier;
+        var uploadId = DiagnosticUploadId(Request.Headers["X-Backup-Upload-Id"].ToString(), httpTraceId);
+        logger.LogInformation(
+            "Backup upload HTTP request started upload_id={UploadId} http_trace_id={HttpTraceId} content_length_bytes={ContentLengthBytes} content_type={ContentType}",
+            uploadId, httpTraceId, Request.ContentLength, Request.ContentType);
         if (!MediaTypeHeaderValue.TryParse(Request.ContentType, out var contentType)
             || !contentType.MediaType.Equals("multipart/form-data", StringComparison.OrdinalIgnoreCase)
             || HeaderUtilities.RemoveQuotes(contentType.Boundary).Value is not { Length: > 0 } boundary)
         {
+            logger.LogWarning("Backup upload request rejected for invalid content type upload_id={UploadId} elapsed_ms={ElapsedMs}",
+                uploadId, timer.ElapsedMilliseconds);
             return BadRequest(new { detail = "A backup file is required." });
         }
         try
         {
             var reader = new MultipartReader(boundary, Request.Body);
+            var sectionNumber = 0;
             for (var section = await reader.ReadNextSectionAsync(cancellationToken); section is not null;
                 section = await reader.ReadNextSectionAsync(cancellationToken))
             {
+                sectionNumber++;
                 if (!ContentDispositionHeaderValue.TryParse(section.ContentDisposition, out var disposition)
                     || HeaderUtilities.RemoveQuotes(disposition.Name).Value != "file")
                 {
+                    logger.LogDebug("Backup upload ignored multipart section upload_id={UploadId} section_number={SectionNumber}",
+                        uploadId, sectionNumber);
                     continue;
                 }
                 // The backup manager streams synchronously; one administrator upload may hold a thread.
                 if (HttpContext.Features.Get<IHttpBodyControlFeature>() is { } bodyControl) bodyControl.AllowSynchronousIO = true;
-                return Ok(StagedBackupEntryResponse.From(backups.StageUpload(section.Body)));
+                logger.LogInformation("Backup upload file section received upload_id={UploadId} http_trace_id={HttpTraceId} section_number={SectionNumber}",
+                    uploadId, httpTraceId, sectionNumber);
+                var staged = backups.StageUpload(section.Body, uploadId);
+                logger.LogInformation(
+                    "Backup upload HTTP request completed upload_id={UploadId} http_trace_id={HttpTraceId} stage_id={StageId} file_bytes={FileBytes} table_count={TableCount} elapsed_ms={ElapsedMs}",
+                    uploadId, httpTraceId, staged.StageId, staged.SizeBytes, staged.TableCount, timer.ElapsedMilliseconds);
+                return Ok(StagedBackupEntryResponse.From(staged));
             }
+            logger.LogWarning("Backup upload request contains no file section upload_id={UploadId} elapsed_ms={ElapsedMs}",
+                uploadId, timer.ElapsedMilliseconds);
             return BadRequest(new { detail = "A backup file is required." });
         }
         catch (BackupException exception)
         {
+            logger.LogWarning(exception, "Backup upload rejected upload_id={UploadId} elapsed_ms={ElapsedMs}",
+                uploadId, timer.ElapsedMilliseconds);
             return BadRequest(new { detail = exception.Message });
         }
-        catch (InvalidDataException)
+        catch (InvalidDataException exception)
         {
+            logger.LogWarning(exception, "Backup upload multipart parsing failed upload_id={UploadId} elapsed_ms={ElapsedMs}",
+                uploadId, timer.ElapsedMilliseconds);
             return BadRequest(new { detail = "The upload is not a valid multipart form." });
         }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Backup upload request failed upload_id={UploadId} http_trace_id={HttpTraceId} elapsed_ms={ElapsedMs}",
+                uploadId, httpTraceId, timer.ElapsedMilliseconds);
+            throw;
+        }
+    }
+
+    private static string DiagnosticUploadId(string? value, string fallback)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value.Length > 64
+            || value.Any(character => !char.IsAsciiLetterOrDigit(character) && character is not '-' and not '_'))
+        {
+            return fallback;
+        }
+        return value;
     }
 
     [HttpDelete("backups/staged/{stageId}")]
@@ -262,21 +329,33 @@ public sealed class BackupRestoreController(
     {
         var user = AuthenticatedUserContext.GetUser(HttpContext);
         if (user is null) return Unauthorized();
+        var timer = Stopwatch.StartNew();
+        var httpTraceId = HttpContext.TraceIdentifier;
+        logger.LogInformation("Restore HTTP request received stage_id={StageId} http_trace_id={HttpTraceId}",
+            stageId, httpTraceId);
         try
         {
             var restoreId = await restores.StartRestoreAsync(stageId, user.Username);
+            logger.LogInformation("Restore HTTP request accepted stage_id={StageId} restore_id={RestoreId} http_trace_id={HttpTraceId} elapsed_ms={ElapsedMs}",
+                stageId, restoreId, httpTraceId, timer.ElapsedMilliseconds);
             return Accepted(new { status = "started", restore_id = restoreId });
         }
         catch (BackupException exception)
         {
+            logger.LogWarning(exception, "Restore request rejected stage_id={StageId} http_trace_id={HttpTraceId} elapsed_ms={ElapsedMs}",
+                stageId, httpTraceId, timer.ElapsedMilliseconds);
             return NotFound(new { detail = exception.Message });
         }
         catch (RestoreInProgressException exception)
         {
+            logger.LogWarning(exception, "Concurrent restore request rejected stage_id={StageId} http_trace_id={HttpTraceId} elapsed_ms={ElapsedMs}",
+                stageId, httpTraceId, timer.ElapsedMilliseconds);
             return Conflict(new { detail = exception.Message });
         }
-        catch (Exception)
+        catch (Exception exception)
         {
+            logger.LogError(exception, "Restore request failed before background task start stage_id={StageId} http_trace_id={HttpTraceId} elapsed_ms={ElapsedMs}",
+                stageId, httpTraceId, timer.ElapsedMilliseconds);
             return StatusCode(StatusCodes.Status500InternalServerError,
                 new { detail = "Unable to start the restore service." });
         }

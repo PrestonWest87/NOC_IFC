@@ -9,7 +9,7 @@ public interface IBackupManager
     IReadOnlyList<BackupEntry> ListBackups();
     FileStream OpenBackupRead(string backupId);
     void DeleteBackup(string backupId);
-    StagedBackupEntry StageUpload(Stream source);
+    StagedBackupEntry StageUpload(Stream source, string? operationId = null);
     IReadOnlyList<StagedBackupEntry> ListStagedBackups();
     void DeleteStagedBackup(string stageId);
     BackupValidationResult ValidateStagedBackup(string stageId);

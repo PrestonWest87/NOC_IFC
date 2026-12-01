@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
@@ -7,6 +8,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
 using NocIfc.Application.Abstractions.BackupRestore;
 using NocIfc.Domain.BackupRestore;
 using NocIfc.Infrastructure.Persistence.EntityFramework;
@@ -16,10 +18,12 @@ namespace NocIfc.Infrastructure.BackupRestore;
 
 public sealed class SqliteBackupManager(
     SqliteConnectionFactory connections,
-    BackupEncryptionSettings configuration) : IBackupManager
+    BackupEncryptionSettings configuration,
+    ILogger<SqliteBackupManager> logger) : IBackupManager
 {
     private const int FormatVersion = 1;
     private const int ChunkSize = 1024 * 1024;
+    private const long IoProgressLogInterval = 256L * 1024 * 1024;
     private const int TagSize = 16;
     private const int MaxHeaderBytes = 16 * 1024;
     private const int MaxManifestBytes = 1024 * 1024;
@@ -52,11 +56,19 @@ public sealed class SqliteBackupManager(
         }
         var keys = GetEncryptionKeys();
         var maxBytes = GetMaxBytes();
+        var backupId = Guid.NewGuid().ToString("N");
+        var timer = Stopwatch.StartNew();
         var root = EnsureDirectory(BackupDirectory());
         using var backupLock = AcquireLock(root);
         using var workspace = TemporaryWorkspace.Create("noc-ifc-backup-");
         var snapshotPath = Path.Combine(workspace.Path, "database.sqlite");
-        var database = CreateSqliteSnapshot(snapshotPath);
+        logger.LogInformation(
+            "Backup creation started backup_id={BackupId} kind={Kind} max_bytes={MaxBytes} source_bytes={SourceBytes}",
+            backupId, kind, maxBytes,
+            File.Exists(connections.DatabasePath) ? new FileInfo(connections.DatabasePath).Length : 0);
+        var database = CreateSqliteSnapshot(snapshotPath, backupId);
+        logger.LogInformation("Backup snapshot ready backup_id={BackupId} database_bytes={DatabaseBytes} table_count={TableCount}",
+            backupId, database.SizeBytes, database.TableCount);
         var createdAt = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
         var category = reason == "pre-restore safety snapshot" ? "pre-restore" : kind;
         var manifest = new BackupManifest(
@@ -70,25 +82,60 @@ public sealed class SqliteBackupManager(
                 database.SizeBytes, database.Sha256, "database.sqlite"),
             null);
         var archivePath = Path.Combine(workspace.Path, "payload.zip");
-        CreateArchive(snapshotPath, archivePath, manifest);
+        var archiveTimer = Stopwatch.StartNew();
+        try
+        {
+            CreateArchive(snapshotPath, archivePath, manifest, backupId);
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Backup archive creation failed backup_id={BackupId} elapsed_ms={ElapsedMs}",
+                backupId, archiveTimer.ElapsedMilliseconds);
+            throw;
+        }
         if (new FileInfo(archivePath).Length > maxBytes)
         {
+            logger.LogWarning("Backup archive exceeds size limit backup_id={BackupId} archive_bytes={ArchiveBytes} max_bytes={MaxBytes}",
+                backupId, new FileInfo(archivePath).Length, maxBytes);
             throw new BackupException("The full backup archive exceeds BACKUP_MAX_BYTES.");
         }
 
-        var backupId = Guid.NewGuid().ToString("N");
         var filename = BackupFilename(category, createdAt, backupId);
         var finalPath = Path.Combine(root, filename);
         var partialPath = Path.Combine(root, $".{filename}.{Guid.NewGuid():N}.part");
         try
         {
-            var encryptedSize = EncryptFile(archivePath, partialPath, maxBytes, keys);
+            long encryptedSize;
+            var encryptionTimer = Stopwatch.StartNew();
+            try
+            {
+                encryptedSize = EncryptFile(archivePath, partialPath, maxBytes, keys, backupId);
+            }
+            catch (Exception exception)
+            {
+                logger.LogError(exception, "Backup encryption failed backup_id={BackupId} archive_bytes={ArchiveBytes} elapsed_ms={ElapsedMs}",
+                    backupId, new FileInfo(archivePath).Length, encryptionTimer.ElapsedMilliseconds);
+                throw;
+            }
+            var publishTimer = Stopwatch.StartNew();
             File.Move(partialPath, finalPath);
             SetPrivateFile(finalPath);
+            logger.LogInformation("Backup package published backup_id={BackupId} filename={Filename} encrypted_bytes={EncryptedBytes} elapsed_ms={ElapsedMs}",
+                backupId, filename, encryptedSize, publishTimer.ElapsedMilliseconds);
             if (kind == "scheduled") PruneScheduled(root, 3);
+            logger.LogInformation(
+                "Backup creation completed backup_id={BackupId} kind={Kind} database_bytes={DatabaseBytes} archive_bytes={ArchiveBytes} encrypted_bytes={EncryptedBytes} table_count={TableCount} elapsed_ms={ElapsedMs}",
+                backupId, kind, database.SizeBytes, new FileInfo(archivePath).Length, encryptedSize,
+                database.TableCount, timer.ElapsedMilliseconds);
             return new BackupEntry(
                 filename, filename, category, createdAt, new FileInfo(finalPath).Length,
                 database.TableCount, false, manifest.Reason, encryptedSize);
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Backup creation failed backup_id={BackupId} kind={Kind} elapsed_ms={ElapsedMs}",
+                backupId, kind, timer.ElapsedMilliseconds);
+            throw;
         }
         finally
         {
@@ -124,7 +171,7 @@ public sealed class SqliteBackupManager(
         File.Delete(path);
     }
 
-    public StagedBackupEntry StageUpload(Stream source)
+    public StagedBackupEntry StageUpload(Stream source, string? operationId = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         _ = GetEncryptionKeys();
@@ -133,9 +180,17 @@ public sealed class SqliteBackupManager(
         using var backupLock = AcquireLock(BackupDirectory());
         var temporary = Path.Combine(root, $".upload-{Guid.NewGuid():N}.part");
         var stagedPath = Path.Combine(root, $"stage-{Guid.NewGuid():N}.nocbackup");
+        var stageId = Path.GetFileName(stagedPath);
+        var uploadId = operationId ?? stageId;
+        var timer = Stopwatch.StartNew();
+        logger.LogInformation(
+            "Backup upload staging started upload_id={UploadId} stage_id={StageId} max_bytes={MaxBytes}",
+            uploadId, stageId, maxBytes);
         try
         {
             long size = 0;
+            var nextProgressLog = IoProgressLogInterval;
+            var uploadTimer = Stopwatch.StartNew();
             using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1024 * 1024))
             {
                 SetPrivateFile(temporary);
@@ -147,22 +202,44 @@ public sealed class SqliteBackupManager(
                     size += read;
                     if (size > maxBytes) throw new BackupException("The uploaded backup exceeds BACKUP_MAX_BYTES.");
                     output.Write(buffer, 0, read);
+                    if (size >= nextProgressLog)
+                    {
+                        LogIoProgress("upload_receive", uploadId, size, null, uploadTimer);
+                        nextProgressLog += IoProgressLogInterval;
+                    }
                 }
                 output.Flush(true);
             }
             if (size == 0) throw new BackupException("The uploaded backup is empty.");
-            var prepared = PrepareStagedDatabase(temporary, stagedPath, maxBytes);
+            logger.LogInformation(
+                "Backup upload received upload_id={UploadId} stage_id={StageId} file_bytes={FileBytes} elapsed_ms={ElapsedMs} mib_per_second={MiBPerSecond}",
+                uploadId, stageId, size, uploadTimer.ElapsedMilliseconds, ThroughputMiBPerSecond(size, uploadTimer));
+            var prepareTimer = Stopwatch.StartNew();
+            var prepared = PrepareStagedDatabase(temporary, stagedPath, maxBytes, uploadId);
+            logger.LogInformation(
+                "Backup upload preparation completed upload_id={UploadId} stage_id={StageId} prepared_database_bytes={PreparedDatabaseBytes} table_count={TableCount} elapsed_ms={ElapsedMs}",
+                uploadId, stageId, new FileInfo(PreparedDatabasePath(stagedPath)).Length,
+                prepared.TableCount, prepareTimer.ElapsedMilliseconds);
+            var finalizeTimer = Stopwatch.StartNew();
             File.Move(temporary, stagedPath);
             SetPrivateFile(stagedPath);
+            logger.LogInformation(
+                "Backup package staged upload_id={UploadId} stage_id={StageId} encrypted_bytes={EncryptedBytes} prepared_database_bytes={PreparedDatabaseBytes} finalize_ms={FinalizeMs} total_ms={TotalMs}",
+                uploadId, stageId, size, new FileInfo(PreparedDatabasePath(stagedPath)).Length,
+                finalizeTimer.ElapsedMilliseconds, timer.ElapsedMilliseconds);
             return new StagedBackupEntry(
-                Path.GetFileName(stagedPath),
+                stageId,
                 DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
                 size,
                 prepared.TableCount,
                 prepared.ModelIncluded);
         }
-        catch
+        catch (Exception exception)
         {
+            logger.LogError(exception,
+                "Backup upload staging failed upload_id={UploadId} stage_id={StageId} received_bytes={ReceivedBytes} elapsed_ms={ElapsedMs}",
+                uploadId, stageId, new FileInfo(temporary).Exists ? new FileInfo(temporary).Length : 0,
+                timer.ElapsedMilliseconds);
             DeletePrepared(stagedPath);
             throw;
         }
@@ -200,7 +277,13 @@ public sealed class SqliteBackupManager(
 
     public BackupValidationResult ValidateStagedBackup(string stageId)
     {
-        using var package = ValidatePackage(GetStagedBackupPath(stageId), GetMaxBytes());
+        var timer = Stopwatch.StartNew();
+        logger.LogInformation("Staged backup validation started stage_id={StageId}", stageId);
+        using var package = ValidatePackage(GetStagedBackupPath(stageId), GetMaxBytes(), operationId: stageId);
+        logger.LogInformation(
+            "Staged backup validation completed stage_id={StageId} package_bytes={PackageBytes} database_bytes={DatabaseBytes} table_count={TableCount} elapsed_ms={ElapsedMs}",
+            stageId, package.Summary.EncryptedSizeBytes, package.Summary.DatabaseSizeBytes,
+            package.Summary.TableCount, timer.ElapsedMilliseconds);
         return package.Summary;
     }
 
@@ -217,17 +300,39 @@ public sealed class SqliteBackupManager(
         var preparedPath = PreparedDatabasePath(stagedPath);
         var livePath = connections.DatabasePath;
         var hadDatabase = File.Exists(livePath);
+        var totalTimer = Stopwatch.StartNew();
+        logger.LogInformation(
+            "Restore started stage_id={StageId} prepared_exists={PreparedExists} prepared_bytes={PreparedBytes} live_database_exists={LiveDatabaseExists} live_database_bytes={LiveDatabaseBytes}",
+            stageId, IsRegularFile(preparedPath), IsRegularFile(preparedPath) ? new FileInfo(preparedPath).Length : 0,
+            hadDatabase, hadDatabase ? new FileInfo(livePath).Length : 0);
         // Staging already decrypted, verified, integrity-checked, and migrated this database.
         // Packages staged before prepared databases existed (or after a failed install) are prepared now.
         var prepared = ReadPreparedInfo(stagedPath);
         if (prepared is null || !IsRegularFile(preparedPath))
         {
+            var prepareTimer = Stopwatch.StartNew();
+            logger.LogWarning("Prepared restore database is missing; preparing from encrypted package stage_id={StageId}", stageId);
             reportProgress?.Invoke("Validating the encrypted backup and extracting its database.", 25);
-            prepared = PrepareStagedDatabase(stagedPath, stagedPath, GetMaxBytes());
+            prepared = PrepareStagedDatabase(stagedPath, stagedPath, GetMaxBytes(), stageId);
+            logger.LogInformation(
+                "Fallback restore preparation completed stage_id={StageId} prepared_bytes={PreparedBytes} elapsed_ms={ElapsedMs}",
+                stageId, new FileInfo(preparedPath).Length, prepareTimer.ElapsedMilliseconds);
         }
         reportProgress?.Invoke("Checking schema compatibility and invalidating restored access.", 35);
-        EnsureCurrentSchema(preparedPath);
+        var schemaTimer = Stopwatch.StartNew();
+        EnsureCurrentSchema(preparedPath, stageId);
+        logger.LogInformation("Restore schema check completed stage_id={StageId} elapsed_ms={ElapsedMs}",
+            stageId, schemaTimer.ElapsedMilliseconds);
+        var invalidateTimer = Stopwatch.StartNew();
+        logger.LogInformation("Restored credential invalidation started stage_id={StageId} database_bytes={DatabaseBytes}",
+            stageId, new FileInfo(preparedPath).Length);
         var invalidated = InvalidateRestoredCredentials(preparedPath);
+        logger.LogInformation(
+            "Restored credentials invalidated stage_id={StageId} elapsed_ms={ElapsedMs} legacy_sessions={LegacySessions} sessions={Sessions} registration_invites={RegistrationInvites} password_reset_tokens={PasswordResetTokens} recovery_email_tokens={RecoveryEmailTokens}",
+            stageId, invalidateTimer.ElapsedMilliseconds,
+            invalidated.GetValueOrDefault("legacy_sessions"), invalidated.GetValueOrDefault("sessions"),
+            invalidated.GetValueOrDefault("registration_invites"), invalidated.GetValueOrDefault("password_reset_tokens"),
+            invalidated.GetValueOrDefault("recovery_email_tokens"));
         reportProgress?.Invoke(hadDatabase
             ? "Creating a pre-restore safety backup."
             : "No existing database; preparing the restore.", 45);
@@ -237,7 +342,10 @@ public sealed class SqliteBackupManager(
         BackupEntry? safety = null;
         if (hadDatabase)
         {
+            logger.LogInformation("Pre-restore safety backup started stage_id={StageId}", stageId);
             safety = CreateBackup("manual", "pre-restore safety snapshot", "ui-restore");
+            logger.LogInformation("Pre-restore safety backup completed stage_id={StageId} backup_id={BackupId} encrypted_bytes={EncryptedBytes}",
+                stageId, safety.Id, safety.SizeBytes);
         }
         reportProgress?.Invoke("Installing the restored database.", 85);
 
@@ -248,33 +356,56 @@ public sealed class SqliteBackupManager(
         var rollbackStem = Path.Combine(parent, $".{Path.GetFileName(livePath)}.{Guid.NewGuid():N}.rollback-tmp");
         var movedAside = new List<(string Live, string Aside)>();
         var installed = false;
+        var installTimer = Stopwatch.StartNew();
+        logger.LogInformation("Restore installation started stage_id={StageId} live_database_exists={LiveDatabaseExists} prepared_database_bytes={PreparedDatabaseBytes}",
+            stageId, hadDatabase, new FileInfo(preparedPath).Length);
         try
         {
             foreach (var suffix in new[] { "", "-wal", "-shm", "-journal" })
             {
                 if (!File.Exists(livePath + suffix)) continue;
+                var sidecarBytes = new FileInfo(livePath + suffix).Length;
                 File.Move(livePath + suffix, rollbackStem + suffix);
                 movedAside.Add((livePath + suffix, rollbackStem + suffix));
+                logger.LogInformation(
+                    "Restore moved previous database file aside stage_id={StageId} file_kind={FileKind} bytes={Bytes}",
+                    stageId, string.IsNullOrEmpty(suffix) ? "database" : suffix.TrimStart('-'), sidecarBytes);
             }
             File.Move(preparedPath, livePath);
             installed = true;
             SetPrivateFile(livePath);
+            logger.LogInformation(
+                "Prepared database installed stage_id={StageId} database_bytes={DatabaseBytes} elapsed_ms={ElapsedMs}",
+                stageId, new FileInfo(livePath).Length, installTimer.ElapsedMilliseconds);
         }
         catch (Exception exception)
         {
+            logger.LogError(exception,
+                "Restore installation failed stage_id={StageId} installed={Installed} files_moved_aside={MovedAsideCount} elapsed_ms={ElapsedMs}; attempting rollback",
+                stageId, installed, movedAside.Count, installTimer.ElapsedMilliseconds);
             if (installed)
             {
                 File.Delete(livePath);
                 RemoveSidecars(livePath);
             }
             foreach (var (live, aside) in Enumerable.Reverse(movedAside)) File.Move(aside, live, true);
+            logger.LogWarning("Restore rollback completed stage_id={StageId} files_restored={FilesRestored} elapsed_ms={ElapsedMs}",
+                stageId, movedAside.Count, installTimer.ElapsedMilliseconds);
             throw new BackupException(movedAside.Count > 0 || installed
                 ? "Restore failed while installing the database; the prior database was rolled back."
                 : "Restore could not prepare the replacement database; the current database was preserved.", exception);
         }
+        var cleanupTimer = Stopwatch.StartNew();
         foreach (var (_, aside) in movedAside) File.Delete(aside);
+        logger.LogInformation("Restore rollback files removed stage_id={StageId} file_count={FileCount} elapsed_ms={ElapsedMs}",
+            stageId, movedAside.Count, cleanupTimer.ElapsedMilliseconds);
 
+        var stagedFileBytes = new FileInfo(stagedPath).Length;
+        var preparedFileBytes = new FileInfo(livePath).Length;
         var stagedCleared = ClearStagedBackups();
+        logger.LogInformation(
+            "Restore completed stage_id={StageId} package_bytes={PackageBytes} installed_database_bytes={DatabaseBytes} table_count={TableCount} staged_packages_cleared={StagedPackagesCleared} total_elapsed_ms={ElapsedMs}",
+            stageId, stagedFileBytes, preparedFileBytes, prepared.TableCount, stagedCleared, totalTimer.ElapsedMilliseconds);
         return new BackupRestoreResult(
             "restored", prepared.CreatedAt, prepared.TableCount, false, invalidated,
             safety?.Filename, stagedCleared);
@@ -296,10 +427,27 @@ public sealed class SqliteBackupManager(
 
     // Validates a package once and keeps its migrated database beside the staged package, so restore
     // installs it directly instead of decrypting, extracting, and integrity-checking it again.
-    private PreparedStage PrepareStagedDatabase(string packagePath, string stagedPath, long maxBytes)
+    private PreparedStage PrepareStagedDatabase(
+        string packagePath,
+        string stagedPath,
+        long maxBytes,
+        string operationId)
     {
-        using var package = ValidatePackage(packagePath, maxBytes, Path.GetDirectoryName(stagedPath));
-        EnsureCurrentSchema(package.DatabasePath);
+        var stageId = Path.GetFileName(stagedPath);
+        var timer = Stopwatch.StartNew();
+        logger.LogInformation(
+            "Prepared restore database creation started operation_id={OperationId} stage_id={StageId} package_bytes={PackageBytes} workspace_parent={WorkspaceParent}",
+            operationId, stageId, new FileInfo(packagePath).Length, Path.GetDirectoryName(stagedPath));
+        var validationTimer = Stopwatch.StartNew();
+        using var package = ValidatePackage(packagePath, maxBytes, Path.GetDirectoryName(stagedPath), operationId);
+        logger.LogInformation(
+            "Prepared restore package validation completed operation_id={OperationId} stage_id={StageId} database_bytes={DatabaseBytes} table_count={TableCount} elapsed_ms={ElapsedMs}",
+            operationId, stageId, package.Summary.DatabaseSizeBytes, package.Summary.TableCount,
+            validationTimer.ElapsedMilliseconds);
+        var schemaTimer = Stopwatch.StartNew();
+        EnsureCurrentSchema(package.DatabasePath, operationId);
+        logger.LogInformation("Prepared restore schema migration completed operation_id={OperationId} stage_id={StageId} elapsed_ms={ElapsedMs}",
+            operationId, stageId, schemaTimer.ElapsedMilliseconds);
         var prepared = new PreparedStage(package.Manifest.CreatedAt, package.Summary.TableCount, package.Summary.ModelIncluded);
         var infoPath = PreparedInfoPath(stagedPath);
         var temporaryInfo = Path.Combine(package.Workspace.Path, "prepared.json");
@@ -307,6 +455,10 @@ public sealed class SqliteBackupManager(
         SetPrivateFile(temporaryInfo);
         File.Move(package.DatabasePath, PreparedDatabasePath(stagedPath), true);
         File.Move(temporaryInfo, infoPath, true);
+        logger.LogInformation(
+            "Prepared restore database persisted operation_id={OperationId} stage_id={StageId} prepared_database_bytes={PreparedDatabaseBytes} info_bytes={InfoBytes} elapsed_ms={ElapsedMs}",
+            operationId, stageId, new FileInfo(PreparedDatabasePath(stagedPath)).Length,
+            new FileInfo(infoPath).Length, timer.ElapsedMilliseconds);
         return prepared;
     }
 
@@ -332,8 +484,18 @@ public sealed class SqliteBackupManager(
         File.Delete(PreparedInfoPath(stagedPath));
     }
 
-    private long EncryptFile(string sourcePath, string destinationPath, long maxBytes, EncryptionKeySet keySet)
+    private long EncryptFile(
+        string sourcePath,
+        string destinationPath,
+        long maxBytes,
+        EncryptionKeySet keySet,
+        string operationId)
     {
+        var timer = Stopwatch.StartNew();
+        var sourceBytes = new FileInfo(sourcePath).Length;
+        logger.LogInformation(
+            "Backup encryption started operation_id={OperationId} plaintext_bytes={PlaintextBytes} max_bytes={MaxBytes}",
+            operationId, sourceBytes, maxBytes);
         var prefix = RandomNumberGenerator.GetBytes(8);
         var header = new BackupHeader(FormatVersion, "AES-256-GCM", keySet.ActiveKeyId, Convert.ToHexString(prefix).ToLowerInvariant(), ChunkSize);
         var headerBytes = JsonSerializer.SerializeToUtf8Bytes(header, JsonOptions);
@@ -353,6 +515,7 @@ public sealed class SqliteBackupManager(
         var buffer = new byte[ChunkSize];
         ulong index = 0;
         long plainSize = 0;
+        var nextProgressLog = IoProgressLogInterval;
         while (true)
         {
             var read = input.Read(buffer, 0, buffer.Length);
@@ -365,6 +528,11 @@ public sealed class SqliteBackupManager(
             WriteRecord(output, 1, cipher, tag);
             index++;
             if (output.Position > maxBytes) throw new BackupException("The encrypted backup exceeds BACKUP_MAX_BYTES.");
+            if (plainSize >= nextProgressLog)
+            {
+                LogIoProgress("encrypt", operationId, plainSize, sourceBytes, timer);
+                nextProgressLog += IoProgressLogInterval;
+            }
         }
         var finalTag = new byte[TagSize];
         aes.Encrypt(Nonce(prefix, index), ReadOnlySpan<byte>.Empty, Span<byte>.Empty, finalTag,
@@ -372,13 +540,20 @@ public sealed class SqliteBackupManager(
         WriteRecord(output, 2, [], finalTag);
         output.Flush(true);
         if (output.Length > maxBytes) throw new BackupException("The encrypted backup exceeds BACKUP_MAX_BYTES.");
+        logger.LogInformation(
+            "Backup encryption completed operation_id={OperationId} plaintext_bytes={PlaintextBytes} encrypted_bytes={EncryptedBytes} elapsed_ms={ElapsedMs} mib_per_second={MiBPerSecond}",
+            operationId, plainSize, output.Length, timer.ElapsedMilliseconds, ThroughputMiBPerSecond(plainSize, timer));
         return output.Length;
     }
 
-    private string DecryptFile(string sourcePath, string destinationPath, long maxBytes)
+    private string DecryptFile(string sourcePath, string destinationPath, long maxBytes, string operationId)
     {
         var info = new FileInfo(sourcePath);
         if (info.Length <= 0 || info.Length > maxBytes) throw new BackupException("The encrypted backup is empty or exceeds BACKUP_MAX_BYTES.");
+        var timer = Stopwatch.StartNew();
+        logger.LogInformation(
+            "Backup decryption started operation_id={OperationId} encrypted_bytes={EncryptedBytes} max_bytes={MaxBytes}",
+            operationId, info.Length, maxBytes);
         var keySet = GetEncryptionKeys();
         Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
         try
@@ -417,6 +592,7 @@ public sealed class SqliteBackupManager(
             SetPrivateFile(destinationPath);
             long plainSize = 0;
             ulong index = 0;
+            var nextProgressLog = IoProgressLogInterval;
             while (true)
             {
                 var recordType = input.ReadByte();
@@ -437,6 +613,11 @@ public sealed class SqliteBackupManager(
                     if (plainSize > maxBytes) throw new BackupException("The decrypted backup exceeds BACKUP_MAX_BYTES.");
                     output.Write(plaintext);
                     index++;
+                    if (plainSize >= nextProgressLog)
+                    {
+                        LogIoProgress("decrypt", operationId, plainSize, info.Length, timer);
+                        nextProgressLog += IoProgressLogInterval;
+                    }
                     continue;
                 }
                 if (recordType != 2 || recordSize != TagSize)
@@ -449,23 +630,36 @@ public sealed class SqliteBackupManager(
                 if (input.ReadByte() != -1) throw new BackupException("The encrypted backup has unexpected trailing data.");
                 break;
             }
+            logger.LogInformation(
+                "Backup decryption completed operation_id={OperationId} encrypted_bytes={EncryptedBytes} plaintext_bytes={PlaintextBytes} elapsed_ms={ElapsedMs} mib_per_second={MiBPerSecond}",
+                operationId, info.Length, plainSize, timer.ElapsedMilliseconds, ThroughputMiBPerSecond(plainSize, timer));
             return header.KeyId;
         }
         catch (CryptographicException exception)
         {
+            logger.LogError(exception, "Backup decryption authentication failed operation_id={OperationId} elapsed_ms={ElapsedMs}",
+                operationId, timer.ElapsedMilliseconds);
             File.Delete(destinationPath);
             throw new BackupException("Backup authentication failed; the file or encryption key is invalid.", exception);
         }
-        catch
+        catch (Exception exception)
         {
+            logger.LogError(exception, "Backup decryption failed operation_id={OperationId} elapsed_ms={ElapsedMs}",
+                operationId, timer.ElapsedMilliseconds);
             File.Delete(destinationPath);
             throw;
         }
     }
 
-    private (long SizeBytes, string Sha256, int TableCount, string[] Tables) CreateSqliteSnapshot(string destinationPath)
+    private (long SizeBytes, string Sha256, int TableCount, string[] Tables) CreateSqliteSnapshot(
+        string destinationPath,
+        string operationId)
     {
         if (!File.Exists(connections.DatabasePath)) throw new BackupException("SQLite database file does not exist.");
+        var timer = Stopwatch.StartNew();
+        var sourceBytes = new FileInfo(connections.DatabasePath).Length;
+        logger.LogInformation("SQLite online snapshot started operation_id={OperationId} source_bytes={SourceBytes}",
+            operationId, sourceBytes);
         var connectionString = new SqliteConnectionStringBuilder
         {
             DataSource = destinationPath,
@@ -483,20 +677,41 @@ public sealed class SqliteBackupManager(
                 timeout.CommandText = "PRAGMA busy_timeout=60000";
                 timeout.ExecuteNonQuery();
             }
-            source.BackupDatabase(destination);
+            using (StartHeartbeat("sqlite_online_snapshot", operationId, timer))
+            {
+                source.BackupDatabase(destination);
+            }
             destination.Close();
         }
         catch (SqliteException exception)
         {
+            logger.LogError(exception, "SQLite online snapshot failed operation_id={OperationId} elapsed_ms={ElapsedMs}",
+                operationId, timer.ElapsedMilliseconds);
             File.Delete(destinationPath);
             throw new BackupException("SQLite could not create a consistent online database snapshot.", exception);
         }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "SQLite online snapshot failed operation_id={OperationId} elapsed_ms={ElapsedMs}",
+                operationId, timer.ElapsedMilliseconds);
+            File.Delete(destinationPath);
+            throw;
+        }
         SetPrivateFile(destinationPath);
-        return ReadDatabaseMetadata(destinationPath);
+        logger.LogInformation("SQLite online snapshot copied operation_id={OperationId} snapshot_bytes={SnapshotBytes} elapsed_ms={ElapsedMs}",
+            operationId, new FileInfo(destinationPath).Length, timer.ElapsedMilliseconds);
+        return ReadDatabaseMetadata(destinationPath, operationId: operationId);
     }
 
-    private static (long SizeBytes, string Sha256, int TableCount, string[] Tables) ReadDatabaseMetadata(string path, bool hash = true)
+    private (long SizeBytes, string Sha256, int TableCount, string[] Tables) ReadDatabaseMetadata(
+        string path,
+        bool hash = true,
+        string operationId = "unknown")
     {
+        var timer = Stopwatch.StartNew();
+        var fileBytes = new FileInfo(path).Length;
+        logger.LogInformation("SQLite verification started operation_id={OperationId} file={FileName} bytes={Bytes} compute_sha256={ComputeSha256}",
+            operationId, Path.GetFileName(path), fileBytes, hash);
         var connectionString = new SqliteConnectionStringBuilder
         {
             DataSource = path,
@@ -507,40 +722,71 @@ public sealed class SqliteBackupManager(
         try
         {
             connection.Open();
+            var integrityTimer = Stopwatch.StartNew();
             using var integrity = connection.CreateCommand();
             integrity.CommandText = "PRAGMA integrity_check";
-            if (!string.Equals((string?)integrity.ExecuteScalar(), "ok", StringComparison.Ordinal))
+            string? integrityResult;
+            using (StartHeartbeat("sqlite_integrity_check", operationId, integrityTimer))
             {
+                integrityResult = (string?)integrity.ExecuteScalar();
+            }
+            logger.LogInformation("SQLite integrity check completed operation_id={OperationId} file={FileName} result={IntegrityResult} elapsed_ms={ElapsedMs}",
+                operationId, Path.GetFileName(path), integrityResult, integrityTimer.ElapsedMilliseconds);
+            if (!string.Equals(integrityResult, "ok", StringComparison.Ordinal))
+            {
+                logger.LogError("SQLite integrity check returned errors operation_id={OperationId} file={FileName} result={IntegrityResult}",
+                    operationId, Path.GetFileName(path), integrityResult);
                 throw new BackupException("The SQLite database failed PRAGMA integrity_check.");
             }
+            var inventoryTimer = Stopwatch.StartNew();
             using var tablesCommand = connection.CreateCommand();
             tablesCommand.CommandText = "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name";
             using var reader = tablesCommand.ExecuteReader();
             var tables = new List<string>();
             while (reader.Read()) tables.Add(reader.GetString(0));
+            logger.LogInformation("SQLite table inventory read operation_id={OperationId} file={FileName} table_count={TableCount} elapsed_ms={ElapsedMs}",
+                operationId, Path.GetFileName(path), tables.Count, inventoryTimer.ElapsedMilliseconds);
             var info = new FileInfo(path);
-            return (info.Length, hash ? Sha256(path) : "", tables.Count, tables.ToArray());
+            var digest = "";
+            if (hash)
+            {
+                digest = Sha256(path, operationId);
+            }
+            logger.LogInformation("SQLite verification completed operation_id={OperationId} file={FileName} bytes={Bytes} table_count={TableCount} elapsed_ms={ElapsedMs}",
+                operationId, Path.GetFileName(path), info.Length, tables.Count, timer.ElapsedMilliseconds);
+            return (info.Length, digest, tables.Count, tables.ToArray());
         }
         catch (SqliteException exception)
         {
+            logger.LogError(exception, "SQLite verification failed operation_id={OperationId} file={FileName} elapsed_ms={ElapsedMs}",
+                operationId, Path.GetFileName(path), timer.ElapsedMilliseconds);
             throw new BackupException("The SQLite database could not be read or verified.", exception);
         }
     }
 
-    private ValidatedPackage ValidatePackage(string packagePath, long maxBytes, string? workspaceParent = null)
+    private ValidatedPackage ValidatePackage(
+        string packagePath,
+        long maxBytes,
+        string? workspaceParent = null,
+        string? operationId = null)
     {
         var encrypted = new FileInfo(packagePath);
         if (!encrypted.Exists || encrypted.Length <= 0 || encrypted.Length > maxBytes)
         {
             throw new BackupException("The encrypted backup is empty or exceeds BACKUP_MAX_BYTES.");
         }
+        operationId ??= Path.GetFileName(packagePath);
+        var timer = Stopwatch.StartNew();
+        logger.LogInformation("Backup package validation started operation_id={OperationId} encrypted_bytes={EncryptedBytes} max_bytes={MaxBytes} workspace_parent={WorkspaceParent}",
+            operationId, encrypted.Length, maxBytes, workspaceParent);
         var workspace = TemporaryWorkspace.Create("noc-ifc-validate-", workspaceParent);
         try
         {
             var zipPath = Path.Combine(workspace.Path, "payload.zip");
-            var keyId = DecryptFile(packagePath, zipPath, maxBytes);
+            var keyId = DecryptFile(packagePath, zipPath, maxBytes, operationId);
             var databasePath = Path.Combine(workspace.Path, "database.sqlite");
             BackupManifest manifest;
+            var extractionTimer = Stopwatch.StartNew();
             using (var archiveStream = new FileStream(zipPath, FileMode.Open, FileAccess.Read, FileShare.Read, ChunkSize, FileOptions.SequentialScan))
             using (var archive = new ZipArchive(archiveStream, ZipArchiveMode.Read))
             {
@@ -562,33 +808,42 @@ public sealed class SqliteBackupManager(
                 if (manifestEntry.Length > MaxManifestBytes) throw new BackupException("The backup manifest is too large.");
                 manifest = ParseManifest(ReadEntryBounded(manifestEntry, MaxManifestBytes), names, maxBytes);
                 CopyEntryVerified(archive.GetEntry("database.sqlite")!, databasePath,
-                    manifest.Database!.SizeBytes, manifest.Database.Sha256!, maxBytes);
+                    manifest.Database!.SizeBytes, manifest.Database.Sha256!, maxBytes, operationId);
                 if (manifest.Model is not null)
                 {
                     var modelPath = Path.Combine(workspace.Path, "legacy-model.bin");
                     CopyEntryVerified(archive.GetEntry("model/ml_model.pkl")!, modelPath,
-                        manifest.Model.SizeBytes, manifest.Model.Sha256!, maxBytes);
+                        manifest.Model.SizeBytes, manifest.Model.Sha256!, maxBytes, operationId);
                     File.Delete(modelPath);
                 }
             }
+            logger.LogInformation("Backup archive extraction completed operation_id={OperationId} archive_bytes={ArchiveBytes} database_bytes={DatabaseBytes} model_included={ModelIncluded} elapsed_ms={ElapsedMs}",
+                operationId, new FileInfo(zipPath).Length, manifest.Database!.SizeBytes, manifest.Model is not null,
+                extractionTimer.ElapsedMilliseconds);
             File.Delete(zipPath);
             // The extraction already verified the manifest SHA-256; only integrity and tables remain.
-            var dbMetadata = ReadDatabaseMetadata(databasePath, hash: false);
+            var dbMetadata = ReadDatabaseMetadata(databasePath, hash: false, operationId: operationId);
             if (!dbMetadata.Tables.SequenceEqual(manifest.Database!.Tables!, StringComparer.Ordinal))
             {
                 throw new BackupException("The SQLite table inventory does not match the backup manifest.");
             }
+            logger.LogInformation("Backup package validation completed operation_id={OperationId} encrypted_bytes={EncryptedBytes} database_bytes={DatabaseBytes} table_count={TableCount} elapsed_ms={ElapsedMs}",
+                operationId, encrypted.Length, dbMetadata.SizeBytes, dbMetadata.TableCount, timer.ElapsedMilliseconds);
             return new ValidatedPackage(workspace, databasePath, manifest,
                 new BackupValidationResult(keyId, manifest.Database.TableCount, manifest.Database.SizeBytes,
                     manifest.Model is not null, manifest.Reason, encrypted.Length));
         }
         catch (InvalidDataException exception)
         {
+            logger.LogError(exception, "Backup package validation rejected invalid archive operation_id={OperationId} encrypted_bytes={EncryptedBytes} elapsed_ms={ElapsedMs}",
+                operationId, encrypted.Length, timer.ElapsedMilliseconds);
             workspace.Dispose();
             throw new BackupException("The encrypted backup archive is corrupt or unsupported.", exception);
         }
-        catch
+        catch (Exception exception)
         {
+            logger.LogError(exception, "Backup package validation failed operation_id={OperationId} encrypted_bytes={EncryptedBytes} elapsed_ms={ElapsedMs}",
+                operationId, encrypted.Length, timer.ElapsedMilliseconds);
             workspace.Dispose();
             throw;
         }
@@ -662,12 +917,13 @@ public sealed class SqliteBackupManager(
         return buffer.ToArray();
     }
 
-    private static void CopyEntryVerified(
+    private void CopyEntryVerified(
         ZipArchiveEntry entry,
         string destinationPath,
         long expectedSize,
         string expectedDigest,
-        long maxBytes)
+        long maxBytes,
+        string operationId)
     {
         if (entry.Length != expectedSize || expectedSize > maxBytes)
         {
@@ -679,6 +935,10 @@ public sealed class SqliteBackupManager(
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var buffer = new byte[1024 * 1024];
         long size = 0;
+        var timer = Stopwatch.StartNew();
+        var nextProgressLog = IoProgressLogInterval;
+        logger.LogInformation("Backup entry extraction started operation_id={OperationId} entry={Entry} expected_bytes={ExpectedBytes}",
+            operationId, entry.FullName, expectedSize);
         while (true)
         {
             var read = source.Read(buffer, 0, buffer.Length);
@@ -690,31 +950,65 @@ public sealed class SqliteBackupManager(
             }
             hash.AppendData(buffer, 0, read);
             output.Write(buffer, 0, read);
+            if (size >= nextProgressLog)
+            {
+                LogIoProgress($"extract_{entry.FullName}", operationId, size, expectedSize, timer);
+                nextProgressLog += IoProgressLogInterval;
+            }
         }
         output.Flush(true);
         var digest = Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
         if (size != expectedSize || digest != expectedDigest)
         {
+            logger.LogError("Backup entry checksum mismatch operation_id={OperationId} entry={Entry} expected_bytes={ExpectedBytes} actual_bytes={ActualBytes} sha256_match={HashMatches} elapsed_ms={ElapsedMs}",
+                operationId, entry.FullName, expectedSize, size, digest == expectedDigest, timer.ElapsedMilliseconds);
             File.Delete(destinationPath);
             throw new BackupException($"The backup checksum does not match for {entry.FullName}.");
         }
+        logger.LogInformation("Backup entry extraction completed operation_id={OperationId} entry={Entry} bytes={Bytes} elapsed_ms={ElapsedMs} mib_per_second={MiBPerSecond}",
+            operationId, entry.FullName, size, timer.ElapsedMilliseconds, ThroughputMiBPerSecond(size, timer));
     }
 
-    private static void CreateArchive(string databasePath, string archivePath, BackupManifest manifest)
+    private void CreateArchive(string databasePath, string archivePath, BackupManifest manifest, string operationId)
     {
+        var databaseBytes = new FileInfo(databasePath).Length;
+        var timer = Stopwatch.StartNew();
+        logger.LogInformation("Backup archive creation started backup_id={BackupId} database_bytes={DatabaseBytes}",
+            operationId, databaseBytes);
         using var output = new FileStream(archivePath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
         using (var archive = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
         {
             var databaseEntry = archive.CreateEntry("database.sqlite", CompressionLevel.NoCompression);
             databaseEntry.ExternalAttributes = 0x180 << 16;
             using (var target = databaseEntry.Open())
-            using (var source = File.OpenRead(databasePath)) source.CopyTo(target);
+            using (var source = new FileStream(databasePath, FileMode.Open, FileAccess.Read, FileShare.Read,
+                       ChunkSize, FileOptions.SequentialScan))
+            {
+                var buffer = new byte[ChunkSize];
+                long copied = 0;
+                var nextProgressLog = IoProgressLogInterval;
+                while (true)
+                {
+                    var read = source.Read(buffer, 0, buffer.Length);
+                    if (read == 0) break;
+                    target.Write(buffer, 0, read);
+                    copied += read;
+                    if (copied >= nextProgressLog)
+                    {
+                        LogIoProgress("archive_database", operationId, copied, databaseBytes, timer);
+                        nextProgressLog += IoProgressLogInterval;
+                    }
+                }
+            }
             var manifestEntry = archive.CreateEntry("manifest.json", CompressionLevel.NoCompression);
             manifestEntry.ExternalAttributes = 0x180 << 16;
             using var manifestStream = manifestEntry.Open();
             JsonSerializer.Serialize(manifestStream, manifest, JsonOptions);
         }
         output.Flush(true);
+        logger.LogInformation("Backup archive creation completed backup_id={BackupId} database_bytes={DatabaseBytes} archive_bytes={ArchiveBytes} elapsed_ms={ElapsedMs} mib_per_second={MiBPerSecond}",
+            operationId, databaseBytes, output.Length, timer.ElapsedMilliseconds,
+            ThroughputMiBPerSecond(databaseBytes, timer));
     }
 
     private static IReadOnlyDictionary<string, int> InvalidateRestoredCredentials(string databasePath)
@@ -758,15 +1052,30 @@ public sealed class SqliteBackupManager(
 
     // Brings an extracted (temporary) backup database to the current EF migration: Python-era
     // packages at Alembic 20261125_0025 are adopted, older EF packages get pending migrations.
-    private static void EnsureCurrentSchema(string databasePath)
+    private void EnsureCurrentSchema(string databasePath, string operationId)
     {
+        var timer = Stopwatch.StartNew();
+        logger.LogInformation("Backup database migration started operation_id={OperationId} file={FileName} bytes={Bytes}",
+            operationId, Path.GetFileName(databasePath), new FileInfo(databasePath).Length);
         try
         {
-            DatabaseMigrator.Migrate(databasePath);
+            var pending = DatabaseMigrator.Migrate(databasePath);
+            logger.LogInformation(
+                "Backup database migration completed operation_id={OperationId} file={FileName} applied_migrations={MigrationCount} migrations={Migrations} elapsed_ms={ElapsedMs}",
+                operationId, Path.GetFileName(databasePath), pending.Count,
+                string.Join(",", pending), timer.ElapsedMilliseconds);
         }
         catch (InvalidOperationException exception)
         {
+            logger.LogWarning(exception, "Backup database migration rejected operation_id={OperationId} elapsed_ms={ElapsedMs}",
+                operationId, timer.ElapsedMilliseconds);
             throw new BackupException($"This backup cannot be migrated to the current schema: {exception.Message}");
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Backup database migration failed operation_id={OperationId} elapsed_ms={ElapsedMs}",
+                operationId, timer.ElapsedMilliseconds);
+            throw;
         }
     }
 
@@ -777,6 +1086,23 @@ public sealed class SqliteBackupManager(
 
     private static string? Truncate(string? value, int maximum) =>
         string.IsNullOrWhiteSpace(value) ? null : value[..Math.Min(value.Length, maximum)];
+
+    private void LogIoProgress(string phase, string operationId, long completedBytes, long? totalBytes, Stopwatch timer)
+    {
+        double? percent = totalBytes is > 0 ? Math.Round(completedBytes * 100d / totalBytes.Value, 1) : null;
+        logger.LogInformation(
+            "Backup I/O progress phase={Phase} operation_id={OperationId} completed_bytes={CompletedBytes} total_bytes={TotalBytes} percent={Percent} elapsed_ms={ElapsedMs} mib_per_second={MiBPerSecond}",
+            phase, operationId, completedBytes, totalBytes, percent, timer.ElapsedMilliseconds,
+            ThroughputMiBPerSecond(completedBytes, timer));
+    }
+
+    private IDisposable StartHeartbeat(string phase, string operationId, Stopwatch timer) =>
+        new Timer(_ => logger.LogInformation("Backup operation still running phase={Phase} operation_id={OperationId} elapsed_ms={ElapsedMs}",
+                phase, operationId, timer.ElapsedMilliseconds),
+            null, TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15));
+
+    private static double ThroughputMiBPerSecond(long bytes, Stopwatch timer) =>
+        Math.Round(bytes / 1048576d / Math.Max(timer.Elapsed.TotalSeconds, 0.001), 1);
 
     private static string BackupFilename(string category, string createdAt, string id)
     {
@@ -974,10 +1300,33 @@ public sealed class SqliteBackupManager(
         File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
     }
 
-    private static string Sha256(string path)
+    private string Sha256(string path, string operationId)
     {
+        var timer = Stopwatch.StartNew();
+        var totalBytes = new FileInfo(path).Length;
+        logger.LogInformation("SQLite SHA-256 started operation_id={OperationId} file={FileName} bytes={Bytes}",
+            operationId, Path.GetFileName(path), totalBytes);
         using var stream = File.OpenRead(path);
-        return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[8 * 1024 * 1024];
+        long hashedBytes = 0;
+        var nextProgressLog = IoProgressLogInterval;
+        while (true)
+        {
+            var read = stream.Read(buffer, 0, buffer.Length);
+            if (read == 0) break;
+            hash.AppendData(buffer, 0, read);
+            hashedBytes += read;
+            if (hashedBytes >= nextProgressLog)
+            {
+                LogIoProgress("sha256", operationId, hashedBytes, totalBytes, timer);
+                nextProgressLog += IoProgressLogInterval;
+            }
+        }
+        logger.LogInformation("SQLite SHA-256 completed operation_id={OperationId} file={FileName} bytes={Bytes} elapsed_ms={ElapsedMs} mib_per_second={MiBPerSecond}",
+            operationId, Path.GetFileName(path), hashedBytes, timer.ElapsedMilliseconds,
+            ThroughputMiBPerSecond(hashedBytes, timer));
+        return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
     }
 
     private sealed record PreparedStage(

@@ -79,7 +79,8 @@ int Restore(SqliteConnectionFactory connections, string package, bool maintenanc
     var manager = new SqliteBackupManager(connections, new BackupEncryptionSettings(
         configuration["BACKUP_ENCRYPTION_KEYS"] ?? "",
         configuration["BACKUP_ENCRYPTION_ACTIVE_KEY_ID"] ?? "primary",
-        configuration["BACKUP_MAX_BYTES"] ?? "10737418240"));
+        configuration["BACKUP_MAX_BYTES"] ?? "10737418240"),
+        host.Services.GetRequiredService<ILogger<SqliteBackupManager>>());
     string stageId;
     using (var stream = File.OpenRead(package))
     {

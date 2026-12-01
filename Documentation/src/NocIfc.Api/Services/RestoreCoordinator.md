@@ -18,7 +18,7 @@ The background task reports progress, waits up to ten minutes for:
 
 The Worker/Webhook status freshness and process ID matching are enforced by `IRestoreMaintenanceControl`. The coordinator checks the active restore ID during polling and fails if maintenance was cleared before drain. Poll interval is 500 ms. Timeout fails before installation and leaves the current DB unmodified.
 
-After drain, it calls `RestoreStagedBackup(..., maintenanceConfirmed:true)` with a progress callback that persists the validation, safety-backup, rollback, and install phases. It then reports reload progress, marks completion, and removes the active marker. Restored sessions/account links have already been invalidated by the backup manager. Any failure is logged with restore ID and converted into bounded progress text; a second guarded `FinishRestore(error, ...)` attempt releases maintenance state. If even that fails, an error is logged and the marker may remain for operator recovery.
+After drain, it calls `RestoreStagedBackup(..., maintenanceConfirmed:true)` with a progress callback that persists the validation, safety-backup, rollback, and install phases. It then reports reload progress, marks completion, and removes the active marker. Restored sessions/account links have already been invalidated by the backup manager. Structured logs carry both restore and stage IDs at start/completion, phase updates, quiesce heartbeat, and failures. Any failure is logged with exception and elapsed time, then converted into bounded progress text; a second guarded `FinishRestore(error, ...)` attempt releases maintenance state. If even that fails, an error is logged and the marker may remain for operator recovery.
 
 ## Concurrency and lifetime
 

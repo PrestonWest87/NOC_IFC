@@ -1200,6 +1200,16 @@ function BackupRestoreTab({
   const restorePercent = Math.max(0, Math.min(100, restoreStatus?.percent ?? 0));
 
   useEffect(() => {
+    if (!activeRestoreId || !restoreStatus) return;
+    console.info("[backup-restore] status", {
+      restoreId: activeRestoreId,
+      state: restoreStatus.state,
+      percent: restoreStatus.percent,
+      message: restoreStatus.message,
+    });
+  }, [activeRestoreId, restoreStatus?.state, restoreStatus?.percent, restoreStatus?.message]);
+
+  useEffect(() => {
     if (!activeRestoreId) return;
     localStorage.setItem(restoreIdKey, activeRestoreId);
     sessionStorage.removeItem(restoreIdKey);
@@ -1259,13 +1269,88 @@ function BackupRestoreTab({
   });
 
   const stageBackupMutation = useMutation({
-    mutationFn: (file: File) => {
+    mutationFn: async (file: File) => {
       const formData = new FormData();
       formData.append("file", file);
+      const uploadId = globalThis.crypto?.randomUUID?.()
+        ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+      const startedAt = performance.now();
+      let lastLoaded = 0;
+      let lastTotal: number | null = null;
+      let lastPercent = -1;
+      let lastLoggedAt = startedAt;
+      let lastLoggedPercent = -5;
       setStageUploadPercent(0);
-      return api.post("/admin/backups/staged", formData, {
-        onUploadProgress: (event) => setStageUploadPercent(Math.round((event.loaded / (event.total || file.size)) * 100)),
-      });
+      console.info("[backup-upload] started", { uploadId, fileBytes: file.size });
+      try {
+        const response = await api.post("/admin/backups/staged", formData, {
+          headers: { "X-Backup-Upload-Id": uploadId },
+          onUploadProgress: (event) => {
+            const now = performance.now();
+            const total = event.total ?? null;
+            const percent = Math.round((event.loaded / (total || file.size)) * 100);
+            if (event.loaded < lastLoaded || (lastPercent >= 0 && percent < lastPercent)) {
+              console.warn("[backup-upload] progress regressed", {
+                uploadId,
+                previousLoadedBytes: lastLoaded,
+                loadedBytes: event.loaded,
+                previousTotalBytes: lastTotal,
+                totalBytes: total,
+                previousPercent: lastPercent,
+                percent,
+                elapsedMs: Math.round(now - startedAt),
+              });
+            }
+            if (percent >= 100 && lastPercent < 100) {
+              console.info("[backup-upload] request body sent; waiting for server preparation", {
+                uploadId,
+                loadedBytes: event.loaded,
+                totalBytes: total,
+                fileBytes: file.size,
+                elapsedMs: Math.round(now - startedAt),
+              });
+            }
+            if (percent - lastLoggedPercent >= 5 || now - lastLoggedAt >= 5000) {
+              console.info("[backup-upload] progress", {
+                uploadId,
+                loadedBytes: event.loaded,
+                totalBytes: total,
+                fileBytes: file.size,
+                percent,
+                elapsedMs: Math.round(now - startedAt),
+              });
+              lastLoggedAt = now;
+              lastLoggedPercent = percent;
+            }
+            lastLoaded = event.loaded;
+            lastTotal = total;
+            lastPercent = percent;
+            setStageUploadPercent(percent);
+          },
+        });
+        console.info("[backup-upload] request completed", {
+          uploadId,
+          stageId: response.data?.stage_id,
+          stagedBytes: response.data?.size_bytes,
+          elapsedMs: Math.round(performance.now() - startedAt),
+        });
+        return response;
+      } catch (error: any) {
+        console.error("[backup-upload] request failed", {
+          uploadId,
+          loadedBytes: lastLoaded,
+          totalBytes: lastTotal,
+          fileBytes: file.size,
+          percent: lastPercent,
+          elapsedMs: Math.round(performance.now() - startedAt),
+          status: error?.response?.status,
+          message: error?.message,
+          detail: typeof error?.response?.data?.detail === "string"
+            ? error.response.data.detail.slice(0, 300)
+            : undefined,
+        });
+        throw error;
+      }
     },
     onSettled: () => setStageUploadPercent(null),
     onSuccess: (response) => {
@@ -1278,16 +1363,28 @@ function BackupRestoreTab({
   });
 
   const restoreStagedMutation = useMutation({
-    mutationFn: (stageId: string) => api.post(`/admin/backups/staged/${encodeURIComponent(stageId)}/restore`),
-    onSuccess: (response) => {
+    mutationFn: (stageId: string) => {
+      console.info("[backup-restore] start requested", { stageId });
+      return api.post(`/admin/backups/staged/${encodeURIComponent(stageId)}/restore`);
+    },
+    onSuccess: (response, stageId) => {
       const restoreId = response.data.restore_id;
+      console.info("[backup-restore] start accepted", { stageId, restoreId });
       localStorage.setItem(restoreIdKey, restoreId);
       sessionStorage.removeItem(restoreIdKey);
       setActiveRestoreId(restoreId);
       setRestoreResult(null);
       setNotice("Restore started. API writes, scheduled jobs, and webhook intake are paused until it finishes.");
     },
-    onError: (e: any) => setNotice(getApiErrorMessage(e, "Could not start the restore.")),
+    onError: (e: any, stageId) => {
+      console.error("[backup-restore] start failed", {
+        stageId,
+        status: e?.response?.status,
+        message: e?.message,
+        detail: typeof e?.response?.data?.detail === "string" ? e.response.data.detail.slice(0, 300) : undefined,
+      });
+      setNotice(getApiErrorMessage(e, "Could not start the restore."));
+    },
   });
 
   const deleteBackupMutation = useMutation({
