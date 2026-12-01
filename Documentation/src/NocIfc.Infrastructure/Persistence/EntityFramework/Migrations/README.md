@@ -1,0 +1,13 @@
+# `NocIfc.Infrastructure/Persistence/EntityFramework/Migrations/`
+
+**Source:** [`src/NocIfc.Infrastructure/Persistence/EntityFramework/Migrations/`](../../../../../../src/NocIfc.Infrastructure/Persistence/EntityFramework/Migrations/)
+
+EF Core migrations are the only schema history on `dev` and `dev-c`; Alembic and its Python revisions are retired.
+
+| File | Role |
+|---|---|
+| `*_Baseline_Alembic_20261125_0025.cs` | Creates the Alembic `20261125_0025` schema for new databases. Adopted databases record it as applied without running it. It was generated once and hand-edited to drop `AUTOINCREMENT` (Alembic integer keys are plain rowid aliases). **Never regenerate or edit it.** |
+| `*.Designer.cs`, `NocIfcDbContextModelSnapshot.cs` | EF-generated model snapshots used to compute the next migration. |
+| `alembic_20261125_0025.schema` | Embedded normalized snapshot of the Alembic schema; see [`SchemaSnapshot`](../SchemaSnapshot.md). |
+
+New migrations are generated with `dotnet ef migrations add` (see [`NocIfcDbContext`](../NocIfcDbContext.md)) and applied by [`NocIfc.Migrator`](../../../../NocIfc.Migrator/Program.md). Every migration is forward-only. Roll back by restoring the automatic or manual backup taken before upgrading. A table that a later migration creates or rebuilds gets EF's `AUTOINCREMENT` keys, which only stops deleted ids from being reused.

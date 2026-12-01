@@ -1,0 +1,11 @@
+# `NocIfc.Api/Services/DashboardBriefGenerationState.cs`
+
+**Source:** [`src/NocIfc.Api/Services/DashboardBriefGenerationState.cs`](../../../../src/NocIfc.Api/Services/DashboardBriefGenerationState.cs)
+
+## Background generation tracker
+
+This singleton starts Unified, Global, and Internal Dashboard brief generation outside the request thread. `StartUnified`, `StartGlobal`, and `StartInternal` create a GUID and initial progress record, acquire the restore background-writer gate, then launch the matching scoped application command on `Task.Run`. If restore is active, the GUID still returns with an immediate error progress record and no task starts.
+
+Progress callbacks replace the dictionary value with the command's current `BriefGenerationProgress`; `GetProgress` returns the current process-local value or `null`. Failed `BriefGenerationResult` is translated to error state, and thrown exceptions are logged with generation ID/kind but returned as a generic safe failure message. The restore writer count is released in `finally` for every started task.
+
+Progress is not persisted, has no expiry/cleanup in this class, and is lost on API restart. The browser's polling/session storage must reconnect using the generation ID while this API process remains alive. The state holder does not authorize requests; controllers enforce page/tab/action grants on both start and poll routes.

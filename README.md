@@ -31,7 +31,7 @@ Provides the high-level operating picture, including operational metrics, global
 
 ### Threat Telemetry
 
-Collects and organizes RSS and OSINT articles, CISA Known Exploited Vulnerabilities, cloud provider outages, and nearby crime incidents. Analysts can filter, search, pin, provide feedback on, and review scored intelligence.
+Collects and organizes RSS and OSINT articles, CISA Known Exploited Vulnerabilities, cloud provider outages, and nearby crime incidents. Analysts can filter, search, pin, and review scored intelligence.
 
 ### Regional Grid
 
@@ -114,7 +114,7 @@ External source availability varies. A source can be temporarily blocked, unavai
 
 ## Runtime Overview
 
-The project runs as a Docker Compose stack:
+On `dev`, the tracked `compose.yaml` includes `compose.dev-c.yaml` and runs the C# API, Worker, and SolarWinds Webhook with the existing React/Nginx frontend. The Python runtime and migration tooling have been removed. The separate `dev-c` branch retains its own isolated project and database directory.
 
 ```text
 Analyst browser
@@ -125,11 +125,11 @@ React web workspace :8503
       +---- REST API host :8102 (container :8101)
       |             |
       |             v
-      |       Shared database
+      |       ./data-dev/noc_fusion.db
       |
       +---- Worker: scheduled collection, scoring, briefs, escalation
 
-SolarWinds Orion ---> Webhook gateway host :8099 (container :8100) ---> Shared database
+SolarWinds Orion ---> Webhook gateway host :8099 (container :8100) ---> Same database
 ```
 
 | Service | Purpose | Host port |
@@ -140,7 +140,7 @@ SolarWinds Orion ---> Webhook gateway host :8099 (container :8100) ---> Shared d
 | `web` | Production React workspace served by nginx | 8503 (container 5173) |
 | `web-dev` | Optional Vite development workspace with hot reload | 5174 (container 5173) |
 
-The `dev` branch Compose project is named `noc-ifc-dev`; it uses SQLite stored in `./data-dev`, separate from the existing instance's `./data`. The API, worker, and webhook share the dev database file and attach to Docker's built-in bridge network without allocating another subnet.
+The C# dev project is named `noc-ifc-dev`; it uses isolated SQLite storage in `./data-dev`. The parallel `dev-c` project uses `noc-ifc-dev-c` and `./data-dev-c`. The frontend and API/WebSocket proxy use Docker's built-in bridge/host-gateway route without allocating another subnet.
 
 ## Quick Start
 
@@ -152,19 +152,20 @@ The `dev` branch Compose project is named `noc-ifc-dev`; it uses SQLite stored i
 - Outbound access to configured data sources is required for ingestion.
 - An LLM provider is optional, but required for AI-generated briefs and summaries.
 
-### Start the Dev-Branch Stack
+### Start the C# dev Stack
 
 ```bash
 cp .env.example .env
 ```
 
-Set `DEFAULT_ADMIN_PASSWORD` in `.env` before the first startup. Then build and start the services:
+Set `DEFAULT_ADMIN_PASSWORD` in `.env` before the first startup, create the data directory, then build and start the services. The one-shot `migrate` service creates a database, adopts a compatible Alembic `20261125_0025` database in place, or applies pending EF migrations before seeding defaults. Back up an existing `data-dev` database before its first C# startup:
 
 ```bash
-docker compose up --build -d
+mkdir -m 700 -p data-dev
+DEV_C_UID="$(id -u)" DEV_C_GID="$(id -g)" docker compose up --build -d
 ```
 
-Open `http://localhost:8503` and sign in as `admin` using the configured password.
+Open `http://localhost:8503` locally or `http://<server-ip>:8503` from the LAN, then sign in as `admin` using the configured password.
 
 Verify the deployment:
 
@@ -173,17 +174,18 @@ docker compose ps
 curl http://localhost:8102/health
 curl http://localhost:8102/ready
 curl http://localhost:8099/health
+curl http://localhost:8503/health
 ```
 
-### Start Development Mode
+### Development Mode (Vite HMR)
 
-Development mode adds a Vite workspace with hot reload on host port `5174` (container port `5173`):
+The optional `dev` profile adds Vite on host port `5174` alongside the production web container:
 
 ```bash
-docker compose --profile dev up --build -d
+DEV_C_UID="$(id -u)" DEV_C_GID="$(id -g)" docker compose --profile dev up --build -d
 ```
 
-The Nginx web container is exposed on host port `8503`; the `web-dev` container is available on host port `5174`. The API, webhook, and HMR ports are adjacent to main's ports; the dev UI uses 8503 as configured.
+Open `http://localhost:5174` for hot reload; API and WebSocket requests proxy to the C# backend on host port `8102`.
 
 ## Initial Configuration
 
@@ -232,7 +234,6 @@ The worker runs scheduled jobs without requiring an analyst to trigger each coll
 | Global Threat Brief | Daily at 02:00 |
 | Daily email brief | 07:00 Central time |
 | Daily Fusion report | Daily at 06:00 Central time |
-| ML retraining | Sunday at 02:00 |
 | Encrypted full-database backup | Sunday at 00:00 Central time; retains the latest three scheduled packages |
 
 The scheduler prevents the same job from overlapping with itself and limits concurrent scheduled work. External errors are logged and do not intentionally stop the scheduler loop.
@@ -259,7 +260,7 @@ Users authenticate with database-backed session tokens. The system is not using 
 - Action permissions for operations such as dispatching RCA tickets.
 - Allowed site types for facility-level access.
 
-Permission keys are exact and case-sensitive. The complete page, tab, action, and site-type catalog, built-in role grants, and enforcement boundaries are in [Permissions](./docs/PERMISSIONS.md). Examples:
+Permission keys are exact and case-sensitive. The complete page, tab, action, and site-type catalog, built-in role grants, and enforcement boundaries are in [Permissions](./Documentation/PERMISSIONS.md). Examples:
 
 - `Action: Dispatch RCA Tickets`
 - `Action: Manage Site Maintenance`
@@ -315,7 +316,7 @@ Before database maintenance or a reset, create a verified backup. Do not remove 
 - Keep `.env` out of version control.
 - Set a unique administrator password before first boot.
 - Restrict `CORS_ORIGINS` to approved browser origins.
-- Restrict dev webhook port `8099` to approved webhook senders.
+- Restrict webhook host port `8099` to approved webhook senders.
 - Keep dev ports `8099` and `8102` off the public internet unless protected by a firewall and reverse proxy.
 - Use HTTPS through a reverse proxy for production access.
 - Keep the API, worker, and webhook on the same host with access to the shared SQLite data directory.
@@ -324,30 +325,30 @@ Before database maintenance or a reset, create a verified backup. Do not remove 
 
 ## Documentation Map
 
-The detailed documentation is organized under [`docs/`](./docs/):
+The detailed documentation is organized under [`Documentation/`](./Documentation/); begin with its [index](./Documentation/README.md):
 
 | Need | Guide |
 |---|---|
-| Install and configure | [Getting Started](./docs/GETTING_STARTED.md) |
-| Deploy and harden | [Deployment](./docs/DEPLOYMENT.md) |
-| Understand the system | [Architecture](./docs/ARCHITECTURE.md) |
-| Review page, tab, action, and site-type access | [Permissions](./docs/PERMISSIONS.md) |
-| Use the workspace | [User Guide](./docs/USER_GUIDE.md) |
-| Review REST endpoints | [API Reference](./docs/API.md) |
-| Understand data storage | [Database Schema](./docs/DATABASE_SCHEMA.md) |
-| Check migration compatibility for older SQLite databases | [Migration Compatibility](./docs/MIGRATION_COMPATIBILITY.md) |
-| Understand scheduled work | [Scheduler](./docs/SCHEDULER.md) |
-| Change frequencies and settings | [Operations Reference](./docs/OPERATIONS_REFERENCE.md) |
-| Diagnose problems | [Troubleshooting](./docs/TROUBLESHOOTING.md) |
-| Work with Git and GitHub safely | [Git Operations](./docs/GIT_OPERATIONS.md) |
-| Maintain, back up, and recover production | [Maintenance Guide](./docs/MAINTENANCE.md) |
-| Follow ingestion and trigger flows | [Data Flows](./docs/DATA_FLOWS.md), [Trigger Flows](./docs/TRIGGER_ACTION_FLOWS.md) |
-| Find function-level detail | [Code Reference](./docs/CODE_REFERENCE.md) |
-| Review the documentation audit | [Documentation Audit](./docs/DOCUMENTATION_AUDIT.md) |
-| Plan future source docstrings/comments | [In-Code Documentation Plan](./docs/IN_CODE_DOCUMENTATION_PLAN.md) |
+| Install and configure | [Getting Started](./Documentation/GETTING_STARTED.md) |
+| Deploy and harden | [Deployment](./Documentation/DEPLOYMENT.md) |
+| Understand the system | [Architecture](./Documentation/ARCHITECTURE.md) |
+| Review page, tab, action, and site-type access | [Permissions](./Documentation/PERMISSIONS.md) |
+| Use the workspace | [User Guide](./Documentation/USER_GUIDE.md) |
+| Review REST endpoints | [API Reference](./Documentation/API.md) |
+| Understand data storage | [Database Schema](./Documentation/DATABASE_SCHEMA.md) |
+| Check migration compatibility for older SQLite databases | [Migration Compatibility](./Documentation/MIGRATION_COMPATIBILITY.md) |
+| Understand scheduled work | [Scheduler](./Documentation/SCHEDULER.md) |
+| Change frequencies and settings | [Operations Reference](./Documentation/OPERATIONS_REFERENCE.md) |
+| Diagnose problems | [Troubleshooting](./Documentation/TROUBLESHOOTING.md) |
+| Work with Git and GitHub safely | [Git Operations](./Documentation/GIT_OPERATIONS.md) |
+| Maintain, back up, and recover production | [Maintenance Guide](./Documentation/MAINTENANCE.md) |
+| Follow ingestion and trigger flows | [Data Flows](./Documentation/DATA_FLOWS.md), [Trigger Flows](./Documentation/TRIGGER_ACTION_FLOWS.md) |
+| Find per-file source detail | [Code Reference](./Documentation/CODE_REFERENCE.md) |
+| Review the documentation audit | [Documentation Audit](./Documentation/DOCUMENTATION_AUDIT.md) |
+| Maintain per-file source documentation | [Source-Documentation Maintenance Standard](./Documentation/IN_CODE_DOCUMENTATION_PLAN.md) |
 | Review changes | [Changelog](./CHANGELOG.md) |
 
-`docs/` is the only documentation root. The `docs/reference/` tree contains detailed module, service, worker, frontend, and configuration references.
+`Documentation/` is the only documentation root. `Documentation/src/` mirrors the active C# backend; `Documentation/web/src/` mirrors the React frontend. Each tracked runtime/support source file has a source-linked page. Scaffolded EF entity and generated migration files are documented per folder; QA tests are excluded from per-file pages. Historical `main` branch engineering records are isolated under [`Documentation/history/main/`](./Documentation/history/main/).
 
 ## AI-Generated Project Disclaimer
 

@@ -4,11 +4,27 @@
 
 Enterprise intelligence HUD for Network Operations Centers. Ingests RSS feeds, weather/telemetry data, crime incidents, and SolarWinds alerts. Processes through an AI-powered correlation engine with CIS scoring, generates risk briefs, and provides real-time visualization via a React SPA with WebSocket updates.
 
-The application rewrite is on `architecture/monolith-to-decoupled` — a decoupled FastAPI + React SPA. Earlier completed work was user-directed on `main`; current Operational Email and Settings reference-directory work remains on the published `dev` branch based on `origin/main`.
+The decoupled FastAPI + React SPA is on `architecture/monolith-to-decoupled`. The `dev` branch now carries the C# API, Worker, Webhook, EF Core persistence, and React SPA after the user-directed merge of `feature/ef-core-persistence`. The parallel `dev-c` branch retains its own isolated C# Compose project and data directory.
 
 Automated tests under `tests/` are local-only and intentionally excluded from version control by user request. Do not stage or re-add test files unless asked.
 
-## Active Implementation Plan — Operational Email
+## `dev-c` Branch Override
+
+When the current branch is `dev-c`, the C# API, Worker, and Webhook plus the React frontend run through tracked `compose.yaml` and `compose.dev-c.yaml`. The legacy Python runtime and migration tooling are removed. EF Core migrations under `src/NocIfc.Infrastructure/Persistence/EntityFramework/Migrations/` own the SQLite schema; the one-shot Compose `migrate` service (`src/NocIfc.Migrator`) creates, adopts (Alembic `20261125_0025`), or migrates the database and seeds defaults before the other hosts start. Never edit or regenerate the baseline migration or `alembic_20261125_0025.schema`. See `README_DEV_C.md` for the conversion record.
+
+On `dev`, the same C# runtime uses project `noc-ifc-dev`, `./data-dev`, and host ports 8102 (API), 8099 (webhook), 8503 (web), and 5174 (Vite HMR). Keep it isolated from `dev-c`'s `noc-ifc-dev-c` project and `./data-dev-c` storage.
+
+### Completed Implementation Plan — EF Core schema ownership (`feature/ef-core-persistence`, from `dev-c`)
+
+- [x] Scaffold the EF Core model from the Alembic `20261125_0025` schema; keep EF writes in the existing storage conventions (date format, app-side defaults from `contracts/column_defaults.json`, on-update timestamps).
+- [x] Add a hand-checked baseline migration that recreates the Alembic schema exactly, with an embedded normalized schema snapshot and adoption of existing Alembic databases without schema or data changes.
+- [x] Port bootstrap seeding to `DatabaseSeeder`; add `NocIfc.Migrator` (migrate/seed and offline `restore`), the Compose `migrate` service, EF-based readiness, and backup/restore migration of staged packages.
+- [x] Remove `migrations/`, `src/core/`, `src/models/`, `tools/offline-python/`, and `alembic.ini`; update Documentation.
+- [x] Verify 307 .NET tests, the backend Docker build, adoption of a live-shaped database through Compose, offline restore of a Python-era backup, and that the Python `main` release still starts on an adopted database.
+
+## Historical Implementation Plans — Operational Email and Settings
+
+The completed checklists below record the Python-era `dev` work. That runtime was replaced on this branch by the user-directed C# merge on 2026-12-01; use the current runtime guidance above and the C# documentation below.
 
 **Implementation branch:** `dev`, based on the clean `origin/main` commit and published as `origin/dev`. Keep this feature on `dev` only; do not merge it into `main` or `architecture/monolith-to-decoupled` without a later user request. Preserve the unrelated untracked integration-plan documents in the worktree. The dev Compose project is `noc-ifc-dev`, uses `./data-dev` and Docker's built-in `bridge` network, and publishes host ports 8102 (API), 8099 (webhook), 8503 (web), and 5174 (Vite HMR).
 
@@ -160,7 +176,7 @@ Automated tests under `tests/` are local-only and intentionally excluded from ve
 
 ## Completed Implementation Plan — Startup Migrations and Efficiency
 
-**Implementation branch:** `main` (user-directed). The checked-in progress log is `docs/IMPLEMENTATION_LOG_EFFICIENCY_AND_MIGRATIONS.md`. Verified changes are synchronized to `/tmp/opencode/noc-arch` (`architecture/monolith-to-decoupled`) and parity-checked.
+**Implementation branch:** `main` (user-directed). The checked-in progress log is `Documentation/history/main/IMPLEMENTATION_LOG_EFFICIENCY_AND_MIGRATIONS.md`. Verified changes are synchronized to `/tmp/opencode/noc-arch` (`architecture/monolith-to-decoupled`) and parity-checked. This historical main-branch plan is not the active C# runtime guide.
 
 - [x] Confirm clean `main` worktree and record the implementation plan/log.
 - [x] Add Alembic startup migration runner, SQLite lock, and legacy adoption revision; run migrations before pragmas, seeds, API readiness, or jobs.
@@ -246,35 +262,30 @@ Automated tests under `tests/` are local-only and intentionally excluded from ve
 
 ## Documentation Index
 
-Comprehensive enterprise documentation is in `docs/`:
-
-See [docs/README.md](docs/README.md) for the complete documentation catalog. The entries below highlight the main architecture and operational references.
+On `dev` and `dev-c`, canonical C# runtime documentation is in [`Documentation/`](Documentation/). Start with [Documentation README](Documentation/README.md), [C# source references](Documentation/src/README.md), and [source-to-doc map](Documentation/CODE_REFERENCE.md). The historical Python runtime reference corpus is not part of the active source tree.
 
 | Document | Contents |
 |----------|----------|
-| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | System context, C4 container model, technology stack, data flow overview, security, scalability |
-| [GETTING_STARTED.md](docs/GETTING_STARTED.md) | Installation, first startup, environment setup, and initial operations |
-| [USER_GUIDE.md](docs/USER_GUIDE.md) | Current workspace features and operator workflows |
-| [API.md](docs/API.md) | Complete REST operation inventory and endpoint behavior; path/method coverage is checked against the FastAPI OpenAPI schema |
-| [PERMISSIONS.md](docs/PERMISSIONS.md) | Exact page, tab, action, site-type, built-in-role, and enforcement contracts |
-| [DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) | All 45 tables with columns, types, constraints, indexes, relationships, migration strategy, retention policies |
-| [MIGRATION_COMPATIBILITY.md](docs/MIGRATION_COMPATIBILITY.md) | Supported older SQLite upgrade shapes, additive migration behavior, failure handling, and safety-test coverage |
-| [DATA_FLOWS.md](docs/DATA_FLOWS.md) | Ingestion, scoring, internal risk, reporting, webhook/AIOps, hazard/telemetry, provider-worker, and retention flows |
-| [TRIGGER_ACTION_FLOWS.md](docs/TRIGGER_ACTION_FLOWS.md) | Every trigger (webhook, scheduler, user action, WebSocket) mapped to its complete action flow |
-| [SERVICES.md](docs/SERVICES.md) | All 11 service modules with function signatures, class hierarchies, call chains, dependencies |
-| [SCHEDULER.md](docs/SCHEDULER.md) | All 22 registry-managed background jobs with schedules, execution order, thread safety, retention policies |
-| [ESCALATION.md](docs/ESCALATION.md) | Tiered alert escalation: SLA dictionaries, business hours, dispatch channels, cascade detection, flapping logic |
-| [WEBHOOK.md](docs/WEBHOOK.md) | SolarWinds webhook gateway: payload normalization, device classification, resolution detection |
-| [FRONTEND.md](docs/FRONTEND.md) | React SPA: component tree, routing, hooks, state management, theme system, WebSocket client |
-| [DEPLOYMENT.md](docs/DEPLOYMENT.md) | Docker Compose, environment variables, commands, production considerations, troubleshooting |
-| [OPERATIONS_REFERENCE.md](docs/OPERATIONS_REFERENCE.md) | Environment and application settings, service commands, scheduler defaults |
-| [MAINTENANCE.md](docs/MAINTENANCE.md) | Release, backup, migration, restore, and recurring maintenance procedures |
-| [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Diagnostics for API, worker, database, integration, and UI failures |
-| [CODE_REFERENCE.md](docs/CODE_REFERENCE.md) | Source-to-module reference index |
-| [DOCUMENTATION_AUDIT.md](docs/DOCUMENTATION_AUDIT.md) | Source-to-documentation audit scope, verified inventories, and observed source-level inconsistencies |
-| [IN_CODE_DOCUMENTATION_PLAN.md](docs/IN_CODE_DOCUMENTATION_PLAN.md) | Phased plan and style for future source docstrings and explanatory comments; no code edits are implied |
-| [IMPLEMENTATION_PLAN_EFFICIENCY_AND_MIGRATIONS.md](docs/IMPLEMENTATION_PLAN_EFFICIENCY_AND_MIGRATIONS.md) | Current startup migration, dependency, and efficiency implementation plan |
-| [IMPLEMENTATION_LOG_EFFICIENCY_AND_MIGRATIONS.md](docs/IMPLEMENTATION_LOG_EFFICIENCY_AND_MIGRATIONS.md) | Dated progress and verification record for the active implementation |
+| [Architecture](Documentation/ARCHITECTURE.md) | C# hosts, dependency direction, SQLite lifecycle, WebSocket/webhook boundaries |
+| [Getting Started](Documentation/GETTING_STARTED.md) | C# migration/bootstrap preparation and isolated dev Compose startup |
+| [User Guide](Documentation/USER_GUIDE.md) | Operator workflows in the current React/C# runtime |
+| [API](Documentation/API.md) | C# MVC/OpenAPI REST and WebSocket contracts, permissions, and status behavior |
+| [Permissions](Documentation/PERMISSIONS.md) | Shared exact page/tab/action/site-type permission contract and enforcement |
+| [Database Schema](Documentation/DATABASE_SCHEMA.md) | Shared 45-table SQLite schema, indexes, relationships, and retention |
+| [Migration Compatibility](Documentation/MIGRATION_COMPATIBILITY.md) | EF migration ownership, Alembic `20261125_0025` adoption, rollback boundary, and retired revision history |
+| [Data Flows](Documentation/DATA_FLOWS.md) | C# ingestion, AIOps, reporting, email, regional, and restore paths |
+| [Trigger and Action Flows](Documentation/TRIGGER_ACTION_FLOWS.md) | Webhook, scheduler, HTTP, and WebSocket caller-to-effect paths |
+| [Services](Documentation/SERVICES.md) | Modular C# application features, ports, adapters, and composition roots |
+| [Scheduler](Documentation/SCHEDULER.md) | All 21 C# Worker jobs, timing, startup, reload, and restore behavior |
+| [Escalation](Documentation/ESCALATION.md) | AIOps ticket/page policy and persistence boundaries |
+| [Webhook](Documentation/WEBHOOK.md) | C# SolarWinds signatures, bounds, queue, persistence, and readiness |
+| [Frontend](Documentation/FRONTEND.md) | React routes, state, permissions, WebSocket, and feature pages |
+| [Deployment](Documentation/DEPLOYMENT.md) | C# Compose topology, ports, host-side database prep, and environment |
+| [Operations Reference](Documentation/OPERATIONS_REFERENCE.md) | Runtime configuration and operator reference data |
+| [Maintenance](Documentation/MAINTENANCE.md) | Backups, restore, migration, retention, and release procedures |
+| [Troubleshooting](Documentation/TROUBLESHOOTING.md) | API, Worker, database, integration, and UI diagnosis |
+| [Documentation Audit](Documentation/DOCUMENTATION_AUDIT.md) | Verified C# source coverage and documentation checks |
+| [Conversion Record](README_DEV_C.md) | C# branch decisions, compatibility history, and issue #1 status |
 
 ---
 
@@ -284,9 +295,9 @@ See [docs/README.md](docs/README.md) for the complete documentation catalog. The
 
 | Service | Tech | Port | Purpose |
 |---------|------|------|---------|
-| `api` | FastAPI | 8102 -> 8101 | REST + WebSocket |
-| `worker` | Python scheduler | — | Background jobs (RSS, scoring, escalation) |
-| `webhook` | FastAPI | 8099 -> 8100 | SolarWinds webhook gateway |
+| `api` | .NET 10 / ASP.NET Core | 8102 -> 8101 | REST + WebSocket |
+| `worker` | .NET 10 Worker | — | Background jobs, email queue, retention, escalation |
+| `webhook` | .NET 10 / ASP.NET Core | 8099 -> 8100 | SolarWinds webhook gateway |
 | `web` | nginx / Vite | 8503 / 5174 | React SPA / Vite HMR |
 
 ### Developer Commands
@@ -316,7 +327,7 @@ cd web && npm run dev
 
 ### Environment Variables (`.env`)
 
-The complete environment template and source mapping are maintained in [`.env.example`](.env.example), [Getting Started](docs/GETTING_STARTED.md#environment-configuration), and [the environment reference](docs/reference/config/env_example.md). Do not maintain a second abbreviated variable list here.
+The complete environment template and source mapping are maintained in [`.env.example`](.env.example), [Getting Started](Documentation/GETTING_STARTED.md#environment-configuration), and [the environment reference](Documentation/config/env_example.md). Do not maintain a second abbreviated variable list here.
 
 ### Initial Access
 
@@ -342,7 +353,7 @@ The complete environment template and source mapping are maintained in [`.env.ex
 
 ### Permission Strings (must match exactly)
 
-`docs/PERMISSIONS.md` contains the complete catalog. `src/core/permissions.py` is the canonical backend/role-editor catalog; frontend route/tab/action references must match its keys and descriptions. Do not copy a partial grant list into new guides.
+`Documentation/PERMISSIONS.md` contains the complete catalog. `contracts/permission_catalog.json` is the shared permission contract; retained `src/core/permissions.py` supports host-side bootstrap, and `NocIfc.Application.Features.Identity.PermissionCatalog` adapts the same JSON for the active C# API. Frontend route/tab/action references must match its keys and descriptions. Do not copy a partial grant list into new guides.
 
 ### Frontend Routes
 
@@ -362,13 +373,35 @@ The complete environment template and source mapping are maintained in [`.env.ex
 
 ## Key Files
 
+On `dev` and `dev-c`, the active backend source is the C# modular monolith; the Python paths in the historical table below are absent. Current source ownership is documented per file under [`Documentation/src/`](Documentation/src/README.md).
+
+| Active C# path | Purpose |
+|---|---|
+| `src/NocIfc.Api/Program.cs` | MVC/API composition, middleware pipeline, CORS/OpenAPI, `/ws` route |
+| `src/NocIfc.Api/Controllers/` | Feature-scoped REST controllers and request/response adapters |
+| `src/NocIfc.Api/Services/` | Restore coordinator, AIOps WebSocket hub, process-local report-generation state |
+| `src/NocIfc.Application/Features/` | Use cases for identity, settings, threat, regional, AIOps, dashboard, reports, and email |
+| `src/NocIfc.Application/Abstractions/` | Narrow application ports implemented by infrastructure |
+| `src/NocIfc.Infrastructure/Persistence/Sqlite/` | Explicit SQLite query/transaction adapters |
+| `src/NocIfc.Infrastructure/Persistence/EntityFramework/` | EF Core model, compatibility conventions, migrations, adoption (`DatabaseMigrator`), and seeding (`DatabaseSeeder`) |
+| `src/NocIfc.Migrator/Program.cs` | One-shot migrate/seed host and offline `restore` command (Compose `migrate` service) |
+| `src/NocIfc.Infrastructure/Integrations/` | LLM, email, Elastic, RSS/CISA/cloud/crime, regional weather and telemetry providers |
+| `src/NocIfc.Worker/SchedulerWorker.cs` | Persisted scheduler reload, startup groups, non-overlap, restore coordination |
+| `src/NocIfc.Worker/ScheduledJobExecutor.cs` | Mapping of 21 registry job keys to application operations |
+| `src/NocIfc.Webhook/Program.cs` | HMAC/body-bounded SolarWinds ingress and queue host |
+| `web/src/` | Retained React/Vite user interface |
+| `contracts/permission_catalog.json` | Shared page/tab/action permission contract |
+| `contracts/column_defaults.json` | App-side column defaults applied on EF saves |
+
+### Legacy Python path notes (not present on `dev` or `dev-c`)
+
 | File | Purpose |
 |------|---------|
 | `src/api/main.py` | FastAPI app entry, router mounting, WebSocket manager |
 | `src/api/routes/*.py` | 18 route modules, including permissions, user administration, application settings, and Operational Email |
 | `src/services.py` | Central data-access and domain-service module |
 | `src/services/aiops_engine.py` | EnterpriseAIOpsEngine — clustering, patient zero, RCA |
-| `src/services/logic.py` | HybridScorer — keyword + ML scoring |
+| `src/services/logic.py` | KeywordScorer — keyword-only scoring before the C# conversion |
 | `src/services/categorizer.py` | Article categorization (9 regex categories) |
 | `src/services/ioc_extractor.py` | IOC extraction (21 rule types across 5 categories) |
 | `src/core/db.py` | SQLite-only engine/session + startup migration/bootstrap entrypoint |
@@ -386,7 +419,10 @@ The complete environment template and source mapping are maintained in [`.env.ex
 | `src/core/restore_control.py` | Cross-process maintenance marker, API drain counters, and restore progress state |
 | `src/core/ui_restore.py` | UI restore orchestration, writer quiescence, and runtime refresh |
 | `src/models/schema.py` | 45 SQLAlchemy models |
-| `src/core/permissions.py` | Canonical page, tab, and action permission catalog |
+| `contracts/permission_catalog.json` | Shared page, tab, and action permission contract |
+| `src/core/permissions.py` | Python adapter for the shared permission contract |
+| `NocIfc.sln` | C# modular backend solution active on `dev` and `dev-c` |
+| `src/NocIfc.Api/Controllers/` | C# MVC API controllers; keep them thin and call application use cases |
 | `src/core/site_contact_validation.py` | Shared server-side validation for optional site contact fields |
 | `src/api/routes/settings.py` | Settings reads, including tab-authorized Email Contacts and Network Orders directories |
 | `web/src/components/EmailContactsSettingsTab.tsx` | Fiber and ONPAGE email-contact directory editor/read view |
@@ -411,49 +447,26 @@ The complete environment template and source mapping are maintained in [`.env.ex
 
 ## Scheduler Jobs
 
-| Job | Interval | Description |
-|-----|----------|-------------|
-| NWS Active Alerts | 1 min | One combined Arkansas + all six bordering-state NWS poll, CAP lifecycle reconcile |
-| RSS Feed Fetch | 5 min | Async RSS ingestion → score → categorize → extract IOCs → dedup |
-| Article Enrichment | 3 min | Full-content extraction for high-score articles |
-| Maintenance Expiry | 5 min | Clear site maintenance after its ETR |
-| Crime Fetch | 10 min | Crime API data + perimeter alert dispatch |
-| Regional Hazards | 7 min | SPC outlooks, USGS earthquakes, wildfire data, site intersections |
-| Cloud Outages | 8 min | Cloud/SaaS status feeds, including Microsoft 365 |
-| Telemetry Sync | 6 min | ORNL power, RIPE BGP visibility, and IODA ISP outages |
-| Elastic Cache Sync | 6 min | Refresh high-severity Elastic events |
-| CISA KEV | 7 hours | Known Exploited Vulnerabilities catalog |
-| Internal Risk | 2 hours | Internal CIS scoring pipeline |
-| Rolling Summary | 30 min | AI shift handoff summary |
-| Unified Brief | 6 hours | AI map-reduce brief generation |
-| Global Brief | Daily 02:00 | AI map-reduce US critical infrastructure threat brief |
-| Internal Brief | 3 hours | AI map-reduce internal asset OSINT correlation brief |
-| Tiered Escalation | 1 min | P1-P5 SLA, cascade, flapping, oncall paging |
-| DB Maintenance | 60 min | Dedup + data purge per retention policy |
-| ML Retrain | Sunday 02:00 | scikit-learn model training + hot reload |
-| Encrypted Database Backup | Sunday 00:00 America/Chicago | Full SQLite + model snapshot; retain latest three scheduled backups |
-| Daily Fusion Report | 06:00 America/Chicago | Generate and store the previous day's report |
-| Daily Email Brief | 07:00 America/Chicago | Email unified brief to recipients |
-| Operational Email Queue | 1 min | Persistent one-time/daily/weekly message delivery; cannot be disabled |
+`dev` and `dev-c` use the C# registry documented in [`Documentation/SCHEDULER.md`](Documentation/SCHEDULER.md). It contains 21 jobs, and the registry/executor mapping is verified at Worker startup. The former Python scheduler is not present on these branches; do not use the historical `src/scheduler.py` list above to change C# timing.
 
 ## Critical Context
 
-- **Keywords must be seeded for scorer**: bootstrap seeds 70 keywords. Startup rescoring is opt-in via `RESCORE_ON_STARTUP=true`; ordinary startup does not rescore the corpus.
+- **Keyword scoring**: bootstrap seeds missing default keyword weights without overwriting operator edits. The local article classifier/retraining and Keep/Dismiss feature are retired on `dev` and `dev-c`; historical feedback values are inert.
 - **compile-map response format**: `[processed_geo, {}, diagnostics, toggled_affected_sites, master_affected_sites, analytics]` — the frontend consumes the six positions by index.
 - **Web container has source mount with hot reload** in dev mode: changes to `web/` files reflected instantly via Vite HMR.
 - **Brief generation_id persisted in sessionStorage**: survives SPA navigation; polling resumes on return.
-- **Current implementation branch:** `dev`, as directed for Operational Email and the Settings reference-directory work. Keep these changes on `dev`; synchronize elsewhere only after a later user request.
+- **Current implementation branches:** `dev` and `dev-c` carry the C# runtime. Keep their Compose projects and SQLite data directories isolated; synchronize later changes only when requested.
 
 ## What's Been Done (Changelog)
 
 ### Encrypted Full Backup and Restore
-- Full SQLite online snapshots include every database table and the persisted ML model artifact when present; `.env` secrets remain separate.
+- Full SQLite online snapshots include every database table; legacy packages may also contain the retired article-classifier artifact. New C# snapshots omit it; `.env` secrets remain separate.
 - Packages use authenticated AES-256-GCM encryption, checksums, a versioned manifest, and bounded upload/restore validation.
 - Manual and pre-restore safety backups are retained independently and labeled separately; scheduled backups run Sundays at midnight Central and retain the latest three.
-- Restore can run from the UI through coordinated API/worker/webhook maintenance, with an offline CLI fallback, pre-restore safety backup, migration checks, atomic DB/model replacement, and rollback handling.
+- Restore can run from the UI through coordinated API/worker/webhook maintenance, with an offline CLI fallback, pre-restore safety backup, migration checks, atomic database replacement, and rollback handling. Legacy classifier payloads are validated but ignored.
 - Restored sessions and outstanding registration/reset/recovery-email links are invalidated while request/audit history remains.
-- Administrator APIs/UI manage manual backups, downloads, validated staging, and coordinated UI restore; successful restore clears staged packages, while `scripts/restore_backup.py` remains the offline fallback.
-- ML artifacts now persist under `/app/data/models/ml_model.pkl` and are atomically written by training.
+- Administrator APIs/UI manage manual backups, downloads, validated staging, and coordinated UI restore; successful restore clears staged packages, while `docker compose run --rm migrate restore <package> --maintenance-confirmed` is the offline fallback.
+- The dev-c backend rewrite removes scikit-learn/joblib article scoring and Keep/Dismiss feedback; persisted historical labels remain inert until any later data-cleanup migration.
 
 ### Brief Generation Progress
 - Async background thread with 5-stage progress (gathering, cyber_map, phys_map, synthesizing, complete)

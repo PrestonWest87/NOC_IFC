@@ -1,0 +1,22 @@
+# C# Compose Topology
+
+The tracked `compose.yaml` is the only application stack on `dev`; it includes `compose.dev-c.yaml`. The C# dev project is isolated as `noc-ifc-dev` with `./data-dev`; the separate `dev-c` branch uses `noc-ifc-dev-c` and `./data-dev-c`. The Python runtime Compose file has been removed.
+
+| Service | Build target | Host port | Storage |
+|---|---|---:|---|
+| `migrate` (one-shot) | `deploy/Dockerfile.backend:migrator` | Internal | `./data-dev:/app/data` |
+| `api` | `deploy/Dockerfile.backend:api` | 8102 (container 8101) | `./data-dev:/app/data` |
+| `worker` | `deploy/Dockerfile.backend:worker` | Internal | `./data-dev:/app/data` |
+| `webhook` | `deploy/Dockerfile.backend:webhook` | 8099 (container 8100) | `./data-dev:/app/data` |
+| `web` | `web/Dockerfile` | 8503 (container 5173) | None |
+| `web-dev` (`dev` profile) | `node:22-alpine` | 5174 (container 5173) | `./web` and named node_modules volume |
+
+All services use Docker's built-in `bridge` network. Nginx/Vite reach the API using the host-gateway alias. Backend services read `.env`; the web services receive `VITE_API_URL` in Compose.
+
+```bash
+docker compose config
+docker compose up --build -d
+docker compose --profile dev up --build -d
+```
+
+`migrate` runs on every `up` with `restart: "no"`. `api`, `worker`, and `webhook` depend on it with `condition: service_completed_successfully`, so they start only after the database is created, adopted, or migrated and seeded. The bind-mounted `./data-dev` directory must exist (`create_host_path: false`). Run `docker compose run --rm migrate restore <package> --maintenance-confirmed` for an offline restore with the writers stopped.

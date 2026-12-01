@@ -1,0 +1,19 @@
+# `RegionalMapQueries`
+
+**Source:** [`src/NocIfc.Application/Features/Regional/RegionalMapQueries.cs`](../../../../../src/NocIfc.Application/Features/Regional/RegionalMapQueries.cs)
+
+## Purpose
+
+Compiles the six-position Regional Grid response from authorized site rows, selected hazard feeds, and optional analytics.
+
+## Compile flow
+
+1. Normalize toggles, analytics flag, viewport, caller-authorized site rows, and selected NWS events. Submitted map rows are rebuilt from authorized database locations rather than trusted as site data.
+2. If a legacy feed snapshot is supplied, filter it locally; otherwise request only layers required by toggles/analytics. Wildfire data is requested only when enabled or analytics require it.
+3. Use a versioned cache key over authorized rows, toggles, viewport, feed metadata, NWS signatures, and wildfire metadata. The process-local cache expires after 120 seconds and stores at most 16 entries.
+4. Normalize NWS warnings/watches, reconstruct missing alert geometry from county FIPS, retain unresolved zone alerts as diagnostics, add SPC/fire-risk/wildfire/earthquake hazards, and intersect them with site coordinates.
+5. Return `[processedGeo, {}, diagnostics, toggledAffectedSites, masterAffectedSites, analytics]`; the frontend consumes these positions by index.
+
+## Important constraints
+
+All map rows are filtered against `authorizedLocations` before analytics. Viewport filtering applies to sites and geometry unless full analytics are requested. County fallback is limited to Arkansas and the six neighboring states; geometry helpers live in `RegionalGeoJsonViewportFilter`.

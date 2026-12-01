@@ -1,0 +1,115 @@
+name: noc-ifc-dev
+
+x-backend-common: &backend-common
+  env_file: .env
+  user: "${DEV_C_UID:-1000}:${DEV_C_GID:-1000}"
+  volumes:
+    - type: bind
+      source: ./data-dev
+      target: /app/data
+      bind:
+        create_host_path: false
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  restart: unless-stopped
+
+x-backend-environment: &backend-environment
+  DATABASE_URL: sqlite:////app/data/noc_fusion.db
+
+x-after-migration: &after-migration
+  migrate:
+    condition: service_completed_successfully
+
+services:
+  # One-shot: creates, adopts (Alembic 20261125_0025), or migrates the database, then seeds defaults.
+  migrate:
+    <<: *backend-common
+    network_mode: bridge
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.backend
+      target: migrator
+    environment:
+      <<: *backend-environment
+    restart: "no"
+
+  api:
+    <<: *backend-common
+    network_mode: bridge
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.backend
+      target: api
+    depends_on: *after-migration
+    environment:
+      <<: *backend-environment
+      ASPNETCORE_URLS: http://+:8101
+      PUBLIC_APP_URL: http://localhost:8503
+    ports:
+      - "8102:8101"
+
+  worker:
+    <<: *backend-common
+    network_mode: bridge
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.backend
+      target: worker
+    depends_on: *after-migration
+    environment:
+      <<: *backend-environment
+
+  webhook:
+    <<: *backend-common
+    network_mode: bridge
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.backend
+      target: webhook
+    depends_on: *after-migration
+    environment:
+      <<: *backend-environment
+    ports:
+      - "8099:8100"
+
+  web:
+    network_mode: bridge
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    ports:
+      - "8503:5173"
+    extra_hosts:
+      - "noc-ifc-dev-api:host-gateway"
+    depends_on:
+      api:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--spider", "http://127.0.0.1:5173/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  web-dev:
+    profiles: ["dev"]
+    network_mode: bridge
+    image: node:22-alpine
+    working_dir: /app
+    command: sh ./dev-entrypoint.sh
+    ports:
+      - "5174:5173"
+    environment:
+      VITE_API_URL: http://noc-ifc-dev-api:8102
+    extra_hosts:
+      - "noc-ifc-dev-api:host-gateway"
+    depends_on:
+      api:
+        condition: service_started
+    volumes:
+      - ./web:/app
+      - web_dev_node_modules:/app/node_modules
+
+volumes:
+  web_dev_node_modules:
