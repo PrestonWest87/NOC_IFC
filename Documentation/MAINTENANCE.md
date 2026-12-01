@@ -133,7 +133,7 @@ Take an encrypted backup before deploying a build that contains new migrations. 
 
 For full disaster recovery, stage a `.nocbackup` file from Settings > Backup & Restore and choose **Restore now**. The UI starts a coordinated maintenance window: API writes are gated, the worker stops launching jobs and drains in-flight jobs, the webhook stops intake and drains accepted payloads, and active WebSocket clients are disconnected. The restore ID is persisted in browser `localStorage`; returning to Settings automatically selects Backup & Restore, resumes polling the durable status record, and displays the current phase and percentage. Progress moves through package validation, schema checks, safety backup, rollback preparation, and database installation. Restored login sessions are revoked, so the operator signs in again.
 
-Staging and restore migrate the package's database to the current schema in a temporary copy first. Packages taken by the Python release (Alembic `20261125_0025`) are adopted, and EF packages receive pending migrations. Packages older than `20261125_0025` are rejected at upload.
+Staging and restore migrate the package's database to the current schema in a temporary copy first. Packages taken by the Python release (Alembic `20261125_0025`) are adopted, including the narrowly recognized legacy shape documented in [Migration Compatibility](MIGRATION_COMPATIBILITY.md); EF packages receive pending migrations. Unknown schema/data differences and packages older than `20261125_0025` are rejected at upload, before the live database is touched.
 
 If the UI is unavailable, the `migrate` service provides the offline restore fallback. Run it only after all writers are stopped:
 

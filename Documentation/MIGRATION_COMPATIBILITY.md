@@ -9,11 +9,13 @@ EF Core migrations own the schema on `dev` and `dev-c`. The one-shot `migrate` s
 | Database | Result |
 |---|---|
 | Missing or empty file | The baseline migration `Baseline_Alembic_20261125_0025` creates the schema, then later migrations run. |
-| Created by the retired Python/Alembic tooling at `20261125_0025` (production, or a Python-era backup) | **Adopted.** The schema must match the embedded normalized snapshot exactly ([`SchemaSnapshot`](src/NocIfc.Infrastructure/Persistence/EntityFramework/SchemaSnapshot.md)). Then `__EFMigrationsHistory` is created with the baseline marked as applied. No table, column, row, or the `alembic_version` table is changed. |
+| Created by the retired Python/Alembic tooling at `20261125_0025` (production, or a Python-era backup) | **Adopted.** An exact snapshot is recorded as the EF baseline. A narrowly recognized legacy shape from the initial Alembic compatibility migration is validated and normalized in the same transaction before recording the baseline. Unknown schema differences are refused. |
 | Already EF-managed | Pending migrations are applied under EF's SQLite migration lock. |
 | Any other Alembic revision, an unrecognized schema, or tables without migration history | Refused before any change, with the reason (and the schema diff, for a mismatch). |
 
-The baseline migration reproduces the Alembic schema exactly: column types, nullability and `DEFAULT 0` server defaults, keys without `AUTOINCREMENT`, inline unique constraints, indexes, and foreign keys. A test compares a fresh EF database with the Alembic snapshot on every build. Adoption and fresh creation therefore produce interchangeable databases.
+The baseline migration reproduces the canonical Alembic schema exactly: column types, nullability and server defaults, keys without `AUTOINCREMENT`, inline unique constraints, indexes, and foreign keys. A test compares a fresh EF database with the embedded snapshot on every build. For legacy databases, only the known `20261002_0001` additions are tolerated: their declared defaults, `TIMESTAMP` date columns, nullable `users.created_at` (only when every row has a value), and integer-affinity `monitored_locations.priority` (only when stored values are text). The initial migration may also have left the unused `jms_crime_incidents` table; adoption preserves it and excludes it from the EF schema comparison.
+
+If the legacy crime-dispatch column is missing, adoption adds it, marks existing incidents undispatched, and creates its index. If the legacy node-alias index is unique, adoption changes it to the non-unique index in the EF baseline. These repairs, plus `__EFMigrationsHistory`, are committed in one transaction; no existing table or row is deleted.
 
 ## Data conventions carried over
 
@@ -21,14 +23,14 @@ Rows written through EF keep the existing data's storage conventions: `yyyy-MM-d
 
 ## Rollback and the point of no return
 
-- **Adoption is reversible.** It only adds `__EFMigrationsHistory`, which SQLAlchemy and Alembic ignore. The Python `main` release has been verified to start, run its own (no-op) migration and bootstrap, and read all data on an adopted database.
+- **Exact-snapshot adoption** only adds `__EFMigrationsHistory`, which SQLAlchemy and Alembic ignore. Recognized legacy-shape adoption also applies the additive crime-dispatch repair and aligns the node-alias index in the same transaction; it preserves existing rows and the historical JMS table.
 - **The first schema-changing EF migration is not.** Alembic does not know the new schema afterwards. Retire the Python release before shipping one, and take an encrypted backup immediately before upgrading.
 - Migrations are forward-only. Roll back by restoring the pre-upgrade backup, never by editing `__EFMigrationsHistory` or `alembic_version`.
 - Databases and backups older than Alembic `20261125_0025` cannot be adopted now that the Python tooling is removed. Upgrade any you need to keep with the final Python release first.
 
 ## Failure behavior
 
-A refused adoption leaves the database exactly as it was. A failed EF migration rolls back its transaction. In either case `migrate` exits 1, Compose does not start the hosts, and the reason is in `docker compose logs migrate`. Fix the reported problem, or restore a backup, and rerun `docker compose up -d`.
+A refused schema or data check leaves the database exactly as it was. The recognized legacy repairs and baseline history are one transaction. A failed EF migration rolls back that migration's transaction. In either case `migrate` exits 1, Compose does not start the hosts, and the reason is in `docker compose logs migrate`. Fix the reported problem, or restore a backup, and rerun `docker compose up -d`.
 
 ## History: retired Alembic revisions
 

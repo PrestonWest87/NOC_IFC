@@ -545,7 +545,7 @@ Deletes a manual or pre-restore safety backup. Scheduled backups are managed by 
 Lists encrypted packages staged for an offline restore.
 
 ### POST /admin/backups/staged
-Multipart upload with form field `file`. Authenticates and validates the encrypted package, manifest/checksums, archive layout, and SQLite integrity before saving it under the shared `/app/data/backups/staged` path (`./data-dev/backups/staged` on `dev`). The API accepts only Alembic head `20261125_0025`; older packages must be upgraded with the final Python-era release before migration to C#. It does not restore the active database.
+Multipart upload with form field `file`. Authenticates and validates the encrypted package, manifest/checksums, archive layout, SQLite integrity, and schema migration before saving it under the shared `/app/data/backups/staged` path (`./data-dev/backups/staged` on `dev`). The database must be at Alembic head `20261125_0025` with either the canonical schema or the recognized legacy shape described in [Migration Compatibility](MIGRATION_COMPATIBILITY.md); older packages must be upgraded with the final Python-era release before migration to C#. It does not restore the active database.
 
 ### DELETE /admin/backups/staged/{stage_id}
 Deletes a staged encrypted restore package.

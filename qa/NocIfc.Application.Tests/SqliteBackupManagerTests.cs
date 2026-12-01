@@ -65,6 +65,47 @@ public sealed class SqliteBackupManagerTests
         Assert.Empty(manager.ListStagedBackups());
     }
 
+    [Fact]
+    public void StagesKnownLegacyAlembicShapeWithoutChangingSourceDatabase()
+    {
+        using var workspace = new TemporaryDirectory("nocifc-legacy-backup-");
+        var databasePath = Path.Combine(workspace.Path, "database.sqlite");
+        CreateDatabase(databasePath, includeRestoreTables: false, alembicRevision: DatabaseMigrator.AdoptedAlembicRevision);
+        Execute(databasePath, """
+            INSERT INTO crime_incidents (id, severity, is_alert_dispatched) VALUES ('crime-1', 'High', 0);
+            CREATE TABLE jms_crime_incidents (id INTEGER PRIMARY KEY, message TEXT);
+            INSERT INTO jms_crime_incidents VALUES (1, 'keep this legacy row');
+            DROP INDEX ix_crime_incidents_is_alert_dispatched;
+            ALTER TABLE crime_incidents DROP COLUMN is_alert_dispatched;
+            DROP INDEX ix_node_aliases_node_pattern;
+            CREATE UNIQUE INDEX ix_node_aliases_node_pattern ON node_aliases(node_pattern);
+            """);
+        var manager = CreateManager(databasePath);
+        var backup = manager.CreateBackup("manual");
+
+        StagedBackupEntry staged;
+        using (var package = manager.OpenBackupRead(backup.Id)) staged = manager.StageUpload(package);
+
+        Assert.Equal(staged.StageId, Assert.Single(manager.ListStagedBackups()).StageId);
+        Assert.Equal(staged.TableCount, manager.ValidateStagedBackup(staged.StageId).TableCount);
+        Assert.Null(Scalar(databasePath,
+            "SELECT name FROM pragma_table_info('crime_incidents') WHERE name = 'is_alert_dispatched'"));
+        Assert.Equal(1L, Scalar(databasePath,
+            "SELECT \"unique\" FROM pragma_index_list('node_aliases') WHERE name = 'ix_node_aliases_node_pattern'"));
+        Assert.Equal("keep this legacy row", Scalar(databasePath,
+            "SELECT message FROM jms_crime_incidents WHERE id = 1"));
+
+        var restored = manager.RestoreStagedBackup(staged.StageId, maintenanceConfirmed: true);
+
+        Assert.Equal("restored", restored.Status);
+        Assert.Equal(0L, Scalar(databasePath,
+            "SELECT is_alert_dispatched FROM crime_incidents WHERE id = 'crime-1'"));
+        Assert.Equal(0L, Scalar(databasePath,
+            "SELECT \"unique\" FROM pragma_index_list('node_aliases') WHERE name = 'ix_node_aliases_node_pattern'"));
+        Assert.Equal("keep this legacy row", Scalar(databasePath,
+            "SELECT message FROM jms_crime_incidents WHERE id = 1"));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData(DatabaseMigrator.AdoptedAlembicRevision)]
@@ -142,6 +183,14 @@ public sealed class SqliteBackupManagerTests
                   + "CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL, CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num)); "
                   + "INSERT INTO alembic_version VALUES ($revision);");
         command.Parameters.AddWithValue("$revision", alembicRevision ?? "");
+        command.ExecuteNonQuery();
+    }
+
+    private static void Execute(string path, string sql)
+    {
+        using var connection = CreateConnection(path);
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
         command.ExecuteNonQuery();
     }
 

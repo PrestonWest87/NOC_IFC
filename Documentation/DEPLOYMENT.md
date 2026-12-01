@@ -212,7 +212,7 @@ docker compose up -d
 
 - SQLite is the supported application database. API, worker, and webhook containers must share the configured database file.
 - EF Core migrations own the schema. The one-shot `migrate` service applies them before the API, Worker, and Webhook start; take an encrypted backup before upgrading.
-- An existing production database created by the retired Python/Alembic stack at `20261125_0025` is adopted in place on first start, without schema or data changes. Any other schema is refused before changes; see [Migration Compatibility](MIGRATION_COMPATIBILITY.md) for the boundary and rollback.
+- An existing production database created by the retired Python/Alembic stack at `20261125_0025` is adopted in place on first start. The migrator also repairs the narrowly recognized legacy shape in [Migration Compatibility](MIGRATION_COMPATIBILITY.md), preserving all existing rows. Any other schema/data shape is refused before changes.
 
 ### Reverse Proxy and TLS
 

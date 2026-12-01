@@ -86,6 +86,58 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
     }
 
     [Fact]
+    public void KnownLegacyAlembicShapeIsRepairedWithoutDroppingData()
+    {
+        var path = AlembicDatabase();
+        Execute(path, """
+            INSERT INTO crime_incidents (id, severity, is_alert_dispatched) VALUES ('crime-1', 'High', 0);
+            INSERT INTO node_aliases (node_pattern, mapped_location_name) VALUES ('router-*', 'Main Office');
+            CREATE TABLE jms_crime_incidents (id INTEGER PRIMARY KEY, message TEXT);
+            INSERT INTO jms_crime_incidents VALUES (1, 'keep this legacy row');
+            DROP INDEX ix_crime_incidents_is_alert_dispatched;
+            ALTER TABLE crime_incidents DROP COLUMN is_alert_dispatched;
+            DROP INDEX ix_node_aliases_node_pattern;
+            CREATE UNIQUE INDEX ix_node_aliases_node_pattern ON node_aliases(node_pattern);
+            """);
+
+        DatabaseMigrator.Migrate(path);
+
+        Assert.Equal(SchemaSnapshot.AlembicBaseline(), SchemaSnapshot.Read(path));
+        Assert.Equal("keep this legacy row", Scalar(path, "SELECT message FROM jms_crime_incidents WHERE id = 1"));
+        Assert.Equal(0L, Scalar(path, "SELECT is_alert_dispatched FROM crime_incidents WHERE id = 'crime-1'"));
+        Assert.Equal(0L, Scalar(path,
+            "SELECT \"unique\" FROM pragma_index_list('node_aliases') WHERE name = 'ix_node_aliases_node_pattern'"));
+    }
+
+    [Fact]
+    public void LegacyShapeRecognitionAllowsOnlyKnownMigrationDifferences()
+    {
+        var expected = SchemaSnapshot.AlembicBaseline();
+        var actual = expected.ToList();
+        Replace(actual,
+            "column monitored_locations.priority type=VARCHAR notnull=0 default=null pk=0",
+            "column monitored_locations.priority type=INTEGER notnull=0 default=null pk=0");
+        Replace(actual,
+            "column users.created_at type=DATETIME notnull=1 default=null pk=0",
+            "column users.created_at type=TIMESTAMP notnull=0 default=null pk=0");
+        Replace(actual,
+            "column users.account_type type=VARCHAR(20) notnull=1 default=null pk=0",
+            "column users.account_type type=VARCHAR(20) notnull=1 default='individual' pk=0");
+        Replace(actual,
+            "index node_aliases(node_pattern) unique=0 origin=c",
+            "index node_aliases(node_pattern) unique=1 origin=c");
+        actual.Remove("column crime_incidents.is_alert_dispatched type=BOOLEAN notnull=0 default=null pk=0");
+        actual.Remove("index crime_incidents(is_alert_dispatched) unique=0 origin=c");
+
+        Assert.True(SchemaSnapshot.IsCompatibleLegacyAlembicShape(expected, actual));
+
+        Replace(actual,
+            "column keywords.weight type=INTEGER notnull=0 default=null pk=0",
+            "column keywords.weight type=INTEGER notnull=0 default=1 pk=0");
+        Assert.False(SchemaSnapshot.IsCompatibleLegacyAlembicShape(expected, actual));
+    }
+
+    [Fact]
     public void UnknownDatabaseIsRefused()
     {
         var path = NewPath();
@@ -172,6 +224,13 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         using var command = connection.CreateCommand();
         command.CommandText = sql;
         command.ExecuteNonQuery();
+    }
+
+    private static void Replace(List<string> lines, string oldLine, string newLine)
+    {
+        var index = lines.IndexOf(oldLine);
+        Assert.NotEqual(-1, index);
+        lines[index] = newLine;
     }
 
     private static object? Scalar(string path, string sql)

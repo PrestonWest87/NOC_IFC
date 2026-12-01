@@ -991,7 +991,7 @@ Stores the latest poll outcome for Microsoft's public service-health feed. Last-
 
 EF Core migrations are the only schema history. `__EFMigrationsHistory` records applied migrations; the one-shot `migrate` service ([`NocIfc.Migrator`](src/NocIfc.Migrator/Program.md)) applies them before the API, Worker, and Webhook start. Those hosts never migrate. Their readiness requires the latest migration compiled into the build, and fails closed otherwise.
 
-The first migration, `Baseline_Alembic_20261125_0025`, recreates the schema the retired Alembic tooling produced. Existing Alembic databases at `20261125_0025` are adopted rather than migrated: their normalized schema must match the embedded snapshot exactly, and then the baseline is recorded as applied without any DDL. See [Migration Compatibility](MIGRATION_COMPATIBILITY.md) for adoption limits and rollback.
+The first migration, `Baseline_Alembic_20261125_0025`, recreates the canonical schema the retired Alembic tooling produced. Existing Alembic databases at `20261125_0025` are adopted against the embedded snapshot. The migrator also recognizes and transactionally repairs one documented legacy shape; unknown differences are refused. See [Migration Compatibility](MIGRATION_COMPATIBILITY.md) for the exact acceptance boundary and rollback guidance.
 
 ### Adding a schema or data migration
 
@@ -1142,7 +1142,7 @@ On `dev`, the one-shot `migrate` service runs before the C# hosts on every `dock
 
 ### Phase 1 — Create, adopt, or migrate
 
-[`DatabaseMigrator`](src/NocIfc.Infrastructure/Persistence/EntityFramework/DatabaseMigrator.md) creates a missing database from the baseline, adopts an Alembic `20261125_0025` database (verified against the embedded schema snapshot), or applies pending EF migrations under EF's SQLite migration lock. Unsupported databases are refused before any change. A current database receives no DDL.
+[`DatabaseMigrator`](src/NocIfc.Infrastructure/Persistence/EntityFramework/DatabaseMigrator.md) creates a missing database from the baseline, adopts a canonical or recognized legacy Alembic `20261125_0025` database, or applies pending EF migrations under EF's SQLite migration lock. Unsupported schemas/data are refused before changes. A canonical current database receives no DDL.
 
 ### Phase 2 — SQLite settings
 
