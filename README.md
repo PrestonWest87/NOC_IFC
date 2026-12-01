@@ -158,11 +158,13 @@ The C# dev project is named `noc-ifc-dev`; it uses isolated SQLite storage in `.
 cp .env.example .env
 ```
 
-Set `DEFAULT_ADMIN_PASSWORD` in `.env` before the first startup, create the data directory, then build and start the services. The one-shot `migrate` service creates a database, adopts a compatible Alembic `20261125_0025` database in place, or applies pending EF migrations before seeding defaults. Back up an existing `data-dev` database before its first C# startup:
+Set `DEFAULT_ADMIN_PASSWORD` in `.env` before the first startup, create the data directory, then build and start the services. The one-shot `migrate` service creates a database, adopts a compatible Alembic `20261125_0025` database in place, or applies pending EF migrations before seeding defaults. Back up an existing `data-dev` database and stop prior writers before its first C# startup:
 
 ```bash
-mkdir -m 700 -p data-dev
-DEV_C_UID="$(id -u)" DEV_C_GID="$(id -g)" docker compose up --build -d
+mkdir -p data-dev
+sudo chown -R 10001:10001 data-dev
+sudo chmod u+rwx data-dev
+docker compose up --build -d
 ```
 
 Open `http://localhost:8503` locally or `http://<server-ip>:8503` from the LAN, then sign in as `admin` using the configured password.
@@ -182,7 +184,7 @@ curl http://localhost:8503/health
 The optional `dev` profile adds Vite on host port `5174` alongside the production web container:
 
 ```bash
-DEV_C_UID="$(id -u)" DEV_C_GID="$(id -g)" docker compose --profile dev up --build -d
+docker compose --profile dev up --build -d
 ```
 
 Open `http://localhost:5174` for hot reload; API and WebSocket requests proxy to the C# backend on host port `8102`.

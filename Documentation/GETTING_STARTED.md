@@ -30,12 +30,14 @@ Edit `.env` and replace the `DEFAULT_ADMIN_PASSWORD` placeholder before continui
 ### 2. Build and Launch
 
 ```bash
-mkdir -m 700 -p data-dev
-DEV_C_UID="$(id -u)" DEV_C_GID="$(id -g)" \
+mkdir -p data-dev
+sudo chown -R 10001:10001 data-dev
+sudo chmod u+rwx data-dev
 docker compose up --build -d
 ```
 
-Compose does not create the data directory; create it once. On every start the one-shot `migrate` service creates the database if it is missing (mode `0600`, requires `DEFAULT_ADMIN_PASSWORD`), adopts a compatible Alembic `20261125_0025` database in place, applies pending EF migrations, and seeds missing defaults. Back up the existing `data-dev` database before its first C# startup. The other backend services start only after migration succeeds. The default Compose project is `noc-ifc-dev`:
+Compose does not create the data directory; create it once. On every start the one-shot `migrate` service creates the database if it is missing (mode `0600`, requires `DEFAULT_ADMIN_PASSWORD`), adopts a compatible Alembic `20261125_0025` database in place, applies pending EF migrations, and seeds missing defaults. Back up `data-dev` and stop prior writers before its first C# startup. Backend services run as UID/GID `10001:10001`; `data-dev` and existing SQLite/WAL files must be writable by that identity. The other backend services start only after migration succeeds. The default Compose project is `noc-ifc-dev`:
+
 - **`migrate`** — one-shot C# database migration/seeding; exits when done
 - **`api`** — C# REST/WebSocket backend on host port 8102 (container port 8101)
 - **`worker`** — C# background scheduler
@@ -71,7 +73,7 @@ docker compose logs -f web
 For containerized Vite hot reload alongside the production web service:
 
 ```bash
-DEV_C_UID="$(id -u)" DEV_C_GID="$(id -g)" docker compose --profile dev up --build -d
+docker compose --profile dev up --build -d
 ```
 
 Open `http://localhost:5174`; the production `web` service remains available on host port 8503.

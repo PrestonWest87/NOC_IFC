@@ -31,11 +31,13 @@ cd NOC_IFC
 cp .env.example .env      # Edit with your configuration (see Section 4)
 
 # Create the data directory (Compose does not create bind-mount sources)
-mkdir -m 700 -p data-dev
+mkdir -p data-dev
+sudo chown -R 10001:10001 data-dev
+sudo chmod u+rwx data-dev
 
 # Build and start: `migrate` creates/migrates/seeds the database (requires DEFAULT_ADMIN_PASSWORD
 # for a new database), then the C# services start
-DEV_C_UID="$(id -u)" DEV_C_GID="$(id -g)" docker compose up --build -d
+docker compose up --build -d
 
 # Verify services are running
 docker compose ps
@@ -53,6 +55,8 @@ On `dev`, access the UI at `http://localhost:8503` locally or `http://<server-ip
 ### Current C# dev services
 
 The default `compose.yaml` includes `compose.dev-c.yaml` and builds five separate runtime images (four long-running services plus the one-shot `migrate`). The `dev` project uses Docker's built-in `bridge`; the web proxy reaches the API through a host-gateway alias, while the database bind mount is shared only by the three backend processes.
+
+Backend images run as UID/GID `10001:10001`. Ensure `data-dev` and existing SQLite/WAL files are owned by or writable to that identity before starting the migrator.
 
 | Service | Runtime target | Host → container | Storage |
 |---------|----------------|------------------|---------|
@@ -140,10 +144,10 @@ docker compose up --build -d
 ### C# Development Mode (Vite HMR)
 
 ```bash
-DEV_C_UID="$(id -u)" DEV_C_GID="$(id -g)" docker compose --profile dev up --build -d
+docker compose --profile dev up --build -d
 ```
 
-The optional `web-dev` container is available on host port 5173; the static production `web` remains on 8501.
+The optional `web-dev` container is available on host port 5174; the static production `web` remains on 8503.
 
 ### View Logs
 
