@@ -1185,7 +1185,7 @@ function BackupRestoreTab({ isAdmin }: { isAdmin: boolean }) {
     queryKey: ["admin-backup-restore-status", activeRestoreId],
     queryFn: () => api.post("/restore-status", { restore_id: activeRestoreId }).then(r => r.data),
     enabled: !!activeRestoreId && isAdmin,
-    refetchInterval: 1500,
+    refetchInterval: query => ["complete", "error"].includes(query.state.data?.state) ? false : 1500,
     retry: 3,
   });
   const restorePercent = Math.max(0, Math.min(100, restoreStatus?.percent ?? 0));
@@ -1199,9 +1199,6 @@ function BackupRestoreTab({ isAdmin }: { isAdmin: boolean }) {
   useEffect(() => {
     if (!activeRestoreId || !["complete", "error"].includes(restoreStatus?.state)) return;
     setRestoreResult(restoreStatus);
-    setActiveRestoreId("");
-    localStorage.removeItem(restoreIdKey);
-    sessionStorage.removeItem(restoreIdKey);
     if (restoreStatus.state === "complete") {
       setNotice("Restore completed. Existing sessions were revoked; sign in again to continue.");
     } else {
@@ -1424,7 +1421,7 @@ function BackupRestoreTab({ isAdmin }: { isAdmin: boolean }) {
         </div>
         {activeRestoreId && <div style={{ marginTop: "0.9rem", padding: "0.75rem", border: "1px solid var(--accent-orange)", borderRadius: "var(--radius-sm)", color: "var(--text-primary)" }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: "0.75rem", marginBottom: "0.5rem", fontSize: "0.8rem" }}>
-            <strong>Restore in progress{restoreStatus?.state ? ` · ${restoreStatus.state}` : ""}</strong>
+            <strong>{["complete", "error"].includes(restoreStatus?.state) ? `Restore ${restoreStatus.state}` : "Restore in progress"}</strong>
             <span>{restoreStatus?.percent == null ? "Checking status…" : `${restorePercent}%`}</span>
           </div>
           <div
@@ -1441,6 +1438,16 @@ function BackupRestoreTab({ isAdmin }: { isAdmin: boolean }) {
           <p role="status" aria-live="polite" style={{ margin: "0.45rem 0 0", color: "var(--text-secondary)", fontSize: "0.75rem" }}>
             {restoreStatus?.message || "Reconnecting to restore status…"}
           </p>
+          {["complete", "error"].includes(restoreStatus?.state) && <button
+            onClick={() => {
+              localStorage.removeItem(restoreIdKey);
+              sessionStorage.removeItem(restoreIdKey);
+              setActiveRestoreId("");
+              setRestoreResult(null);
+              setNotice("");
+            }}
+            style={{ ...btn("var(--accent-cyan)"), marginTop: "0.55rem" }}
+          >Dismiss restore status</button>}
         </div>}
         {restoreResult?.state === "complete" && restoreResult.result && <p role="status" style={{ color: "var(--accent-green)", fontSize: "0.78rem" }}>
           Restored {restoreResult.result.table_count} tables; {restoreResult.result.model_restored ? "the ML model was restored" : "no ML model was included"}. Safety backup: {restoreResult.result.pre_restore_backup || "not needed"}.
