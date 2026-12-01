@@ -67,7 +67,7 @@ Backend images run as UID/GID `10001:10001`. Ensure `data-dev` and existing SQLi
 | `web` | `web/Dockerfile` (React + Nginx) | `8503` → `5173` (all host interfaces) | None |
 | `web-dev` (`dev` profile) | `node:22-alpine` with Vite HMR | `5174` → `5173` (all host interfaces) | Source mount and npm volume |
 
-API readiness is `http://localhost:8102/ready`; webhook liveness is `http://localhost:8099/health`. The API, Worker, and Webhook do not run schema migrations; they start after the `migrate` service exits successfully and are ready only at the latest EF migration. `data-dev` is ignored by Git and Docker build contexts. The retired Python API, worker, webhook, root image, and Compose stack are not present on this branch.
+API readiness is `http://localhost:8102/ready`; webhook liveness is `http://localhost:8099/health`. The API, Worker, and Webhook do not run schema migrations; they start after the `migrate` service exits successfully and are ready only at the latest EF migration. Large backup upload/validation scratch uses `/app/data` (`data-dev` on the host); allow multiple backup-sized copies of free space there. `data-dev` is ignored by Git and Docker build contexts. The retired Python API, worker, webhook, root image, and Compose stack are not present on this branch.
 
 ---
 

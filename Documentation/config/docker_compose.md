@@ -13,7 +13,7 @@ The tracked `compose.yaml` is the only application stack on `dev`; it includes `
 
 All services use Docker's built-in `bridge` network. Nginx/Vite reach the API using the host-gateway alias. Backend services read `.env`; the web services receive `VITE_API_URL` in Compose.
 
-Backend images run as UID/GID `10001:10001`; the bound `data-dev` directory and existing SQLite/WAL files must be writable by that identity.
+Backend images run as UID/GID `10001:10001`; the bound `data-dev` directory and existing SQLite/WAL files must be writable by that identity. `TMPDIR` and `ASPNETCORE_TEMP` point at `/app/data` so large backup staging uses the data mount instead of the container's small writable layer.
 
 ```bash
 docker compose config
