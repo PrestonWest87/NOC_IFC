@@ -121,6 +121,7 @@ export function SettingsPage() {
   const { user: currentUser, refreshUser } = useAuth();
   const allowedSettingsTabs = getAllowedTabs(currentUser?.allowed_actions, "settings");
   const [tab, setTab] = useState("profile");
+  const [stageBackupFile, setStageBackupFile] = useState<File | null>(null);
   const restoreTabAutoSelected = useRef(false);
   const queryClient = useQueryClient();
   const isAdmin = isAdministrator(currentUser);
@@ -213,7 +214,7 @@ export function SettingsPage() {
       {tab === "ai-smtp" && <AiSmtpTab config={config} configLoading={configLoading} saveConfigMutation={saveConfigMutation} readOnly={!isAdmin} />}
       {tab === "users" && <UsersRolesTab user={currentUser} />}
       {tab === "application" && <ApplicationSettingsTab user={currentUser} />}
-      {tab === "backup" && <BackupRestoreTab isAdmin={isAdmin} />}
+      {tab === "backup" && <BackupRestoreTab isAdmin={isAdmin} stageFile={stageBackupFile} setStageFile={setStageBackupFile} />}
       {tab === "danger" && <DangerZoneTab isAdmin={isAdmin} />}
     </div>
   );
@@ -1148,12 +1149,19 @@ function AiSmtpTab({ config, configLoading, saveConfigMutation, readOnly }: { co
 /* ============================
    7. BACKUP & RESTORE TAB
    ============================ */
-function BackupRestoreTab({ isAdmin }: { isAdmin: boolean }) {
+function BackupRestoreTab({
+  isAdmin,
+  stageFile,
+  setStageFile,
+}: {
+  isAdmin: boolean;
+  stageFile: File | null;
+  setStageFile: (file: File | null) => void;
+}) {
   const restoreIdKey = "noc_restore_id";
   const [restoreFile, setRestoreFile] = useState<File | null>(null);
   const [importAllFile, setImportAllFile] = useState<File | null>(null);
   const [dbFile, setDbFile] = useState<File | null>(null);
-  const [stageFile, setStageFile] = useState<File | null>(null);
   const [notice, setNotice] = useState("");
   const [activeRestoreId, setActiveRestoreId] = useState(() =>
     localStorage.getItem(restoreIdKey) || sessionStorage.getItem(restoreIdKey) || "");
@@ -1413,6 +1421,7 @@ function BackupRestoreTab({ isAdmin }: { isAdmin: boolean }) {
         <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
           <input type="file" accept=".nocbackup" onChange={e => setStageFile(e.target.files?.[0] || null)}
             style={{ color: "var(--text-primary)", fontSize: "0.8rem", maxWidth: 420 }} />
+          {stageFile && <span role="status" style={{ color: "var(--text-secondary)", fontSize: "0.75rem" }}>Selected: {stageFile.name}</span>}
           <button onClick={() => stageFile && stageBackupMutation.mutate(stageFile)}
             disabled={!stageFile || !backupStatus?.encryption_configured || stageBackupMutation.isPending}
             style={btn("var(--accent-orange)")}>

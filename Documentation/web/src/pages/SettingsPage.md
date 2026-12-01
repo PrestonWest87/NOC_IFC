@@ -234,7 +234,7 @@ Risk-scoring overrides, validated scheduler settings, application defaults, fail
 Backup & Restore — administrator-only encrypted full backups and restore, plus legacy JSON/model import and SQLite row import tools.
 
 ### Returns
-Administrator-only controls create/list/download/delete encrypted full backups, stage and validate `.nocbackup` packages, and start a coordinated restore. The restore ID is saved in `localStorage`; when an administrator returns to Settings, the Backup & Restore tab is selected and resumes polling `POST /restore-status` with the persisted phase message and accessible progress bar. Terminal status remains visible until dismissed; expired status IDs are cleared. The tab also retains legacy JSON restore, the 28-model export/import, and `.db` row import; those partial tools do not replace a full database backup.
+Administrator-only controls create/list/download/delete encrypted full backups, stage and validate `.nocbackup` packages, and start a coordinated restore. A selected upload is retained in parent Settings state when switching Settings tabs. The restore ID is saved in `localStorage`; when an administrator returns to Settings, the Backup & Restore tab is selected and resumes polling `POST /restore-status` with the persisted phase message and accessible progress bar. Terminal status remains visible until dismissed; expired status IDs are cleared. The tab also retains legacy JSON restore, the 28-model export/import, and `.db` row import; those partial tools do not replace a full database backup.
 
 ---
 
