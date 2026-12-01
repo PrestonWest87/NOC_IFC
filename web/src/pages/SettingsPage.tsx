@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { getAllowedTabs } from "../utils/permissions";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api, { getApiErrorMessage } from "../utils/api";
@@ -121,6 +121,7 @@ export function SettingsPage() {
   const { user: currentUser, refreshUser } = useAuth();
   const allowedSettingsTabs = getAllowedTabs(currentUser?.allowed_actions, "settings");
   const [tab, setTab] = useState("profile");
+  const restoreTabAutoSelected = useRef(false);
   const queryClient = useQueryClient();
   const isAdmin = isAdministrator(currentUser);
 
@@ -178,10 +179,17 @@ export function SettingsPage() {
   );
 
   useEffect(() => {
+    if (currentUser && !restoreTabAutoSelected.current) {
+      restoreTabAutoSelected.current = true;
+      if (isAdmin && localStorage.getItem("noc_restore_id") && filteredTabs.some(item => item.id === "backup")) {
+        setTab("backup");
+        return;
+      }
+    }
     if (!filteredTabs.some(item => item.id === tab)) {
       setTab(filteredTabs[0]?.id || "profile");
     }
-  }, [filteredTabs.map(item => item.id).join(","), tab]);
+  }, [filteredTabs.map(item => item.id).join(","), tab, isAdmin, currentUser]);
 
   return (
     <div style={{ padding: "1.5rem" }}>
@@ -1141,12 +1149,14 @@ function AiSmtpTab({ config, configLoading, saveConfigMutation, readOnly }: { co
    7. BACKUP & RESTORE TAB
    ============================ */
 function BackupRestoreTab({ isAdmin }: { isAdmin: boolean }) {
+  const restoreIdKey = "noc_restore_id";
   const [restoreFile, setRestoreFile] = useState<File | null>(null);
   const [importAllFile, setImportAllFile] = useState<File | null>(null);
   const [dbFile, setDbFile] = useState<File | null>(null);
   const [stageFile, setStageFile] = useState<File | null>(null);
   const [notice, setNotice] = useState("");
-  const [activeRestoreId, setActiveRestoreId] = useState(() => sessionStorage.getItem("noc_restore_id") || "");
+  const [activeRestoreId, setActiveRestoreId] = useState(() =>
+    localStorage.getItem(restoreIdKey) || sessionStorage.getItem(restoreIdKey) || "");
   const [restoreResult, setRestoreResult] = useState<any>(null);
   const queryClient = useQueryClient();
 
@@ -1171,25 +1181,41 @@ function BackupRestoreTab({ isAdmin }: { isAdmin: boolean }) {
     queryFn: () => api.get("/admin/backups/staged").then(r => r.data),
     enabled: isAdmin,
   });
-  const { data: restoreStatus } = useQuery({
+  const { data: restoreStatus, error: restoreStatusError } = useQuery({
     queryKey: ["admin-backup-restore-status", activeRestoreId],
     queryFn: () => api.post("/restore-status", { restore_id: activeRestoreId }).then(r => r.data),
-    enabled: !!activeRestoreId,
+    enabled: !!activeRestoreId && isAdmin,
     refetchInterval: 1500,
     retry: 3,
   });
+  const restorePercent = Math.max(0, Math.min(100, restoreStatus?.percent ?? 0));
+
+  useEffect(() => {
+    if (!activeRestoreId) return;
+    localStorage.setItem(restoreIdKey, activeRestoreId);
+    sessionStorage.removeItem(restoreIdKey);
+  }, [activeRestoreId]);
 
   useEffect(() => {
     if (!activeRestoreId || !["complete", "error"].includes(restoreStatus?.state)) return;
     setRestoreResult(restoreStatus);
     setActiveRestoreId("");
-    sessionStorage.removeItem("noc_restore_id");
+    localStorage.removeItem(restoreIdKey);
+    sessionStorage.removeItem(restoreIdKey);
     if (restoreStatus.state === "complete") {
       setNotice("Restore completed. Existing sessions were revoked; sign in again to continue.");
     } else {
       setNotice(restoreStatus.message || "Restore failed. The current database was preserved or rolled back.");
     }
   }, [activeRestoreId, restoreStatus]);
+
+  useEffect(() => {
+    if (!activeRestoreId || (restoreStatusError as any)?.response?.status !== 404) return;
+    setActiveRestoreId("");
+    localStorage.removeItem(restoreIdKey);
+    sessionStorage.removeItem(restoreIdKey);
+    setNotice("No saved status is available for that restore.");
+  }, [activeRestoreId, restoreStatusError]);
 
   const downloadLegacyBackup = () => {
     if (!legacyBackup) return;
@@ -1245,7 +1271,8 @@ function BackupRestoreTab({ isAdmin }: { isAdmin: boolean }) {
     mutationFn: (stageId: string) => api.post(`/admin/backups/staged/${encodeURIComponent(stageId)}/restore`),
     onSuccess: (response) => {
       const restoreId = response.data.restore_id;
-      sessionStorage.setItem("noc_restore_id", restoreId);
+      localStorage.setItem(restoreIdKey, restoreId);
+      sessionStorage.removeItem(restoreIdKey);
       setActiveRestoreId(restoreId);
       setRestoreResult(null);
       setNotice("Restore started. API writes, scheduled jobs, and webhook intake are paused until it finishes.");
@@ -1395,9 +1422,25 @@ function BackupRestoreTab({ isAdmin }: { isAdmin: boolean }) {
             <Upload size={14} /> {stageBackupMutation.isPending ? "Validating and staging..." : "Validate & Stage"}
           </button>
         </div>
-        {activeRestoreId && <div role="status" aria-live="polite" style={{ marginTop: "0.9rem", padding: "0.75rem", border: "1px solid var(--accent-orange)", borderRadius: "var(--radius-sm)", color: "var(--text-primary)" }}>
-          <strong>Restore in progress:</strong> {restoreStatus?.message || "Pausing writers and preparing the restore…"}
-          {restoreStatus?.percent != null && <span> ({restoreStatus.percent}%)</span>}
+        {activeRestoreId && <div style={{ marginTop: "0.9rem", padding: "0.75rem", border: "1px solid var(--accent-orange)", borderRadius: "var(--radius-sm)", color: "var(--text-primary)" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: "0.75rem", marginBottom: "0.5rem", fontSize: "0.8rem" }}>
+            <strong>Restore in progress{restoreStatus?.state ? ` · ${restoreStatus.state}` : ""}</strong>
+            <span>{restoreStatus?.percent == null ? "Checking status…" : `${restorePercent}%`}</span>
+          </div>
+          <div
+            role="progressbar"
+            aria-label="Database restore progress"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={restorePercent}
+            aria-valuetext={restoreStatus?.message || "Checking restore status"}
+            style={{ height: 9, overflow: "hidden", borderRadius: 999, background: "var(--bg-input)", border: "1px solid var(--border-primary)" }}
+          >
+            <div aria-hidden="true" style={{ width: `${restorePercent}%`, height: "100%", background: "var(--accent-orange)", transition: "width 250ms ease" }} />
+          </div>
+          <p role="status" aria-live="polite" style={{ margin: "0.45rem 0 0", color: "var(--text-secondary)", fontSize: "0.75rem" }}>
+            {restoreStatus?.message || "Reconnecting to restore status…"}
+          </p>
         </div>}
         {restoreResult?.state === "complete" && restoreResult.result && <p role="status" style={{ color: "var(--accent-green)", fontSize: "0.78rem" }}>
           Restored {restoreResult.result.table_count} tables; {restoreResult.result.model_restored ? "the ML model was restored" : "no ML model was included"}. Safety backup: {restoreResult.result.pre_restore_backup || "not needed"}.

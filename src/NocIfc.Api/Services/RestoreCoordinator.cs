@@ -24,7 +24,6 @@ public sealed class RestoreCoordinator(
 
     public async Task<string> StartRestoreAsync(string stageId, string requestedBy)
     {
-        _ = backups.ValidateStagedBackup(stageId);
         var request = control.BeginRestore(stageId, requestedBy);
         await websockets.CloseAllAsync(reason: "Database restore in progress");
         Launch(request);
@@ -45,8 +44,9 @@ public sealed class RestoreCoordinator(
             control.UpdateRestore(request.RestoreId, "quiescing", "Pausing API and worker writers.", 5);
             await WaitForWritersAsync(request.RestoreId, CancellationToken.None);
             control.UpdateRestore(request.RestoreId, "restoring", "Validating and installing the encrypted database snapshot.", 20);
-            var result = backups.RestoreStagedBackup(request.StageId, maintenanceConfirmed: true);
-            control.UpdateRestore(request.RestoreId, "reloading", "Reloading data from the restored SQLite database.", 90);
+            var result = backups.RestoreStagedBackup(request.StageId, maintenanceConfirmed: true,
+                (message, percent) => control.UpdateRestore(request.RestoreId, "restoring", message, percent));
+            control.UpdateRestore(request.RestoreId, "reloading", "Reloading data from the restored SQLite database.", 95);
             control.FinishRestore(request.RestoreId, "complete",
                 "Restore completed. Restored sessions and account links were invalidated; sign in again.", result);
         }

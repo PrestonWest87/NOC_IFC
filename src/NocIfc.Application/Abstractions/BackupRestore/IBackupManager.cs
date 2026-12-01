@@ -13,6 +13,9 @@ public interface IBackupManager
     IReadOnlyList<StagedBackupEntry> ListStagedBackups();
     void DeleteStagedBackup(string stageId);
     BackupValidationResult ValidateStagedBackup(string stageId);
-    BackupRestoreResult RestoreStagedBackup(string stageId, bool maintenanceConfirmed);
+    BackupRestoreResult RestoreStagedBackup(
+        string stageId,
+        bool maintenanceConfirmed,
+        Action<string, int>? reportProgress = null);
     int ClearStagedBackups();
 }

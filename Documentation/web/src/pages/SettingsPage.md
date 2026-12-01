@@ -231,10 +231,10 @@ Risk-scoring overrides, validated scheduler settings, application defaults, fail
 ## `BackupRestoreTab({ isAdmin })`
 
 ### Purpose
-Backup & Restore — administrator-only legacy JSON backup/restore, supported 28-model JSON export/import, and SQLite file data import.
+Backup & Restore — administrator-only encrypted full backups and restore, plus legacy JSON/model import and SQLite row import tools.
 
 ### Returns
-Administrator-only controls provide a legacy four-collection JSON backup/restore, export/import for the 28 supported application models via `GET /admin/export-all` and `POST /admin/import-all`, and a `.db` upload that imports rows into the current database via `POST /admin/upload-db`. None of these JSON/upload paths replaces a complete SQLite database-file backup.
+Administrator-only controls create/list/download/delete encrypted full backups, stage and validate `.nocbackup` packages, and start a coordinated restore. The active restore ID is saved in `localStorage`; when an administrator returns to Settings, the Backup & Restore tab is selected and resumes polling `POST /restore-status` with the persisted phase message and accessible progress bar. Completion/error clears the stored ID. The tab also retains legacy JSON restore, the 28-model export/import, and `.db` row import; those partial tools do not replace a full database backup.
 
 ---
 

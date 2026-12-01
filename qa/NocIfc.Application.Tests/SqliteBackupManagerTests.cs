@@ -84,9 +84,15 @@ public sealed class SqliteBackupManagerTests
         StagedBackupEntry staged;
         using (var package = manager.OpenBackupRead(backup.Id)) staged = manager.StageUpload(package);
 
-        var result = manager.RestoreStagedBackup(staged.StageId, maintenanceConfirmed: true);
+        var progress = new List<(string Message, int Percent)>();
+        var result = manager.RestoreStagedBackup(staged.StageId, maintenanceConfirmed: true,
+            (message, percent) => progress.Add((message, percent)));
 
         Assert.Equal("restored", result.Status);
+        Assert.NotEmpty(progress);
+        Assert.Equal(progress.OrderBy(item => item.Percent).Select(item => item.Percent),
+            progress.Select(item => item.Percent));
+        Assert.Contains(progress, item => item.Message.Contains("safety backup", StringComparison.OrdinalIgnoreCase));
         Assert.Equal(staged.TableCount, result.TableCount); // tables in the package, before migration
         Assert.False(result.ModelRestored);
         Assert.NotNull(result.PreRestoreBackup);

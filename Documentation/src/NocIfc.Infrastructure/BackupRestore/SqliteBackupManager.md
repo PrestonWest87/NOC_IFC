@@ -10,7 +10,7 @@ Implements `IBackupManager` for full SQLite snapshot, encryption, upload staging
 - `CreateBackup` accepts only `manual`/`scheduled`, takes an online SQLite snapshot, writes a no-compression ZIP containing the full database plus strict manifest, encrypts it, atomically renames the completed file into place, and prunes scheduled backups to the newest three. Manual and pre-restore safety files are not pruned automatically.
 - `ListBackups` validates filename/regular-file shape and sorts by timestamp embedded in the name; `OpenBackupRead` streams a validated file path. `DeleteBackup` refuses scheduled packages.
 - `StageUpload` streams the upload to a private temporary file, enforces the byte cap, authenticates/decrypts and validates the package, checks SQLite integrity/current schema, then moves it into the staged directory. `ValidateStagedBackup` revalidates; `ClearStagedBackups` removes only matching regular staged files.
-- `RestoreStagedBackup` requires the caller's maintenance confirmation, revalidates again, invalidates restored capabilities, verifies integrity, creates a pre-restore safety backup, and installs the new file with rollback handling.
+- `RestoreStagedBackup` requires the caller's maintenance confirmation, revalidates again, invalidates restored capabilities, verifies integrity, creates a pre-restore safety backup, and installs the new file with rollback handling. Its optional progress callback reports validation, safety-backup, rollback, and install phases.
 
 ## Package format and cryptographic invariants
 

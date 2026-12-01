@@ -196,7 +196,10 @@ public sealed class SqliteBackupManager(
         return package.Summary;
     }
 
-    public BackupRestoreResult RestoreStagedBackup(string stageId, bool maintenanceConfirmed)
+    public BackupRestoreResult RestoreStagedBackup(
+        string stageId,
+        bool maintenanceConfirmed,
+        Action<string, int>? reportProgress = null)
     {
         if (!maintenanceConfirmed)
         {
@@ -204,20 +207,28 @@ public sealed class SqliteBackupManager(
         }
         var maxBytes = GetMaxBytes();
         var stagedPath = GetStagedBackupPath(stageId);
+        var livePath = connections.DatabasePath;
+        var hadDatabase = File.Exists(livePath);
+        reportProgress?.Invoke("Validating the encrypted backup and extracting its database.", 25);
         using var package = ValidatePackage(stagedPath, maxBytes);
+        reportProgress?.Invoke("Checking schema compatibility and invalidating restored access.", 35);
         EnsureCurrentSchema(package.DatabasePath);
         var invalidated = InvalidateRestoredCredentials(package.DatabasePath);
         VerifyDatabase(package.DatabasePath);
+        reportProgress?.Invoke(hadDatabase
+            ? "Creating a pre-restore safety backup."
+            : "No existing database; preparing the restore.", 45);
 
-        var livePath = connections.DatabasePath;
         var parent = Path.GetDirectoryName(livePath)!;
         EnsureDirectory(parent);
         BackupEntry? safety = null;
-        var hadDatabase = File.Exists(livePath);
         if (hadDatabase)
         {
             safety = CreateBackup("manual", "pre-restore safety snapshot", "ui-restore");
         }
+        reportProgress?.Invoke(hadDatabase
+            ? "Safety backup ready; preparing rollback snapshot."
+            : "Preparing the restored database file.", 60);
 
         using var backupLock = AcquireLock(EnsureDirectory(BackupDirectory()));
         var rollbackPath = Path.Combine(package.Workspace.Path, "rollback.sqlite");
@@ -227,8 +238,10 @@ public sealed class SqliteBackupManager(
         var touched = false;
         try
         {
+            reportProgress?.Invoke("Preparing the restored database for installation.", 72);
             newDatabase = CopyToTemporarySibling(package.DatabasePath, livePath, ".restore-tmp");
             rollback = hadDatabase ? CopyToTemporarySibling(rollbackPath, livePath, ".rollback-tmp") : null;
+            reportProgress?.Invoke("Installing the restored database.", 85);
             touched = true;
             RemoveSidecars(livePath);
             File.Move(newDatabase, livePath, true);
