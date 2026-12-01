@@ -4,6 +4,6 @@
 
 ## Readiness contract
 
-`IsReadyAsync` opens a fresh SQLite connection, verifies a simple `SELECT 1`, then reads `alembic_version`. Readiness is true only when exactly one row exists and equals `20261125_0025`. Missing tables, multiple heads, wrong revision, connection errors, or query errors do not produce ready status; exceptions propagate to the host-specific caller, which decides whether to retry or report 503.
+`IsReadyAsync` opens a fresh SQLite connection and reads the newest `__EFMigrationsHistory` entry. Readiness is true only when it equals `ExpectedMigration`, the latest migration compiled into this build ([`DatabaseMigrator.LatestMigrationId`](../EntityFramework/DatabaseMigrator.md)). A missing history table (a database that was never migrated or adopted), an older migration, a newer migration from a later build, connection errors, and query errors are not ready. Exceptions propagate to the host-specific caller, which retries or reports 503.
 
-The probe does not run migrations or validate every table/column. The host-side migration/bootstrap tool is the schema authority. API and Worker startup/readiness fail closed until it has applied the supported head. `ExpectedSchemaRevision` must be changed alongside the migration baseline and host tools, not independently.
+The probe never migrates. [`NocIfc.Migrator`](../../../NocIfc.Migrator/Program.md) is the schema authority and runs before the hosts start.

@@ -2,7 +2,7 @@
 
 ## Runtime and database preparation
 
-`tools/offline-python/prepare_dev_c_database.py` runs the host-side Alembic/bootstrap step before the API, Worker, or Webhook starts. Each C# host checks the shared SQLite file against head `20261125_0025`; it does not run schema DDL at startup. The three hosts use the same `DATABASE_URL` and isolated `./data-dev-c` volume.
+The one-shot `migrate` service applies EF Core migrations (adopting a Python-era Alembic `20261125_0025` database in place) and seeds defaults before the API, Worker, or Webhook starts. Each C# host checks that the shared SQLite file is at the latest EF migration; none runs schema DDL. The three hosts use the same `DATABASE_URL` and isolated `./data-dev-c` volume.
 
 ## RSS ingestion and article enrichment
 

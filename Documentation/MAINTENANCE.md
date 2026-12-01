@@ -109,7 +109,7 @@ The job also runs SQLite optimization and a passive WAL checkpoint. Pinned artic
 
 The full-backup service uses SQLite's online backup API, so a snapshot is consistent while the API and worker are writing (including committed WAL content). It captures the complete SQLite database rather than an ORM allowlist. New packages do not include the retired article classifier; legacy optional model entries are validated but ignored on restore. Stored database credentials are inside the encrypted database snapshot; `.env` and environment secrets are intentionally outside the package.
 
-Configure `BACKUP_ENCRYPTION_ACTIVE_KEY_ID` and `BACKUP_ENCRYPTION_KEYS` in the deployment environment before using backup operations. Each key is 32 random bytes encoded as 64 hex characters; `BACKUP_ENCRYPTION_KEYS` is a JSON map from key IDs to keys. Generate a key with `python -c 'import secrets; print(secrets.token_hex(32))'`. Protect it separately from the application host and retain previous key IDs while backups still use them. Losing a key makes its backups unrecoverable. `.env` is not stored in backup packages.
+Configure `BACKUP_ENCRYPTION_ACTIVE_KEY_ID` and `BACKUP_ENCRYPTION_KEYS` in the deployment environment before using backup operations. Each key is 32 random bytes encoded as 64 hex characters; `BACKUP_ENCRYPTION_KEYS` is a JSON map from key IDs to keys. Generate a key with `openssl rand -hex 32`. Protect it separately from the application host and retain previous key IDs while backups still use them. Losing a key makes its backups unrecoverable. `.env` is not stored in backup packages.
 
 After adding or rotating keys in `.env`, recreate the API and worker containers so the admin endpoints and scheduled job load the updated key map.
 
@@ -121,31 +121,25 @@ The older Settings JSON tools remain partial data migration utilities: the legac
 
 ## Database Initialization and Migrations
 
-The C# API, Worker, and Webhook only become ready at Alembic head `20261125_0025`; they do not run migrations. Prepare a fresh `data-dev-c` database with `tools/offline-python/prepare_dev_c_database.py`. For an existing dev-c database, take a backup, then run `DATABASE_URL="sqlite:////absolute/path/data-dev-c/noc_fusion.db" uv run --project tools/offline-python --locked python -c 'from src.core.db import init_db; init_db()'` from the repository root. A current database receives no schema DDL. The adoption revision is additive for the documented pre-Alembic schema and preserves existing rows; unsupported schemas fail closed. See [Migration Compatibility](MIGRATION_COMPATIBILITY.md).
+EF Core migrations own the schema. On every `docker compose up`, the one-shot `migrate` service ([`NocIfc.Migrator`](src/NocIfc.Migrator/Program.md)) runs first. It creates a missing database, adopts a Python-era Alembic `20261125_0025` database in place, or applies pending EF migrations, and then seeds missing defaults. The API, Worker, and Webhook start only after it succeeds and are ready only at the latest migration. A current database receives no schema changes. Unsupported schemas are refused before any change; see [Migration Compatibility](MIGRATION_COMPATIBILITY.md).
 
-Do not manually stamp `alembic_version`, drop columns, or try a downgrade as rollback. Restore a verified pre-upgrade backup if rollback is required. The host-side Alembic tool is the only schema migration path on this branch.
+Take an encrypted backup before deploying a build that contains new migrations. Migrations are forward-only: do not edit `__EFMigrationsHistory` or `alembic_version`, drop columns, or try a downgrade. Restore the verified pre-upgrade backup if rollback is required.
 
 ## Restore and Disaster Recovery
 
 For full disaster recovery, stage a `.nocbackup` file from Settings > Backup & Restore and choose **Restore now**. The UI starts a coordinated maintenance window: API writes are gated, the worker stops launching jobs and drains in-flight jobs, the webhook stops intake and drains accepted payloads, and active WebSocket clients are disconnected. The UI displays restore progress and returns when services resume. Restored login sessions are revoked, so the operator signs in again.
 
-The C# UI restore accepts encrypted packages at the current Alembic head. To upgrade an older encrypted package, convert it to a current-head package on the host before staging it. This reads the existing backup key map from `.env` and does not modify the source package or active database:
+Staging and restore migrate the package's database to the current schema in a temporary copy first. Packages taken by the Python release (Alembic `20261125_0025`) are adopted, and EF packages receive pending migrations. Packages older than `20261125_0025` are rejected at upload.
 
-```bash
-uv run --project tools/offline-python --locked python tools/offline-python/upgrade_backup.py \
-  /path/to/older-backup.nocbackup /path/to/current-head-backup.nocbackup
-```
-
-The conversion leaves the source package and active database untouched, applies migrations to a temporary restored copy, invalidates restored sessions/links as a normal restore does, and creates a new encrypted package. If the C# UI is unavailable, the host-side offline restore fallback can install a staged package after all writers are stopped:
+If the UI is unavailable, the `migrate` service provides the offline restore fallback. Run it only after all writers are stopped:
 
 ```bash
 docker compose stop api worker webhook
-DATABASE_URL="sqlite:////absolute/path/data-dev-c/noc_fusion.db" \
-  uv run --project tools/offline-python --locked python tools/offline-python/restore_backup.py \
-  /absolute/path/data-dev-c/backups/staged/<stage-id>.nocbackup --maintenance-confirmed
+docker compose run --rm migrate restore /app/data/backups/<file>.nocbackup --maintenance-confirmed
+docker compose up -d
 ```
 
-The C# UI restore decrypts and validates a current-head package, creates an encrypted pre-restore safety backup, invalidates restored login sessions and outstanding registration/reset/recovery-email links, and atomically installs the database. The offline tool applies migrations to the staged database before installation. On success, UI restore removes all staged restore packages; the permanent manual/scheduled backups and pre-restore safety package remain. Request and account-audit history are preserved. If validation or installation fails, the live database is left intact or rolled back and staged packages remain available for retry. For offline restore, keep all writers stopped until the command exits; if it fails, review its output before restarting services.
+Both restore paths decrypt and validate the package, migrate it, creates an encrypted pre-restore safety backup, invalidates restored login sessions and outstanding registration/reset/recovery-email links, and atomically installs the database. On success, UI restore removes all staged restore packages; the permanent manual/scheduled backups and pre-restore safety package remain. Request and account-audit history are preserved. If validation or installation fails, the live database is left intact or rolled back and staged packages remain available for retry. For offline restore, keep all writers stopped until the command exits (it prints the result as JSON); if it fails, review its output before restarting services.
 
 The backup directory labels pre-restore safety snapshots separately from user-created manual backups. Packages created before this label was added may still appear as manual backups until their manifest is checked and they are relabeled.
 

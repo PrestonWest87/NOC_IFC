@@ -16,7 +16,23 @@ x-backend-common: &backend-common
 x-backend-environment: &backend-environment
   DATABASE_URL: sqlite:////app/data/noc_fusion.db
 
+x-after-migration: &after-migration
+  migrate:
+    condition: service_completed_successfully
+
 services:
+  # One-shot: creates, adopts (Alembic 20261125_0025), or migrates the database, then seeds defaults.
+  migrate:
+    <<: *backend-common
+    network_mode: bridge
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.backend
+      target: migrator
+    environment:
+      <<: *backend-environment
+    restart: "no"
+
   api:
     <<: *backend-common
     network_mode: bridge
@@ -24,6 +40,7 @@ services:
       context: .
       dockerfile: deploy/Dockerfile.backend
       target: api
+    depends_on: *after-migration
     environment:
       <<: *backend-environment
       ASPNETCORE_URLS: http://+:8101
@@ -38,6 +55,7 @@ services:
       context: .
       dockerfile: deploy/Dockerfile.backend
       target: worker
+    depends_on: *after-migration
     environment:
       <<: *backend-environment
 
@@ -48,6 +66,7 @@ services:
       context: .
       dockerfile: deploy/Dockerfile.backend
       target: webhook
+    depends_on: *after-migration
     environment:
       <<: *backend-environment
     ports:

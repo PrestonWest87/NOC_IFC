@@ -10,7 +10,15 @@ Automated tests under `tests/` are local-only and intentionally excluded from ve
 
 ## `dev-c` Branch Override
 
-When the current branch is `dev-c`, the C# API, Worker, and Webhook plus the React frontend are the active runtime, launched by tracked `compose.yaml`. The legacy Python API, scheduler, webhook listener, service modules, root runtime Dockerfile/Compose file, and dependency manifests are removed from this branch. Python is retained only for host-side Alembic migration/bootstrap, encrypted-backup maintenance, and route-contract comparison under `migrations/`, `src/core/`, `src/models/`, and `tools/offline-python/`. Do not restore Python runtime files or copy these branch-specific changes to `dev`, `main`, or other worktrees without a separate request; see `README_DEV_C.md` for the C# branch plan.
+When the current branch is `dev-c`, the C# API, Worker, and Webhook plus the React frontend are the active runtime, launched by tracked `compose.yaml`. The legacy Python API, scheduler, webhook listener, service modules, root runtime Dockerfile/Compose file, and dependency manifests are removed from this branch. The repository contains no Python. EF Core migrations under `src/NocIfc.Infrastructure/Persistence/EntityFramework/Migrations/` own the SQLite schema; the one-shot Compose `migrate` service (`src/NocIfc.Migrator`) creates, adopts (Alembic `20261125_0025`), or migrates the database and seeds defaults before the other hosts start. Never edit or regenerate the baseline migration or `alembic_20261125_0025.schema`. Do not restore Python files or copy these branch-specific changes to `dev`, `main`, or other worktrees without a separate request; see `README_DEV_C.md` for the C# branch plan.
+
+### Completed Implementation Plan — EF Core schema ownership (`feature/ef-core-persistence`, from `dev-c`)
+
+- [x] Scaffold the EF Core model from the Alembic `20261125_0025` schema; keep EF writes in the existing storage conventions (date format, app-side defaults from `contracts/column_defaults.json`, on-update timestamps).
+- [x] Add a hand-checked baseline migration that recreates the Alembic schema exactly, with an embedded normalized schema snapshot and adoption of existing Alembic databases without schema or data changes.
+- [x] Port bootstrap seeding to `DatabaseSeeder`; add `NocIfc.Migrator` (migrate/seed and offline `restore`), the Compose `migrate` service, EF-based readiness, and backup/restore migration of staged packages.
+- [x] Remove `migrations/`, `src/core/`, `src/models/`, `tools/offline-python/`, and `alembic.ini`; update Documentation.
+- [x] Verify 307 .NET tests, the backend Docker build, adoption of a live-shaped database through Compose, offline restore of a Python-era backup, and that the Python `main` release still starts on an adopted database.
 
 ## Active Implementation Plan — Operational Email
 
@@ -260,7 +268,7 @@ On `dev-c`, canonical current-runtime documentation is in [`Documentation/`](Doc
 | [API](Documentation/API.md) | C# MVC/OpenAPI REST and WebSocket contracts, permissions, and status behavior |
 | [Permissions](Documentation/PERMISSIONS.md) | Shared exact page/tab/action/site-type permission contract and enforcement |
 | [Database Schema](Documentation/DATABASE_SCHEMA.md) | Shared 45-table SQLite schema, indexes, relationships, and retention |
-| [Migration Compatibility](Documentation/MIGRATION_COMPATIBILITY.md) | Host-only Alembic upgrade shapes, data preservation, and failure handling |
+| [Migration Compatibility](Documentation/MIGRATION_COMPATIBILITY.md) | EF migration ownership, Alembic `20261125_0025` adoption, rollback boundary, and retired revision history |
 | [Data Flows](Documentation/DATA_FLOWS.md) | C# ingestion, AIOps, reporting, email, regional, and restore paths |
 | [Trigger and Action Flows](Documentation/TRIGGER_ACTION_FLOWS.md) | Webhook, scheduler, HTTP, and WebSocket caller-to-effect paths |
 | [Services](Documentation/SERVICES.md) | Modular C# application features, ports, adapters, and composition roots |
@@ -371,14 +379,15 @@ On `dev-c`, the active backend source is the C# modular monolith; the Python pat
 | `src/NocIfc.Application/Features/` | Use cases for identity, settings, threat, regional, AIOps, dashboard, reports, and email |
 | `src/NocIfc.Application/Abstractions/` | Narrow application ports implemented by infrastructure |
 | `src/NocIfc.Infrastructure/Persistence/Sqlite/` | Explicit SQLite query/transaction adapters |
+| `src/NocIfc.Infrastructure/Persistence/EntityFramework/` | EF Core model, compatibility conventions, migrations, adoption (`DatabaseMigrator`), and seeding (`DatabaseSeeder`) |
+| `src/NocIfc.Migrator/Program.cs` | One-shot migrate/seed host and offline `restore` command (Compose `migrate` service) |
 | `src/NocIfc.Infrastructure/Integrations/` | LLM, email, Elastic, RSS/CISA/cloud/crime, regional weather and telemetry providers |
 | `src/NocIfc.Worker/SchedulerWorker.cs` | Persisted scheduler reload, startup groups, non-overlap, restore coordination |
 | `src/NocIfc.Worker/ScheduledJobExecutor.cs` | Mapping of 21 registry job keys to application operations |
 | `src/NocIfc.Webhook/Program.cs` | HMAC/body-bounded SolarWinds ingress and queue host |
 | `web/src/` | Retained React/Vite user interface |
-| `src/core/`, `src/models/` | Retained host-side Python migration/bootstrap/backup support only |
 | `contracts/permission_catalog.json` | Shared page/tab/action permission contract |
-| `migrations/versions/` | Forward-only SQLite schema revisions; host-side Alembic is authoritative |
+| `contracts/column_defaults.json` | App-side column defaults applied on EF saves |
 
 ### Legacy Python path notes (not present on `dev-c`)
 
@@ -452,7 +461,7 @@ On `dev-c`, the active backend source is the C# modular monolith; the Python pat
 - Manual and pre-restore safety backups are retained independently and labeled separately; scheduled backups run Sundays at midnight Central and retain the latest three.
 - Restore can run from the UI through coordinated API/worker/webhook maintenance, with an offline CLI fallback, pre-restore safety backup, migration checks, atomic database replacement, and rollback handling. Legacy classifier payloads are validated but ignored.
 - Restored sessions and outstanding registration/reset/recovery-email links are invalidated while request/audit history remains.
-- Administrator APIs/UI manage manual backups, downloads, validated staging, and coordinated UI restore; successful restore clears staged packages, while `tools/offline-python/restore_backup.py` remains the host-only offline fallback.
+- Administrator APIs/UI manage manual backups, downloads, validated staging, and coordinated UI restore; successful restore clears staged packages, while `docker compose run --rm migrate restore <package> --maintenance-confirmed` is the offline fallback.
 - The dev-c backend rewrite removes scikit-learn/joblib article scoring and Keep/Dismiss feedback; persisted historical labels remain inert until any later data-cleanup migration.
 
 ### Brief Generation Progress

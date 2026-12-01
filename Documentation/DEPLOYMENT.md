@@ -30,11 +30,11 @@ cd NOC_IFC
 # Create environment file from template
 cp .env.example .env      # Edit with your configuration (see Section 4)
 
-# Prepare a fresh dev-c SQLite database (requires DEFAULT_ADMIN_PASSWORD in .env)
-uv sync --project tools/offline-python --locked --python 3.11
-uv run --project tools/offline-python --locked python tools/offline-python/prepare_dev_c_database.py
+# Create the data directory (Compose does not create bind-mount sources)
+mkdir -m 700 -p data-dev-c
 
-# Build and start the C# services
+# Build and start: `migrate` creates/migrates/seeds the database (requires DEFAULT_ADMIN_PASSWORD
+# for a new database), then the C# services start
 DEV_C_UID="$(id -u)" DEV_C_GID="$(id -g)" docker compose up --build -d
 
 # Verify services are running
@@ -52,17 +52,18 @@ On `dev-c`, access the UI at `http://localhost:8501` locally or `http://<server-
 
 ### Current C# dev-c services
 
-The default `compose.yaml` includes `compose.dev-c.yaml` and builds four separate runtime images. The stack uses Docker's built-in `bridge`; the web proxy reaches the API through a host-gateway alias, while the database bind mount is shared only by the three backend processes.
+The default `compose.yaml` includes `compose.dev-c.yaml` and builds five separate runtime images (four long-running services plus the one-shot `migrate`). The stack uses Docker's built-in `bridge`; the web proxy reaches the API through a host-gateway alias, while the database bind mount is shared only by the three backend processes.
 
 | Service | Runtime target | Host → container | Storage |
 |---------|----------------|------------------|---------|
+| `migrate` | `deploy/Dockerfile.backend` target `migrator` (.NET 10), one-shot | Internal only | `./data-dev-c:/app/data` |
 | `api` | `deploy/Dockerfile.backend` target `api` (.NET 10) | `8101` → `8101` (all host interfaces) | `./data-dev-c:/app/data` |
 | `worker` | `deploy/Dockerfile.backend` target `worker` (.NET 10) | Internal only | `./data-dev-c:/app/data` |
 | `webhook` | `deploy/Dockerfile.backend` target `webhook` (.NET 10) | `8100` → `8100` (all host interfaces) | `./data-dev-c:/app/data` |
 | `web` | `web/Dockerfile` (React + Nginx) | `8501` → `5173` (all host interfaces) | None |
 | `web-dev` (`dev` profile) | `node:22-alpine` with Vite HMR | `5173` → `5173` (all host interfaces) | Source mount and npm volume |
 
-API readiness is `http://localhost:8101/ready`; webhook liveness is `http://localhost:8100/health`. The API, Worker, and Webhook do not run schema migrations on startup: prepare/migrate SQLite with the host-side tools in `tools/offline-python/` first. `data-dev-c` is ignored by Git and Docker build contexts. The retired Python API, worker, webhook, root image, and Compose stack are not present on this branch.
+API readiness is `http://localhost:8101/ready`; webhook liveness is `http://localhost:8100/health`. The API, Worker, and Webhook do not run schema migrations; they start after the `migrate` service exits successfully and are ready only at the latest EF migration. `data-dev-c` is ignored by Git and Docker build contexts. The retired Python API, worker, webhook, root image, and Compose stack are not present on this branch.
 
 ---
 
@@ -79,7 +80,7 @@ cp .env.example .env
 | `DATABASE_URL` | No | `sqlite:////app/data/noc_fusion.db` | Optional path override for the shared SQLite database file; non-SQLite URLs are rejected |
 | `DEMO_SEED_DATA` | No | `false` | Seed synthetic hardware/software assets; use only in disposable environments |
 | `DEFAULT_ADMIN_PASSWORD` | First boot | `.env.example` contains a change-me placeholder; runtime default is empty | Creates the initial admin only when no users exist and the value is non-empty; replace the placeholder before startup |
-| `DEFAULT_ADMIN_EMAIL` | Optional | (empty) | Trusted verified mailbox applied during host-side database bootstrap |
+| `DEFAULT_ADMIN_EMAIL` | Optional | (empty) | Trusted verified mailbox applied to the initial admin by the `migrate` service |
 | `RISK_ALERT_RECIPIENTS` | For alerts | (empty) | Comma-separated email addresses for risk alerts |
 | `REMEDYFORCE_TICKET_EMAIL` | For RCA | (empty) | Email target for RCA ticket dispatch |
 | `NOC_NOTIFY_EMAIL` | For after-hours | (empty) | NOC team notification email |
@@ -111,7 +112,7 @@ cp .env.example .env
 
 The notification-destination and Elastic variables above remain environment fallbacks. Their editable database overrides are available in **Settings > Application Settings > Notification destinations and Elastic integration** and are shared dynamically by the API and worker. Blank optional destinations disable them; reset removes the override and uses the environment value. Elastic API keys are never returned by the settings API. Local AI providers are selected in **Settings > AI & SMTP**; use endpoints reachable from the API container (for example, a Docker service name or the host gateway).
 
-Create a random backup key with `python -c 'import secrets; print(secrets.token_hex(32))'`, then set `BACKUP_ENCRYPTION_KEYS` to a JSON object such as `{"primary":"<64-hex-character-key>"}`. Keep this secret outside the backup directory and deployment host; losing it makes the encrypted backups unreadable. Retain old key IDs in the JSON map through the lifetime of backups encrypted with them. Full encrypted packages for the default C# dev-c project are stored at `./data-dev-c/backups`. Copy/download packages to off-host storage for disaster recovery. `.env` and environment-only credentials are never packaged.
+Create a random backup key with `openssl rand -hex 32`, then set `BACKUP_ENCRYPTION_KEYS` to a JSON object such as `{"primary":"<64-hex-character-key>"}`. Keep this secret outside the backup directory and deployment host; losing it makes the encrypted backups unreadable. Retain old key IDs in the JSON map through the lifetime of backups encrypted with them. Full encrypted packages for the default C# dev-c project are stored at `./data-dev-c/backups`. Copy/download packages to off-host storage for disaster recovery. `.env` and environment-only credentials are never packaged.
 
 **Example production `.env`:**
 
@@ -191,8 +192,10 @@ docker compose stats            # Live resource usage
 # Shell into the C# API container
 docker compose exec api sh
 
-# C# backends require the host-side migration/bootstrap to reach head first.
-docker compose restart api worker webhook
+# Re-run migration/seeding by hand (hosts stopped), then start them again
+docker compose stop api worker webhook
+docker compose run --rm migrate
+docker compose up -d
 ```
 
 ---
@@ -202,8 +205,8 @@ docker compose restart api worker webhook
 ### Database
 
 - SQLite is the supported application database. API, worker, and webhook containers must share the configured database file.
-- C# API, Worker, and Webhook require Alembic head `20261125_0025` and do not migrate at startup. Run the pinned host-side migration/bootstrap before starting them, and take a backup before upgrading.
-- Pre-Alembic application schemas are upgraded additively when they match the documented compatibility map. Unknown missing columns and invalid legacy data stop startup before the revision is recorded; see [Migration Compatibility](MIGRATION_COMPATIBILITY.md) for the tested boundary and recovery procedure.
+- EF Core migrations own the schema. The one-shot `migrate` service applies them before the API, Worker, and Webhook start; take an encrypted backup before upgrading.
+- An existing production database created by the retired Python/Alembic stack at `20261125_0025` is adopted in place on first start, without schema or data changes. Any other schema is refused before changes; see [Migration Compatibility](MIGRATION_COMPATIBILITY.md) for the boundary and rollback.
 
 ### Reverse Proxy and TLS
 
@@ -324,7 +327,7 @@ Set `DEFAULT_ADMIN_PASSWORD` before first boot; there is no guaranteed hard-code
 
 | Symptom | Likely Cause | Resolution |
 |---------|-------------|-----------|
-| Database migration failure | Unsupported schema state or invalid legacy data | Preserve the database, read the reported missing-column/duplicate-data details, and follow [Migration Compatibility](MIGRATION_COMPATIBILITY.md); do not edit `alembic_version` or drop columns |
+| `migrate` exited 1; hosts not started | Unsupported Alembic revision, schema mismatch, or failed EF migration | Preserve the database, read `docker compose logs migrate` (it lists schema differences), and follow [Migration Compatibility](MIGRATION_COMPATIBILITY.md); do not edit `alembic_version` or `__EFMigrationsHistory` |
 | LLM timeout / errors | Wrong endpoint or model | Verify LLM endpoint URL and API key in Settings > AI & SMTP |
 | WebSocket not connecting | API container issue or port conflict | Check `docker compose logs api` for startup errors |
 | Emails not sending | SMTP misconfiguration | Verify SMTP settings in Settings > AI & SMTP |

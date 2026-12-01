@@ -9,6 +9,8 @@ data/
 data-dev/
 data-dev-c/
 tools/offline-python/.venv/
+bin/
+obj/
 
 # Python bytecode
 src/__pycache__/
@@ -19,6 +21,7 @@ __pycache__/
 # IDE
 .vscode/
 .idea/
+*DotSettings.user
 
 debug_raw_payloads.json
 export_payloads.py

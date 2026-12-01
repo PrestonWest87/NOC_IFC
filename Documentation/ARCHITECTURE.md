@@ -1,6 +1,6 @@
 # Active Architecture — `dev-c`
 
-This page describes the code and deployment that are active on `dev-c`. The old Python API, scheduler, webhook, and service layer are not runtime components on this branch. Python remains only in host-side migration/bootstrap, encrypted-backup maintenance, and saved-route-contract comparison tooling; these tools are excluded from application images.
+This page describes the code and deployment that are active on `dev-c`. The old Python API, scheduler, webhook, and service layer are not runtime components on this branch. No Python remains in the repository.
 
 ## Runtime shape
 
@@ -11,6 +11,7 @@ The system is a modular C# monolith split into three process hosts. They share t
 | API | `src/NocIfc.Api/` | MVC REST controllers, authentication/authorization middleware, and `/ws` | 8101 |
 | Worker | `src/NocIfc.Worker/` | Persisted scheduler registry, job execution, ingestion, reporting, email queue, maintenance, and escalation | — |
 | Webhook | `src/NocIfc.Webhook/` | SolarWinds request validation, bounded in-memory queue, and persistence | 8100 |
+| Migrator | `src/NocIfc.Migrator/` | One-shot EF migration/adoption and seeding before the other hosts start; offline restore | — |
 | Web | `web/` | Existing React/Vite application, production Nginx image, and optional Vite HMR | 5173 |
 
 `compose.yaml` includes `compose.dev-c.yaml`. The Compose project is `noc-ifc-dev-c`, with database and backups under `./data-dev-c`. Nginx and Vite reach the API through the host-gateway route on Docker's built-in `bridge` network. The tracked port mappings are for this dev stack; restrict them at the host or trusted reverse proxy for other environments.
@@ -30,12 +31,12 @@ NocIfc.Worker ──────────────────┘
 - `NocIfc.Domain` holds domain records and rules without transport or persistence dependencies.
 - `NocIfc.Application` owns feature use cases and narrow ports. Controllers and jobs call these shared use cases.
 - `NocIfc.Infrastructure` implements SQLite persistence and external provider clients.
-- `NocIfc.Api`, `NocIfc.Worker`, and `NocIfc.Webhook` are composition roots and transport/host adapters.
+- `NocIfc.Api`, `NocIfc.Worker`, `NocIfc.Webhook`, and `NocIfc.Migrator` are composition roots and transport/host adapters.
 - `web/src/` contains the retained React client. The backend conversion does not replace the UI architecture.
 
 ## Startup and database lifecycle
 
-Alembic remains the single schema migration authority. Prepare the SQLite file with the pinned Python environment under `tools/offline-python/` before starting the C# hosts. The current head is `20261125_0025`. API, Worker, and Webhook readiness checks require that head; they do not independently run migrations.
+EF Core migrations are the single schema authority. The one-shot `migrate` service (`NocIfc.Migrator`) creates, adopts (Alembic `20261125_0025`), or migrates the SQLite file and seeds defaults; Compose starts the API, Worker, and Webhook only after it succeeds. Their readiness checks require the latest EF migration, and they never migrate themselves.
 
 All three C# hosts use `SqliteConnectionFactory` with the same `DATABASE_URL`. Full database snapshots use SQLite's online backup API and are encrypted with AES-256-GCM. The API restore coordinator enters maintenance, drains registered writers, stages and validates packages, takes a pre-restore snapshot, and installs the restored database with rollback handling. The offline Python restore tool remains a host-only fallback.
 

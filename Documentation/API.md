@@ -4,14 +4,7 @@ Base URL: `http://localhost:8101/api/v1`
 WebSocket: `ws://localhost:8101/ws`
 C# OpenAPI schema: `http://localhost:8101/openapi/v1.json`
 
-The active C# OpenAPI schema contains 214 HTTP operations. It was compared with the historical Python `origin/dev` baseline at `7ccb0eb` (219 operations); the five removed classifier/feedback operations are intentional and no other method/path gaps remain. The Python runtime source is not included on `dev-c`; the comparator accepts a saved OpenAPI document. See [`README_DEV_C.md`](../README_DEV_C.md) for conversion history and [`CODE_REFERENCE.md`](CODE_REFERENCE.md) for the source map.
-
-Compare HTTP method/path shapes against a saved Python OpenAPI document (path-parameter names are normalized; retired classifier/feedback operations are ignored) with:
-
-```bash
-python3 tools/offline-python/compare_api_routes.py \
-  /path/to/origin-dev-openapi.json http://localhost:8101/openapi/v1.json
-```
+The active C# OpenAPI schema contains 214 HTTP operations. It was compared with the historical Python `origin/dev` baseline at `7ccb0eb` (219 operations); the five removed classifier/feedback operations are intentional and no other method/path gaps remain. That comparison was a one-time conversion check; its Python comparator was removed with the rest of the Python tooling. See [`README_DEV_C.md`](../README_DEV_C.md) for conversion history and [`CODE_REFERENCE.md`](CODE_REFERENCE.md) for the source map.
 
 ## Authentication
 
@@ -558,7 +551,7 @@ Multipart upload with form field `file`. Authenticates and validates the encrypt
 Deletes a staged encrypted restore package.
 
 ### POST /admin/backups/staged/{stage_id}/restore
-Starts a UI-managed restore and returns HTTP 202 with a random `restore_id`. The C# service requires the staged database to be at Alembic head `20261125_0025`, gates API requests, drains worker/webhook writes, closes WebSocket clients, then validates and atomically installs the snapshot with a pre-restore backup. Use `tools/offline-python/upgrade_backup.py` to migrate older encrypted snapshots before staging. On success the service removes all staged restore packages and invalidates sessions and outstanding account links.
+Starts a UI-managed restore and returns HTTP 202 with a random `restore_id`. The staged database is migrated to the current schema first (Python-era Alembic `20261125_0025` packages are adopted); the service then gates API requests, drains worker/webhook writes, closes WebSocket clients, then validates and atomically installs the snapshot with a pre-restore backup. On success the service removes all staged restore packages and invalidates sessions and outstanding account links.
 
 ### POST /restore-status
 Body: `{"restore_id":"<value returned by the restore request>"}`. Returns restore state and progress for up to 24 hours. The random ID is a status capability so progress remains available after the restored database revokes the caller's prior session. It exposes status only, not database contents or package paths.

@@ -1,0 +1,982 @@
+{
+  "account_audit_events": {
+    "created_at": {
+      "insert": {
+        "kind": "utcnow"
+      }
+    },
+    "event_detail": {
+      "insert": {
+        "kind": "json",
+        "value": "{}"
+      }
+    }
+  },
+  "articles": {
+    "category": {
+      "insert": {
+        "kind": "value",
+        "value": "General"
+      }
+    },
+    "enrichment_attempts": {
+      "insert": {
+        "kind": "value",
+        "value": 0
+      }
+    },
+    "enrichment_status": {
+      "insert": {
+        "kind": "value",
+        "value": "pending"
+      }
+    },
+    "human_feedback": {
+      "insert": {
+        "kind": "value",
+        "value": 0
+      }
+    },
+    "ingested_at": {
+      "insert": {
+        "kind": "utcnow"
+      }
+    },
+    "is_bubbled": {
+      "insert": {
+        "kind": "value",
+        "value": false
+      }
+    },
+    "is_pinned": {
+      "insert": {
+        "kind": "value",
+        "value": false
+      }
+    },
+    "published_date": {
+      "insert": {
+        "kind": "utcnow"
+      }
+    },
+    "score": {
+      "insert": {
+        "kind": "value",
+        "value": 0.0
+      }
+    }
+  },
+  "bgp_anomalies": {
+    "detected_at": {
+      "insert": {
+        "kind": "utcnow"
+      }
+    },
+    "is_resolved": {
+      "insert": {
+        "kind": "value",
+        "value": false
+      }
+    }
+  },
+  "cloud_outages": {
+    "is_resolved": {
+      "insert": {
+        "kind": "value",
+        "value": false
+      }
+    }
+  },
+  "crime_incidents": {
+    "is_alert_dispatched": {
+      "insert": {
+        "kind": "value",
+        "value": false
+      }
+    }
+  },
+  "daily_briefings": {
+    "created_at": {
+      "insert": {
+        "kind": "utcnow"
+      }
+    }
+  },
+  "daily_threat_scores": {
+    "cyber_baseline": {
+      "insert": {
+        "kind": "value",
+        "value": 0.0
+      }
+    },
+    "cyber_points": {
+      "insert": {
+        "kind": "value",
+        "value": 0.0
+      }
+    },
+    "physical_baseline": {
+      "insert": {
+        "kind": "value",
+        "value": 0.0
+      }
+    },
+    "physical_points": {
+      "insert": {
+        "kind": "value",
+        "value": 0.0
+      }
+    }
+  },
+  "email_change_requests": {
+    "requested_at": {
+      "insert": {
+        "kind": "utcnow"
+      }
+    },
+    "status": {
+      "insert": {
+        "kind": "value",
+        "value": "pending_review"
+      }
+    }
+  },
+  "extracted_iocs": {
+    "detected_at": {
+      "insert": {
+        "kind": "utcnow"
+      }
+    }
+  },
+  "failed_login_attempts": {
+    "attempted_at": {
+      "insert": {
+        "kind": "utcnow"
+      }
+    }
+  },
+  "feed_sources": {
+    "is_active": {
+      "insert": {
+        "kind": "value",
+        "value": true
+      }
+    }
+  },
+  "fiber_email_contacts": {
+    "sort_order": {
+      "insert": {
+        "kind": "value",
+        "value": 0
+      }
+    }
+  },
+  "geojson_cache": {
+    "updated_at": {
+      "insert": {
+        "kind": "utcnow"
+      }
+    }
+  },
+  "hardware_assets": {
+    "critical_instances": {
+      "insert": {
+        "kind": "value",
+        "value": 0
+      }
+    },
+    "critical_vulnerabilities": {
+      "insert": {
+        "kind": "value",
+        "value": 0
+      }
+    },
+    "exploit_count": {
+      "insert": {
+        "kind": "value",
+        "value": 0
+      }
+    },
+    "instances": {
+      "insert": {
+        "kind": "value",
+        "value": 0
+      }
+    },
+    "last_updated": {
+      "insert": {
+        "kind": "utcnow"
+      }
+    },
+    "malware_count": {
+      "insert": {
+        "kind": "value",
+        "value": 0
+      }
+    },
+    "moderate_instances": {
+      "insert": {
+        "kind": "value",
+        "value": 0
+      }
+    },
+    "moderate_vulnerabilities": {
+      "insert": {
+        "kind": "value",
+        "value": 0
+      }
+    },
+    "raw_risk_score": {
+      "insert": {
+        "kind": "value",
+        "value": 0.0
+      }
+    },
+    "risk_score": {
+      "insert": {
+        "kind": "value",
+        "value": 0.0
+      }
+    },
+    "severe_instances": {
+      "insert": {
+        "kind": "value",
+        "value": 0
+      }
+    },
+    "severe_vulnerabilities": {
+      "insert": {
+        "kind": "value",
+        "value": 0
+      }
+    },
+    "vulnerabilities": {
+      "insert": {
+        "kind": "value",
+        "value": 0
+      }
+    }
+  },
+  "internal_risk_snapshots": {
+    "timestamp": {
+      "insert": {
+        "kind": "utcnow"
+      }
+    }
+  },
+  "keywords": {
+    "weight": {
+      "insert": {
+        "kind": "value",
+        "value": 10
+      }
+    }
+  },
+  "monitored_location_contacts": {
+    "sort_order": {
+      "insert": {
+        "kind": "value",
+        "value": 0
+      }
+    }
+  },
+  "monitored_locations": {
+    "current_spc_risk": {
+      "insert": {
+        "kind": "value",
+        "value": "None"
+      }
+    },
+    "district": {
+      "insert": {
+        "kind": "value",
+        "value": "Central"
+      }
+    },
+    "last_updated": {
+      "insert": {
+        "kind": "utcnow"
+      }
+    },
+    "loc_type": {
+      "insert": {
+        "kind": "value",
+        "value": "General"
+      }
+    },
+    "priority": {
+      "insert": {
+        "kind": "value",
+        "value": "P3-Moderate"
+      }
+    },
+    "under_maintenance": {
+      "insert": {
+        "kind": "value",
+        "value": false
+      }
+    }
+  },
+  "network_order_circuits": {
+    "associated_circuit_network_order_ids": {
+      "insert": {
+        "kind": "json",
+        "value": "[]"
+      }
+    },
+    "sort_order": {
+      "insert": {
+        "kind": "value",
+        "value": 0
+      }
+    }
+  },
+  "node_aliases": {
+    "confidence_score": {
+      "insert": {
+        "kind": "value",
+        "value": 0.0
+      }
+    },
+    "is_verified": {
+      "insert": {
+        "kind": "value",
+        "value": false
+      }
+    }
+  },
+  "onpage_email_contacts": {
+    "sort_order": {
+      "insert": {
+        "kind": "value",
+        "value": 0
+      }
+    }
+  },
+  "operational_email_attachments": {
+    "content_type": {
+      "insert": {
+        "kind": "value",
+        "value": "application/octet-stream"
+      }
+    }
+  },
+  "operational_email_deliveries": {
+    "attachment_names": {
+      "insert": {
+        "kind": "json",
+        "value": "[]"
+      }
+    },
+    "attempted_at": {
+      "insert": {
+        "kind": "utcnow"
+      }
+    },
+    "bcc_recipients": {
+      "insert": {
+        "kind": "json",
+        "value": "[]"
+      }
+    },
+    "cc_recipients": {
+      "insert": {
+        "kind": "json",
+        "value": "[]"
+      }
+    },
+    "fields_json": {
+      "insert": {
+        "kind": "json",
+        "value": "{}"
+      }
+    },
+    "to_recipients": {
+      "insert": {
+        "kind": "json",
+        "value": "[]"
+      }
+    }
+  },
+  "operational_email_signatures": {
+    "created_at": {
+      "insert": {
+        "kind": "utcnow"
+      }
+    },
+    "is_active": {
+      "insert": {
+        "kind": "value",
+        "value": true
+      }
+    },
+    "is_default": {
+      "insert": {
+        "kind": "value",
+        "value": false
+      }
+    },
+    "updated_at": {
+      "insert": {
+        "kind": "utcnow"
+      },
+      "update": {
+        "kind": "utcnow"
+      }
+    }
+  },
+  "operational_email_templates": {
+    "created_at": {
+      "insert": {
+        "kind": "utcnow"
+      }
+    },
+    "default_bcc": {
+      "insert": {
+        "kind": "value",
+        "value": ""
+      }
+    },
+    "default_cc": {
+      "insert": {
+        "kind": "value",
+        "value": ""
+      }
+    },
+    "default_to": {
+      "insert": {
+        "kind": "value",
+        "value": ""
+      }
+    },
+    "description": {
+      "insert": {
+        "kind": "value",
+        "value": ""
+      }
+    },
+    "updated_at": {
+      "insert": {
+        "kind": "utcnow"
+      },
+      "update": {
+        "kind": "utcnow"
+      }
+    }
+  },
+  "operational_emails": {
+    "bcc_copy_only": {
+      "insert": {
+        "kind": "value",
+        "value": false
+      }
+    },
+    "bcc_recipients": {
+      "insert": {
+        "kind": "json",
+        "value": "[]"
+      }
+    },
+    "cc_recipients": {
+      "insert": {
+        "kind": "json",
+        "value": "[]"
+      }
+    },
+    "created_at": {
+      "insert": {
+        "kind": "utcnow"
+      }
+    },
+    "fields_json": {
+      "insert": {
+        "kind": "json",
+        "value": "{}"
+      }
+    },
+    "schedule_type": {
+      "insert": {
+        "kind": "value",
+        "value": "immediate"
+      }
+    },
+    "status": {
+      "insert": {
+        "kind": "value",
+        "value": "sending"
+      }
+    },
+    "timezone": {
+      "insert": {
+        "kind": "value",
+        "value": "America/Chicago"
+      }
+    },
+    "to_recipients": {
+      "insert": {
+        "kind": "json",
+        "value": "[]"
+      }
+    },
+    "updated_at": {
+      "insert": {
+        "kind": "utcnow"
+      },
+      "update": {
+        "kind": "utcnow"
+      }
+    }
+  },
+  "password_reset_requests": {
+    "requested_at": {
+      "insert": {
+        "kind": "utcnow"
+      }
+    },
+    "status": {
+      "insert": {
+        "kind": "value",
+        "value": "pending_review"
+      }
+    }
+  },
+  "password_reset_tokens": {
+    "created_at": {
+      "insert": {
+        "kind": "utcnow"
+      }
+    }
+  },
+  "regional_hazards": {
+    "status": {
+      "insert": {
+        "kind": "value",
+        "value": "unknown"
+      }
+    }
+  },
+  "regional_outages": {
+    "detected_at": {
+      "insert": {
+        "kind": "utcnow"
+      }
+    },
+    "is_resolved": {
+      "insert": {
+        "kind": "value",
+        "value": false
+      }
+    },
+    "radius_km": {
+      "insert": {
+        "kind": "value",
+        "value": 10.0
+      }
+    }
+  },
+  "registration_invites": {
+    "account_type": {
+      "insert": {
+        "kind": "value",
+        "value": "individual"
+      }
+    },
+    "created_at": {
+      "insert": {
+        "kind": "utcnow"
+      }
+    },
+    "role": {
+      "insert": {
+        "kind": "value",
+        "value": "analyst"
+      }
+    }
+  },
+  "roles": {
+    "allowed_actions": {
+      "insert": {
+        "kind": "json",
+        "value": "[]"
+      }
+    },
+    "allowed_site_types": {
+      "insert": {
+        "kind": "json",
+        "value": "[]"
+      }
+    }
+  },
+  "saved_reports": {
+    "created_at": {
+      "insert": {
+        "kind": "utcnow"
+      }
+    }
+  },
+  "scheduler_job_config": {
+    "enabled": {
+      "insert": {
+        "kind": "value",
+        "value": true
+      }
+    },
+    "schedule_type": {
+      "insert": {
+        "kind": "value",
+        "value": "interval"
+      }
+    },
+    "timezone": {
+      "insert": {
+        "kind": "value",
+        "value": "America/Chicago"
+      }
+    },
+    "updated_at": {
+      "insert": {
+        "kind": "utcnow"
+      },
+      "update": {
+        "kind": "utcnow"
+      }
+    }
+  },
+  "shift_logs": {
+    "created_at": {
+      "insert": {
+        "kind": "utcnow"
+      }
+    },
+    "is_deleted": {
+      "insert": {
+        "kind": "value",
+        "value": false
+      }
+    },
+    "shift_date": {
+      "insert": {
+        "kind": "utcnow"
+      }
+    }
+  },
+  "software_assets": {
+    "last_updated": {
+      "insert": {
+        "kind": "utcnow"
+      }
+    }
+  },
+  "solarwinds_alerts": {
+    "device_type": {
+      "insert": {
+        "kind": "value",
+        "value": "Unknown"
+      }
+    },
+    "event_category": {
+      "insert": {
+        "kind": "value",
+        "value": "Unknown"
+      }
+    },
+    "is_correlated": {
+      "insert": {
+        "kind": "value",
+        "value": false
+      }
+    },
+    "is_dispatched": {
+      "insert": {
+        "kind": "value",
+        "value": false
+      }
+    },
+    "is_ticketed": {
+      "insert": {
+        "kind": "value",
+        "value": false
+      }
+    },
+    "needs_dispatch": {
+      "insert": {
+        "kind": "value",
+        "value": false
+      }
+    },
+    "received_at": {
+      "insert": {
+        "kind": "utcnow"
+      }
+    }
+  },
+  "system_config": {
+    "active_smtp_provider": {
+      "insert": {
+        "kind": "value",
+        "value": "smtp"
+      }
+    },
+    "alerted_eq_ids": {
+      "insert": {
+        "kind": "value",
+        "value": "[]"
+      }
+    },
+    "alerted_wildfire_ids": {
+      "insert": {
+        "kind": "value",
+        "value": "[]"
+      }
+    },
+    "baseline_override_cyber": {
+      "insert": {
+        "kind": "value",
+        "value": 0.0
+      }
+    },
+    "baseline_override_phys": {
+      "insert": {
+        "kind": "value",
+        "value": 0.0
+      }
+    },
+    "cyber_criticality_override": {
+      "insert": {
+        "kind": "value",
+        "value": 0
+      }
+    },
+    "cyber_lethality_override": {
+      "insert": {
+        "kind": "value",
+        "value": 0
+      }
+    },
+    "failed_login_alert_enabled": {
+      "insert": {
+        "kind": "value",
+        "value": false
+      }
+    },
+    "failed_login_alert_recipients": {
+      "insert": {
+        "kind": "value",
+        "value": ""
+      }
+    },
+    "failed_login_alert_threshold": {
+      "insert": {
+        "kind": "value",
+        "value": 5
+      }
+    },
+    "failed_login_alert_window_minutes": {
+      "insert": {
+        "kind": "value",
+        "value": 5
+      }
+    },
+    "global_risk_offset": {
+      "insert": {
+        "kind": "value",
+        "value": 0
+      }
+    },
+    "gmail_smtp_enabled": {
+      "insert": {
+        "kind": "value",
+        "value": false
+      }
+    },
+    "internal_criticality_override": {
+      "insert": {
+        "kind": "value",
+        "value": 0
+      }
+    },
+    "internal_lethality_override": {
+      "insert": {
+        "kind": "value",
+        "value": 0
+      }
+    },
+    "internal_risk_offset": {
+      "insert": {
+        "kind": "value",
+        "value": 0
+      }
+    },
+    "is_active": {
+      "insert": {
+        "kind": "value",
+        "value": false
+      }
+    },
+    "llm_api_key": {
+      "insert": {
+        "kind": "value",
+        "value": ""
+      }
+    },
+    "llm_context_window": {
+      "insert": {
+        "kind": "value",
+        "value": 128000
+      }
+    },
+    "llm_endpoint": {
+      "insert": {
+        "kind": "value",
+        "value": "https://api.openai.com/v1"
+      }
+    },
+    "llm_model_name": {
+      "insert": {
+        "kind": "value",
+        "value": "gpt-4o-mini"
+      }
+    },
+    "llm_provider": {
+      "insert": {
+        "kind": "value",
+        "value": "openai_compatible"
+      }
+    },
+    "monitored_asns": {
+      "insert": {
+        "kind": "value",
+        "value": "AS701, AS7922, AS3356"
+      }
+    },
+    "net_countermeasures": {
+      "insert": {
+        "kind": "value",
+        "value": 3
+      }
+    },
+    "permission_catalog_version": {
+      "insert": {
+        "kind": "value",
+        "value": 0
+      }
+    },
+    "physical_criticality_override": {
+      "insert": {
+        "kind": "value",
+        "value": 0
+      }
+    },
+    "physical_lethality_override": {
+      "insert": {
+        "kind": "value",
+        "value": 0
+      }
+    },
+    "public_app_url": {
+      "insert": {
+        "kind": "value",
+        "value": "http://localhost:8503"
+      }
+    },
+    "scheduler_applied_revision": {
+      "insert": {
+        "kind": "value",
+        "value": 0
+      }
+    },
+    "scheduler_revision": {
+      "insert": {
+        "kind": "value",
+        "value": 0
+      }
+    },
+    "scoring_mode": {
+      "insert": {
+        "kind": "value",
+        "value": "auto"
+      }
+    },
+    "smtp_enabled": {
+      "insert": {
+        "kind": "value",
+        "value": false
+      }
+    },
+    "smtp_port": {
+      "insert": {
+        "kind": "value",
+        "value": 587
+      }
+    },
+    "sys_countermeasures": {
+      "insert": {
+        "kind": "value",
+        "value": 3
+      }
+    },
+    "tech_stack": {
+      "insert": {
+        "kind": "value",
+        "value": "SolarWinds, Cisco SD-WAN, Microsoft Office, Verizon, Cisco"
+      }
+    },
+    "wildfire_proximity_state": {
+      "insert": {
+        "kind": "value",
+        "value": "{}"
+      }
+    }
+  },
+  "timeline_events": {
+    "timestamp": {
+      "insert": {
+        "kind": "utcnow"
+      }
+    }
+  },
+  "user_sessions": {
+    "created_at": {
+      "insert": {
+        "kind": "utcnow"
+      }
+    }
+  },
+  "users": {
+    "account_type": {
+      "insert": {
+        "kind": "value",
+        "value": "individual"
+      }
+    },
+    "created_at": {
+      "insert": {
+        "kind": "utcnow"
+      }
+    },
+    "default_shift": {
+      "insert": {
+        "kind": "value",
+        "value": "No Shift"
+      }
+    },
+    "is_active": {
+      "insert": {
+        "kind": "value",
+        "value": true
+      }
+    },
+    "role": {
+      "insert": {
+        "kind": "value",
+        "value": "analyst"
+      }
+    },
+    "theme": {
+      "insert": {
+        "kind": "value",
+        "value": "standard"
+      }
+    }
+  }
+}

@@ -1,6 +1,6 @@
 # NOC IFC `dev-c`: Current Runtime and Conversion Record
 
-> **Current status — 2026-11-30:** The C# API, Worker, SolarWinds Webhook, and existing React frontend are the active `dev-c` runtime. The Python application runtime and container dependencies have been removed. The optional C++ benchmark gate remains open; no C++ project is present. For current endpoint, schema, permission, scheduling, and per-file behavior, start at [`Documentation/README.md`](Documentation/README.md) and [`Documentation/src/README.md`](Documentation/src/README.md). Historical design/progress sections below are retained as a conversion record; current source and the Documentation guides are authoritative when an earlier checkpoint says work was pending.
+> **Current status — 2026-12-01:** The C# API, Worker, SolarWinds Webhook, and existing React frontend are the active `dev-c` runtime. EF Core migrations own the SQLite schema, and the repository contains no Python; the one-shot `migrate` service adopts existing Alembic `20261125_0025` databases in place (see [EF Core schema ownership](#ef-core-schema-ownership-2026-12-01)). The optional C++ benchmark gate remains open; no C++ project is present. For current endpoint, schema, permission, scheduling, and per-file behavior, start at [`Documentation/README.md`](Documentation/README.md) and [`Documentation/src/README.md`](Documentation/src/README.md). Historical design/progress sections below are retained as a conversion record; current source and the Documentation guides are authoritative when an earlier checkpoint says work was pending.
 
 ## Purpose and decisions
 
@@ -11,7 +11,7 @@ Confirmed direction:
 - C# owns the running API, worker, webhook, persistence, integrations, and application workflows.
 - C++ is an optional native compute library for measured CPU bottlenecks, not a second general-purpose backend.
 - No Python runtime or Python package set is shipped in an active application container.
-- Python may remain isolated in host-side/offline tools such as historical database migration and data-seeding utilities.
+- ~~Python may remain isolated in host-side/offline tools such as historical database migration and data-seeding utilities.~~ Superseded 2026-12-01: EF Core migrations and `NocIfc.Migrator` replaced the remaining Python tooling.
 - Retire the local scikit-learn article classifier and Keep/Dismiss feedback feature.
 - Preserve the external LLM provider integrations; they are configured remote services, not bundled model weights.
 - Keep the existing frontend architecture and public API behavior. Removing the classifier and feedback controls is a focused feature removal, not a frontend rewrite.
@@ -672,3 +672,15 @@ The C# runtime conversion is implemented on `dev-c`; optional C++ profiling is s
 - Per owner direction, authentication/session, recovery-link, network-access, webhook-security, data-export, and retention changes remain paused pending policy decisions.
 
 The legacy database column is intentionally retained for compatibility. No database cleanup, schema change, or cross-branch merge is included in this conversion slice.
+
+## EF Core schema ownership (2026-12-01)
+
+Implemented on `feature/ef-core-persistence` (branched from `dev-c`). The goal is to remove the remaining Python technical debt while keeping the live production database, created and managed by the Python/Alembic stack, working without changes.
+
+- **Model:** `NocIfcDbContext` and 45 entities were scaffolded from the Alembic `20261125_0025` schema. A hand-written partial keeps EF writes in the existing storage conventions: `yyyy-MM-dd HH:mm:ss.ffffff` dates, 153 app-side defaults and 4 on-update timestamps from `contracts/column_defaults.json` (exported once from the SQLAlchemy models), rowid-alias keys, inline unique constraints, and declared foreign-key indexes only.
+- **Baseline:** `Baseline_Alembic_20261125_0025` recreates the Alembic schema exactly. It was hand-edited to remove EF's `AUTOINCREMENT`, and a normalized `SchemaSnapshot` comparison against the embedded Alembic snapshot runs in the tests.
+- **Adoption:** `DatabaseMigrator` verifies an Alembic `20261125_0025` database against the snapshot, then records the baseline as applied. No table, row, or `alembic_version` change is made. Other revisions and unknown schemas are refused untouched.
+- **Hosts:** `NocIfc.Migrator` is the Compose `migrate` service. It migrates, enables WAL, and seeds (port of `bootstrap.py`, verified to produce the same roles, feeds, keywords, and configuration), and offers `restore <package> --maintenance-confirmed`. API/Worker/Webhook readiness requires the latest EF migration. Backup staging and restore migrate the extracted database, so Python-era packages restore directly.
+- **Removed:** `migrations/`, `src/core/`, `src/models/`, `tools/offline-python/`, `alembic.ini`, and their documentation pages.
+- **Verification:** 307 .NET tests and the backend Docker build pass. The Compose stack adopted a live-shaped Alembic database (schema identical before and after; API/Webhook ready; admin login with the Python-created hash). An offline restore of a Python-era backup succeeded. The Python `main` release still started and read all data on an adopted copy, so adoption stays reversible until the first schema-changing EF migration.
+- **Open:** The raw-SQL stores still issue SQL directly against the same tables; moving them to EF is incremental follow-up work. Databases or backups older than Alembic `20261125_0025` must be upgraded with the final Python release before adoption.

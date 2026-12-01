@@ -4,7 +4,7 @@
 
 The active code reference is Markdown under `Documentation/src/` and `Documentation/web/src/`. Each active C# source file has a source-linked page that explains its purpose, public contracts, behavior/invariants, side effects, errors, persistence/provider boundaries, and callers. Frontend pages are concise; backend feature, persistence, security, and transport pages carry the deeper operational detail.
 
-Retained host-side Python modules under `src/core/` and `src/models/` are documented under `Documentation/src/host-python/`. Individual QA/test files, CLI scripts, and migration revision scripts are intentionally excluded; their workflow contracts belong in test/maintenance/migration guides.
+There is no Python source. Scaffolded EF entity classes and generated EF migration files are documented per folder; individual QA/test files are excluded, and their workflow contracts belong in test/maintenance/migration guides.
 
 ## Writing rules
 

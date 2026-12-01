@@ -14,7 +14,7 @@ The explicit `ModelTables` allowlist contains 28 supported legacy tables. It int
 
 `ImportAllTablesAsync` runs a table-by-table JSON import over the allowlist. It can merge or clear-and-replace the legacy table subset; clearing locations also clears site contacts first. Merge mode skips existing primary IDs. Missing/empty table arrays do not delete data. Input rows must be objects and values are converted against discovered target SQLite column types.
 
-`ImportDatabaseRowsAsync` opens an uploaded SQLite file read-only, introspects only allowlisted source tables and current target columns, and appends rows in one target transaction. It disables target foreign-key enforcement only during import and re-enables it in `finally`. Rows containing site contacts are normalized/validated and skipped if they contain no fields; contacts must reference an existing target monitored location. Import rollback occurs on conversion/insert failure. It does not run Alembic migrations or install the uploaded file as the live database.
+`ImportDatabaseRowsAsync` opens an uploaded SQLite file read-only, introspects only allowlisted source tables and current target columns, and appends rows in one target transaction. It disables target foreign-key enforcement only during import and re-enables it in `finally`. Rows containing site contacts are normalized/validated and skipped if they contain no fields; contacts must reference an existing target monitored location. Import rollback occurs on conversion/insert failure. It does not run migrations or install the uploaded file as the live database.
 
 ## Serialization and safety
 

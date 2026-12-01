@@ -3,6 +3,8 @@
     <ProjectReference Include="../NocIfc.Application/NocIfc.Application.csproj" />
     <ProjectReference Include="../NocIfc.Domain/NocIfc.Domain.csproj" />
     <EmbeddedResource Include="../../web/public/maps/arkansas-border-counties-v1.geojson" LogicalName="NocIfc.Infrastructure.Regional.arkansas-border-counties-v1.geojson" />
+    <EmbeddedResource Include="../../contracts/column_defaults.json" LogicalName="NocIfc.Infrastructure.column_defaults.json" />
+    <EmbeddedResource Include="Persistence/EntityFramework/Migrations/alembic_20261125_0025.schema" LogicalName="NocIfc.Infrastructure.alembic_20261125_0025.schema" />
     <PackageReference Include="BCrypt.Net-Next" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />

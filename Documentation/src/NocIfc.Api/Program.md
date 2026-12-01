@@ -4,7 +4,7 @@
 
 ## Runtime role
 
-This is the ASP.NET Core API composition root. It registers MVC controllers, OpenAPI, CORS, the full application/infrastructure graph, singleton WebSocket/restore coordinators, HTTP clients, and SQLite. `DATABASE_URL` is mandatory. The API does not run schema migrations; readiness requires host-side Alembic head `20261125_0025`.
+This is the ASP.NET Core API composition root. It registers MVC controllers, OpenAPI, CORS, the full application/infrastructure graph, singleton WebSocket/restore coordinators, HTTP clients, and SQLite. `DATABASE_URL` is mandatory. The API does not run schema migrations; readiness requires the latest EF migration, applied beforehand by [`NocIfc.Migrator`](../NocIfc.Migrator/Program.md).
 
 ## HTTP pipeline
 

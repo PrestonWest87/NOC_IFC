@@ -20,7 +20,7 @@ The host reads uppercase environment configuration using .NET's configuration pr
 
 ## Lifecycle and failure behavior
 
-`builder.Build().RunAsync()` owns cancellation and graceful host shutdown. Invalid required configuration throws during composition rather than starting a partially configured Worker. Database readiness and runtime job failures are handled by `SchedulerWorker`; this file does not run schema migrations. SQLite must already be at the supported Alembic head.
+`builder.Build().RunAsync()` owns cancellation and graceful host shutdown. Invalid required configuration throws during composition rather than starting a partially configured Worker. Database readiness and runtime job failures are handled by `SchedulerWorker`; this file does not run schema migrations. SQLite must already be at the latest EF migration (applied by [`NocIfc.Migrator`](../NocIfc.Migrator/Program.md)).
 
 ## Related code
 

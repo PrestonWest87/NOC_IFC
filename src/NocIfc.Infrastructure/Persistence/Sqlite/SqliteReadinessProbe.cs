@@ -1,8 +1,12 @@
+using NocIfc.Infrastructure.Persistence.EntityFramework;
+
 namespace NocIfc.Infrastructure.Persistence.Sqlite;
 
+// Ready when the database answers and is at the latest EF migration this build knows. Migrations
+// are applied by NocIfc.Migrator before the hosts start; the hosts never migrate.
 public sealed class SqliteReadinessProbe
 {
-    public const string ExpectedSchemaRevision = "20261125_0025";
+    public static string ExpectedMigration => DatabaseMigrator.LatestMigrationId;
 
     private readonly SqliteConnectionFactory _connections;
 
@@ -13,22 +17,7 @@ public sealed class SqliteReadinessProbe
         await using var connection = _connections.Create();
         await connection.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT 1";
-        var result = await command.ExecuteScalarAsync(cancellationToken);
-        if (Convert.ToInt32(result, System.Globalization.CultureInfo.InvariantCulture) != 1)
-        {
-            return false;
-        }
-
-        await using var schemaCommand = connection.CreateCommand();
-        schemaCommand.CommandText = "SELECT version_num FROM alembic_version";
-        await using var reader = await schemaCommand.ExecuteReaderAsync(cancellationToken);
-        var revisions = new List<string>();
-        while (await reader.ReadAsync(cancellationToken))
-        {
-            revisions.Add(reader.GetString(0));
-        }
-
-        return revisions.Count == 1 && revisions[0] == ExpectedSchemaRevision;
+        command.CommandText = "SELECT max(MigrationId) FROM __EFMigrationsHistory";
+        return await command.ExecuteScalarAsync(cancellationToken) as string == ExpectedMigration;
     }
 }

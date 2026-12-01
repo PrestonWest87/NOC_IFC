@@ -11,4 +11,4 @@ The singleton factory accepts only an absolute `sqlite:///` URL and a rooted fil
 ## Related code
 
 - [`SqliteReadinessProbe`](SqliteReadinessProbe.md) checks database and migration head.
-- [Database/schema guide](../../../../DATABASE_SCHEMA.md) describes the Alembic-owned schema contract.
+- [Database/schema guide](../../../../DATABASE_SCHEMA.md) describes the EF-migration-owned schema contract.

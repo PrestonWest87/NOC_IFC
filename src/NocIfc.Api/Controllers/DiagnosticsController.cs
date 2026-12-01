@@ -30,8 +30,8 @@ public sealed class DiagnosticsController(
             }
 
             logger.LogWarning(
-                "SQLite schema is not at expected Alembic revision {ExpectedRevision}.",
-                SqliteReadinessProbe.ExpectedSchemaRevision);
+                "SQLite database is not at expected EF migration {ExpectedMigration}; run NocIfc.Migrator.",
+                SqliteReadinessProbe.ExpectedMigration);
         }
         catch (Exception exception)
         {

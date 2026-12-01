@@ -4,6 +4,7 @@ The tracked `compose.yaml` is the only application stack on `dev-c`; it includes
 
 | Service | Build target | Host port | Storage |
 |---|---|---:|---|
+| `migrate` (one-shot) | `deploy/Dockerfile.backend:migrator` | Internal | `./data-dev-c:/app/data` |
 | `api` | `deploy/Dockerfile.backend:api` | 8101 | `./data-dev-c:/app/data` |
 | `worker` | `deploy/Dockerfile.backend:worker` | Internal | `./data-dev-c:/app/data` |
 | `webhook` | `deploy/Dockerfile.backend:webhook` | 8100 | `./data-dev-c:/app/data` |
@@ -18,4 +19,4 @@ docker compose up --build -d
 docker compose --profile dev up --build -d
 ```
 
-The host-side Python environment under `tools/offline-python/` is used only to prepare or upgrade SQLite/backup data. It is not part of any application image.
+`migrate` runs on every `up` with `restart: "no"`. `api`, `worker`, and `webhook` depend on it with `condition: service_completed_successfully`, so they start only after the database is created, adopted, or migrated and seeded. The bind-mounted `./data-dev-c` directory must exist (`create_host_path: false`). Run `docker compose run --rm migrate restore <package> --maintenance-confirmed` for an offline restore with the writers stopped.

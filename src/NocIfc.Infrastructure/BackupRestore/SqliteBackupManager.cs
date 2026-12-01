@@ -9,6 +9,7 @@ using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 using NocIfc.Application.Abstractions.BackupRestore;
 using NocIfc.Domain.BackupRestore;
+using NocIfc.Infrastructure.Persistence.EntityFramework;
 using NocIfc.Infrastructure.Persistence.Sqlite;
 
 namespace NocIfc.Infrastructure.BackupRestore;
@@ -26,7 +27,6 @@ public sealed class SqliteBackupManager(
     private const long HardMaxBytes = 100L * 1024 * 1024 * 1024;
     private const string Magic = "NOCIFCBK";
     private const string ScheduledPolicy = "Sunday at 00:00 America/Chicago; retain the latest three scheduled backups.";
-    private const string ExpectedSchemaRevision = "20261125_0025";
     private static readonly byte[] MagicBytes = Encoding.ASCII.GetBytes(Magic);
     private static readonly Regex BackupNamePattern = new(
         @"^noc-ifc-(manual|pre-restore|scheduled)-(\d{8}T\d{6}Z)-([0-9a-f]{32})\.nocbackup$",
@@ -693,23 +693,17 @@ public sealed class SqliteBackupManager(
         return command.ExecuteNonQuery();
     }
 
-    private void EnsureCurrentSchema(string databasePath)
+    // Brings an extracted (temporary) backup database to the current EF migration: Python-era
+    // packages at Alembic 20261125_0025 are adopted, older EF packages get pending migrations.
+    private static void EnsureCurrentSchema(string databasePath)
     {
-        // shortcut: C# restores current-head snapshots; use the host offline tool to upgrade older packages before staging.
-        var connectionString = new SqliteConnectionStringBuilder
+        try
         {
-            DataSource = databasePath,
-            Mode = SqliteOpenMode.ReadOnly,
-            Pooling = false,
-        }.ToString();
-        using var connection = new SqliteConnection(connectionString);
-        connection.Open();
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT version_num FROM alembic_version";
-        var revision = command.ExecuteScalar() as string;
-        if (revision != ExpectedSchemaRevision)
+            DatabaseMigrator.Migrate(databasePath);
+        }
+        catch (InvalidOperationException exception)
         {
-            throw new BackupException("This C# restore requires schema revision 20261125_0025; run tools/offline-python/upgrade_backup.py before staging this package.");
+            throw new BackupException($"This backup cannot be migrated to the current schema: {exception.Message}");
         }
     }
 

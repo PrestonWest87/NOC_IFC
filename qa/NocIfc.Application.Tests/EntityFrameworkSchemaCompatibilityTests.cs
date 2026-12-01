@@ -6,19 +6,36 @@ using Xunit.Abstractions;
 
 namespace NocIfc.Application.Tests;
 
-// Runs against a real Alembic-managed database opened read-only: set NOC_IFC_DATABASE_PATH,
-// or it uses <repo>/data/noc_fusion.db when present. Nothing is written.
+// Runs against a real database opened read-only (NOC_IFC_DATABASE_PATH, or <repo>/data/noc_fusion.db
+// when present), otherwise against a freshly migrated temporary database. The source is never written.
 public sealed class EntityFrameworkSchemaCompatibilityTests(ITestOutputHelper output)
 {
     [Fact]
     public void EfModelMatchesSchemaAndReadsEveryRow()
     {
         var path = DatabasePath();
+        string? temporary = null;
         if (path is null)
         {
-            output.WriteLine("SKIPPED: no database; set NOC_IFC_DATABASE_PATH.");
-            return;
+            path = temporary = Path.Combine(Path.GetTempPath(), $"noc-ifc-ef-read-{Guid.NewGuid():N}.db");
+            DatabaseMigrator.Migrate(temporary);
+            output.WriteLine("No real database; checked a freshly migrated one.");
         }
+        try
+        {
+            Check(path);
+        }
+        finally
+        {
+            if (temporary is not null)
+            {
+                File.Delete(temporary);
+            }
+        }
+    }
+
+    private void Check(string path)
+    {
 
         var connectionString = new SqliteConnectionStringBuilder
         {
@@ -32,7 +49,7 @@ public sealed class EntityFrameworkSchemaCompatibilityTests(ITestOutputHelper ou
 
         using var connection = new SqliteConnection(connectionString);
         connection.Open();
-        var dbTables = Strings(connection, "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'");
+        var dbTables = Strings(connection, "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('alembic_version', '__EFMigrationsHistory', '__EFMigrationsLock')");
         var entityTypes = context.Model.GetEntityTypes().ToList();
 
         Assert.Equal(dbTables.Order(), entityTypes.Select(e => e.GetTableName()!).Order());
@@ -65,7 +82,7 @@ public sealed class EntityFrameworkSchemaCompatibilityTests(ITestOutputHelper ou
         return values;
     }
 
-    private static string? DatabasePath()
+    internal static string? DatabasePath()
     {
         var configured = Environment.GetEnvironmentVariable("NOC_IFC_DATABASE_PATH");
         if (!string.IsNullOrWhiteSpace(configured))

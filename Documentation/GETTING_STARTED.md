@@ -1,6 +1,6 @@
 # NOC Intelligence Fusion Center — Getting Started Guide
 
-On `dev-c`, the tracked `compose.yaml` is the only application stack and includes `compose.dev-c.yaml`. Python remains only in host-side database migration/bootstrap and backup-maintenance tools.
+On `dev-c`, the tracked `compose.yaml` is the only application stack and includes `compose.dev-c.yaml`. The repository contains no Python; the C# `migrate` service creates, migrates, and seeds the database.
 
 ## Prerequisites
 
@@ -25,18 +25,18 @@ cd noc-ifc
 cp .env.example .env
 ```
 
-Edit `.env` and replace the `DEFAULT_ADMIN_PASSWORD` placeholder before continuing. The database preparation step creates the initial administrator.
+Edit `.env` and replace the `DEFAULT_ADMIN_PASSWORD` placeholder before continuing. The `migrate` service creates the initial administrator on first start.
 
 ### 2. Build and Launch
 
 ```bash
-uv sync --project tools/offline-python --locked --python 3.11
-uv run --project tools/offline-python --locked python tools/offline-python/prepare_dev_c_database.py
+mkdir -m 700 -p data-dev-c
 DEV_C_UID="$(id -u)" DEV_C_GID="$(id -g)" \
 docker compose up --build -d
 ```
 
-The setup command creates only a fresh `./data-dev-c` database and refuses to overwrite an existing one. The default Compose project is `noc-ifc-dev-c`:
+Compose does not create the data directory; create it once. On every start the one-shot `migrate` service creates the database if it is missing (mode `0600`, requires `DEFAULT_ADMIN_PASSWORD`), applies pending EF migrations, and seeds missing defaults. The other backend services start only after it succeeds. The default Compose project is `noc-ifc-dev-c`:
+- **`migrate`** — one-shot C# database migration/seeding; exits when done
 - **`api`** — C# REST/WebSocket backend on host port 8101 (container port 8101)
 - **`worker`** — C# background scheduler
 - **`webhook`** — C# SolarWinds gateway on host port 8100 (container port 8100)
@@ -46,7 +46,7 @@ The setup command creates only a fresh `./data-dev-c` database and refuses to ov
 
 Open **http://localhost:8501** locally or **http://<server-ip>:8501** from the LAN.
 
-`DEFAULT_ADMIN_EMAIL` is optional; it bootstraps a verified recovery/reviewer address. If the bootstrap admin already exists without a verified email, configuring this value and restarting the API or worker will attach and verify it; a matching pending initial recovery-email request will be completed. The database creates the `admin` user only when no users exist and the password value is non-empty. There is no guaranteed hard-coded default password.
+`DEFAULT_ADMIN_EMAIL` is optional; it bootstraps a verified recovery/reviewer address. If the bootstrap admin already exists without a verified email, configuring this value and rerunning `docker compose up -d` (which reruns `migrate`) will attach and verify it; a matching pending initial recovery-email request will be completed. The database creates the `admin` user only when no users exist and the password value is non-empty. There is no guaranteed hard-coded default password.
 
 ### 4. Verify It's Running
 
@@ -116,7 +116,7 @@ The checked-in `.env.example` is the complete environment template, and [the env
 | `ELASTIC_MAX_RESULTS` | `500` | Maximum results per Elastic query page |
 | `DEMO_SEED_DATA` | `true` only for disposable demos | Synthetic asset seed data |
 | `DEFAULT_ADMIN_PASSWORD` | Initial admin password | First boot when no users exist |
-| `DEFAULT_ADMIN_EMAIL` | Optional trusted bootstrap email for the administrator | Initial account recovery/reviewer setup during host-side bootstrap |
+| `DEFAULT_ADMIN_EMAIL` | Optional trusted bootstrap email for the administrator | Initial account recovery/reviewer setup, applied by the `migrate` service |
 | `BACKUP_ENCRYPTION_ACTIVE_KEY_ID` | `primary` | Active key ID for full encrypted database backups; set with `BACKUP_ENCRYPTION_KEYS` to enable backups |
 | `BACKUP_ENCRYPTION_KEYS` | Empty | JSON key-ID map of 32-byte hex encryption keys; keep outside the repository and retain old keys until matching backups expire |
 | `BACKUP_MAX_BYTES` | `10737418240` | Maximum encrypted full-backup and restore-upload size in bytes |
@@ -207,10 +207,11 @@ Configure AI in the Settings page (AI & SMTP tab):
 
 | Command | Description |
 |---------|-------------|
-| `uv run --project tools/offline-python --locked python tools/offline-python/prepare_dev_c_database.py` | Create and seed a fresh `data-dev-c` database; refuses to overwrite existing SQLite files and requires `DEFAULT_ADMIN_PASSWORD` |
-| `DATABASE_URL="sqlite:////absolute/path/data-dev-c/noc_fusion.db" uv run --project tools/offline-python --locked python -c 'from src.core.db import init_db; init_db()'` | Apply host-side migrations/bootstrap to an existing dev-c database after taking a backup |
-| `uv run --project tools/offline-python --locked python tools/offline-python/upgrade_backup.py older.nocbackup current-head.nocbackup` | Migrate/repackage an older encrypted snapshot for C# UI restore without changing the active database |
-| `docker compose restart api worker webhook` | Restart C# services after migration; they check for Alembic head `20261125_0025` but do not migrate at startup |
+| `docker compose up -d` | Runs `migrate` (create/adopt/migrate + seed), then starts the hosts once it succeeds |
+| `docker compose logs migrate` | Show what the last migration run applied or why it refused |
+| `docker compose stop api worker webhook && docker compose run --rm migrate` | Re-run migration/seeding by hand with the writers stopped |
+| `docker compose run --rm migrate restore /app/data/backups/<file>.nocbackup --maintenance-confirmed` | Offline restore of an encrypted backup (writers stopped); Python-era `20261125_0025` packages are adopted automatically |
+| `dotnet ef migrations add <Name> --project src/NocIfc.Infrastructure --startup-project src/NocIfc.Infrastructure --output-dir Persistence/EntityFramework/Migrations` | Create a schema migration after changing the EF model |
 
 ---
 
@@ -267,13 +268,11 @@ ls -la data-dev-c/noc_fusion.db
 
 ```bash
 # Preserve the database and inspect the migration failure first.
+docker compose logs --tail=300 migrate
 docker compose logs --tail=300 api
-docker compose logs --tail=300 worker
-docker compose logs --tail=300 webhook
 
-# C# services do not apply migrations on restart. After resolving the issue:
-DATABASE_URL="sqlite:////absolute/path/data-dev-c/noc_fusion.db" uv run --project tools/offline-python --locked python -c 'from src.core.db import init_db; init_db()'
-docker compose restart api worker webhook
+# The hosts never migrate; after resolving the reported issue, rerun the migrate service:
+docker compose up -d
 ```
 
 Do not delete the database to recover a migration error. Full reset is destructive and only appropriate when all application data may be discarded; create a verified backup first. For older schema support and fail-closed migration behavior, see [Migration Compatibility](MIGRATION_COMPATIBILITY.md).

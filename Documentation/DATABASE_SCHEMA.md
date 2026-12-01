@@ -1,11 +1,10 @@
 # NOC Intelligence Fusion Center — Database Schema Reference
 
-> **Schema authority:** Alembic revisions under `migrations/versions/`; current head `20261125_0025`
-> **Active runtime:** C# API/Worker/Webhook over SQLite through `NocIfc.Infrastructure.Persistence.Sqlite`
-> **Retained mapping:** `src/models/schema.py` is host-side bootstrap/legacy-maintenance metadata, not an application runtime ORM
+> **Schema authority:** EF Core migrations under `src/NocIfc.Infrastructure/Persistence/EntityFramework/Migrations/`, applied by the `migrate` service; baseline `Baseline_Alembic_20261125_0025` reproduces the retired Alembic head `20261125_0025`
+> **Active runtime:** C# API/Worker/Webhook over SQLite through raw-SQL stores in `NocIfc.Infrastructure.Persistence.Sqlite` and the EF Core model `NocIfcDbContext`
 > **Last aligned with dev-c runtime:** 2026-11-30
 
-The 45-table inventory and column names reflect the shared SQLite schema used by the C# runtime. The retained Python mapping is useful for host-side bootstrap and legacy data utilities, but migrations define the actual persisted schema and C# adapters issue explicit SQL without SQLAlchemy sessions.
+The 45-table inventory and column names reflect the shared SQLite schema used by the C# runtime. EF migrations define the persisted schema. The EF entity model mirrors it, and the raw-SQL stores issue explicit SQL against the same tables.
 
 ---
 
@@ -224,9 +223,9 @@ The legacy ER diagram is conceptual: its `(FK→)` labels do not distinguish enf
 
 ## 2. Complete Table Reference
 
-Column types/nullability in this reference describe the shared SQLite schema; Python-side defaults are not assumed to be SQLite server defaults. `migrations/schema_v1.py` is the frozen legacy adoption snapshot. All revisions after it are forward-only; the current head and each revision's exact additions/backfills/compatibility rules are cataloged in [Migration Compatibility](MIGRATION_COMPATIBILITY.md), which supersedes any shortened revision summary here.
+Column types/nullability in this reference describe the shared SQLite schema. Most column defaults are applied by the application (`contracts/column_defaults.json`, applied on EF saves), not as SQLite server defaults. The history of how the schema reached Alembic `20261125_0025` is cataloged in [Migration Compatibility](MIGRATION_COMPATIBILITY.md), which supersedes any shortened revision summary here.
 
-The current migration head is `20261125_0025`; revisions `20261111_0012` and `20261116_0015` conditionally refresh unchanged Operational Email defaults, and `20261117_0016`–`20261117_0019` plus `20261120_0021` and `20261123_0023` update saved Operational Email template text. Revision `20261118_0020` adds the associated-circuit JSON column and defaults existing rows to an empty list; `20261120_0021` and `20261123_0023` preserve customized template text and add no schema objects. Revision `20261120_0022` adds nullable delivery-group ID/company fields to existing Operational Email rows; `20261125_0024` adds a false-default BCC-only snapshot flag; `20261125_0025` conditionally refreshes shipped follow-up, resolution, and ONPAGE wording without schema changes.
+The schema EF adopted is Alembic head `20261125_0025`; revisions `20261111_0012` and `20261116_0015` conditionally refresh unchanged Operational Email defaults, and `20261117_0016`–`20261117_0019` plus `20261120_0021` and `20261123_0023` update saved Operational Email template text. Revision `20261118_0020` adds the associated-circuit JSON column and defaults existing rows to an empty list; `20261120_0021` and `20261123_0023` preserve customized template text and add no schema objects. Revision `20261120_0022` adds nullable delivery-group ID/company fields to existing Operational Email rows; `20261125_0024` adds a false-default BCC-only snapshot flag; `20261125_0025` conditionally refreshes shipped follow-up, resolution, and ONPAGE wording without schema changes.
 
 ### 2.1 `users` — User Accounts
 
@@ -990,32 +989,32 @@ Stores the latest poll outcome for Microsoft's public service-health feed. Last-
 
 ## 3. Schema Evolution Strategy
 
-Schema changes use Alembic revisions under `migrations/`. `alembic_version` stores the successfully applied revision. On `dev-c`, the pinned host-only environment runs migrations explicitly before C# containers start; API, Worker, and Webhook do not execute migrations. Their readiness probes require exactly one revision, `20261125_0025`, and fail closed otherwise. The host migration runner serializes file-backed upgrades with a lock beside the SQLite database.
+EF Core migrations are the only schema history. `__EFMigrationsHistory` records applied migrations; the one-shot `migrate` service ([`NocIfc.Migrator`](src/NocIfc.Migrator/Program.md)) applies them before the API, Worker, and Webhook start. Those hosts never migrate. Their readiness requires the latest migration compiled into the build, and fails closed otherwise.
 
-The first revision adopts legacy databases without dropping or renaming tables or columns. It uses the frozen `migrations/schema_v1.py` snapshot to create missing tables, adds absent columns from an explicit historical compatibility map, applies one-time backfills, and validates the final baseline column set and normalized-email uniqueness before recording success. It supports empty databases, the pre-Alembic application schema, and known partial upgrades. An unknown older table shape or duplicate normalized email values stops startup; the failure does not advance `alembic_version`, and existing records remain in place. See [Migration Compatibility](MIGRATION_COMPATIBILITY.md) for limits, backfills, and recovery.
+The first migration, `Baseline_Alembic_20261125_0025`, recreates the schema the retired Alembic tooling produced. Existing Alembic databases at `20261125_0025` are adopted rather than migrated: their normalized schema must match the embedded snapshot exactly, and then the baseline is recorded as applied without any DDL. See [Migration Compatibility](MIGRATION_COMPATIBILITY.md) for adoption limits and rollback.
 
 ### Adding a schema or data migration
 
-1. Add a new forward-only revision under `migrations/versions/`; update retained mappings only when a host-side import/bootstrap caller needs the field, and update the C# SQL adapters in the same change.
-2. Use SQLite-compatible DDL. Guard additions that may already exist after a partial legacy adoption.
-3. Keep deterministic data conversions in the revision and make them safe to retry if SQLite leaves partial DDL behind.
-4. Do not edit released revisions or add runtime schema creation to any C# host. `Base.metadata.create_all()` remains confined to the frozen one-time legacy-adoption path and isolated tooling/tests.
-5. Test a fresh SQLite database, a legacy upgrade, and a second startup at head.
+1. Change the entity and mapping in `NocIfcDbContext` (and `contracts/column_defaults.json` for app-side defaults), then run `dotnet ef migrations add <Name> --project src/NocIfc.Infrastructure --startup-project src/NocIfc.Infrastructure --output-dir Persistence/EntityFramework/Migrations`.
+2. Review the generated SQL. SQLite rebuilds tables for most column changes; check large tables, foreign keys, and indexes. Put deterministic data conversions in the migration (`migrationBuilder.Sql`).
+3. Update the raw-SQL stores that touch the changed tables in the same change.
+4. Never edit or regenerate a released migration, especially the baseline, and never add runtime schema creation to a host.
+5. Test a fresh database, an adopted Alembic-shaped database, and a second run with nothing pending (see `EntityFrameworkMigrationTests`).
 
-Default data seeds remain separate, conditional host-side bootstrap behavior. No C# application container has Python or invokes ORM schema creation.
+Default data seeds are separate and conditional: `DatabaseSeeder` runs after migrations in the same `migrate` service.
 
 ### Data Migrations
 
-When a column's semantics change (e.g., `monitored_locations.priority` changed from Integer to String), a data migration is applied:
+When a column's semantics change, put the conversion in the migration. For example, the historical priority conversion (`monitored_locations.priority` from Integer to labels) would be written as:
 
-```python
-conn.execute(text(
-    "UPDATE monitored_locations SET priority = CASE "
-    "WHEN priority = '1' OR priority = 1 THEN 'P1-Critical' "
-    "WHEN priority = '2' OR priority = 2 THEN 'P2-High' "
-    "ELSE 'P3-Moderate' END "
-    "WHERE priority IS NOT NULL AND CAST(priority AS INTEGER) = priority"
-))
+```csharp
+migrationBuilder.Sql("""
+    UPDATE monitored_locations SET priority = CASE
+        WHEN priority = '1' OR priority = 1 THEN 'P1-Critical'
+        WHEN priority = '2' OR priority = 2 THEN 'P2-High'
+        ELSE 'P3-Moderate' END
+    WHERE priority IS NOT NULL AND CAST(priority AS INTEGER) = priority
+    """);
 ```
 
 ---
@@ -1139,31 +1138,21 @@ Host-side `init_db()` enables persistent WAL after migrations. Its SQLAlchemy `N
 
 ## 5. Startup Migration and Bootstrap Sequence
 
-On `dev-c`, `init_db()` in `src/core/db.py` is run explicitly by host-side database preparation before C# containers start. It completes migrations, host-side connection tuning, and conditional seeds. The API, Worker, and Webhook do not call Python during startup; their readiness probes refuse to become ready until the database is already at head. During coordinated restore, C# API/Worker/Webhook pause or gate writers until restore recovery permits them to resume.
+On `dev-c`, the one-shot `migrate` service runs before the C# hosts on every `docker compose up`; they start only if it exits 0. During coordinated restore, the API, Worker, and Webhook pause or gate writers until restore recovery lets them resume.
 
-### Phase 1 — Check and apply Alembic revisions
+### Phase 1 — Create, adopt, or migrate
 
-`src/core/migration_runner.py` acquires a cross-process lock beside the SQLite file and runs `alembic upgrade head`. The `alembic_version` row records the last successful revision. At head, the preparation step performs a version check and no schema DDL. A migration failure aborts database preparation before the deployment is started.
+[`DatabaseMigrator`](src/NocIfc.Infrastructure/Persistence/EntityFramework/DatabaseMigrator.md) creates a missing database from the baseline, adopts an Alembic `20261125_0025` database (verified against the embedded schema snapshot), or applies pending EF migrations under EF's SQLite migration lock. Unsupported databases are refused before any change. A current database receives no DDL.
 
-### Phase 2 — One-time legacy adoption
+### Phase 2 — SQLite settings
 
-Revision `20261002_0001` uses the frozen `migrations/schema_v1.py` snapshot to create missing baseline tables, adds only missing legacy columns, creates missing indexes, and applies one-time user, invitation, and priority backfills. Revision `20261002_0002` adds `registration_invites.revoked_at` for auditable invite invalidation during full restore. Revision `20261005_0003` adds a false-default `solarwinds_alerts.needs_dispatch` flag while preserving existing alerts. Revision `20261005_0004` fills `timeline_events.site_name` only for legacy generated webhook alerts with a suffix matching a monitored location. Revision `20261013_0005` adds nullable `solarwinds_alerts.onpage_sent_at` so successful on-page delivery can be tracked per active node incident. Revision `20261102_0006` creates `monitored_location_contacts` and its site lookup index without changing existing site rows. Revision `20261103_0007` adds additive NWS CAP lifecycle columns and provider-attempt metadata; legacy weather rows begin as `unknown` and are not treated as verified active alerts. Revision `20261105_0008` adds nullable integration overrides and a default `openai_compatible` provider to `system_config`. Revision `20261110_0009` creates operational email templates, message/schedule snapshots, bounded attachment storage, and SMTP attempt history. Revision `20261110_0010` adds administrator-managed signatures and signature name/content snapshots. Revision `20261111_0011` adds Fiber/ONPAGE email contact directories and network-order/circuit references. Existing tables and records are retained. Duplicate normalized email values that prevent creation of the unique index fail with an actionable error.
+The migrator enables WAL (persistent in the database file). A newly created database file gets mode `0600`. The C# adapters open non-pooled `Microsoft.Data.Sqlite` connections through `SqliteConnectionFactory` and `NocIfcDbContext.Create`.
 
-The explicit compatibility column map covers account/recovery fields, scheduler revisions, scoring and alert settings, article enrichment metadata, role site types, alert dispatch fields, location tracking, shift-log state, crime dispatch state, and timeline site metadata. The adoption revision validates every frozen-baseline table's final column set before recording success; later revisions add their versioned fields.
-
-Revision `20261111_0012` follows the contact/network directory revision and updates only shipped Operational Email subjects/bodies that still exactly match the previous defaults. It adds no tables or columns and preserves administrator-customized values. Revision `20261112_0013` additively adds sender selection/provider snapshots, stable cloud incident ID/status columns, the unique cloud-provider incident index, and Microsoft 365 public-feed freshness state. Revision `20261112_0014` adds Gmail OAuth credentials, clears the retired App Password value, and returns to the existing SMTP sender if Gmail was selected without complete OAuth credentials. Revision `20261116_0015` refreshes untouched Fiber template bodies for Global From routing, Fiber ONPAGE, and revised field labels; it adds no tables or columns. Revision `20261117_0016` removes Company placeholders from saved Fiber defaults and moves the change-department placeholder to Maintenance Notification. Revision `20261117_0017` removes A/Z placeholders from saved Fiber Outage, ONPAGE, follow-up, and resolution defaults. Revision `20261117_0018` adds Operational impact to Maintenance Notification and Fiber details to Maintenance Complete. Revision `20261117_0019` removes Network Orders placeholders from shipped Fiber Outage subjects. Revision `20261118_0020` adds an empty-default associated circuit ID list to `network_order_circuits`. Revision `20261120_0021` updates untouched Fiber Maintenance and Maintenance Start bodies to pair circuit IDs with their A/Z locations. Revision `20261120_0022` adds nullable Operational Email group metadata without removing or rewriting existing messages. Revision `20261123_0023` consolidates untouched Maintenance Notification, Maintenance Start, and Maintenance Complete impact wording into Expected impact without schema changes. The Operational Email revisions retain other customized text.
-
-Revision `20261125_0025` conditionally refreshes untouched Fiber Outage ONPAGE, Follow-up, and Resolution template bodies to add ONPAGE reference fields and omit unused status lines. Customized bodies are preserved and no schema objects are added.
-
-### Phase 3 — Host-side SQLite connection settings
-
-After migrations, the host initializer enables WAL. Its connection-local synchronous, cache, temp-storage, and mmap settings apply to host migration/bootstrap connections only; the active C# adapters open non-pooled `Microsoft.Data.Sqlite` connections through `SqliteConnectionFactory`.
-
-### Phase 4 — Conditional data bootstrap
+### Phase 3 — Conditional data bootstrap ([`DatabaseSeeder`](src/NocIfc.Infrastructure/Persistence/EntityFramework/DatabaseSeeder.md))
 
 Creates missing starter roles (`admin`, `analyst`, `viewer`, and `user-admin`) from the permission catalog. A one-time catalog migration removes the old broad analyst startup union and maps the legacy AI grant conservatively; subsequent startups do not union grants. Creates `admin` if `DEFAULT_ADMIN_PASSWORD` is set and no users exist.
 
-**Initial admin credentials:** username `admin` and the value of `DEFAULT_ADMIN_PASSWORD`; no user is created when that variable is empty. Optional `DEFAULT_ADMIN_EMAIL` is normalized and verified for recovery/reviewer notifications. If supplied later for an existing email-less bootstrap admin, startup applies it as trusted configuration and completes any matching pending initial recovery-email request.
+**Initial admin credentials:** username `admin` and the value of `DEFAULT_ADMIN_PASSWORD`; no user is created when that variable is empty. Optional `DEFAULT_ADMIN_EMAIL` is normalized and verified for recovery/reviewer notifications. If supplied later for an existing email-less bootstrap admin, the next `migrate` run applies it as trusted configuration and completes any matching pending initial recovery-email request.
 
 ### Default RSS feeds
 

@@ -2,7 +2,37 @@
 
 ## Current behavior
 
-The packaged migration head is `20261125_0025`. The API, worker, and webhook run pending Alembic revisions under a shared file lock before serving requests or starting jobs. A database already at head receives no schema DDL. A migration error stops startup; the application does not mark the failed revision as complete.
+EF Core migrations own the schema on `dev-c`. The one-shot `migrate` service ([`NocIfc.Migrator`](src/NocIfc.Migrator/Program.md)) runs before the API, Worker, and Webhook. Compose starts them only after it exits successfully, and they become ready only at the latest EF migration this build contains. The hosts never migrate.
+
+[`DatabaseMigrator`](src/NocIfc.Infrastructure/Persistence/EntityFramework/DatabaseMigrator.md) accepts four starting points:
+
+| Database | Result |
+|---|---|
+| Missing or empty file | The baseline migration `Baseline_Alembic_20261125_0025` creates the schema, then later migrations run. |
+| Created by the retired Python/Alembic tooling at `20261125_0025` (production, or a Python-era backup) | **Adopted.** The schema must match the embedded normalized snapshot exactly ([`SchemaSnapshot`](src/NocIfc.Infrastructure/Persistence/EntityFramework/SchemaSnapshot.md)). Then `__EFMigrationsHistory` is created with the baseline marked as applied. No table, column, row, or the `alembic_version` table is changed. |
+| Already EF-managed | Pending migrations are applied under EF's SQLite migration lock. |
+| Any other Alembic revision, an unrecognized schema, or tables without migration history | Refused before any change, with the reason (and the schema diff, for a mismatch). |
+
+The baseline migration reproduces the Alembic schema exactly: column types, nullability and `DEFAULT 0` server defaults, keys without `AUTOINCREMENT`, inline unique constraints, indexes, and foreign keys. A test compares a fresh EF database with the Alembic snapshot on every build. Adoption and fresh creation therefore produce interchangeable databases.
+
+## Data conventions carried over
+
+Rows written through EF keep the existing data's storage conventions: `yyyy-MM-dd HH:mm:ss.ffffff` date text, app-applied column defaults from `contracts/column_defaults.json`, and on-update timestamps. See [`NocIfcDbContext.SqlAlchemyCompatibility`](src/NocIfc.Infrastructure/Persistence/EntityFramework/NocIfcDbContext.SqlAlchemyCompatibility.md). The raw-SQL stores under `Persistence/Sqlite/` use the same format.
+
+## Rollback and the point of no return
+
+- **Adoption is reversible.** It only adds `__EFMigrationsHistory`, which SQLAlchemy and Alembic ignore. The Python `main` release has been verified to start, run its own (no-op) migration and bootstrap, and read all data on an adopted database.
+- **The first schema-changing EF migration is not.** Alembic does not know the new schema afterwards. Retire the Python release before shipping one, and take an encrypted backup immediately before upgrading.
+- Migrations are forward-only. Roll back by restoring the pre-upgrade backup, never by editing `__EFMigrationsHistory` or `alembic_version`.
+- Databases and backups older than Alembic `20261125_0025` cannot be adopted now that the Python tooling is removed. Upgrade any you need to keep with the final Python release first.
+
+## Failure behavior
+
+A refused adoption leaves the database exactly as it was. A failed EF migration rolls back its transaction. In either case `migrate` exits 1, Compose does not start the hosts, and the reason is in `docker compose logs migrate`. Fix the reported problem, or restore a backup, and rerun `docker compose up -d`.
+
+## History: retired Alembic revisions
+
+The schema that EF adopts was built by 25 Alembic revisions, now removed from the repository. They are summarized here so the shape of existing data stays explainable.
 
 The initial adoption revision (`20261002_0001`) was designed for:
 
@@ -34,7 +64,7 @@ Revision `20261125_0024` adds `operational_emails.bcc_copy_only` with a false de
 
 Revision `20261125_0025` conditionally refreshes the shipped Fiber Outage ONPAGE body with optional Rcount, Maps URL, and Closest Hand Hole placeholders and removes the unused Current status lines from shipped follow-up/resolution bodies. Administrator-customized bodies and all schema objects are preserved.
 
-## One-time data changes across revisions
+### One-time data changes made by the Alembic revisions
 
 The packaged revisions perform these intentional backfills:
 
@@ -48,14 +78,4 @@ The packaged revisions perform these intentional backfills:
 - Add nullable provider health/conditional-request fields to existing GeoJSON cache rows without replacing cached payloads (revision `20261103_0007`).
 - Add nullable operational integration overrides and the default OpenAI-compatible provider field without rewriting existing settings (revision `20261105_0008`).
 
-These updates do not remove existing rows. The legacy permission-catalog conversion runs separately during conditional bootstrap and is version-gated so operator-edited grants are not repeatedly rewritten.
-
-## Compatibility limits and failure behavior
-
-This is an additive upgrade for known application schemas, not an automatic repair for arbitrary hand-edited or severely incomplete databases. The adoption revision validates every frozen baseline table and column. If an existing table is missing a column without an explicit safe legacy definition, or if duplicate non-null normalized user emails prevent the unique index, startup fails with an error and the migration revision is not advanced. Existing application rows are left in place; the database may contain completed additive tables/columns from the failed attempt, which are inspected and reused on retry.
-
-Before upgrading production, create and verify an encrypted full backup. Do not manually stamp `alembic_version`, delete columns, or treat a migration failure as a successful upgrade. Resolve the reported schema/data issue and restart the backend. Schema downgrade is not the rollback procedure; restore a verified pre-upgrade backup instead.
-
-## Verification coverage
-
-During implementation, local regression checks covered a populated pre-Alembic schema upgraded through all current revisions, preservation of user/article/site/invitation/alert records, the false default for `needs_dispatch`, a null default for `onpage_sent_at`, site-contact table creation, NWS lifecycle-column addition and legacy `unknown` status, scoped webhook-event backfill and rejection of unknown/unstructured sites, known partial-column upgrades, fail-closed handling of an unsupported older schema, duplicate-email failure, concurrent startup, and a no-work startup at head. The test suite is intentionally maintained locally and is not included in the Git repository.
+These updates do not remove existing rows. The legacy permission-catalog conversion runs in the seeder (`DatabaseSeeder`) and is version-gated so operator-edited grants are not repeatedly rewritten.

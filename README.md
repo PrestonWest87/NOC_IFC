@@ -158,11 +158,10 @@ The C# project is named `noc-ifc-dev-c`; it uses isolated SQLite storage in `./d
 cp .env.example .env
 ```
 
-Set `DEFAULT_ADMIN_PASSWORD` in `.env` before the first startup. Prepare the fresh SQLite schema and bootstrap defaults through the pinned host-only migration environment, then build and start the services:
+Set `DEFAULT_ADMIN_PASSWORD` in `.env` before the first startup, create the data directory, then build and start the services. The one-shot `migrate` service creates (or migrates) the database and seeds defaults before the other services start:
 
 ```bash
-uv sync --project tools/offline-python --locked --python 3.11
-uv run --project tools/offline-python --locked python tools/offline-python/prepare_dev_c_database.py
+mkdir -m 700 -p data-dev-c
 DEV_C_UID="$(id -u)" DEV_C_GID="$(id -g)" docker compose up --build -d
 ```
 
@@ -349,7 +348,7 @@ The detailed documentation is organized under [`Documentation/`](./Documentation
 | Maintain per-file source documentation | [Source-Documentation Maintenance Standard](./Documentation/IN_CODE_DOCUMENTATION_PLAN.md) |
 | Review changes | [Changelog](./CHANGELOG.md) |
 
-`Documentation/` is the only documentation root. `Documentation/src/` mirrors the active C# backend; `Documentation/src/host-python/` covers retained host-side `src/core/` and `src/models/` support; `Documentation/web/src/` mirrors the React frontend. Each tracked runtime/support source file has a source-linked page. QA tests, CLI scripts, and individual migration revision files are intentionally excluded from per-file pages and covered by the operational/migration guides. Historical `main` branch engineering records are isolated under [`Documentation/history/main/`](./Documentation/history/main/).
+`Documentation/` is the only documentation root. `Documentation/src/` mirrors the active C# backend; `Documentation/web/src/` mirrors the React frontend. Each tracked runtime/support source file has a source-linked page. Scaffolded EF entity and generated migration files are documented per folder; QA tests are excluded from per-file pages. Historical `main` branch engineering records are isolated under [`Documentation/history/main/`](./Documentation/history/main/).
 
 ## AI-Generated Project Disclaimer
 

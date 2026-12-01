@@ -14,8 +14,6 @@ public partial class NocIfcDbContext : DbContext
 
     public virtual DbSet<AccountAuditEvent> AccountAuditEvents { get; set; }
 
-    public virtual DbSet<AlembicVersion> AlembicVersions { get; set; }
-
     public virtual DbSet<Article> Articles { get; set; }
 
     public virtual DbSet<BgpAnomaly> BgpAnomalies { get; set; }
@@ -138,17 +136,6 @@ public partial class NocIfcDbContext : DbContext
             entity.HasOne(d => d.ActorUser).WithMany(p => p.AccountAuditEventActorUsers).HasForeignKey(d => d.ActorUserId);
 
             entity.HasOne(d => d.SubjectUser).WithMany(p => p.AccountAuditEventSubjectUsers).HasForeignKey(d => d.SubjectUserId);
-        });
-
-        modelBuilder.Entity<AlembicVersion>(entity =>
-        {
-            entity.HasKey(e => e.VersionNum);
-
-            entity.ToTable("alembic_version");
-
-            entity.Property(e => e.VersionNum)
-                .HasColumnType("VARCHAR(32)")
-                .HasColumnName("version_num");
         });
 
         modelBuilder.Entity<Article>(entity =>

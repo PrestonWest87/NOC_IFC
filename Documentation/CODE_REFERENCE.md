@@ -14,10 +14,11 @@ This guide maps the active `dev-c` source tree to its per-file documentation. It
 | `NocIfc.Api` | REST/WebSocket transport, request contracts, authentication, and authorization. |
 | `NocIfc.Worker` | Scheduler host and job execution. |
 | `NocIfc.Webhook` | SolarWinds host and message processing. |
+| `NocIfc.Migrator` | One-shot EF migration, Alembic adoption, seeding, and offline restore. |
 
 Each tracked `src/NocIfc.*/*.cs` file has a corresponding Markdown page with the same project and subdirectory path under `Documentation/src/`.
 
-The retained host-only Python modules are documented separately under `Documentation/src/host-python/`: `src/core/` and `src/models/`. This intentionally excludes executable CLI scripts, QA/tests, and per-revision migration files; [Maintenance](MAINTENANCE.md), [Migration Compatibility](MIGRATION_COMPATIBILITY.md), and the source-specific guides document those workflows at the system level.
+Scaffolded EF entity classes and generated migration files are documented per folder ([`Entities/`](src/NocIfc.Infrastructure/Persistence/EntityFramework/Entities/README.md), [`Migrations/`](src/NocIfc.Infrastructure/Persistence/EntityFramework/Migrations/README.md)). QA/tests are excluded; [Maintenance](MAINTENANCE.md) and [Migration Compatibility](MIGRATION_COMPATIBILITY.md) document the schema workflow.
 
 ## Frontend source
 
@@ -33,6 +34,6 @@ The retained host-only Python modules are documented separately under `Documenta
 | `src/NocIfc.Webhook/` | [Webhook](WEBHOOK.md) |
 | SQLite migrations and schema | [Database Schema](DATABASE_SCHEMA.md), [Migration Compatibility](MIGRATION_COMPATIBILITY.md) |
 | `compose.yaml`, `compose.dev-c.yaml`, `deploy/Dockerfile.backend` | [Deployment](DEPLOYMENT.md), [README_DEV_C](../README_DEV_C.md) |
-| `migrations/`, `tools/offline-python/` | [Maintenance](MAINTENANCE.md), [Migration Compatibility](MIGRATION_COMPATIBILITY.md) |
+| `src/NocIfc.Migrator/`, `Persistence/EntityFramework/Migrations/`, `contracts/column_defaults.json` | [Maintenance](MAINTENANCE.md), [Migration Compatibility](MIGRATION_COMPATIBILITY.md) |
 
 QA tests and scripts are intentionally excluded from per-file documentation. Their behavior is covered by feature and operational guides; the active runtime's tests remain in the QA/test tree.

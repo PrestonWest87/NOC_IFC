@@ -1,6 +1,6 @@
 # Operations and Configuration Quick Reference
 
-This is the fast lookup for the default C# dev-c stack. Scheduler definitions live in `src/NocIfc.Application/Features/Settings/SchedulerSettingsCommands.cs` and run in `src/NocIfc.Worker/SchedulerWorker.cs`; the ignored Python Compose backup retains its own scheduler/configuration references.
+This is the fast lookup for the default C# dev-c stack. Scheduler definitions live in `src/NocIfc.Application/Features/Settings/SchedulerSettingsCommands.cs` and run in `src/NocIfc.Worker/SchedulerWorker.cs`.
 
 ## Service Commands
 
@@ -52,7 +52,7 @@ The rows below are a selected operations quick reference, not a complete variabl
 | `DATABASE_URL` | SQLite in `/app/data` | Selecting the shared SQLite database file |
 | `DEMO_SEED_DATA` | `false` | Only for disposable demonstrations |
 | `DEFAULT_ADMIN_PASSWORD` | empty | Setting the first admin password before first boot |
-| `DEFAULT_ADMIN_EMAIL` | empty | Providing a trusted initial-admin mailbox during host-side database bootstrap |
+| `DEFAULT_ADMIN_EMAIL` | empty | Providing a trusted initial-admin mailbox, applied by the `migrate` service |
 | `RISK_ALERT_RECIPIENTS` | empty | Enabling risk and daily brief recipients |
 | `REMEDYFORCE_TICKET_EMAIL` | empty | Escalation ticket destination |
 | `NOC_NOTIFY_EMAIL` | empty | After-hours NOC notifications |

@@ -7,6 +7,7 @@ All notable changes to the NOC Intelligence Fusion Center application are docume
 ## Unreleased
 
 ### `dev-c` runtime and documentation
+- EF Core migrations now own the SQLite schema, and the repository contains no Python. A one-shot `migrate` Compose service (`NocIfc.Migrator`) creates new databases, adopts existing Alembic `20261125_0025` databases in place (schema verified, no data or schema changes), applies EF migrations, and seeds defaults before the API, Worker, and Webhook start. Restore migrates staged packages, so Python-era backups restore directly; `migrate restore <package> --maintenance-confirmed` replaces the offline Python restore tool.
 - `dev-c` now runs the .NET 10 API, Worker, and SolarWinds Webhook with the existing React frontend; the former Python application runtime and container dependencies are removed from this branch.
 - C# full backups protect the complete SQLite database; new packages omit the retired classifier, while legacy optional model entries are verified and ignored on restore.
 - The local scikit-learn training/scoring and Keep/Dismiss feature are retired; deterministic keyword scoring and operator-managed weights remain.
@@ -27,7 +28,7 @@ All notable changes to the NOC Intelligence Fusion Center application are docume
 - Application Settings separates risk-scoring controls, scheduler configuration, global defaults, and failed-login alerts. Schedule edits are validated and reloaded by the worker without restart.
 
 ### Database lifecycle and resilience
-- SQLite is the only supported database backend. The pinned host-side Alembic environment prepares/migrates the database before C# service startup; the C# hosts fail readiness unless the supported schema head is present.
+- SQLite is the only supported database backend. The `migrate` service applies EF Core migrations before C# service startup; the C# hosts fail readiness unless the database is at the latest migration.
 - Full backups are online SQLite snapshots authenticated with AES-256-GCM and managed through administrator UI/offline restore workflows. New dev-c packages contain the full database only; legacy classifier payloads are validated but never restored.
 
 ### Documentation

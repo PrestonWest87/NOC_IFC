@@ -38,6 +38,6 @@ Hosts bind HTTP, Worker jobs, and Webhook input to application use cases. Applic
 
 Each source page under `Documentation/src/` describes its file-level public surface, validation, side effects, errors, persistence/provider interactions, and related tests. The main route/job contracts are in [API](API.md), [Scheduler](SCHEDULER.md), and [Webhook](WEBHOOK.md).
 
-## Retained host-side Python
+## Database preparation
 
-Python is not part of an application image. Retained host modules under `src/core/` and `src/models/` have concise source-linked references under [`src/host-python/`](src/host-python/); their Alembic migration/bootstrap, encrypted-backup, and saved-route-contract workflows are documented in [Getting Started](GETTING_STARTED.md), [Migration Compatibility](MIGRATION_COMPATIBILITY.md), and [Maintenance](MAINTENANCE.md). Removed Python API/service/worker source is not described as active code.
+`NocIfc.Migrator` is the fifth host: a one-shot process that applies EF Core migrations ([`DatabaseMigrator`](src/NocIfc.Infrastructure/Persistence/EntityFramework/DatabaseMigrator.md)), seeds defaults ([`DatabaseSeeder`](src/NocIfc.Infrastructure/Persistence/EntityFramework/DatabaseSeeder.md)), and provides the offline restore command. It shares Infrastructure with the other hosts and holds no business rules of its own. There is no Python in the repository.
