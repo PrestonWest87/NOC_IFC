@@ -1166,6 +1166,7 @@ function BackupRestoreTab({
   const [activeRestoreId, setActiveRestoreId] = useState(() =>
     localStorage.getItem(restoreIdKey) || sessionStorage.getItem(restoreIdKey) || "");
   const [restoreResult, setRestoreResult] = useState<any>(null);
+  const [stageUploadPercent, setStageUploadPercent] = useState<number | null>(null);
   const queryClient = useQueryClient();
 
   const { data: legacyBackup, isLoading: legacyBackupLoading } = useQuery({
@@ -1261,8 +1262,12 @@ function BackupRestoreTab({
     mutationFn: (file: File) => {
       const formData = new FormData();
       formData.append("file", file);
-      return api.post("/admin/backups/staged", formData);
+      setStageUploadPercent(0);
+      return api.post("/admin/backups/staged", formData, {
+        onUploadProgress: (event) => setStageUploadPercent(Math.round((event.loaded / (event.total || file.size)) * 100)),
+      });
     },
+    onSettled: () => setStageUploadPercent(null),
     onSuccess: (response) => {
       const info = response.data;
       setNotice(`Backup authenticated and staged (${info.table_count} tables; ${info.model_included ? "model included" : "no model artifact"}).`);
@@ -1416,7 +1421,7 @@ function BackupRestoreTab({
 
       <Card title="Restore an Encrypted Backup" icon={Upload} wide>
         <p style={{ color: "var(--text-secondary)", fontSize: "0.8rem", marginTop: 0 }}>
-          Uploading authenticates the encryption tag, checks hashes, and validates SQLite integrity. Restore accepts snapshots at the current schema revision; migrate older snapshots offline first. API writes, scheduled jobs, and webhook intake pause while the database is atomically replaced. Keep enough free disk space for the package, current database, temporary restore files, and pre-restore safety snapshot.
+          Uploading authenticates the encryption tag, checks hashes, validates SQLite integrity, and prepares the database so the restore itself is quick. Restore accepts snapshots at the current schema revision; migrate older snapshots offline first. API writes, scheduled jobs, and webhook intake pause while the database is atomically replaced. Keep enough free disk space for the package, current database, temporary restore files, and pre-restore safety snapshot.
         </p>
         <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
           <input type="file" accept=".nocbackup" onChange={e => setStageFile(e.target.files?.[0] || null)}
@@ -1428,6 +1433,14 @@ function BackupRestoreTab({
             <Upload size={14} /> {stageBackupMutation.isPending ? "Validating and staging..." : "Validate & Stage"}
           </button>
         </div>
+        {stageBackupMutation.isPending && stageUploadPercent !== null && <div role="status" style={{ marginTop: "0.6rem", fontSize: "0.75rem", color: "var(--text-secondary)" }}>
+          {stageUploadPercent < 100
+            ? `Uploading backup… ${stageUploadPercent}%`
+            : "Upload complete. Decrypting, verifying, and preparing the database for restore — large backups can take several minutes."}
+          <div style={{ marginTop: 4, height: 6, maxWidth: 420, background: "var(--bg-tertiary)", borderRadius: 3, overflow: "hidden" }}>
+            <div style={{ width: `${stageUploadPercent}%`, height: "100%", background: "var(--accent-orange)", transition: "width 0.3s" }} />
+          </div>
+        </div>}
         {activeRestoreId && <div style={{ marginTop: "0.9rem", padding: "0.75rem", border: "1px solid var(--accent-orange)", borderRadius: "var(--radius-sm)", color: "var(--text-primary)" }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: "0.75rem", marginBottom: "0.5rem", fontSize: "0.8rem" }}>
             <strong>{["complete", "error"].includes(restoreStatus?.state) ? `Restore ${restoreStatus.state}` : "Restore in progress"}</strong>

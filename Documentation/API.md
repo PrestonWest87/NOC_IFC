@@ -545,13 +545,13 @@ Deletes a manual or pre-restore safety backup. Scheduled backups are managed by 
 Lists encrypted packages staged for an offline restore.
 
 ### POST /admin/backups/staged
-Multipart upload with form field `file`. Authenticates and validates the encrypted package, manifest/checksums, archive layout, SQLite integrity, and schema migration before saving it under the shared `/app/data/backups/staged` path (`./data-dev/backups/staged` on `dev`). The database must be at Alembic head `20261125_0025` with either the canonical schema or the recognized legacy shape described in [Migration Compatibility](MIGRATION_COMPATIBILITY.md); older packages must be upgraded with the final Python-era release before migration to C#. It does not restore the active database.
+Multipart upload with form field `file`, streamed without request buffering. Authenticates and validates the encrypted package, manifest/checksums, archive layout, SQLite integrity, and schema migration before saving it, along with the prepared database that restore installs, under the shared `/app/data/backups/staged` path (`./data-dev/backups/staged` on `dev`). The database must be at Alembic head `20261125_0025` with either the canonical schema or the recognized legacy shape described in [Migration Compatibility](MIGRATION_COMPATIBILITY.md); older packages must be upgraded with the final Python-era release before migration to C#. It does not restore the active database.
 
 ### DELETE /admin/backups/staged/{stage_id}
 Deletes a staged encrypted restore package.
 
 ### POST /admin/backups/staged/{stage_id}/restore
-Starts a UI-managed restore and returns HTTP 202 with a random `restore_id`. The service records the durable restore status, gates API requests, drains worker/webhook writes, closes WebSocket clients, then validates/migrates and atomically installs the snapshot with a pre-restore backup. Restore phase messages and percentages are reported while the operation proceeds. On success the service removes all staged restore packages and invalidates sessions and outstanding account links.
+Starts a UI-managed restore and returns HTTP 202 with a random `restore_id`. The service records the durable restore status, gates API requests, drains worker/webhook writes, closes WebSocket clients, then installs the database prepared at staging (validating the package first only if no prepared database exists) with a pre-restore backup. Restore phase messages and percentages are reported while the operation proceeds. On success the service removes all staged restore packages and invalidates sessions and outstanding account links.
 
 ### POST /restore-status
 Body: `{"restore_id":"<value returned by the restore request>"}`. Returns restore state and progress for up to 24 hours. The random ID is a status capability so progress remains available after the restored database revokes the caller's prior session. It exposes status only, not database contents or package paths.

@@ -1,4 +1,9 @@
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.WebUtilities;
+using ContentDispositionHeaderValue = Microsoft.Net.Http.Headers.ContentDispositionHeaderValue;
+using HeaderUtilities = Microsoft.Net.Http.Headers.HeaderUtilities;
+using MediaTypeHeaderValue = Microsoft.Net.Http.Headers.MediaTypeHeaderValue;
 using System.Text.Json.Nodes;
 using NocIfc.Api.Authentication;
 using NocIfc.Api.Authorization;
@@ -199,20 +204,42 @@ public sealed class BackupRestoreController(
         backups = backups.ListStagedBackups().Select(StagedBackupEntryResponse.From).ToArray(),
     });
 
+    // Reads the multipart body directly: binding IFormFile would first buffer the whole upload to
+    // ASPNETCORE_TEMP, adding a full extra write (and its disk space) before staging even starts.
     [HttpPost("backups/staged")]
     [RequestSizeLimit(100L * 1024 * 1024 * 1024)]
-    [RequestFormLimits(MultipartBodyLengthLimit = 100L * 1024 * 1024 * 1024)]
-    public IActionResult StageBackup([FromForm] IFormFile? file)
+    public async Task<IActionResult> StageBackup(CancellationToken cancellationToken)
     {
-        if (file is null) return BadRequest(new { detail = "A backup file is required." });
+        if (!MediaTypeHeaderValue.TryParse(Request.ContentType, out var contentType)
+            || !contentType.MediaType.Equals("multipart/form-data", StringComparison.OrdinalIgnoreCase)
+            || HeaderUtilities.RemoveQuotes(contentType.Boundary).Value is not { Length: > 0 } boundary)
+        {
+            return BadRequest(new { detail = "A backup file is required." });
+        }
         try
         {
-            using var stream = file.OpenReadStream();
-            return Ok(StagedBackupEntryResponse.From(backups.StageUpload(stream)));
+            var reader = new MultipartReader(boundary, Request.Body);
+            for (var section = await reader.ReadNextSectionAsync(cancellationToken); section is not null;
+                section = await reader.ReadNextSectionAsync(cancellationToken))
+            {
+                if (!ContentDispositionHeaderValue.TryParse(section.ContentDisposition, out var disposition)
+                    || HeaderUtilities.RemoveQuotes(disposition.Name).Value != "file")
+                {
+                    continue;
+                }
+                // The backup manager streams synchronously; one administrator upload may hold a thread.
+                if (HttpContext.Features.Get<IHttpBodyControlFeature>() is { } bodyControl) bodyControl.AllowSynchronousIO = true;
+                return Ok(StagedBackupEntryResponse.From(backups.StageUpload(section.Body)));
+            }
+            return BadRequest(new { detail = "A backup file is required." });
         }
         catch (BackupException exception)
         {
             return BadRequest(new { detail = exception.Message });
+        }
+        catch (InvalidDataException)
+        {
+            return BadRequest(new { detail = "The upload is not a valid multipart form." });
         }
     }
 

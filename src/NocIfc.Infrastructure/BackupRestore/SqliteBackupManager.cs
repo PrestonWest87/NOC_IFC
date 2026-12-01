@@ -132,10 +132,11 @@ public sealed class SqliteBackupManager(
         var root = EnsureDirectory(Path.Combine(BackupDirectory(), "staged"));
         using var backupLock = AcquireLock(BackupDirectory());
         var temporary = Path.Combine(root, $".upload-{Guid.NewGuid():N}.part");
+        var stagedPath = Path.Combine(root, $"stage-{Guid.NewGuid():N}.nocbackup");
         try
         {
             long size = 0;
-            using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1024 * 1024, FileOptions.WriteThrough))
+            using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1024 * 1024))
             {
                 SetPrivateFile(temporary);
                 var buffer = new byte[1024 * 1024];
@@ -150,18 +151,20 @@ public sealed class SqliteBackupManager(
                 output.Flush(true);
             }
             if (size == 0) throw new BackupException("The uploaded backup is empty.");
-            using var validation = ValidatePackage(temporary, maxBytes);
-            EnsureCurrentSchema(validation.DatabasePath);
-            var stageId = $"stage-{Guid.NewGuid():N}.nocbackup";
-            var stagedPath = Path.Combine(root, stageId);
+            var prepared = PrepareStagedDatabase(temporary, stagedPath, maxBytes);
             File.Move(temporary, stagedPath);
             SetPrivateFile(stagedPath);
             return new StagedBackupEntry(
-                stageId,
+                Path.GetFileName(stagedPath),
                 DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
                 size,
-                validation.Summary.TableCount,
-                validation.Summary.ModelIncluded);
+                prepared.TableCount,
+                prepared.ModelIncluded);
+        }
+        catch
+        {
+            DeletePrepared(stagedPath);
+            throw;
         }
         finally
         {
@@ -188,7 +191,12 @@ public sealed class SqliteBackupManager(
             .ToArray();
     }
 
-    public void DeleteStagedBackup(string stageId) => File.Delete(GetStagedBackupPath(stageId));
+    public void DeleteStagedBackup(string stageId)
+    {
+        var path = GetStagedBackupPath(stageId);
+        File.Delete(path);
+        DeletePrepared(path);
+    }
 
     public BackupValidationResult ValidateStagedBackup(string stageId)
     {
@@ -205,16 +213,21 @@ public sealed class SqliteBackupManager(
         {
             throw new BackupException("Restore requires maintenance mode with database writers stopped.");
         }
-        var maxBytes = GetMaxBytes();
         var stagedPath = GetStagedBackupPath(stageId);
+        var preparedPath = PreparedDatabasePath(stagedPath);
         var livePath = connections.DatabasePath;
         var hadDatabase = File.Exists(livePath);
-        reportProgress?.Invoke("Validating the encrypted backup and extracting its database.", 25);
-        using var package = ValidatePackage(stagedPath, maxBytes);
+        // Staging already decrypted, verified, integrity-checked, and migrated this database.
+        // Packages staged before prepared databases existed (or after a failed install) are prepared now.
+        var prepared = ReadPreparedInfo(stagedPath);
+        if (prepared is null || !IsRegularFile(preparedPath))
+        {
+            reportProgress?.Invoke("Validating the encrypted backup and extracting its database.", 25);
+            prepared = PrepareStagedDatabase(stagedPath, stagedPath, GetMaxBytes());
+        }
         reportProgress?.Invoke("Checking schema compatibility and invalidating restored access.", 35);
-        EnsureCurrentSchema(package.DatabasePath);
-        var invalidated = InvalidateRestoredCredentials(package.DatabasePath);
-        VerifyDatabase(package.DatabasePath);
+        EnsureCurrentSchema(preparedPath);
+        var invalidated = InvalidateRestoredCredentials(preparedPath);
         reportProgress?.Invoke(hadDatabase
             ? "Creating a pre-restore safety backup."
             : "No existing database; preparing the restore.", 45);
@@ -226,47 +239,44 @@ public sealed class SqliteBackupManager(
         {
             safety = CreateBackup("manual", "pre-restore safety snapshot", "ui-restore");
         }
-        reportProgress?.Invoke(hadDatabase
-            ? "Safety backup ready; preparing rollback snapshot."
-            : "Preparing the restored database file.", 60);
+        reportProgress?.Invoke("Installing the restored database.", 85);
 
         using var backupLock = AcquireLock(EnsureDirectory(BackupDirectory()));
-        var rollbackPath = Path.Combine(package.Workspace.Path, "rollback.sqlite");
-        if (hadDatabase) CreateSqliteSnapshot(rollbackPath, livePath);
-        string? newDatabase = null;
-        string? rollback = null;
-        var touched = false;
+        // Writers are quiesced, so the live database and its sidecars are moved aside (renames, not
+        // copies) and moved back if installation fails. Staging lives under the data directory, so the
+        // prepared database is normally installed by a same-filesystem rename as well.
+        var rollbackStem = Path.Combine(parent, $".{Path.GetFileName(livePath)}.{Guid.NewGuid():N}.rollback-tmp");
+        var movedAside = new List<(string Live, string Aside)>();
+        var installed = false;
         try
         {
-            reportProgress?.Invoke("Preparing the restored database for installation.", 72);
-            newDatabase = CopyToTemporarySibling(package.DatabasePath, livePath, ".restore-tmp");
-            rollback = hadDatabase ? CopyToTemporarySibling(rollbackPath, livePath, ".rollback-tmp") : null;
-            reportProgress?.Invoke("Installing the restored database.", 85);
-            touched = true;
-            RemoveSidecars(livePath);
-            File.Move(newDatabase, livePath, true);
+            foreach (var suffix in new[] { "", "-wal", "-shm", "-journal" })
+            {
+                if (!File.Exists(livePath + suffix)) continue;
+                File.Move(livePath + suffix, rollbackStem + suffix);
+                movedAside.Add((livePath + suffix, rollbackStem + suffix));
+            }
+            File.Move(preparedPath, livePath);
+            installed = true;
+            SetPrivateFile(livePath);
         }
         catch (Exception exception)
         {
-            if (touched)
+            if (installed)
             {
+                File.Delete(livePath);
                 RemoveSidecars(livePath);
-                if (rollback is not null && File.Exists(rollback)) File.Move(rollback, livePath, true);
-                else File.Delete(livePath);
             }
-            throw new BackupException(touched
+            foreach (var (live, aside) in Enumerable.Reverse(movedAside)) File.Move(aside, live, true);
+            throw new BackupException(movedAside.Count > 0 || installed
                 ? "Restore failed while installing the database; the prior database was rolled back."
                 : "Restore could not prepare the replacement database; the current database was preserved.", exception);
         }
-        finally
-        {
-            if (newDatabase is not null) File.Delete(newDatabase);
-            if (rollback is not null) File.Delete(rollback);
-        }
+        foreach (var (_, aside) in movedAside) File.Delete(aside);
 
         var stagedCleared = ClearStagedBackups();
         return new BackupRestoreResult(
-            "restored", package.Manifest.CreatedAt, package.Summary.TableCount, false, invalidated,
+            "restored", prepared.CreatedAt, prepared.TableCount, false, invalidated,
             safety?.Filename, stagedCleared);
     }
 
@@ -278,9 +288,48 @@ public sealed class SqliteBackupManager(
         {
             if (!IsRegularFile(path) || !StagedNamePattern.IsMatch(Path.GetFileName(path))) continue;
             File.Delete(path);
+            DeletePrepared(path);
             count++;
         }
         return count;
+    }
+
+    // Validates a package once and keeps its migrated database beside the staged package, so restore
+    // installs it directly instead of decrypting, extracting, and integrity-checking it again.
+    private PreparedStage PrepareStagedDatabase(string packagePath, string stagedPath, long maxBytes)
+    {
+        using var package = ValidatePackage(packagePath, maxBytes, Path.GetDirectoryName(stagedPath));
+        EnsureCurrentSchema(package.DatabasePath);
+        var prepared = new PreparedStage(package.Manifest.CreatedAt, package.Summary.TableCount, package.Summary.ModelIncluded);
+        var infoPath = PreparedInfoPath(stagedPath);
+        var temporaryInfo = Path.Combine(package.Workspace.Path, "prepared.json");
+        File.WriteAllBytes(temporaryInfo, JsonSerializer.SerializeToUtf8Bytes(prepared, JsonOptions));
+        SetPrivateFile(temporaryInfo);
+        File.Move(package.DatabasePath, PreparedDatabasePath(stagedPath), true);
+        File.Move(temporaryInfo, infoPath, true);
+        return prepared;
+    }
+
+    private static PreparedStage? ReadPreparedInfo(string stagedPath)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<PreparedStage>(File.ReadAllBytes(PreparedInfoPath(stagedPath)), JsonOptions);
+        }
+        catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static string PreparedDatabasePath(string stagedPath) => Path.ChangeExtension(stagedPath, ".prepared.sqlite");
+
+    private static string PreparedInfoPath(string stagedPath) => Path.ChangeExtension(stagedPath, ".prepared.json");
+
+    private static void DeletePrepared(string stagedPath)
+    {
+        File.Delete(PreparedDatabasePath(stagedPath));
+        File.Delete(PreparedInfoPath(stagedPath));
     }
 
     private long EncryptFile(string sourcePath, string destinationPath, long maxBytes, EncryptionKeySet keySet)
@@ -298,7 +347,7 @@ public sealed class SqliteBackupManager(
         var key = keySet.Keys[keySet.ActiveKeyId];
         using var aes = new AesGcm(key, TagSize);
         using var input = File.OpenRead(sourcePath);
-        using var output = new FileStream(destinationPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, ChunkSize, FileOptions.WriteThrough);
+        using var output = new FileStream(destinationPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, ChunkSize);
         SetPrivateFile(destinationPath);
         output.Write(frame);
         var buffer = new byte[ChunkSize];
@@ -334,7 +383,7 @@ public sealed class SqliteBackupManager(
         Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
         try
         {
-            using var input = File.OpenRead(sourcePath);
+            using var input = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read, ChunkSize, FileOptions.SequentialScan);
             if (!ReadExact(input, MagicBytes.Length).SequenceEqual(MagicBytes))
             {
                 throw new BackupException("This is not a NOC Fusion encrypted backup.");
@@ -364,7 +413,7 @@ public sealed class SqliteBackupManager(
             }
 
             using var aes = new AesGcm(key, TagSize);
-            using var output = new FileStream(destinationPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, ChunkSize, FileOptions.WriteThrough);
+            using var output = new FileStream(destinationPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, ChunkSize);
             SetPrivateFile(destinationPath);
             long plainSize = 0;
             ulong index = 0;
@@ -398,7 +447,6 @@ public sealed class SqliteBackupManager(
                 aes.Decrypt(Nonce(prefix, index), ReadOnlySpan<byte>.Empty, finalTag, Span<byte>.Empty,
                     RecordAad(frame, 2, index));
                 if (input.ReadByte() != -1) throw new BackupException("The encrypted backup has unexpected trailing data.");
-                output.Flush(true);
                 break;
             }
             return header.KeyId;
@@ -415,10 +463,9 @@ public sealed class SqliteBackupManager(
         }
     }
 
-    private (long SizeBytes, string Sha256, int TableCount, string[] Tables) CreateSqliteSnapshot(string destinationPath, string? sourcePath = null)
+    private (long SizeBytes, string Sha256, int TableCount, string[] Tables) CreateSqliteSnapshot(string destinationPath)
     {
-        var database = sourcePath ?? connections.DatabasePath;
-        if (!File.Exists(database)) throw new BackupException("SQLite database file does not exist.");
+        if (!File.Exists(connections.DatabasePath)) throw new BackupException("SQLite database file does not exist.");
         var connectionString = new SqliteConnectionStringBuilder
         {
             DataSource = destinationPath,
@@ -427,8 +474,7 @@ public sealed class SqliteBackupManager(
         }.ToString();
         try
         {
-            using var source = sourcePath is null ? connections.Create() : new SqliteConnection(
-                new SqliteConnectionStringBuilder { DataSource = database, Mode = SqliteOpenMode.ReadWrite, Pooling = false }.ToString());
+            using var source = connections.Create();
             using var destination = new SqliteConnection(connectionString);
             source.Open();
             destination.Open();
@@ -449,7 +495,7 @@ public sealed class SqliteBackupManager(
         return ReadDatabaseMetadata(destinationPath);
     }
 
-    private static (long SizeBytes, string Sha256, int TableCount, string[] Tables) ReadDatabaseMetadata(string path)
+    private static (long SizeBytes, string Sha256, int TableCount, string[] Tables) ReadDatabaseMetadata(string path, bool hash = true)
     {
         var connectionString = new SqliteConnectionStringBuilder
         {
@@ -473,7 +519,7 @@ public sealed class SqliteBackupManager(
             var tables = new List<string>();
             while (reader.Read()) tables.Add(reader.GetString(0));
             var info = new FileInfo(path);
-            return (info.Length, Sha256(path), tables.Count, tables.ToArray());
+            return (info.Length, hash ? Sha256(path) : "", tables.Count, tables.ToArray());
         }
         catch (SqliteException exception)
         {
@@ -481,49 +527,54 @@ public sealed class SqliteBackupManager(
         }
     }
 
-    private ValidatedPackage ValidatePackage(string packagePath, long maxBytes)
+    private ValidatedPackage ValidatePackage(string packagePath, long maxBytes, string? workspaceParent = null)
     {
         var encrypted = new FileInfo(packagePath);
         if (!encrypted.Exists || encrypted.Length <= 0 || encrypted.Length > maxBytes)
         {
             throw new BackupException("The encrypted backup is empty or exceeds BACKUP_MAX_BYTES.");
         }
-        var workspace = TemporaryWorkspace.Create("noc-ifc-validate-");
+        var workspace = TemporaryWorkspace.Create("noc-ifc-validate-", workspaceParent);
         try
         {
             var zipPath = Path.Combine(workspace.Path, "payload.zip");
             var keyId = DecryptFile(packagePath, zipPath, maxBytes);
-            using var archiveStream = File.OpenRead(zipPath);
-            using var archive = new ZipArchive(archiveStream, ZipArchiveMode.Read);
-            var entries = archive.Entries;
-            var names = entries.Select(entry => entry.FullName).ToArray();
-            if (names.Length != names.Distinct(StringComparer.Ordinal).Count()
-                || !names.Contains("manifest.json", StringComparer.Ordinal))
-            {
-                throw new BackupException("The backup archive has duplicate entries or no manifest.");
-            }
-            if (entries.Any(entry => entry.FullName.EndsWith('/') || entry.FullName.StartsWith('/')
-                    || entry.FullName.StartsWith('\\') || entry.FullName.Contains('\\')
-                    || entry.FullName.Split('/').Contains("..", StringComparer.Ordinal)
-                    || entry.Length != entry.CompressedLength || entry.Length > maxBytes))
-            {
-                throw new BackupException("The backup archive contains an unsafe or unsupported entry.");
-            }
-            var manifestEntry = archive.GetEntry("manifest.json")!;
-            if (manifestEntry.Length > MaxManifestBytes) throw new BackupException("The backup manifest is too large.");
-            var manifest = ParseManifest(ReadEntryBounded(manifestEntry, MaxManifestBytes), names, maxBytes);
             var databasePath = Path.Combine(workspace.Path, "database.sqlite");
-            CopyEntryVerified(archive.GetEntry("database.sqlite")!, databasePath,
-                manifest.Database!.SizeBytes, manifest.Database.Sha256!, maxBytes);
-            if (manifest.Model is not null)
+            BackupManifest manifest;
+            using (var archiveStream = new FileStream(zipPath, FileMode.Open, FileAccess.Read, FileShare.Read, ChunkSize, FileOptions.SequentialScan))
+            using (var archive = new ZipArchive(archiveStream, ZipArchiveMode.Read))
             {
-                var modelPath = Path.Combine(workspace.Path, "legacy-model.bin");
-                CopyEntryVerified(archive.GetEntry("model/ml_model.pkl")!, modelPath,
-                    manifest.Model.SizeBytes, manifest.Model.Sha256!, maxBytes);
-                File.Delete(modelPath);
+                var entries = archive.Entries;
+                var names = entries.Select(entry => entry.FullName).ToArray();
+                if (names.Length != names.Distinct(StringComparer.Ordinal).Count()
+                    || !names.Contains("manifest.json", StringComparer.Ordinal))
+                {
+                    throw new BackupException("The backup archive has duplicate entries or no manifest.");
+                }
+                if (entries.Any(entry => entry.FullName.EndsWith('/') || entry.FullName.StartsWith('/')
+                        || entry.FullName.StartsWith('\\') || entry.FullName.Contains('\\')
+                        || entry.FullName.Split('/').Contains("..", StringComparer.Ordinal)
+                        || entry.Length != entry.CompressedLength || entry.Length > maxBytes))
+                {
+                    throw new BackupException("The backup archive contains an unsafe or unsupported entry.");
+                }
+                var manifestEntry = archive.GetEntry("manifest.json")!;
+                if (manifestEntry.Length > MaxManifestBytes) throw new BackupException("The backup manifest is too large.");
+                manifest = ParseManifest(ReadEntryBounded(manifestEntry, MaxManifestBytes), names, maxBytes);
+                CopyEntryVerified(archive.GetEntry("database.sqlite")!, databasePath,
+                    manifest.Database!.SizeBytes, manifest.Database.Sha256!, maxBytes);
+                if (manifest.Model is not null)
+                {
+                    var modelPath = Path.Combine(workspace.Path, "legacy-model.bin");
+                    CopyEntryVerified(archive.GetEntry("model/ml_model.pkl")!, modelPath,
+                        manifest.Model.SizeBytes, manifest.Model.Sha256!, maxBytes);
+                    File.Delete(modelPath);
+                }
             }
-            var dbMetadata = ReadDatabaseMetadata(databasePath);
-            if (!dbMetadata.Tables.SequenceEqual(manifest.Database.Tables!, StringComparer.Ordinal))
+            File.Delete(zipPath);
+            // The extraction already verified the manifest SHA-256; only integrity and tables remain.
+            var dbMetadata = ReadDatabaseMetadata(databasePath, hash: false);
+            if (!dbMetadata.Tables.SequenceEqual(manifest.Database!.Tables!, StringComparer.Ordinal))
             {
                 throw new BackupException("The SQLite table inventory does not match the backup manifest.");
             }
@@ -623,7 +674,7 @@ public sealed class SqliteBackupManager(
             throw new BackupException($"The backup payload size is invalid for {entry.FullName}.");
         }
         using var source = entry.Open();
-        using var output = new FileStream(destinationPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1024 * 1024, FileOptions.WriteThrough);
+        using var output = new FileStream(destinationPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1024 * 1024);
         SetPrivateFile(destinationPath);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var buffer = new byte[1024 * 1024];
@@ -689,7 +740,6 @@ public sealed class SqliteBackupManager(
         counts["recovery_email_tokens"] = ExecuteCount(connection, transaction,
             "UPDATE email_change_requests SET status = 'invalidated', verification_token_hash = NULL, verification_expires_at = NULL WHERE status = 'pending_verification' AND verification_token_hash IS NOT NULL");
         transaction.Commit();
-        VerifyDatabase(databasePath);
         return counts;
     }
 
@@ -719,8 +769,6 @@ public sealed class SqliteBackupManager(
             throw new BackupException($"This backup cannot be migrated to the current schema: {exception.Message}");
         }
     }
-
-    private static void VerifyDatabase(string path) => _ = ReadDatabaseMetadata(path);
 
     private static void RemoveSidecars(string databasePath)
     {
@@ -932,27 +980,10 @@ public sealed class SqliteBackupManager(
         return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
     }
 
-    private static string CopyToTemporarySibling(string sourcePath, string targetPath, string suffix)
-    {
-        var directory = Path.GetDirectoryName(targetPath)!;
-        var temporary = Path.Combine(directory, $".{Path.GetFileName(targetPath)}.{Guid.NewGuid():N}{suffix}");
-        try
-        {
-            using var source = File.OpenRead(sourcePath);
-            using var target = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None,
-                1024 * 1024, FileOptions.WriteThrough);
-            SetPrivateFile(temporary);
-            source.CopyTo(target);
-            target.Flush(true);
-        }
-        catch
-        {
-            File.Delete(temporary);
-            throw;
-        }
-        return temporary;
-    }
-
+    private sealed record PreparedStage(
+        [property: JsonPropertyName("created_at")] string CreatedAt,
+        [property: JsonPropertyName("table_count")] int TableCount,
+        [property: JsonPropertyName("model_included")] bool ModelIncluded);
     private sealed record EncryptionKeySet(IReadOnlyDictionary<string, byte[]> Keys, string ActiveKeyId);
     private sealed record BackupHeader(
         [property: JsonPropertyName("format_version")] int FormatVersion,
@@ -980,8 +1011,14 @@ public sealed class SqliteBackupManager(
     private sealed class TemporaryWorkspace(string path) : IDisposable
     {
         public string Path { get; } = path;
-        public static TemporaryWorkspace Create(string prefix) =>
-            new(Directory.CreateTempSubdirectory(prefix).FullName);
+        public static TemporaryWorkspace Create(string prefix, string? parent = null)
+        {
+            if (parent is null) return new(Directory.CreateTempSubdirectory(prefix).FullName);
+            var path = System.IO.Path.Combine(parent, $".{prefix}{Guid.NewGuid():N}");
+            Directory.CreateDirectory(path);
+            SetPrivateDirectory(path);
+            return new(path);
+        }
         public void Dispose()
         {
             try { Directory.Delete(Path, true); }

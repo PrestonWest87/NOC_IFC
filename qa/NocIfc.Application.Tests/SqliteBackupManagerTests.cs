@@ -32,7 +32,10 @@ public sealed class SqliteBackupManagerTests
             Assert.Equal(TableCount(databasePath), staged.TableCount);
             Assert.Equal(staged.StageId, Assert.Single(manager.ListStagedBackups()).StageId);
             Assert.Equal(TableCount(databasePath), manager.ValidateStagedBackup(staged.StageId).TableCount);
+            var stagedDirectory = Path.Combine(workspace.Path, "backups", "staged");
+            Assert.True(File.Exists(Path.Combine(stagedDirectory, Path.ChangeExtension(staged.StageId, ".prepared.sqlite"))));
             manager.DeleteStagedBackup(staged.StageId);
+            Assert.Empty(Directory.EnumerateFileSystemEntries(stagedDirectory));
         }
 
         var backupPath = Path.Combine(workspace.Path, "backups", backup.Filename);
@@ -95,6 +98,10 @@ public sealed class SqliteBackupManagerTests
         Assert.Equal("keep this legacy row", Scalar(databasePath,
             "SELECT message FROM jms_crime_incidents WHERE id = 1"));
 
+        // Packages staged before prepared databases existed are validated and prepared during restore.
+        var stagedDirectory = Path.Combine(workspace.Path, "backups", "staged");
+        File.Delete(Path.Combine(stagedDirectory, Path.ChangeExtension(staged.StageId, ".prepared.sqlite")));
+        File.Delete(Path.Combine(stagedDirectory, Path.ChangeExtension(staged.StageId, ".prepared.json")));
         var restored = manager.RestoreStagedBackup(staged.StageId, maintenanceConfirmed: true);
 
         Assert.Equal("restored", restored.Status);
@@ -148,7 +155,8 @@ public sealed class SqliteBackupManagerTests
         Assert.Equal("invalidated", Scalar(databasePath, "SELECT status FROM email_change_requests WHERE id = 1"));
         Assert.Contains(manager.ListBackups(), item => item.Kind == "pre-restore");
         Assert.Empty(Directory.EnumerateFiles(workspace.Path, "*.restore-tmp"));
-        Assert.Empty(Directory.EnumerateFiles(workspace.Path, "*.rollback-tmp"));
+        Assert.Empty(Directory.EnumerateFiles(workspace.Path, "*.rollback-tmp*"));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(workspace.Path, "backups", "staged")));
     }
 
     private static SqliteBackupManager CreateManager(string databasePath) =>
