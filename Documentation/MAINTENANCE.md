@@ -119,6 +119,8 @@ Packages use versioned manifests, per-file SHA-256 checksums, and chunked authen
 
 Staging decrypts the package and extracts a temporary SQLite copy for integrity checks. Scratch files use the mounted `/app/data` volume; ensure it has enough free space for the staged upload and multiple database-sized temporary files before sending large packages.
 
+A 4.45 GB multipart backup can require roughly 18 GB of transient space across request buffering, the staged upload, decrypted archive, and extracted database, in addition to the live database and retained backups. Check free space on the `data-dev` filesystem before retrying.
+
 The older Settings JSON tools remain partial data migration utilities: the legacy JSON backup covers four configuration collections, while `export-all` covers supported ORM models and omits session, recovery, failed-login, audit, and scheduler state. `/admin/upload-db` imports table records into the current database; it does not replace the SQLite file. Use encrypted full snapshots for disaster recovery.
 
 ## Database Initialization and Migrations
