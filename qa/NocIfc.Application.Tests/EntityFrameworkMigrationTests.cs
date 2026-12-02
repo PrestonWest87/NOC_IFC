@@ -98,11 +98,17 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
             ALTER TABLE crime_incidents DROP COLUMN is_alert_dispatched;
             DROP INDEX ix_node_aliases_node_pattern;
             CREATE UNIQUE INDEX ix_node_aliases_node_pattern ON node_aliases(node_pattern);
+            CREATE INDEX ix_node_aliases_is_verified ON node_aliases(is_verified);
+            CREATE INDEX ix_node_aliases_mapped_location_name ON node_aliases(mapped_location_name);
             """);
 
         DatabaseMigrator.Migrate(path);
 
-        Assert.Equal(SchemaSnapshot.AlembicBaseline(), SchemaSnapshot.Read(path));
+        var schema = SchemaSnapshot.Read(path);
+        Assert.True(SchemaSnapshot.IsCompatibleLegacyAlembicShape(SchemaSnapshot.AlembicBaseline(), schema),
+            SchemaSnapshot.Diff(SchemaSnapshot.AlembicBaseline(), schema));
+        Assert.Contains("index node_aliases(is_verified) unique=0 origin=c", schema);
+        Assert.Contains("index node_aliases(mapped_location_name) unique=0 origin=c", schema);
         Assert.Equal("keep this legacy row", Scalar(path, "SELECT message FROM jms_crime_incidents WHERE id = 1"));
         Assert.Equal(0L, Scalar(path, "SELECT is_alert_dispatched FROM crime_incidents WHERE id = 'crime-1'"));
         Assert.Equal(0L, Scalar(path,
@@ -124,12 +130,28 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
             "column users.account_type type=VARCHAR(20) notnull=1 default=null pk=0",
             "column users.account_type type=VARCHAR(20) notnull=1 default='individual' pk=0");
         Replace(actual,
+            "column crime_incidents.is_alert_dispatched type=BOOLEAN notnull=0 default=null pk=0",
+            "column crime_incidents.is_alert_dispatched type=BOOLEAN notnull=0 default=0 pk=0");
+        Replace(actual,
+            "column solarwinds_alerts.is_dispatched type=BOOLEAN notnull=0 default=null pk=0",
+            "column solarwinds_alerts.is_dispatched type=BOOLEAN notnull=0 default=0 pk=0");
+        Replace(actual,
             "index node_aliases(node_pattern) unique=0 origin=c",
             "index node_aliases(node_pattern) unique=1 origin=c");
-        actual.Remove("column crime_incidents.is_alert_dispatched type=BOOLEAN notnull=0 default=null pk=0");
-        actual.Remove("index crime_incidents(is_alert_dispatched) unique=0 origin=c");
+        actual.Add("index node_aliases(is_verified) unique=0 origin=c");
+        actual.Add("index node_aliases(mapped_location_name) unique=0 origin=c");
 
         Assert.True(SchemaSnapshot.IsCompatibleLegacyAlembicShape(expected, actual));
+
+        var missingCrimeDispatch = actual.ToList();
+        missingCrimeDispatch.Remove("column crime_incidents.is_alert_dispatched type=BOOLEAN notnull=0 default=0 pk=0");
+        missingCrimeDispatch.Remove("index crime_incidents(is_alert_dispatched) unique=0 origin=c");
+        Assert.True(SchemaSnapshot.IsCompatibleLegacyAlembicShape(expected, missingCrimeDispatch));
+
+        var unknownIndex = actual.ToList();
+        unknownIndex.Remove("index node_aliases(mapped_location_name) unique=0 origin=c");
+        unknownIndex.Add("index node_aliases(custom) unique=0 origin=c");
+        Assert.False(SchemaSnapshot.IsCompatibleLegacyAlembicShape(expected, unknownIndex));
 
         Replace(actual,
             "column keywords.weight type=INTEGER notnull=0 default=null pk=0",

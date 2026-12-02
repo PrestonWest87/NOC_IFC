@@ -20,6 +20,12 @@ public static class SchemaSnapshot
     private const string CrimeDispatchedColumn =
         "column crime_incidents.is_alert_dispatched type=BOOLEAN notnull=0 default=null pk=0";
     private const string CrimeDispatchedIndex = "index crime_incidents(is_alert_dispatched) unique=0 origin=c";
+    // Older Alembic databases may retain these non-unique lookup indexes; keep them but ignore them for baseline comparison.
+    private static readonly HashSet<string> CompatibleLegacyIndexes = new(StringComparer.Ordinal)
+    {
+        "index node_aliases(is_verified) unique=0 origin=c",
+        "index node_aliases(mapped_location_name) unique=0 origin=c",
+    };
     // Exact server defaults added to pre-existing tables by Alembic revision 20261002_0001.
     private static readonly IReadOnlyDictionary<string, string> LegacyAddedDefaults = new Dictionary<string, string>(StringComparer.Ordinal)
     {
@@ -141,8 +147,9 @@ public static class SchemaSnapshot
             .Where(item => item.Match.Success)
             .ToDictionary(item => item.Match.Groups["key"].Value, item => item.Line, StringComparer.Ordinal);
         var expectedSet = expected.ToHashSet(StringComparer.Ordinal);
-        var missingCrimeDispatched = expectedSet.Contains(CrimeDispatchedColumn)
-            && !actual.Contains(CrimeDispatchedColumn, StringComparer.Ordinal);
+        var hasCrimeDispatched = actual.Any(line => line.StartsWith(
+            "column crime_incidents.is_alert_dispatched ", StringComparison.Ordinal));
+        var missingCrimeDispatched = expectedSet.Contains(CrimeDispatchedColumn) && !hasCrimeDispatched;
         if (missingCrimeDispatched && !actual.Contains("table crime_incidents", StringComparer.Ordinal)) return false;
         var comparableExpected = missingCrimeDispatched
             ? expected.Where(line => line != CrimeDispatchedColumn && line != CrimeDispatchedIndex)
@@ -150,6 +157,7 @@ public static class SchemaSnapshot
         var normalized = new List<string>();
         foreach (var line in actual)
         {
+            if (CompatibleLegacyIndexes.Contains(line) && !expectedSet.Contains(line)) continue;
             if (line == "index node_aliases(node_pattern) unique=1 origin=c"
                 && expectedSet.Contains("index node_aliases(node_pattern) unique=0 origin=c"))
             {
@@ -189,12 +197,17 @@ public static class SchemaSnapshot
         }
         if (baseline.Groups["default"].Value == "null"
             && LegacyAddedDefaults.TryGetValue(key, out var legacyDefault)
-            && defaultValue == legacyDefault)
+            && LegacyDefaultsMatch(defaultValue, legacyDefault))
         {
             defaultValue = "null";
         }
         return $"column {key} type={type} notnull={nullability} default={defaultValue} pk={actual.Groups["pk"].Value}";
     }
+
+    private static bool LegacyDefaultsMatch(string actual, string expected) =>
+        actual == expected
+        || expected == "FALSE" && actual == "0"
+        || expected == "TRUE" && actual == "1";
 
     // `DEFAULT 0` and EF's `DEFAULT (0)` are the same default.
     private static string NormalizeDefault(string? value)

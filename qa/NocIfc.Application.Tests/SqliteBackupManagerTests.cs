@@ -122,6 +122,8 @@ public sealed class SqliteBackupManagerTests
             ALTER TABLE crime_incidents DROP COLUMN is_alert_dispatched;
             DROP INDEX ix_node_aliases_node_pattern;
             CREATE UNIQUE INDEX ix_node_aliases_node_pattern ON node_aliases(node_pattern);
+            CREATE INDEX ix_node_aliases_is_verified ON node_aliases(is_verified);
+            CREATE INDEX ix_node_aliases_mapped_location_name ON node_aliases(mapped_location_name);
             """);
         var manager = CreateManager(databasePath);
         var backup = manager.CreateBackup("manual");
@@ -147,6 +149,10 @@ public sealed class SqliteBackupManagerTests
             "SELECT is_alert_dispatched FROM crime_incidents WHERE id = 'crime-1'"));
         Assert.Equal(0L, Scalar(databasePath,
             "SELECT \"unique\" FROM pragma_index_list('node_aliases') WHERE name = 'ix_node_aliases_node_pattern'"));
+        Assert.Equal(1L, Scalar(databasePath,
+            "SELECT count(*) FROM pragma_index_list('node_aliases') WHERE name = 'ix_node_aliases_is_verified'"));
+        Assert.Equal(1L, Scalar(databasePath,
+            "SELECT count(*) FROM pragma_index_list('node_aliases') WHERE name = 'ix_node_aliases_mapped_location_name'"));
         Assert.Equal("keep this legacy row", Scalar(databasePath,
             "SELECT message FROM jms_crime_incidents WHERE id = 1"));
     }
