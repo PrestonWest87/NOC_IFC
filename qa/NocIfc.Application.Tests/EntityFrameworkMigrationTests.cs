@@ -120,21 +120,73 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
     {
         var expected = SchemaSnapshot.AlembicBaseline();
         var actual = expected.ToList();
+        foreach (var (key, value) in new (string Key, string Value)[]
+        {
+            ("articles.enrichment_attempts", "0"),
+            ("articles.enrichment_status", "'enriched'"),
+            ("crime_incidents.is_alert_dispatched", "0"),
+            ("monitored_locations.district", "'Central'"),
+            ("monitored_locations.under_maintenance", "0"),
+            ("registration_invites.account_type", "'individual'"),
+            ("registration_invites.email", "''"),
+            ("registration_invites.email_normalized", "''"),
+            ("shift_logs.is_deleted", "0"),
+            ("solarwinds_alerts.is_dispatched", "0"),
+            ("solarwinds_alerts.is_ticketed", "0"),
+            ("system_config.alerted_eq_ids", "'[]'"),
+            ("system_config.alerted_wildfire_ids", "'[]'"),
+            ("system_config.baseline_override_cyber", "0.0"),
+            ("system_config.baseline_override_phys", "0.0"),
+            ("system_config.cyber_criticality_override", "0"),
+            ("system_config.cyber_lethality_override", "0"),
+            ("system_config.failed_login_alert_enabled", "FALSE"),
+            ("system_config.failed_login_alert_recipients", "''"),
+            ("system_config.failed_login_alert_threshold", "5"),
+            ("system_config.failed_login_alert_window_minutes", "5"),
+            ("system_config.global_risk_offset", "0"),
+            ("system_config.internal_criticality_override", "0"),
+            ("system_config.internal_lethality_override", "0"),
+            ("system_config.internal_risk_offset", "0"),
+            ("system_config.llm_context_window", "128000"),
+            ("system_config.net_countermeasures", "3"),
+            ("system_config.permission_catalog_version", "0"),
+            ("system_config.physical_criticality_override", "0"),
+            ("system_config.physical_lethality_override", "0"),
+            ("system_config.public_app_url", "'http://localhost:8501'"),
+            ("system_config.scheduler_applied_revision", "0"),
+            ("system_config.scheduler_revision", "0"),
+            ("system_config.scoring_mode", "'auto'"),
+            ("system_config.sys_countermeasures", "3"),
+            ("system_config.wildfire_proximity_state", "'{}'"),
+            ("users.account_type", "'individual'"),
+            ("users.default_shift", "'No Shift'"),
+            ("users.is_active", "TRUE"),
+            ("users.theme", "'standard'"),
+        })
+        {
+            var index = actual.FindIndex(line => line.StartsWith($"column {key} ", StringComparison.Ordinal));
+            Assert.NotEqual(-1, index);
+            actual[index] = actual[index].Replace("default=null", $"default={value}", StringComparison.Ordinal);
+            Assert.True(SchemaSnapshot.IsCompatibleLegacyAlembicShape(expected, actual), $"legacy default: {key}");
+        }
+        Assert.True(SchemaSnapshot.IsCompatibleLegacyAlembicShape(expected, actual), "known legacy server defaults");
         Replace(actual,
             "column monitored_locations.priority type=VARCHAR notnull=0 default=null pk=0",
             "column monitored_locations.priority type=INTEGER notnull=0 default=null pk=0");
+        Assert.True(SchemaSnapshot.IsCompatibleLegacyAlembicShape(expected, actual), "legacy integer priority affinity");
         Replace(actual,
             "column users.created_at type=DATETIME notnull=1 default=null pk=0",
             "column users.created_at type=TIMESTAMP notnull=0 default=null pk=0");
         Replace(actual,
-            "column users.account_type type=VARCHAR(20) notnull=1 default=null pk=0",
-            "column users.account_type type=VARCHAR(20) notnull=1 default='individual' pk=0");
+            "column users.email_verified_at type=DATETIME notnull=0 default=null pk=0",
+            "column users.email_verified_at type=TIMESTAMP notnull=0 default=null pk=0");
         Replace(actual,
-            "column crime_incidents.is_alert_dispatched type=BOOLEAN notnull=0 default=null pk=0",
-            "column crime_incidents.is_alert_dispatched type=BOOLEAN notnull=0 default=0 pk=0");
+            "column users.last_activity_at type=DATETIME notnull=0 default=null pk=0",
+            "column users.last_activity_at type=TIMESTAMP notnull=0 default=null pk=0");
         Replace(actual,
-            "column solarwinds_alerts.is_dispatched type=BOOLEAN notnull=0 default=null pk=0",
-            "column solarwinds_alerts.is_dispatched type=BOOLEAN notnull=0 default=0 pk=0");
+            "column users.last_login_at type=DATETIME notnull=0 default=null pk=0",
+            "column users.last_login_at type=TIMESTAMP notnull=0 default=null pk=0");
+        Assert.True(SchemaSnapshot.IsCompatibleLegacyAlembicShape(expected, actual), "legacy timestamp representations");
         Replace(actual,
             "index node_aliases(node_pattern) unique=0 origin=c",
             "index node_aliases(node_pattern) unique=1 origin=c");

@@ -66,6 +66,7 @@ public static class SchemaSnapshot
         ["solarwinds_alerts.is_dispatched"] = "FALSE",
         ["solarwinds_alerts.is_ticketed"] = "FALSE",
         ["monitored_locations.district"] = "'Central'",
+        ["monitored_locations.under_maintenance"] = "FALSE",
         ["shift_logs.author_role"] = "'analyst'",
         ["shift_logs.is_deleted"] = "FALSE",
         ["crime_incidents.is_alert_dispatched"] = "FALSE",
