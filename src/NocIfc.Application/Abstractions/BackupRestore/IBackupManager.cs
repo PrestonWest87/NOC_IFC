@@ -10,6 +10,7 @@ public interface IBackupManager
     FileStream OpenBackupRead(string backupId);
     void DeleteBackup(string backupId);
     StagedBackupEntry StageUpload(Stream source, string? operationId = null);
+    Task WaitForBackupOperationsIdleAsync(string operationId, CancellationToken cancellationToken);
     IReadOnlyList<StagedBackupEntry> ListStagedBackups();
     void DeleteStagedBackup(string stageId);
     BackupValidationResult ValidateStagedBackup(string stageId);
@@ -17,5 +18,4 @@ public interface IBackupManager
         string stageId,
         bool maintenanceConfirmed,
         Action<string, int>? reportProgress = null);
-    int ClearStagedBackups();
 }

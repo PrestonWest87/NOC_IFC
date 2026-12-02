@@ -80,6 +80,18 @@ public sealed class SessionAuthenticationMiddlewareTests
             var middleware = new SessionAuthenticationMiddleware(
                 _ => Task.CompletedTask, NullLogger<SessionAuthenticationMiddleware>.Instance);
 
+            var preparingRequest = CreateContext("/api/v1/permissions/catalog");
+            var preparingUser = new AuthenticatedUser(1, "admin", "administrator", [], [], []);
+            var preparingNextCalled = false;
+            await new SessionAuthenticationMiddleware(
+                _ => { preparingNextCalled = true; return Task.CompletedTask; },
+                NullLogger<SessionAuthenticationMiddleware>.Instance)
+                .InvokeAsync(preparingRequest, new StubSessionResolver(preparingUser), control);
+            Assert.True(preparingNextCalled);
+            Assert.False(control.MaintenanceRequested);
+
+            control.BeginMaintenance(control.GetActiveRestore()!.RestoreId);
+
             var blocked = CreateContext("/api/v1/permissions/catalog");
             blocked.Response.Body = new MemoryStream();
             await middleware.InvokeAsync(blocked, new StubSessionResolver(null), control);
@@ -89,6 +101,10 @@ public sealed class SessionAuthenticationMiddlewareTests
             var restoreStatus = CreateContext("/api/v1/restore-status");
             await middleware.InvokeAsync(restoreStatus, new StubSessionResolver(null), control);
             Assert.Equal(StatusCodes.Status200OK, restoreStatus.Response.StatusCode);
+
+            var activeRestoreStatus = CreateContext("/api/v1/restore-status/active");
+            await middleware.InvokeAsync(activeRestoreStatus, new StubSessionResolver(null), control);
+            Assert.Equal(StatusCodes.Status200OK, activeRestoreStatus.Response.StatusCode);
 
             var restoreStart = CreateContext("/api/v1/admin/backups/staged/stage-0123456789abcdef0123456789abcdef.nocbackup/restore");
             restoreStart.Request.Headers["Authorization"] = "Bearer admin-session";

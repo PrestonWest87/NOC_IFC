@@ -1138,7 +1138,7 @@ Host-side `init_db()` enables persistent WAL after migrations. Its SQLAlchemy `N
 
 ## 5. Startup Migration and Bootstrap Sequence
 
-On `dev`, the one-shot `migrate` service runs before the C# hosts on every `docker compose up`; they start only if it exits 0. During coordinated restore, the API, Worker, and Webhook pause or gate writers until restore recovery lets them resume.
+On `dev`, the one-shot `migrate` service runs before the C# hosts on every `docker compose up`; the API, Worker, Webhook, and `restore-preparer` start only if it exits 0. During coordinated restore, the API, Worker, and Webhook pause or gate writers until restore recovery lets them resume; the preparer finishes or stops claiming jobs before the live database is replaced.
 
 ### Phase 1 — Create, adopt, or migrate
 

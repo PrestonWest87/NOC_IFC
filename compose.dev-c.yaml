@@ -35,6 +35,19 @@ services:
       <<: *backend-environment
     restart: "no"
 
+  # Staged restore preparation runs in an isolated migrator container; the API keeps serving while it works.
+  restore-preparer:
+    <<: *backend-common
+    network_mode: bridge
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.backend
+      target: migrator
+    command: ["restore-worker"]
+    depends_on: *after-migration
+    environment:
+      <<: *backend-environment
+
   api:
     <<: *backend-common
     network_mode: bridge
@@ -42,7 +55,10 @@ services:
       context: .
       dockerfile: deploy/Dockerfile.backend
       target: api
-    depends_on: *after-migration
+    depends_on:
+      <<: *after-migration
+      restore-preparer:
+        condition: service_started
     environment:
       <<: *backend-environment
       ASPNETCORE_URLS: http://+:8101

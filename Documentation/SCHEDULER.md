@@ -32,7 +32,7 @@ The active scheduler is `SchedulerWorker` in `src/NocIfc.Worker/`. Job definitio
 
 ## Runtime behavior
 
-- The Worker waits for SQLite readiness before scheduling. During restore maintenance it pauses new work and publishes process status.
+- The Worker waits for SQLite readiness before scheduling. As soon as a restore request is active it pauses new work, publishes process status, and drains running jobs before the live database is replaced.
 - The scheduler polls saved settings revisions every 30 seconds; the main loop checks due jobs every 500 ms and reports a heartbeat every 2 seconds.
 - Startup jobs are submitted in four ordered groups, separated by 30 seconds. Daily/weekly jobs use `America/Chicago`; `SchedulerScheduleClock` resolves DST gaps/overlaps deterministically.
 - `_running` is keyed by job name: the same job never overlaps itself. Different jobs may run concurrently.
@@ -41,7 +41,7 @@ The active scheduler is `SchedulerWorker` in `src/NocIfc.Worker/`. Job definitio
 
 ## Restore interaction
 
-Restore maintenance pauses job starts and waits for active Worker job scopes to drain. The scheduler reloads settings and re-establishes startup runs after maintenance ends. The queue/restore status contracts are in `src/NocIfc.Application/Abstractions/BackupRestore/IRestoreMaintenanceControl.cs`.
+An active restore pauses job starts before the API enters maintenance, then waits for active Worker job scopes to drain. The scheduler reloads settings and re-establishes startup runs after restore markers clear. The queue/restore status contracts are in `src/NocIfc.Application/Abstractions/BackupRestore/IRestoreMaintenanceControl.cs`.
 
 ## Change procedure
 

@@ -19,6 +19,10 @@ public sealed class SqliteRestoreMaintenanceControlTests
 
             var request = control.BeginRestore("stage-0123456789abcdef0123456789abcdef.nocbackup", "admin");
 
+            Assert.False(control.MaintenanceRequested);
+            Assert.True(control.TryBeginApiRequest());
+            control.EndApiRequest();
+            control.BeginMaintenance(request.RestoreId);
             Assert.True(control.MaintenanceRequested);
             Assert.False(control.TryBeginApiRequest());
             control.PublishWorkerStatus("paused", 0);

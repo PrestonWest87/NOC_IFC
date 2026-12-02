@@ -152,10 +152,13 @@ public sealed class WebhookGatewayTests
         Assert.True(queue.TryEnqueue([4], control));
         Assert.False(queue.TryEnqueue([5], control));
         Assert.Equal(4, queue.Pending);
+        Assert.True(queue.Reader.TryRead(out _));
         queue.CompleteOne();
         Assert.Equal(3, queue.Pending);
 
         control.BeginRestore("stage-0123456789abcdef0123456789abcdef.nocbackup", "admin");
+        Assert.True(queue.TryEnqueue([6], control)); // Preparation runs while the live service is available.
+        control.BeginMaintenance(control.GetActiveRestore()!.RestoreId);
         Assert.False(queue.TryEnqueue([6], control));
     }
 
@@ -175,6 +178,10 @@ public sealed class WebhookGatewayTests
         Assert.Equal(0, readiness.ActiveProbes);
 
         control.BeginRestore("stage-0123456789abcdef0123456789abcdef.nocbackup", "admin");
+        Assert.True(readiness.TryBeginProbe(control));
+        Assert.Equal(1, readiness.ActiveProbes);
+        readiness.EndProbe();
+        control.BeginMaintenance(control.GetActiveRestore()!.RestoreId);
         Assert.False(readiness.TryBeginProbe(control));
         Assert.Equal(0, readiness.ActiveProbes);
     }

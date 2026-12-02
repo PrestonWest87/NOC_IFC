@@ -40,6 +40,7 @@ public interface IRestoreMaintenanceControl
     void EndApiBackgroundWriter();
     RestoreControlRequest? GetActiveRestore();
     RestoreControlRequest BeginRestore(string stageId, string requestedBy);
+    void BeginMaintenance(string restoreId);
     void UpdateRestore(string restoreId, string state, string message, int? percent = null, BackupRestoreResult? result = null);
     void FinishRestore(string restoreId, string state, string message, BackupRestoreResult? result = null);
     RestoreProgressState? GetRestoreStatus(string restoreId);

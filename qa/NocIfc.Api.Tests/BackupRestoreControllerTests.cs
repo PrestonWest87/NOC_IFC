@@ -29,9 +29,9 @@ public sealed class BackupRestoreControllerTests
 
             """, "multipart/form-data; boundary=b1");
 
-        var result = await controller.StageBackup(CancellationToken.None);
+        var result = await controller.StageBackup();
 
-        Assert.IsType<OkObjectResult>(result);
+        Assert.Equal(StatusCodes.Status202Accepted, Assert.IsType<ObjectResult>(result).StatusCode);
         Assert.Equal("package-bytes", manager.Received);
         Assert.Equal("upload-test-123", manager.OperationId);
     }
@@ -41,10 +41,10 @@ public sealed class BackupRestoreControllerTests
     {
         var manager = new RecordingBackupManager();
         Assert.IsType<BadRequestObjectResult>(await CreateController(manager, "raw", "application/octet-stream")
-            .StageBackup(CancellationToken.None));
+            .StageBackup());
         Assert.IsType<BadRequestObjectResult>(await CreateController(manager,
             "--b1\r\nContent-Disposition: form-data; name=\"note\"\r\n\r\nx\r\n--b1--\r\n",
-            "multipart/form-data; boundary=b1").StageBackup(CancellationToken.None));
+            "multipart/form-data; boundary=b1").StageBackup());
         Assert.Null(manager.Received);
     }
 
@@ -70,8 +70,10 @@ public sealed class BackupRestoreControllerTests
             OperationId = operationId;
             using var reader = new StreamReader(source);
             Received = reader.ReadToEnd();
-            return new StagedBackupEntry("stage-0.nocbackup", "2026-12-01T00:00:00Z", Received.Length, 1, false);
+            return new StagedBackupEntry("stage-0.nocbackup", "2026-12-01T00:00:00Z", Received.Length,
+                PreparationState: "queued", PreparationMessage: "Waiting for the restore preparer.", PreparationPercent: 0);
         }
+        public Task WaitForBackupOperationsIdleAsync(string operationId, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public BackupStatus GetStatus() => throw new NotSupportedException();
         public BackupEntry CreateBackup(string kind, string? reason = null, string? createdBy = null) => throw new NotSupportedException();
@@ -83,6 +85,5 @@ public sealed class BackupRestoreControllerTests
         public BackupValidationResult ValidateStagedBackup(string stageId) => throw new NotSupportedException();
         public BackupRestoreResult RestoreStagedBackup(string stageId, bool maintenanceConfirmed, Action<string, int>? reportProgress = null) =>
             throw new NotSupportedException();
-        public int ClearStagedBackups() => throw new NotSupportedException();
     }
 }

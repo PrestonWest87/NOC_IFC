@@ -36,9 +36,9 @@ NocIfc.Worker ──────────────────┘
 
 ## Startup and database lifecycle
 
-EF Core migrations are the single schema authority. The one-shot `migrate` service (`NocIfc.Migrator`) creates, adopts (Alembic `20261125_0025`), or migrates the SQLite file and seeds defaults; Compose starts the API, Worker, and Webhook only after it succeeds. Their readiness checks require the latest EF migration, and they never migrate themselves.
+EF Core migrations are the single schema authority. The one-shot `migrate` service (`NocIfc.Migrator`) creates, adopts (Alembic `20261125_0025`), or migrates the SQLite file and seeds defaults. A separate long-running `restore-preparer` service uses the same migrator image to prepare queued backup packages on the shared data volume. Compose starts the API, Worker, Webhook, and restore-preparer only after startup migration succeeds. The hosts' readiness checks require the latest EF migration.
 
-All three C# hosts use `SqliteConnectionFactory` with the same `DATABASE_URL`. Full database snapshots use SQLite's online backup API and are encrypted with AES-256-GCM. The API restore coordinator enters maintenance, drains registered writers, stages and validates packages, takes a pre-restore snapshot, and installs the restored database with rollback handling. The offline Python restore tool remains a host-only fallback.
+All C# hosts use `SqliteConnectionFactory` with the same `DATABASE_URL`. Full database snapshots use SQLite's online backup API and are encrypted with AES-256-GCM. Uploads are staged by the API, prepared by the isolated restore-preparer, then explicitly installed by the API coordinator after it publishes the global restore notice, quiesces writers, and creates a pre-restore snapshot. Installation is an atomic rename with rollback sidecars. The offline `NocIfc.Migrator restore` command remains the host-only fallback.
 
 ## API and authorization
 

@@ -8,4 +8,4 @@ Coordinates restore maintenance across API requests, background writers, Worker 
 
 ## Contract
 
-The port exposes request/writer begin/end counters, active restore state, progress lifecycle, and per-process status publication/query. `TryBegin*` methods fail while maintenance is requested; implementers must pair successful begins with ends. `RestoreInProgressException` represents a rejected operation during the maintenance window.
+The port exposes request/writer begin/end counters, active restore state, a separate `BeginMaintenance` fence, progress lifecycle, and per-process status publication/query. `BeginRestore` first records a preparing request while the service remains available; `BeginMaintenance` publishes the shared write gate immediately before quiescing. `TryBegin*` methods fail while maintenance is requested; implementers must pair successful begins with ends. `RestoreInProgressException` represents a rejected concurrent restore or maintenance transition.

@@ -18,6 +18,7 @@ public sealed class SessionAuthenticationMiddleware(
         "/api/v1/auth/reset-password",
         "/api/v1/auth/verify-recovery-email",
         "/api/v1/restore-status",
+        "/api/v1/restore-status/active",
     };
 
     public async Task InvokeAsync(
@@ -29,7 +30,7 @@ public sealed class SessionAuthenticationMiddleware(
         var apiPath = path.StartsWith("/api/v1", StringComparison.Ordinal);
         var restoreStart = path.StartsWith("/api/v1/admin/backups/staged/", StringComparison.Ordinal)
             && path.EndsWith("/restore", StringComparison.Ordinal);
-        var maintenanceExempt = path is "/health" or "/ready" or "/api/v1/restore-status" || restoreStart;
+        var maintenanceExempt = path is "/health" or "/ready" or "/api/v1/restore-status" or "/api/v1/restore-status/active" || restoreStart;
         if (restore?.MaintenanceRequested == true && apiPath && !maintenanceExempt)
         {
             await WriteRestoreInProgress(context, "A full database restore is in progress. Retry after maintenance completes.");
@@ -37,7 +38,8 @@ public sealed class SessionAuthenticationMiddleware(
         }
 
         var trackRequest = HttpMethods.IsOptions(context.Request.Method) is false
-            && apiPath && path != "/ready" && path != "/api/v1/restore-status" && !restoreStart;
+            && apiPath && path != "/ready" && path != "/api/v1/restore-status"
+            && path != "/api/v1/restore-status/active" && !restoreStart;
         if (trackRequest && restore is not null && !restore.TryBeginApiRequest())
         {
             await WriteRestoreInProgress(context, "A full database restore is in progress. Retry after maintenance completes.");

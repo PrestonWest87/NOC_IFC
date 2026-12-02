@@ -12,7 +12,7 @@ This tree mirrors the active backend source on `dev`. Every tracked C# file in `
 | `NocIfc.Api` | HTTP/WebSocket adapters, authentication/authorization middleware, DTOs, and dependency composition. |
 | `NocIfc.Worker` | Registry-driven scheduled work, job execution, and worker composition. |
 | `NocIfc.Webhook` | Standalone SolarWinds request validation, bounded queue, and persistence host. |
-| `NocIfc.Migrator` | One-shot schema migration, Alembic adoption, default seeding, and offline restore. |
+| `NocIfc.Migrator` | One-shot schema migration, Alembic adoption, default seeding, offline restore, and the long-running `restore-preparer` mode. |
 
 ## Documentation rules
 

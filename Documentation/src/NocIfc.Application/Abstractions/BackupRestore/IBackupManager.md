@@ -4,8 +4,8 @@
 
 ## Purpose
 
-Application-facing port for encrypted full SQLite snapshots, staged package validation, restore, and staged-file management.
+Application-facing port for encrypted full SQLite snapshots, asynchronous staged-package preparation, restore coordination, and staged-file management.
 
 ## Contract
 
-Synchronous operations create/list/open/delete backups, stage uploads, validate packages, restore only after maintenance confirmation, and clear staged packages. `StageUpload` accepts an optional diagnostic operation ID for correlating request logs; it is not stored in the package. Package format, integrity checks, encryption, key rotation, file permissions, rollback, and retention are implemented by `SqliteBackupManager`.
+Operations create/list/open/delete backups, queue uploaded packages, wait for shared file operations to finish, list/delete/validate staged packages, and install only a ready database after maintenance confirmation. `StageUpload` accepts an optional diagnostic operation ID for correlating request logs; it is not stored in the package. Package format, preparation, integrity checks, encryption, key rotation, file permissions, rollback, and retention are implemented by `SqliteBackupManager` and the migrator worker.

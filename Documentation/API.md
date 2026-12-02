@@ -542,16 +542,19 @@ Creates a 60-second, path-scoped HttpOnly download cookie and returns a same-ori
 Deletes a manual or pre-restore safety backup. Scheduled backups are managed by the three-package retention policy and cannot be deleted through this endpoint.
 
 ### GET /admin/backups/staged
-Lists encrypted packages staged for an offline restore.
+Lists encrypted staged packages with preparation state (`queued`, `preparing`, `ready`, or `error`), current preparation message/percent, and error detail when one occurs.
 
 ### POST /admin/backups/staged
-Multipart upload with form field `file`, streamed without request buffering. Optional `X-Backup-Upload-Id` correlates browser diagnostics with server logs. The endpoint authenticates and validates the encrypted package, manifest/checksums, archive layout, SQLite integrity, and schema migration before saving it, along with the prepared database that restore installs, under the shared `/app/data/backups/staged` path (`./data-dev/backups/staged` on `dev`). The database must be at Alembic head `20261125_0025` with either the canonical schema or the recognized legacy shape described in [Migration Compatibility](MIGRATION_COMPATIBILITY.md); older packages must be upgraded with the final Python-era release before migration to C#. It does not restore the active database.
+Multipart upload with form field `file`, streamed without request buffering. Optional `X-Backup-Upload-Id` correlates browser diagnostics with server logs. Returns HTTP 202 after the encrypted package is saved and queued. The dedicated `restore-preparer` migrator container authenticates/decrypts it, validates the manifest/checksums/archive/SQLite integrity, applies schema migration, invalidates restored credentials in the staged copy, and persists the prepared database. The response and staged-list endpoint expose preparation progress. The database must be at Alembic head `20261125_0025` with either the canonical schema or the recognized legacy shape described in [Migration Compatibility](MIGRATION_COMPATIBILITY.md); older packages must be upgraded with the final Python-era release before migration to C#. Upload/preparation does not replace the active database.
 
 ### DELETE /admin/backups/staged/{stage_id}
 Deletes a staged encrypted restore package.
 
 ### POST /admin/backups/staged/{stage_id}/restore
-Starts a UI-managed restore and returns HTTP 202 with a random `restore_id`. The service records the durable restore status, gates API requests, drains worker/webhook writes, closes WebSocket clients, then installs the database prepared at staging (validating the package first only if no prepared database exists) with a pre-restore backup. Restore phase messages and percentages are reported while the operation proceeds. On success the service removes all staged restore packages and invalidates sessions and outstanding account links.
+Starts a UI-managed restore for a prepared stage and returns HTTP 202 with a random `restore_id`. The service records durable status, announces a global restore notice, waits for backup/preparation file operations to finish, gates API requests, drains worker/webhook writes, closes WebSocket clients, creates a pre-restore safety backup, and atomically installs the prepared database. Restore phase messages and percentages are reported while the operation proceeds. On success the service removes only the restored staged package; other queued stages remain. A stage still preparing returns HTTP 409.
+
+### GET /restore-status/active
+Public status for the current restore notice. Returns `{ "active": false }` when idle; while a restore is active, returns only its state, message, and percent (no user or package details). The Settings page uses this endpoint to display the restore notice to every connected user, including users who are not administrators.
 
 ### POST /restore-status
 Body: `{"restore_id":"<value returned by the restore request>"}`. Returns restore state and progress for up to 24 hours. The random ID is a status capability so progress remains available after the restored database revokes the caller's prior session. It exposes status only, not database contents or package paths.

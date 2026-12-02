@@ -54,20 +54,21 @@ On `dev`, access the UI at `http://localhost:8503` locally or `http://<server-ip
 
 ### Current C# dev services
 
-The default `compose.yaml` includes `compose.dev-c.yaml` and builds five separate runtime images (four long-running services plus the one-shot `migrate`). The `dev` project uses Docker's built-in `bridge`; the web proxy reaches the API through a host-gateway alias, while the database bind mount is shared only by the three backend processes.
+The default `compose.yaml` includes `compose.dev-c.yaml` and builds six images: the API, Worker, Webhook, web, the one-shot `migrate`, and the long-running `restore-preparer`. The `dev` project uses Docker's built-in `bridge`; the web proxy reaches the API through a host-gateway alias, while the database bind mount is shared by the backend and restore-preparer containers.
 
 Backend images run as UID/GID `10001:10001`. Ensure `data-dev` and existing SQLite/WAL files are owned by or writable to that identity before starting the migrator.
 
 | Service | Runtime target | Host → container | Storage |
 |---------|----------------|------------------|---------|
 | `migrate` | `deploy/Dockerfile.backend` target `migrator` (.NET 10), one-shot | Internal only | `./data-dev:/app/data` |
+| `restore-preparer` | Same `migrator` target, `restore-worker` mode (.NET 10), queue worker | Internal only | `./data-dev:/app/data` |
 | `api` | `deploy/Dockerfile.backend` target `api` (.NET 10) | `8102` → `8101` (all host interfaces) | `./data-dev:/app/data` |
 | `worker` | `deploy/Dockerfile.backend` target `worker` (.NET 10) | Internal only | `./data-dev:/app/data` |
 | `webhook` | `deploy/Dockerfile.backend` target `webhook` (.NET 10) | `8099` → `8100` (all host interfaces) | `./data-dev:/app/data` |
 | `web` | `web/Dockerfile` (React + Nginx) | `8503` → `5173` (all host interfaces) | None |
 | `web-dev` (`dev` profile) | `node:22-alpine` with Vite HMR | `5174` → `5173` (all host interfaces) | Source mount and npm volume |
 
-API readiness is `http://localhost:8102/ready`; webhook liveness is `http://localhost:8099/health`. The API, Worker, and Webhook do not run schema migrations; they start after the `migrate` service exits successfully and are ready only at the latest EF migration. Large backup upload/validation scratch uses `/app/data` (`data-dev` on the host); allow multiple backup-sized copies of free space there. `data-dev` is ignored by Git and Docker build contexts. The retired Python API, worker, webhook, root image, and Compose stack are not present on this branch.
+API readiness is `http://localhost:8102/ready`; webhook liveness is `http://localhost:8099/health`. The API, Worker, Webhook, and restore-preparer start after the one-shot `migrate` service exits successfully. The restore-preparer polls the shared staged-package directory, decrypts and migrates queued databases, invalidates restored credentials, and stores prepared files beside their encrypted packages; it does not need Docker-socket access. Large backup upload/preparation scratch uses `/app/data` (`data-dev` on the host); allow space for the staged package, decrypted archive, and full database alongside the live DB and retained backups. `data-dev` is ignored by Git and Docker build contexts. The retired Python API, worker, webhook, root image, and Compose stack are not present on this branch.
 
 ---
 
@@ -198,8 +199,8 @@ docker compose stats            # Live resource usage
 # Shell into the C# API container
 docker compose exec api sh
 
-# Re-run migration/seeding by hand (hosts stopped), then start them again
-docker compose stop api worker webhook
+# Re-run migration/seeding by hand (all database users stopped), then start them again
+docker compose stop api worker webhook restore-preparer
 docker compose run --rm migrate
 docker compose up -d
 ```

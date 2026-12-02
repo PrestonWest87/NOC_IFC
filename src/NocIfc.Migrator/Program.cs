@@ -28,7 +28,8 @@ try
         [] => Migrate(connections.DatabasePath),
         ["restore", var package] => Restore(connections, package, maintenanceConfirmed: false),
         ["restore", var package, "--maintenance-confirmed"] => Restore(connections, package, maintenanceConfirmed: true),
-        _ => throw new ArgumentException("Usage: NocIfc.Migrator [restore <package.nocbackup> --maintenance-confirmed]"),
+        ["restore-worker"] => await RestoreWorker(connections),
+        _ => throw new ArgumentException("Usage: NocIfc.Migrator [restore <package.nocbackup> --maintenance-confirmed | restore-worker]"),
     };
 }
 catch (Exception exception)
@@ -86,7 +87,44 @@ int Restore(SqliteConnectionFactory connections, string package, bool maintenanc
     {
         stageId = manager.StageUpload(stream).StageId;
     }
+    manager.PrepareStagedBackup(stageId);
     var result = manager.RestoreStagedBackup(stageId, maintenanceConfirmed: true);
     Console.WriteLine(JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true }));
+    return 0;
+}
+
+async Task<int> RestoreWorker(SqliteConnectionFactory connections)
+{
+    var manager = new SqliteBackupManager(connections, new BackupEncryptionSettings(
+        configuration["BACKUP_ENCRYPTION_KEYS"] ?? "",
+        configuration["BACKUP_ENCRYPTION_ACTIVE_KEY_ID"] ?? "primary",
+        configuration["BACKUP_MAX_BYTES"] ?? "10737418240"),
+        host.Services.GetRequiredService<ILogger<SqliteBackupManager>>());
+    var restoreControl = new SqliteRestoreMaintenanceControl(connections);
+    await host.StartAsync();
+    var stoppingToken = host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
+    var nextIdleLogAt = DateTimeOffset.UtcNow.AddSeconds(30);
+    logger.LogInformation("Restore preparer worker started; polling staged package queue.");
+    try
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            if (manager.PrepareNextStagedBackup(() => restoreControl.GetActiveRestore() is null)) continue;
+            if (DateTimeOffset.UtcNow >= nextIdleLogAt)
+            {
+                logger.LogInformation("Restore preparer worker idle; no eligible queued package is available.");
+                nextIdleLogAt = DateTimeOffset.UtcNow.AddSeconds(30);
+            }
+            await Task.Delay(TimeSpan.FromSeconds(1), stoppingToken);
+        }
+    }
+    catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+    {
+        logger.LogInformation("Restore preparer worker stopping.");
+    }
+    finally
+    {
+        await host.StopAsync(CancellationToken.None);
+    }
     return 0;
 }

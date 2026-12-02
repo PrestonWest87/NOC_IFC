@@ -22,6 +22,7 @@ public sealed class SqliteBackupManager(
     ILogger<SqliteBackupManager> logger) : IBackupManager
 {
     private const int FormatVersion = 1;
+    private const int ManifestFormatVersion = 2;
     private const int ChunkSize = 1024 * 1024;
     private const long IoProgressLogInterval = 256L * 1024 * 1024;
     private const int TagSize = 16;
@@ -67,12 +68,16 @@ public sealed class SqliteBackupManager(
             backupId, kind, maxBytes,
             File.Exists(connections.DatabasePath) ? new FileInfo(connections.DatabasePath).Length : 0);
         var database = CreateSqliteSnapshot(snapshotPath, backupId);
+        if (database.SizeBytes > maxBytes)
+        {
+            throw new BackupException("The SQLite database exceeds BACKUP_MAX_BYTES.");
+        }
         logger.LogInformation("Backup snapshot ready backup_id={BackupId} database_bytes={DatabaseBytes} table_count={TableCount}",
             backupId, database.SizeBytes, database.TableCount);
         var createdAt = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
         var category = reason == "pre-restore safety snapshot" ? "pre-restore" : kind;
         var manifest = new BackupManifest(
-            FormatVersion,
+            ManifestFormatVersion,
             createdAt,
             kind,
             category,
@@ -85,7 +90,7 @@ public sealed class SqliteBackupManager(
         var archiveTimer = Stopwatch.StartNew();
         try
         {
-            CreateArchive(snapshotPath, archivePath, manifest, backupId);
+            manifest = CreateArchive(snapshotPath, archivePath, manifest, backupId);
         }
         catch (Exception exception)
         {
@@ -177,7 +182,6 @@ public sealed class SqliteBackupManager(
         _ = GetEncryptionKeys();
         var maxBytes = GetMaxBytes();
         var root = EnsureDirectory(Path.Combine(BackupDirectory(), "staged"));
-        using var backupLock = AcquireLock(BackupDirectory());
         var temporary = Path.Combine(root, $".upload-{Guid.NewGuid():N}.part");
         var stagedPath = Path.Combine(root, $"stage-{Guid.NewGuid():N}.nocbackup");
         var stageId = Path.GetFileName(stagedPath);
@@ -214,25 +218,23 @@ public sealed class SqliteBackupManager(
             logger.LogInformation(
                 "Backup upload received upload_id={UploadId} stage_id={StageId} file_bytes={FileBytes} elapsed_ms={ElapsedMs} mib_per_second={MiBPerSecond}",
                 uploadId, stageId, size, uploadTimer.ElapsedMilliseconds, ThroughputMiBPerSecond(size, uploadTimer));
-            var prepareTimer = Stopwatch.StartNew();
-            var prepared = PrepareStagedDatabase(temporary, stagedPath, maxBytes, uploadId);
-            logger.LogInformation(
-                "Backup upload preparation completed upload_id={UploadId} stage_id={StageId} prepared_database_bytes={PreparedDatabaseBytes} table_count={TableCount} elapsed_ms={ElapsedMs}",
-                uploadId, stageId, new FileInfo(PreparedDatabasePath(stagedPath)).Length,
-                prepared.TableCount, prepareTimer.ElapsedMilliseconds);
             var finalizeTimer = Stopwatch.StartNew();
+            var createdAt = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+            WritePreparedInfo(stagedPath, new PreparedStage(
+                createdAt, null, null, "queued", "Waiting for the restore preparer.", 0, null));
             File.Move(temporary, stagedPath);
             SetPrivateFile(stagedPath);
             logger.LogInformation(
-                "Backup package staged upload_id={UploadId} stage_id={StageId} encrypted_bytes={EncryptedBytes} prepared_database_bytes={PreparedDatabaseBytes} finalize_ms={FinalizeMs} total_ms={TotalMs}",
-                uploadId, stageId, size, new FileInfo(PreparedDatabasePath(stagedPath)).Length,
+                "Backup package queued for preparation upload_id={UploadId} stage_id={StageId} encrypted_bytes={EncryptedBytes} finalize_ms={FinalizeMs} total_ms={TotalMs}",
+                uploadId, stageId, size,
                 finalizeTimer.ElapsedMilliseconds, timer.ElapsedMilliseconds);
             return new StagedBackupEntry(
                 stageId,
-                DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
+                createdAt,
                 size,
-                prepared.TableCount,
-                prepared.ModelIncluded);
+                PreparationState: "queued",
+                PreparationMessage: "Waiting for the restore preparer.",
+                PreparationPercent: 0);
         }
         catch (Exception exception)
         {
@@ -240,6 +242,7 @@ public sealed class SqliteBackupManager(
                 "Backup upload staging failed upload_id={UploadId} stage_id={StageId} received_bytes={ReceivedBytes} elapsed_ms={ElapsedMs}",
                 uploadId, stageId, new FileInfo(temporary).Exists ? new FileInfo(temporary).Length : 0,
                 timer.ElapsedMilliseconds);
+            File.Delete(stagedPath);
             DeletePrepared(stagedPath);
             throw;
         }
@@ -249,18 +252,123 @@ public sealed class SqliteBackupManager(
         }
     }
 
+    public void PrepareStagedBackup(string stageId)
+    {
+        var stagedPath = GetStagedBackupPath(stageId);
+        using var backupLock = AcquireLock(BackupDirectory());
+        var current = ReadPreparedInfo(stagedPath);
+        if (current?.State == "ready" && current.CredentialsInvalidated is not null
+            && IsRegularFile(PreparedDatabasePath(stagedPath))) return;
+        try
+        {
+            PrepareStagedDatabase(stagedPath, stagedPath, GetMaxBytes(), stageId);
+        }
+        catch (Exception exception)
+        {
+            WritePreparationFailure(stagedPath, exception);
+            throw;
+        }
+    }
+
+    public async Task WaitForBackupOperationsIdleAsync(string operationId, CancellationToken cancellationToken)
+    {
+        var timer = Stopwatch.StartNew();
+        var nextHeartbeat = DateTimeOffset.UtcNow.AddSeconds(10);
+        logger.LogInformation("Waiting for backup/preparation file operations to finish operation_id={OperationId}", operationId);
+        while (true)
+        {
+            using (var lease = TryAcquireBackupLock(BackupDirectory()))
+            {
+                if (lease is not null)
+                {
+                    logger.LogInformation("Backup/preparation file operations are idle operation_id={OperationId} elapsed_ms={ElapsedMs}",
+                        operationId, timer.ElapsedMilliseconds);
+                    return;
+                }
+            }
+            if (DateTimeOffset.UtcNow >= nextHeartbeat)
+            {
+                logger.LogInformation("Still waiting for backup/preparation file operations operation_id={OperationId} elapsed_ms={ElapsedMs}",
+                    operationId, timer.ElapsedMilliseconds);
+                nextHeartbeat = DateTimeOffset.UtcNow.AddSeconds(10);
+            }
+            await Task.Delay(TimeSpan.FromMilliseconds(250), cancellationToken);
+        }
+    }
+
+    public bool PrepareNextStagedBackup(Func<bool>? workAllowed = null)
+    {
+        var directory = EnsureDirectory(Path.Combine(BackupDirectory(), "staged"));
+        var stagedPaths = Directory.EnumerateFiles(directory, "stage-*.nocbackup", SearchOption.TopDirectoryOnly)
+            .Where(path => IsRegularFile(path) && StagedNamePattern.IsMatch(Path.GetFileName(path)))
+            .OrderBy(path => File.GetLastWriteTimeUtc(path))
+            .ToArray();
+        if (stagedPaths.Any(path => ReadPreparedInfo(path) is { State: "ready", CredentialsInvalidated: not null }
+                && IsRegularFile(PreparedDatabasePath(path))))
+        {
+            return false;
+        }
+
+        foreach (var stagedPath in stagedPaths)
+        {
+            var status = ReadPreparedInfo(stagedPath);
+            var preparedPath = PreparedDatabasePath(stagedPath);
+            if (status is { State: "ready", CredentialsInvalidated: not null }
+                && IsRegularFile(preparedPath)) continue;
+            if (status?.State == "error") continue;
+            using var backupLock = TryAcquireBackupLock(BackupDirectory());
+            if (backupLock is null) return false;
+            if (workAllowed is not null && !workAllowed()) return false;
+            var stageId = Path.GetFileName(stagedPath);
+            try
+            {
+                PrepareStagedDatabase(stagedPath, stagedPath, GetMaxBytes(), stageId);
+            }
+            catch (Exception exception)
+            {
+                WritePreparationFailure(stagedPath, exception);
+                logger.LogError(exception, "Restore preparation worker failed stage_id={StageId}", stageId);
+            }
+            return true;
+        }
+        return false;
+    }
+
     public IReadOnlyList<StagedBackupEntry> ListStagedBackups()
     {
         var directory = EnsureDirectory(Path.Combine(BackupDirectory(), "staged"));
-        return Directory.EnumerateFiles(directory, "stage-*.nocbackup", SearchOption.TopDirectoryOnly)
+        var stagedPaths = Directory.EnumerateFiles(directory, "stage-*.nocbackup", SearchOption.TopDirectoryOnly)
+            .Where(path => IsRegularFile(path) && StagedNamePattern.IsMatch(Path.GetFileName(path)))
+            .ToArray();
+        var preparedStageExists = stagedPaths.Any(path => ReadPreparedInfo(path) is { State: "ready", CredentialsInvalidated: not null }
+            && IsRegularFile(PreparedDatabasePath(path)));
+        return stagedPaths
             .Select(path =>
             {
-                if (!IsRegularFile(path) || !StagedNamePattern.IsMatch(Path.GetFileName(path))) return null;
                 var info = new FileInfo(path);
+                var preparation = ReadPreparedInfo(path);
+                var preparedDatabaseExists = IsRegularFile(PreparedDatabasePath(path));
+                var state = preparation?.State ?? "queued";
+                var message = preparation?.Message ?? "Waiting for the restore preparer.";
+                if (state == "ready" && (!preparedDatabaseExists || preparation?.CredentialsInvalidated is null))
+                {
+                    state = "queued";
+                    message = "Prepared database must be refreshed; waiting for the restore preparer.";
+                }
+                else if (state == "queued" && preparedStageExists)
+                {
+                    message = "Waiting for the current prepared backup to be restored or removed.";
+                }
                 return new StagedBackupEntry(
                     info.Name,
                     info.LastWriteTimeUtc.ToString("O", CultureInfo.InvariantCulture),
-                    info.Length);
+                    info.Length,
+                    state == "ready" ? preparation?.TableCount : null,
+                    state == "ready" ? preparation?.ModelIncluded : null,
+                    state,
+                    message,
+                    state == "ready" ? 100 : preparation?.State == "ready" ? 0 : preparation?.Percent ?? 0,
+                    preparation?.Error);
             })
             .Where(entry => entry is not null)
             .Cast<StagedBackupEntry>()
@@ -271,6 +379,7 @@ public sealed class SqliteBackupManager(
     public void DeleteStagedBackup(string stageId)
     {
         var path = GetStagedBackupPath(stageId);
+        using var backupLock = AcquireLock(BackupDirectory());
         File.Delete(path);
         DeletePrepared(path);
     }
@@ -305,36 +414,18 @@ public sealed class SqliteBackupManager(
             "Restore started stage_id={StageId} prepared_exists={PreparedExists} prepared_bytes={PreparedBytes} live_database_exists={LiveDatabaseExists} live_database_bytes={LiveDatabaseBytes}",
             stageId, IsRegularFile(preparedPath), IsRegularFile(preparedPath) ? new FileInfo(preparedPath).Length : 0,
             hadDatabase, hadDatabase ? new FileInfo(livePath).Length : 0);
-        // Staging already decrypted, verified, integrity-checked, and migrated this database.
-        // Packages staged before prepared databases existed (or after a failed install) are prepared now.
         var prepared = ReadPreparedInfo(stagedPath);
-        if (prepared is null || !IsRegularFile(preparedPath))
+        if (prepared is null || prepared.State != "ready" || prepared.TableCount is null
+            || prepared.CredentialsInvalidated is null
+            || !IsRegularFile(preparedPath))
         {
-            var prepareTimer = Stopwatch.StartNew();
-            logger.LogWarning("Prepared restore database is missing; preparing from encrypted package stage_id={StageId}", stageId);
-            reportProgress?.Invoke("Validating the encrypted backup and extracting its database.", 25);
-            prepared = PrepareStagedDatabase(stagedPath, stagedPath, GetMaxBytes(), stageId);
-            logger.LogInformation(
-                "Fallback restore preparation completed stage_id={StageId} prepared_bytes={PreparedBytes} elapsed_ms={ElapsedMs}",
-                stageId, new FileInfo(preparedPath).Length, prepareTimer.ElapsedMilliseconds);
+            var detail = prepared?.Error ?? prepared?.Message ?? "The restore preparer has not completed this backup yet.";
+            logger.LogWarning("Restore refused because staged database is not ready stage_id={StageId} preparation_state={PreparationState} prepared_exists={PreparedExists} detail={Detail}",
+                stageId, prepared?.State ?? "missing", IsRegularFile(preparedPath), detail);
+            throw new BackupException(detail);
         }
-        reportProgress?.Invoke("Checking schema compatibility and invalidating restored access.", 35);
-        var schemaTimer = Stopwatch.StartNew();
-        EnsureCurrentSchema(preparedPath, stageId);
-        logger.LogInformation("Restore schema check completed stage_id={StageId} elapsed_ms={ElapsedMs}",
-            stageId, schemaTimer.ElapsedMilliseconds);
-        var invalidateTimer = Stopwatch.StartNew();
-        logger.LogInformation("Restored credential invalidation started stage_id={StageId} database_bytes={DatabaseBytes}",
-            stageId, new FileInfo(preparedPath).Length);
-        var invalidated = InvalidateRestoredCredentials(preparedPath);
-        logger.LogInformation(
-            "Restored credentials invalidated stage_id={StageId} elapsed_ms={ElapsedMs} legacy_sessions={LegacySessions} sessions={Sessions} registration_invites={RegistrationInvites} password_reset_tokens={PasswordResetTokens} recovery_email_tokens={RecoveryEmailTokens}",
-            stageId, invalidateTimer.ElapsedMilliseconds,
-            invalidated.GetValueOrDefault("legacy_sessions"), invalidated.GetValueOrDefault("sessions"),
-            invalidated.GetValueOrDefault("registration_invites"), invalidated.GetValueOrDefault("password_reset_tokens"),
-            invalidated.GetValueOrDefault("recovery_email_tokens"));
         reportProgress?.Invoke(hadDatabase
-            ? "Creating a pre-restore safety backup."
+            ? "Prepared database is ready; creating a pre-restore safety backup."
             : "No existing database; preparing the restore.", 45);
 
         var parent = Path.GetDirectoryName(livePath)!;
@@ -402,27 +493,15 @@ public sealed class SqliteBackupManager(
 
         var stagedFileBytes = new FileInfo(stagedPath).Length;
         var preparedFileBytes = new FileInfo(livePath).Length;
-        var stagedCleared = ClearStagedBackups();
+        File.Delete(stagedPath);
+        DeletePrepared(stagedPath);
+        const int stagedCleared = 1;
         logger.LogInformation(
-            "Restore completed stage_id={StageId} package_bytes={PackageBytes} installed_database_bytes={DatabaseBytes} table_count={TableCount} staged_packages_cleared={StagedPackagesCleared} total_elapsed_ms={ElapsedMs}",
+            "Restore completed stage_id={StageId} package_bytes={PackageBytes} installed_database_bytes={DatabaseBytes} table_count={TableCount} restored_stage_cleared={StagedPackagesCleared} total_elapsed_ms={ElapsedMs}",
             stageId, stagedFileBytes, preparedFileBytes, prepared.TableCount, stagedCleared, totalTimer.ElapsedMilliseconds);
         return new BackupRestoreResult(
-            "restored", prepared.CreatedAt, prepared.TableCount, false, invalidated,
+            "restored", prepared.CreatedAt, prepared.TableCount.Value, false, prepared.CredentialsInvalidated,
             safety?.Filename, stagedCleared);
-    }
-
-    public int ClearStagedBackups()
-    {
-        var directory = EnsureDirectory(Path.Combine(BackupDirectory(), "staged"));
-        var count = 0;
-        foreach (var path in Directory.EnumerateFiles(directory, "stage-*.nocbackup", SearchOption.TopDirectoryOnly))
-        {
-            if (!IsRegularFile(path) || !StagedNamePattern.IsMatch(Path.GetFileName(path))) continue;
-            File.Delete(path);
-            DeletePrepared(path);
-            count++;
-        }
-        return count;
     }
 
     // Validates a package once and keeps its migrated database beside the staged package, so restore
@@ -435,30 +514,48 @@ public sealed class SqliteBackupManager(
     {
         var stageId = Path.GetFileName(stagedPath);
         var timer = Stopwatch.StartNew();
+        var stageCreatedAt = ReadPreparedInfo(stagedPath)?.CreatedAt
+            ?? DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
         logger.LogInformation(
             "Prepared restore database creation started operation_id={OperationId} stage_id={StageId} package_bytes={PackageBytes} workspace_parent={WorkspaceParent}",
             operationId, stageId, new FileInfo(packagePath).Length, Path.GetDirectoryName(stagedPath));
         var validationTimer = Stopwatch.StartNew();
-        using var package = ValidatePackage(packagePath, maxBytes, Path.GetDirectoryName(stagedPath), operationId);
+        UpdatePreparationStatus(stagedPath, stageCreatedAt, "preparing", "Authenticating and decrypting the backup.", 5);
+        using var package = ValidatePackage(
+            packagePath,
+            maxBytes,
+            Path.GetDirectoryName(stagedPath),
+            operationId,
+            (message, percent) => UpdatePreparationStatus(stagedPath, stageCreatedAt, "preparing", message, percent));
         logger.LogInformation(
             "Prepared restore package validation completed operation_id={OperationId} stage_id={StageId} database_bytes={DatabaseBytes} table_count={TableCount} elapsed_ms={ElapsedMs}",
             operationId, stageId, package.Summary.DatabaseSizeBytes, package.Summary.TableCount,
             validationTimer.ElapsedMilliseconds);
         var schemaTimer = Stopwatch.StartNew();
+        UpdatePreparationStatus(stagedPath, stageCreatedAt, "preparing", "Applying database migrations.", 75);
         EnsureCurrentSchema(package.DatabasePath, operationId);
         logger.LogInformation("Prepared restore schema migration completed operation_id={OperationId} stage_id={StageId} elapsed_ms={ElapsedMs}",
             operationId, stageId, schemaTimer.ElapsedMilliseconds);
-        var prepared = new PreparedStage(package.Manifest.CreatedAt, package.Summary.TableCount, package.Summary.ModelIncluded);
-        var infoPath = PreparedInfoPath(stagedPath);
-        var temporaryInfo = Path.Combine(package.Workspace.Path, "prepared.json");
-        File.WriteAllBytes(temporaryInfo, JsonSerializer.SerializeToUtf8Bytes(prepared, JsonOptions));
-        SetPrivateFile(temporaryInfo);
+        UpdatePreparationStatus(stagedPath, stageCreatedAt, "preparing", "Invalidating restored sessions and outstanding account links.", 88);
+        var invalidateTimer = Stopwatch.StartNew();
+        var invalidated = InvalidateRestoredCredentials(package.DatabasePath);
+        logger.LogInformation(
+            "Prepared restore credentials invalidated operation_id={OperationId} stage_id={StageId} elapsed_ms={ElapsedMs} legacy_sessions={LegacySessions} sessions={Sessions} registration_invites={RegistrationInvites} password_reset_tokens={PasswordResetTokens} recovery_email_tokens={RecoveryEmailTokens}",
+            operationId, stageId, invalidateTimer.ElapsedMilliseconds,
+            invalidated.GetValueOrDefault("legacy_sessions"), invalidated.GetValueOrDefault("sessions"),
+            invalidated.GetValueOrDefault("registration_invites"), invalidated.GetValueOrDefault("password_reset_tokens"),
+            invalidated.GetValueOrDefault("recovery_email_tokens"));
+        UpdatePreparationStatus(stagedPath, stageCreatedAt, "preparing", "Finalizing the prepared database.", 95);
         File.Move(package.DatabasePath, PreparedDatabasePath(stagedPath), true);
-        File.Move(temporaryInfo, infoPath, true);
+        var prepared = new PreparedStage(
+            package.Manifest.CreatedAt, package.Summary.TableCount, package.Summary.ModelIncluded,
+            "ready", "Database prepared and ready to restore.", 100, null,
+            DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture), invalidated);
+        WritePreparedInfo(stagedPath, prepared);
         logger.LogInformation(
             "Prepared restore database persisted operation_id={OperationId} stage_id={StageId} prepared_database_bytes={PreparedDatabaseBytes} info_bytes={InfoBytes} elapsed_ms={ElapsedMs}",
             operationId, stageId, new FileInfo(PreparedDatabasePath(stagedPath)).Length,
-            new FileInfo(infoPath).Length, timer.ElapsedMilliseconds);
+            new FileInfo(PreparedInfoPath(stagedPath)).Length, timer.ElapsedMilliseconds);
         return prepared;
     }
 
@@ -471,6 +568,61 @@ public sealed class SqliteBackupManager(
         catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException)
         {
             return null;
+        }
+    }
+
+    private void UpdatePreparationStatus(
+        string stagedPath,
+        string fallbackCreatedAt,
+        string state,
+        string message,
+        int percent,
+        string? error = null)
+    {
+        var current = ReadPreparedInfo(stagedPath);
+        WritePreparedInfo(stagedPath, new PreparedStage(
+            current?.CreatedAt ?? fallbackCreatedAt,
+            current?.TableCount,
+            current?.ModelIncluded,
+            state,
+            message,
+            Math.Clamp(percent, 0, 100),
+            error,
+            DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture)));
+    }
+
+    private void WritePreparationFailure(string stagedPath, Exception exception)
+    {
+        var current = ReadPreparedInfo(stagedPath);
+        var message = exception.Message[..Math.Min(exception.Message.Length, 500)];
+        WritePreparedInfo(stagedPath, new PreparedStage(
+            current?.CreatedAt ?? DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
+            current?.TableCount,
+            current?.ModelIncluded,
+            "error",
+            "Backup preparation failed.",
+            current?.Percent ?? 0,
+            message,
+            DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture)));
+    }
+
+    private void WritePreparedInfo(string stagedPath, PreparedStage prepared)
+    {
+        var infoPath = PreparedInfoPath(stagedPath);
+        var temporary = Path.Combine(Path.GetDirectoryName(infoPath)!, $".{Path.GetFileName(infoPath)}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                SetPrivateFile(temporary);
+                JsonSerializer.Serialize(stream, prepared, JsonOptions);
+                stream.Flush(true);
+            }
+            File.Move(temporary, infoPath, true);
+        }
+        finally
+        {
+            File.Delete(temporary);
         }
     }
 
@@ -546,7 +698,12 @@ public sealed class SqliteBackupManager(
         return output.Length;
     }
 
-    private string DecryptFile(string sourcePath, string destinationPath, long maxBytes, string operationId)
+    private string DecryptFile(
+        string sourcePath,
+        string destinationPath,
+        long maxBytes,
+        string operationId,
+        Action<long, long>? reportProgress = null)
     {
         var info = new FileInfo(sourcePath);
         if (info.Length <= 0 || info.Length > maxBytes) throw new BackupException("The encrypted backup is empty or exceeds BACKUP_MAX_BYTES.");
@@ -616,6 +773,7 @@ public sealed class SqliteBackupManager(
                     if (plainSize >= nextProgressLog)
                     {
                         LogIoProgress("decrypt", operationId, plainSize, info.Length, timer);
+                        reportProgress?.Invoke(plainSize, info.Length);
                         nextProgressLog += IoProgressLogInterval;
                     }
                     continue;
@@ -700,7 +858,7 @@ public sealed class SqliteBackupManager(
         SetPrivateFile(destinationPath);
         logger.LogInformation("SQLite online snapshot copied operation_id={OperationId} snapshot_bytes={SnapshotBytes} elapsed_ms={ElapsedMs}",
             operationId, new FileInfo(destinationPath).Length, timer.ElapsedMilliseconds);
-        return ReadDatabaseMetadata(destinationPath, operationId: operationId);
+        return ReadDatabaseMetadata(destinationPath, hash: false, operationId: operationId);
     }
 
     private (long SizeBytes, string Sha256, int TableCount, string[] Tables) ReadDatabaseMetadata(
@@ -768,7 +926,8 @@ public sealed class SqliteBackupManager(
         string packagePath,
         long maxBytes,
         string? workspaceParent = null,
-        string? operationId = null)
+        string? operationId = null,
+        Action<string, int>? reportPreparation = null)
     {
         var encrypted = new FileInfo(packagePath);
         if (!encrypted.Exists || encrypted.Length <= 0 || encrypted.Length > maxBytes)
@@ -783,10 +942,16 @@ public sealed class SqliteBackupManager(
         try
         {
             var zipPath = Path.Combine(workspace.Path, "payload.zip");
-            var keyId = DecryptFile(packagePath, zipPath, maxBytes, operationId);
+            reportPreparation?.Invoke("Decrypting and authenticating the encrypted package.", 10);
+            var keyId = DecryptFile(packagePath, zipPath, maxBytes, operationId, (completed, total) =>
+            {
+                var percent = total <= 0 ? 10 : 10 + (int)Math.Clamp(completed * 20d / total, 0, 20);
+                reportPreparation?.Invoke("Decrypting and authenticating the encrypted package.", percent);
+            });
             var databasePath = Path.Combine(workspace.Path, "database.sqlite");
             BackupManifest manifest;
             var extractionTimer = Stopwatch.StartNew();
+            reportPreparation?.Invoke("Extracting the database and checking package contents.", 32);
             using (var archiveStream = new FileStream(zipPath, FileMode.Open, FileAccess.Read, FileShare.Read, ChunkSize, FileOptions.SequentialScan))
             using (var archive = new ZipArchive(archiveStream, ZipArchiveMode.Read))
             {
@@ -800,15 +965,24 @@ public sealed class SqliteBackupManager(
                 if (entries.Any(entry => entry.FullName.EndsWith('/') || entry.FullName.StartsWith('/')
                         || entry.FullName.StartsWith('\\') || entry.FullName.Contains('\\')
                         || entry.FullName.Split('/').Contains("..", StringComparer.Ordinal)
-                        || entry.Length != entry.CompressedLength || entry.Length > maxBytes))
+                        || entry.Length > maxBytes || entry.CompressedLength > maxBytes))
                 {
                     throw new BackupException("The backup archive contains an unsafe or unsupported entry.");
                 }
                 var manifestEntry = archive.GetEntry("manifest.json")!;
                 if (manifestEntry.Length > MaxManifestBytes) throw new BackupException("The backup manifest is too large.");
                 manifest = ParseManifest(ReadEntryBounded(manifestEntry, MaxManifestBytes), names, maxBytes);
+                if (manifest.FormatVersion == 1 && entries.Any(entry => entry.Length != entry.CompressedLength))
+                {
+                    throw new BackupException("The backup archive uses compression not supported by its manifest version.");
+                }
                 CopyEntryVerified(archive.GetEntry("database.sqlite")!, databasePath,
-                    manifest.Database!.SizeBytes, manifest.Database.Sha256!, maxBytes, operationId);
+                    manifest.Database!.SizeBytes, manifest.Database.Sha256!, maxBytes, operationId,
+                    (completed, total) =>
+                    {
+                        var percent = total <= 0 ? 32 : 32 + (int)Math.Clamp(completed * 24d / total, 0, 24);
+                        reportPreparation?.Invoke("Extracting and checksum-verifying the database.", percent);
+                    });
                 if (manifest.Model is not null)
                 {
                     var modelPath = Path.Combine(workspace.Path, "legacy-model.bin");
@@ -822,11 +996,13 @@ public sealed class SqliteBackupManager(
                 extractionTimer.ElapsedMilliseconds);
             File.Delete(zipPath);
             // The extraction already verified the manifest SHA-256; only integrity and tables remain.
+            reportPreparation?.Invoke("Checking SQLite integrity and table inventory.", 60);
             var dbMetadata = ReadDatabaseMetadata(databasePath, hash: false, operationId: operationId);
             if (!dbMetadata.Tables.SequenceEqual(manifest.Database!.Tables!, StringComparer.Ordinal))
             {
                 throw new BackupException("The SQLite table inventory does not match the backup manifest.");
             }
+            reportPreparation?.Invoke("Package validated; database is ready for migration.", 70);
             logger.LogInformation("Backup package validation completed operation_id={OperationId} encrypted_bytes={EncryptedBytes} database_bytes={DatabaseBytes} table_count={TableCount} elapsed_ms={ElapsedMs}",
                 operationId, encrypted.Length, dbMetadata.SizeBytes, dbMetadata.TableCount, timer.ElapsedMilliseconds);
             return new ValidatedPackage(workspace, databasePath, manifest,
@@ -861,7 +1037,10 @@ public sealed class SqliteBackupManager(
         {
             throw new BackupException("The backup manifest is corrupt.", exception);
         }
-        if (manifest.FormatVersion != FormatVersion) throw new BackupException("This backup manifest version is not supported.");
+        if (manifest.FormatVersion is not (1 or ManifestFormatVersion))
+        {
+            throw new BackupException("This backup manifest version is not supported.");
+        }
         if (manifest.BackupKind is not ("manual" or "scheduled")) throw new BackupException("The backup kind is invalid.");
         if (!DateTimeOffset.TryParse(manifest.CreatedAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out _))
         {
@@ -923,7 +1102,8 @@ public sealed class SqliteBackupManager(
         long expectedSize,
         string expectedDigest,
         long maxBytes,
-        string operationId)
+        string operationId,
+        Action<long, long>? reportProgress = null)
     {
         if (entry.Length != expectedSize || expectedSize > maxBytes)
         {
@@ -953,6 +1133,7 @@ public sealed class SqliteBackupManager(
             if (size >= nextProgressLog)
             {
                 LogIoProgress($"extract_{entry.FullName}", operationId, size, expectedSize, timer);
+                reportProgress?.Invoke(size, expectedSize);
                 nextProgressLog += IoProgressLogInterval;
             }
         }
@@ -969,7 +1150,7 @@ public sealed class SqliteBackupManager(
             operationId, entry.FullName, size, timer.ElapsedMilliseconds, ThroughputMiBPerSecond(size, timer));
     }
 
-    private void CreateArchive(string databasePath, string archivePath, BackupManifest manifest, string operationId)
+    private BackupManifest CreateArchive(string databasePath, string archivePath, BackupManifest manifest, string operationId)
     {
         var databaseBytes = new FileInfo(databasePath).Length;
         var timer = Stopwatch.StartNew();
@@ -978,11 +1159,12 @@ public sealed class SqliteBackupManager(
         using var output = new FileStream(archivePath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
         using (var archive = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
         {
-            var databaseEntry = archive.CreateEntry("database.sqlite", CompressionLevel.NoCompression);
+            var databaseEntry = archive.CreateEntry("database.sqlite", CompressionLevel.Fastest);
             databaseEntry.ExternalAttributes = 0x180 << 16;
             using (var target = databaseEntry.Open())
             using (var source = new FileStream(databasePath, FileMode.Open, FileAccess.Read, FileShare.Read,
                        ChunkSize, FileOptions.SequentialScan))
+            using (var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
             {
                 var buffer = new byte[ChunkSize];
                 long copied = 0;
@@ -992,6 +1174,7 @@ public sealed class SqliteBackupManager(
                     var read = source.Read(buffer, 0, buffer.Length);
                     if (read == 0) break;
                     target.Write(buffer, 0, read);
+                    hash.AppendData(buffer, 0, read);
                     copied += read;
                     if (copied >= nextProgressLog)
                     {
@@ -999,6 +1182,14 @@ public sealed class SqliteBackupManager(
                         nextProgressLog += IoProgressLogInterval;
                     }
                 }
+                manifest = manifest with
+                {
+                    FormatVersion = ManifestFormatVersion,
+                    Database = manifest.Database! with
+                    {
+                        Sha256 = Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant(),
+                    },
+                };
             }
             var manifestEntry = archive.CreateEntry("manifest.json", CompressionLevel.NoCompression);
             manifestEntry.ExternalAttributes = 0x180 << 16;
@@ -1009,6 +1200,7 @@ public sealed class SqliteBackupManager(
         logger.LogInformation("Backup archive creation completed backup_id={BackupId} database_bytes={DatabaseBytes} archive_bytes={ArchiveBytes} elapsed_ms={ElapsedMs} mib_per_second={MiBPerSecond}",
             operationId, databaseBytes, output.Length, timer.ElapsedMilliseconds,
             ThroughputMiBPerSecond(databaseBytes, timer));
+        return manifest;
     }
 
     private static IReadOnlyDictionary<string, int> InvalidateRestoredCredentials(string databasePath)
@@ -1258,6 +1450,22 @@ public sealed class SqliteBackupManager(
         }
     }
 
+    private FileStream? TryAcquireBackupLock(string root)
+    {
+        var path = Path.Combine(root, ".backup.lock");
+        try
+        {
+            var stream = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            SetPrivateFile(path);
+            return stream;
+        }
+        catch (IOException exception)
+        {
+            logger.LogDebug(exception, "Restore preparer waiting for backup lock");
+            return null;
+        }
+    }
+
     private static BackupEntry? TryBackupRecord(string path)
     {
         var filename = Path.GetFileName(path);
@@ -1331,8 +1539,14 @@ public sealed class SqliteBackupManager(
 
     private sealed record PreparedStage(
         [property: JsonPropertyName("created_at")] string CreatedAt,
-        [property: JsonPropertyName("table_count")] int TableCount,
-        [property: JsonPropertyName("model_included")] bool ModelIncluded);
+        [property: JsonPropertyName("table_count")] int? TableCount,
+        [property: JsonPropertyName("model_included")] bool? ModelIncluded,
+        [property: JsonPropertyName("state")] string State = "ready",
+        [property: JsonPropertyName("message")] string? Message = null,
+        [property: JsonPropertyName("progress")] int? Percent = 100,
+        [property: JsonPropertyName("error")] string? Error = null,
+        [property: JsonPropertyName("updated_at")] string? UpdatedAt = null,
+        [property: JsonPropertyName("credentials_invalidated")] IReadOnlyDictionary<string, int>? CredentialsInvalidated = null);
     private sealed record EncryptionKeySet(IReadOnlyDictionary<string, byte[]> Keys, string ActiveKeyId);
     private sealed record BackupHeader(
         [property: JsonPropertyName("format_version")] int FormatVersion,

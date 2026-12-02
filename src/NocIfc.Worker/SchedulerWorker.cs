@@ -42,7 +42,7 @@ public sealed class SchedulerWorker(
         {
             while (!stoppingToken.IsCancellationRequested)
             {
-                if (restore.MaintenanceRequested)
+                if (RestoreRequested)
                 {
                     _restorePaused = true;
                     PublishStatus("paused");
@@ -76,7 +76,7 @@ public sealed class SchedulerWorker(
             while (!stoppingToken.IsCancellationRequested)
             {
                 var now = DateTimeOffset.UtcNow;
-                if (restore.MaintenanceRequested)
+                if (RestoreRequested)
                 {
                     _restorePaused = true;
                     PublishStatus();
@@ -109,7 +109,7 @@ public sealed class SchedulerWorker(
                     }
                 }
 
-                if (!restore.MaintenanceRequested) StartDueJobs(DateTimeOffset.UtcNow, stoppingToken);
+                if (!RestoreRequested) StartDueJobs(DateTimeOffset.UtcNow, stoppingToken);
                 if (DateTimeOffset.UtcNow >= nextHeartbeat)
                 {
                     PublishStatus();
@@ -129,7 +129,7 @@ public sealed class SchedulerWorker(
 
     private async Task ReloadSettingsAsync(CancellationToken cancellationToken)
     {
-        if (restore.MaintenanceRequested) return;
+        if (RestoreRequested) return;
         Interlocked.Increment(ref _settingsReads);
         PublishStatus();
         try
@@ -231,7 +231,7 @@ public sealed class SchedulerWorker(
             }
             return true;
         }
-        if (restore.MaintenanceRequested || _running.ContainsKey(key)) return false;
+        if (RestoreRequested || _running.ContainsKey(key)) return false;
         var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         if (!_running.TryAdd(key, completion.Task)) return false;
         PublishStatus();
@@ -266,7 +266,7 @@ public sealed class SchedulerWorker(
     {
         var jobs = _running.Keys.OrderBy(key => key, StringComparer.Ordinal).ToArray();
         var active = jobs.Length + Volatile.Read(ref _settingsReads);
-        var state = requestedState ?? (restore.MaintenanceRequested
+        var state = requestedState ?? (RestoreRequested
             ? active > 0 ? "draining" : "paused"
             : "running");
         try
@@ -278,6 +278,8 @@ public sealed class SchedulerWorker(
             logger.LogWarning(exception, "Unable to publish scheduler worker status.");
         }
     }
+
+    private bool RestoreRequested => restore.MaintenanceRequested || restore.GetActiveRestore() is not null;
 
     private sealed class ScheduledJob(
         SchedulerJobDefinition definition,

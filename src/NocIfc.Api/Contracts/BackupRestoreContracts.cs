@@ -33,10 +33,15 @@ public sealed record StagedBackupEntryResponse(
     [property: JsonPropertyName("created_at")] string CreatedAt,
     [property: JsonPropertyName("size_bytes")] long SizeBytes,
     [property: JsonPropertyName("table_count"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? TableCount,
-    [property: JsonPropertyName("model_included"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ModelIncluded)
+    [property: JsonPropertyName("model_included"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ModelIncluded,
+    [property: JsonPropertyName("preparation_state")] string PreparationState,
+    [property: JsonPropertyName("preparation_message"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PreparationMessage,
+    [property: JsonPropertyName("preparation_percent"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? PreparationPercent,
+    [property: JsonPropertyName("preparation_error"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PreparationError)
 {
     public static StagedBackupEntryResponse From(StagedBackupEntry entry) => new(
-        entry.StageId, entry.CreatedAt, entry.SizeBytes, entry.TableCount, entry.ModelIncluded);
+        entry.StageId, entry.CreatedAt, entry.SizeBytes, entry.TableCount, entry.ModelIncluded,
+        entry.PreparationState, entry.PreparationMessage, entry.PreparationPercent, entry.PreparationError);
 }
 
 public sealed record BackupRestoreResultResponse(

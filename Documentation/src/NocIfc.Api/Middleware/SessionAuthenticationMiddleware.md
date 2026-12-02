@@ -6,7 +6,7 @@
 
 The middleware applies to paths beginning `/api/v1`; non-API paths continue unchanged. Public routes are exactly login, registration, registration validation, password-reset request/completion, recovery-email verification, and restore status. Other API operations require an active session resolved by `IUserSessionResolver`.
 
-While a restore marker exists, all `/api/v1` requests except `/api/v1/restore-status`, health/readiness paths, and the staged-backup `.../restore` start path return HTTP 503 with structured `restore_in_progress` detail and `Retry-After: 5`. The restore-start exception allows the coordinator to create/resume the maintenance workflow. Non-OPTIONS API requests are counted for drain, excluding `/ready`, restore status, and restore-start. The counter is released in `finally`, including controller failure/cancellation.
+Once the maintenance marker is active, all `/api/v1` requests except `/api/v1/restore-status`, health/readiness paths, and the staged-backup `.../restore` start path return HTTP 503 with structured `restore_in_progress` detail and `Retry-After: 5`. The active-restore marker also gates new requests if the coordinator resumes a persisted quiescing restore after restart. The restore-start exception allows the coordinator to create/resume the maintenance workflow. Non-OPTIONS API requests are counted for drain, excluding `/ready`, restore status, and restore-start. The counter is released in `finally`, including controller failure/cancellation.
 
 ## Token precedence and 401 behavior
 

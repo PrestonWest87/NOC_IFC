@@ -235,8 +235,9 @@ public sealed class BackupRestoreController(
     // ASPNETCORE_TEMP, adding a full extra write (and its disk space) before staging even starts.
     [HttpPost("backups/staged")]
     [RequestSizeLimit(100L * 1024 * 1024 * 1024)]
-    public async Task<IActionResult> StageBackup(CancellationToken cancellationToken)
+    public async Task<IActionResult> StageBackup()
     {
+        var cancellationToken = HttpContext.RequestAborted;
         var timer = Stopwatch.StartNew();
         var httpTraceId = HttpContext.TraceIdentifier;
         var uploadId = DiagnosticUploadId(Request.Headers["X-Backup-Upload-Id"].ToString(), httpTraceId);
@@ -274,7 +275,7 @@ public sealed class BackupRestoreController(
                 logger.LogInformation(
                     "Backup upload HTTP request completed upload_id={UploadId} http_trace_id={HttpTraceId} stage_id={StageId} file_bytes={FileBytes} table_count={TableCount} elapsed_ms={ElapsedMs}",
                     uploadId, httpTraceId, staged.StageId, staged.SizeBytes, staged.TableCount, timer.ElapsedMilliseconds);
-                return Ok(StagedBackupEntryResponse.From(staged));
+                return StatusCode(StatusCodes.Status202Accepted, StagedBackupEntryResponse.From(staged));
             }
             logger.LogWarning("Backup upload request contains no file section upload_id={UploadId} elapsed_ms={ElapsedMs}",
                 uploadId, timer.ElapsedMilliseconds);

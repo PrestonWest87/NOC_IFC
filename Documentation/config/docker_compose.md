@@ -5,6 +5,7 @@ The tracked `compose.yaml` is the only application stack on `dev`; it includes `
 | Service | Build target | Host port | Storage |
 |---|---|---:|---|
 | `migrate` (one-shot) | `deploy/Dockerfile.backend:migrator` | Internal | `./data-dev:/app/data` |
+| `restore-preparer` (queue worker) | `deploy/Dockerfile.backend:migrator` (`restore-worker`) | Internal | `./data-dev:/app/data` |
 | `api` | `deploy/Dockerfile.backend:api` | 8102 (container 8101) | `./data-dev:/app/data` |
 | `worker` | `deploy/Dockerfile.backend:worker` | Internal | `./data-dev:/app/data` |
 | `webhook` | `deploy/Dockerfile.backend:webhook` | 8099 (container 8100) | `./data-dev:/app/data` |
@@ -21,4 +22,4 @@ docker compose up --build -d
 docker compose --profile dev up --build -d
 ```
 
-`migrate` runs on every `up` with `restart: "no"`. `api`, `worker`, and `webhook` depend on it with `condition: service_completed_successfully`, so they start only after the database is created, adopted, or migrated and seeded. The bind-mounted `./data-dev` directory must exist (`create_host_path: false`). Run `docker compose run --rm migrate restore <package> --maintenance-confirmed` for an offline restore with the writers stopped.
+`migrate` runs on every `up` with `restart: "no"`. `restore-preparer` is a separate long-running migrator container that polls the staged-package queue and prepares uploads without Docker-socket access. The API, Worker, Webhook, and preparer depend on `migrate` completing successfully. The bind-mounted `./data-dev` directory must exist (`create_host_path: false`). For offline restore, first stop all database users, including the preparer: `docker compose stop api worker webhook restore-preparer`; then run `docker compose run --rm migrate restore <package> --maintenance-confirmed`.

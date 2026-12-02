@@ -1,7 +1,8 @@
 import { Component, lazy, Suspense, useEffect, useState, type ErrorInfo, type ReactNode } from "react";
 import { HashRouter, Routes, Route, Navigate } from "react-router-dom";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "./utils/AuthContext";
+import api from "./utils/api";
 import { Layout } from "./components/Layout";
 import { LoginPage } from "./pages/LoginPage";
 import { RegistrationPage } from "./pages/RegistrationPage";
@@ -106,6 +107,45 @@ function PermissionNoticeHost() {
   );
 }
 
+/** Show a restore warning across all routes, including login, and retain it through brief API downtime. */
+function RestoreMaintenanceNoticeHost() {
+  const { data } = useQuery({
+    queryKey: ["restore-maintenance-notice"],
+    queryFn: () => api.get("/restore-status/active").then(response => response.data),
+    refetchInterval: 1500,
+    refetchIntervalInBackground: true,
+  });
+  const [cached, setCached] = useState<any>(() => {
+    try { return JSON.parse(localStorage.getItem("noc_restore_notice") || "null"); }
+    catch { return null; }
+  });
+
+  useEffect(() => {
+    if (data?.active) {
+      setCached(data);
+      localStorage.setItem("noc_restore_notice", JSON.stringify(data));
+    } else if (data && !data.active) {
+      setCached(null);
+      localStorage.removeItem("noc_restore_notice");
+    }
+  }, [data?.active, data?.state, data?.message, data?.percent]);
+
+  const notice = data?.active ? data : cached?.active ? cached : null;
+  if (!notice) return null;
+  return (
+    <div role="alert" aria-live="assertive" style={{
+      position: "fixed", top: 0, left: 0, right: 0, zIndex: 5000,
+      padding: "0.7rem 1rem", background: "var(--bg-card)",
+      borderBottom: "2px solid var(--accent-orange)", color: "var(--text-primary)",
+      boxShadow: "var(--shadow-lg)", fontSize: "0.84rem", textAlign: "center",
+    }}>
+      <strong>Database restoration is underway.</strong>{" "}
+      The service may be temporarily unavailable. Avoid submitting changes until it completes.{" "}
+      {notice.message}{notice.percent != null ? ` (${notice.percent}%)` : ""}
+    </div>
+  );
+}
+
 /** Register public recovery routes and lazy-loaded page-protected workspaces. */
 function AppRoutes() {
   return (
@@ -141,6 +181,7 @@ function RealtimeBridge() {
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
+      <RestoreMaintenanceNoticeHost />
       <HashRouter>
         <AuthProvider>
           <PermissionNoticeHost />

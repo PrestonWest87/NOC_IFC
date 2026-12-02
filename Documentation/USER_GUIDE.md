@@ -177,7 +177,7 @@ The SMTP Broadcast panel keeps the existing SMTP relay and a Gmail/Google Worksp
 
 ### Backup & Restore and Danger Zone
 
-Full backup/restore and destructive controls are administrator-only in the UI. New encrypted `.nocbackup` packages include a consistent SQLite snapshot; legacy packages with an optional retired classifier artifact remain verifiable, but restore ignores that artifact. `.env` is external. A UI restore pauses/drains API, worker, webhook, and WebSocket writers, validates/migrates the staged package, creates a pre-restore backup, atomically installs it with rollback handling, and invalidates restored sessions/links. JSON and `.db` tools are legacy partial imports/exports, not full backups. See [Maintenance](MAINTENANCE.md).
+Full backup/restore and destructive controls are administrator-only in the UI. New encrypted `.nocbackup` packages include a consistent SQLite snapshot; legacy packages with an optional retired classifier artifact remain verifiable, but restore ignores that artifact. New packages use fast ZIP compression; `.env` is external. Uploading queues validation/migration and restored-session invalidation in the separate restore-preparer container; the staged list shows preparation progress and enables **Restore now** only when ready. Starting restore displays a site-wide notice, pauses/drains API, Worker, Webhook, and WebSocket writers, creates a pre-restore backup, and atomically installs the prepared database. JSON and `.db` tools are legacy partial imports/exports, not full backups. See [Maintenance](MAINTENANCE.md).
 
 ## Realtime behavior and safe interpretation
 

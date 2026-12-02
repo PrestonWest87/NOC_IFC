@@ -20,7 +20,11 @@ public sealed record StagedBackupEntry(
     string CreatedAt,
     long SizeBytes,
     int? TableCount = null,
-    bool? ModelIncluded = null);
+    bool? ModelIncluded = null,
+    string PreparationState = "ready",
+    string? PreparationMessage = null,
+    int? PreparationPercent = 100,
+    string? PreparationError = null);
 
 public sealed record BackupValidationResult(
     string KeyId,

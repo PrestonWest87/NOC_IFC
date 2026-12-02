@@ -20,7 +20,7 @@ Each job key has at most one running task. A successful start advances the next 
 
 ## Restore coordination
 
-When `IRestoreMaintenanceControl.MaintenanceRequested` is set, the scheduler stops starting jobs and reports `paused` or `draining` based on active jobs/settings reads. Once maintenance clears, it reloads settings and re-arms any startup runs that had not started. `PublishStatus` reports active job keys and settings reads to the shared restore coordinator; status-publication errors are warnings and do not stop scheduling.
+When a restore request is active or `IRestoreMaintenanceControl.MaintenanceRequested` is set, the scheduler stops starting jobs and reports `paused` or `draining` based on active jobs/settings reads. This also keeps jobs from starting while the API waits for backup/preparation file operations to finish. Once the restore markers clear, it reloads settings and re-arms any startup runs that had not started. `PublishStatus` reports active job keys and settings reads to the shared restore coordinator; status-publication errors are warnings and do not stop scheduling.
 
 ## State and limits
 

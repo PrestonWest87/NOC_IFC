@@ -1189,6 +1189,10 @@ function BackupRestoreTab({
     queryKey: ["admin-staged-backups"],
     queryFn: () => api.get("/admin/backups/staged").then(r => r.data),
     enabled: isAdmin,
+    refetchInterval: query => {
+      const entries = (query.state.data as any)?.backups || [];
+      return entries.some((item: any) => ["queued", "preparing"].includes(item.preparation_state)) ? 1500 : false;
+    },
   });
   const { data: restoreStatus, error: restoreStatusError } = useQuery({
     queryKey: ["admin-backup-restore-status", activeRestoreId],
@@ -1355,11 +1359,11 @@ function BackupRestoreTab({
     onSettled: () => setStageUploadPercent(null),
     onSuccess: (response) => {
       const info = response.data;
-      setNotice(`Backup authenticated and staged (${info.table_count} tables; ${info.model_included ? "model included" : "no model artifact"}).`);
+      setNotice(`Backup upload complete. Restore preparation is ${info.preparation_state || "queued"}; status will update below.`);
       setStageFile(null);
       queryClient.invalidateQueries({ queryKey: ["admin-staged-backups"] });
     },
-    onError: (e: any) => setNotice(getApiErrorMessage(e, "The uploaded backup could not be validated.")),
+    onError: (e: any) => setNotice(getApiErrorMessage(e, "The backup could not be uploaded.")),
   });
 
   const restoreStagedMutation = useMutation({
@@ -1572,25 +1576,33 @@ function BackupRestoreTab({
           Restored {restoreResult.result.table_count} tables; {restoreResult.result.model_restored ? "the ML model was restored" : "no ML model was included"}. Safety backup: {restoreResult.result.pre_restore_backup || "not needed"}.
         </p>}
         <div style={{ display: "grid", gap: "0.8rem", marginTop: "1rem" }}>
-          {(stagedBackups?.backups || []).map((item: any) => (
-            <div key={item.stage_id} style={{ border: "1px solid var(--border-primary)", borderRadius: "var(--radius-sm)", padding: "0.75rem" }}>
+          {(stagedBackups?.backups || []).map((item: any) => {
+            const preparationState = item.preparation_state || "ready";
+            const ready = preparationState === "ready";
+            const stateLabel = preparationState === "queued" ? "Queued for migration" : preparationState === "preparing"
+              ? `Migrator preparing${item.preparation_percent == null ? "" : ` · ${item.preparation_percent}%`}`
+              : preparationState === "error" ? "Preparation failed" : "Ready to restore";
+            return <div key={item.stage_id} style={{ border: "1px solid var(--border-primary)", borderRadius: "var(--radius-sm)", padding: "0.75rem" }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
                 <span style={{ color: "var(--text-primary)", fontSize: "0.78rem" }}>{item.stage_id} · {formatBackupBytes(item.size_bytes)}</span>
-                <button onClick={() => deleteStageMutation.mutate(item.stage_id)} disabled={deleteStageMutation.isPending}
+                <button onClick={() => deleteStageMutation.mutate(item.stage_id)} disabled={deleteStageMutation.isPending || preparationState === "preparing" || !!activeRestoreId}
                   style={btn("var(--accent-red)")}><Trash2 size={13} /> Remove staged file</button>
               </div>
+              <p role={preparationState === "error" ? "alert" : "status"} style={{ color: preparationState === "error" ? "var(--accent-red)" : "var(--text-secondary)", fontSize: "0.75rem", margin: "0.45rem 0" }}>
+                <strong>{stateLabel}.</strong> {item.preparation_error || item.preparation_message || ""}
+              </p>
               <p style={{ color: "var(--text-muted)", fontSize: "0.73rem", margin: "0.45rem 0" }}>
-                Restore creates an encrypted pre-restore backup, invalidates restored sessions and outstanding account links, clears all staged restore packages on success, and resumes services when complete. You will need to sign in again.
+                Restore creates an encrypted pre-restore backup, installs the prepared database, removes this staged package on success, and resumes services when complete. You will need to sign in again.
               </p>
               <button
                 onClick={() => window.confirm(`Restore ${item.stage_id}? Database writers will pause and all restored sessions will be revoked.`) && restoreStagedMutation.mutate(item.stage_id)}
-                disabled={!!activeRestoreId || restoreStagedMutation.isPending}
+                disabled={!ready || !!activeRestoreId || restoreStagedMutation.isPending}
                 style={btn("var(--accent-orange)")}
               >
-                <Database size={14} /> {restoreStagedMutation.isPending ? "Starting restore..." : "Restore now"}
+                <Database size={14} /> {restoreStagedMutation.isPending ? "Starting restore..." : ready ? "Restore now" : stateLabel}
               </button>
-            </div>
-          ))}
+            </div>;
+          })}
           {!(stagedBackups?.backups || []).length && <p style={{ color: "var(--text-muted)", fontSize: "0.75rem", margin: 0 }}>No staged restore packages.</p>}
         </div>
       </Card>

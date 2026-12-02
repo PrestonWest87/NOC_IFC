@@ -14,7 +14,7 @@ This guide maps the active `dev` source tree to its per-file documentation. It d
 | `NocIfc.Api` | REST/WebSocket transport, request contracts, authentication, and authorization. |
 | `NocIfc.Worker` | Scheduler host and job execution. |
 | `NocIfc.Webhook` | SolarWinds host and message processing. |
-| `NocIfc.Migrator` | One-shot EF migration, Alembic adoption, seeding, and offline restore. |
+| `NocIfc.Migrator` | One-shot EF migration, Alembic adoption, seeding, offline restore, and the staged restore-preparer worker. |
 
 Each tracked `src/NocIfc.*/*.cs` file has a corresponding Markdown page with the same project and subdirectory path under `Documentation/src/`.
 

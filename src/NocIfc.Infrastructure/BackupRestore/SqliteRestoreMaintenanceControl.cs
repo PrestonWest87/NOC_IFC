@@ -13,7 +13,8 @@ public sealed class SqliteRestoreMaintenanceControl(SqliteConnectionFactory conn
     private int activeApiRequests;
     private int activeApiBackgroundWriters;
 
-    public bool MaintenanceRequested => File.Exists(MarkerPath);
+    public bool MaintenanceRequested => File.Exists(MaintenanceMarkerPath)
+        || GetActiveRestore()?.State is "quiescing" or "restoring" or "reloading";
 
     public int ActiveApiRequests
     {
@@ -62,10 +63,13 @@ public sealed class SqliteRestoreMaintenanceControl(SqliteConnectionFactory conn
         lock (sync)
         {
             EnsureControlDirectories();
-            if (MaintenanceRequested) throw new RestoreInProgressException("A full database restore is already in progress.");
+            if (GetActiveRestore() is not null || MaintenanceRequested)
+            {
+                throw new RestoreInProgressException("A full database restore is already in progress.");
+            }
             var now = DateTimeOffset.UtcNow;
             var request = new RestoreControlRequest(
-                Guid.NewGuid().ToString("N"), stageId, Truncate(requestedBy, 128), "quiescing", now, now);
+                Guid.NewGuid().ToString("N"), stageId, Truncate(requestedBy, 128), "preparing", now, now);
             try
             {
                 AtomicWrite(MarkerPath, request, overwrite: false);
@@ -77,7 +81,7 @@ public sealed class SqliteRestoreMaintenanceControl(SqliteConnectionFactory conn
             try
             {
                 WriteStatus(new RestoreProgressState(
-                    request.RestoreId, "quiescing", "Pausing database writers before restore.", 5, now, now, null));
+                    request.RestoreId, "preparing", "Restore requested; preparing the maintenance window.", 5, now, now, null));
             }
             catch
             {
@@ -86,6 +90,25 @@ public sealed class SqliteRestoreMaintenanceControl(SqliteConnectionFactory conn
             }
             return request;
         }
+    }
+
+    public void BeginMaintenance(string restoreId)
+    {
+        var request = GetActiveRestore();
+        if (request is null || request.RestoreId != restoreId)
+        {
+            throw new RestoreInProgressException("The active restore request changed before maintenance began.");
+        }
+        EnsureControlDirectories();
+        try
+        {
+            AtomicWrite(MaintenanceMarkerPath, request, overwrite: false);
+        }
+        catch (IOException)
+        {
+            throw new RestoreInProgressException("Database maintenance is already active.");
+        }
+        UpdateRestore(restoreId, "quiescing", "Pausing database writers before installation.", 15);
     }
 
     public void UpdateRestore(
@@ -120,7 +143,12 @@ public sealed class SqliteRestoreMaintenanceControl(SqliteConnectionFactory conn
         lock (sync)
         {
             var active = GetActiveRestore();
-            if (active?.RestoreId == restoreId) File.Delete(MarkerPath);
+            if (active?.RestoreId == restoreId)
+            {
+                File.Delete(MarkerPath);
+                var maintenance = ReadJson<RestoreControlRequest>(MaintenanceMarkerPath);
+                if (maintenance?.RestoreId == restoreId) File.Delete(MaintenanceMarkerPath);
+            }
         }
     }
 
@@ -163,6 +191,7 @@ public sealed class SqliteRestoreMaintenanceControl(SqliteConnectionFactory conn
     private string RequestsDirectory => Path.Combine(ControlDirectory, "requests");
     private string ProcessStatusDirectory => Path.Combine(ControlDirectory, "process-status");
     private string MarkerPath => Path.Combine(ControlDirectory, "active-restore.json");
+    private string MaintenanceMarkerPath => Path.Combine(ControlDirectory, "maintenance-active.json");
 
     private void EnsureControlDirectories()
     {

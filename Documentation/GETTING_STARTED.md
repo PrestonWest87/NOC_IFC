@@ -36,9 +36,10 @@ sudo chmod u+rwx data-dev
 docker compose up --build -d
 ```
 
-Compose does not create the data directory; create it once. On every start the one-shot `migrate` service creates the database if it is missing (mode `0600`, requires `DEFAULT_ADMIN_PASSWORD`), adopts a compatible Alembic `20261125_0025` database in place, applies pending EF migrations, and seeds missing defaults. Back up `data-dev` and stop prior writers before its first C# startup. Backend services run as UID/GID `10001:10001`; `data-dev` and existing SQLite/WAL files must be writable by that identity. The other backend services start only after migration succeeds. The default Compose project is `noc-ifc-dev`:
+Compose does not create the data directory; create it once. On every start the one-shot `migrate` service creates the database if it is missing (mode `0600`, requires `DEFAULT_ADMIN_PASSWORD`), adopts a compatible Alembic `20261125_0025` database in place, applies pending EF migrations, and seeds missing defaults. Back up `data-dev` and stop prior writers before its first C# startup. Backend services run as UID/GID `10001:10001`; `data-dev` and existing SQLite/WAL files must be writable by that identity. The API, Worker, Webhook, and restore-preparer start only after migration succeeds. The default Compose project is `noc-ifc-dev`:
 
 - **`migrate`** — one-shot C# database migration/seeding; exits when done
+- **`restore-preparer`** — long-running migrator worker for staged backup preparation; no Docker socket
 - **`api`** — C# REST/WebSocket backend on host port 8102 (container port 8101)
 - **`worker`** — C# background scheduler
 - **`webhook`** — C# SolarWinds gateway on host port 8099 (container port 8100)
@@ -211,8 +212,8 @@ Configure AI in the Settings page (AI & SMTP tab):
 |---------|-------------|
 | `docker compose up -d` | Runs `migrate` (create/adopt/migrate + seed), then starts the hosts once it succeeds |
 | `docker compose logs migrate` | Show what the last migration run applied or why it refused |
-| `docker compose stop api worker webhook && docker compose run --rm migrate` | Re-run migration/seeding by hand with the writers stopped |
-| `docker compose run --rm migrate restore /app/data/backups/<file>.nocbackup --maintenance-confirmed` | Offline restore of an encrypted backup (writers stopped); Python-era `20261125_0025` packages are adopted automatically |
+| `docker compose stop api worker webhook restore-preparer && docker compose run --rm migrate` | Re-run migration/seeding by hand with all database users stopped |
+| `docker compose stop api worker webhook restore-preparer && docker compose run --rm migrate restore /app/data/backups/<file>.nocbackup --maintenance-confirmed` | Offline restore of an encrypted backup (all database users stopped); Python-era `20261125_0025` packages are adopted automatically |
 | `dotnet ef migrations add <Name> --project src/NocIfc.Infrastructure --startup-project src/NocIfc.Infrastructure --output-dir Persistence/EntityFramework/Migrations` | Create a schema migration after changing the EF model |
 
 ---

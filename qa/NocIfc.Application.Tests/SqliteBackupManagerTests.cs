@@ -16,7 +16,7 @@ public sealed class SqliteBackupManagerTests
         "10485760");
 
     [Fact]
-    public void CreatesAndStagesAuthenticatedFullBackupAndRejectsTampering()
+    public void CreatesAndStagesCompressedAuthenticatedFullBackupAndRejectsTamperingDuringPreparation()
     {
         using var workspace = new TemporaryDirectory("nocifc-backup-");
         var databasePath = Path.Combine(workspace.Path, "database.sqlite");
@@ -26,11 +26,17 @@ public sealed class SqliteBackupManagerTests
         var backup = manager.CreateBackup("manual", createdBy: "admin");
         Assert.Equal("manual", backup.Kind);
         Assert.True(backup.SizeBytes > 0);
+        Assert.True(backup.SizeBytes < new FileInfo(databasePath).Length);
         Assert.True(manager.GetStatus().EncryptionConfigured);
         using (var download = manager.OpenBackupRead(backup.Id))
         {
             var staged = manager.StageUpload(download);
-            Assert.Equal(TableCount(databasePath), staged.TableCount);
+            Assert.Equal("queued", staged.PreparationState);
+            Assert.Null(staged.TableCount);
+            Assert.True(manager.PrepareNextStagedBackup());
+            var prepared = Assert.Single(manager.ListStagedBackups());
+            Assert.Equal("ready", prepared.PreparationState);
+            Assert.Equal(TableCount(databasePath), prepared.TableCount);
             Assert.Equal(staged.StageId, Assert.Single(manager.ListStagedBackups()).StageId);
             Assert.Equal(TableCount(databasePath), manager.ValidateStagedBackup(staged.StageId).TableCount);
             var stagedDirectory = Path.Combine(workspace.Path, "backups", "staged");
@@ -46,14 +52,17 @@ public sealed class SqliteBackupManagerTests
             tamper.WriteByte(0x01);
         }
         using var corrupted = File.OpenRead(backupPath);
-        Assert.Throws<BackupException>(() => manager.StageUpload(corrupted));
-        Assert.Empty(manager.ListStagedBackups());
+        var corruptedStage = manager.StageUpload(corrupted);
+        Assert.Equal("queued", corruptedStage.PreparationState);
+        Assert.Throws<BackupException>(() => manager.PrepareStagedBackup(corruptedStage.StageId));
+        Assert.Equal("error", Assert.Single(manager.ListStagedBackups()).PreparationState);
+        manager.DeleteStagedBackup(corruptedStage.StageId);
         manager.DeleteBackup(backup.Id);
         Assert.Empty(manager.ListBackups());
     }
 
     [Fact]
-    public void RejectsUnsupportedAlembicRevisionAtUpload()
+    public void RejectsUnsupportedAlembicRevisionDuringPreparation()
     {
         using var workspace = new TemporaryDirectory("nocifc-old-backup-");
         var databasePath = Path.Combine(workspace.Path, "database.sqlite");
@@ -62,11 +71,41 @@ public sealed class SqliteBackupManagerTests
         var backup = manager.CreateBackup("manual");
 
         using var package = manager.OpenBackupRead(backup.Id);
-        var error = Assert.Throws<BackupException>(() => manager.StageUpload(package));
+        var staged = manager.StageUpload(package);
+        Assert.Equal("queued", staged.PreparationState);
+        var error = Assert.Throws<BackupException>(() => manager.PrepareStagedBackup(staged.StageId));
 
         Assert.Contains("cannot be migrated", error.Message);
         Assert.Contains("20261123_0023", error.Message);
-        Assert.Empty(manager.ListStagedBackups());
+        Assert.Equal("error", Assert.Single(manager.ListStagedBackups()).PreparationState);
+    }
+
+    [Fact]
+    public void RestorePreparerKeepsOnlyOnePreparedDatabaseUntilItIsConsumed()
+    {
+        using var workspace = new TemporaryDirectory("nocifc-preparer-queue-");
+        var databasePath = Path.Combine(workspace.Path, "database.sqlite");
+        CreateDatabase(databasePath, includeRestoreTables: false);
+        var manager = CreateManager(databasePath);
+        var backup = manager.CreateBackup("manual");
+
+        StagedBackupEntry StageAgain()
+        {
+            using var package = manager.OpenBackupRead(backup.Id);
+            return manager.StageUpload(package);
+        }
+
+        _ = StageAgain();
+        _ = StageAgain();
+        var stagedDirectory = Path.Combine(workspace.Path, "backups", "staged");
+
+        Assert.True(manager.PrepareNextStagedBackup());
+        Assert.False(manager.PrepareNextStagedBackup());
+        Assert.Single(Directory.EnumerateFiles(stagedDirectory, "*.prepared.sqlite"));
+
+        manager.DeleteStagedBackup(manager.ListStagedBackups().Single(item => item.PreparationState == "ready").StageId);
+        Assert.True(manager.PrepareNextStagedBackup());
+        Assert.Single(Directory.EnumerateFiles(stagedDirectory, "*.prepared.sqlite"));
     }
 
     [Fact]
@@ -91,7 +130,7 @@ public sealed class SqliteBackupManagerTests
         using (var package = manager.OpenBackupRead(backup.Id)) staged = manager.StageUpload(package);
 
         Assert.Equal(staged.StageId, Assert.Single(manager.ListStagedBackups()).StageId);
-        Assert.Equal(staged.TableCount, manager.ValidateStagedBackup(staged.StageId).TableCount);
+        Assert.Equal(TableCount(databasePath), manager.ValidateStagedBackup(staged.StageId).TableCount);
         Assert.Null(Scalar(databasePath,
             "SELECT name FROM pragma_table_info('crime_incidents') WHERE name = 'is_alert_dispatched'"));
         Assert.Equal(1L, Scalar(databasePath,
@@ -99,10 +138,8 @@ public sealed class SqliteBackupManagerTests
         Assert.Equal("keep this legacy row", Scalar(databasePath,
             "SELECT message FROM jms_crime_incidents WHERE id = 1"));
 
-        // Packages staged before prepared databases existed are validated and prepared during restore.
-        var stagedDirectory = Path.Combine(workspace.Path, "backups", "staged");
-        File.Delete(Path.Combine(stagedDirectory, Path.ChangeExtension(staged.StageId, ".prepared.sqlite")));
-        File.Delete(Path.Combine(stagedDirectory, Path.ChangeExtension(staged.StageId, ".prepared.json")));
+        Assert.True(manager.PrepareNextStagedBackup());
+        Assert.Equal("ready", Assert.Single(manager.ListStagedBackups()).PreparationState);
         var restored = manager.RestoreStagedBackup(staged.StageId, maintenanceConfirmed: true);
 
         Assert.Equal("restored", restored.Status);
@@ -132,6 +169,12 @@ public sealed class SqliteBackupManagerTests
         }
         StagedBackupEntry staged;
         using (var package = manager.OpenBackupRead(backup.Id)) staged = manager.StageUpload(package);
+        manager.PrepareStagedBackup(staged.StageId);
+        var preparedStage = Assert.Single(manager.ListStagedBackups());
+        var preparedDatabase = Path.Combine(workspace.Path, "backups", "staged", Path.ChangeExtension(staged.StageId, ".prepared.sqlite"));
+        Assert.Null(Scalar(preparedDatabase, "SELECT session_token FROM users WHERE id = 1"));
+        Assert.Equal(0L, Scalar(preparedDatabase, "SELECT COUNT(*) FROM user_sessions"));
+        Assert.NotNull(Scalar(preparedDatabase, "SELECT revoked_at FROM registration_invites WHERE id = 1"));
 
         var progress = new List<(string Message, int Percent)>();
         var result = manager.RestoreStagedBackup(staged.StageId, maintenanceConfirmed: true,
@@ -142,7 +185,7 @@ public sealed class SqliteBackupManagerTests
         Assert.Equal(progress.OrderBy(item => item.Percent).Select(item => item.Percent),
             progress.Select(item => item.Percent));
         Assert.Contains(progress, item => item.Message.Contains("safety backup", StringComparison.OrdinalIgnoreCase));
-        Assert.Equal(staged.TableCount, result.TableCount); // tables in the package, before migration
+        Assert.Equal(preparedStage.TableCount, result.TableCount); // tables in the package, before migration
         Assert.False(result.ModelRestored);
         Assert.NotNull(result.PreRestoreBackup);
         Assert.Equal(1, result.StagedPackagesCleared);
