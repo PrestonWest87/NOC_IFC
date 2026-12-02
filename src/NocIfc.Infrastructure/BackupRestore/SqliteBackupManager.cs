@@ -24,6 +24,7 @@ public sealed class SqliteBackupManager(
     private const int FormatVersion = 1;
     private const int ManifestFormatVersion = 2;
     private const int ChunkSize = 1024 * 1024;
+    private const int SqliteBackupPageBatchSize = 1024;
     private const long IoProgressLogInterval = 256L * 1024 * 1024;
     private const int TagSize = 16;
     private const int MaxHeaderBytes = 16 * 1024;
@@ -74,17 +75,36 @@ public sealed class SqliteBackupManager(
             "Backup creation started backup_id={BackupId} kind={Kind} max_bytes={MaxBytes} source_bytes={SourceBytes}",
             backupId, kind, maxBytes,
             File.Exists(connections.DatabasePath) ? new FileInfo(connections.DatabasePath).Length : 0);
-        reportProgress?.Invoke("Pre-restore safety backup: taking a SQLite snapshot.", 46);
-        var database = CreateSqliteSnapshot(snapshotPath, backupId, reportProgress is null
+        var snapshotCopyPercent = 0;
+        Action<long, long>? reportSnapshotCopyProgress = reportProgress is null
             ? null
-            : () => reportProgress("Pre-restore safety backup: snapshot and integrity check are still running.", 46));
+            : (completed, total) =>
+            {
+                snapshotCopyPercent = total <= 0 ? 100 : (int)Math.Clamp(completed * 100d / total, 0, 100);
+                reportProgress(
+                    $"Pre-restore safety backup: copied {completed:N0} of {total:N0} SQLite pages.",
+                    46 + (int)Math.Clamp(snapshotCopyPercent * 13d / 100, 0, 13));
+            };
+        reportProgress?.Invoke("Pre-restore safety backup: copying SQLite pages.", 46);
+        var database = CreateSqliteSnapshot(
+            snapshotPath,
+            backupId,
+            reportSnapshotCopyProgress,
+            reportProgress is null
+                ? null
+                : () => reportProgress(
+                    $"Pre-restore safety backup: SQLite page copy at {snapshotCopyPercent}%.",
+                    46 + (int)Math.Clamp(snapshotCopyPercent * 13d / 100, 0, 13)),
+            reportProgress is null
+                ? null
+                : () => reportProgress("Pre-restore safety backup: checking snapshot integrity.", 60));
         if (database.SizeBytes > maxBytes)
         {
             throw new BackupException("The SQLite database exceeds BACKUP_MAX_BYTES.");
         }
         logger.LogInformation("Backup snapshot ready backup_id={BackupId} database_bytes={DatabaseBytes} table_count={TableCount}",
             backupId, database.SizeBytes, database.TableCount);
-        reportProgress?.Invoke("Pre-restore safety backup: compressing and hashing the snapshot.", 50);
+        reportProgress?.Invoke("Pre-restore safety backup: snapshot verified; compressing and hashing it.", 60);
         var createdAt = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
         var category = reason == "pre-restore safety snapshot" ? "pre-restore" : kind;
         var manifest = new BackupManifest(
@@ -105,7 +125,7 @@ public sealed class SqliteBackupManager(
                 ? null
                 : (completed, total) => reportProgress(
                     "Pre-restore safety backup: compressing and hashing the database.",
-                    50 + (total <= 0 ? 0 : (int)Math.Clamp(completed * 15d / total, 0, 15))));
+                    60 + (total <= 0 ? 0 : (int)Math.Clamp(completed * 13d / total, 0, 13))));
         }
         catch (Exception exception)
         {
@@ -127,7 +147,7 @@ public sealed class SqliteBackupManager(
         {
             long encryptedSize;
             var encryptionTimer = Stopwatch.StartNew();
-            reportProgress?.Invoke("Pre-restore safety backup: encrypting the compressed archive.", 65);
+            reportProgress?.Invoke("Pre-restore safety backup: encrypting the compressed archive.", 74);
             try
             {
                 encryptedSize = EncryptFile(archivePath, partialPath, maxBytes, keys, backupId,
@@ -135,7 +155,7 @@ public sealed class SqliteBackupManager(
                         ? null
                         : (completed, total) => reportProgress(
                             "Pre-restore safety backup: encrypting the compressed archive.",
-                            65 + (total <= 0 ? 0 : (int)Math.Clamp(completed * 15d / total, 0, 15))));
+                            74 + (total <= 0 ? 0 : (int)Math.Clamp(completed * 8d / total, 0, 8))));
             }
             catch (Exception exception)
             {
@@ -146,7 +166,7 @@ public sealed class SqliteBackupManager(
             var publishTimer = Stopwatch.StartNew();
             File.Move(partialPath, finalPath);
             SetPrivateFile(finalPath);
-            reportProgress?.Invoke("Pre-restore safety backup published.", 82);
+            reportProgress?.Invoke("Pre-restore safety backup published.", 83);
             logger.LogInformation("Backup package published backup_id={BackupId} filename={Filename} encrypted_bytes={EncryptedBytes} elapsed_ms={ElapsedMs}",
                 backupId, filename, encryptedSize, publishTimer.ElapsedMilliseconds);
             if (kind == "scheduled") PruneScheduled(root, 3);
@@ -851,7 +871,9 @@ public sealed class SqliteBackupManager(
     private (long SizeBytes, string Sha256, int TableCount, string[] Tables) CreateSqliteSnapshot(
         string destinationPath,
         string operationId,
-        Action? onHeartbeat = null)
+        Action<long, long>? onCopyProgress = null,
+        Action? onCopyHeartbeat = null,
+        Action? onIntegrityHeartbeat = null)
     {
         if (!File.Exists(connections.DatabasePath)) throw new BackupException("SQLite database file does not exist.");
         var timer = Stopwatch.StartNew();
@@ -875,9 +897,16 @@ public sealed class SqliteBackupManager(
                 timeout.CommandText = "PRAGMA busy_timeout=60000";
                 timeout.ExecuteNonQuery();
             }
-            using (StartHeartbeat("sqlite_online_snapshot", operationId, timer, onHeartbeat))
+            using (StartHeartbeat("sqlite_online_snapshot", operationId, timer, onCopyHeartbeat))
             {
-                source.BackupDatabase(destination);
+                if (onCopyProgress is null)
+                {
+                    source.BackupDatabase(destination);
+                }
+                else
+                {
+                    CopySqliteSnapshotWithProgress(source, destination, operationId, timer, onCopyProgress);
+                }
             }
             destination.Close();
         }
@@ -898,7 +927,66 @@ public sealed class SqliteBackupManager(
         SetPrivateFile(destinationPath);
         logger.LogInformation("SQLite online snapshot copied operation_id={OperationId} snapshot_bytes={SnapshotBytes} elapsed_ms={ElapsedMs}",
             operationId, new FileInfo(destinationPath).Length, timer.ElapsedMilliseconds);
-        return ReadDatabaseMetadata(destinationPath, hash: false, operationId: operationId, onHeartbeat: onHeartbeat);
+        return ReadDatabaseMetadata(destinationPath, hash: false, operationId: operationId,
+            onHeartbeat: onIntegrityHeartbeat);
+    }
+
+    // Microsoft.Data.Sqlite.BackupDatabase performs one opaque full-copy step; restore needs page progress.
+    private void CopySqliteSnapshotWithProgress(
+        SqliteConnection source,
+        SqliteConnection destination,
+        string operationId,
+        Stopwatch timer,
+        Action<long, long> reportProgress)
+    {
+        var sourceHandle = source.Handle ?? throw new InvalidOperationException("The SQLite source connection is not open.");
+        var destinationHandle = destination.Handle ?? throw new InvalidOperationException("The SQLite destination connection is not open.");
+        using var backup = SQLitePCL.raw.sqlite3_backup_init(destinationHandle, "main", sourceHandle, "main");
+        if (backup.IsInvalid)
+        {
+            SqliteException.ThrowExceptionForRC(SQLitePCL.raw.sqlite3_errcode(destinationHandle), destinationHandle);
+            throw new BackupException("SQLite could not initialize the online snapshot.");
+        }
+
+        var lastReportedPercent = -1;
+        var busyTimer = Stopwatch.StartNew();
+        while (true)
+        {
+            var result = SQLitePCL.raw.sqlite3_backup_step(backup, SqliteBackupPageBatchSize);
+            var totalPages = SQLitePCL.raw.sqlite3_backup_pagecount(backup);
+            var remainingPages = SQLitePCL.raw.sqlite3_backup_remaining(backup);
+            if (totalPages > 0)
+            {
+                var copiedPages = Math.Clamp(totalPages - remainingPages, 0, totalPages);
+                var percent = (int)Math.Clamp(copiedPages * 100d / totalPages, 0, 100);
+                if (percent > lastReportedPercent)
+                {
+                    lastReportedPercent = percent;
+                    logger.LogInformation(
+                        "SQLite online snapshot progress operation_id={OperationId} copied_pages={CopiedPages} total_pages={TotalPages} percent={Percent} elapsed_ms={ElapsedMs}",
+                        operationId, copiedPages, totalPages, percent, timer.ElapsedMilliseconds);
+                    reportProgress(copiedPages, totalPages);
+                }
+            }
+
+            if (result == SQLitePCL.raw.SQLITE_DONE) return;
+            if (result == SQLitePCL.raw.SQLITE_OK)
+            {
+                busyTimer.Restart();
+                continue;
+            }
+            if (result is SQLitePCL.raw.SQLITE_BUSY or SQLitePCL.raw.SQLITE_LOCKED)
+            {
+                if (busyTimer.Elapsed > TimeSpan.FromSeconds(60))
+                {
+                    SqliteException.ThrowExceptionForRC(result, destinationHandle);
+                }
+                Thread.Sleep(TimeSpan.FromMilliseconds(50));
+                continue;
+            }
+            SqliteException.ThrowExceptionForRC(result, destinationHandle);
+            throw new BackupException("SQLite stopped the online snapshot before it completed.");
+        }
     }
 
     private (long SizeBytes, string Sha256, int TableCount, string[] Tables) ReadDatabaseMetadata(
