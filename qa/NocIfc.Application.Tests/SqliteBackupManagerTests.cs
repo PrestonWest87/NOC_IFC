@@ -191,6 +191,8 @@ public sealed class SqliteBackupManagerTests
         Assert.Equal(progress.OrderBy(item => item.Percent).Select(item => item.Percent),
             progress.Select(item => item.Percent));
         Assert.Contains(progress, item => item.Message.Contains("safety backup", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(progress, item => item.Message.Contains("compressing and hashing", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(progress, item => item.Message.Contains("encrypting the compressed archive", StringComparison.OrdinalIgnoreCase));
         Assert.Equal(preparedStage.TableCount, result.TableCount); // tables in the package, before migration
         Assert.False(result.ModelRestored);
         Assert.NotNull(result.PreRestoreBackup);
