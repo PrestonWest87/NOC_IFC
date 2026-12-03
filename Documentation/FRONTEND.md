@@ -128,7 +128,7 @@ Twelve UI sections: Profile, Theme, Facilities, Email Contacts, Network Orders &
 
 ## Timezone and themes
 
-`web/src/utils/timezone.ts` treats server date strings without an explicit offset as UTC and formats in `America/Chicago`. Theme variables are layered across `styles/theme.css`, `themes/themes.css`, and `styles/components.css`; `standard` uses the base palette.
+`web/src/utils/timezone.ts` treats server date strings without an explicit offset as UTC and formats in `America/Chicago`. Theme variables live in `styles/theme.css` and `themes/themes.css`; `standard` uses the base palette. Styling uses Tailwind CSS v4 through `@tailwindcss/vite`: [`styles/index.css`](web/src/styles/index.md) layers Tailwind utilities above those global styles and maps the theme variables to Tailwind colors (`bg-card`, `text-fg-muted`, `border-line`, `text-accent-blue`, ...) so utilities follow the theme selector.
 
 ## Development and production build
 

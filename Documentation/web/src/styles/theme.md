@@ -2,7 +2,7 @@
 
 ## Overview
 
-Root-level CSS custom properties defining the default "Standard" dark theme for the NOC Fusion application. Also provides global element resets, scrollbar styling, form input theming, link styles, a spin animation, and table styling.
+Root-level CSS custom properties defining the default "Standard" dark theme for the NOC Fusion application. Also provides global element resets, scrollbar styling, form input theming, link styles, a spin animation, and table styling. It is imported into the Tailwind `base` layer by [index.css](index.md), so Tailwind utility classes override these element rules when combined with them.
 
 ---
 

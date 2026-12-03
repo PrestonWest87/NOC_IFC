@@ -1,0 +1,57 @@
+/*
+ * Stylesheet entry. Tailwind CSS v4 utilities are layered above the existing global styles, so
+ * a utility class overrides the legacy element rules (inputs, tables, links) it is combined with.
+ * Inline styles still win over both.
+ *
+ * Tailwind's reset (preflight) is intentionally not imported yet, so pages that have not been
+ * redesigned keep their current look. To enable it, add this line after the theme import:
+ *   @import "tailwindcss/preflight.css" layer(base);
+ */
+@layer theme, base, utilities;
+
+@import "tailwindcss/theme.css" layer(theme);
+@import "./theme.css" layer(base);
+@import "../themes/themes.css" layer(base);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+/*
+ * App theme variables as Tailwind tokens, so utilities follow the theme selector:
+ *   bg-canvas / bg-surface / bg-surface-raised / bg-card / bg-card-hover / bg-field
+ *   border-line / border-line-subtle
+ *   text-fg / text-fg-secondary / text-fg-muted
+ *   text-accent-{blue,cyan,green,yellow,orange,red,purple,pink}
+ *   text-risk-{green,blue,yellow,orange,red} and bg-shade-{green,blue,yellow,orange,red}
+ * font-sans, font-mono, rounded-sm/md/lg, and shadow-sm/md/lg already resolve to the app's values,
+ * because theme.css defines those same variable names in a later layer.
+ */
+@theme inline {
+  --color-canvas: var(--bg-primary);
+  --color-surface: var(--bg-secondary);
+  --color-surface-raised: var(--bg-tertiary);
+  --color-card: var(--bg-card);
+  --color-card-hover: var(--bg-card-hover);
+  --color-field: var(--bg-input);
+  --color-line: var(--border-primary);
+  --color-line-subtle: var(--border-secondary);
+  --color-fg: var(--text-primary);
+  --color-fg-secondary: var(--text-secondary);
+  --color-fg-muted: var(--text-muted);
+  --color-accent-blue: var(--accent-blue);
+  --color-accent-cyan: var(--accent-cyan);
+  --color-accent-green: var(--accent-green);
+  --color-accent-yellow: var(--accent-yellow);
+  --color-accent-orange: var(--accent-orange);
+  --color-accent-red: var(--accent-red);
+  --color-accent-purple: var(--accent-purple);
+  --color-accent-pink: var(--accent-pink);
+  --color-risk-green: var(--risk-green);
+  --color-risk-blue: var(--risk-blue);
+  --color-risk-yellow: var(--risk-yellow);
+  --color-risk-orange: var(--risk-orange);
+  --color-risk-red: var(--risk-red);
+  --color-shade-green: var(--shade-green);
+  --color-shade-blue: var(--shade-blue);
+  --color-shade-yellow: var(--shade-yellow);
+  --color-shade-orange: var(--shade-orange);
+  --color-shade-red: var(--shade-red);
+}

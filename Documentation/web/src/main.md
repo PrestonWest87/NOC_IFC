@@ -14,9 +14,7 @@ Application entry point. Initializes the theme, mounts the React root, and rende
 
 | Import | Path | Purpose |
 |--------|------|---------|
-| `./styles/theme.css` | CSS | Dark-theme CSS custom properties |
-| `./styles/components.css` | CSS | Shared component-level styles |
-| `./themes/themes.css` | CSS | Additional theme variation overrides |
+| `./styles/index.css` | CSS | Stylesheet entry: Tailwind CSS v4 theme and utilities layered above `theme.css` and `themes.css`; see [index.css](styles/index.md) |
 
 ## Dependencies
 

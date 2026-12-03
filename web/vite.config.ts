@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import type { Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
 
 const apiUrl = process.env.VITE_API_URL || "http://localhost:8102";
 const maplibreDist = fileURLToPath(new URL("./node_modules/maplibre-gl/dist/", import.meta.url));
@@ -119,7 +120,7 @@ function maplibreAssets(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), maplibreAssets(), lumaFirefoxRendererInfo()],
+  plugins: [react(), tailwindcss(), maplibreAssets(), lumaFirefoxRendererInfo()],
   optimizeDeps: {
     esbuildOptions: {
       plugins: [browserCompatibilityOptimizer()],

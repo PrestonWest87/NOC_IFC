@@ -2,9 +2,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
-import "./styles/theme.css";
-import "./styles/components.css";
-import "./themes/themes.css";
+import "./styles/index.css";
 import { initTheme } from "./components/ThemeSelector";
 
 initTheme();
