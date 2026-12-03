@@ -403,33 +403,6 @@ Renders tabbed SPC convective outlook maps (Day 1, Day 2, Day 3).
 
 ---
 
-## `buildSitrepHtml(analytics, masterAffectedSites, briefing, notes)`
+## Sitrep email
 
-### Purpose
-Builds an HTML email body for the Executive SitRep.
-
-### Parameters
-| Param | Type | Description |
-|-------|------|-------------|
-| `analytics` | `any` | Analytics data |
-| `masterAffectedSites` | `any[]` | Affected sites |
-| `briefing` | `string` | AI briefing text |
-| `notes` | `string` | Analyst notes |
-
-### Returns
-A formatted HTML string with inline styles.
-
----
-
-## `buildHazardHtml(masterAffectedSites)`
-
-### Purpose
-Builds an HTML email body for the hazard SitRep.
-
-### Parameters
-| Param | Type | Description |
-|-------|------|-------------|
-| `masterAffectedSites` | `any[]` | Affected sites |
-
-### Returns
-An HTML string with a table of affected sites sorted by priority and hazard.
+`handleSendSitrep` posts the current compile-map `analytics`, the distinct P1 at-risk site count, the AI briefing, and analyst notes to `POST /email/regional-sitrep`. `handleSendHazardSitrep` posts up to 50 affected-site rows (site, priority, hazard, severity) to `POST /email/hazard-sitrep`. The server builds the HTML and attachments. Both handlers report the server's `message` when delivery returns `status: "error"`.

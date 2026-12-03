@@ -687,8 +687,13 @@ Lists successfully sent Fiber Outage and Fiber Outage ONPAGE records available a
 
 ## Email Endpoints (/email)
 
-### POST /email/send
-Body: `{to, subject, html_body, attachments?}`. `html_body` is pre-rendered HTML and is sent unchanged; Markdown report endpoints perform their own safe Markdown conversion. Optional attachments contain filename, content type, and base64 content (up to five). Sends email via SMTP; requires `Action: Send Email`.
+### POST /email/regional-sitrep
+Body: `{to, analytics, p1_at_risk, briefing, analyst_notes}`. Sends the Regional Grid Executive SitRep. `analytics` is the compile-map analytics object (at most 50,000 characters); the server builds the HTML body and the `weather-posture.svg` and `weather-breakdown.csv` attachments, HTML-encodes supplied labels, and renders `briefing` (≤ 20,000 characters) and `analyst_notes` (≤ 10,000) as safe Markdown. Up to 20 recipients. Requires the Regional Grid page and `Action: Send Email`. Returns `{status, message}`; validation failures return 422.
+
+### POST /email/hazard-sitrep
+Body: `{to, sites: [{site, priority, hazard, severity}]}` with at most 50 rows. Sends the server-built severe-weather hazard table to up to 20 recipients. Requires the Regional Grid page and `Action: Send Email`.
+
+The former generic `POST /email/send`, which accepted caller-built HTML and attachment bytes, was removed.
 
 ### POST /email/broadcast-brief
 Body: `{email}`. Sends the current unified brief via email; requires the Global Dashboards or Reporting page and `Action: Dispatch Exec Report`.

@@ -8,4 +8,4 @@ Defines discriminated node types for safe inline text/strong/emphasis/code/links
 
 `safeMarkdownHref` allows relative, HTTP(S), and `mailto:` links; it rejects empty/protocol-relative values, control/whitespace characters, and other explicit schemes. `parseInlineMarkdown` handles escapes, code spans, links, bold, emphasis, and line wrapping. Block parsing handles fenced code, headings, quotes, basic tables, nested lists, and paragraphs. Unsupported markup remains escaped text.
 
-`markdownToHtml` renders the parsed nodes into inline-styled email-friendly HTML. Text and attributes are HTML-escaped; links use the sanitized href. This same utility is shared by React content and email/report rendering, so extending syntax must preserve escaped text and URL checks. See [`MarkdownContent`](../components/MarkdownContent.md) and [reporting data flow](../../../DATA_FLOWS.md).
+[`MarkdownContent`](../components/MarkdownContent.md) renders the parsed nodes as React elements, so extending syntax must preserve escaped text and URL checks. Email HTML is rendered on the server by `ReportingBroadcastCommands.RenderMarkdown`; see [reporting data flow](../../../DATA_FLOWS.md).

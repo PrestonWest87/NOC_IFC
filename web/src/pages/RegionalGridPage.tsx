@@ -7,7 +7,6 @@ import api from "../utils/api";
 import { useAuth } from "../utils/AuthContext";
 import { getAllowedTabs, hasActionPermission } from "../utils/permissions";
 import { getApiErrorMessage } from "../utils/api";
-import { markdownToHtml } from "../utils/markdown";
 import { formatInChicago } from "../utils/timezone";
 import { ScatterplotLayer, GeoJsonLayer, BitmapLayer } from "@deck.gl/layers";
 import type { MapViewState } from "@deck.gl/core";
@@ -789,34 +788,36 @@ export function RegionalGridPage() {
   const handleSendSitrep = useCallback(async () => {
     if (!recipientEmail || !canSendEmail) return;
     try {
-      const body = buildSitrepHtml(analytics, masterAffectedSites, briefing, analystNotes);
-      const attachments = [
-        { filename: "weather-posture.svg", content_type: "image/svg+xml", content_base64: toBase64(buildWeatherChartSvg(analytics)) },
-        { filename: "weather-breakdown.csv", content_type: "text/csv", content_base64: toBase64(buildWeatherCsv(analytics)) },
-      ];
-      await api.post("/email/send", {
-        to: recipientEmail, subject: "Executive Weather & Infrastructure SitRep",
-        html_body: body,
-        attachments,
+      const { data } = await api.post("/email/regional-sitrep", {
+        to: recipientEmail,
+        analytics,
+        p1_at_risk: new Set((masterAffectedSites || []).filter((s: any) => priorityTier(s.Priority) === 1).map((s: any) => s["Monitored Site"])).size,
+        briefing,
+        analyst_notes: analystNotes,
       });
-      // Show success - we'll use a simple approach
+      if (data?.status !== "ok") throw new Error(data?.message || "SMTP send failed.");
       alert("Report dispatched to " + recipientEmail);
     } catch (e: any) {
-      alert(getApiErrorMessage(e, "SMTP send failed."));
+      alert(e?.response ? getApiErrorMessage(e, "SMTP send failed.") : e?.message || "SMTP send failed.");
     }
   }, [recipientEmail, analytics, masterAffectedSites, briefing, analystNotes, canSendEmail]);
 
   const handleSendHazardSitrep = useCallback(async () => {
     if (!hazardRecip || !canSendEmail) return;
     try {
-      await api.post("/email/send", {
+      const { data } = await api.post("/email/hazard-sitrep", {
         to: hazardRecip,
-        subject: "URGENT: Active Severe Weather Impacting Operations",
-        html_body: buildHazardHtml(masterAffectedSites),
+        sites: (masterAffectedSites || []).slice(0, 50).map((s: any) => ({
+          site: String(s["Monitored Site"] || ""),
+          priority: String(s.Priority || ""),
+          hazard: String(s.Hazard || ""),
+          severity: String(s.Severity || ""),
+        })),
       });
+      if (data?.status !== "ok") throw new Error(data?.message || "SMTP send failed.");
       alert("Executive HTML SitRep successfully transmitted!");
     } catch (e: any) {
-      alert(getApiErrorMessage(e, "SMTP send failed."));
+      alert(e?.response ? getApiErrorMessage(e, "SMTP send failed.") : e?.message || "SMTP send failed.");
     }
   }, [hazardRecip, masterAffectedSites, canSendEmail]);
 
@@ -2137,97 +2138,4 @@ function SpcOutlookTabs({ geojson }: { geojson: any }) {
       )}
     </div>
   );
-}
-
-
-
-// ========== HELPER FUNCTIONS ==========
-
-function buildSitrepHtml(analytics: any, masterAffectedSites: any[], briefing: string, notes: string) {
-  const totalSites = analytics?.total_sites || 0;
-  const atRisk = analytics?.at_risk_sites || 0;
-  const riskPct = totalSites > 0 ? Math.round((atRisk / totalSites) * 1000) / 10 : 0;
-  const p1AtRisk = new Set((masterAffectedSites || []).filter((s: any) => priorityTier(s.Priority) === 1).map((s: any) => s["Monitored Site"])).size;
-  const highestRisk = analytics?.highest_risk || "None";
-  const districts = distributionRows(analytics?.district_distribution);
-  const nws = distributionRows(analytics?.nws_distribution, "NWS Alert").filter(row => row.name !== "None");
-  const districtHtml = districts.length
-    ? `<ol>${districts.map(row => `<li><b>${escapeHtml(row.name)}</b>: ${row.value} site${row.value === 1 ? "" : "s"}</li>`).join("")}</ol>`
-    : "<p>No exposed districts reported.</p>";
-  const alertHtml = nws.length
-    ? `<ol>${nws.map(row => `<li><b>${escapeHtml(row.name)}</b>: ${row.value} site${row.value === 1 ? "" : "s"}</li>`).join("")}</ol>`
-    : "<p>No active watches or warnings reported.</p>";
-  const briefingHtml = markdownToHtml(briefing || "");
-  const notesHtml = markdownToHtml(notes || "None provided.");
-
-  return `
-    <div style="font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto;">
-      <h2 style='color:#2c3e50;'>Executive Grid Threat Report</h2>
-      <div style='background:#f8f9fa; padding:15px; border-left:4px solid #d9534f; margin-bottom: 20px;'>
-        <b>Total Assets Monitored:</b> ${totalSites}<br/>
-        <b>Assets at Risk:</b> ${atRisk} (${riskPct}%)<br/>
-        <b>Critical (P1) Exposures:</b> ${p1AtRisk}<br/>
-        <b>Highest Threat Level:</b> ${escapeHtml(String(highestRisk))}
-      </div>
-      <div style="background-color: #ffffff; padding: 15px; border: 1px solid #dee2e6; border-radius: 5px; margin-top: 20px;">
-        <h3 style='color:#2980b9; margin-top: 0;'>AI Meteorological Brief</h3>
-        <div style='color: #495057; line-height: 1.5;'>${briefingHtml}</div>
-      </div>
-       <h3 style='color:#2980b9;'>Exposure by District</h3>
-       ${districtHtml}
-       <h3 style='color:#2980b9;'>Warning and Watch Counts</h3>
-       ${alertHtml}
-       <h3 style='color:#2980b9;'>Analyst Notes</h3>
-       <div style='color: #495057; line-height: 1.5;'>${notesHtml}</div>
-    </div>
-  `;
-}
-
-function distributionRows(data: any, nameKey = "District"): { name: string; value: number }[] {
-  if (!Array.isArray(data)) return [];
-  return data
-    .map((row: any) => ({ name: String(row[nameKey] || "Unknown"), value: Number(row.Count ?? row.count ?? 0) }))
-    .filter(row => row.value > 0)
-    .sort((a, b) => b.value - a.value);
-}
-
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character] || character));
-}
-
-function toBase64(value: string): string {
-  return btoa(unescape(encodeURIComponent(value)));
-}
-
-function buildWeatherCsv(analytics: any): string {
-  const rows = ["Section,Name,Count"];
-  distributionRows(analytics?.district_distribution).forEach(row => rows.push(`District,"${row.name.replace(/"/g, '""')}",${row.value}`));
-  distributionRows(analytics?.nws_distribution, "NWS Alert").forEach(row => rows.push(`NWS Alert,"${row.name.replace(/"/g, '""')}",${row.value}`));
-  return rows.join("\n");
-}
-
-function buildWeatherChartSvg(analytics: any): string {
-  const rows = distributionRows(analytics?.nws_distribution, "NWS Alert").filter(row => row.name !== "None");
-  const max = Math.max(1, ...rows.map(row => row.value));
-  const bars = rows.map((row, index) => {
-    const y = 42 + index * 34;
-    const width = Math.round((row.value / max) * 360);
-    return `<text x="12" y="${y + 14}" font-size="13" fill="#243447">${escapeHtml(row.name)}</text><rect x="130" y="${y}" width="${width}" height="20" rx="4" fill="#2f80ed"/><text x="${140 + width}" y="${y + 14}" font-size="13" fill="#243447">${row.value}</text>`;
-  }).join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="620" height="${Math.max(110, 58 + rows.length * 34)}" viewBox="0 0 620 ${Math.max(110, 58 + rows.length * 34)}"><rect width="100%" height="100%" fill="#ffffff"/><text x="12" y="24" font-size="16" font-weight="700" fill="#172b4d">Weather Warning and Watch Counts</text>${bars || '<text x="12" y="60" font-size="13" fill="#667085">No active watches or warnings</text>'}</svg>`;
-}
-
-function buildHazardHtml(masterAffectedSites: any[]) {
-  const rows = (masterAffectedSites || []).slice(0, 50).map((s: any) =>
-    `<tr><td>${escapeHtml(String(s["Monitored Site"] || ""))}</td><td>${escapeHtml(String(s.Priority || ""))}</td><td>${escapeHtml(String(s.Hazard || ""))}</td><td>${escapeHtml(String(s.Severity || ""))}</td></tr>`
-  ).join("");
-  return `
-    <div style="font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto;">
-      <h2 style='color:#d9534f;'>URGENT: Active Severe Weather Impacting Operations</h2>
-      <table style="width:100%; border-collapse:collapse; margin-top:15px;">
-        <tr style="background:#f8f9fa;"><th style="text-align:left; padding:8px; border:1px solid #ddd;">Site</th><th style="text-align:left; padding:8px; border:1px solid #ddd;">Priority</th><th style="text-align:left; padding:8px; border:1px solid #ddd;">Hazard</th><th style="text-align:left; padding:8px; border:1px solid #ddd;">Severity</th></tr>
-        ${rows}
-      </table>
-    </div>
-  `;
 }

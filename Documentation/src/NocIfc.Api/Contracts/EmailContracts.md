@@ -4,6 +4,6 @@
 
 ## Email request DTOs
 
-`EmailAttachmentRequest` maps filename/content type/base64 bytes; defaults are `attachment`, `application/octet-stream`, and empty base64. `SendEmailRequest` contains To, subject, HTML body, and attachment list. `BriefBroadcastRequest` contains the target `email`/recipient string used by saved-brief broadcasts.
+`RegionalSitrepEmailRequest` carries recipients, the compile-map `analytics` JSON object, `p1_at_risk`, briefing, and analyst notes. `HazardSitrepEmailRequest` carries recipients and `HazardSitrepSiteRequest` rows (site, priority, hazard, severity). `BriefBroadcastRequest` contains the target `email`/recipient string used by saved-brief broadcasts.
 
-These are transport types only. `EmailController` checks null/shape, `SendEmailCommands` decodes/validates attachment size and recipients, and `BriefBroadcastCommands` resolves saved briefs and sender policy. Do not treat this generic HTML email endpoint as Operational Email, which has separate template, BCC envelope, and immutable delivery snapshot contracts.
+These are transport types only. `EmailController` checks null/shape, [`RegionalSitrepEmailCommands`](../../NocIfc.Application/Features/Email/RegionalSitrepEmailCommands.md) validates bounds and builds the HTML and attachments, and `BriefBroadcastCommands` resolves saved briefs. No request type accepts caller-built HTML or attachment bytes.

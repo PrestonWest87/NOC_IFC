@@ -185,7 +185,7 @@ builder.Services.AddScoped<DailyBriefingQueries>();
 builder.Services.AddScoped<DailyFusionCommands>();
 builder.Services.AddScoped<ReportingBroadcastCommands>();
 builder.Services.AddScoped<CustomReportCommands>();
-builder.Services.AddScoped<SendEmailCommands>();
+builder.Services.AddScoped<RegionalSitrepEmailCommands>();
 builder.Services.AddScoped<BriefBroadcastCommands>();
 builder.Services.AddScoped<ExecutiveWeatherBriefCommands>();
 builder.Services.AddSingleton<CustomReportGenerationState>();
