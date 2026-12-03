@@ -100,28 +100,15 @@ public sealed class BriefBroadcastCommands(
         var overallRisk = Tier(globalRisk) >= Tier(internalRisk) ? globalRisk : internalRisk;
         var (cleanMarkdown, disclaimerHtml) = ExtractDisclaimer(markdown);
         var cyberLine = $"The current Internal Threat Posture of {Display(internalRisk)} is assessed and determined by the AECC/CI Cyber Security Director.";
-        return $"""
-            <div style="margin:0;padding:20px;background:#f3f4f6;">
-              <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;max-width:850px;margin:0 auto;background:#fff;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;">
-                <div style="background:#1f2937;padding:25px 30px;">
-                  <h1 style="color:#fff;margin:0 0 5px;font-size:22px;font-weight:600;">Executive Unified Risk Brief</h1>
-                  <p style="color:#9ca3af;margin:0;font-size:13px;">Generated: {WebUtility.HtmlEncode(reportTime)}</p>
-                </div>
-                <div style="padding:30px;font-size:14px;line-height:1.6;color:#374151;">
-                  <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:25px;table-layout:fixed;"><tr>
-                    {RiskBadge("Unified Posture", overallRisk)}
-                    {RiskBadge("Global Risk", globalRisk)}
-                    {RiskBadge("Internal Cyber Risk", internalRisk)}
-                  </tr></table>
-                  <p style="font-size:14px;line-height:1.6;margin:0 0 15px;"><strong>{WebUtility.HtmlEncode(cyberLine)}</strong></p>
-                  {disclaimerHtml}{ReportingBroadcastCommands.RenderMarkdown(cleanMarkdown)}
-                </div>
-                <div style="background:#f9fafb;padding:14px 30px;text-align:center;border-top:1px solid #e5e7eb;">
-                  <p style="margin:0;font-size:11px;color:#9ca3af;">NOC Intelligence Fusion Center &middot; Internal Use Only</p>
-                </div>
-              </div>
-            </div>
-            """;
+        return EmailLayout.Card("Executive Unified Risk Brief", reportTime, "#1f2937", "#9ca3af", $"""
+            <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:25px;table-layout:fixed;"><tr>
+              {RiskBadge("Unified Posture", overallRisk)}
+              {RiskBadge("Global Risk", globalRisk)}
+              {RiskBadge("Internal Cyber Risk", internalRisk)}
+            </tr></table>
+            <p style="font-size:14px;line-height:1.6;margin:0 0 15px;"><strong>{WebUtility.HtmlEncode(cyberLine)}</strong></p>
+            {disclaimerHtml}{ReportingBroadcastCommands.RenderMarkdown(cleanMarkdown)}
+            """);
     }
 
     private static string FormatOtherBriefEmail(
@@ -130,24 +117,11 @@ public sealed class BriefBroadcastCommands(
         string reportTime,
         string postureLine,
         string badges,
-        string body) => $"""
-        <div style="margin:0;padding:20px;background:#f3f4f6;">
-          <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;max-width:850px;margin:0 auto;background:#fff;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;">
-            <div style="background:{headerColor};padding:25px 30px;">
-              <h1 style="color:#fff;margin:0 0 5px;font-size:22px;font-weight:600;">{WebUtility.HtmlEncode(title)}</h1>
-              <p style="color:#fecaca;margin:0;font-size:13px;">Generated: {WebUtility.HtmlEncode(reportTime)}</p>
-            </div>
-            <div style="padding:30px 30px 10px;font-size:14px;line-height:1.6;color:#374151;">
-              <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:25px;table-layout:fixed;"><tr>{badges}</tr></table>
-              <p style="font-size:14px;line-height:1.6;margin:0 0 15px;"><strong>{WebUtility.HtmlEncode(postureLine)}</strong></p>
-              {body}
-            </div>
-            <div style="background:#f9fafb;padding:14px 30px;text-align:center;border-top:1px solid #e5e7eb;">
-              <p style="margin:0;font-size:11px;color:#9ca3af;">NOC Intelligence Fusion Center &middot; Internal Use Only</p>
-            </div>
-          </div>
-        </div>
-        """;
+        string body) => EmailLayout.Card(title, reportTime, headerColor, "#fecaca", $"""
+        <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:25px;table-layout:fixed;"><tr>{badges}</tr></table>
+        <p style="font-size:14px;line-height:1.6;margin:0 0 15px;"><strong>{WebUtility.HtmlEncode(postureLine)}</strong></p>
+        {body}
+        """);
 
     private static (string Markdown, string Html) ExtractDisclaimer(string markdown)
     {

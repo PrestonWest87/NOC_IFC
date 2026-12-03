@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Builds HTML broadcasts for Unified, Global, and Internal briefs using persisted content and current risk labels.
+Builds HTML broadcasts for Unified, Global, and Internal briefs using persisted content and current risk labels, inside the shared [`EmailLayout`](EmailLayout.md) card.
 
 ## Delivery behavior
 

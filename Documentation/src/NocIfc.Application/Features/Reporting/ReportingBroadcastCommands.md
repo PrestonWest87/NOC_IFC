@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Validates recipients, converts Markdown to safe HTML, and sends Daily Fusion or custom reports through `IEmailSender`.
+Validates recipients, converts Markdown to safe HTML, and sends Daily Fusion or custom reports through `IEmailSender`. Custom reports use the shared [`EmailLayout`](../Email/EmailLayout.md) card.
 
 ## Bounds and rendering
 

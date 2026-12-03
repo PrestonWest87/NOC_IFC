@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using NocIfc.Application.Abstractions.Email;
+using NocIfc.Application.Features.Email;
 using NocIfc.Application.Features.Identity;
 
 namespace NocIfc.Application.Features.Reporting;
@@ -82,24 +83,8 @@ public sealed class ReportingBroadcastCommands(IEmailSender emailSender)
             """;
     }
 
-    private static string FormatCustomEmail(string title, string reportTime, string content)
-    {
-        var renderedContent = RenderMarkdown(content.Trim());
-        return $"""
-            <div style="margin:0;padding:20px;background:#f3f4f6;">
-              <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;max-width:850px;margin:0 auto;background:#fff;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;">
-                <div style="background:#1d4ed8;padding:24px 30px;">
-                  <h1 style="color:#fff;margin:0 0 6px;font-size:22px;font-weight:600;">{WebUtility.HtmlEncode(title)}</h1>
-                  <p style="color:#dbeafe;margin:0;font-size:13px;">Generated: {WebUtility.HtmlEncode(reportTime)}</p>
-                </div>
-                <div style="padding:25px 30px;font-size:14px;line-height:1.6;color:#374151;">{renderedContent}</div>
-                <div style="background:#f9fafb;padding:13px 30px;text-align:center;border-top:1px solid #e5e7eb;">
-                  <p style="margin:0;font-size:11px;color:#9ca3af;">NOC Intelligence Fusion Center &middot; Internal Use Only</p>
-                </div>
-              </div>
-            </div>
-            """;
-    }
+    private static string FormatCustomEmail(string title, string reportTime, string content) =>
+        EmailLayout.Card(title, reportTime, "#1d4ed8", "#dbeafe", RenderMarkdown(content.Trim()));
 
     internal static string RenderMarkdown(string markdown)
     {

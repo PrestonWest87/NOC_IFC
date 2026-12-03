@@ -30,7 +30,7 @@ On `dev`, the same C# runtime uses project `noc-ifc-dev`, `./data-dev`, and host
 - [x] Phase 2: Use `RemedyforceTicketEmail` for manual AIOps tickets, consolidate account-email `QueueEmail()` copies into one sender, and share one recipient parser. Operational Email had a 100-per-field count cap and a 5,000-character field bound; both are removed (200,000-character request bound remains). Report broadcasts keep their deliberate 20-recipient limit.
 - [x] Phase 3: Replace browser-built `/email/send` with server-built Regional Grid sitrep endpoints (`/email/regional-sitrep`, `/email/hazard-sitrep`); the briefing and notes are sent as text and rendered as safe Markdown on the server.
 - [x] Phase 4: Stop linking outage Update/Resolution to Fiber Outage ONPAGE. ONPAGE deliberately keeps circuit-scoped BCC, which protects carrier circuit confidentiality.
-- [ ] Phase 5: Share one HTML email layout across briefs, reports, sitreps, and the Operational Email HTML alternative.
+- [x] Phase 5: Share one HTML card (`EmailLayout.Card`) across the three brief emails and custom reports. Operational Email (carrier-facing plain layout), the Daily Fusion report, and sitreps keep their own formats.
 - [ ] Phase 6: Fold hidden legacy template fields into current fields with an idempotent data migration and remove them from the catalog.
 - [ ] Phase 7: Pin current recipient/BCC behavior with tests, then make routing template data and collapse BCC splitting into one function; the UI reads the same routing data.
 - [ ] Phase 8: Share linked follow-up logic per lifecycle and unify follow-up source lookups.
