@@ -1,6 +1,6 @@
 import { Component, lazy, Suspense, useEffect, useState, type ErrorInfo, type ReactNode } from "react";
 import { HashRouter, Routes, Route, Navigate } from "react-router-dom";
-import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "./utils/AuthContext";
 import api from "./utils/api";
 import { Layout } from "./components/Layout";
@@ -107,18 +107,30 @@ function PermissionNoticeHost() {
   );
 }
 
-/** Show a restore warning across all routes, including login, and retain it through brief API downtime. */
+/**
+ * Show a restore warning across all routes, including login, and retain it through brief API downtime.
+ * Status is checked on load, on window focus, and when any API call returns `restore_in_progress`;
+ * it polls only while a restore is active, so idle tabs do not query restore status.
+ */
 function RestoreMaintenanceNoticeHost() {
-  const { data } = useQuery({
-    queryKey: ["restore-maintenance-notice"],
-    queryFn: () => api.get("/restore-status/active").then(response => response.data),
-    refetchInterval: 1500,
-    refetchIntervalInBackground: true,
-  });
+  const queryClient = useQueryClient();
   const [cached, setCached] = useState<any>(() => {
     try { return JSON.parse(localStorage.getItem("noc_restore_notice") || "null"); }
     catch { return null; }
   });
+  const { data } = useQuery({
+    queryKey: ["restore-maintenance-notice"],
+    queryFn: () => api.get("/restore-status/active").then(response => response.data),
+    refetchInterval: query => (query.state.data?.active || (!query.state.data && cached?.active) ? 1500 : false),
+    refetchIntervalInBackground: true,
+    refetchOnWindowFocus: true,
+  });
+
+  useEffect(() => {
+    const check = () => queryClient.invalidateQueries({ queryKey: ["restore-maintenance-notice"] });
+    window.addEventListener("noc:restore-in-progress", check);
+    return () => window.removeEventListener("noc:restore-in-progress", check);
+  }, [queryClient]);
 
   useEffect(() => {
     if (data?.active) {

@@ -99,13 +99,20 @@ public sealed class SqliteBackupManagerTests
         _ = StageAgain();
         var stagedDirectory = Path.Combine(workspace.Path, "backups", "staged");
 
+        Assert.Equal(stagedDirectory, manager.StagedDirectory);
+        Assert.True(manager.HasPendingStagedBackups());
         Assert.True(manager.PrepareNextStagedBackup());
+        Assert.False(manager.HasPendingStagedBackups()); // One ready package blocks the next until it is used or removed.
         Assert.False(manager.PrepareNextStagedBackup());
         Assert.Single(Directory.EnumerateFiles(stagedDirectory, "*.prepared.sqlite"));
 
         manager.DeleteStagedBackup(manager.ListStagedBackups().Single(item => item.PreparationState == "ready").StageId);
+        Assert.True(manager.HasPendingStagedBackups());
         Assert.True(manager.PrepareNextStagedBackup());
         Assert.Single(Directory.EnumerateFiles(stagedDirectory, "*.prepared.sqlite"));
+
+        manager.DeleteStagedBackup(manager.ListStagedBackups().Single().StageId);
+        Assert.False(manager.HasPendingStagedBackups());
     }
 
     [Fact]

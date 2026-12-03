@@ -103,19 +103,37 @@ async Task<int> RestoreWorker(SqliteConnectionFactory connections)
     var restoreControl = new SqliteRestoreMaintenanceControl(connections);
     await host.StartAsync();
     var stoppingToken = host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
-    var nextIdleLogAt = DateTimeOffset.UtcNow.AddSeconds(30);
-    logger.LogInformation("Restore preparer worker started; polling staged package queue.");
+    // Sleep until a package is staged or removed; poll only briefly while queued work is blocked.
+    // ponytail: the slow recheck covers missed filesystem events (for example network volumes).
+    using var wake = new SemaphoreSlim(0, 1);
+    void Wake()
+    {
+        try { wake.Release(); } catch (SemaphoreFullException) { }
+    }
+    using var watcher = new FileSystemWatcher(manager.StagedDirectory, "stage-*.nocbackup")
+    {
+        NotifyFilter = NotifyFilters.FileName,
+    };
+    watcher.Created += (_, _) => Wake();
+    watcher.Renamed += (_, _) => Wake();
+    watcher.Deleted += (_, _) => Wake();
+    watcher.Error += (_, args) =>
+    {
+        logger.LogWarning(args.GetException(), "Restore preparer file watcher failed; relying on the periodic recheck.");
+        Wake();
+    };
+    watcher.EnableRaisingEvents = true;
+    logger.LogInformation("Restore preparer worker started; waiting for staged packages.");
     try
     {
         while (!stoppingToken.IsCancellationRequested)
         {
-            if (manager.PrepareNextStagedBackup(() => restoreControl.GetActiveRestore() is null)) continue;
-            if (DateTimeOffset.UtcNow >= nextIdleLogAt)
+            while (!stoppingToken.IsCancellationRequested
+                && manager.PrepareNextStagedBackup(() => restoreControl.GetActiveRestore() is null))
             {
-                logger.LogInformation("Restore preparer worker idle; no eligible queued package is available.");
-                nextIdleLogAt = DateTimeOffset.UtcNow.AddSeconds(30);
             }
-            await Task.Delay(TimeSpan.FromSeconds(1), stoppingToken);
+            var delay = manager.HasPendingStagedBackups() ? TimeSpan.FromSeconds(5) : TimeSpan.FromMinutes(5);
+            await wake.WaitAsync(delay, stoppingToken);
         }
     }
     catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

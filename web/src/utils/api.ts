@@ -24,6 +24,9 @@ api.interceptors.response.use(
       sessionStorage.removeItem("noc_user");
       window.dispatchEvent(new Event("noc:unauthorized"));
       window.location.hash = "#/login";
+    } else if (err.response?.status === 503 && err.response?.data?.detail?.code === "restore_in_progress") {
+      // Lets the restore banner check status only when the API reports maintenance.
+      window.dispatchEvent(new Event("noc:restore-in-progress"));
     } else if (err.response?.status === 403) {
       const detail = err.response?.data?.detail;
       window.dispatchEvent(new CustomEvent("noc:permission-denied", { detail }));

@@ -338,26 +338,16 @@ public sealed class SqliteBackupManager(
         }
     }
 
+    public string StagedDirectory => EnsureDirectory(Path.Combine(BackupDirectory(), "staged"));
+
+    // True when a staged package still needs the preparer (it may be waiting for the backup lock or
+    // for an active restore to finish). Only one package is prepared ahead at a time.
+    public bool HasPendingStagedBackups() => PendingStagedPaths().Count > 0;
+
     public bool PrepareNextStagedBackup(Func<bool>? workAllowed = null)
     {
-        var directory = EnsureDirectory(Path.Combine(BackupDirectory(), "staged"));
-        var stagedPaths = Directory.EnumerateFiles(directory, "stage-*.nocbackup", SearchOption.TopDirectoryOnly)
-            .Where(path => IsRegularFile(path) && StagedNamePattern.IsMatch(Path.GetFileName(path)))
-            .OrderBy(path => File.GetLastWriteTimeUtc(path))
-            .ToArray();
-        if (stagedPaths.Any(path => ReadPreparedInfo(path) is { State: "ready", CredentialsInvalidated: not null }
-                && IsRegularFile(PreparedDatabasePath(path))))
+        foreach (var stagedPath in PendingStagedPaths())
         {
-            return false;
-        }
-
-        foreach (var stagedPath in stagedPaths)
-        {
-            var status = ReadPreparedInfo(stagedPath);
-            var preparedPath = PreparedDatabasePath(stagedPath);
-            if (status is { State: "ready", CredentialsInvalidated: not null }
-                && IsRegularFile(preparedPath)) continue;
-            if (status?.State == "error") continue;
             using var backupLock = TryAcquireBackupLock(BackupDirectory());
             if (backupLock is null) return false;
             if (workAllowed is not null && !workAllowed()) return false;
@@ -374,6 +364,18 @@ public sealed class SqliteBackupManager(
             return true;
         }
         return false;
+    }
+
+    private IReadOnlyList<string> PendingStagedPaths()
+    {
+        var stagedPaths = Directory.EnumerateFiles(StagedDirectory, "stage-*.nocbackup", SearchOption.TopDirectoryOnly)
+            .Where(path => IsRegularFile(path) && StagedNamePattern.IsMatch(Path.GetFileName(path)))
+            .OrderBy(path => File.GetLastWriteTimeUtc(path))
+            .ToArray();
+        bool IsReady(string path) => ReadPreparedInfo(path) is { State: "ready", CredentialsInvalidated: not null }
+            && IsRegularFile(PreparedDatabasePath(path));
+        if (stagedPaths.Any(IsReady)) return [];
+        return stagedPaths.Where(path => ReadPreparedInfo(path)?.State != "error").ToArray();
     }
 
     public IReadOnlyList<StagedBackupEntry> ListStagedBackups()
