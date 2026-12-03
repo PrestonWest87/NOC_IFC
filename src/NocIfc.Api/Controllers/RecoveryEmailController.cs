@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using NocIfc.Api.Authentication;
 using NocIfc.Api.Contracts;
+using NocIfc.Api.Services;
 using NocIfc.Application.Abstractions.Email;
 using NocIfc.Application.Features.Identity;
 
@@ -102,22 +103,6 @@ public sealed class RecoveryEmailController(
             .TrimEnd('/');
     }
 
-    private void QueueEmail(string recipients, string subject, string body)
-    {
-        Response.OnCompleted(async () =>
-        {
-            try
-            {
-                var result = await emailSender.SendPlainTextAsync(recipients, subject, body, CancellationToken.None);
-                if (!result.Success)
-                {
-                    logger.LogError("Recovery-email notification delivery failed reason={Reason}", result.Message);
-                }
-            }
-            catch (Exception exception)
-            {
-                logger.LogError(exception, "Recovery-email notification delivery raised unexpectedly.");
-            }
-        });
-    }
+    private void QueueEmail(string recipients, string subject, string body) =>
+        Response.SendPlainTextAfterResponse(emailSender, logger, "Recovery-email notification", recipients, subject, body);
 }

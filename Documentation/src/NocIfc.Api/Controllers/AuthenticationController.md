@@ -22,6 +22,6 @@ The middleware authenticates these actions before controller execution; the cont
 
 ## Notifications and error behavior
 
-Failed-login evidence errors are logged without changing the generic login response. If the threshold store returns a claim, `Response.OnCompleted` sends a plain-text alert through the selected active email profile; send failure is logged and does not change the already returned login response. Reset-review email uses the same post-response pattern and generic public response, preserving anti-enumeration.
+Failed-login evidence errors are logged without changing the generic login response. If the threshold store returns a claim, [`DeferredEmail`](../Services/DeferredEmail.md) sends a plain-text alert through the SMTP relay after the response; send failure is logged and does not change the already returned login response. Reset-review email uses the same post-response pattern and generic public response, preserving anti-enumeration.
 
 See [authentication API contract](../../../API.md), [`AuthenticationService`](../../NocIfc.Application/Features/Identity/AuthenticationService.md), and [`SessionAuthenticationMiddleware`](../Middleware/SessionAuthenticationMiddleware.md).

@@ -1358,7 +1358,6 @@ export function AiopsRcaPage() {
                                 priority,
                                 district,
                                 ticket_text: ticketTexts[site] ?? "",
-                                recipient: "remedyforceworkflow@aecc.com, noc@aecc.com",
                                 alert_ids: alertIds,
                               });
                               if (response.data?.status !== "ok") {

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using NocIfc.Api.Authentication;
 using NocIfc.Api.Authorization;
 using NocIfc.Api.Contracts;
+using NocIfc.Api.Services;
 using NocIfc.Application.Abstractions.Email;
 using NocIfc.Application.Features.Identity;
 
@@ -118,28 +119,8 @@ public sealed class UserInvitationsController(
         return $"{baseUrl.TrimEnd('/')}/#/register?token={Uri.EscapeDataString(token)}";
     }
 
-    private void QueueEmail(string recipient, string subject, string body)
-    {
-        Response.OnCompleted(async () =>
-        {
-            try
-            {
-                var result = await emailSender.SendPlainTextAsync(
-                    recipient,
-                    subject,
-                    body,
-                    CancellationToken.None);
-                if (!result.Success)
-                {
-                    logger.LogError("Invitation email delivery failed reason={Reason}", result.Message);
-                }
-            }
-            catch (Exception exception)
-            {
-                logger.LogError(exception, "Invitation email delivery raised unexpectedly.");
-            }
-        });
-    }
+    private void QueueEmail(string recipient, string subject, string body) =>
+        Response.SendPlainTextAfterResponse(emailSender, logger, "Invitation email", recipient, subject, body);
 
     private IActionResult CommandFailure(UserAdminCommandException exception) =>
         exception.StatusCode == StatusCodes.Status403Forbidden

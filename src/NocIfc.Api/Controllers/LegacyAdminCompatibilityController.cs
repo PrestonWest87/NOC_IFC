@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using NocIfc.Api.Authentication;
 using NocIfc.Api.Authorization;
 using NocIfc.Api.Contracts;
+using NocIfc.Api.Services;
 using NocIfc.Application.Abstractions.Email;
 using NocIfc.Application.Features.Identity;
 using NocIfc.Application.Features.Threat;
@@ -194,21 +195,8 @@ public sealed class LegacyAdminCompatibilityController(
             : throw new InvalidOperationException("REGISTRATION_INVITE_TTL_HOURS must be an integer.");
     }
 
-    private void QueueEmail(string recipient, string subject, string body)
-    {
-        Response.OnCompleted(async () =>
-        {
-            try
-            {
-                var result = await emailSender.SendPlainTextAsync(recipient, subject, body, CancellationToken.None);
-                if (!result.Success) logger.LogError("Legacy invitation delivery failed reason={Reason}", result.Message);
-            }
-            catch (Exception exception)
-            {
-                logger.LogError(exception, "Legacy invitation delivery raised unexpectedly.");
-            }
-        });
-    }
+    private void QueueEmail(string recipient, string subject, string body) =>
+        Response.SendPlainTextAfterResponse(emailSender, logger, "Legacy invitation", recipient, subject, body);
 
     private IActionResult RoleFailure(RoleCommandException exception) =>
         StatusCode(exception.StatusCode, new { detail = exception.Message });

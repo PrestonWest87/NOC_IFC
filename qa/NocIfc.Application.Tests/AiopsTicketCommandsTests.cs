@@ -57,14 +57,46 @@ public sealed class AiopsTicketCommandsTests
         Assert.Equal(new[] { 1, 2 }, store.DispatchedIds);
     }
 
-    private static AiopsTicketCommands Commands(StubDashboardStore store, StubEmailSender sender) =>
-        new(new FacilityDirectoryCommands(new StubFacilityStore()), store, sender);
+    [Fact]
+    public async Task SendsToTheConfiguredTicketAddressAndFailsClearlyWhenItIsUnset()
+    {
+        var store = new StubDashboardStore { CanAccessAlerts = true };
+        var sender = new StubEmailSender(new EmailSendResult(true, "sent"));
+
+        var unset = await Commands(store, sender, ticketEmail: "").SendAsync(
+            Operator(), Ticket("Central NOC", [1]), CancellationToken.None);
+
+        Assert.False(unset.Delivery!.Success);
+        Assert.Contains("Remedyforce ticket email", unset.Delivery.Message);
+        Assert.Empty(sender.Calls);
+        Assert.Equal(0, store.DispatchCalls);
+    }
+
+    private static AiopsTicketCommands Commands(
+        StubDashboardStore store,
+        StubEmailSender sender,
+        string ticketEmail = "dispatch@example.test") =>
+        new(new FacilityDirectoryCommands(new StubFacilityStore()), store, new StubIntegrationSettings(ticketEmail), sender);
+
+    private sealed class StubIntegrationSettings(string ticketEmail) : IOperationalIntegrationSettingsStore
+    {
+        public Task<OperationalIntegrationSettings> GetAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(new OperationalIntegrationSettings(
+                "", ticketEmail, "", "", "", "", false, true, "", 15, 500, "", "",
+                new Dictionary<string, string>()));
+
+        public Task<ElasticClientSettings> GetElasticClientSettingsAsync(CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task SaveAsync(OperationalIntegrationSettingsUpdate update, int actorUserId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+    }
 
     private static AuthenticatedUser Operator() =>
         new(1, "operator", "analyst", ["AIOps RCA"], ["Action: Dispatch RCA Tickets"], ["NOC"]);
 
     private static AiopsManualTicket Ticket(string site, IReadOnlyList<int> ids) =>
-        new(site, "P1 - HIGH", "Ticket body", "dispatch@example.test", ids, "1 Hour");
+        new(site, "P1 - HIGH", "Ticket body", ids, "1 Hour");
 
     private sealed class StubEmailSender(EmailSendResult result) : IEmailSender
     {

@@ -8,4 +8,4 @@ Validates recipients, converts Markdown to safe HTML, and sends Daily Fusion or 
 
 ## Bounds and rendering
 
-Daily Fusion bounds date/content/recipient text; custom reports additionally bound title and require nonblank content. Both allow at most 20 validated recipients. Titles/dates are HTML-encoded; Markdown rendering supports paragraphs, headings, lists, and inline emphasis after encoding to prevent raw HTML injection.
+Daily Fusion bounds date/content/recipient text; custom reports additionally bound title and require nonblank content. Both allow at most 20 recipients, parsed by the shared `EmailAddressRules.ParseList` with an explicit limit. Titles/dates are HTML-encoded; Markdown rendering supports paragraphs, headings, lists, and inline emphasis after encoding to prevent raw HTML injection.

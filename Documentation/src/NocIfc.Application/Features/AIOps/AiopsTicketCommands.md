@@ -8,4 +8,4 @@ Sends a manually composed plain-text RCA ticket after validating site and alert 
 
 ## Side-effect order
 
-Non-administrators must have the target site in their allowed locations, and every supplied alert ID must be in scope before email is sent. The recipient defaults to the built-in Remedyforce/NOC pair only when no override is supplied. Alerts are marked dispatched only after successful delivery; a failed send leaves workflow state unchanged.
+Non-administrators must have the target site in their allowed locations, and every supplied alert ID must be in scope before email is sent. The recipient is always the configured `RemedyforceTicketEmail` integration setting, the same address automatic escalation uses; if it is unset, the command returns a failed delivery result naming the setting and sends nothing. Alerts are marked dispatched only after successful delivery; a failed send leaves workflow state unchanged.

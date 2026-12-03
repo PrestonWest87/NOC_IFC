@@ -1,5 +1,6 @@
 using NocIfc.Application.Abstractions.AIOps;
 using NocIfc.Application.Abstractions.Email;
+using NocIfc.Application.Abstractions.Settings;
 using NocIfc.Application.Features.Settings;
 using NocIfc.Domain.Identity;
 
@@ -9,7 +10,6 @@ public sealed record AiopsManualTicket(
     string? Site,
     string? Priority,
     string? TicketText,
-    string? Recipient,
     IReadOnlyList<int> AlertIds,
     string? Sla);
 
@@ -25,9 +25,9 @@ public sealed record AiopsTicketDeliveryResult(AiopsTicketScopeFailure ScopeFail
 public sealed class AiopsTicketCommands(
     FacilityDirectoryCommands facilities,
     IAiopsDashboardStore dashboard,
+    IOperationalIntegrationSettingsStore integration,
     IEmailSender emailSender)
 {
-    private const string DefaultRecipient = "remedyforceworkflow@aecc.com, noc@aecc.com";
 
     public async Task<AiopsTicketDeliveryResult> SendAsync(
         AuthenticatedUser user,
@@ -50,9 +50,16 @@ public sealed class AiopsTicketCommands(
             return new AiopsTicketDeliveryResult(AiopsTicketScopeFailure.Alerts, null);
         }
 
+        // Manual tickets go to the same configured address as automatic escalation tickets.
+        var recipient = (await integration.GetAsync(cancellationToken)).RemedyforceTicketEmail;
+        if (string.IsNullOrWhiteSpace(recipient))
+        {
+            return new AiopsTicketDeliveryResult(AiopsTicketScopeFailure.None, new EmailSendResult(false,
+                "Set the Remedyforce ticket email in Settings > Application Settings > Notification destinations."));
+        }
         var priority = ticket.Priority ?? "P3";
         var message = await emailSender.SendPlainTextAsync(
-            ticket.Recipient ?? DefaultRecipient,
+            recipient,
             $"TICKET: {priority} Incident at {site}",
             $"*** MANUAL TICKET ***\nTarget SLA: {ticket.Sla ?? "N/A (Manual Dispatch)"}\n\n{ticket.TicketText ?? ""}",
             cancellationToken);

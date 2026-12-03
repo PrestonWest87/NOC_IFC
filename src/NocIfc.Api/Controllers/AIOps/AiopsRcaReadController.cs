@@ -325,7 +325,7 @@ public sealed class AiopsRcaReadController(
             return UnprocessableEntity(new { detail = "alert_ids must be a list of integers." });
         }
         var result = await tickets.SendAsync(user, new AiopsManualTicket(
-            request.Site, request.Priority, request.TicketText, request.Recipient,
+            request.Site, request.Priority, request.TicketText,
             request.AlertIds, request.Sla), cancellationToken);
         if (result.ScopeFailure != AiopsTicketScopeFailure.None)
         {

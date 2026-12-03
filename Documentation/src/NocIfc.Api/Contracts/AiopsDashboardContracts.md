@@ -4,7 +4,7 @@
 
 ## Request adapters
 
-`RcaDispatchRequest` carries alert IDs and dispatch flag. `RcaSendTicketRequest` carries site/priority/plain-text/ticket recipient/alert IDs/SLA with legacy defaults. `RcaGenerateTicketRequest.ToInput()` translates selected cluster JSON into typed site metadata, domains, patient-zero time, and compact alert rows; missing fields use explicit fallback labels and arbitrary JSON objects are stringified as text.
+`RcaDispatchRequest` carries alert IDs and dispatch flag. `RcaSendTicketRequest` carries site/priority/plain-text/alert IDs/SLA with legacy defaults; the recipient comes from settings, not the request. `RcaGenerateTicketRequest.ToInput()` translates selected cluster JSON into typed site metadata, domains, patient-zero time, and compact alert rows; missing fields use explicit fallback labels and arbitrary JSON objects are stringified as text.
 
 ## Response adapters
 

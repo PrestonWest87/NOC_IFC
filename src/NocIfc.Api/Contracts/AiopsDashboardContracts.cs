@@ -27,9 +27,6 @@ public sealed class RcaSendTicketRequest
     [JsonPropertyName("ticket_text")]
     public string? TicketText { get; init; }
 
-    [JsonPropertyName("recipient")]
-    public string? Recipient { get; init; } = "remedyforceworkflow@aecc.com, noc@aecc.com";
-
     [JsonPropertyName("alert_ids")]
     public int[]? AlertIds { get; init; } = [];
 

@@ -1,31 +1,16 @@
 using System.Net.Mail;
 using System.Text.RegularExpressions;
+using NocIfc.Application.Features.Identity;
 using NocIfc.Application.Features.Settings;
 
 namespace NocIfc.Application.Features.OperationalEmail;
 
 public static class OperationalEmailRules
 {
-    private static readonly Regex EmailPattern = new(
-        "^[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@(?:[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?\\.)+[A-Z]{2,63}$",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
     private static readonly Regex TokenPattern = new(@"\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
-    public static string[] NormalizeRecipients(string? value)
-    {
-        if (value is null || string.IsNullOrWhiteSpace(value)) return [];
-        var recipients = value.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (recipients.Length > 100)
-        {
-            throw new ArgumentException("No more than 100 recipients may be used per field.");
-        }
-        if (recipients.Any(recipient => recipient.Length > 254 || !EmailPattern.IsMatch(recipient)))
-        {
-            throw new ArgumentException("Recipients must be valid email addresses separated by commas or semicolons.");
-        }
-        return recipients.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-    }
+    public static string[] NormalizeRecipients(string? value) => EmailAddressRules.ParseList(value);
 
     public static string ParseAddress(string? value)
     {

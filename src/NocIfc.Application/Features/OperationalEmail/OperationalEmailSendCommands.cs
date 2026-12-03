@@ -1340,9 +1340,10 @@ public sealed class OperationalEmailSendCommands(
         {
             throw new ArgumentException("Template key is required and must be no more than 64 characters.");
         }
-        if (input.To?.Length > 5000 || input.Cc?.Length > 5000 || input.Bcc?.Length > 5000)
+        // Recipient count is unlimited; this only bounds request size (roughly 8,000 addresses per field).
+        if (input.To?.Length > 200_000 || input.Cc?.Length > 200_000 || input.Bcc?.Length > 200_000)
         {
-            throw new ArgumentException("Recipient fields must be no more than 5,000 characters.");
+            throw new ArgumentException("Recipient fields must be no more than 200,000 characters.");
         }
         if (input.Subject?.Length > 500 || input.Body?.Length > 200_000)
         {

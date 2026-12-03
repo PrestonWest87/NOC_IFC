@@ -26,8 +26,8 @@ On `dev`, the same C# runtime uses project `noc-ifc-dev`, `./data-dev`, and host
 
 **Implementation branch:** `dev`. Scope is GitHub issue #3 as amended by its review comment: all 11 Operational Email templates stay (Fiber Maintenance remains separate from Maintenance Notice), Fiber Outage ONPAGE is a one-shot page outside the outage thread, Operational Email recipients stay uncapped, and the Gmail sender is removed. `NocOnpageEmail`/`ItnetworkOnpageEmail` (automatic escalation group addresses) and the `SmtpRecipient` fallback stay.
 
-- [ ] Phase 1: Remove the Gmail sender, provider switch, Gmail settings UI, and `system_config` Gmail/provider columns (new EF migration); keep delivery `smtp_provider` history.
-- [ ] Phase 2: Use `RemedyforceTicketEmail` for manual AIOps tickets, consolidate account-email `QueueEmail()` copies into one sender, and share one recipient parser (cap only where deliberate).
+- [x] Phase 1: Remove the Gmail sender, provider switch, Gmail settings UI, and `system_config` Gmail/provider columns (new EF migration); keep delivery `smtp_provider` history.
+- [x] Phase 2: Use `RemedyforceTicketEmail` for manual AIOps tickets, consolidate account-email `QueueEmail()` copies into one sender, and share one recipient parser. Operational Email had a 100-per-field count cap and a 5,000-character field bound; both are removed (200,000-character request bound remains). Report broadcasts keep their deliberate 20-recipient limit.
 - [ ] Phase 3: Replace browser-built `/email/send` with server-built Regional Grid sitrep endpoints.
 - [ ] Phase 4: Stop linking outage Update/Resolution to Fiber Outage ONPAGE and exclude ONPAGE from circuit-scoped BCC.
 - [ ] Phase 5: Share one HTML email layout across briefs, reports, sitreps, and the Operational Email HTML alternative.

@@ -319,7 +319,7 @@ Requires `Tab: AIOps RCA -> Active Board` and `Action: Manage Site Maintenance`.
 Requires the Active Board tab and `Action: Dispatch RCA Tickets`. Body: `{site, priority, patient_zero, root_cause, cluster}`. Returns generated ticket text after site-scope validation.
 
 ### POST /rca/send-ticket
-Requires the Active Board tab and `Action: Dispatch RCA Tickets`. Body: `{site, ticket_text, recipient, alert_ids, priority, district, sla}`; validates site and alert scope before sending. The site is marked dispatched only after successful email delivery.
+Requires the Active Board tab and `Action: Dispatch RCA Tickets`. Body: `{site, ticket_text, alert_ids, priority, district, sla}`; validates site and alert scope, then sends to the configured Remedyforce ticket email (Settings > Application Settings > Notification destinations). A client-supplied `recipient` is ignored; an unset ticket email returns `status: "error"` without sending. The site is marked dispatched only after successful email delivery.
 
 ### GET /rca/sitrep
 Requires the Global Correlation tab, report-generation action, and access to all site types. Returns the current generated global SITREP.

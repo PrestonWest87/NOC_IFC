@@ -62,26 +62,9 @@ public sealed class ReportingBroadcastCommands(IEmailSender emailSender)
             normalizedRecipients, displayTitle, html, cancellationToken);
     }
 
-    private static string NormalizeRecipients(string recipients)
-    {
-        if (recipients.Contains('\r') || recipients.Contains('\n'))
-        {
-            throw new ArgumentException("Recipients cannot contain newlines.");
-        }
-        var addresses = recipients.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries)
-            .Select(part => part.Trim())
-            .Where(part => part.Length > 0)
-            .ToArray();
-        if (addresses.Length > 20)
-        {
-            throw new ArgumentException("A maximum of 20 recipients is allowed.");
-        }
-        if (addresses.Any(address => !EmailAddressRules.IsValid(address)))
-        {
-            throw new ArgumentException("Recipients must be valid email addresses separated by commas or semicolons.");
-        }
-        return string.Join(", ", addresses);
-    }
+    // Report broadcasts keep a deliberate 20-recipient limit; Operational Email is uncapped.
+    private static string NormalizeRecipients(string recipients) =>
+        string.Join(", ", EmailAddressRules.ParseList(recipients, maxCount: 20));
 
     private static string FormatDailyEmail(string reportDate, string content)
     {
