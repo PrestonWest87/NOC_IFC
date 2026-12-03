@@ -605,7 +605,7 @@ Every route requires the `Operational Email` page grant. That page grant covers 
 
 ### GET /operational-email/templates
 
-Returns the eleven templates, message fields, saved defaults, sender address, active sender provider/readiness (`smtp_provider`, `smtp_enabled`), current Central abbreviation, latest Global Dashboard shift analysis and timestamp, and attachment limits. Templates include Maintenance Notification, Fiber Maintenance Notification, Maintenance Start, Maintenance Complete, technician dispatch, Fiber Outage, Fiber Outage ONPAGE, linked follow-up/resolution, After-Hours ONPAGE, and Morning Report.
+Returns the eleven templates, message fields, saved defaults, each template's `routing` (`manual`, `to_only`, `onpage_directory`, `company_contacts`, `fiber_outage`, `fiber_follow_up`, or `maintenance_follow_up`) and `circuit_scoped_bcc` flag, sender address, active sender provider/readiness (`smtp_provider`, `smtp_enabled`), current Central abbreviation, latest Global Dashboard shift analysis and timestamp, and attachment limits. Templates include Maintenance Notification, Fiber Maintenance Notification, Maintenance Start, Maintenance Complete, technician dispatch, Fiber Outage, Fiber Outage ONPAGE, linked follow-up/resolution, After-Hours ONPAGE, and Morning Report.
 
 ### GET /operational-email/reference-data
 

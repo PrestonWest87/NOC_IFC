@@ -81,8 +81,6 @@ public sealed class OperationalEmailSendCommands(
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
     private static readonly string[] CircuitDetailFields =
     ["network_orders", "circuit", "circuit_ids", "network_order_ids", "excluded_network_order_ids", "a_location", "z_location", "fiber_details"];
-    private static readonly HashSet<string> FiberFollowupKeys =
-        ["fiber_outage_update", "fiber_outage_resolution"];
     private static readonly IReadOnlyDictionary<string, HashSet<string>> LinkedEditableFields =
         new Dictionary<string, HashSet<string>>(StringComparer.Ordinal)
         {
@@ -242,8 +240,7 @@ public sealed class OperationalEmailSendCommands(
         var settings = await smtpSettings.GetAsync(cancellationToken);
         const string provider = "smtp";
         var senderAddress = OperationalEmailRules.ParseAddress(settings?.SmtpSender);
-        var needsFiberDirectories = definition.NetworkOrderAutofill
-            || OperationalEmailTemplateCatalog.FiberCircuitBccKeys.Contains(templateKey);
+        var needsFiberDirectories = definition.NetworkOrderAutofill || definition.CircuitScopedBcc;
         var context = new SendContext(
             definition,
             template,
@@ -252,7 +249,7 @@ public sealed class OperationalEmailSendCommands(
             OperationalEmailRules.GlobalSenderRecipient(settings),
             TimezoneAbbreviation(),
             needsFiberDirectories ? await directories.GetFiberAsync(cancellationToken) : Array.Empty<FiberEmailContactEntry>(),
-            definition.OnpageTo ? await directories.GetOnpageAsync(cancellationToken) : Array.Empty<OnpageEmailContactEntry>(),
+            definition.Routing == OperationalEmailRouting.OnpageDirectory ? await directories.GetOnpageAsync(cancellationToken) : Array.Empty<OnpageEmailContactEntry>(),
             needsFiberDirectories ? await directories.GetNetworkOrdersAsync(cancellationToken) : Array.Empty<NetworkOrderCircuitEntry>(),
             await emailStore.GetSignaturesAsync(false, cancellationToken),
             definition.LiveSource == "global_shift_analysis"
@@ -303,7 +300,7 @@ public sealed class OperationalEmailSendCommands(
         var messages = await emailStore.GetSuccessfulSourceMessagesAsync(
             sourceId.Value,
             context.Definition.SourceTemplateKeys,
-            OperationalEmailTemplateCatalog.FiberCircuitBccKeys.Contains(templateKey),
+            context.Definition.CircuitScopedBcc,
             cancellationToken);
         if (!messages.Any(message => message.Id == sourceId.Value && !message.BccCopyOnly))
         {
@@ -321,11 +318,11 @@ public sealed class OperationalEmailSendCommands(
         bool forSchedule)
     {
         var templateKey = context.Definition.Key;
-        if (templateKey == OperationalEmailTemplateCatalog.FiberMaintenanceKey)
+        if (context.Definition.Routing == OperationalEmailRouting.CompanyContacts)
         {
             return PrepareFiberMaintenance(input, context, signature, attachments, forSchedule);
         }
-        if (templateKey == "fiber_outage")
+        if (context.Definition.Routing == OperationalEmailRouting.FiberOutage)
         {
             var preview = PrepareFields(input.Fields, context.Definition, null, context, deferRequired: true);
             var records = SelectNetworkOrderRecords(preview, context.NetworkOrders);
@@ -485,8 +482,7 @@ public sealed class OperationalEmailSendCommands(
                 Fields = memberFields,
                 ProvidedFields = WithFields(input.ProvidedFields, "source_email_id", "subject", "body"),
             };
-            if (OperationalEmailTemplateCatalog.FiberCircuitBccKeys.Contains(templateKey)
-                && inheritedBccCopies.Length > 0)
+            if (context.Definition.CircuitScopedBcc && inheritedBccCopies.Length > 0)
             {
                 memberInput = memberInput with
                 {
@@ -505,7 +501,7 @@ public sealed class OperationalEmailSendCommands(
                 ?? OperationalEmailRules.JoinUnique(member.ToRecipients)
                 ?? $"Source email {member.Id}";
             message.Company = label;
-            if (OperationalEmailTemplateCatalog.FiberCircuitBccKeys.Contains(templateKey))
+            if (context.Definition.CircuitScopedBcc)
             {
                 prepared.AddRange(member.GroupCompany is not null
                     ? ScopeCompanyBcc(message, context, member.GroupCompany)
@@ -590,7 +586,7 @@ public sealed class OperationalEmailSendCommands(
         }
 
         var (to, cc, bcc) = ResolveRecipients(input, context, parent, companyRouted);
-        if (definition.OnpageTo)
+        if (definition.Routing == OperationalEmailRouting.OnpageDirectory)
         {
             var allowedOnpage = context.OnpageContacts.Select(contact => contact.Email)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -598,14 +594,6 @@ public sealed class OperationalEmailSendCommands(
             {
                 throw new ArgumentException("Fiber Outage ONPAGE To recipients must be selected from the ONPAGE directory.");
             }
-        }
-        if (definition.NetworkOrderBcc)
-        {
-            var companies = networkRecords.Select(record => record.Company);
-            var automatic = context.FiberContacts
-                .Where(contact => companies.Contains(contact.Company, StringComparer.OrdinalIgnoreCase))
-                .Select(contact => contact.Email);
-            bcc = UniqueRecipients([.. bcc, .. NormalizeRecipients(JoinUnique(automatic))]);
         }
         if (to.Length == 0)
         {
@@ -615,7 +603,7 @@ public sealed class OperationalEmailSendCommands(
         {
             throw new ArgumentException("BCC recipients are not supported by this email template.");
         }
-        if (cc.Length > 0 && !definition.AllowsCc && definition.RecipientsMode != "to_only")
+        if (cc.Length > 0 && !definition.AllowsCc && definition.Routing != OperationalEmailRouting.ToOnly)
         {
             throw new ArgumentException("Cc recipients are not supported by this email template.");
         }
@@ -649,127 +637,93 @@ public sealed class OperationalEmailSendCommands(
         OperationalEmailSourceMessage? parent,
         bool companyRouted)
     {
-        var definition = context.Definition;
         var template = context.Template;
         var toInput = input.To;
         var ccInput = input.Cc;
         var bccInput = input.Bcc;
+        // Company-routed and follow-up Cc replaces the default only when the composer sent a Cc field.
+        var extraCc = input.ProvidedFields.Contains("cc") ? ccInput : template.DefaultCc;
         string to;
         string cc;
         string bcc;
-        if (definition.RecipientsMode == "to_only")
+        switch (context.Definition.Routing)
         {
-            if (NormalizeRecipients(ccInput).Length > 0 || NormalizeRecipients(bccInput).Length > 0)
-            {
-                throw new ArgumentException("After-Hours ONPAGE supports To recipients only.");
-            }
-            to = FirstNonempty(toInput, template.DefaultTo);
-            cc = "";
-            bcc = "";
-        }
-        else if (definition.Key == "fiber_outage" && companyRouted)
-        {
-            var extraCc = input.ProvidedFields.Contains("cc") ? ccInput : template.DefaultCc;
-            to = toInput ?? template.DefaultTo;
-            cc = OperationalEmailRules.JoinUnique([context.GlobalSender, .. NormalizeRecipients(extraCc)]);
-            bcc = FirstNonempty(bccInput, template.DefaultBcc);
-        }
-        else if (definition.Key == OperationalEmailTemplateCatalog.FiberMaintenanceKey)
-        {
-            var extraCc = input.ProvidedFields.Contains("cc") ? ccInput : template.DefaultCc;
-            to = toInput ?? template.DefaultTo;
-            cc = OperationalEmailRules.JoinUnique([context.GlobalSender, .. NormalizeRecipients(extraCc)]);
-            bcc = bccInput ?? template.DefaultBcc;
-        }
-        else if (definition.Key == OperationalEmailTemplateCatalog.FiberOnpageKey)
-        {
-            to = FirstNonempty(toInput, template.DefaultTo);
-            cc = context.GlobalSender;
-            bcc = FirstNonempty(bccInput, template.DefaultBcc);
-        }
-        else if (FiberFollowupKeys.Contains(definition.Key))
-        {
-            if (parent?.GroupId is not null)
-            {
-                to = string.Join(", ", parent.ToRecipients);
-                cc = OperationalEmailRules.JoinUnique([
-                    .. parent.CcRecipients,
-                    .. NormalizeRecipients(FirstNonempty(ccInput, template.DefaultCc)),
-                ]);
-            }
-            else
-            {
+            case OperationalEmailRouting.ToOnly:
+                if (NormalizeRecipients(ccInput).Length > 0 || NormalizeRecipients(bccInput).Length > 0)
+                {
+                    throw new ArgumentException("After-Hours ONPAGE supports To recipients only.");
+                }
+                to = FirstNonempty(toInput, template.DefaultTo);
+                cc = "";
+                bcc = "";
+                break;
+
+            case OperationalEmailRouting.CompanyContacts:
+                to = toInput ?? template.DefaultTo;
+                cc = JoinUnique([context.GlobalSender, .. NormalizeRecipients(extraCc)]);
+                bcc = bccInput ?? template.DefaultBcc;
+                break;
+
+            case OperationalEmailRouting.FiberOutage when companyRouted:
+                to = toInput ?? template.DefaultTo;
+                cc = JoinUnique([context.GlobalSender, .. NormalizeRecipients(extraCc)]);
+                bcc = FirstNonempty(bccInput, template.DefaultBcc);
+                break;
+
+            case OperationalEmailRouting.FiberOutage:
                 to = context.GlobalSender;
                 cc = FirstNonempty(ccInput, template.DefaultCc);
-            }
-            bcc = OperationalEmailRules.JoinUnique([
-                .. (parent?.BccRecipients ?? []),
-                .. NormalizeRecipients(FirstNonempty(bccInput, template.DefaultBcc)),
-            ]);
-        }
-        else if (OperationalEmailTemplateCatalog.FiberSenderToKeys.Contains(definition.Key))
-        {
-            to = context.GlobalSender;
-            if (parent is not null)
-            {
-                cc = FirstNonempty(ccInput, string.Join(", ", parent.CcRecipients));
-                bcc = FirstNonempty(bccInput, string.Join(", ", parent.BccRecipients));
-            }
-            else
-            {
+                bcc = FirstNonempty(bccInput, template.DefaultBcc);
+                break;
+
+            case OperationalEmailRouting.OnpageDirectory:
+                to = FirstNonempty(toInput, template.DefaultTo);
+                cc = context.GlobalSender;
+                bcc = FirstNonempty(bccInput, template.DefaultBcc);
+                break;
+
+            case OperationalEmailRouting.FiberFollowUp:
+                if (parent?.GroupId is not null)
+                {
+                    to = string.Join(", ", parent.ToRecipients);
+                    cc = JoinUnique([.. parent.CcRecipients, .. NormalizeRecipients(FirstNonempty(ccInput, template.DefaultCc))]);
+                }
+                else
+                {
+                    to = context.GlobalSender;
+                    cc = FirstNonempty(ccInput, template.DefaultCc);
+                }
+                bcc = JoinUnique([.. parent?.BccRecipients ?? [], .. NormalizeRecipients(FirstNonempty(bccInput, template.DefaultBcc))]);
+                break;
+
+            case OperationalEmailRouting.MaintenanceFollowUp when parent is not null:
+                if (parent.GroupId is not null)
+                {
+                    to = string.Join(", ", parent.ToRecipients);
+                    cc = JoinUnique([.. parent.CcRecipients, .. NormalizeRecipients(extraCc)]);
+                }
+                else
+                {
+                    to = FirstNonempty(toInput, string.Join(", ", parent.ToRecipients));
+                    cc = ccInput ?? JoinUnique([.. parent.CcRecipients, .. NormalizeRecipients(template.DefaultCc)]);
+                }
+                bcc = JoinUnique([.. parent.BccRecipients, .. NormalizeRecipients(FirstNonempty(bccInput, template.DefaultBcc))]);
+                to = FirstNonempty(to, template.DefaultTo);
+                if (!input.ProvidedFields.Contains("cc")) cc = FirstNonempty(cc, template.DefaultCc);
+                break;
+
+            default:
+                to = FirstNonempty(toInput, template.DefaultTo);
                 cc = FirstNonempty(ccInput, template.DefaultCc);
                 bcc = FirstNonempty(bccInput, template.DefaultBcc);
-            }
+                break;
         }
-        else if (parent is not null
-            && (definition.Key is "maintenance_complete" or OperationalEmailTemplateCatalog.MaintenanceStartKey))
-        {
-            if (parent.GroupId is not null)
-            {
-                to = string.Join(", ", parent.ToRecipients);
-                var extraCc = input.ProvidedFields.Contains("cc") ? ccInput : template.DefaultCc;
-                cc = OperationalEmailRules.JoinUnique([.. parent.CcRecipients, .. NormalizeRecipients(extraCc)]);
-            }
-            else
-            {
-                to = FirstNonempty(toInput, string.Join(", ", parent.ToRecipients));
-                cc = ccInput ?? OperationalEmailRules.JoinUnique([
-                    .. parent.CcRecipients,
-                    .. NormalizeRecipients(template.DefaultCc),
-                ]);
-            }
-            var requestedBcc = NormalizeRecipients(FirstNonempty(bccInput, template.DefaultBcc));
-            bcc = OperationalEmailRules.JoinUnique([.. parent.BccRecipients, .. requestedBcc]);
-            to = FirstNonempty(to, template.DefaultTo);
-            if (!input.ProvidedFields.Contains("cc")) cc = FirstNonempty(cc, template.DefaultCc);
-        }
-        else if (parent is not null)
-        {
-            to = FirstNonempty(toInput, string.Join(", ", parent.ToRecipients));
-            cc = FirstNonempty(ccInput, string.Join(", ", parent.CcRecipients));
-            bcc = OperationalEmailRules.JoinUnique([
-                .. parent.BccRecipients,
-                .. NormalizeRecipients(FirstNonempty(bccInput, template.DefaultBcc)),
-            ]);
-            to = FirstNonempty(to, template.DefaultTo);
-            cc = FirstNonempty(cc, template.DefaultCc);
-        }
-        else
-        {
-            to = FirstNonempty(toInput, template.DefaultTo);
-            cc = FirstNonempty(ccInput, template.DefaultCc);
-            bcc = FirstNonempty(bccInput, template.DefaultBcc);
-        }
-
-        var toRecipients = NormalizeRecipients(to);
-        var ccRecipients = NormalizeRecipients(cc);
-        var bccRecipients = NormalizeRecipients(bcc);
-        return (toRecipients, ccRecipients, bccRecipients);
+        return (NormalizeRecipients(to), NormalizeRecipients(cc), NormalizeRecipients(bcc));
     }
 
     private List<PreparedEmail> ScopeSelectedCircuitBcc(PreparedEmail prepared, SendContext context)
     {
-        if (!OperationalEmailTemplateCatalog.FiberCircuitBccKeys.Contains(prepared.TemplateKey)
+        if (!context.Definition.CircuitScopedBcc
             || !HasCircuitDetails(prepared.Fields)
             || prepared.BccRecipients.Length == 0)
         {
@@ -809,7 +763,7 @@ public sealed class OperationalEmailSendCommands(
         SendContext context,
         string? company)
     {
-        if (!OperationalEmailTemplateCatalog.FiberCircuitBccKeys.Contains(prepared.TemplateKey)
+        if (!context.Definition.CircuitScopedBcc
             || !HasCircuitDetails(prepared.Fields)
             || prepared.BccRecipients.Length == 0
             || string.IsNullOrWhiteSpace(company))

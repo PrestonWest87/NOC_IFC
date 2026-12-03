@@ -4,7 +4,7 @@
 
 ## Operational Email catalog DTOs
 
-`OperationalEmailTemplateResponse` returns template key/label/description, structured field descriptors, BCC/Cc/attachment capabilities, editable defaults, and update time. The aggregate response includes all templates, active sender address/provider/enabled state, application timezone/abbreviation, latest shift analysis/time, and attachment limits.
+`OperationalEmailTemplateResponse` returns template key/label/description, structured field descriptors, BCC/Cc/attachment capabilities, editable defaults, update time, `routing` (snake_case `OperationalEmailRouting`), and `circuit_scoped_bcc`. The aggregate response includes all templates, active sender address/provider/enabled state, application timezone/abbreviation, latest shift analysis/time, and attachment limits.
 
 `OperationalEmailReferenceDataResponse` combines Fiber contacts, ONPAGE department contacts, and Network Order/Circuit rows (A/Z/company/associated IDs) for composer autofill and recipient routing. `OperationalEmailSignatureResponse` exposes signature content, active/default flags, and created/updated times for the authorized page; it contains no user credential data.
 

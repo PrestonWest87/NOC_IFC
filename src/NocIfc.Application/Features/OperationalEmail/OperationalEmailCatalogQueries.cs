@@ -1,3 +1,4 @@
+using System.Text.Json;
 using NocIfc.Application.Abstractions.Dashboard;
 using NocIfc.Application.Abstractions.OperationalEmail;
 using NocIfc.Application.Abstractions.Settings;
@@ -20,7 +21,9 @@ public sealed record OperationalEmailTemplateView(
     string DefaultTo,
     string DefaultCc,
     string DefaultBcc,
-    DateTime? UpdatedAt);
+    DateTime? UpdatedAt,
+    string Routing,
+    bool CircuitScopedBcc);
 
 public sealed record OperationalEmailAttachmentLimits(int MaxAttachments, int MaxBytesEach, int MaxBytesTotal);
 
@@ -68,18 +71,16 @@ public sealed class OperationalEmailCatalogQueries(
         foreach (var definition in OperationalEmailTemplateCatalog.All)
         {
             if (!saved.TryGetValue(definition.Key, out var row)) continue;
-            var defaultCc = row.DefaultCc;
-            if (definition.Key == OperationalEmailTemplateCatalog.FiberMaintenanceKey)
+            var defaultCc = definition.Routing switch
             {
-                defaultCc = OperationalEmailRules.JoinUnique([senderRecipient, .. OperationalEmailRules.NormalizeRecipients(row.DefaultCc)]);
-            }
-            else if (definition.Key == OperationalEmailTemplateCatalog.FiberOnpageKey)
-            {
-                defaultCc = senderRecipient;
-            }
-            var defaultTo = OperationalEmailTemplateCatalog.FiberSenderToKeys.Contains(definition.Key)
+                OperationalEmailRouting.CompanyContacts =>
+                    OperationalEmailRules.JoinUnique([senderRecipient, .. OperationalEmailRules.NormalizeRecipients(row.DefaultCc)]),
+                OperationalEmailRouting.OnpageDirectory => senderRecipient,
+                _ => row.DefaultCc,
+            };
+            var defaultTo = definition.ToIsGlobalSender
                 ? senderRecipient
-                : definition.Key is OperationalEmailTemplateCatalog.FiberMaintenanceKey or OperationalEmailTemplateCatalog.FiberOnpageKey
+                : definition.Routing is OperationalEmailRouting.CompanyContacts or OperationalEmailRouting.OnpageDirectory
                     ? ""
                     : row.DefaultTo;
             templates.Add(new OperationalEmailTemplateView(
@@ -95,7 +96,9 @@ public sealed class OperationalEmailCatalogQueries(
                 defaultTo,
                 defaultCc,
                 definition.AllowsBcc ? row.DefaultBcc : "",
-                row.UpdatedAt));
+                row.UpdatedAt,
+                JsonNamingPolicy.SnakeCaseLower.ConvertName(definition.Routing.ToString()),
+                definition.CircuitScopedBcc));
         }
 
         var dashboard = await dashboardStore.GetBriefsAsync(cancellationToken);

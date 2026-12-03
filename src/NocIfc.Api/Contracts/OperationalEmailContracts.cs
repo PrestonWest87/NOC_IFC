@@ -19,7 +19,9 @@ public sealed record OperationalEmailTemplateResponse(
     [property: JsonPropertyName("default_to")] string DefaultTo,
     [property: JsonPropertyName("default_cc")] string DefaultCc,
     [property: JsonPropertyName("default_bcc")] string DefaultBcc,
-    [property: JsonPropertyName("updated_at")] string? UpdatedAt)
+    [property: JsonPropertyName("updated_at")] string? UpdatedAt,
+    [property: JsonPropertyName("routing")] string Routing,
+    [property: JsonPropertyName("circuit_scoped_bcc")] bool CircuitScopedBcc)
 {
     public static OperationalEmailTemplateResponse From(OperationalEmailTemplateView template) => new(
         template.Key,
@@ -34,7 +36,9 @@ public sealed record OperationalEmailTemplateResponse(
         template.DefaultTo,
         template.DefaultCc,
         template.DefaultBcc,
-        template.UpdatedAt?.ToString("yyyy-MM-dd'T'HH:mm:ss.ffffff", CultureInfo.InvariantCulture));
+        template.UpdatedAt?.ToString("yyyy-MM-dd'T'HH:mm:ss.ffffff", CultureInfo.InvariantCulture),
+        template.Routing,
+        template.CircuitScopedBcc);
 }
 
 public sealed record OperationalEmailAttachmentLimitsResponse(

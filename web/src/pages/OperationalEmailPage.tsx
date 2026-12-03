@@ -23,6 +23,10 @@ type EmailTemplate = {
   default_to: string;
   default_cc: string;
   default_bcc: string;
+  /** Server routing rule; see OperationalEmailRouting in the API. */
+  routing: "manual" | "to_only" | "onpage_directory" | "company_contacts" | "fiber_outage" | "fiber_follow_up" | "maintenance_follow_up";
+  /** BCC recipients see only circuits of their own Fiber-contact company. */
+  circuit_scoped_bcc: boolean;
 };
 type EmailAttachment = { filename: string; content_type: string; content_base64: string; size_bytes?: number };
 type EmailSignature = {
@@ -42,15 +46,8 @@ type ReferenceData = {
   }[];
 };
 
-const FIBER_SENDER_TO_KEYS = new Set([
-  "fiber_outage", "fiber_outage_update", "fiber_outage_resolution",
-]);
 const FIBER_BCC_TEMPLATE_KEYS = new Set([
   "fiber_outage", "fiber_outage_resolution",
-]);
-const FIBER_CIRCUIT_BCC_KEYS = new Set([
-  "fiber_outage", "fiber_outage_onpage", "fiber_outage_update", "fiber_outage_resolution",
-  "maintenance_start", "maintenance_complete",
 ]);
 
 const inputStyle: React.CSSProperties = {
@@ -320,17 +317,17 @@ export function OperationalEmailPage() {
     value: String(order.id),
     label: `${order.circuit_network_order_id} · ${order.a_location} → ${order.z_location} · ${order.company}`,
   })), [referenceData.network_orders]);
-  const fiberMaintenance = selectedKey === "fiber_maintenance_notice";
+  const routing = selectedTemplate?.routing;
+  const fiberMaintenance = routing === "company_contacts";
   const hasNetworkOrderSelector = selectedKey === "fiber_maintenance_notice" || selectedKey === "fiber_outage" || selectedKey === "fiber_outage_onpage";
-  const onpageToOnly = selectedKey === "after_hours_onpage";
-  const fiberOnpage = selectedKey === "fiber_outage_onpage";
-  const fiberOutageCompanyRouted = selectedKey === "fiber_outage" && selectedNetworkOrderIds.length > 0;
-  const groupedMaintenanceSource = maintenanceSourceGrouped
-    && (selectedKey === "maintenance_start" || selectedKey === "maintenance_complete");
-  const groupedFiberOutageSource = fiberOutageSourceGrouped
-    && (selectedKey === "fiber_outage_update" || selectedKey === "fiber_outage_resolution");
+  const onpageToOnly = routing === "to_only";
+  const fiberOnpage = routing === "onpage_directory";
+  const fiberOutageCompanyRouted = routing === "fiber_outage" && selectedNetworkOrderIds.length > 0;
+  const groupedMaintenanceSource = maintenanceSourceGrouped && routing === "maintenance_follow_up";
+  const groupedFiberOutageSource = fiberOutageSourceGrouped && routing === "fiber_follow_up";
+  const toIsGlobalSender = routing === "fiber_outage" || routing === "fiber_follow_up";
   const groupedCompanyMessage = fiberMaintenance || fiberOutageCompanyRouted || groupedMaintenanceSource || groupedFiberOutageSource;
-  const fiberToSender = FIBER_SENDER_TO_KEYS.has(selectedKey)
+  const fiberToSender = toIsGlobalSender
     && !fiberOutageCompanyRouted && !groupedFiberOutageSource;
   const showOnpageSelector = onpageToOnly || fiberOnpage;
   const showFiberContactSelector = FIBER_BCC_TEMPLATE_KEYS.has(selectedKey);
@@ -454,7 +451,7 @@ export function OperationalEmailPage() {
   const saveTemplateMutation = useMutation({
     mutationFn: () => {
       const defaults = { ...templateDraft };
-      if (FIBER_SENDER_TO_KEYS.has(selectedKey) || fiberOnpage || fiberMaintenance) delete defaults.default_to;
+      if (toIsGlobalSender || fiberOnpage || fiberMaintenance) delete defaults.default_to;
       if (fiberOnpage) delete defaults.default_cc;
       if (!selectedTemplate?.allows_bcc) delete defaults.default_bcc;
       if (!selectedTemplate?.allows_cc) {
@@ -1024,7 +1021,7 @@ export function OperationalEmailPage() {
             <label><span style={labelStyle}>{fiberMaintenance || fiberOutageCompanyRouted ? "To · selected companies' Fiber contacts *" : groupedFiberOutageSource || groupedMaintenanceSource ? "To · source companies' recipients *" : fiberOnpage ? "To · ONPAGE contacts *" : fiberToSender ? "To · Global From *" : "To *"}</span><input value={to} onChange={event => setTo(event.target.value)} readOnly={fiberToSender || fiberOnpage || groupedCompanyMessage} placeholder="person@example.com, team@example.com" style={{ ...inputStyle, opacity: fiberToSender || fiberOnpage || groupedCompanyMessage ? 0.8 : 1 }} /></label>
             {selectedTemplate.allows_cc && <label><span style={labelStyle}>{fiberMaintenance || fiberOutageCompanyRouted ? "Cc · Global From always included" : groupedMaintenanceSource || groupedFiberOutageSource ? "Cc · per-company source Cc retained" : fiberOnpage ? "Cc · Global From" : "Cc"}</span><input value={cc} onChange={event => setCc(event.target.value)} readOnly={fiberOnpage} style={{ ...inputStyle, opacity: fiberOnpage ? 0.8 : 1 }} /></label>}
             {selectedTemplate.allows_bcc && <label style={{ gridColumn: "1 / -1" }}><span style={labelStyle}>Bcc (hidden from recipients)</span><input value={bcc} onChange={event => setBcc(event.target.value)} style={inputStyle} /></label>}
-            {selectedTemplate.allows_bcc && FIBER_CIRCUIT_BCC_KEYS.has(selectedKey)
+            {selectedTemplate.allows_bcc && selectedTemplate.circuit_scoped_bcc
               && (!["maintenance_start", "maintenance_complete"].includes(selectedKey) || groupedMaintenanceSource)
               && <small style={{ gridColumn: "1 / -1", color: "var(--text-muted)" }}>BCC recipients receive circuit/network-order details only for circuits mapped to their Fiber-contact company; each unmatched BCC address gets one circuit-free copy per grouped send, using Global From in To.</small>}
           </div>
@@ -1102,7 +1099,7 @@ export function OperationalEmailPage() {
       <h2 style={{ margin: 0, fontSize: "1rem" }}>Shared template defaults</h2>
       <p style={{ margin: 0, color: "var(--text-muted)", fontSize: "0.78rem" }}>Administrators edit future defaults. Users with Operational Email access can still adjust each outgoing message before sending or scheduling.</p>
       <label><span style={labelStyle}>Template</span><select value={selectedKey} onChange={event => selectTemplate(event.target.value)} style={inputStyle}>{templates.map(template => <option key={template.key} value={template.key}>{template.label}</option>)}</select></label>
-      {!FIBER_SENDER_TO_KEYS.has(selectedKey) && !fiberOnpage && !fiberMaintenance
+      {!toIsGlobalSender && !fiberOnpage && !fiberMaintenance
         ? <label><span style={labelStyle}>Default To</span><input value={String(templateDraft.default_to || "")} onChange={event => setTemplateDraft(previous => ({ ...previous, default_to: event.target.value }))} style={inputStyle} /></label>
         : <p style={{ margin: 0, color: "var(--text-muted)", fontSize: "0.76rem" }}>{fiberMaintenance ? "Fiber Maintenance To is selected from each circuit company's Fiber contacts; Global From is always included in Cc." : fiberOnpage ? "Fiber Outage ONPAGE Cc uses the Global From address; To is selected from ONPAGE contacts." : "Fiber To uses the active Global From address."}</p>}
       {selectedTemplate.allows_cc && !fiberOnpage && <label><span style={labelStyle}>{fiberMaintenance ? "Default Cc · Global From is always included" : "Default Cc"}</span><input value={String(templateDraft.default_cc || "")} onChange={event => setTemplateDraft(previous => ({ ...previous, default_cc: event.target.value }))} style={inputStyle} /></label>}

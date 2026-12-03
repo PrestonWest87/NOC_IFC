@@ -13,6 +13,18 @@ public sealed record OperationalEmailTemplateField(
     [property: JsonPropertyName("input_type"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? InputType = null,
     [property: JsonPropertyName("picker_type"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PickerType = null);
 
+// How a template chooses To/Cc/Bcc. OperationalEmailSendCommands.ResolveRecipients implements each value.
+public enum OperationalEmailRouting
+{
+    Manual,              // Typed recipients, falling back to the template's saved defaults.
+    ToOnly,              // After-Hours ONPAGE: To only; Cc and Bcc are rejected.
+    OnpageDirectory,     // Fiber Outage ONPAGE: To from the ONPAGE directory, Global From in Cc.
+    CompanyContacts,     // Fiber Maintenance: one message per circuit company, Global From plus extra Cc.
+    FiberOutage,         // Company contacts when circuits are selected; otherwise Global From in To.
+    FiberFollowUp,       // Grouped source recipients; otherwise Global From in To. Source BCC is kept.
+    MaintenanceFollowUp, // Source recipients plus default Cc. Source BCC is kept.
+}
+
 public sealed record OperationalEmailTemplateDefinition(
     string Key,
     string Label,
@@ -24,11 +36,15 @@ public sealed record OperationalEmailTemplateDefinition(
     string DefaultSubject,
     string DefaultBody,
     IReadOnlyList<string> SourceTemplateKeys,
+    OperationalEmailRouting Routing,
+    // BCC recipients see only circuits of companies they are a Fiber contact for (carrier confidentiality).
+    bool CircuitScopedBcc,
     bool NetworkOrderAutofill = false,
-    bool NetworkOrderBcc = false,
-    bool OnpageTo = false,
-    string? RecipientsMode = null,
-    string? LiveSource = null);
+    string? LiveSource = null)
+{
+    // To is always the active Global From address unless circuit companies route the message.
+    public bool ToIsGlobalSender => Routing is OperationalEmailRouting.FiberOutage or OperationalEmailRouting.FiberFollowUp;
+}
 
 public static class OperationalEmailTemplateCatalog
 {
@@ -38,12 +54,6 @@ public static class OperationalEmailTemplateCatalog
     public static readonly string[] MaintenanceSourceKeys = ["maintenance_notice", FiberMaintenanceKey];
     // Fiber Outage ONPAGE is a one-shot page: outage updates and resolutions follow only Fiber Outage.
     public static readonly string[] FiberOutageSourceKeys = ["fiber_outage"];
-    public static readonly HashSet<string> FiberSenderToKeys = ["fiber_outage", "fiber_outage_update", "fiber_outage_resolution"];
-    public static readonly HashSet<string> FiberCircuitBccKeys =
-    [
-        "fiber_outage", FiberOnpageKey, "fiber_outage_update", "fiber_outage_resolution",
-        MaintenanceStartKey, "maintenance_complete",
-    ];
 
     public static IReadOnlyList<OperationalEmailTemplateDefinition> All { get; } = Build();
 
@@ -72,7 +82,8 @@ public static class OperationalEmailTemplateCatalog
                 Field("reference", "Ticket / change reference", false, 200),
             ],
             "PLANNED MAINTENANCE — {{ticket_title}}",
-            "PLANNED MAINTENANCE NOTIFICATION\n\nTicket title: {{ticket_title}}\nSite / service: {{site}}\nPlanned work: {{work_scope}}\nMaintenance window: {{start_time}} to {{end_time}} {{timezone}}\nRisk: {{impact}}\nDisruption: {{disruption}}\nDepartment performing the change: {{change_department}}\nExpected impact: {{expected_impact}}\nOperations contact: {{contact}}\nReference: {{reference}}\n\nPlease contact the Network Operations Center with questions or concerns."),
+            "PLANNED MAINTENANCE NOTIFICATION\n\nTicket title: {{ticket_title}}\nSite / service: {{site}}\nPlanned work: {{work_scope}}\nMaintenance window: {{start_time}} to {{end_time}} {{timezone}}\nRisk: {{impact}}\nDisruption: {{disruption}}\nDepartment performing the change: {{change_department}}\nExpected impact: {{expected_impact}}\nOperations contact: {{contact}}\nReference: {{reference}}\n\nPlease contact the Network Operations Center with questions or concerns.",
+            routing: OperationalEmailRouting.Manual),
 
         Template(FiberMaintenanceKey, "Fiber Maintenance Notification",
             "Notify recipients about planned fiber work between A and Z endpoints.",
@@ -99,6 +110,7 @@ public static class OperationalEmailTemplateCatalog
             ],
             "FIBER MAINTENANCE — {{ticket_title}}",
             "FIBER MAINTENANCE NOTIFICATION\n\nTicket title: {{ticket_title}}\nNetwork Orders/Circuit IDs and A/Z locations:\n{{network_orders}}\nPlanned work: {{work_scope}}\nMaintenance window: {{start_time}} to {{end_time}} {{timezone}}\nRisk: {{impact}}\nDisruption: {{disruption}}\nMOP Type: {{mop_type}}\nExpected impact: {{expected_impact}}\nFiber contact information: {{contact}}\nTicket / change reference: {{reference}}",
+            routing: OperationalEmailRouting.CompanyContacts,
             networkOrderAutofill: true),
 
         Template("outage_dispatch", "Outage — Request Technician Dispatch",
@@ -116,7 +128,8 @@ public static class OperationalEmailTemplateCatalog
                 Field("reference", "Ticket / incident reference", false, 200),
             ],
             "TECH DISPATCH REQUEST — {{priority}} — {{site}} — {{system}}",
-            "TECHNICIAN DISPATCH REQUEST\n\nPriority: {{priority}}\nSite: {{site}}\nSystem / circuit: {{system}}\nOutage start: {{outage_start}} {{timezone}}\nService impact: {{impact}}\nRequested action: {{dispatch_action}}\nOn-site contact: {{contact}}\nTicket / incident reference: {{reference}}\n\nPlease confirm dispatch and provide an estimated arrival time."),
+            "TECHNICIAN DISPATCH REQUEST\n\nPriority: {{priority}}\nSite: {{site}}\nSystem / circuit: {{system}}\nOutage start: {{outage_start}} {{timezone}}\nService impact: {{impact}}\nRequested action: {{dispatch_action}}\nOn-site contact: {{contact}}\nTicket / incident reference: {{reference}}\n\nPlease confirm dispatch and provide an estimated arrival time.",
+            routing: OperationalEmailRouting.Manual),
 
         Template("fiber_outage", "Fiber Outage",
             "Notify each selected circuit company's Fiber contacts about an outage.",
@@ -138,6 +151,8 @@ public static class OperationalEmailTemplateCatalog
             ],
             "FIBER OUTAGE — {{site}}",
             "FIBER OUTAGE NOTIFICATION\n\nLocation: {{site}}\nNetwork Orders/Circuit IDs: {{network_orders}}\nFiber contact information: {{contact}}\nOutage start: {{outage_start}} {{timezone}}\nService impact: {{impact}}\nTicket / carrier reference: {{reference}}",
+            routing: OperationalEmailRouting.FiberOutage,
+            circuitScopedBcc: true,
             networkOrderAutofill: true),
 
         Template("fiber_outage_update", "Fiber Outage Follow-up",
@@ -162,7 +177,9 @@ public static class OperationalEmailTemplateCatalog
             ],
             "FIBER OUTAGE UPDATE — {{site}}",
             "FIBER OUTAGE PROGRESS UPDATE\n\nLocation: {{site}}\nNetwork Orders/Circuit IDs: {{network_orders}}\nFiber contact information: {{contact}}\nOriginal outage start: {{outage_start}} {{timezone}}\nUpdate time: {{update_time}} {{timezone}}\nProgress update: {{update_details}}\nUpdated restoration estimate: {{restoration_estimate}}\nNext update: {{next_update}}\nTicket / carrier reference: {{reference}}",
-            FiberOutageSourceKeys),
+            FiberOutageSourceKeys,
+            routing: OperationalEmailRouting.FiberFollowUp,
+            circuitScopedBcc: true),
 
         Template("fiber_outage_resolution", "Fiber Outage Resolution",
             "Send a restoration/resolution notice linked to a successfully sent fiber outage ticket.",
@@ -185,7 +202,9 @@ public static class OperationalEmailTemplateCatalog
             ],
             "FIBER OUTAGE RESOLVED — {{site}}",
             "FIBER SERVICE RESTORED\n\nLocation: {{site}}\nNetwork Orders/Circuit IDs: {{network_orders}}\nFiber contact information: {{contact}}\nOriginal outage start: {{outage_start}} {{timezone}}\nService restored at: {{resolution_time}} {{timezone}}\nResolution details: {{resolution_details}}\nFollow-up / monitoring plan: {{follow_up}}\nTicket / carrier reference: {{reference}}",
-            FiberOutageSourceKeys),
+            FiberOutageSourceKeys,
+            routing: OperationalEmailRouting.FiberFollowUp,
+            circuitScopedBcc: true),
 
         Template("after_hours_onpage", "After-Hours ONPAGE",
             "Urgent after-hours page requiring acknowledgement and response.",
@@ -203,7 +222,7 @@ public static class OperationalEmailTemplateCatalog
             ],
             "URGENT AFTER-HOURS ONPAGE — {{severity}} — {{site}} — {{system}}",
             "URGENT AFTER-HOURS ONPAGE — ACKNOWLEDGEMENT REQUIRED\n\nSeverity / priority: {{severity}}\nSite: {{site}}\nNode / system: {{system}}\nIncident / alert: {{incident}}\nObserved at: {{observed_at}} {{timezone}}\nOperational impact: {{impact}}\nRequired response: {{requested_response}}\nCallback / NOC contact: {{callback}}\n\nPlease acknowledge this page and contact the NOC immediately.",
-            recipientsMode: "to_only"),
+            routing: OperationalEmailRouting.ToOnly),
 
         Template("morning_report", "Morning Report",
             "Send the latest Global Dashboard shift analysis with optional attachments.",
@@ -217,6 +236,7 @@ public static class OperationalEmailTemplateCatalog
             ],
             "Morning Operations Report",
             "{{shift_analysis}}",
+            routing: OperationalEmailRouting.Manual,
             liveSource: "global_shift_analysis"),
 
         Template("maintenance_complete", "Maintenance Complete",
@@ -245,7 +265,9 @@ public static class OperationalEmailTemplateCatalog
             ],
             "MAINTENANCE COMPLETE — {{site}} — {{completion_time}}",
             "MAINTENANCE COMPLETE\n\nTicket title: {{ticket_title}}\nSite / service: {{site}}\nWork performed: {{work_performed}}\nOriginal maintenance window: {{start_time}} to {{end_time}} {{timezone}}\nRisk: {{impact}}\nDisruption: {{disruption}}\nExpected impact: {{expected_impact}}\nActual completion: {{completion_time}}\nService status: {{service_status}}\nFollow-up notes: {{follow_up}}\nTicket / change reference: {{reference}}\n{{fiber_details}}\nThis message closes the previously issued maintenance notification.",
-            MaintenanceSourceKeys),
+            MaintenanceSourceKeys,
+            routing: OperationalEmailRouting.MaintenanceFollowUp,
+            circuitScopedBcc: true),
 
         Template(MaintenanceStartKey, "Maintenance Start",
             "Notify recipients when a previously announced Maintenance or Fiber Maintenance window begins.",
@@ -273,6 +295,8 @@ public static class OperationalEmailTemplateCatalog
             "MAINTENANCE STARTED — {{ticket_title}}",
             "MAINTENANCE START NOTIFICATION\n\nTicket title: {{ticket_title}}\nSite / service: {{site}}\nPlanned work: {{work_scope}}\nScheduled maintenance window: {{start_time}} to {{end_time}} {{timezone}}\nNetwork Orders/Circuit IDs and A/Z locations:\n{{network_orders}}\nRisk: {{impact}}\nDisruption: {{disruption}}\nDepartment performing the change: {{change_department}}\nMOP Type: {{mop_type}}\nExpected impact: {{expected_impact}}\nContact: {{contact}}\nTicket / change reference: {{reference}}\n\nThis notification confirms the scheduled maintenance has started.",
             MaintenanceSourceKeys,
+            routing: OperationalEmailRouting.MaintenanceFollowUp,
+            circuitScopedBcc: true,
             networkOrderAutofill: true),
 
         Template(FiberOnpageKey, "Fiber Outage ONPAGE",
@@ -298,9 +322,9 @@ public static class OperationalEmailTemplateCatalog
             ],
             "FIBER OUTAGE ONPAGE — {{site}}",
             "FIBER OUTAGE ONPAGE NOTIFICATION\n\nLocation: {{site}}\nNetwork Orders/Circuit IDs: {{network_orders}}\nRcount: {{rcount}}\nMaps URL: {{maps_url}}\nClosest Hand Hole: {{closest_hand_hole}}\nFiber contact information: {{contact}}\nOutage start: {{outage_start}} {{timezone}}\nService impact: {{impact}}\nTicket / carrier reference: {{reference}}",
-            networkOrderAutofill: true,
-            networkOrderBcc: false,
-            onpageTo: true),
+            routing: OperationalEmailRouting.OnpageDirectory,
+            circuitScopedBcc: true,
+            networkOrderAutofill: true),
     ];
 
     private static OperationalEmailTemplateDefinition Template(
@@ -314,14 +338,13 @@ public static class OperationalEmailTemplateCatalog
         string defaultSubject,
         string defaultBody,
         IReadOnlyList<string>? sourceTemplateKeys = null,
+        OperationalEmailRouting routing = OperationalEmailRouting.Manual,
+        bool circuitScopedBcc = false,
         bool networkOrderAutofill = false,
-        bool networkOrderBcc = false,
-        bool onpageTo = false,
-        string? recipientsMode = null,
         string? liveSource = null) =>
         new(key, label, description, allowsBcc, allowsCc, allowsAttachments, fields,
-            defaultSubject, defaultBody, sourceTemplateKeys ?? [], networkOrderAutofill,
-            networkOrderBcc, onpageTo, recipientsMode, liveSource);
+            defaultSubject, defaultBody, sourceTemplateKeys ?? [], routing, circuitScopedBcc,
+            networkOrderAutofill, liveSource);
 
     private static OperationalEmailTemplateField Field(
         string key,

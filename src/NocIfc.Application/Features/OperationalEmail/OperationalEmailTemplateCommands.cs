@@ -31,15 +31,15 @@ public sealed class OperationalEmailTemplateCommands(
         {
             throw new ArgumentException("Provide at least one template default to update.");
         }
-        if (OperationalEmailTemplateCatalog.FiberSenderToKeys.Contains(templateKey) && values.ContainsKey("default_to"))
+        if (definition.ToIsGlobalSender && values.ContainsKey("default_to"))
         {
             throw new ArgumentException("Fiber email To defaults to the active Global From address.");
         }
-        if (templateKey == OperationalEmailTemplateCatalog.FiberMaintenanceKey && values.ContainsKey("default_to"))
+        if (definition.Routing == OperationalEmailRouting.CompanyContacts && values.ContainsKey("default_to"))
         {
             throw new ArgumentException("Fiber Maintenance To recipients are selected from the company contact directory.");
         }
-        if (templateKey == OperationalEmailTemplateCatalog.FiberOnpageKey
+        if (definition.Routing == OperationalEmailRouting.OnpageDirectory
             && (values.ContainsKey("default_to") || values.ContainsKey("default_cc")))
         {
             throw new ArgumentException("Fiber Outage ONPAGE To/Cc recipients are selected by the composer and Global From profile.");
@@ -81,7 +81,7 @@ public sealed class OperationalEmailTemplateCommands(
                 throw new ArgumentException("This email template does not support BCC recipients.");
             }
             var recipients = OperationalEmailRules.NormalizeRecipients(value);
-            if (templateKey == OperationalEmailTemplateCatalog.FiberMaintenanceKey && field == "default_cc")
+            if (definition.Routing == OperationalEmailRouting.CompanyContacts && field == "default_cc")
             {
                 globalSender ??= OperationalEmailRules.GlobalSenderRecipient(
                     await aiSettings.GetAsync(cancellationToken));

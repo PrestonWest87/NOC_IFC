@@ -32,7 +32,7 @@ On `dev`, the same C# runtime uses project `noc-ifc-dev`, `./data-dev`, and host
 - [x] Phase 4: Stop linking outage Update/Resolution to Fiber Outage ONPAGE. ONPAGE deliberately keeps circuit-scoped BCC, which protects carrier circuit confidentiality.
 - [x] Phase 5: Share one HTML card (`EmailLayout.Card`) across the three brief emails and custom reports. Operational Email (carrier-facing plain layout), the Daily Fusion report, and sitreps keep their own formats.
 - [ ] Phase 6: Fold hidden legacy template fields into current fields with an idempotent data migration and remove them from the catalog.
-- [ ] Phase 7: Pin current recipient/BCC behavior with tests, then make routing template data and collapse BCC splitting into one function; the UI reads the same routing data.
+- [x] Phase 7: Pin recipient routing per template with tests, make routing template data (`OperationalEmailRouting`, `CircuitScopedBcc`), remove unreachable branches and the unused `NetworkOrderBcc` flag, and have the UI read `routing`/`circuit_scoped_bcc`. The two BCC splitters stay separate: grouped messages keep matched recipients on the company message while single messages move them to copies, so merging would change delivered envelopes.
 - [ ] Phase 8: Share linked follow-up logic per lifecycle and unify follow-up source lookups.
 - [ ] Each phase: `dotnet test`, web build, migrate against a `data-dev` copy, docs updated, commit on `dev`.
 

@@ -308,6 +308,205 @@ public sealed class OperationalEmailSendCommandsTests
         Assert.True(store.CompletedDeliveries.Single().NextRunAtUtc > DateTime.UtcNow);
     }
 
+    // Recipient routing is pinned per template so routing refactors cannot change who receives what.
+
+    [Fact]
+    public async Task ManualTemplateUsesTypedRecipientsThenSavedDefaults()
+    {
+        var store = new TestEmailStore([])
+        {
+            RecipientDefaults = new Dictionary<string, (string To, string Cc, string Bcc)>
+            {
+                ["maintenance_notice"] = ("default-to@example.com", "default-cc@example.com", "default-bcc@example.com"),
+            },
+        };
+
+        await Send(store, "maintenance_notice", "ops@example.com", null, null, MaintenanceFields());
+
+        AssertRecipients(store.Emails.Single(), ["ops@example.com"], ["default-cc@example.com"], ["default-bcc@example.com"]);
+    }
+
+    [Fact]
+    public async Task AfterHoursOnpageAcceptsToRecipientsOnly()
+    {
+        var fields = new Dictionary<string, string>
+        {
+            ["site"] = "North", ["severity"] = "P1", ["system"] = "Core router",
+            ["impact"] = "Site offline", ["requested_response"] = "Call the NOC",
+        };
+        var store = new TestEmailStore([]);
+
+        var error = await Assert.ThrowsAsync<ArgumentException>(() =>
+            Send(store, "after_hours_onpage", "oncall@example.com", "boss@example.com", null, fields));
+        await Send(store, "after_hours_onpage", "oncall@example.com", null, null, fields);
+
+        Assert.Contains("To recipients only", error.Message, StringComparison.Ordinal);
+        AssertRecipients(store.Emails.Single(), ["oncall@example.com"], [], []);
+    }
+
+    [Fact]
+    public async Task FiberOutageWithoutCircuitsGoesToGlobalSenderWithTypedCcAndBcc()
+    {
+        var store = new TestEmailStore([]);
+
+        await Send(store, "fiber_outage", "ignored@example.com", "cc@example.com", "bcc@example.com", OutageFields());
+
+        AssertRecipients(store.Emails.Single(), ["noc@example.com"], ["cc@example.com"], ["bcc@example.com"]);
+    }
+
+    [Fact]
+    public async Task FiberOutageOnpageRequiresDirectoryToAndCopiesOnlyTheGlobalSender()
+    {
+        var directories = new TestDirectories { Onpage = [new OnpageEmailContactEntry(1, "Field", "page@example.com", 0)] };
+        var store = new TestEmailStore([]);
+
+        var error = await Assert.ThrowsAsync<ArgumentException>(() =>
+            Send(store, "fiber_outage_onpage", "stranger@example.com", null, null, OutageFields(), directories: directories));
+        await Send(store, "fiber_outage_onpage", "page@example.com", "typed-cc@example.com", null, OutageFields(),
+            directories: directories);
+
+        Assert.Contains("ONPAGE directory", error.Message, StringComparison.Ordinal);
+        AssertRecipients(store.Emails.Single(), ["page@example.com"], ["noc@example.com"], []);
+    }
+
+    [Fact]
+    public async Task FollowupOfSingleFiberOutageGoesToGlobalSenderAndKeepsSourceBcc()
+    {
+        var store = new TestEmailStore([])
+        {
+            SourceMessages = [Source(200, "fiber_outage", OutageFields(), ["noc@example.com"], ["source-cc@example.com"], ["source-bcc@example.com"])],
+        };
+
+        await Send(store, "fiber_outage_update", null, "new-cc@example.com", null, new Dictionary<string, string>
+        {
+            ["update_time"] = "2026-11-28T09:30",
+            ["update_details"] = "Crew on site.",
+        }, sourceEmailId: 200);
+
+        var email = store.Emails.Single();
+        AssertRecipients(email, ["noc@example.com"], ["new-cc@example.com"], ["source-bcc@example.com"]);
+        Assert.Equal(200, email.ParentEmailId);
+    }
+
+    [Fact]
+    public async Task CompletionOfSingleMaintenanceNoticeInheritsSourceRecipientsAndDefaultCc()
+    {
+        var store = new TestEmailStore([])
+        {
+            SourceMessages = [Source(300, "maintenance_notice", MaintenanceFields(), ["ops@example.com"], ["source-cc@example.com"], ["source-bcc@example.com"])],
+            RecipientDefaults = new Dictionary<string, (string To, string Cc, string Bcc)>
+            {
+                ["maintenance_complete"] = ("", "default-cc@example.com", ""),
+            },
+        };
+
+        await Send(store, "maintenance_complete", null, null, null, new Dictionary<string, string>
+        {
+            ["completion_time"] = "2026-11-28T10:15",
+            ["work_performed"] = "Switch replaced",
+            ["service_status"] = "Restored",
+        }, sourceEmailId: 300);
+
+        AssertRecipients(store.Emails.Single(), ["ops@example.com"],
+            ["source-cc@example.com", "default-cc@example.com"], ["source-bcc@example.com"]);
+    }
+
+    [Fact]
+    public async Task SingleMessageBccIsSplitByEachRecipientsCircuitCompany()
+    {
+        var directories = new TestDirectories
+        {
+            Fiber =
+            [
+                new FiberEmailContactEntry(1, "Provider A", "Provider A", "a@example.com", null, 0),
+                new FiberEmailContactEntry(2, "Provider B", "Provider B", "b@example.com", null, 1),
+            ],
+            NetworkOrders =
+            [
+                new NetworkOrderCircuitEntry(10, "A-side", "Z-side", "CIR-A", "Provider A", [], 0),
+                new NetworkOrderCircuitEntry(11, "West", "East", "CIR-B", "Provider B", [], 1),
+            ],
+        };
+        var sourceFields = new Dictionary<string, string>(OutageFields()) { ["network_orders"] = "CIR-A\nCIR-B" };
+        var store = new TestEmailStore([])
+        {
+            SourceMessages = [Source(400, "fiber_outage", sourceFields, ["noc@example.com"], [], [])],
+        };
+
+        await Send(store, "fiber_outage_update", null, null, "a@example.com, outsider@example.com", new Dictionary<string, string>
+        {
+            ["update_time"] = "2026-11-28T09:30",
+            ["update_details"] = "Crew on site.",
+        }, sourceEmailId: 400, directories: directories);
+
+        var primary = Assert.Single(store.Emails, email => !email.BccCopyOnly);
+        AssertRecipients(primary, ["noc@example.com"], [], []);
+        Assert.Contains("CIR-A", primary.Body, StringComparison.Ordinal);
+        Assert.Contains("CIR-B", primary.Body, StringComparison.Ordinal);
+        var providerCopy = Assert.Single(store.Emails, email => email.BccRecipients.Contains("a@example.com"));
+        Assert.True(providerCopy.BccCopyOnly);
+        Assert.Equal(["noc@example.com"], providerCopy.ToRecipients);
+        Assert.Contains("CIR-A", providerCopy.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("CIR-B", providerCopy.Body, StringComparison.Ordinal);
+        var outsiderCopy = Assert.Single(store.Emails, email => email.BccRecipients.Contains("outsider@example.com"));
+        Assert.DoesNotContain("CIR-A", outsiderCopy.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("CIR-B", outsiderCopy.Body, StringComparison.Ordinal);
+        Assert.Equal(3, store.Emails.Count);
+    }
+
+    private static async Task Send(
+        TestEmailStore store,
+        string templateKey,
+        string? to,
+        string? cc,
+        string? bcc,
+        IReadOnlyDictionary<string, string> fields,
+        int? sourceEmailId = null,
+        TestDirectories? directories = null)
+    {
+        var provided = new HashSet<string>(["template_key", "fields"], StringComparer.Ordinal);
+        if (to is not null) provided.Add("to");
+        if (cc is not null) provided.Add("cc");
+        if (bcc is not null) provided.Add("bcc");
+        if (sourceEmailId is not null) provided.Add("source_email_id");
+        var command = CreateCommand(store, new TestOperationalEmailSender(_ => new EmailSendResult(true, "sent")),
+            directories: directories);
+        await command.SendAsync(new OperationalEmailSendInput(
+            templateKey, to, cc, bcc, null, null, fields, [], null, sourceEmailId, null, false, provided),
+            7, CancellationToken.None);
+    }
+
+    private static void AssertRecipients(OperationalEmailMessageSnapshot email, string[] to, string[] cc, string[] bcc)
+    {
+        Assert.Equal(to, email.ToRecipients);
+        Assert.Equal(cc, email.CcRecipients);
+        Assert.Equal(bcc, email.BccRecipients);
+    }
+
+    private static OperationalEmailSourceMessage Source(
+        int id, string templateKey, IReadOnlyDictionary<string, string> fields,
+        string[] to, string[] cc, string[] bcc) =>
+        new(id, templateKey, null, null, false, "Source", "Source body", fields, to, cc, bcc, null, null, null);
+
+    private static Dictionary<string, string> MaintenanceFields() => new()
+    {
+        ["ticket_title"] = "Switch upgrade",
+        ["site"] = "North facility",
+        ["work_scope"] = "Replace the core switch",
+        ["start_time"] = "2026-11-28T08:30",
+        ["end_time"] = "2026-11-28T10:30",
+        ["impact"] = "Medium",
+        ["disruption"] = "Potentially Disruptive",
+        ["change_department"] = "IT Network",
+    };
+
+    private static Dictionary<string, string> OutageFields() => new()
+    {
+        ["site"] = "North route",
+        ["outage_start"] = "2026-11-28T08:30",
+        ["impact"] = "Primary route unavailable",
+    };
+
     private static OperationalEmailSendCommands CreateCommand(
         TestEmailStore store,
         TestOperationalEmailSender sender,
@@ -345,6 +544,8 @@ public sealed class OperationalEmailSendCommandsTests
         public List<int> DeliverySnapshots { get; } = [];
         public List<(int EmailId, string Status, DateTime? NextRunAtUtc)> CompletedDeliveries { get; } = [];
         public IReadOnlyList<OperationalEmailSourceMessage> SourceMessages { get; init; } = [];
+        public IReadOnlyDictionary<string, (string To, string Cc, string Bcc)> RecipientDefaults { get; init; } =
+            new Dictionary<string, (string To, string Cc, string Bcc)>();
         public IReadOnlyList<int> DueIds { get; init; } = [];
         public OperationalEmailQueuedMessage? QueueMessage { get; init; }
         public string? UpdatedQueueBody { get; private set; }
@@ -354,7 +555,12 @@ public sealed class OperationalEmailSendCommandsTests
             IReadOnlyList<OperationalEmailTemplateDefault> defaults,
             CancellationToken cancellationToken)
         {
-            foreach (var item in defaults) templates.TryAdd(item.TemplateKey, item);
+            foreach (var item in defaults)
+            {
+                templates.TryAdd(item.TemplateKey, RecipientDefaults.TryGetValue(item.TemplateKey, out var recipients)
+                    ? item with { DefaultTo = recipients.To, DefaultCc = recipients.Cc, DefaultBcc = recipients.Bcc }
+                    : item);
+            }
             return Task.CompletedTask;
         }
 
