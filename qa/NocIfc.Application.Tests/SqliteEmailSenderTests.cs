@@ -126,7 +126,9 @@ public sealed class SqliteEmailSenderTests
 
         Assert.False(strict.Success);
         Assert.StartsWith("SMTP TLS handshake failed:", strict.Message);
-        Assert.Contains("SMTP_TLS_VALIDATION", strict.Message);
+        Assert.Contains("CN=relay.test", strict.Message); // The failed checks and certificate are named.
+        Assert.Contains("SMTP_TLS_VALIDATION=none", strict.Message);
+        Assert.DoesNotContain("RemoteCertificateValidationCallback", strict.Message);
         Assert.True(none.Success, none.Message);
     }
 

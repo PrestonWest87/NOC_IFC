@@ -1,4 +1,6 @@
+using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Cryptography.X509Certificates;
 using MailKit;
 using MailKit.Net.Smtp;
 using MailKit.Security;
@@ -106,6 +108,7 @@ public sealed class SqliteEmailSender(
             return Failure(null, profile, "SMTP configuration is incomplete.");
         }
 
+        string? certificateProblem = null;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(10));
         try
@@ -150,10 +153,13 @@ public sealed class SqliteEmailSender(
 
             using var client = new SmtpClient { Timeout = 10_000 };
             client.CheckCertificateRevocation = tlsValidation == SmtpTlsValidation.Strict;
-            if (tlsValidation == SmtpTlsValidation.None)
+            // Our own callback records why a certificate fails; MailKit's default reports only "rejected".
+            client.ServerCertificateValidationCallback = (_, certificate, chain, errors) =>
             {
-                client.ServerCertificateValidationCallback = (_, _, _, _) => true;
-            }
+                if (tlsValidation == SmtpTlsValidation.None || errors == SslPolicyErrors.None) return true;
+                certificateProblem = DescribeCertificateProblem(certificate, chain, errors);
+                return false;
+            };
             // Port 465 is implicit TLS; other ports must offer STARTTLS, as the Python mailer required.
             var socketOptions = profile.Port == 465 ? SecureSocketOptions.SslOnConnect : SecureSocketOptions.StartTls;
             await client.ConnectAsync(profile.Server, profile.Port, socketOptions, timeout.Token);
@@ -188,9 +194,9 @@ public sealed class SqliteEmailSender(
         }
         catch (SslHandshakeException exception)
         {
-            var reason = exception.InnerException?.Message ?? "the certificate could not be validated";
-            return Failure(exception, profile,
-                $"SMTP TLS handshake failed: {reason} If the relay uses an internal certificate authority or this server cannot reach certificate revocation lists, set SMTP_TLS_VALIDATION.");
+            return Failure(exception, profile, certificateProblem is null
+                ? $"SMTP TLS handshake failed: {exception.InnerException?.Message ?? exception.Message}"
+                : $"SMTP TLS handshake failed: {certificateProblem}");
         }
         catch (NotSupportedException exception) when (exception.Message.Contains("STARTTLS", StringComparison.OrdinalIgnoreCase))
         {
@@ -239,6 +245,38 @@ public sealed class SqliteEmailSender(
             ReadString(reader, 3) ?? "",
             ReadString(reader, 4) ?? "",
             ReadString(reader, 5) ?? "");
+    }
+
+    // Names the failed checks and suggests the matching SMTP_TLS_VALIDATION or certificate fix.
+    private static string DescribeCertificateProblem(X509Certificate? certificate, X509Chain? chain, SslPolicyErrors errors)
+    {
+        var statuses = chain?.ChainStatus
+            .Where(status => status.Status != X509ChainStatusFlags.NoError)
+            .Select(status => status.Status)
+            .Distinct()
+            .ToArray() ?? [];
+        const X509ChainStatusFlags revocationOnly =
+            X509ChainStatusFlags.RevocationStatusUnknown | X509ChainStatusFlags.OfflineRevocation;
+        var problems = new List<string>();
+        if (errors.HasFlag(SslPolicyErrors.RemoteCertificateNotAvailable)) problems.Add("the relay sent no certificate");
+        if (errors.HasFlag(SslPolicyErrors.RemoteCertificateNameMismatch))
+        {
+            problems.Add("the certificate does not match the configured SMTP server name");
+        }
+        if (errors.HasFlag(SslPolicyErrors.RemoteCertificateChainErrors))
+        {
+            problems.Add($"certificate chain errors: {(statuses.Length == 0 ? "unknown" : string.Join(", ", statuses))}");
+        }
+        var nameMismatch = errors.HasFlag(SslPolicyErrors.RemoteCertificateNameMismatch);
+        var trustFailure = statuses.Any(status => (status & ~revocationOnly) != 0);
+        var fixes = new List<string>();
+        if (nameMismatch) fixes.Add("use the host name on the certificate as the SMTP server");
+        if (trustFailure) fixes.Add("install the relay's issuing CA in the containers");
+        var hint = fixes.Count == 0
+            ? "Only the revocation check failed; set SMTP_TLS_VALIDATION=no-revocation if this server cannot reach CRL/OCSP endpoints."
+            : $"To fix, {string.Join(" and ", fixes)}, or set SMTP_TLS_VALIDATION=none.";
+        var identity = certificate is null ? "" : $" Certificate subject: {certificate.Subject}; issuer: {certificate.Issuer}.";
+        return $"{string.Join("; ", problems)}.{identity} {hint}";
     }
 
     // Logs the cause with the relay address only; credentials, recipients, and message content are never logged.
