@@ -81,15 +81,6 @@ public sealed class OperationalEmailSendCommands(
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
     private static readonly string[] CircuitDetailFields =
     ["network_orders", "circuit", "circuit_ids", "network_order_ids", "excluded_network_order_ids", "a_location", "z_location", "fiber_details"];
-    private static readonly IReadOnlyDictionary<string, HashSet<string>> LinkedEditableFields =
-        new Dictionary<string, HashSet<string>>(StringComparer.Ordinal)
-        {
-            [OperationalEmailTemplateCatalog.MaintenanceStartKey] = new([], StringComparer.Ordinal),
-            ["maintenance_complete"] = new(["completion_time", "work_performed", "service_status", "follow_up"], StringComparer.Ordinal),
-            ["fiber_outage_update"] = new(["update_time", "update_details", "restoration_estimate", "next_update"], StringComparer.Ordinal),
-            ["fiber_outage_resolution"] = new(["resolution_time", "resolution_details", "follow_up"], StringComparer.Ordinal),
-        };
-
     public async Task<OperationalEmailSendResult> SendAsync(
         OperationalEmailSendInput input,
         int actorUserId,
@@ -337,7 +328,7 @@ public sealed class OperationalEmailSendCommands(
                 ? input.SourceEmailId ?? input.MaintenanceNoticeId
                 : input.SourceEmailId;
             var parent = sourceMessages.Single(message => message.Id == parentId && !message.BccCopyOnly);
-            if (parent.GroupId is not null && LinkedEditableFields.ContainsKey(templateKey))
+            if (parent.GroupId is not null)
             {
                 return PrepareLinkedGroup(input, context, sourceMessages, signature, attachments, forSchedule);
             }
@@ -465,7 +456,7 @@ public sealed class OperationalEmailSendCommands(
         var inheritedBccCopies = OperationalEmailRules.NormalizeRecipients(OperationalEmailRules.JoinUnique(
             sourceMessages.Where(message => message.BccCopyOnly).SelectMany(message => message.BccRecipients)));
         var rawFields = input.Fields ?? new Dictionary<string, string>();
-        var editableFields = LinkedEditableFields[templateKey];
+        var editableFields = (context.Definition.LinkedEditableFields ?? []).ToHashSet(StringComparer.Ordinal);
         var batchId = Guid.NewGuid().ToString("N");
         var prepared = new List<PreparedEmail>();
         foreach (var member in members)

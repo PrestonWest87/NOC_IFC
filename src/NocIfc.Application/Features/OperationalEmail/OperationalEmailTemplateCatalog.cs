@@ -40,7 +40,9 @@ public sealed record OperationalEmailTemplateDefinition(
     // BCC recipients see only circuits of companies they are a Fiber contact for (carrier confidentiality).
     bool CircuitScopedBcc,
     bool NetworkOrderAutofill = false,
-    string? LiveSource = null)
+    string? LiveSource = null,
+    // Fields an operator may change when a follow-up fans out across a grouped source; the rest are inherited.
+    IReadOnlyList<string>? LinkedEditableFields = null)
 {
     // To is always the active Global From address unless circuit companies route the message.
     public bool ToIsGlobalSender => Routing is OperationalEmailRouting.FiberOutage or OperationalEmailRouting.FiberFollowUp;
@@ -179,7 +181,8 @@ public static class OperationalEmailTemplateCatalog
             "FIBER OUTAGE PROGRESS UPDATE\n\nLocation: {{site}}\nNetwork Orders/Circuit IDs: {{network_orders}}\nFiber contact information: {{contact}}\nOriginal outage start: {{outage_start}} {{timezone}}\nUpdate time: {{update_time}} {{timezone}}\nProgress update: {{update_details}}\nUpdated restoration estimate: {{restoration_estimate}}\nNext update: {{next_update}}\nTicket / carrier reference: {{reference}}",
             FiberOutageSourceKeys,
             routing: OperationalEmailRouting.FiberFollowUp,
-            circuitScopedBcc: true),
+            circuitScopedBcc: true,
+            linkedEditableFields: ["update_time", "update_details", "restoration_estimate", "next_update"]),
 
         Template("fiber_outage_resolution", "Fiber Outage Resolution",
             "Send a restoration/resolution notice linked to a successfully sent fiber outage ticket.",
@@ -204,7 +207,8 @@ public static class OperationalEmailTemplateCatalog
             "FIBER SERVICE RESTORED\n\nLocation: {{site}}\nNetwork Orders/Circuit IDs: {{network_orders}}\nFiber contact information: {{contact}}\nOriginal outage start: {{outage_start}} {{timezone}}\nService restored at: {{resolution_time}} {{timezone}}\nResolution details: {{resolution_details}}\nFollow-up / monitoring plan: {{follow_up}}\nTicket / carrier reference: {{reference}}",
             FiberOutageSourceKeys,
             routing: OperationalEmailRouting.FiberFollowUp,
-            circuitScopedBcc: true),
+            circuitScopedBcc: true,
+            linkedEditableFields: ["resolution_time", "resolution_details", "follow_up"]),
 
         Template("after_hours_onpage", "After-Hours ONPAGE",
             "Urgent after-hours page requiring acknowledgement and response.",
@@ -267,7 +271,8 @@ public static class OperationalEmailTemplateCatalog
             "MAINTENANCE COMPLETE\n\nTicket title: {{ticket_title}}\nSite / service: {{site}}\nWork performed: {{work_performed}}\nOriginal maintenance window: {{start_time}} to {{end_time}} {{timezone}}\nRisk: {{impact}}\nDisruption: {{disruption}}\nExpected impact: {{expected_impact}}\nActual completion: {{completion_time}}\nService status: {{service_status}}\nFollow-up notes: {{follow_up}}\nTicket / change reference: {{reference}}\n{{fiber_details}}\nThis message closes the previously issued maintenance notification.",
             MaintenanceSourceKeys,
             routing: OperationalEmailRouting.MaintenanceFollowUp,
-            circuitScopedBcc: true),
+            circuitScopedBcc: true,
+            linkedEditableFields: ["completion_time", "work_performed", "service_status", "follow_up"]),
 
         Template(MaintenanceStartKey, "Maintenance Start",
             "Notify recipients when a previously announced Maintenance or Fiber Maintenance window begins.",
@@ -341,10 +346,11 @@ public static class OperationalEmailTemplateCatalog
         OperationalEmailRouting routing = OperationalEmailRouting.Manual,
         bool circuitScopedBcc = false,
         bool networkOrderAutofill = false,
-        string? liveSource = null) =>
+        string? liveSource = null,
+        IReadOnlyList<string>? linkedEditableFields = null) =>
         new(key, label, description, allowsBcc, allowsCc, allowsAttachments, fields,
             defaultSubject, defaultBody, sourceTemplateKeys ?? [], routing, circuitScopedBcc,
-            networkOrderAutofill, liveSource);
+            networkOrderAutofill, liveSource, linkedEditableFields ?? []);
 
     private static OperationalEmailTemplateField Field(
         string key,
