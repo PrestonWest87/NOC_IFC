@@ -1,16 +1,43 @@
+using System.Net.Sockets;
 using MailKit;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using MimeKit;
 using NocIfc.Application.Abstractions.Email;
 using NocIfc.Infrastructure.Persistence.Sqlite;
 
 namespace NocIfc.Infrastructure.Email;
 
-public sealed class SqliteEmailSender(
-    SqliteConnectionFactory connections) : IEmailSender, IOperationalEmailSender
+// How the relay's TLS certificate is checked (SMTP_TLS_VALIDATION). Strict is the default.
+public enum SmtpTlsValidation
 {
+    Strict,        // Trusted chain, matching host name, and online revocation check.
+    NoRevocation,  // Trusted chain and host name; skips revocation checks the server cannot reach.
+    None,          // Accepts any certificate, matching the retired Python mailer. Opt-in only.
+}
+
+public sealed record SmtpTlsOptions(SmtpTlsValidation Validation)
+{
+    public static SmtpTlsOptions Parse(string? value) => new((value ?? "").Trim().ToLowerInvariant() switch
+    {
+        "" or "strict" => SmtpTlsValidation.Strict,
+        "no-revocation" => SmtpTlsValidation.NoRevocation,
+        "none" => SmtpTlsValidation.None,
+        _ => throw new InvalidOperationException("SMTP_TLS_VALIDATION must be strict, no-revocation, or none."),
+    });
+}
+
+public sealed class SqliteEmailSender(
+    SqliteConnectionFactory connections,
+    SmtpTlsOptions? tlsOptions = null,
+    ILogger<SqliteEmailSender>? logger = null) : IEmailSender, IOperationalEmailSender
+{
+    private readonly SmtpTlsValidation tlsValidation = tlsOptions?.Validation ?? SmtpTlsValidation.Strict;
+    private readonly ILogger log = logger ?? NullLogger<SqliteEmailSender>.Instance;
+
     public Task<EmailSendResult> SendPlainTextAsync(
         string recipientOverride,
         string subject,
@@ -70,13 +97,13 @@ public sealed class SqliteEmailSender(
         var recipient = string.IsNullOrWhiteSpace(recipientOverride) ? profile.Recipient : recipientOverride;
         if (!profile.Enabled)
         {
-            return new EmailSendResult(false, "SMTP is disabled in Settings.");
+            return Failure(null, profile, "SMTP is disabled in Settings.");
         }
         if (string.IsNullOrWhiteSpace(profile.Server)
             || string.IsNullOrWhiteSpace(profile.Sender)
             || string.IsNullOrWhiteSpace(recipient))
         {
-            return new EmailSendResult(false, "SMTP configuration is incomplete.");
+            return Failure(null, profile, "SMTP configuration is incomplete.");
         }
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -122,7 +149,14 @@ public sealed class SqliteEmailSender(
             }
 
             using var client = new SmtpClient { Timeout = 10_000 };
-            await client.ConnectAsync(profile.Server, profile.Port, SecureSocketOptions.StartTls, timeout.Token);
+            client.CheckCertificateRevocation = tlsValidation == SmtpTlsValidation.Strict;
+            if (tlsValidation == SmtpTlsValidation.None)
+            {
+                client.ServerCertificateValidationCallback = (_, _, _, _) => true;
+            }
+            // Port 465 is implicit TLS; other ports must offer STARTTLS, as the Python mailer required.
+            var socketOptions = profile.Port == 465 ? SecureSocketOptions.SslOnConnect : SecureSocketOptions.StartTls;
+            await client.ConnectAsync(profile.Server, profile.Port, socketOptions, timeout.Token);
             if (!string.IsNullOrEmpty(profile.Username) && !string.IsNullOrEmpty(profile.Password))
             {
                 await client.AuthenticateAsync(profile.Username, profile.Password, timeout.Token);
@@ -150,15 +184,33 @@ public sealed class SqliteEmailSender(
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return new EmailSendResult(false, "SMTP request timed out.");
+            return Failure(null, profile, "SMTP request timed out after 10 seconds.");
         }
-        catch (MailKit.Security.AuthenticationException)
+        catch (SslHandshakeException exception)
         {
-            return new EmailSendResult(false, "SMTP authentication failed.");
+            var reason = exception.InnerException?.Message ?? "the certificate could not be validated";
+            return Failure(exception, profile,
+                $"SMTP TLS handshake failed: {reason} If the relay uses an internal certificate authority or this server cannot reach certificate revocation lists, set SMTP_TLS_VALIDATION.");
         }
-        catch (Exception)
+        catch (NotSupportedException exception) when (exception.Message.Contains("STARTTLS", StringComparison.OrdinalIgnoreCase))
         {
-            return new EmailSendResult(false, "SMTP delivery failed.");
+            return Failure(exception, profile, "The SMTP server does not offer STARTTLS on this port.");
+        }
+        catch (MailKit.Security.AuthenticationException exception)
+        {
+            return Failure(exception, profile, "SMTP authentication failed. Check the username and password.");
+        }
+        catch (SocketException exception)
+        {
+            return Failure(exception, profile, $"Could not connect to the SMTP server: {exception.Message}");
+        }
+        catch (SmtpCommandException exception)
+        {
+            return Failure(exception, profile, $"The SMTP server rejected the message ({(int)exception.StatusCode}): {exception.Message}");
+        }
+        catch (Exception exception)
+        {
+            return Failure(exception, profile, $"SMTP delivery failed: {exception.Message}");
         }
     }
 
@@ -187,6 +239,15 @@ public sealed class SqliteEmailSender(
             ReadString(reader, 3) ?? "",
             ReadString(reader, 4) ?? "",
             ReadString(reader, 5) ?? "");
+    }
+
+    // Logs the cause with the relay address only; credentials, recipients, and message content are never logged.
+    private EmailSendResult Failure(Exception? exception, EmailProfile profile, string message)
+    {
+        if (message.Length > 500) message = message[..500];
+        log.LogWarning(exception, "SMTP delivery failed server={Server} port={Port} tls_validation={TlsValidation} reason={Reason}",
+            profile.Server, profile.Port, tlsValidation, message);
+        return new EmailSendResult(false, message);
     }
 
     private static string? ReadString(SqliteDataReader reader, int ordinal) =>

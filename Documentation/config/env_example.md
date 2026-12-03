@@ -16,6 +16,7 @@ This is the environment template for the active C# API, Worker, and Webhook. Cop
 | `NOC_ONPAGE_EMAIL` | empty | C# runtime settings | Fallback NOC on-page destination |
 | `ITNETWORK_ONPAGE_EMAIL` | empty | C# runtime settings | Fallback IT/network on-page destination |
 | `ELASTIC_URL`, `ELASTIC_API_KEY` | empty | C# runtime settings | Elastic endpoint and credential; blank URL disables sync |
+| `SMTP_TLS_VALIDATION` | `strict` | API and Worker `SqliteEmailSender` | SMTP relay certificate check: `strict` (trusted chain, host name, and online revocation), `no-revocation` (skip revocation checks the server cannot reach), or `none` (accept any certificate, as the retired Python mailer did). Other values stop the host at startup. |
 | `ELASTIC_VERIFY_CERTS` | `true` | C# runtime settings | Fallback TLS certificate verification setting |
 | `ELASTIC_CA_CERTS` | empty | C# runtime settings | Fallback CA bundle path |
 | `ELASTIC_REQUEST_TIMEOUT` | `15` | C# runtime settings | Fallback Elasticsearch request timeout in seconds |

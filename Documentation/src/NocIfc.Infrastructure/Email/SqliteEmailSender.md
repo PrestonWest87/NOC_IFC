@@ -14,7 +14,7 @@ Operational Email requires at least one To recipient and creates To/Cc headers p
 
 ## Delivery and errors
 
-Every connection uses STARTTLS and a ten-second timeout. Successful send is followed by graceful disconnect and returns success. Authentication, timeout, network, recipient, and other SMTP failures return a failed result rather than throwing. Caller cancellation is not treated as an ordinary timeout.
+Port 465 connects with implicit TLS; every other port requires STARTTLS. Connections have a ten-second timeout. `SMTP_TLS_VALIDATION` (`SmtpTlsOptions`) selects certificate checking: `Strict` (default) validates the chain, host name, and revocation; `NoRevocation` skips the online revocation check; `None` accepts any certificate, matching the retired Python mailer. Failures return and log (`SMTP delivery failed server=… port=… reason=…`) the specific cause: disabled or incomplete settings, timeout, TLS handshake reason, missing STARTTLS, authentication, connection error, or the server's rejection code. Credentials, recipients, and message content are not logged. Successful send is followed by graceful disconnect and returns success. Authentication, timeout, network, recipient, and other SMTP failures return a failed result rather than throwing. Caller cancellation is not treated as an ordinary timeout.
 
 ## Security and dependencies
 

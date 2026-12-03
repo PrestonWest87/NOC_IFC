@@ -64,6 +64,7 @@ builder.Services.AddSingleton<IBackupManager, SqliteBackupManager>();
 builder.Services.AddScoped<IAiSmtpSettingsStore, SqliteAiSmtpSettingsStore>();
 builder.Services.AddScoped<IOperationalDashboardStore, SqliteOperationalDashboardStore>();
 builder.Services.AddScoped<IOperationalEmailStore, SqliteOperationalEmailStore>();
+builder.Services.AddSingleton(SmtpTlsOptions.Parse(builder.Configuration["SMTP_TLS_VALIDATION"]));
 builder.Services.AddScoped<SqliteEmailSender>();
 builder.Services.AddScoped<IEmailSender>(services => services.GetRequiredService<SqliteEmailSender>());
 builder.Services.AddScoped<IOperationalEmailSender>(services => services.GetRequiredService<SqliteEmailSender>());

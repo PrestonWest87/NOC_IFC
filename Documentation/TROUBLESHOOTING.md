@@ -88,7 +88,7 @@ Check port/firewall routing, JSON content type, body size, HMAC secret/header na
 
 ## No Emails, Tickets, or On-Page Alerts
 
-1. In Settings > AI & SMTP, confirm SMTP is enabled with a server and sender, and use Send Test Email after saving the configuration. Installs that used the retired Gmail sender must configure the SMTP relay; Gmail settings were removed by migration `RemoveGmailSender`.
+1. In Settings > AI & SMTP, confirm SMTP is enabled with a server and sender, and use Send Test Email after saving the configuration. The result and the API/Worker log line `SMTP delivery failed server=… reason=…` give the exact cause. `SMTP TLS handshake failed` means the relay certificate was rejected: install the relay's internal CA in the containers, or set `SMTP_TLS_VALIDATION=no-revocation` when only the revocation check fails (for example, no route to CRL/OCSP endpoints) or `none` to accept any certificate. Port 465 uses implicit TLS; other ports must offer STARTTLS. Installs that used the retired Gmail sender must configure the SMTP relay; Gmail settings were removed by migration `RemoveGmailSender`.
 2. Confirm the effective recipient destinations in Settings > Application Settings; unset database overrides use `RISK_ALERT_RECIPIENTS`, `REMEDYFORCE_TICKET_EMAIL`, `NOC_NOTIFY_EMAIL`, `NOC_ONPAGE_EMAIL`, and `ITNETWORK_ONPAGE_EMAIL` from the environment.
 3. Read worker logs for `SMTP Error`, `missing`, or `Skipping` messages.
 4. Confirm the event is in the applicable Central-time day/after-hours window and has passed its tier wait.
