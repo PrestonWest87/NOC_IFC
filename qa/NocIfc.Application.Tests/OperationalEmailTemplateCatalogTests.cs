@@ -20,4 +20,15 @@ public sealed class OperationalEmailTemplateCatalogTests
         Assert.Equal(new[] { "maintenance_notice", "fiber_maintenance_notice" },
             templates["maintenance_complete"].SourceTemplateKeys);
     }
+
+    [Fact]
+    public void OnpageIsAOneShotPageOutsideTheOutageThreadButKeepsCircuitScopedBcc()
+    {
+        var templates = OperationalEmailTemplateCatalog.All.ToDictionary(template => template.Key, StringComparer.Ordinal);
+        Assert.Equal(new[] { "fiber_outage" }, templates["fiber_outage_update"].SourceTemplateKeys);
+        Assert.Equal(new[] { "fiber_outage" }, templates["fiber_outage_resolution"].SourceTemplateKeys);
+        Assert.Empty(templates["fiber_outage_onpage"].SourceTemplateKeys);
+        Assert.DoesNotContain("fiber_outage_onpage", OperationalEmailTemplateCatalog.FiberOutageSourceKeys);
+        Assert.Contains("fiber_outage_onpage", OperationalEmailTemplateCatalog.FiberCircuitBccKeys);
+    }
 }

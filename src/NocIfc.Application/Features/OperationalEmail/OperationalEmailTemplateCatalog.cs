@@ -36,7 +36,8 @@ public static class OperationalEmailTemplateCatalog
     public const string FiberOnpageKey = "fiber_outage_onpage";
     public const string MaintenanceStartKey = "maintenance_start";
     public static readonly string[] MaintenanceSourceKeys = ["maintenance_notice", FiberMaintenanceKey];
-    public static readonly string[] FiberOutageSourceKeys = ["fiber_outage", FiberOnpageKey];
+    // Fiber Outage ONPAGE is a one-shot page: outage updates and resolutions follow only Fiber Outage.
+    public static readonly string[] FiberOutageSourceKeys = ["fiber_outage"];
     public static readonly HashSet<string> FiberSenderToKeys = ["fiber_outage", "fiber_outage_update", "fiber_outage_resolution"];
     public static readonly HashSet<string> FiberCircuitBccKeys =
     [
