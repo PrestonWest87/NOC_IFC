@@ -14,14 +14,35 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
     public void Dispose() => Directory.Delete(_directory, true);
 
     [Fact]
-    public void FreshDatabaseMatchesAlembicBaselineSchema()
+    public void BaselineMigrationMatchesAlembicBaselineSchema()
     {
         var path = NewPath();
-        Assert.Equal([DatabaseMigrator.LatestMigrationId], DatabaseMigrator.Migrate(path).TakeLast(1));
+        TestDatabases.CreateBaseline(path);
         var expected = SchemaSnapshot.AlembicBaseline();
         var actual = SchemaSnapshot.Read(path);
         Assert.True(expected.SequenceEqual(actual), SchemaSnapshot.Diff(expected, actual));
     }
+
+    // Every change after the baseline is listed here, so a migration cannot alter the schema
+    // (for example through an EF table rebuild) beyond what it intends.
+    [Fact]
+    public void FreshDatabaseIsBaselineWithOnlyIntendedLaterChanges()
+    {
+        var path = NewPath();
+        Assert.Equal([DatabaseMigrator.LatestMigrationId], DatabaseMigrator.Migrate(path).TakeLast(1));
+        var actual = SchemaSnapshot.Read(path);
+        Assert.True(LatestSchema().SequenceEqual(actual), SchemaSnapshot.Diff(LatestSchema(), actual));
+    }
+
+    private static readonly string[] RemovedGmailColumns =
+    [
+        "active_smtp_provider", "gmail_smtp_client_id", "gmail_smtp_client_secret", "gmail_smtp_enabled",
+        "gmail_smtp_password", "gmail_smtp_refresh_token", "gmail_smtp_sender", "gmail_smtp_username",
+    ];
+
+    private static IReadOnlyList<string> LatestSchema() => SchemaSnapshot.AlembicBaseline()
+        .Where(line => !RemovedGmailColumns.Any(column => line.StartsWith($"column system_config.{column} ", StringComparison.Ordinal)))
+        .ToArray();
 
     [Fact]
     public void AlembicDatabaseIsAdoptedWithoutSchemaChangesAndIdempotently()
@@ -36,7 +57,7 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         DatabaseMigrator.Migrate(path);
         Assert.Empty(DatabaseMigrator.Migrate(path));
 
-        Assert.Equal(SchemaSnapshot.AlembicBaseline(), SchemaSnapshot.Read(path));
+        Assert.Equal(LatestSchema(), SchemaSnapshot.Read(path));
         Assert.Equal(DatabaseMigrator.AdoptedAlembicRevision, Scalar(path, "SELECT version_num FROM alembic_version"));
         Assert.Equal(42L, Scalar(path, "SELECT weight FROM keywords WHERE word = 'existing'"));
         Assert.Equal(DatabaseMigrator.LatestMigrationId, Scalar(path, "SELECT max(MigrationId) FROM __EFMigrationsHistory"));
@@ -61,7 +82,7 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         if (Scalar(path, "SELECT count(*) FROM sqlite_master WHERE name = '__EFMigrationsHistory'") is 0L)
         {
             DatabaseMigrator.Migrate(path);
-            Assert.Equal(SchemaSnapshot.AlembicBaseline(), SchemaSnapshot.Read(path));
+            Assert.Equal(LatestSchema(), SchemaSnapshot.Read(path));
         }
     }
 
@@ -105,8 +126,8 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         DatabaseMigrator.Migrate(path);
 
         var schema = SchemaSnapshot.Read(path);
-        Assert.True(SchemaSnapshot.IsCompatibleLegacyAlembicShape(SchemaSnapshot.AlembicBaseline(), schema),
-            SchemaSnapshot.Diff(SchemaSnapshot.AlembicBaseline(), schema));
+        Assert.True(SchemaSnapshot.IsCompatibleLegacyAlembicShape(LatestSchema(), schema),
+            SchemaSnapshot.Diff(LatestSchema(), schema));
         Assert.Contains("index node_aliases(is_verified) unique=0 origin=c", schema);
         Assert.Contains("index node_aliases(mapped_location_name) unique=0 origin=c", schema);
         Assert.Equal("keep this legacy row", Scalar(path, "SELECT message FROM jms_crime_incidents WHERE id = 1"));
@@ -282,7 +303,7 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
     private string AlembicDatabase()
     {
         var path = NewPath();
-        DatabaseMigrator.Migrate(path);
+        TestDatabases.CreateBaseline(path);
         Execute(path, "DROP TABLE __EFMigrationsHistory; DROP TABLE IF EXISTS __EFMigrationsLock; "
                       + "CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL, CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num)); "
                       + $"INSERT INTO alembic_version VALUES ('{DatabaseMigrator.AdoptedAlembicRevision}');");

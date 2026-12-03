@@ -8,7 +8,7 @@ Validates, renders, groups, snapshots, sends, and schedules all Operational Emai
 
 ## Composition flow
 
-`ComposeAsync` checks request bounds/template key, seeds and reads defaults, resolves the active SMTP/Gmail sender, loads only required Fiber/ONPAGE/Network Order directories, chooses the signature, validates attachments, resolves linked source messages, prepares recipient-specific messages, and collapses duplicate circuit-free BCC copies. All messages are fully prepared before persistence/delivery.
+`ComposeAsync` checks request bounds/template key, seeds and reads defaults, resolves the SMTP sender, loads only required Fiber/ONPAGE/Network Order directories, chooses the signature, validates attachments, resolves linked source messages, prepares recipient-specific messages, and collapses duplicate circuit-free BCC copies. All messages are fully prepared before persistence/delivery.
 
 ## Template/source behavior
 

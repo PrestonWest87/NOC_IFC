@@ -8,4 +8,4 @@ Transport port for plain-text, HTML, and attachment email used by reports, alert
 
 ## Contract
 
-`EmailSendResult` reports success plus a safe message; `EmailAttachment` carries filename, MIME type, and bytes. Each send operation receives an explicit recipient and cancellation token. Active SMTP/Gmail provider selection is handled by the infrastructure sender.
+`EmailSendResult` reports success plus a safe message; `EmailAttachment` carries filename, MIME type, and bytes. Each send operation receives an explicit recipient and cancellation token. SMTP relay settings are read by the infrastructure sender.

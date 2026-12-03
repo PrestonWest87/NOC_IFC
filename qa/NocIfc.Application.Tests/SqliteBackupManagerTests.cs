@@ -220,7 +220,8 @@ public sealed class SqliteBackupManagerTests
     // (Alembic history instead of EF history), as found in backups taken before the EF cut-over.
     private static void CreateDatabase(string path, bool includeRestoreTables, string? alembicRevision = null)
     {
-        DatabaseMigrator.Migrate(path);
+        if (alembicRevision is null) DatabaseMigrator.Migrate(path);
+        else TestDatabases.CreateBaseline(path);
         using var connection = CreateConnection(path);
         using var command = connection.CreateCommand();
         command.CommandText = "INSERT INTO keywords (word, weight) VALUES ('snapshot-marker', 1);"

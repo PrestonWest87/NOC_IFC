@@ -41,7 +41,6 @@ public partial class NocIfcDbContext
         ("fiber_email_contacts", "sort_order"), ("monitored_location_contacts", "sort_order"),
         ("network_order_circuits", "sort_order"), ("onpage_email_contacts", "sort_order"),
         ("operational_emails", "bcc_copy_only"), ("solarwinds_alerts", "needs_dispatch"),
-        ("system_config", "gmail_smtp_enabled"),
     ];
 
     // Model corrections so EF behaves like, and migrations recreate, the Alembic 20261125_0025 schema

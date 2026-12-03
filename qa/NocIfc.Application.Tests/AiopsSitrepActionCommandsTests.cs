@@ -104,7 +104,7 @@ public sealed class AiopsSitrepActionCommandsTests
 
     private static AiSmtpSettings ActiveAiSettings() => new(
         "https://llm.example.test", "openai_compatible", true, "test-model", true, 8192,
-        "smtp", false, null, null, null, null, null, false, false, "", "", false, false, false);
+        false, null, null, null, null, null, false);
 
     private sealed class StubActionStore : IAiopsSitrepActionStore, ICisaKevStore
     {

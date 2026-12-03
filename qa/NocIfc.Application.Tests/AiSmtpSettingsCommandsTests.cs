@@ -16,15 +16,10 @@ public sealed class AiSmtpSettingsCommandsTests
         var update = EmptyUpdate() with
         {
             LlmProvider = " OLLAMA_NATIVE ",
-            ActiveSmtpProvider = "gmail",
-            GmailSmtpEnabled = true,
-            GmailSmtpUsername = "noc@example.com",
-            GmailSmtpClientId = "client-id",
-            GmailSmtpClientSecret = "client-secret",
-            GmailSmtpRefreshToken = "refresh-token",
+            SmtpEnabled = true,
+            SmtpSender = "noc@example.com",
             ProvidedFields = new HashSet<string>([
-                "llm_provider", "active_smtp_provider", "gmail_smtp_enabled", "gmail_smtp_username",
-                "gmail_smtp_client_id", "gmail_smtp_client_secret", "gmail_smtp_refresh_token",
+                "llm_provider", "smtp_enabled", "smtp_sender",
             ], StringComparer.Ordinal),
         };
 
@@ -37,7 +32,6 @@ public sealed class AiSmtpSettingsCommandsTests
         await Assert.ThrowsAsync<ArgumentException>(() => commands.SaveAsync(
             EmptyUpdate() with
             {
-                ActiveSmtpProvider = "invalid",
                 ProvidedFields = new HashSet<string>(["active_smtp_provider"], StringComparer.Ordinal),
             },
             CancellationToken.None));
@@ -72,8 +66,7 @@ public sealed class AiSmtpSettingsCommandsTests
 
     private static AiSmtpSettingsUpdate EmptyUpdate() => new(
         null, null, null, null, null, null,
-        null, null, null, null, null, null, null, null,
-        null, null, null, null, null, null,
+        null, null, null, null, null, null, null,
         new HashSet<string>(StringComparer.Ordinal));
 
     private sealed class StubStore : IAiSmtpSettingsStore

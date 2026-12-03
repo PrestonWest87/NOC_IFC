@@ -91,20 +91,13 @@ public sealed class ThreatHuntingCommandsTests
         LlmModelName: "qwen3:8b",
         IsActive: active,
         LlmContextWindow: 8192,
-        ActiveSmtpProvider: "smtp",
         SmtpEnabled: false,
         SmtpServer: null,
         SmtpPort: null,
         SmtpUsername: null,
         SmtpSender: null,
         SmtpRecipient: null,
-        SmtpPasswordConfigured: false,
-        GmailSmtpEnabled: false,
-        GmailSmtpUsername: "",
-        GmailSmtpSender: "",
-        GmailSmtpClientIdConfigured: false,
-        GmailSmtpClientSecretConfigured: false,
-        GmailSmtpRefreshTokenConfigured: false);
+        SmtpPasswordConfigured: false);
 
     private sealed class StubIntegrationSettings : IOperationalIntegrationSettingsStore
     {

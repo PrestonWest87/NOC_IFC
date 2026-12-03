@@ -240,16 +240,8 @@ public sealed class OperationalEmailSendCommands(
         }
 
         var settings = await smtpSettings.GetAsync(cancellationToken);
-        var provider = string.IsNullOrWhiteSpace(settings?.ActiveSmtpProvider) ? "smtp" : settings.ActiveSmtpProvider;
-        var senderAddress = provider switch
-        {
-            "gmail" => OperationalEmailRules.ParseAddress(
-                string.IsNullOrWhiteSpace(settings?.GmailSmtpSender)
-                    ? settings?.GmailSmtpUsername
-                    : settings.GmailSmtpSender),
-            "smtp" => OperationalEmailRules.ParseAddress(settings?.SmtpSender),
-            _ => "",
-        };
+        const string provider = "smtp";
+        var senderAddress = OperationalEmailRules.ParseAddress(settings?.SmtpSender);
         var needsFiberDirectories = definition.NetworkOrderAutofill
             || OperationalEmailTemplateCatalog.FiberCircuitBccKeys.Contains(templateKey);
         var context = new SendContext(

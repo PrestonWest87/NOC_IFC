@@ -2329,13 +2329,6 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("id");
 
-                    b.Property<string>("ActiveSmtpProvider")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("VARCHAR(16)")
-                        .HasDefaultValue("smtp")
-                        .HasColumnName("active_smtp_provider");
-
                     b.Property<string>("AlertedEqIds")
                         .HasColumnType("TEXT")
                         .HasColumnName("alerted_eq_ids");
@@ -2424,35 +2417,6 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                     b.Property<int?>("GlobalRiskOffset")
                         .HasColumnType("INTEGER")
                         .HasColumnName("global_risk_offset");
-
-                    b.Property<string>("GmailSmtpClientId")
-                        .HasColumnType("VARCHAR(255)")
-                        .HasColumnName("gmail_smtp_client_id");
-
-                    b.Property<string>("GmailSmtpClientSecret")
-                        .HasColumnType("TEXT")
-                        .HasColumnName("gmail_smtp_client_secret");
-
-                    b.Property<bool>("GmailSmtpEnabled")
-                        .HasColumnType("BOOLEAN")
-                        .HasColumnName("gmail_smtp_enabled")
-                        .HasDefaultValueSql("0");
-
-                    b.Property<string>("GmailSmtpPassword")
-                        .HasColumnType("TEXT")
-                        .HasColumnName("gmail_smtp_password");
-
-                    b.Property<string>("GmailSmtpRefreshToken")
-                        .HasColumnType("TEXT")
-                        .HasColumnName("gmail_smtp_refresh_token");
-
-                    b.Property<string>("GmailSmtpSender")
-                        .HasColumnType("VARCHAR(254)")
-                        .HasColumnName("gmail_smtp_sender");
-
-                    b.Property<string>("GmailSmtpUsername")
-                        .HasColumnType("VARCHAR(254)")
-                        .HasColumnName("gmail_smtp_username");
 
                     b.Property<string>("InternalBrief")
                         .HasColumnType("TEXT")

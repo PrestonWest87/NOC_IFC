@@ -211,7 +211,6 @@ builder.Services.AddScoped<IRegionalWildfireProvider>(services => services.GetRe
 builder.Services.AddScoped<RegionalWildfireQueries>();
 builder.Services.AddScoped<IElasticEventSource>(_ => new ElasticSearchClient());
 builder.Services.AddScoped<IFailedLoginAlertStore, SqliteFailedLoginAlertStore>();
-builder.Services.AddHttpClient<GmailOAuthTokenProvider>(client => client.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddScoped<SqliteEmailSender>();
 builder.Services.AddScoped<IEmailSender>(services => services.GetRequiredService<SqliteEmailSender>());
 builder.Services.AddScoped<IOperationalEmailSender>(services => services.GetRequiredService<SqliteEmailSender>());

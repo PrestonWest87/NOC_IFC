@@ -506,8 +506,7 @@ public sealed class OperationalEmailSendCommandsTests
     {
         private static readonly AiSmtpSettings Value = new(
             null, "openai_compatible", false, null, null, null,
-            "smtp", true, "smtp.example.com", 587, null, "noc@example.com", null, false,
-            false, "", "", false, false, false);
+            true, "smtp.example.com", 587, null, "noc@example.com", null, false);
 
         public Task<AiSmtpSettings?> GetAsync(CancellationToken cancellationToken) => Task.FromResult<AiSmtpSettings?>(Value);
         public Task<string> GetSavedLlmApiKeyForProviderAsync(string provider, CancellationToken cancellationToken) => Task.FromResult("");

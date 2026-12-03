@@ -17,6 +17,14 @@ The baseline migration reproduces the canonical Alembic schema exactly: column t
 
 If the legacy crime-dispatch column is missing, adoption adds it, marks existing incidents undispatched, and creates its index. If the legacy node-alias index is unique, adoption changes it to the non-unique index in the EF baseline. Extra known node-alias lookup indexes are left intact. These repairs, plus `__EFMigrationsHistory`, are committed in one transaction; no existing table or row is deleted.
 
+## EF migrations after the baseline
+
+| Migration | Change | Data effect |
+|---|---|---|
+| `RemoveGmailSender` | Drops `system_config.active_smtp_provider` and the seven `gmail_smtp_*` columns with plain `ALTER TABLE … DROP COLUMN`, so the rest of the table is not rebuilt. | Deletes the saved Gmail OAuth client ID, client secret, and refresh token. Installs that had Gmail selected must configure the SMTP relay. Delivery history keeps its `smtp_provider` values. **This is the first schema-changing migration: the Python release cannot run on the database afterwards.** |
+
+A test pins the fresh schema to the Alembic baseline plus exactly the changes in this table.
+
 ## Data conventions carried over
 
 Rows written through EF keep the existing data's storage conventions: `yyyy-MM-dd HH:mm:ss.ffffff` date text, app-applied column defaults from `contracts/column_defaults.json`, and on-update timestamps. See [`NocIfcDbContext.SqlAlchemyCompatibility`](src/NocIfc.Infrastructure/Persistence/EntityFramework/NocIfcDbContext.SqlAlchemyCompatibility.md). The raw-SQL stores under `Persistence/Sqlite/` use the same format.

@@ -195,8 +195,8 @@ AI & SMTP configuration.
 
 ### Returns
 - LLM Configuration card (provider selector, endpoint, optional API key with show/hide, model name, context window, enable toggle, test connection button)
-- SMTP Broadcast card retains the existing SMTP relay and Gmail credentials/configuration side by side, with an active-profile selector, separate enable switches, and a saved-profile test-email control.
-- Configuration editor covers LLM provider/endpoint/model/key, the existing SMTP server/credentials/sender/recipient, Gmail account/OAuth client/refresh-token/From address, and active sender selection. SMTP passwords and Gmail OAuth secrets are write-only; blank credential fields preserve saved values.
+- SMTP Broadcast card configures the SMTP relay (server, port, credentials, sender, fallback recipient, enable switch) and a saved-settings test-email control.
+- Configuration editor covers LLM provider/endpoint/model/key, and the SMTP server/credentials/sender/fallback recipient. The SMTP password is write-only; a blank password field preserves the saved value.
 - LLM connection test uses the selected provider through `POST /api/v1/llm/test-connection`; supported options are OpenAI-compatible, Ollama OpenAI-compatible, Ollama native, and vLLM.
 - Editing is administrator-only; risk overrides, scheduler schedules, application defaults, and failed-login alert settings are in `ApplicationSettingsTab`.
 

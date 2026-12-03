@@ -14,10 +14,8 @@ public sealed class AiSmtpSettingsUpdateRequest
         var allowed = new HashSet<string>(
             [
                 "llm_endpoint", "llm_api_key", "llm_model_name", "llm_provider", "is_active",
-                "llm_context_window", "active_smtp_provider", "smtp_enabled", "smtp_server",
+                "llm_context_window", "smtp_enabled", "smtp_server",
                 "smtp_port", "smtp_username", "smtp_password", "smtp_sender", "smtp_recipient",
-                "gmail_smtp_username", "gmail_smtp_client_id", "gmail_smtp_client_secret",
-                "gmail_smtp_refresh_token", "gmail_smtp_sender", "gmail_smtp_enabled",
             ],
             StringComparer.Ordinal);
         var unknown = Values.Keys.FirstOrDefault(field => !allowed.Contains(field));
@@ -33,7 +31,6 @@ public sealed class AiSmtpSettingsUpdateRequest
             ReadString("llm_provider"),
             ReadBoolean("is_active"),
             ReadInteger("llm_context_window"),
-            ReadString("active_smtp_provider"),
             ReadBoolean("smtp_enabled"),
             ReadString("smtp_server"),
             ReadInteger("smtp_port"),
@@ -41,12 +38,6 @@ public sealed class AiSmtpSettingsUpdateRequest
             ReadString("smtp_password"),
             ReadString("smtp_sender"),
             ReadString("smtp_recipient"),
-            ReadString("gmail_smtp_username"),
-            ReadString("gmail_smtp_client_id"),
-            ReadString("gmail_smtp_client_secret"),
-            ReadString("gmail_smtp_refresh_token"),
-            ReadString("gmail_smtp_sender"),
-            ReadBoolean("gmail_smtp_enabled"),
             Values.Keys.ToHashSet(StringComparer.Ordinal));
     }
 
@@ -97,20 +88,13 @@ public sealed record AiSmtpSettingsResponse(
     [property: JsonPropertyName("llm_model_name")] string? LlmModelName,
     [property: JsonPropertyName("is_active")] bool? IsActive,
     [property: JsonPropertyName("llm_context_window")] int? LlmContextWindow,
-    [property: JsonPropertyName("active_smtp_provider")] string ActiveSmtpProvider,
     [property: JsonPropertyName("smtp_enabled")] bool? SmtpEnabled,
     [property: JsonPropertyName("smtp_server")] string? SmtpServer,
     [property: JsonPropertyName("smtp_port")] int? SmtpPort,
     [property: JsonPropertyName("smtp_username")] string? SmtpUsername,
     [property: JsonPropertyName("smtp_sender")] string? SmtpSender,
     [property: JsonPropertyName("smtp_recipient")] string? SmtpRecipient,
-    [property: JsonPropertyName("smtp_password_configured")] bool SmtpPasswordConfigured,
-    [property: JsonPropertyName("gmail_smtp_enabled")] bool GmailSmtpEnabled,
-    [property: JsonPropertyName("gmail_smtp_username")] string GmailSmtpUsername,
-    [property: JsonPropertyName("gmail_smtp_sender")] string GmailSmtpSender,
-    [property: JsonPropertyName("gmail_smtp_client_id_configured")] bool GmailSmtpClientIdConfigured,
-    [property: JsonPropertyName("gmail_smtp_client_secret_configured")] bool GmailSmtpClientSecretConfigured,
-    [property: JsonPropertyName("gmail_smtp_refresh_token_configured")] bool GmailSmtpRefreshTokenConfigured)
+    [property: JsonPropertyName("smtp_password_configured")] bool SmtpPasswordConfigured)
 {
     public static AiSmtpSettingsResponse From(AiSmtpSettings settings) => new(
         settings.LlmEndpoint,
@@ -119,20 +103,13 @@ public sealed record AiSmtpSettingsResponse(
         settings.LlmModelName,
         settings.IsActive,
         settings.LlmContextWindow,
-        settings.ActiveSmtpProvider,
         settings.SmtpEnabled,
         settings.SmtpServer,
         settings.SmtpPort,
         settings.SmtpUsername,
         settings.SmtpSender,
         settings.SmtpRecipient,
-        settings.SmtpPasswordConfigured,
-        settings.GmailSmtpEnabled,
-        settings.GmailSmtpUsername,
-        settings.GmailSmtpSender,
-        settings.GmailSmtpClientIdConfigured,
-        settings.GmailSmtpClientSecretConfigured,
-        settings.GmailSmtpRefreshTokenConfigured);
+        settings.SmtpPasswordConfigured);
 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

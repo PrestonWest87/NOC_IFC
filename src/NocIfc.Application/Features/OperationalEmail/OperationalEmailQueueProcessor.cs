@@ -72,7 +72,7 @@ public sealed class OperationalEmailQueueProcessor(
         }
 
         var settings = await smtpSettings.GetAsync(cancellationToken);
-        var provider = string.IsNullOrWhiteSpace(settings?.ActiveSmtpProvider) ? "smtp" : settings.ActiveSmtpProvider;
+        const string provider = "smtp";
         var sender = OperationalEmailRules.GlobalSenderRecipient(settings);
         var deliveryId = await emailStore.CreateDeliverySnapshotAsync(
             emailId, provider, sender, DateTime.UtcNow, cancellationToken);

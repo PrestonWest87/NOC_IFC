@@ -142,7 +142,7 @@ public sealed class ShiftLogbookCommandsTests
 
     private static AiSmtpSettings AiSettings(bool active, int? contextWindow = null) => new(
         "https://llm.example.test", "openai_compatible", true, "test-model", active, contextWindow,
-        "smtp", false, null, null, null, null, null, false, false, "", "", false, false, false);
+        false, null, null, null, null, null, false);
 
     private static ShiftLogbookCommands Commands(StubStore store) =>
         new(store, new StubAiSmtpSettings(AiSettings(active: false)), new StubLlmClient());

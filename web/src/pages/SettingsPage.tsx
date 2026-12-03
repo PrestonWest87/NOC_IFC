@@ -151,22 +151,10 @@ export function SettingsPage() {
     mutationFn: (data: any) => {
       const payload = { ...data };
       const clearLlmApiKey = !!payload.clear_llm_api_key;
-      const clearGmailClientId = !!payload.clear_gmail_smtp_client_id;
-      const clearGmailClientSecret = !!payload.clear_gmail_smtp_client_secret;
-      const clearGmailRefreshToken = !!payload.clear_gmail_smtp_refresh_token;
       delete payload.clear_llm_api_key;
-      delete payload.clear_gmail_smtp_client_id;
-      delete payload.clear_gmail_smtp_client_secret;
-      delete payload.clear_gmail_smtp_refresh_token;
       if (clearLlmApiKey) payload.llm_api_key = "";
       else if (!String(payload.llm_api_key || "").trim()) delete payload.llm_api_key;
       if (!String(payload.smtp_password || "").trim()) delete payload.smtp_password;
-      if (clearGmailClientId) payload.gmail_smtp_client_id = "";
-      else if (!String(payload.gmail_smtp_client_id || "").trim()) delete payload.gmail_smtp_client_id;
-      if (clearGmailClientSecret) payload.gmail_smtp_client_secret = "";
-      else if (!String(payload.gmail_smtp_client_secret || "").trim()) delete payload.gmail_smtp_client_secret;
-      if (clearGmailRefreshToken) payload.gmail_smtp_refresh_token = "";
-      else if (!String(payload.gmail_smtp_refresh_token || "").trim()) delete payload.gmail_smtp_refresh_token;
       return api.post("/admin/config", payload);
     },
     onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["settings-config"] }); alert("Configuration saved."); },
@@ -955,13 +943,6 @@ function AiSmtpTab({ config, configLoading, saveConfigMutation, readOnly }: { co
        smtp_sender: config.smtp_sender || "",
        smtp_recipient: config.smtp_recipient || "",
        smtp_enabled: config.smtp_enabled ?? false,
-       active_smtp_provider: config.active_smtp_provider || "smtp",
-       gmail_smtp_username: config.gmail_smtp_username || "",
-       gmail_smtp_client_id: "",
-       gmail_smtp_client_secret: "",
-       gmail_smtp_refresh_token: "",
-       gmail_smtp_sender: config.gmail_smtp_sender || "",
-       gmail_smtp_enabled: config.gmail_smtp_enabled ?? false,
      });
   }
 
@@ -1035,19 +1016,9 @@ function AiSmtpTab({ config, configLoading, saveConfigMutation, readOnly }: { co
 
       <Card title="SMTP Broadcast" icon={Mail}>
         <p style={{ margin: "-0.35rem 0 0.8rem", color: "var(--text-muted)", fontSize: "0.74rem" }}>
-          Both sender profiles are saved side by side. The active profile below is used for all IFC email, including operational messages, scheduled email, alerts, and recovery messages.
+          This SMTP relay is used for all IFC email, including operational messages, scheduled email, alerts, and recovery messages.
         </p>
-        <div style={{ marginBottom: "0.85rem", maxWidth: 360 }}>
-          <SectionTitle text="Active email sender" />
-          <select style={inputStyle} disabled={readOnly} value={form.active_smtp_provider} onChange={e => upd("active_smtp_provider", e.target.value)}>
-            <option value="smtp">Existing SMTP configuration</option>
-            <option value="gmail">External Gmail account</option>
-          </select>
-        </div>
-
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "0.9rem" }}>
-          <section style={{ border: "1px solid var(--border-primary)", borderRadius: "var(--radius-sm)", padding: "0.8rem" }}>
-            <SectionTitle text="Existing SMTP profile" />
+        <section style={{ border: "1px solid var(--border-primary)", borderRadius: "var(--radius-sm)", padding: "0.8rem", maxWidth: 640 }}>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.65rem" }}>
               <div>
                 <SectionTitle text="Server" />
@@ -1070,65 +1041,20 @@ function AiSmtpTab({ config, configLoading, saveConfigMutation, readOnly }: { co
                 <input style={inputStyle} disabled={readOnly} value={form.smtp_sender} onChange={e => upd("smtp_sender", e.target.value)} placeholder="noc@example.com" />
               </div>
               <div>
-                <SectionTitle text="Default recipient" />
+                <SectionTitle text="Fallback recipient" />
                 <input style={inputStyle} disabled={readOnly} value={form.smtp_recipient} onChange={e => upd("smtp_recipient", e.target.value)} placeholder="admin@example.com" />
               </div>
             </div>
             <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", marginTop: "0.65rem", fontSize: "0.8rem", color: "var(--text-primary)" }}>
               <input type="checkbox" disabled={readOnly} checked={form.smtp_enabled} onChange={e => upd("smtp_enabled", e.target.checked)} />
-              Enable existing SMTP profile
+              Enable SMTP
             </label>
           </section>
 
-          <section style={{ border: "1px solid var(--border-primary)", borderRadius: "var(--radius-sm)", padding: "0.8rem" }}>
-            <SectionTitle text="Gmail profile" />
-            <div style={{ color: "var(--text-muted)", fontSize: "0.72rem", margin: "-0.2rem 0 0.7rem" }}>
-              Uses smtp.gmail.com:587 with STARTTLS and Google OAuth 2.0 XOAUTH2. Use a Web application OAuth client, grant the <code>https://mail.google.com/</code> scope, and obtain an offline refresh token with the <a href="https://developers.google.com/oauthplayground/" target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent-blue)" }}>Google OAuth 2.0 Playground</a>. Workspace admins may need to trust the OAuth client and allow the Gmail scope. Google test-mode grants can expire after seven days. No account or App Password is used.
-            </div>
-            <div style={{ display: "grid", gap: "0.65rem" }}>
-              <label style={{ fontSize: "0.76rem" }}>
-                Gmail / Google Workspace account
-                <input type="email" autoComplete="username" style={{ ...inputStyle, marginTop: 4 }} disabled={readOnly} value={form.gmail_smtp_username} onChange={e => upd("gmail_smtp_username", e.target.value)} placeholder="noc.account@gmail.com" />
-              </label>
-              <label style={{ fontSize: "0.76rem" }}>
-                OAuth client ID
-                <input type="text" autoComplete="off" style={{ ...inputStyle, marginTop: 4 }} disabled={readOnly} value={form.gmail_smtp_client_id} onChange={e => upd("gmail_smtp_client_id", e.target.value)} placeholder={config?.gmail_smtp_client_id_configured ? "Saved client ID; blank keeps it" : "Google Cloud OAuth client ID"} />
-                <span style={{ display: "block", color: "var(--text-muted)", fontSize: "0.68rem", marginTop: 3 }}>
-                  Configured: {config?.gmail_smtp_client_id_configured ? "Yes" : "No"}.
-                </span>
-                {!readOnly && config?.gmail_smtp_client_id_configured && <button type="button" disabled={saveConfigMutation.isPending} onClick={() => saveConfigMutation.mutate({ clear_gmail_smtp_client_id: true })} style={{ ...btn("var(--accent-red)"), marginTop: 5, padding: "0.35rem 0.55rem" }}>Clear OAuth client ID</button>}
-              </label>
-              <label style={{ fontSize: "0.76rem" }}>
-                OAuth client secret
-                <input type="password" autoComplete="new-password" style={{ ...inputStyle, marginTop: 4 }} disabled={readOnly} value={form.gmail_smtp_client_secret} onChange={e => upd("gmail_smtp_client_secret", e.target.value)} placeholder={config?.gmail_smtp_client_secret_configured ? "Saved client secret; blank keeps it" : "Google Cloud OAuth client secret"} />
-                <span style={{ display: "block", color: "var(--text-muted)", fontSize: "0.68rem", marginTop: 3 }}>
-                  Configured: {config?.gmail_smtp_client_secret_configured ? "Yes" : "No"}. The saved secret is never returned to the browser.
-                </span>
-                {!readOnly && config?.gmail_smtp_client_secret_configured && <button type="button" disabled={saveConfigMutation.isPending} onClick={() => saveConfigMutation.mutate({ clear_gmail_smtp_client_secret: true })} style={{ ...btn("var(--accent-red)"), marginTop: 5, padding: "0.35rem 0.55rem" }}>Clear OAuth client secret</button>}
-              </label>
-              <label style={{ fontSize: "0.76rem" }}>
-                OAuth refresh token
-                <input type="password" autoComplete="new-password" style={{ ...inputStyle, marginTop: 4 }} disabled={readOnly} value={form.gmail_smtp_refresh_token} onChange={e => upd("gmail_smtp_refresh_token", e.target.value)} placeholder={config?.gmail_smtp_refresh_token_configured ? "Saved refresh token; blank keeps it" : "Offline refresh token for Gmail scope"} />
-                <span style={{ display: "block", color: "var(--text-muted)", fontSize: "0.68rem", marginTop: 3 }}>
-                  Configured: {config?.gmail_smtp_refresh_token_configured ? "Yes" : "No"}. Access tokens are refreshed automatically for sending.
-                </span>
-                {!readOnly && config?.gmail_smtp_refresh_token_configured && <button type="button" disabled={saveConfigMutation.isPending} onClick={() => saveConfigMutation.mutate({ clear_gmail_smtp_refresh_token: true })} style={{ ...btn("var(--accent-red)"), marginTop: 5, padding: "0.35rem 0.55rem" }}>Clear refresh token</button>}
-              </label>
-              <label style={{ fontSize: "0.76rem" }}>
-                From address (defaults to account)
-                <input type="email" style={{ ...inputStyle, marginTop: 4 }} disabled={readOnly} value={form.gmail_smtp_sender} onChange={e => upd("gmail_smtp_sender", e.target.value)} placeholder={form.gmail_smtp_username || "noc.account@gmail.com"} />
-              </label>
-            </div>
-            <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", marginTop: "0.65rem", fontSize: "0.8rem", color: "var(--text-primary)" }}>
-              <input type="checkbox" disabled={readOnly} checked={form.gmail_smtp_enabled} onChange={e => upd("gmail_smtp_enabled", e.target.checked)} />
-              Enable Gmail profile
-            </label>
-          </section>
-        </div>
 
         <div style={{ borderTop: "1px solid var(--border-primary)", marginTop: "0.85rem", paddingTop: "0.85rem" }}>
-          <SectionTitle text="Send a test email through the active profile" />
-          <div style={{ color: "var(--text-muted)", fontSize: "0.7rem", margin: "-0.2rem 0 0.5rem" }}>Save the configuration first; the test uses the saved active profile.</div>
+          <SectionTitle text="Send a test email" />
+          <div style={{ color: "var(--text-muted)", fontSize: "0.7rem", margin: "-0.2rem 0 0.5rem" }}>Save the configuration first; the test uses the saved SMTP settings.</div>
           <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
             <input type="email" style={{ ...inputStyle, maxWidth: 340 }} disabled={readOnly || testSmtpMutation.isPending} value={smtpTestRecipient} onChange={e => setSmtpTestRecipient(e.target.value)} placeholder="your.address@example.com" />
             {!readOnly && <button type="button" disabled={testSmtpMutation.isPending || !smtpTestRecipient.trim()} onClick={() => { setSmtpTestResult(null); testSmtpMutation.mutate(); }} style={btn("var(--accent-cyan)")}>
@@ -1139,7 +1065,7 @@ function AiSmtpTab({ config, configLoading, saveConfigMutation, readOnly }: { co
         </div>
       </Card>
 
-      {!readOnly && <button onClick={() => saveConfigMutation.mutate(form, { onSuccess: () => setForm((previous: any) => ({ ...previous, smtp_password: "", gmail_smtp_client_id: "", gmail_smtp_client_secret: "", gmail_smtp_refresh_token: "" })) })} disabled={saveConfigMutation.isPending} style={{ ...btn("var(--accent-green)"), alignSelf: "flex-start" }}>
+      {!readOnly && <button onClick={() => saveConfigMutation.mutate(form, { onSuccess: () => setForm((previous: any) => ({ ...previous, smtp_password: "" })) })} disabled={saveConfigMutation.isPending} style={{ ...btn("var(--accent-green)"), alignSelf: "flex-start" }}>
         <Save size={14} /> {saveConfigMutation.isPending ? "Saving..." : "Save Configuration"}
       </button>}
     </div>

@@ -7,6 +7,7 @@ EF Core migrations are the only schema history on `dev` and `dev-c`; Alembic and
 | File | Role |
 |---|---|
 | `*_Baseline_Alembic_20261125_0025.cs` | Creates the Alembic `20261125_0025` schema for new databases. Adopted databases record it as applied without running it. It was generated once and hand-edited to drop `AUTOINCREMENT` (Alembic integer keys are plain rowid aliases). **Never regenerate or edit it.** |
+| `*_RemoveGmailSender.cs` | Drops `system_config.active_smtp_provider` and the `gmail_smtp_*` columns with raw `ALTER TABLE … DROP COLUMN` instead of EF's `DropColumn`, which would rebuild `system_config` and add `AUTOINCREMENT`. Its `Down` re-adds the columns empty. |
 | `*.Designer.cs`, `NocIfcDbContextModelSnapshot.cs` | EF-generated model snapshots used to compute the next migration. |
 | `alembic_20261125_0025.schema` | Embedded normalized snapshot of the Alembic schema; see [`SchemaSnapshot`](../SchemaSnapshot.md). |
 

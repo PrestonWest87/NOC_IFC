@@ -4,17 +4,17 @@
 
 ## Responsibility and public entry points
 
-`SqliteEmailSender` implements `IEmailSender` and `IOperationalEmailSender`. It reads the current active profile from `system_config` for each message, so saved SMTP/Gmail provider changes apply across API and Worker processes without restart. Plain-text, HTML, and HTML-with-attachments methods use the standard subject prefix `[NOC FUSION]`; Operational Email supplies its own subject and a MIME alternative body without that prefix.
+`SqliteEmailSender` implements `IEmailSender` and `IOperationalEmailSender`. It reads the SMTP relay settings from `system_config` for each message, so saved changes apply across API and Worker processes without restart. Plain-text, HTML, and HTML-with-attachments methods use the standard subject prefix `[NOC FUSION]`; Operational Email supplies its own subject and a MIME alternative body without that prefix.
 
-## Provider selection and message construction
+## Profile and message construction
 
-The saved `active_smtp_provider` selects SMTP or Gmail. Missing provider defaults to SMTP. SMTP uses the configured host/port, sender, optional username/password; Gmail uses `smtp.gmail.com:587`, OAuth client/refresh-token fields, and OAuth2 authentication from [`GmailOAuthTokenProvider`](GmailOAuthTokenProvider.md). Disabled/incomplete/unsupported profiles return a failed `EmailSendResult` before opening an SMTP connection.
+SMTP uses the configured host/port, sender, and optional username/password. The Gmail sender was removed. Disabled or incomplete settings return a failed `EmailSendResult` before opening an SMTP connection.
 
 Operational Email requires at least one To recipient and creates To/Cc headers plus a text/HTML `multipart/alternative` body. Attachments are attached from the supplied in-memory bytes/content type. The Bcc list is intentionally not added to MIME headers: it is included only in the SMTP envelope recipient set. For normal sends without Bcc, MailKit derives the envelope from message To/Cc.
 
 ## Delivery and errors
 
-Every connection uses STARTTLS and a ten-second timeout. Gmail refreshes an access token just before SMTP authentication. Successful send is followed by graceful disconnect and returns success. OAuth errors are returned using their safe message; authentication, timeout, network, recipient, and other SMTP failures return a failed result rather than throwing. Caller cancellation is not treated as an ordinary timeout.
+Every connection uses STARTTLS and a ten-second timeout. Successful send is followed by graceful disconnect and returns success. Authentication, timeout, network, recipient, and other SMTP failures return a failed result rather than throwing. Caller cancellation is not treated as an ordinary timeout.
 
 ## Security and dependencies
 

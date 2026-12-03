@@ -22,8 +22,6 @@ public sealed class SqliteApplicationSettingsStoreTests
                     CREATE TABLE system_config (
                         id INTEGER PRIMARY KEY,
                         llm_provider TEXT NOT NULL,
-                        active_smtp_provider TEXT NOT NULL,
-                        gmail_smtp_enabled INTEGER NOT NULL,
                         public_app_url TEXT,
                         tech_stack TEXT,
                         monitored_asns TEXT,
@@ -34,11 +32,6 @@ public sealed class SqliteApplicationSettingsStoreTests
                         permission_catalog_version INTEGER NOT NULL,
                         scheduler_revision INTEGER NOT NULL,
                         scheduler_applied_revision INTEGER NOT NULL,
-                        gmail_smtp_username TEXT,
-                        gmail_smtp_client_id TEXT,
-                        gmail_smtp_client_secret TEXT,
-                        gmail_smtp_refresh_token TEXT,
-                        gmail_smtp_sender TEXT,
                         smtp_server TEXT,
                         smtp_sender TEXT,
                         smtp_enabled INTEGER

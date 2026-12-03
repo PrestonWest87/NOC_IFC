@@ -58,25 +58,11 @@ public sealed class OperationalEmailCatalogQueries(
         var saved = (await emailStore.GetTemplateDefaultsAsync(cancellationToken))
             .ToDictionary(template => template.TemplateKey, StringComparer.Ordinal);
         var settings = await aiSettings.GetAsync(cancellationToken);
-        var provider = string.IsNullOrEmpty(settings?.ActiveSmtpProvider) ? "smtp" : settings.ActiveSmtpProvider;
-        var sender = provider switch
-        {
-            "gmail" => string.IsNullOrEmpty(settings?.GmailSmtpSender)
-                ? settings?.GmailSmtpUsername ?? ""
-                : settings.GmailSmtpSender,
-            "smtp" => settings?.SmtpSender ?? "",
-            _ => "",
-        };
+        const string provider = "smtp";
+        var sender = settings?.SmtpSender ?? "";
         var senderRecipient = OperationalEmailRules.ParseAddress(sender);
-        var smtpEnabled = provider switch
-        {
-            "smtp" => settings?.SmtpEnabled == true && !string.IsNullOrWhiteSpace(settings.SmtpServer)
-                && !string.IsNullOrWhiteSpace(sender),
-            "gmail" => settings?.GmailSmtpEnabled == true && !string.IsNullOrWhiteSpace(settings.GmailSmtpUsername)
-                && settings.GmailSmtpClientIdConfigured && settings.GmailSmtpClientSecretConfigured
-                && settings.GmailSmtpRefreshTokenConfigured && !string.IsNullOrWhiteSpace(sender),
-            _ => false,
-        };
+        var smtpEnabled = settings?.SmtpEnabled == true && !string.IsNullOrWhiteSpace(settings.SmtpServer)
+            && !string.IsNullOrWhiteSpace(sender);
 
         var templates = new List<OperationalEmailTemplateView>(OperationalEmailTemplateCatalog.All.Count);
         foreach (var definition in OperationalEmailTemplateCatalog.All)

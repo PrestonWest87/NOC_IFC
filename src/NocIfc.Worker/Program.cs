@@ -64,7 +64,6 @@ builder.Services.AddSingleton<IBackupManager, SqliteBackupManager>();
 builder.Services.AddScoped<IAiSmtpSettingsStore, SqliteAiSmtpSettingsStore>();
 builder.Services.AddScoped<IOperationalDashboardStore, SqliteOperationalDashboardStore>();
 builder.Services.AddScoped<IOperationalEmailStore, SqliteOperationalEmailStore>();
-builder.Services.AddHttpClient<GmailOAuthTokenProvider>(client => client.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddScoped<SqliteEmailSender>();
 builder.Services.AddScoped<IEmailSender>(services => services.GetRequiredService<SqliteEmailSender>());
 builder.Services.AddScoped<IOperationalEmailSender>(services => services.GetRequiredService<SqliteEmailSender>());

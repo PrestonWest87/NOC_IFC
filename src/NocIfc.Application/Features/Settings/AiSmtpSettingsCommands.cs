@@ -11,20 +11,13 @@ public sealed record AiSmtpSettings(
     string? LlmModelName,
     bool? IsActive,
     int? LlmContextWindow,
-    string ActiveSmtpProvider,
     bool? SmtpEnabled,
     string? SmtpServer,
     int? SmtpPort,
     string? SmtpUsername,
     string? SmtpSender,
     string? SmtpRecipient,
-    bool SmtpPasswordConfigured,
-    bool GmailSmtpEnabled,
-    string GmailSmtpUsername,
-    string GmailSmtpSender,
-    bool GmailSmtpClientIdConfigured,
-    bool GmailSmtpClientSecretConfigured,
-    bool GmailSmtpRefreshTokenConfigured);
+    bool SmtpPasswordConfigured);
 
 public sealed record AiSmtpSettingsUpdate(
     string? LlmEndpoint,
@@ -33,7 +26,6 @@ public sealed record AiSmtpSettingsUpdate(
     string? LlmProvider,
     bool? IsActive,
     int? LlmContextWindow,
-    string? ActiveSmtpProvider,
     bool? SmtpEnabled,
     string? SmtpServer,
     int? SmtpPort,
@@ -41,12 +33,6 @@ public sealed record AiSmtpSettingsUpdate(
     string? SmtpPassword,
     string? SmtpSender,
     string? SmtpRecipient,
-    string? GmailSmtpUsername,
-    string? GmailSmtpClientId,
-    string? GmailSmtpClientSecret,
-    string? GmailSmtpRefreshToken,
-    string? GmailSmtpSender,
-    bool? GmailSmtpEnabled,
     IReadOnlySet<string> ProvidedFields);
 
 public sealed class AiSmtpSettingsCommands(IAiSmtpSettingsStore settings, IEmailSender emailSender)
@@ -61,15 +47,10 @@ public sealed class AiSmtpSettingsCommands(IAiSmtpSettingsStore settings, IEmail
         ["smtp_password"] = 1024,
         ["smtp_sender"] = 254,
         ["smtp_recipient"] = 2000,
-        ["gmail_smtp_username"] = 254,
-        ["gmail_smtp_client_id"] = 255,
-        ["gmail_smtp_client_secret"] = 1024,
-        ["gmail_smtp_refresh_token"] = 4096,
-        ["gmail_smtp_sender"] = 254,
     };
 
     private static readonly HashSet<string> BooleanFields =
-    ["is_active", "smtp_enabled", "gmail_smtp_enabled"];
+    ["is_active", "smtp_enabled"];
 
     public Task<AiSmtpSettings?> GetAsync(CancellationToken cancellationToken) =>
         settings.GetAsync(cancellationToken);
@@ -77,7 +58,7 @@ public sealed class AiSmtpSettingsCommands(IAiSmtpSettingsStore settings, IEmail
     public async Task SaveAsync(AiSmtpSettingsUpdate update, CancellationToken cancellationToken)
     {
         var allowed = TextLimits.Keys.Concat(BooleanFields)
-            .Concat(["llm_context_window", "smtp_port", "llm_provider", "active_smtp_provider"])
+            .Concat(["llm_context_window", "smtp_port", "llm_provider"])
             .ToHashSet(StringComparer.Ordinal);
         if (update.ProvidedFields.Count == 0)
         {
@@ -97,11 +78,6 @@ public sealed class AiSmtpSettingsCommands(IAiSmtpSettingsStore settings, IEmail
         CheckLength(update.SmtpPassword, "smtp_password", 1024);
         CheckLength(update.SmtpSender, "smtp_sender", 254);
         CheckLength(update.SmtpRecipient, "smtp_recipient", 2000);
-        CheckLength(update.GmailSmtpUsername, "gmail_smtp_username", 254);
-        CheckLength(update.GmailSmtpClientId, "gmail_smtp_client_id", 255);
-        CheckLength(update.GmailSmtpClientSecret, "gmail_smtp_client_secret", 1024);
-        CheckLength(update.GmailSmtpRefreshToken, "gmail_smtp_refresh_token", 4096);
-        CheckLength(update.GmailSmtpSender, "gmail_smtp_sender", 254);
 
         var provider = update.LlmProvider;
         if (update.ProvidedFields.Contains("llm_provider"))
@@ -113,11 +89,6 @@ public sealed class AiSmtpSettingsCommands(IAiSmtpSettingsStore settings, IEmail
             }
         }
 
-        if (update.ProvidedFields.Contains("active_smtp_provider")
-            && update.ActiveSmtpProvider is not ("smtp" or "gmail"))
-        {
-            throw new ArgumentException("active_smtp_provider must be either 'smtp' or 'gmail'.");
-        }
         if (update.ProvidedFields.Contains("smtp_port") && update.SmtpPort is not (>= 1 and <= 65535))
         {
             throw new ArgumentException("smtp_port must be an integer between 1 and 65535.");
@@ -149,7 +120,7 @@ public sealed class AiSmtpSettingsCommands(IAiSmtpSettingsStore settings, IEmail
         return await emailSender.SendPlainTextAsync(
             address,
             "SMTP configuration test",
-            "This message confirms that the active NOC IFC email sender can deliver mail.",
+            "This message confirms that the NOC IFC SMTP relay can deliver mail.",
             cancellationToken);
     }
 
@@ -157,7 +128,6 @@ public sealed class AiSmtpSettingsCommands(IAiSmtpSettingsStore settings, IEmail
     {
         "is_active" => update.IsActive,
         "smtp_enabled" => update.SmtpEnabled,
-        "gmail_smtp_enabled" => update.GmailSmtpEnabled,
         _ => null,
     };
 

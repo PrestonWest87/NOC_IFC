@@ -295,7 +295,6 @@ NOC_IFC/
 │   │   │   │   └── SqliteSchedulerSettingsStore.cs
 │   │   │   └── Queries/
 │   │   ├── Email/
-│   │   │   ├── GmailOAuthTokenProvider.cs
 │   │   │   └── SqliteEmailSender.cs
 │   │   ├── Security/
 │   │   │   └── BCryptPasswordVerifier.cs

@@ -110,8 +110,6 @@ public sealed class SqliteOperationalIntegrationSettingsStoreTests
             CREATE TABLE system_config (
                 id INTEGER PRIMARY KEY,
                 llm_provider TEXT NOT NULL,
-                active_smtp_provider TEXT NOT NULL,
-                gmail_smtp_enabled INTEGER NOT NULL,
                 public_app_url TEXT,
                 tech_stack TEXT,
                 monitored_asns TEXT,
@@ -137,14 +135,14 @@ public sealed class SqliteOperationalIntegrationSettingsStoreTests
                 crime_alert_email TEXT
             );
             INSERT INTO system_config (
-                llm_provider, active_smtp_provider, gmail_smtp_enabled,
+                llm_provider,
                 failed_login_alert_enabled, failed_login_alert_recipients,
                 failed_login_alert_threshold, failed_login_alert_window_minutes,
                 permission_catalog_version, scheduler_revision, scheduler_applied_revision,
                 remedyforce_ticket_email, elastic_url, elastic_api_key, elastic_verify_certs,
                 elastic_request_timeout, elastic_max_results, crime_alert_sms
             ) VALUES (
-                'openai_compatible', 'smtp', 0, 0, '', 5, 5, 0, 0, 0,
+                'openai_compatible', 0, '', 5, 5, 0, 0, 0,
                 'database-ticket@example.com', '', '', 0, 30, 1000, ''
             );
             CREATE TABLE account_audit_events (

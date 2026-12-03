@@ -25,7 +25,7 @@ public static class DatabaseMigrator
 
     public static string LatestMigrationId => KnownMigrations.Value[^1];
 
-    private static string BaselineMigrationId => KnownMigrations.Value[0];
+    public static string BaselineMigrationId => KnownMigrations.Value[0];
 
     public static IReadOnlyList<string> Migrate(string databasePath, ILogger? logger = null)
     {

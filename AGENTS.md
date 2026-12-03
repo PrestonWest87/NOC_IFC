@@ -22,6 +22,20 @@ On `dev`, the same C# runtime uses project `noc-ifc-dev`, `./data-dev`, and host
 - [x] Remove `migrations/`, `src/core/`, `src/models/`, `tools/offline-python/`, and `alembic.ini`; update Documentation.
 - [x] Verify 307 .NET tests, the backend Docker build, adoption of a live-shaped database through Compose, offline restore of a Python-era backup, and that the Python `main` release still starts on an adopted database.
 
+## Active Implementation Plan — Email Simplification (issue #3)
+
+**Implementation branch:** `dev`. Scope is GitHub issue #3 as amended by its review comment: all 11 Operational Email templates stay (Fiber Maintenance remains separate from Maintenance Notice), Fiber Outage ONPAGE is a one-shot page outside the outage thread, Operational Email recipients stay uncapped, and the Gmail sender is removed. `NocOnpageEmail`/`ItnetworkOnpageEmail` (automatic escalation group addresses) and the `SmtpRecipient` fallback stay.
+
+- [ ] Phase 1: Remove the Gmail sender, provider switch, Gmail settings UI, and `system_config` Gmail/provider columns (new EF migration); keep delivery `smtp_provider` history.
+- [ ] Phase 2: Use `RemedyforceTicketEmail` for manual AIOps tickets, consolidate account-email `QueueEmail()` copies into one sender, and share one recipient parser (cap only where deliberate).
+- [ ] Phase 3: Replace browser-built `/email/send` with server-built Regional Grid sitrep endpoints.
+- [ ] Phase 4: Stop linking outage Update/Resolution to Fiber Outage ONPAGE and exclude ONPAGE from circuit-scoped BCC.
+- [ ] Phase 5: Share one HTML email layout across briefs, reports, sitreps, and the Operational Email HTML alternative.
+- [ ] Phase 6: Fold hidden legacy template fields into current fields with an idempotent data migration and remove them from the catalog.
+- [ ] Phase 7: Pin current recipient/BCC behavior with tests, then make routing template data and collapse BCC splitting into one function; the UI reads the same routing data.
+- [ ] Phase 8: Share linked follow-up logic per lifecycle and unify follow-up source lookups.
+- [ ] Each phase: `dotnet test`, web build, migrate against a `data-dev` copy, docs updated, commit on `dev`.
+
 ## Historical Implementation Plans — Operational Email and Settings
 
 The completed checklists below record the Python-era `dev` work. That runtime was replaced on this branch by the user-directed C# merge on 2026-12-01; use the current runtime guidance above and the C# documentation below.

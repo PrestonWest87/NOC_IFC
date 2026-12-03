@@ -134,20 +134,4 @@ public partial class SystemConfig
     public string? CrimeAlertSms { get; set; }
 
     public string? CrimeAlertEmail { get; set; }
-
-    public string ActiveSmtpProvider { get; set; } = null!;
-
-    public string? GmailSmtpUsername { get; set; }
-
-    public string? GmailSmtpPassword { get; set; }
-
-    public string? GmailSmtpSender { get; set; }
-
-    public bool GmailSmtpEnabled { get; set; }
-
-    public string? GmailSmtpClientId { get; set; }
-
-    public string? GmailSmtpClientSecret { get; set; }
-
-    public string? GmailSmtpRefreshToken { get; set; }
 }

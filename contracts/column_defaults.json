@@ -711,12 +711,6 @@
     }
   },
   "system_config": {
-    "active_smtp_provider": {
-      "insert": {
-        "kind": "value",
-        "value": "smtp"
-      }
-    },
     "alerted_eq_ids": {
       "insert": {
         "kind": "value",
@@ -781,12 +775,6 @@
       "insert": {
         "kind": "value",
         "value": 0
-      }
-    },
-    "gmail_smtp_enabled": {
-      "insert": {
-        "kind": "value",
-        "value": false
       }
     },
     "internal_criticality_override": {

@@ -114,8 +114,6 @@ The legacy ER diagram is conceptual: its `(FK→)` labels do not distinguish enf
 │   port, user, pass, │                                  │
 │   sender, rcpt,     │                                  │
 │   enabled)          │                                  │
-│ active SMTP provider│                                  │
-│ Gmail account/app   │                                  │
 │ scoring_mode        │                                  │
 │ *_override_*        │                                  │
 │ unified_brief       │                                  │
@@ -310,14 +308,6 @@ The schema EF adopted is Alembic head `20261125_0025`; revisions `20261111_0012`
 | `smtp_sender` | String | YES | NULL | — |
 | `smtp_recipient` | String | YES | NULL | — |
 | `smtp_enabled` | Boolean | YES | `False` | — |
-| `active_smtp_provider` | String(16) | NO | `"smtp"` | — | Active global outbound profile: `smtp` or `gmail` |
-| `gmail_smtp_username` | String(254) | YES | NULL | — | Gmail/Google Workspace account address |
-| `gmail_smtp_password` | Text | YES | NULL | — | Retired legacy field; cleared by revision `20261112_0014` and no longer used |
-| `gmail_smtp_client_id` | String(255) | YES | NULL | — | OAuth client ID |
-| `gmail_smtp_client_secret` | Text | YES | NULL | — | OAuth client secret; API responses never return it |
-| `gmail_smtp_refresh_token` | Text | YES | NULL | — | Offline Gmail OAuth refresh token; API responses never return it |
-| `gmail_smtp_sender` | String(254) | YES | NULL | — | Optional From address; defaults to Gmail account |
-| `gmail_smtp_enabled` | Boolean | NO | `False` | — | Enables the Gmail profile |
 | `baseline_override_cyber` | Float | YES | `0.0` | — |
 | `baseline_override_phys` | Float | YES | `0.0` | — |
 | `unified_brief` | Text | YES | NULL | — |
@@ -919,7 +909,7 @@ Stores an immutable recipient/content/signature snapshot and the result of each 
 | `id` | Integer | NO | autoincrement | Primary key |
 | `operational_email_id` | Integer | NO | — | Indexed FK to `operational_emails.id`, `ON DELETE CASCADE` |
 | `status` | String(16) | NO | — | Indexed `sending`, `sent`, or `failed` state |
-| `smtp_provider` | String(16) | YES | NULL | Sender profile used for the attempt (`smtp` or `gmail`) |
+| `smtp_provider` | String(16) | YES | NULL | Sender profile used for the attempt; new rows are always `smtp`, and `gmail` remains only on deliveries sent before the Gmail sender was removed |
 | `sender_address` | String(254) | YES | NULL | Global configured From address at send time |
 | `signature_id` | Integer | YES | NULL | Indexed FK to selected signature, when present |
 | `signature_name` | String(100) | YES | NULL | Signature-name snapshot for this delivery |

@@ -41,43 +41,16 @@ public sealed class SqliteApplicationSettingsStore(SqliteConnectionFactory conne
         await connection.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT active_smtp_provider, smtp_server, smtp_sender, smtp_enabled,
-                   gmail_smtp_username, gmail_smtp_client_id, gmail_smtp_client_secret,
-                   gmail_smtp_refresh_token, gmail_smtp_sender, gmail_smtp_enabled
+            SELECT smtp_server, smtp_sender, smtp_enabled
             FROM system_config
             ORDER BY id
             LIMIT 1
             """;
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        if (!await reader.ReadAsync(cancellationToken))
-        {
-            return false;
-        }
-
-        var provider = ReadString(reader, 0);
-        if (string.IsNullOrEmpty(provider))
-        {
-            provider = "smtp";
-        }
-        if (provider == "smtp")
-        {
-            return !reader.IsDBNull(3) && reader.GetBoolean(3)
-                && !string.IsNullOrWhiteSpace(ReadString(reader, 1))
-                && !string.IsNullOrWhiteSpace(ReadString(reader, 2));
-        }
-        if (provider != "gmail")
-        {
-            return false;
-        }
-
-        var username = ReadString(reader, 4);
-        var sender = ReadString(reader, 8);
-        return !reader.IsDBNull(9) && reader.GetBoolean(9)
-            && !string.IsNullOrWhiteSpace(username)
-            && !string.IsNullOrWhiteSpace(ReadString(reader, 5))
-            && !string.IsNullOrWhiteSpace(ReadString(reader, 6))
-            && !string.IsNullOrWhiteSpace(ReadString(reader, 7))
-            && !string.IsNullOrWhiteSpace(string.IsNullOrEmpty(sender) ? username : sender);
+        return await reader.ReadAsync(cancellationToken)
+            && !reader.IsDBNull(2) && reader.GetBoolean(2)
+            && !string.IsNullOrWhiteSpace(ReadString(reader, 0))
+            && !string.IsNullOrWhiteSpace(ReadString(reader, 1));
     }
 
     public async Task SaveAsync(GlobalApplicationSettingsUpdate settings, CancellationToken cancellationToken)
@@ -137,13 +110,13 @@ public sealed class SqliteApplicationSettingsStore(SqliteConnectionFactory conne
         await using var insert = connection.CreateCommand();
         insert.CommandText = """
             INSERT INTO system_config (
-                llm_provider, active_smtp_provider, gmail_smtp_enabled,
+                llm_provider,
                 public_app_url, tech_stack, monitored_asns,
                 failed_login_alert_enabled, failed_login_alert_recipients,
                 failed_login_alert_threshold, failed_login_alert_window_minutes,
                 permission_catalog_version, scheduler_revision, scheduler_applied_revision
             ) VALUES (
-                'openai_compatible', 'smtp', 0,
+                'openai_compatible',
                 $public_app_url, $tech_stack, $monitored_asns,
                 $alert_enabled, $alert_recipients, $alert_threshold, $alert_window,
                 0, 0, 0

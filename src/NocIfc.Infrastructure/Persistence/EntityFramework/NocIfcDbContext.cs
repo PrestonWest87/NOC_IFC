@@ -1720,10 +1720,6 @@ public partial class NocIfcDbContext : DbContext
             entity.Property(e => e.Id)
                 .ValueGeneratedNever()
                 .HasColumnName("id");
-            entity.Property(e => e.ActiveSmtpProvider)
-                .HasDefaultValue("smtp")
-                .HasColumnType("VARCHAR(16)")
-                .HasColumnName("active_smtp_provider");
             entity.Property(e => e.AlertedEqIds).HasColumnName("alerted_eq_ids");
             entity.Property(e => e.AlertedWildfireIds).HasColumnName("alerted_wildfire_ids");
             entity.Property(e => e.BaselineOverrideCyber)
@@ -1760,21 +1756,6 @@ public partial class NocIfcDbContext : DbContext
                 .HasColumnType("DATETIME")
                 .HasColumnName("global_brief_time");
             entity.Property(e => e.GlobalRiskOffset).HasColumnName("global_risk_offset");
-            entity.Property(e => e.GmailSmtpClientId)
-                .HasColumnType("VARCHAR(255)")
-                .HasColumnName("gmail_smtp_client_id");
-            entity.Property(e => e.GmailSmtpClientSecret).HasColumnName("gmail_smtp_client_secret");
-            entity.Property(e => e.GmailSmtpEnabled)
-                .HasColumnType("BOOLEAN")
-                .HasColumnName("gmail_smtp_enabled");
-            entity.Property(e => e.GmailSmtpPassword).HasColumnName("gmail_smtp_password");
-            entity.Property(e => e.GmailSmtpRefreshToken).HasColumnName("gmail_smtp_refresh_token");
-            entity.Property(e => e.GmailSmtpSender)
-                .HasColumnType("VARCHAR(254)")
-                .HasColumnName("gmail_smtp_sender");
-            entity.Property(e => e.GmailSmtpUsername)
-                .HasColumnType("VARCHAR(254)")
-                .HasColumnName("gmail_smtp_username");
             entity.Property(e => e.InternalBrief).HasColumnName("internal_brief");
             entity.Property(e => e.InternalBriefTime)
                 .HasColumnType("DATETIME")

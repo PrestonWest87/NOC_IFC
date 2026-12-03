@@ -33,13 +33,7 @@ public static class OperationalEmailRules
         return MailAddress.TryCreate(value, out var address) ? address.Address : "";
     }
 
-    public static string GlobalSenderRecipient(AiSmtpSettings? settings)
-    {
-        var sender = settings?.ActiveSmtpProvider == "gmail"
-            ? string.IsNullOrEmpty(settings.GmailSmtpSender) ? settings.GmailSmtpUsername : settings.GmailSmtpSender
-            : settings?.SmtpSender;
-        return ParseAddress(sender);
-    }
+    public static string GlobalSenderRecipient(AiSmtpSettings? settings) => ParseAddress(settings?.SmtpSender);
 
     public static string JoinUnique(IEnumerable<string> values) =>
         string.Join(", ", values.Where(value => !string.IsNullOrWhiteSpace(value))

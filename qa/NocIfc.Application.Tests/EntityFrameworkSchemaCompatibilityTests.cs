@@ -6,31 +6,35 @@ using Xunit.Abstractions;
 
 namespace NocIfc.Application.Tests;
 
-// Runs against a real database opened read-only (NOC_IFC_DATABASE_PATH, or <repo>/data/noc_fusion.db
+// Runs against a migrated copy of a real database (NOC_IFC_DATABASE_PATH, or <repo>/data/noc_fusion.db
 // when present), otherwise against a freshly migrated temporary database. The source is never written.
 public sealed class EntityFrameworkSchemaCompatibilityTests(ITestOutputHelper output)
 {
     [Fact]
     public void EfModelMatchesSchemaAndReadsEveryRow()
     {
-        var path = DatabasePath();
-        string? temporary = null;
-        if (path is null)
-        {
-            path = temporary = Path.Combine(Path.GetTempPath(), $"noc-ifc-ef-read-{Guid.NewGuid():N}.db");
-            DatabaseMigrator.Migrate(temporary);
-            output.WriteLine("No real database; checked a freshly migrated one.");
-        }
+        var source = DatabasePath();
+        var temporary = Path.Combine(Path.GetTempPath(), $"noc-ifc-ef-read-{Guid.NewGuid():N}.db");
         try
         {
-            Check(path);
+            if (source is null)
+            {
+                output.WriteLine("No real database; checked a freshly migrated one.");
+            }
+            else
+            {
+                using var from = new SqliteConnection($"Data Source={source};Mode=ReadOnly;Pooling=False");
+                using var to = new SqliteConnection($"Data Source={temporary};Pooling=False");
+                from.Open();
+                to.Open();
+                from.BackupDatabase(to);
+            }
+            DatabaseMigrator.Migrate(temporary);
+            Check(temporary);
         }
         finally
         {
-            if (temporary is not null)
-            {
-                File.Delete(temporary);
-            }
+            File.Delete(temporary);
         }
     }
 
