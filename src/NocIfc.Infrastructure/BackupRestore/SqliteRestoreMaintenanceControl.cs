@@ -187,6 +187,11 @@ public sealed class SqliteRestoreMaintenanceControl(SqliteConnectionFactory conn
         return status;
     }
 
+    public RestoreProcessStatus? GetLatestProcessStatus(string process) =>
+        process is "worker" or "webhook"
+            ? ReadJson<RestoreProcessStatus>(Path.Combine(ProcessStatusDirectory, $"{process}.json"))
+            : null;
+
     private string ControlDirectory => Path.Combine(Path.GetDirectoryName(connections.DatabasePath)!, ".restore-control");
     private string RequestsDirectory => Path.Combine(ControlDirectory, "requests");
     private string ProcessStatusDirectory => Path.Combine(ControlDirectory, "process-status");

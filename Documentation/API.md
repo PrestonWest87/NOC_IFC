@@ -711,3 +711,8 @@ Connect to `ws://localhost:8102/ws?token=<session-token>` (or `wss` through HTTP
 Receives JSON messages with type `dashboard_update` every 10 seconds containing alerts, timeline events, grid outages, per-site unresolved-alert counts, and alert count.
 
 Send only authorized JSON object commands. `INVESTIGATING_UPDATE` and `RCA_UPDATE` both require `Action: Dispatch RCA Tickets`; investigating-site commands are additionally checked against sender and recipient site scope. The server treats `RCA_UPDATE` as a resynchronization request, not a database action.
+
+
+## `GET /api/v1/system/status`
+
+Signed-in session required. Returns `checked_at`, `maintenance`, `database` (`ok`/`unavailable`), `worker` and `webhook` (`{ status: ok|paused|stale|unknown, state, updated_at }` from the heartbeats those processes publish; stale after 30 s), and `websocket_clients`. Used by the frontend status bar.

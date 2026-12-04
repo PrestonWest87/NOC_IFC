@@ -1,59 +1,14 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
-import { LogOut, Map as MapIcon, Menu, Moon, Sun, X } from "lucide-react";
+import { LogOut, Map as MapIcon, Menu, X } from "lucide-react";
 import { useAuth } from "../utils/AuthContext";
 import { hasPagePermission } from "../utils/permissions";
 import { ACCOUNT_PATH, NAV_GROUPS, ROUTE_TITLES } from "../utils/routeConfig";
-import { useAppStore } from "../store/useAppStore";
-import { selectTheme, useThemeStore } from "../utils/theme";
 import { Button } from "./ui/Button";
-import { StatusDot } from "./ui/Badge";
+import { CentralClock, SystemStatusTicks } from "./StatusBar";
 import { dismissToast, toast } from "../utils/toast";
 
-const LIGHT_THEMES = new Set(["standard-light", "paper-light"]);
 const RECOVERY_PROMPT_STATES = ["missing", "unverified", "pending_approval", "pending_verification"];
-const clockFormat = new Intl.DateTimeFormat("en-US", {
-  timeZone: "America/Chicago", hour: "numeric", minute: "2-digit", timeZoneName: "short",
-});
-
-/** Central Time wall clock; isolated so its tick re-renders nothing else. */
-function CentralClock() {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 15_000);
-    return () => clearInterval(timer);
-  }, []);
-  return <time dateTime={now.toISOString()} className="tabular-nums">{clockFormat.format(now)}</time>;
-}
-
-/** Header button that switches between the Standard dark and light palettes. */
-function ThemeToggle({ signedIn }: { signedIn: boolean }) {
-  const isLight = LIGHT_THEMES.has(useThemeStore((state) => state.theme));
-  const Icon = isLight ? Moon : Sun;
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      onClick={() => selectTheme(isLight ? "standard" : "standard-light", signedIn)}
-      aria-label={isLight ? "Switch to dark appearance" : "Switch to light appearance"}
-      tooltip={isLight ? "Dark appearance" : "Light appearance"}
-    >
-      <Icon key={isLight ? "moon" : "sun"} className="size-4 animate-icon-swap" aria-hidden />
-    </Button>
-  );
-}
-
-/** Realtime AIOps feed state, shown only to users whose role opens the socket. */
-function FeedStatus() {
-  const connected = useAppStore((state) => state.connected);
-  return (
-    <div role="status" className="px-2">
-      <StatusDot tone={connected ? "success" : "warning"} pulse className="font-semibold">
-        {connected ? "Live feed connected" : "Live feed reconnecting"}
-      </StatusDot>
-    </div>
-  );
-}
 
 const preloadAccount = () => void import("../pages/AccountSettingsPage");
 
@@ -168,8 +123,7 @@ export function Layout({ children }: { children: ReactNode }) {
         </nav>
 
         <div className="border-t border-line pt-4">
-          {hasPagePermission(user, "AIOps RCA") && <FeedStatus />}
-          <div className="mt-3 flex items-center gap-1">
+          <div className="flex items-center gap-1">
             <NavLink
               to={ACCOUNT_PATH}
               onClick={closeNav}
@@ -189,7 +143,8 @@ export function Layout({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 cursor-default items-center gap-3 border-b border-line select-none px-4 sm:px-6 3xl:px-10 4xl:px-16">
+        {/* Status bar: where you are, platform health, and Central Time. */}
+        <header className="flex h-14 shrink-0 cursor-default items-center gap-3 border-b border-line bg-surface select-none px-4 sm:px-6 3xl:h-16 3xl:px-10 4xl:px-16">
           <Button variant="ghost" size="icon" icon={Menu} onClick={() => setNavOpen(true)} aria-label="Open navigation"
             aria-expanded={navOpen} aria-controls="app-nav" className="-ml-1 lg:hidden" />
           <div className="flex min-w-0 items-center gap-2 text-xs">
@@ -197,10 +152,10 @@ export function Layout({ children }: { children: ReactNode }) {
             <span className="hidden text-line sm:inline" aria-hidden>/</span>
             <strong key={pageTitle} className="animate-fade-in truncate font-semibold text-fg">{pageTitle}</strong>
           </div>
-          <div className="ml-auto flex items-center gap-3 text-[11px] text-fg-secondary">
+          <div className="ml-auto flex items-center gap-2 sm:gap-4">
+            <SystemStatusTicks showLiveFeed={hasPagePermission(user, "AIOps RCA")} />
+            <span className="h-7 w-px bg-line" aria-hidden />
             <CentralClock />
-            <span className="h-5 w-px bg-line" aria-hidden />
-            <ThemeToggle signedIn={Boolean(user)} />
           </div>
         </header>
 
