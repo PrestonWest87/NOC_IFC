@@ -21,7 +21,6 @@ export default tseslint.config(
       "src/pages/AiopsRcaPage.tsx",
       "src/pages/KeywordAnalysisPage.tsx",
       "src/pages/OperationalEmailPage.tsx",
-      "src/pages/RegionalGridPage.tsx",
       "src/pages/ReportingPage.tsx",
       "src/pages/ShiftLogbookPage.tsx",
       "src/pages/ThreatHuntingPage.tsx",

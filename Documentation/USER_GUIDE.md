@@ -64,10 +64,12 @@ Six tabs provide a geospatial overlay, executive dashboard, deep hazard analytic
 
 Active NWS messages automatically leave active views at their CAP `Expires` time or when NWS updates/cancels them. The expected event-ending time is shown separately and does not clear an alert before its CAP expiry.
 
-- Site markers are intersected with currently selected hazard geometry; filters control which data is shown.
+- On the Geospatial overlay, switch layers on in the left rail; the **Impacted sites** list shows each monitored site the visible layers intersect. Hover the map for alert and feature details. Filter chips narrow hazard types, facility types, and priorities.
+- The Executive dashboard summarizes exposure, can generate an AI weather briefing (`Action: Generate Reports`), and emails an executive SitRep (`Action: Send Email`). Hazard analytics lists every site and hazard pair and can email a priority SitRep.
+- The Weather alerts log lists current NWS alerts; select one for its full description and instructions.
 - WFCA reported perimeters are distinct from FIRMS-derived estimated satellite footprints. Small fires at or below one acre are omitted when farther than one mile from monitored sites; alerts for those small fires use the same one-mile rule. Larger-fire proximity alerts use five miles.
-- Atmos Weather can show a selected site's NWS forecast and save the signed-in user's weather-alert preferences.
-- Manual hazard sync requires an eligible regional tab and `Action: Manually Sync Data`.
+- Atmos Weather keeps a personal watch list of NWS event types (saved when you click **Save watch list**), shows matching active alerts, a selected site's 7-day forecast, SPC Day 1–3 outlooks, and live radar.
+- **Sync hazards** appears on the Geospatial, Executive, and Hazard tabs and requires `Action: Manually Sync Data`.
 
 The map compiler returns a six-position response consumed by index. See [Architecture](ARCHITECTURE.md) before changing map integrations.
 
