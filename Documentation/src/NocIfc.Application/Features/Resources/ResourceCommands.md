@@ -1,0 +1,25 @@
+# `NocIfc.Application/Features/Resources/ResourceCommands.cs`
+
+**Source:** [`src/NocIfc.Application/Features/Resources/ResourceCommands.cs`](../../../../../src/NocIfc.Application/Features/Resources/ResourceCommands.cs)
+
+## Purpose
+
+Use cases for the Resource Management page: list, create, update, and delete equipment and field technicians. Authorization belongs to the caller ([`ResourcesController`](../../../NocIfc.Api/Controllers/ResourcesController.md)): reads need the `Resource Management` page grant and writes need an administrator.
+
+## Validation and rules
+
+`NormalizeEquipment` and `NormalizePersonnel` are static and pure. They throw `ArgumentException` (422) with the field name.
+
+- `name` (≤ 128) and `status_description` (≤ 4,000) are required and trimmed. Personnel `contact` (≤ 255) is required.
+- Category, status, and kind values are matched case-insensitively and stored upper case: categories `MOBILE_GENERATOR`, `STATIC_GENERATOR`, `REPLACEMENT_EQUIPMENT`; equipment statuses `READY`, `NOT_READY`, `DEPLOYED`, `MAINTENANCE`; personnel statuses `AVAILABLE`, `ON_SITE`, `EN_ROUTE`, `RETURNING`, `OFF_DUTY`.
+- An equipment location kind defaults to `CAMPUS`. `SITE` requires `site_id`, `TECH` requires `tech_id`, and `OFFSITE` requires `offsite_custodian` (≤ 255). Fields for other kinds are dropped, so a form can switch kinds without clearing stale values.
+- `MAINTENANCE` requires `CAMPUS` or `OFFSITE`. `DEPLOYED` requires `SITE` or `TECH`. `READY` and `NOT_READY` are allowed at any location.
+- A personnel site kind defaults to `CAMPUS`; `SITE` requires `site_id`.
+
+Whether a referenced site or tech exists is checked by the store inside its write transaction. The SQLite CHECK constraints repeat these rules as a backstop.
+
+## Errors
+
+Update/delete of an unknown ID throws `KeyNotFoundException` (404). Deleting a tech who holds equipment surfaces the store's `InvalidOperationException` (409).
+
+Tests: `ResourceCommandsTests`, `SqliteResourceStoreTests`.

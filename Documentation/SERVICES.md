@@ -29,6 +29,7 @@ Hosts bind HTTP, Worker jobs, and Webhook input to application use cases. Applic
 | Reporting | `Features/Reporting/` | Daily Fusion/custom report generation, saved reports, broadcast preparation |
 | Email | `Features/Email/` | Active-profile sender operations and brief/report broadcast |
 | Operational Email | `Features/OperationalEmail/` | Catalog/composition, company routing, immutable snapshots, schedules, queue, and delivery history |
+| Resource Management | `Features/Resources/` | Equipment/personnel validation and status-location rules; `IResourceStore` writes with same-transaction audit events |
 
 ## Host composition roots
 

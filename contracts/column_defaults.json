@@ -141,6 +141,27 @@
       }
     }
   },
+  "equipment": {
+    "created_at": {
+      "insert": {
+        "kind": "utcnow"
+      }
+    },
+    "location_kind": {
+      "insert": {
+        "kind": "value",
+        "value": "CAMPUS"
+      }
+    },
+    "updated_at": {
+      "insert": {
+        "kind": "utcnow"
+      },
+      "update": {
+        "kind": "utcnow"
+      }
+    }
+  },
   "extracted_iocs": {
     "detected_at": {
       "insert": {
@@ -543,6 +564,27 @@
   "password_reset_tokens": {
     "created_at": {
       "insert": {
+        "kind": "utcnow"
+      }
+    }
+  },
+  "personnel": {
+    "created_at": {
+      "insert": {
+        "kind": "utcnow"
+      }
+    },
+    "site_kind": {
+      "insert": {
+        "kind": "value",
+        "value": "CAMPUS"
+      }
+    },
+    "updated_at": {
+      "insert": {
+        "kind": "utcnow"
+      },
+      "update": {
         "kind": "utcnow"
       }
     }

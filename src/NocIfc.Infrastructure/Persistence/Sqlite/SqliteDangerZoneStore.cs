@@ -35,6 +35,19 @@ public sealed class SqliteDangerZoneStore(SqliteConnectionFactory connections) :
         using var transaction = connection.BeginTransaction();
         if (tables.Contains("monitored_locations", StringComparer.Ordinal))
         {
+            await using (var referenced = connection.CreateCommand())
+            {
+                referenced.Transaction = transaction;
+                referenced.CommandText = """
+                    SELECT EXISTS (SELECT 1 FROM equipment WHERE site_id IS NOT NULL)
+                        OR EXISTS (SELECT 1 FROM personnel WHERE site_id IS NOT NULL)
+                    """;
+                if (Convert.ToInt64(await referenced.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture) != 0)
+                {
+                    throw new InvalidOperationException(
+                        "Equipment or personnel still reference monitored sites. Reassign them before clearing sites.");
+                }
+            }
             await ExecuteAsync(connection, transaction,
                 "DELETE FROM monitored_location_contacts", cancellationToken);
         }

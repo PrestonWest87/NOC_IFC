@@ -1,0 +1,12 @@
+# `NocIfc.Domain/Resources/ResourceEntries.cs`
+
+**Source:** [`src/NocIfc.Domain/Resources/ResourceEntries.cs`](../../../../src/NocIfc.Domain/Resources/ResourceEntries.cs)
+
+## Records
+
+- `EquipmentEntry` is one stored equipment item with its location resolved for reading. `SiteId`/`SiteName` are set for a `SITE` location. For a `TECH` location, `TechId`/`TechName` identify the holder and `TechSiteKind`/`TechSiteId`/`TechSiteName` are the holder's current site, joined in at read time. The tech's site is never copied onto the equipment row.
+- `EquipmentValue` is validated equipment input from [`ResourceCommands`](../../NocIfc.Application/Features/Resources/ResourceCommands.md). Only the field that matches `LocationKind` is non-null.
+- `PersonnelEntry` is one field technician with `SiteName` resolved. Techs are records, not user accounts.
+- `PersonnelValue` is validated personnel input; `SiteId` is set only when `SiteKind` is `SITE`.
+
+Timestamps are UTC. See [Database Schema §2.46–2.47](../../../DATABASE_SCHEMA.md).

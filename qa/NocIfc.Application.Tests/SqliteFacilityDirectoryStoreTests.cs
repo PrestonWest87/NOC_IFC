@@ -33,6 +33,8 @@ public sealed class SqliteFacilityDirectoryStoreTests
                         id INTEGER PRIMARY KEY, monitored_location_id INTEGER NOT NULL,
                         name TEXT, phone TEXT, email TEXT, sort_order INTEGER NOT NULL
                     );
+                    CREATE TABLE equipment (id INTEGER PRIMARY KEY, site_id INTEGER);
+                    CREATE TABLE personnel (id INTEGER PRIMARY KEY, site_id INTEGER);
                     INSERT INTO monitored_locations (
                         id, name, lat, lon, loc_type, district, priority, current_spc_risk,
                         last_updated, under_maintenance

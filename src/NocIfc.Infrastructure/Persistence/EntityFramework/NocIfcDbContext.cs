@@ -38,6 +38,8 @@ public partial class NocIfcDbContext : DbContext
 
     public virtual DbSet<FeedSource> FeedSources { get; set; }
 
+    public virtual DbSet<Equipment> Equipment { get; set; }
+
     public virtual DbSet<FiberEmailContact> FiberEmailContacts { get; set; }
 
     public virtual DbSet<GeojsonCache> GeojsonCaches { get; set; }
@@ -73,6 +75,8 @@ public partial class NocIfcDbContext : DbContext
     public virtual DbSet<PasswordResetRequest> PasswordResetRequests { get; set; }
 
     public virtual DbSet<PasswordResetToken> PasswordResetTokens { get; set; }
+
+    public virtual DbSet<Personnel> Personnel { get; set; }
 
     public virtual DbSet<RegionalHazard> RegionalHazards { get; set; }
 
@@ -573,6 +577,72 @@ public partial class NocIfcDbContext : DbContext
             entity.Property(e => e.Url)
                 .HasColumnType("VARCHAR")
                 .HasColumnName("url");
+        });
+
+        // Resource Management (hand-written, after the Alembic baseline). The CHECK constraints mirror
+        // the rules ResourceCommands enforces; see Documentation/DATABASE_SCHEMA.md.
+        modelBuilder.Entity<Equipment>(entity =>
+        {
+            entity.ToTable("equipment", table =>
+            {
+                table.HasCheckConstraint("ck_equipment_category",
+                    "category IN ('MOBILE_GENERATOR', 'STATIC_GENERATOR', 'REPLACEMENT_EQUIPMENT')");
+                table.HasCheckConstraint("ck_equipment_status",
+                    "status IN ('READY', 'NOT_READY', 'DEPLOYED', 'MAINTENANCE')");
+                table.HasCheckConstraint("ck_equipment_location_kind",
+                    "location_kind IN ('CAMPUS', 'SITE', 'TECH', 'OFFSITE')");
+                table.HasCheckConstraint("ck_equipment_location_target",
+                    "(location_kind = 'SITE') = (site_id IS NOT NULL) AND (location_kind = 'TECH') = (tech_id IS NOT NULL) "
+                    + "AND (location_kind = 'OFFSITE') = (offsite_custodian IS NOT NULL)");
+                table.HasCheckConstraint("ck_equipment_maintenance_location",
+                    "status <> 'MAINTENANCE' OR location_kind IN ('CAMPUS', 'OFFSITE')");
+                table.HasCheckConstraint("ck_equipment_deployed_location",
+                    "status <> 'DEPLOYED' OR location_kind IN ('SITE', 'TECH')");
+            });
+
+            entity.HasIndex(e => e.SiteId, "ix_equipment_site_id");
+            entity.HasIndex(e => e.TechId, "ix_equipment_tech_id");
+
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.Name).HasColumnType("VARCHAR(128)").HasColumnName("name");
+            entity.Property(e => e.Category).HasColumnType("VARCHAR(32)").HasColumnName("category");
+            entity.Property(e => e.Status).HasColumnType("VARCHAR(16)").HasColumnName("status");
+            entity.Property(e => e.StatusDescription).HasColumnType("TEXT").HasColumnName("status_description");
+            entity.Property(e => e.LocationKind).HasColumnType("VARCHAR(16)").HasColumnName("location_kind");
+            entity.Property(e => e.SiteId).HasColumnName("site_id");
+            entity.Property(e => e.TechId).HasColumnName("tech_id");
+            entity.Property(e => e.OffsiteCustodian).HasColumnType("VARCHAR(255)").HasColumnName("offsite_custodian");
+            entity.Property(e => e.CreatedAt).HasColumnType("DATETIME").HasColumnName("created_at");
+            entity.Property(e => e.UpdatedAt).HasColumnType("DATETIME").HasColumnName("updated_at");
+            entity.Property(e => e.UpdatedBy).HasColumnType("VARCHAR").HasColumnName("updated_by");
+
+            entity.HasOne(d => d.Site).WithMany().HasForeignKey(d => d.SiteId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(d => d.Tech).WithMany(p => p.Equipment).HasForeignKey(d => d.TechId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Personnel>(entity =>
+        {
+            entity.ToTable("personnel", table =>
+            {
+                table.HasCheckConstraint("ck_personnel_status",
+                    "status IN ('AVAILABLE', 'ON_SITE', 'EN_ROUTE', 'RETURNING', 'OFF_DUTY')");
+                table.HasCheckConstraint("ck_personnel_site_kind", "site_kind IN ('CAMPUS', 'SITE')");
+                table.HasCheckConstraint("ck_personnel_site_target", "(site_kind = 'SITE') = (site_id IS NOT NULL)");
+            });
+
+            entity.HasIndex(e => e.SiteId, "ix_personnel_site_id");
+
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.Name).HasColumnType("VARCHAR(128)").HasColumnName("name");
+            entity.Property(e => e.Contact).HasColumnType("VARCHAR(255)").HasColumnName("contact");
+            entity.Property(e => e.Status).HasColumnType("VARCHAR(16)").HasColumnName("status");
+            entity.Property(e => e.SiteKind).HasColumnType("VARCHAR(16)").HasColumnName("site_kind");
+            entity.Property(e => e.SiteId).HasColumnName("site_id");
+            entity.Property(e => e.CreatedAt).HasColumnType("DATETIME").HasColumnName("created_at");
+            entity.Property(e => e.UpdatedAt).HasColumnType("DATETIME").HasColumnName("updated_at");
+            entity.Property(e => e.UpdatedBy).HasColumnType("VARCHAR").HasColumnName("updated_by");
+
+            entity.HasOne(d => d.Site).WithMany().HasForeignKey(d => d.SiteId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<FiberEmailContact>(entity =>

@@ -98,5 +98,9 @@ public sealed class FacilitiesAdminController(FacilityDirectoryCommands faciliti
         {
             return BadRequest(new { detail = exception.Message });
         }
+        catch (InvalidOperationException exception)
+        {
+            return Conflict(new { detail = exception.Message });
+        }
     }
 }

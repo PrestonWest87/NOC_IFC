@@ -556,6 +556,86 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                     b.ToTable("email_change_requests", (string)null);
                 });
 
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.Equipment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(32)")
+                        .HasColumnName("category");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("LocationKind")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(16)")
+                        .HasColumnName("location_kind");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(128)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("OffsiteCustodian")
+                        .HasColumnType("VARCHAR(255)")
+                        .HasColumnName("offsite_custodian");
+
+                    b.Property<int?>("SiteId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("site_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(16)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("StatusDescription")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("status_description");
+
+                    b.Property<int?>("TechId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("tech_id");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("VARCHAR")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "SiteId" }, "ix_equipment_site_id");
+
+                    b.HasIndex(new[] { "TechId" }, "ix_equipment_tech_id");
+
+                    b.ToTable("equipment", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_equipment_category", "category IN ('MOBILE_GENERATOR', 'STATIC_GENERATOR', 'REPLACEMENT_EQUIPMENT')");
+
+                            t.HasCheckConstraint("ck_equipment_deployed_location", "status <> 'DEPLOYED' OR location_kind IN ('SITE', 'TECH')");
+
+                            t.HasCheckConstraint("ck_equipment_location_kind", "location_kind IN ('CAMPUS', 'SITE', 'TECH', 'OFFSITE')");
+
+                            t.HasCheckConstraint("ck_equipment_location_target", "(location_kind = 'SITE') = (site_id IS NOT NULL) AND (location_kind = 'TECH') = (tech_id IS NOT NULL) AND (location_kind = 'OFFSITE') = (offsite_custodian IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_equipment_maintenance_location", "status <> 'MAINTENANCE' OR location_kind IN ('CAMPUS', 'OFFSITE')");
+
+                            t.HasCheckConstraint("ck_equipment_status", "status IN ('READY', 'NOT_READY', 'DEPLOYED', 'MAINTENANCE')");
+                        });
+                });
+
             modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.ExtractedIoc", b =>
                 {
                     b.Property<int>("Id")
@@ -1751,6 +1831,65 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                     b.ToTable("password_reset_tokens", (string)null);
                 });
 
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.Personnel", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Contact")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(255)")
+                        .HasColumnName("contact");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(128)")
+                        .HasColumnName("name");
+
+                    b.Property<int?>("SiteId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("site_id");
+
+                    b.Property<string>("SiteKind")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(16)")
+                        .HasColumnName("site_kind");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(16)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("VARCHAR")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "SiteId" }, "ix_personnel_site_id");
+
+                    b.ToTable("personnel", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_personnel_site_kind", "site_kind IN ('CAMPUS', 'SITE')");
+
+                            t.HasCheckConstraint("ck_personnel_site_target", "(site_kind = 'SITE') = (site_id IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_personnel_status", "status IN ('AVAILABLE', 'ON_SITE', 'EN_ROUTE', 'RETURNING', 'OFF_DUTY')");
+                        });
+                });
+
             modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.RegionalHazard", b =>
                 {
                     b.Property<int>("Id")
@@ -2828,6 +2967,23 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.Equipment", b =>
+                {
+                    b.HasOne("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.MonitoredLocation", "Site")
+                        .WithMany()
+                        .HasForeignKey("SiteId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.Personnel", "Tech")
+                        .WithMany("Equipment")
+                        .HasForeignKey("TechId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Site");
+
+                    b.Navigation("Tech");
+                });
+
             modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.MonitoredLocationContact", b =>
                 {
                     b.HasOne("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.MonitoredLocation", "MonitoredLocation")
@@ -2944,6 +3100,16 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.Personnel", b =>
+                {
+                    b.HasOne("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.MonitoredLocation", "Site")
+                        .WithMany()
+                        .HasForeignKey("SiteId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Site");
+                });
+
             modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.UserSession", b =>
                 {
                     b.HasOne("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.User", "User")
@@ -2978,6 +3144,11 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
             modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.PasswordResetRequest", b =>
                 {
                     b.Navigation("PasswordResetTokens");
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.Personnel", b =>
+                {
+                    b.Navigation("Equipment");
                 });
 
             modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.User", b =>

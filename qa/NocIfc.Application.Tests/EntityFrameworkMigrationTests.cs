@@ -40,8 +40,46 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "gmail_smtp_password", "gmail_smtp_refresh_token", "gmail_smtp_sender", "gmail_smtp_username",
     ];
 
+    // AddResourceManagement: equipment and personnel with RESTRICT foreign keys to sites and techs.
+    private static readonly string[] ResourceManagementLines =
+    [
+        "autoincrement equipment",
+        "autoincrement personnel",
+        "column equipment.category type=VARCHAR(32) notnull=1 default=null pk=0",
+        "column equipment.created_at type=DATETIME notnull=1 default=null pk=0",
+        "column equipment.id type=INTEGER notnull=1 default=null pk=1",
+        "column equipment.location_kind type=VARCHAR(16) notnull=1 default=null pk=0",
+        "column equipment.name type=VARCHAR(128) notnull=1 default=null pk=0",
+        "column equipment.offsite_custodian type=VARCHAR(255) notnull=0 default=null pk=0",
+        "column equipment.site_id type=INTEGER notnull=0 default=null pk=0",
+        "column equipment.status type=VARCHAR(16) notnull=1 default=null pk=0",
+        "column equipment.status_description type=TEXT notnull=1 default=null pk=0",
+        "column equipment.tech_id type=INTEGER notnull=0 default=null pk=0",
+        "column equipment.updated_at type=DATETIME notnull=1 default=null pk=0",
+        "column equipment.updated_by type=VARCHAR notnull=0 default=null pk=0",
+        "column personnel.contact type=VARCHAR(255) notnull=1 default=null pk=0",
+        "column personnel.created_at type=DATETIME notnull=1 default=null pk=0",
+        "column personnel.id type=INTEGER notnull=1 default=null pk=1",
+        "column personnel.name type=VARCHAR(128) notnull=1 default=null pk=0",
+        "column personnel.site_id type=INTEGER notnull=0 default=null pk=0",
+        "column personnel.site_kind type=VARCHAR(16) notnull=1 default=null pk=0",
+        "column personnel.status type=VARCHAR(16) notnull=1 default=null pk=0",
+        "column personnel.updated_at type=DATETIME notnull=1 default=null pk=0",
+        "column personnel.updated_by type=VARCHAR notnull=0 default=null pk=0",
+        "fk equipment(site_id) -> monitored_locations(id) on_update=NO ACTION on_delete=RESTRICT",
+        "fk equipment(tech_id) -> personnel(id) on_update=NO ACTION on_delete=RESTRICT",
+        "fk personnel(site_id) -> monitored_locations(id) on_update=NO ACTION on_delete=RESTRICT",
+        "index equipment(site_id) unique=0 origin=c",
+        "index equipment(tech_id) unique=0 origin=c",
+        "index personnel(site_id) unique=0 origin=c",
+        "table equipment",
+        "table personnel",
+    ];
+
     private static IReadOnlyList<string> LatestSchema() => SchemaSnapshot.AlembicBaseline()
         .Where(line => !RemovedGmailColumns.Any(column => line.StartsWith($"column system_config.{column} ", StringComparison.Ordinal)))
+        .Concat(ResourceManagementLines)
+        .Order(StringComparer.Ordinal)
         .ToArray();
 
     [Fact]

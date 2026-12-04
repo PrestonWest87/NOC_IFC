@@ -41,6 +41,11 @@
       "description": "Compose, send, schedule, and review operational email."
     },
     {
+      "key": "Resource Management",
+      "route": "/resources",
+      "description": "Equipment and field technician tracking."
+    },
+    {
       "key": "Settings & Admin",
       "route": "/settings",
       "description": "Profile, application settings, and user administration."

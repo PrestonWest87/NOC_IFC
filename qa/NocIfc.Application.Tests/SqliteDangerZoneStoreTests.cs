@@ -22,6 +22,8 @@ public sealed class SqliteDangerZoneStoreTests
                 setup.CommandText = """
                     CREATE TABLE monitored_locations (id INTEGER PRIMARY KEY, current_spc_risk TEXT);
                     CREATE TABLE monitored_location_contacts (id INTEGER PRIMARY KEY, monitored_location_id INTEGER);
+                    CREATE TABLE equipment (id INTEGER PRIMARY KEY, site_id INTEGER);
+                    CREATE TABLE personnel (id INTEGER PRIMARY KEY, site_id INTEGER);
                     CREATE TABLE articles (id INTEGER PRIMARY KEY);
                     CREATE TABLE extracted_iocs (id INTEGER PRIMARY KEY);
                     CREATE TABLE feed_sources (id INTEGER PRIMARY KEY);

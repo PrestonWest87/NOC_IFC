@@ -53,6 +53,10 @@ public sealed class DangerZoneController(DangerZoneCommands dangerZone, AiopsWeb
         {
             return UnprocessableEntity(new { detail = exception.Message });
         }
+        catch (InvalidOperationException exception)
+        {
+            return Conflict(new { detail = exception.Message });
+        }
     }
 
     [HttpPost("nuke/crime")]

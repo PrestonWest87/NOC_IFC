@@ -87,6 +87,13 @@ public sealed class SqliteFacilityDirectoryStore(SqliteConnectionFactory connect
         return await ReadSiteContactsAsync(connection, null, locationId, cancellationToken);
     }
 
+    /// <summary>
+    /// Imports sites by name. "add" inserts new names only; "upsert" also updates matching names;
+    /// "replace" upserts and then deletes only the sites whose names are missing from the file, so
+    /// surviving sites keep their IDs (and their contacts, equipment, and personnel links). A replace
+    /// that would delete a site still referenced by equipment or personnel throws
+    /// <see cref="InvalidOperationException"/> and changes nothing.
+    /// </summary>
     public async Task<int> ImportLocationsAsync(
         IReadOnlyList<MonitoredLocationImportRow> locations,
         string mode,
@@ -95,9 +102,6 @@ public sealed class SqliteFacilityDirectoryStore(SqliteConnectionFactory connect
         await using var connection = connections.Create();
         await connection.OpenAsync(cancellationToken);
         using var transaction = connection.BeginTransaction();
-        var contactsBySite = mode == "replace"
-            ? await ReadContactsBySiteAsync(connection, transaction, cancellationToken)
-            : new Dictionary<string, List<MonitoredLocationContactEntry>>(StringComparer.Ordinal);
         var existingNames = new HashSet<string>(StringComparer.Ordinal);
         await using (var existing = connection.CreateCommand())
         {
@@ -113,71 +117,92 @@ public sealed class SqliteFacilityDirectoryStore(SqliteConnectionFactory connect
             }
         }
 
+        var validRows = locations
+            .Where(location => !string.IsNullOrEmpty(location.Name) && location.Latitude is not null && location.Longitude is not null)
+            .ToArray();
         if (mode == "replace")
         {
-            await using var deleteContacts = connection.CreateCommand();
-            deleteContacts.Transaction = transaction;
-            deleteContacts.CommandText = "DELETE FROM monitored_location_contacts";
-            await deleteContacts.ExecuteNonQueryAsync(cancellationToken);
-            await using var deleteLocations = connection.CreateCommand();
-            deleteLocations.Transaction = transaction;
-            deleteLocations.CommandText = "DELETE FROM monitored_locations";
-            await deleteLocations.ExecuteNonQueryAsync(cancellationToken);
-            existingNames.Clear();
+            var keep = validRows.Select(location => location.Name!).ToHashSet(StringComparer.Ordinal);
+            var removed = existingNames.Where(name => !keep.Contains(name)).ToArray();
+            await DeleteUnreferencedSitesAsync(connection, transaction, removed, cancellationToken);
+            existingNames.ExceptWith(removed);
         }
 
         var count = 0;
-        foreach (var location in locations)
+        foreach (var location in validRows)
         {
-            if (string.IsNullOrEmpty(location.Name) || location.Latitude is null || location.Longitude is null)
-            {
-                continue;
-            }
             var locationType = !string.IsNullOrEmpty(location.Type)
                 ? location.Type
                 : !string.IsNullOrEmpty(location.LocationType) ? location.LocationType : "General";
             var district = location.District ?? "Central";
             var priority = location.Priority ?? "P3-Moderate";
-            if (mode == "upsert" && existingNames.Contains(location.Name))
+            if (mode is "upsert" or "replace" && existingNames.Contains(location.Name!))
             {
                 await UpdateByNameAsync(
-                    connection, transaction, location.Name, location.Latitude.Value,
-                    location.Longitude.Value, locationType, district, priority, cancellationToken);
+                    connection, transaction, location.Name!, location.Latitude!.Value,
+                    location.Longitude!.Value, locationType, district, priority, cancellationToken);
                 count++;
             }
-            else if (!existingNames.Contains(location.Name))
+            else if (!existingNames.Contains(location.Name!))
             {
                 await InsertLocationAsync(
-                    connection, transaction, location.Name, location.Latitude.Value,
-                    location.Longitude.Value, locationType, district, priority, cancellationToken);
-                existingNames.Add(location.Name);
+                    connection, transaction, location.Name!, location.Latitude!.Value,
+                    location.Longitude!.Value, locationType, district, priority, cancellationToken);
+                existingNames.Add(location.Name!);
                 count++;
-            }
-        }
-
-        if (contactsBySite.Count > 0)
-        {
-            foreach (var (siteName, contacts) in contactsBySite)
-            {
-                if (!existingNames.Contains(siteName))
-                {
-                    continue;
-                }
-                var locationId = await ReadLocationIdByNameAsync(connection, transaction, siteName, cancellationToken);
-                if (locationId is null)
-                {
-                    continue;
-                }
-                foreach (var contact in contacts)
-                {
-                    await InsertContactAsync(
-                        connection, transaction, locationId.Value, contact.Name, contact.Phone,
-                        contact.Email, contact.SortOrder, cancellationToken);
-                }
             }
         }
         transaction.Commit();
         return count;
+    }
+
+    private static async Task DeleteUnreferencedSitesAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        IReadOnlyCollection<string> names,
+        CancellationToken cancellationToken)
+    {
+        if (names.Count == 0)
+        {
+            return;
+        }
+        var referenced = new List<string>();
+        await using (var query = connection.CreateCommand())
+        {
+            query.Transaction = transaction;
+            query.CommandText = """
+                SELECT name FROM monitored_locations AS l
+                WHERE EXISTS (SELECT 1 FROM equipment WHERE site_id = l.id)
+                   OR EXISTS (SELECT 1 FROM personnel WHERE site_id = l.id)
+                ORDER BY name
+                """;
+            await using var reader = await query.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                if (!reader.IsDBNull(0) && names.Contains(reader.GetString(0)))
+                {
+                    referenced.Add(reader.GetString(0));
+                }
+            }
+        }
+        if (referenced.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"The import would remove sites that equipment or personnel still reference ({SqliteResourceStore.DescribeNames(referenced)}). "
+                + "Reassign those items or keep the sites in the file.");
+        }
+        foreach (var name in names)
+        {
+            await using var delete = connection.CreateCommand();
+            delete.Transaction = transaction;
+            delete.CommandText = """
+                DELETE FROM monitored_location_contacts
+                WHERE monitored_location_id IN (SELECT id FROM monitored_locations WHERE name = $name);
+                DELETE FROM monitored_locations WHERE name = $name;
+                """;
+            delete.Parameters.AddWithValue("$name", name);
+            await delete.ExecuteNonQueryAsync(cancellationToken);
+        }
     }
 
     public async Task UpdateLocationsAsync(
@@ -302,80 +327,6 @@ public sealed class SqliteFacilityDirectoryStore(SqliteConnectionFactory connect
         command.Parameters.AddWithValue("$loc_type", locationType);
         command.Parameters.AddWithValue("$district", district);
         command.Parameters.AddWithValue("$priority", priority);
-        await command.ExecuteNonQueryAsync(cancellationToken);
-    }
-
-    private static async Task<long?> ReadLocationIdByNameAsync(
-        SqliteConnection connection,
-        SqliteTransaction transaction,
-        string siteName,
-        CancellationToken cancellationToken)
-    {
-        await using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = "SELECT id FROM monitored_locations WHERE name = $name LIMIT 1";
-        command.Parameters.AddWithValue("$name", siteName);
-        var id = await command.ExecuteScalarAsync(cancellationToken);
-        return id is null or DBNull ? null : Convert.ToInt64(id, CultureInfo.InvariantCulture);
-    }
-
-    private static async Task<Dictionary<string, List<MonitoredLocationContactEntry>>> ReadContactsBySiteAsync(
-        SqliteConnection connection,
-        SqliteTransaction transaction,
-        CancellationToken cancellationToken)
-    {
-        var result = new Dictionary<string, List<MonitoredLocationContactEntry>>(StringComparer.Ordinal);
-        await using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = """
-            SELECT locations.name, contacts.id, contacts.name, contacts.phone,
-                   contacts.email, contacts.sort_order
-            FROM monitored_location_contacts AS contacts
-            JOIN monitored_locations AS locations ON locations.id = contacts.monitored_location_id
-            ORDER BY contacts.sort_order, contacts.id
-            """;
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        while (await reader.ReadAsync(cancellationToken))
-        {
-            if (reader.IsDBNull(0))
-            {
-                continue;
-            }
-            var siteName = reader.GetString(0);
-            if (!result.TryGetValue(siteName, out var contacts))
-            {
-                contacts = [];
-                result[siteName] = contacts;
-            }
-            contacts.Add(new MonitoredLocationContactEntry(
-                reader.GetInt32(1), ReadString(reader, 2), ReadString(reader, 3),
-                ReadString(reader, 4), reader.GetInt32(5)));
-        }
-        return result;
-    }
-
-    private static async Task InsertContactAsync(
-        SqliteConnection connection,
-        SqliteTransaction transaction,
-        long locationId,
-        string? name,
-        string? phone,
-        string? email,
-        int sortOrder,
-        CancellationToken cancellationToken)
-    {
-        await using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = """
-            INSERT INTO monitored_location_contacts
-                (monitored_location_id, name, phone, email, sort_order)
-            VALUES ($location_id, $name, $phone, $email, $sort_order)
-            """;
-        command.Parameters.AddWithValue("$location_id", locationId);
-        command.Parameters.AddWithValue("$name", (object?)name ?? DBNull.Value);
-        command.Parameters.AddWithValue("$phone", (object?)phone ?? DBNull.Value);
-        command.Parameters.AddWithValue("$email", (object?)email ?? DBNull.Value);
-        command.Parameters.AddWithValue("$sort_order", sortOrder);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 

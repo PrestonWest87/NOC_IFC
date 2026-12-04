@@ -4,7 +4,7 @@
 
 ## Administrative clear operations
 
-Implements `IDangerZoneStore` with hard-coded table allowlists. `DeleteRecordAsync` accepts only `keywords`, `feed_sources`, `users`, `roles`, or `saved_reports`. `ClearTablesAsync` accepts only `cloud_outages`, `monitored_locations`, `articles`, `extracted_iocs`, `feed_sources`, and `keywords`; duplicate table names are removed, and deleting monitored locations also clears dependent site contacts. All requested table deletes are transactional. SQL identifiers are interpolated only after allowlist validation; record IDs are bound parameters.
+Implements `IDangerZoneStore` with hard-coded table allowlists. `DeleteRecordAsync` accepts only `keywords`, `feed_sources`, `users`, `roles`, or `saved_reports`. `ClearTablesAsync` accepts only `cloud_outages`, `monitored_locations`, `articles`, `extracted_iocs`, `feed_sources`, and `keywords`; duplicate table names are removed, and deleting monitored locations also clears dependent site contacts. Clearing `monitored_locations` throws `InvalidOperationException` (409) while any `equipment` or `personnel` row references a site. All requested table deletes are transactional. SQL identifiers are interpolated only after allowlist validation; record IDs are bound parameters.
 
 `ClearCrimeDataAsync`, `ClearTimelineEventsAsync`, and `ClearActiveAlertsAsync` clear their one allowed table. `ClearWeatherDataAsync` transactionally removes `regional_hazards` and `geojson_cache` and resets monitored-site SPC risk to `None`. The command/controller owns admin permissions, restore exclusion, and audit semantics.
 
