@@ -17,11 +17,17 @@ public sealed record EquipmentInput(
 
 public sealed record PersonnelInput(string? Name, string? Contact, string? Status, string? SiteKind, int? SiteId);
 
+/// <summary>An allocation change: status and location only. Name, category, and contact stay as recorded.</summary>
+public sealed record EquipmentAssignment(
+    string? Status, string? StatusDescription, string? LocationKind, int? SiteId, int? TechId, string? OffsiteCustodian);
+
+public sealed record PersonnelAssignment(string? Status, string? SiteKind, int? SiteId);
+
 /// <summary>
 /// Resource Management use cases. Validation and the status/location rules live here (READY and
 /// NOT_READY are allowed anywhere); deletes that strand equipment return it to CAMPUS in the store. The SQLite
 /// CHECK constraints on <c>equipment</c> and <c>personnel</c> repeat them as a backstop. Callers
-/// authorize first (reads need the page grant, writes need an administrator).
+/// authorize first (reads need the page grant; record edits need Manage Resources; assignments need Allocate or Manage Resources).
 /// </summary>
 public sealed class ResourceCommands(IResourceStore store)
 {
@@ -74,6 +80,30 @@ public sealed class ResourceCommands(IResourceStore store)
         {
             throw new KeyNotFoundException("Personnel record not found.");
         }
+    }
+
+    /// <summary>
+    /// Changes where equipment is and its status. Permanent installation survives only while the item
+    /// stays at the same site; moving it anywhere else clears the flag.
+    /// </summary>
+    // ponytail: loads the full list to find one row; add a by-id store read if the tables grow large.
+    public async Task<EquipmentEntry> AssignEquipmentAsync(
+        int id, EquipmentAssignment input, AuthenticatedUser actor, CancellationToken cancellationToken)
+    {
+        var current = (await store.GetEquipmentAsync(cancellationToken)).FirstOrDefault(entry => entry.Id == id)
+            ?? throw new KeyNotFoundException("Equipment not found.");
+        var stays = current.IsPermanent && input.LocationKind?.Trim().ToUpperInvariant() == Site && input.SiteId == current.SiteId;
+        return await UpdateEquipmentAsync(id, new EquipmentInput(current.Name, current.Category, input.Status, input.StatusDescription,
+            input.LocationKind, input.SiteId, input.TechId, input.OffsiteCustodian, stays), actor, cancellationToken);
+    }
+
+    public async Task<PersonnelEntry> AssignPersonnelAsync(
+        int id, PersonnelAssignment input, AuthenticatedUser actor, CancellationToken cancellationToken)
+    {
+        var current = (await store.GetPersonnelAsync(cancellationToken)).FirstOrDefault(entry => entry.Id == id)
+            ?? throw new KeyNotFoundException("Personnel record not found.");
+        return await UpdatePersonnelAsync(id, new PersonnelInput(current.Name, current.Contact, input.Status, input.SiteKind, input.SiteId),
+            actor, cancellationToken);
     }
 
     public Task<HomeBase> GetHomeBaseAsync(CancellationToken cancellationToken) => store.GetHomeBaseAsync(cancellationToken);

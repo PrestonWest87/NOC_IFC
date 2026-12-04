@@ -1,9 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Boxes, HardHat, Home, Loader2, Pencil, Plus, RefreshCw, Save, Trash2, Truck, X } from "lucide-react";
+import { Boxes, CheckCircle2, HardHat, Home, Loader2, MapPin, Pencil, Plus, RefreshCw, Save, Send, Trash2, Truck, Users, X } from "lucide-react";
+import { ScatterplotLayer } from "@deck.gl/layers";
+import type { MapViewState } from "@deck.gl/core";
+import "maplibre-gl/dist/maplibre-gl.css";
+import { ConusMap } from "../components/ConusMap";
+import { MapContainer } from "../components/MapContainer";
 import api, { getApiErrorMessage } from "../utils/api";
 import { useAuth } from "../utils/AuthContext";
-import { isAdministrator } from "../utils/permissions";
+import { hasActionPermission } from "../utils/permissions";
 import { formatInChicago } from "../utils/timezone";
 
 type Location = {
@@ -19,7 +24,24 @@ type Personnel = {
   site_id: number | null; site_name: string; updated_at: string; updated_by: string | null;
 };
 type Site = { id: number; name: string | null };
+/** A fiber site from /resources/sites with its AIOps health. */
+type ResourceSite = {
+  id: number; name: string; lat: number | null; lon: number | null; loc_type: string | null;
+  status: "up" | "down" | "needs_response" | "ticketed"; alert_count: number; under_maintenance: boolean;
+};
 type HomeBase = { site_id: number | null; name: string };
+
+const ALLOCATE = "Action: Allocate Resources";
+const MANAGE = "Action: Manage Resources";
+const ARKANSAS_VIEW: MapViewState = { latitude: 34.85, longitude: -92.4, zoom: 6.7, pitch: 0 };
+// Same palette as the AIOps Active Board map.
+const SITE_STATUS: Record<ResourceSite["status"], { label: string; color: [number, number, number, number]; swatch: string }> = {
+  up: { label: "Up / Clear", color: [34, 197, 94, 220], swatch: "#22c55e" },
+  down: { label: "Down / Action Required", color: [239, 68, 68, 220], swatch: "#ef4444" },
+  needs_response: { label: "Needs Field Response", color: [248, 250, 252, 235], swatch: "#f8fafc" },
+  ticketed: { label: "Ticket Sent", color: [168, 85, 247, 230], swatch: "#a855f7" },
+};
+const POLL_MS = 30_000;
 
 const CATEGORIES: Record<string, string> = {
   MOBILE_GENERATOR: "Mobile generator", STATIC_GENERATOR: "Static generator", REPLACEMENT_EQUIPMENT: "Replacement equipment",
@@ -277,10 +299,10 @@ function QueryState({ query, label }: { query: { isLoading: boolean; isError: bo
   </div>;
 }
 
-/** Resource Management: equipment and field technicians. Everyone with the page grant can view; administrators edit. */
-export function ResourcesPage() {
+/** Resource Management tab: equipment and technician records. Everyone with the page grant can view; Manage Resources edits. */
+function ManagementTab({ sites, home }: { sites: Site[]; home: string }) {
   const { user } = useAuth();
-  const canEdit = isAdministrator(user);
+  const canEdit = hasActionPermission(user, MANAGE);
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<"equipment" | "personnel">("equipment");
   const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -291,14 +313,6 @@ export function ResourcesPage() {
 
   const equipmentQuery = useQuery({ queryKey: ["resources-equipment"], queryFn: () => api.get<Equipment[]>("/resources/equipment").then(r => r.data) });
   const personnelQuery = useQuery({ queryKey: ["resources-personnel"], queryFn: () => api.get<Personnel[]>("/resources/personnel").then(r => r.data) });
-  const homeQuery = useQuery({ queryKey: ["resources-home-base"], queryFn: () => api.get<HomeBase>("/resources/home-base").then(r => r.data) });
-  const home = homeQuery.data?.name ?? "LR Campus";
-  // The edit dialogs' site picker; only administrators can edit.
-  const sitesQuery = useQuery({
-    queryKey: ["admin-locations"], enabled: canEdit,
-    queryFn: () => api.get<Site[]>("/admin/location").then(r => r.data.filter(site => site.name).sort((a, b) => a.name!.localeCompare(b.name!))),
-  });
-
   const remove = useMutation({
     mutationFn: ({ type, id }: { type: string; id: number }) => api.delete(`/resources/${type}/${id}`),
     onSuccess: () => {
@@ -343,20 +357,8 @@ export function ResourcesPage() {
       onClick={() => confirmDelete(type, item.id, item.name)} style={{ ...buttonStyle("var(--accent-red)"), padding: "0.35rem" }}><Trash2 size={14} /></button>
   </td>;
 
-  return <main style={{ padding: "1.4rem", maxWidth: 1200, margin: "0 auto", color: "var(--text-primary)" }}>
-    <header style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "1rem", flexWrap: "wrap", marginBottom: "1rem" }}>
-      <div>
-        <h1 style={{ display: "flex", alignItems: "center", gap: 8, margin: 0, fontSize: "1.35rem" }}><Boxes size={22} />Resource Management</h1>
-        <p style={{ margin: "0.35rem 0 0", color: "var(--text-muted)", fontSize: "0.8rem" }}>
-          Generators, replacement equipment, and field technicians. Equipment held by a tech always shows the tech's current site.
-          {!canEdit && " Only administrators can make changes."}
-        </p>
-      </div>
-      <div style={{ ...cardStyle, padding: "0.6rem 0.8rem", fontSize: "0.8rem", display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-        <Home size={15} aria-hidden /><strong>Home base:</strong>
-        <span>{home}</span> <span style={{ color: "var(--text-muted)" }}>(change in Settings → Facilities)</span>
-      </div>
-    </header>
+  return <>
+    {!canEdit && <p style={{ margin: "0 0 0.75rem", color: "var(--text-muted)", fontSize: "0.8rem" }}>Only users with Manage Resources can make changes.</p>}
 
     <nav aria-label="Resource sections" style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: "1rem" }}>
       {tabButton("equipment", "Equipment", Truck, equipmentQuery.data?.length)}
@@ -438,9 +440,268 @@ export function ResourcesPage() {
       </>}
     </section>
 
-    {editing?.type === "equipment" && <EquipmentDialog item={editing.item} sites={sitesQuery.data ?? []} techs={personnelQuery.data ?? []} home={home}
+    {editing?.type === "equipment" && <EquipmentDialog item={editing.item} sites={sites} techs={personnelQuery.data ?? []} home={home}
       onClose={() => setEditing(null)} onSaved={text => setNotice({ kind: "ok", text })} />}
-    {editing?.type === "personnel" && <PersonnelDialog item={editing.item} sites={sitesQuery.data ?? []} home={home}
+    {editing?.type === "personnel" && <PersonnelDialog item={editing.item} sites={sites} home={home}
       onClose={() => setEditing(null)} onSaved={text => setNotice({ kind: "ok", text })} />}
+  </>;
+}
+
+/** Fiber site a tech or equipment item is at (a tech's site for equipment they carry); null when at the home base or offsite. */
+const equipmentSiteId = (item: Equipment) => item.location.site_kind === "SITE" ? item.location.site_id : null;
+const personnelSiteId = (tech: Personnel) => tech.site_kind === "SITE" ? tech.site_id : null;
+
+type Assignment =
+  | { type: "equipment"; id: number; body: { status: string; status_description: string; location_kind: string; site_id?: number | null; tech_id?: number | null } }
+  | { type: "personnel"; id: number; body: { status: string; site_kind: string; site_id?: number | null } };
+
+function Panel({ title, icon: Icon, count, children }: { title: string; icon: typeof Truck; count: number; children: ReactNode }) {
+  return <section style={{ ...cardStyle, padding: "0.7rem 0.8rem", flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+    <h3 style={{ margin: "0 0 0.4rem", fontSize: "0.9rem", display: "flex", alignItems: "center", gap: 6 }}><Icon size={15} />{title} ({count})</h3>
+    <div style={{ flex: 1, overflowY: "auto", borderTop: "1px solid var(--border-primary)" }}>{children}</div>
+  </section>;
+}
+
+function PanelRow({ primary, secondary, badge }: { primary: string; secondary: string; badge?: ReactNode }) {
+  return <div style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "0.35rem 0", borderBottom: "1px solid var(--border-primary)", fontSize: "0.76rem" }}>
+    <div style={{ minWidth: 0 }}>
+      <div style={{ fontWeight: 650 }}>{primary}</div>
+      <div style={{ color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis" }}>{secondary}</div>
+    </div>
+    {badge}
+  </div>;
+}
+
+const Empty = ({ text }: { text: string }) => <div style={{ padding: "0.8rem 0", color: "var(--text-muted)", fontSize: "0.76rem", textAlign: "center" }}>{text}</div>;
+
+/**
+ * Allocation Board: fiber-site health map beside the deployed/ready equipment and personnel panels, and the
+ * Resource Assignment form below. Viewing needs the page grant; changes need Allocate or Manage Resources.
+ */
+function AllocationBoard({ sites, equipment, personnel }: { sites: ResourceSite[]; equipment: Equipment[]; personnel: Personnel[] }) {
+  const { user } = useAuth();
+  const canAllocate = hasActionPermission(user, ALLOCATE) || hasActionPermission(user, MANAGE);
+  const queryClient = useQueryClient();
+  const [selectedSite, setSelectedSite] = useState("");
+  const [techIds, setTechIds] = useState<number[]>([]);
+  const [equipmentIds, setEquipmentIds] = useState<number[]>([]);
+  const [carrier, setCarrier] = useState("");
+  const [note, setNote] = useState("");
+  const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+
+  const siteName = (id: number | null | undefined) => sites.find(site => site.id === id)?.name ?? `Site ${id}`;
+  const deployed = equipment.filter(item => item.status === "DEPLOYED");
+  const ready = equipment.filter(item => item.status === "READY" && !item.is_permanent);
+  const onDuty = personnel.filter(tech => tech.status !== "OFF_DUTY");
+  const target = sites.find(site => String(site.id) === selectedSite);
+
+  // Resources at each fiber site; permanently installed equipment is part of the site, not an assignment.
+  const assignments = useMemo(() => {
+    const bySite = new Map<number, { techs: Personnel[]; items: Equipment[] }>();
+    const at = (id: number) => bySite.get(id) ?? bySite.set(id, { techs: [], items: [] }).get(id)!;
+    personnel.forEach(tech => { const id = personnelSiteId(tech); if (id != null) at(id).techs.push(tech); });
+    equipment.forEach(item => { const id = equipmentSiteId(item); if (id != null && !item.is_permanent) at(id).items.push(item); });
+    return [...bySite.entries()].sort(([a], [b]) => siteName(a).localeCompare(siteName(b)));
+  }, [personnel, equipment, sites]);
+
+  const assign = useMutation({
+    // ponytail: one request per record, not atomic; a mid-batch failure leaves earlier changes in place and is reported.
+    mutationFn: async (changes: Assignment[]) => {
+      for (const change of changes) await api.put(`/resources/${change.type}/${change.id}/assignment`, change.body);
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["resources-equipment"] });
+      queryClient.invalidateQueries({ queryKey: ["resources-personnel"] });
+    },
+    onError: error => setNotice({ kind: "error", text: getApiErrorMessage(error, "The assignment could not be saved.") }),
+  });
+  const run = (changes: Assignment[], text: string, after: () => void) => {
+    setNotice(null);
+    assign.mutate(changes, { onSuccess: () => { setNotice({ kind: "ok", text }); after?.(); } });
+  };
+
+  const allocate = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!target || (techIds.length === 0 && equipmentIds.length === 0)) return;
+    const description = note.trim() || `Allocated to ${target.name}`;
+    run([
+      // Techs first so equipment assigned to a tech already resolves to the target site.
+      ...techIds.map(id => ({ type: "personnel" as const, id, body: { status: "EN_ROUTE", site_kind: "SITE", site_id: target.id } })),
+      ...equipmentIds.map(id => ({ type: "equipment" as const, id, body: carrier
+        ? { status: "DEPLOYED", status_description: description, location_kind: "TECH", tech_id: Number(carrier) }
+        : { status: "DEPLOYED", status_description: description, location_kind: "SITE", site_id: target.id } })),
+    ], `Allocated to ${target.name}.`, () => { setTechIds([]); setEquipmentIds([]); setCarrier(""); setNote(""); });
+  };
+
+  const layers = useMemo(() => {
+    const placed = sites.filter(site => site.lat != null && site.lon != null);
+    const staffed = new Set(assignments.map(([id]) => id));
+    return [
+      new ScatterplotLayer<ResourceSite>({
+        id: "resource-sites", data: placed, pickable: true, stroked: true,
+        getPosition: site => [site.lon!, site.lat!],
+        getFillColor: site => SITE_STATUS[site.status].color,
+        getRadius: site => site.status === "up" ? 2000 : 4000, radiusMinPixels: 4, radiusMaxPixels: 15,
+        getLineColor: site => site.under_maintenance ? [59, 130, 246, 255] : [255, 255, 255, 220],
+        getLineWidth: site => site.under_maintenance ? 4 : 1, lineWidthUnits: "pixels",
+      }),
+      // Orange ring: resources assigned here. Cyan ring: the allocation target.
+      new ScatterplotLayer<ResourceSite>({
+        id: "resource-assigned", data: placed.filter(site => staffed.has(site.id)), stroked: true, filled: false,
+        getPosition: site => [site.lon!, site.lat!], getRadius: 6500, radiusMinPixels: 9, radiusMaxPixels: 22,
+        getLineColor: [249, 115, 22, 255], getLineWidth: 3, lineWidthUnits: "pixels",
+      }),
+      new ScatterplotLayer<ResourceSite>({
+        id: "resource-target", data: placed.filter(site => String(site.id) === selectedSite), stroked: true, filled: false,
+        getPosition: site => [site.lon!, site.lat!], getRadius: 9000, radiusMinPixels: 13, radiusMaxPixels: 28,
+        getLineColor: [34, 211, 238, 255], getLineWidth: 3, lineWidthUnits: "pixels",
+      }),
+    ];
+  }, [sites, assignments, selectedSite]);
+
+  const tooltip = (info: any) => {
+    const site = info.object as ResourceSite | undefined;
+    if (!site || info.layer?.id !== "resource-sites") return null;
+    const here = assignments.find(([id]) => id === site.id)?.[1];
+    return { text: [
+      site.name, `${SITE_STATUS[site.status].label} · ${site.alert_count} unresolved alert(s)`,
+      site.under_maintenance ? "Under maintenance" : "",
+      here?.techs.length ? `Techs: ${here.techs.map(tech => `${tech.name} (${PERSONNEL_STATUSES[tech.status]?.label ?? tech.status})`).join(", ")}` : "",
+      here?.items.length ? `Equipment: ${here.items.map(item => item.name).join(", ")}` : "",
+      canAllocate ? "Click to set as allocation target" : "",
+    ].filter(Boolean).join("\n") };
+  };
+
+  const toggle = (list: number[], set: (next: number[]) => void, id: number) => set(list.includes(id) ? list.filter(value => value !== id) : [...list, id]);
+  const checkList: React.CSSProperties = { ...inputStyle, height: 150, overflowY: "auto", display: "grid", alignContent: "start", gap: 4 };
+
+  return <>
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: "1rem", marginBottom: "1rem" }}>
+      <MapContainer height="600px">
+        <ConusMap layers={layers} initialViewState={ARKANSAS_VIEW} style={{ height: "100%" }} getTooltip={tooltip}
+          onClick={(info: any) => { if (canAllocate && info.object && info.layer?.id === "resource-sites") setSelectedSite(String(info.object.id)); }}
+          getCursor={({ isDragging, isHovering }: any) => isDragging ? "grabbing" : isHovering ? "pointer" : "default"} />
+        <div role="group" aria-label="Allocation map legend" style={{
+          position: "absolute", bottom: 10, left: 10, zIndex: 10, ...cardStyle, padding: "0.45rem 0.6rem", fontSize: "0.72rem", display: "grid", gap: 3,
+        }}>
+          {Object.values(SITE_STATUS).map(({ label, swatch }) => <span key={label} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <span style={{ width: 10, height: 10, borderRadius: 999, background: swatch, border: "1px solid #fff" }} />{label}</span>)}
+          <span style={{ display: "flex", alignItems: "center", gap: 6 }}><span style={{ width: 10, height: 10, borderRadius: 999, border: "2px solid #f97316" }} />Resources assigned</span>
+          <span style={{ display: "flex", alignItems: "center", gap: 6 }}><span style={{ width: 10, height: 10, borderRadius: 999, border: "2px solid #3b82f6" }} />Under maintenance</span>
+          <span style={{ color: "var(--text-muted)" }}>{sites.length} fiber site(s)</span>
+        </div>
+      </MapContainer>
+
+      <div style={{ height: 600, display: "flex", flexDirection: "column", gap: "0.75rem", minWidth: 0 }}>
+        <Panel title="Deployed Equipment" icon={Truck} count={deployed.length}>
+          {deployed.length === 0 ? <Empty text="No equipment deployed" /> : deployed.map(item =>
+            <PanelRow key={item.id} primary={item.name} secondary={item.location.label} badge={<Badge label={CATEGORIES[item.category] ?? item.category} color="var(--accent-blue)" />} />)}
+        </Panel>
+        <Panel title="Ready Equipment" icon={CheckCircle2} count={ready.length}>
+          {ready.length === 0 ? <Empty text="No equipment ready" /> : ready.map(item =>
+            <PanelRow key={item.id} primary={item.name} secondary={item.location.label} badge={<Badge label={CATEGORIES[item.category] ?? item.category} color="var(--accent-green)" />} />)}
+        </Panel>
+        <Panel title="Personnel Status" icon={Users} count={personnel.length}>
+          {personnel.length === 0 ? <Empty text="No techs recorded" /> : personnel.map(tech =>
+            <PanelRow key={tech.id} primary={tech.name} secondary={tech.site_name}
+              badge={<Badge {...(PERSONNEL_STATUSES[tech.status] ?? { label: tech.status, color: "var(--text-muted)" })} />} />)}
+        </Panel>
+      </div>
+    </div>
+
+    {notice && <div role={notice.kind === "error" ? "alert" : "status"} style={{
+      ...cardStyle, padding: "0.6rem 0.8rem", marginBottom: "1rem", fontSize: "0.82rem",
+      borderColor: notice.kind === "error" ? "var(--accent-red)" : "var(--accent-green)",
+      color: notice.kind === "error" ? "var(--accent-red)" : "var(--accent-green)",
+    }}>{notice.text}</div>}
+
+    <div>
+      {canAllocate && <form onSubmit={allocate} style={{ ...cardStyle, display: "grid", gap: "0.7rem" }}>
+        <h3 style={{ margin: 0, fontSize: "0.95rem", display: "flex", alignItems: "center", gap: 6 }}><Send size={15} />Resource Assignment</h3>
+        <Field label="Fiber site (or click it on the map)">
+          <select required value={selectedSite} onChange={event => setSelectedSite(event.target.value)} style={inputStyle}>
+            <option value="">Select a site…</option>
+            {sites.map(site => <option key={site.id} value={site.id}>{site.name} — {SITE_STATUS[site.status].label}</option>)}
+          </select>
+        </Field>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.7rem" }}>
+          <fieldset style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+            <legend style={{ color: "var(--text-secondary)", fontSize: "0.76rem" }}>Techs ({techIds.length})</legend>
+            <div style={checkList}>
+              {onDuty.length === 0 && <span style={{ color: "var(--text-muted)" }}>No techs on duty</span>}
+              {onDuty.map(tech => <label key={tech.id} style={{ display: "flex", gap: 6, alignItems: "flex-start", fontSize: "0.76rem" }}>
+                <input type="checkbox" checked={techIds.includes(tech.id)} onChange={() => toggle(techIds, setTechIds, tech.id)} />
+                <span>{tech.name}<br /><span style={{ color: "var(--text-muted)" }}>{PERSONNEL_STATUSES[tech.status]?.label} · {tech.site_name}</span></span>
+              </label>)}
+            </div>
+          </fieldset>
+          <fieldset style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+            <legend style={{ color: "var(--text-secondary)", fontSize: "0.76rem" }}>Ready equipment ({equipmentIds.length})</legend>
+            <div style={checkList}>
+              {ready.length === 0 && <span style={{ color: "var(--text-muted)" }}>No equipment ready</span>}
+              {ready.map(item => <label key={item.id} style={{ display: "flex", gap: 6, alignItems: "flex-start", fontSize: "0.76rem" }}>
+                <input type="checkbox" checked={equipmentIds.includes(item.id)} onChange={() => toggle(equipmentIds, setEquipmentIds, item.id)} />
+                <span>{item.name}<br /><span style={{ color: "var(--text-muted)" }}>{CATEGORIES[item.category]} · {item.location.label}</span></span>
+              </label>)}
+            </div>
+          </fieldset>
+        </div>
+        {equipmentIds.length > 0 && <Field label="Equipment transport">
+          <select value={carrier} onChange={event => setCarrier(event.target.value)} style={inputStyle}>
+            <option value="">Delivered directly to the site</option>
+            {personnel.filter(tech => techIds.includes(tech.id)).map(tech => <option key={tech.id} value={tech.id}>Carried by {tech.name} (follows the tech)</option>)}
+          </select>
+        </Field>}
+        <Field label="Allocation note (saved as the equipment status description)">
+          <input maxLength={4000} value={note} placeholder={target ? `Allocated to ${target.name}` : "Allocated to …"} onChange={event => setNote(event.target.value)} style={inputStyle} />
+        </Field>
+        <button type="submit" disabled={assign.isPending || !target || (techIds.length === 0 && equipmentIds.length === 0)} style={buttonStyle("var(--accent-green)")}>
+          {assign.isPending ? <Loader2 size={14} className="spin" /> : <Send size={14} />}Allocate
+        </button>
+      </form>}
+    </div>
+  </>;
+}
+
+/** Resource Allocation: the Allocation Board and the Resource Management records tab. */
+export function ResourcesPage() {
+  const [tab, setTab] = useState<"allocation" | "manage">("allocation");
+  const homeQuery = useQuery({ queryKey: ["resources-home-base"], queryFn: () => api.get<HomeBase>("/resources/home-base").then(r => r.data) });
+  const home = homeQuery.data?.name ?? "LR Campus";
+  // Shared with the Resource Management tab (same query keys); polled so the board follows other users.
+  const sitesQuery = useQuery({ queryKey: ["resources-sites"], queryFn: () => api.get<ResourceSite[]>("/resources/sites").then(r => r.data), refetchInterval: POLL_MS });
+  const equipmentQuery = useQuery({ queryKey: ["resources-equipment"], queryFn: () => api.get<Equipment[]>("/resources/equipment").then(r => r.data), refetchInterval: POLL_MS });
+  const personnelQuery = useQuery({ queryKey: ["resources-personnel"], queryFn: () => api.get<Personnel[]>("/resources/personnel").then(r => r.data), refetchInterval: POLL_MS });
+  const failed = [sitesQuery, equipmentQuery, personnelQuery].find(query => query.isError);
+
+  const tabButton = (key: typeof tab, text: string, Icon: typeof Truck) =>
+    <button type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)} style={{
+      ...buttonStyle(tab === key ? "var(--accent-blue)" : "var(--bg-card)"), color: tab === key ? "#fff" : "var(--text-secondary)",
+    }}><Icon size={15} />{text}</button>;
+
+  return <main style={{ padding: "1.4rem", maxWidth: 1600, margin: "0 auto", color: "var(--text-primary)" }}>
+    <header style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "1rem", flexWrap: "wrap", marginBottom: "1rem" }}>
+      <div>
+        <h1 style={{ display: "flex", alignItems: "center", gap: 8, margin: 0, fontSize: "1.35rem" }}><Boxes size={22} />Resource Allocation</h1>
+        <p style={{ margin: "0.35rem 0 0", color: "var(--text-muted)", fontSize: "0.8rem" }}>
+          Allocate generators, replacement equipment, and field technicians to fiber sites.
+        </p>
+      </div>
+      <div style={{ ...cardStyle, padding: "0.6rem 0.8rem", fontSize: "0.8rem", display: "flex", alignItems: "center", gap: 8 }}>
+        <Home size={15} aria-hidden /><strong>Home base:</strong><span>{home}</span>
+        <span style={{ color: "var(--text-muted)" }}>(change in Settings → Facilities)</span>
+      </div>
+    </header>
+    <nav role="tablist" aria-label="Resource Allocation views" style={{ display: "flex", gap: 8, marginBottom: "1rem" }}>
+      {tabButton("allocation", "Allocation Board", MapPin)}
+      {tabButton("manage", "Resource Management", Boxes)}
+    </nav>
+    {failed && <div role="alert" style={{ ...cardStyle, marginBottom: "1rem", color: "var(--accent-red)", fontSize: "0.82rem" }}>
+      {getApiErrorMessage(failed.error, "Resource data could not be loaded.")}
+      <button type="button" onClick={() => failed.refetch()} style={{ ...buttonStyle(), marginLeft: "0.75rem" }}><RefreshCw size={14} /> Retry</button>
+    </div>}
+    {tab === "allocation"
+      ? <AllocationBoard sites={sitesQuery.data ?? []} equipment={equipmentQuery.data ?? []} personnel={personnelQuery.data ?? []} />
+      : <ManagementTab sites={sitesQuery.data ?? []} home={home} />}
   </main>;
 }

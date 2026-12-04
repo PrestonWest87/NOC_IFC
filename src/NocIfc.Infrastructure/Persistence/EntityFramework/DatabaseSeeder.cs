@@ -108,7 +108,7 @@ public static partial class DatabaseSeeder
             "Action: Pin Articles", "Action: Boost Threat Score", "Action: Manually Sync Data",
             "Action: Submit Shift Log", "Action: Dispatch RCA Tickets",
             "Action: Acknowledge RCA Alerts", "Action: Manage Site Maintenance",
-            "Action: Generate Risk Snapshot", "Action: Run RCA Analysis",
+            "Action: Generate Risk Snapshot", "Action: Run RCA Analysis", "Action: Allocate Resources",
         };
         analystActions.AddRange(nonSettingsTabs);
 

@@ -31,7 +31,7 @@ Uses `Suspense` around lazy page imports. The fallback is `Loading NOC workspace
 | `/aiops-rca` | `AiopsRcaPage` | `AIOps RCA` |
 | `/shift-logbook` | `ShiftLogbookPage` | `Shift Logbook` |
 | `/reporting` | `ReportingPage` | `Reporting & Briefings` |
-| `/resources` | `ResourcesPage` | `Resource Management` |
+| `/resources` | `ResourcesPage` | `Resource Allocation` |
 | `/settings` | `SettingsPage` | `Settings & Admin` |
 | `/keyword-analysis` | `KeywordAnalysisPage` | `Keyword Analysis` |
 

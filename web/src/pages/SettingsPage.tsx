@@ -613,7 +613,7 @@ function FacilitiesTab({ locations, locationsLoading, locationsError, refetchLoc
 /* ============================
    2. INTERNAL ASSETS TAB
    ============================ */
-// Resource Management's home base: where CAMPUS equipment/personnel live. Administrator-only, like the PUT.
+// Resource Allocation home base: where CAMPUS equipment/personnel live. Administrator-only, like the PUT.
 function HomeBaseCard({ sites }: { sites: any[] }) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<string | null>(null);
@@ -634,7 +634,7 @@ function HomeBaseCard({ sites }: { sites: any[] }) {
   const named = sites.filter(site => site.name).sort((a, b) => a.name.localeCompare(b.name));
   return (
     <Card title="Resource Home Base" icon={Home}>
-      <p style={{ margin: "0 0 0.6rem", color: "var(--text-muted)", fontSize: "0.8rem" }}>Where Resource Management equipment and personnel are based when not deployed.</p>
+      <p style={{ margin: "0 0 0.6rem", color: "var(--text-muted)", fontSize: "0.8rem" }}>Where Resource Allocation equipment and personnel are based when not deployed.</p>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
         <select aria-label="Home base site" value={draft ?? current} onChange={e => { setDraft(e.target.value); setNotice(""); }} style={{ ...inputStyle, width: "auto" }}>
           <option value="">LR Campus (default)</option>

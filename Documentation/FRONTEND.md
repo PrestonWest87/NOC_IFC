@@ -27,7 +27,7 @@ Routes are hash-based (for example `/#/regional-grid`). Permission keys come fro
 | `#/shift-logbook` | Shift Logbook | `Shift Logbook` |
 | `#/reporting` | Reporting & Briefings | `Reporting & Briefings` |
 | `#/operational-email` | Operational Email | `Operational Email` |
-| `#/resources` | Resource Management | `Resource Management` |
+| `#/resources` | Resource Allocation | `Resource Allocation` |
 | `#/settings` | Settings & Admin | `Settings & Admin` |
 | `#/keyword-analysis` | Keyword Analysis | `Keyword Analysis` |
 

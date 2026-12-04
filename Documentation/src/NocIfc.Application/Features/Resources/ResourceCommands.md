@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Use cases for the Resource Management page: list, create, update, and delete equipment and field technicians, and read or set the home base. Authorization belongs to the caller ([`ResourcesController`](../../../NocIfc.Api/Controllers/ResourcesController.md)): reads need the `Resource Management` page grant and writes need an administrator.
+Use cases for the Resource Allocation page: list, create, update, and delete equipment and field technicians, apply allocation assignments, and read or set the home base. Authorization belongs to the caller ([`ResourcesController`](../../../NocIfc.Api/Controllers/ResourcesController.md)): reads need the `Resource Allocation` page grant, record edits `Action: Manage Resources`, assignments `Action: Allocate Resources` or `Action: Manage Resources`, and the home base an administrator.
 
 ## Validation and rules
 
@@ -17,6 +17,7 @@ Use cases for the Resource Management page: list, create, update, and delete equ
 - `READY` and `NOT_READY` are allowed at any location. `DEPLOYED` requires `SITE` or `TECH`. `MAINTENANCE` requires `CAMPUS` or `OFFSITE`, or equipment permanently installed at its site (serviced in place).
 - A personnel site kind defaults to `CAMPUS`; `SITE` requires `site_id`.
 - `SetHomeBaseAsync` takes a positive site ID, or `null` for LR Campus.
+- `AssignEquipmentAsync` and `AssignPersonnelAsync` change only status and location: they load the current record (404 if missing), keep its name/category/contact, and run the normal update validation. `is_permanent` survives only when the equipment stays at the same site.
 
 Whether a referenced site or tech exists is checked by the store inside its write transaction. The SQLite CHECK constraints repeat these rules as a backstop.
 

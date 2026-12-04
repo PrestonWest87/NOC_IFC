@@ -147,9 +147,19 @@ Every message is sent through the SMTP relay configured in Settings > AI & SMTP.
 
 The page is not part of the default analyst role. Ask an administrator to grant the `Operational Email` page permission if you need access.
 
-## Resource Management (`#/resources`)
+## Resource Allocation (`#/resources`)
 
-Tracks equipment (mobile generators, static generators, replacement equipment) and field technicians. Anyone with the `Resource Management` page grant can view both tabs; only administrators see the add, edit, and delete controls. Each tab has a search box and filters (equipment by status, category, and location; techs by status and location), status badges, and the time and administrator of the last change. Every change is also recorded in the audit history.
+Allocates equipment (mobile generators, static generators, replacement equipment) and field technicians to **fiber sites**: monitored sites whose location type contains "fiber" (any case). Other sites do not appear on this page. Anyone with the `Resource Allocation` page grant can view both tabs. The page refreshes every 30 seconds.
+
+### Allocation Board
+
+- **Map:** a zoomed Arkansas map of fiber sites, colored like the AIOps Active Board (green Up / Clear, red Down / Action Required, white Needs Field Response, purple Ticket Sent; blue outline under maintenance). An orange ring marks sites with techs or equipment assigned; a cyan ring marks the selected allocation target. Hover a site for its status and the resources there; click it to make it the allocation target.
+- **Side panels:** Deployed Equipment, Ready Equipment, and Personnel Status, each with a count, sharing the row equally with the map.
+- **Resource Assignment** (needs `Action: Allocate Resources` or `Action: Manage Resources`): pick a fiber site, tick techs (anyone not Off duty) and Ready equipment, and choose whether the equipment is delivered directly to the site or carried by one of the selected techs (it then follows that tech). Techs become En route to the site; equipment becomes Deployed, with the allocation note (default "Allocated to <site>") as its status description.
+
+### Resource Management
+
+Lists the equipment and technician records. Only users with `Action: Manage Resources` see the add, edit, and delete controls; site pickers list fiber sites. Each tab has a search box and filters (equipment by status, category, and location; techs by status and location), status badges, and the time and user of the last change. Every change is also recorded in the audit history.
 
 The **home base** is shown in the page header. It is LR Campus by default; administrators can choose any monitored site in **Settings & Admin → Facilities → Resource Home Base**. Everything listed at the home base then shows that site's name.
 

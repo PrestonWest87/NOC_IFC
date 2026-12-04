@@ -15,7 +15,7 @@ Maps route paths to exact backend `allowed_pages` values:
 | `/aiops-rca` | `AIOps RCA` |
 | `/shift-logbook` | `Shift Logbook` |
 | `/reporting` | `Reporting & Briefings` |
-| `/resources` | `Resource Management` |
+| `/resources` | `Resource Allocation` |
 | `/settings` | `Settings & Admin` |
 | `/keyword-analysis` | `Keyword Analysis` |
 

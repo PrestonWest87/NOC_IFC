@@ -15,7 +15,7 @@ const navItems = [
   { label: "Shift Logbook", icon: BookOpen, href: "/shift-logbook" },
   { label: "Reporting & Briefings", icon: FileText, href: "/reporting" },
   { label: "Operational Email", icon: Mail, href: "/operational-email" },
-  { label: "Resource Management", icon: Boxes, href: "/resources" },
+  { label: "Resource Allocation", icon: Boxes, href: "/resources" },
   { label: "Keyword Analysis", icon: Search, href: "/keyword-analysis" },
   { label: "Settings & Admin", icon: Settings, href: "/settings" },
 ];

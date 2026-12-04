@@ -30,7 +30,7 @@ Primary application shell providing a collapsible sidebar navigation and a main 
 | AIOps RCA | `Radio` | `/aiops-rca` |
 | Shift Logbook | `BookOpen` | `/shift-logbook` |
 | Reporting & Briefings | `FileText` | `/reporting` |
-| Resource Management | `Boxes` | `/resources` |
+| Resource Allocation | `Boxes` | `/resources` |
 | Settings & Admin | `Settings` | `/settings` |
 
 ---

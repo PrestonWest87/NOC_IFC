@@ -2,20 +2,24 @@ using Microsoft.AspNetCore.Mvc;
 using NocIfc.Api.Authentication;
 using NocIfc.Api.Authorization;
 using NocIfc.Api.Contracts;
+using NocIfc.Application.Features.AIOps;
 using NocIfc.Application.Features.Resources;
 using NocIfc.Domain.Identity;
 
 namespace NocIfc.Api.Controllers;
 
 /// <summary>
-/// Resource Management: equipment, field technicians, and the home base. Reads need the page grant;
-/// every write needs an administrator. 404 = missing record, 422 = invalid input or unknown site/tech.
+/// Resource Allocation: equipment, field technicians, sites, and the home base. Reads need the page grant;
+/// record edits need Manage Resources, assignments need Allocate or Manage Resources, and the home base needs an administrator. 404 = missing record, 422 = invalid input or unknown site/tech.
 /// </summary>
 [ApiController]
 [Route("api/v1/resources")]
-[RequirePage("Resource Management")]
+[RequirePage("Resource Allocation")]
 public sealed class ResourcesController(ResourceCommands resources) : ControllerBase
 {
+    private const string AllocateResources = "Action: Allocate Resources";
+    private const string ManageResources = "Action: Manage Resources";
+
     [HttpGet("equipment")]
     public async Task<IActionResult> GetEquipment(CancellationToken cancellationToken)
     {
@@ -24,7 +28,7 @@ public sealed class ResourcesController(ResourceCommands resources) : Controller
     }
 
     [HttpPost("equipment")]
-    [RequireAdministrator]
+    [RequireAction(ManageResources)]
     public Task<IActionResult> CreateEquipment([FromBody] EquipmentRequest request, CancellationToken cancellationToken) =>
         Write(async actor =>
         {
@@ -34,7 +38,7 @@ public sealed class ResourcesController(ResourceCommands resources) : Controller
         });
 
     [HttpPut("equipment/{id:int}")]
-    [RequireAdministrator]
+    [RequireAction(ManageResources)]
     public Task<IActionResult> UpdateEquipment(int id, [FromBody] EquipmentRequest request, CancellationToken cancellationToken) =>
         Write(async actor =>
         {
@@ -43,7 +47,7 @@ public sealed class ResourcesController(ResourceCommands resources) : Controller
         });
 
     [HttpDelete("equipment/{id:int}")]
-    [RequireAdministrator]
+    [RequireAction(ManageResources)]
     public Task<IActionResult> DeleteEquipment(int id, CancellationToken cancellationToken) =>
         Write(async actor =>
         {
@@ -59,7 +63,7 @@ public sealed class ResourcesController(ResourceCommands resources) : Controller
     }
 
     [HttpPost("personnel")]
-    [RequireAdministrator]
+    [RequireAction(ManageResources)]
     public Task<IActionResult> CreatePersonnel([FromBody] PersonnelRequest request, CancellationToken cancellationToken) =>
         Write(async actor =>
         {
@@ -69,7 +73,7 @@ public sealed class ResourcesController(ResourceCommands resources) : Controller
         });
 
     [HttpPut("personnel/{id:int}")]
-    [RequireAdministrator]
+    [RequireAction(ManageResources)]
     public Task<IActionResult> UpdatePersonnel(int id, [FromBody] PersonnelRequest request, CancellationToken cancellationToken) =>
         Write(async actor =>
         {
@@ -79,13 +83,43 @@ public sealed class ResourcesController(ResourceCommands resources) : Controller
 
     /// <summary>Deletes a tech; equipment they hold returns to the home base.</summary>
     [HttpDelete("personnel/{id:int}")]
-    [RequireAdministrator]
+    [RequireAction(ManageResources)]
     public Task<IActionResult> DeletePersonnel(int id, CancellationToken cancellationToken) =>
         Write(async actor =>
         {
             await resources.DeletePersonnelAsync(id, actor, cancellationToken);
             return Ok(new { status = "ok" });
         });
+
+    [HttpPut("equipment/{id:int}/assignment")]
+    [RequireAnyAction(AllocateResources, ManageResources)]
+    public Task<IActionResult> AssignEquipment(int id, [FromBody] EquipmentAssignmentRequest request, CancellationToken cancellationToken) =>
+        Write(async actor =>
+        {
+            var updated = await resources.AssignEquipmentAsync(id, request.ToInput(), actor, cancellationToken);
+            return Ok(EquipmentResponse.From(updated, await resources.GetHomeBaseAsync(cancellationToken)));
+        });
+
+    [HttpPut("personnel/{id:int}/assignment")]
+    [RequireAnyAction(AllocateResources, ManageResources)]
+    public Task<IActionResult> AssignPersonnel(int id, [FromBody] PersonnelAssignmentRequest request, CancellationToken cancellationToken) =>
+        Write(async actor =>
+        {
+            var updated = await resources.AssignPersonnelAsync(id, request.ToInput(), actor, cancellationToken);
+            return Ok(PersonnelResponse.From(updated, await resources.GetHomeBaseAsync(cancellationToken)));
+        });
+
+    /// <summary>Monitored sites (scoped to the user's site types) with AIOps health, for the allocation map and site pickers.</summary>
+    [HttpGet("sites")]
+    public async Task<IActionResult> GetSites([FromServices] AiopsDashboardQueries dashboard, CancellationToken cancellationToken)
+    {
+        var user = AuthenticatedUserContext.GetUser(HttpContext);
+        if (user is null)
+        {
+            return Unauthorized(new { detail = new { code = "unauthenticated", message = "Not authenticated" } });
+        }
+        return Ok(ResourceSiteResponse.From(await dashboard.GetBoardAsync(user, cancellationToken)));
+    }
 
     [HttpGet("home-base")]
     public async Task<IActionResult> GetHomeBase(CancellationToken cancellationToken) =>
