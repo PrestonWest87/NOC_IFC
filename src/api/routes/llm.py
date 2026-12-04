@@ -132,8 +132,9 @@ def test_llm_connection(data: LLMConnectionTest):
 ])
 def executive_weather_brief(data: dict[str, Any] = Body({})):
     """Generate a Regional Grid weather brief from submitted analytics and cached settings."""
+    from src.services import get_cached_config
     from src.utils.llm import generate_executive_weather_brief
-    config = svc.get_cached_config()
+    config = get_cached_config()
     brief = generate_executive_weather_brief(
         data.get("analytics", {}),
         data.get("p1_at_risk", 0),

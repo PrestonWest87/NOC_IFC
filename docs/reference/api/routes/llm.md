@@ -73,8 +73,8 @@ Generates an executive-level weather briefing using the configured LLM, based on
 None.
 
 ### Flow
-1. Imports `generate_executive_weather_brief` from `src.utils.llm`.
-2. Retrieves the cached system configuration via `svc.get_cached_config()`.
+1. Imports `generate_executive_weather_brief` from `src.utils.llm` and `get_cached_config` from `src.services`.
+2. Retrieves the cached system configuration with `get_cached_config()`.
 3. Calls the LLM brief generator with analytics, P1 at-risk count, and config.
 4. Returns the brief or a fallback message if generation failed.
 
