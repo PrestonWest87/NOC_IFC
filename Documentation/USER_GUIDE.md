@@ -75,17 +75,17 @@ The map compiler returns a six-position response consumed by index. See [Archite
 
 ## Threat Hunting & IOCs (`#/threat-hunting`)
 
-### Live Global IOC Matrix
+### Global IOC matrix
 
-Shows extracted IPs, domains, URLs, hashes, CVEs, MITRE ATT&CK IDs, and other supported rules from recent articles. Filter by type, expand source articles, export CSV, or open supported external pivots.
+Shows extracted IPs, domains, URLs, hashes, CVEs, MITRE ATT&CK IDs, and other supported indicators from recent articles. Choose a time window, search, or click a type in **Indicator mix** to hide or show it. Select an indicator to see its source articles and open a supported external lookup. **Export CSV** saves the visible rows.
 
-### Deep Hunt & Detection Builder
+### Deep hunt
 
-Enter a search target and lookback range to search up to 30 stored articles. The UI displays up to 15 matches and builds a template detection package containing article excerpts, CVE-shaped strings, generic Splunk/Elastic query patterns, and a YARA stub. This package is generated in frontend code; it is not an LLM-authored or validated production detection rule. Review and test any query/rule in the target SIEM before operational use.
+Enter a search target and lookback range to search up to 30 stored articles. The page lists the matches and builds a template detection package containing article excerpts, CVE-shaped strings, generic Splunk/Elastic query patterns, and a YARA stub. This package is generated in frontend code; it is not an LLM-authored or validated production detection rule. Review and test any query/rule in the target SIEM before operational use.
 
-### Elastic SIEM Report
+### Elastic SIEM
 
-Displays locally cached high-severity Elasticsearch events. Manual cache sync requires `Action: Manually Sync Data`; AI triage requires the legacy `Action: Trigger AI Functions` grant and sends at most 50 bounded event records.
+Displays locally cached high-severity Elasticsearch events. The AI triage summary appears above the event table. Manual cache sync requires `Action: Manually Sync Data`; AI triage requires the legacy `Action: Trigger AI Functions` grant and sends at most 50 bounded event records.
 
 ## AIOps RCA (`#/aiops-rca`)
 

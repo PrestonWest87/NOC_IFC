@@ -23,7 +23,6 @@ export default tseslint.config(
       "src/pages/OperationalEmailPage.tsx",
       "src/pages/ReportingPage.tsx",
       "src/pages/ShiftLogbookPage.tsx",
-      "src/pages/ThreatHuntingPage.tsx",
       "src/components/AIOpsMap.tsx",
     ],
     rules: {

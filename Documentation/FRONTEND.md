@@ -78,9 +78,9 @@ Weather preferences are per authenticated user. Atmos Weather includes site fore
 
 ### Threat Hunting & IOCs
 
-Three tabs: Live Global IOC Matrix, Deep Hunt & Detection Builder, and Elastic SIEM Report. The IOC matrix reads extracted indicators for the last three days by default, offers type filtering/CSV export, and includes external pivots for supported hash/IP/domain/CVE/MITRE indicators.
+Three URL-backed tabs (`?tab=ioc|hunt|siem`): Global IOC matrix, Deep hunt, and Elastic SIEM, split into `pages/threat-hunting/`. The IOC matrix reads extracted indicators for a 3, 7, 14, or 30 day window (72 hours by default), with search, type filtering via the indicator mix, formula-safe CSV export, and a detail panel with source articles and external pivots. See [ThreatHuntingPage](web/src/pages/ThreatHuntingPage.md).
 
-Deep Hunt searches article title, summary, and full content by an OR combination of parsed terms over 1–30 days (the UI offers 7–30 days) and displays up to 15 of at most 30 matches. `buildDetectionPackage()` is a frontend template generator: it excerpts results, extracts CVE-shaped strings, and creates generic Splunk/Elastic query and YARA stub text. It does **not** call an LLM or validate generated detection rules.
+Deep Hunt searches article title, summary, and full content by an OR combination of parsed terms over 1–30 days (the UI offers 7–30 days) and displays all of at most 30 matches. `buildDetectionPackage()` is a frontend template generator: it excerpts results, extracts CVE-shaped strings, and creates generic Splunk/Elastic query and YARA stub text. It does **not** call an LLM or validate generated detection rules.
 
 Elastic SIEM displays a local cache of high-severity events. Manual synchronization requires the SIEM tab and `Action: Manually Sync Data`; AI triage requires the legacy `Action: Trigger AI Functions` grant and sends at most 50 bounded events.
 
