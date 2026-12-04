@@ -382,7 +382,8 @@ The complete environment template and source mapping are maintained in [`.env.ex
 | `/shift-logbook` | ShiftLogbookPage | `web/src/pages/ShiftLogbookPage.tsx` |
 | `/reporting` | ReportingPage | `web/src/pages/ReportingPage.tsx` |
 | `/operational-email` | OperationalEmailPage | `web/src/pages/OperationalEmailPage.tsx` |
-| `/settings` | SettingsPage | `web/src/pages/SettingsPage.tsx` |
+| `/admin` | AdminPage | `web/src/pages/AdminPage.tsx` |
+| `/account` | AccountSettingsPage | `web/src/pages/AccountSettingsPage.tsx` |
 | `/#/keyword-analysis` | KeywordAnalysisPage | `web/src/pages/KeywordAnalysisPage.tsx` |
 
 ## Key Files

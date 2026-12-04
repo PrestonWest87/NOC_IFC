@@ -12,18 +12,15 @@ import { NetworkOrdersCircuitsTab } from "../components/NetworkOrdersCircuitsTab
 import { ConusMap } from "../components/ConusMap";
 import {
   Trash2, Upload, Download, RefreshCw, AlertTriangle, Save,
-   Key, Shield, Settings as SettingsIcon, Database, FileJson,
+  Shield, Settings as SettingsIcon, Database, FileJson,
    Rss, Cpu, Mail, Users, HardDrive, Skull, Server, Globe, Network,
-  FileSpreadsheet, Plus, Eye, EyeOff, X, User, Loader2, Palette,
+  FileSpreadsheet, Plus, Eye, EyeOff, X, Loader2,
   Pin, PinOff
 } from "lucide-react";
-import { ThemeSelector } from "../components/ThemeSelector";
 import { ScatterplotLayer } from "@deck.gl/layers";
 import "maplibre-gl/dist/maplibre-gl.css";
 
 const TABS = [
-  { id: "profile", label: "Profile", icon: User },
-  { id: "theme", label: "Theme", icon: Palette },
   { id: "facilities", label: "Facilities", icon: Globe },
   { id: "email-contacts", label: "Email Contacts", icon: Mail },
   { id: "network-orders", label: "Network Orders & Circuits", icon: Network },
@@ -117,10 +114,10 @@ function SectionTitle({ text }: { text: string }) {
 }
 
 /** Render self-service and permission-gated administration/settings sections. */
-export function SettingsPage() {
-  const { user: currentUser, refreshUser } = useAuth();
+export function AdminPage() {
+  const { user: currentUser } = useAuth();
   const allowedSettingsTabs = getAllowedTabs(currentUser?.allowed_actions, "settings");
-  const [tab, setTab] = useState("profile");
+  const [tab, setTab] = useState("");
   const [stageBackupFile, setStageBackupFile] = useState<File | null>(null);
   const restoreTabAutoSelected = useRef(false);
   const queryClient = useQueryClient();
@@ -164,7 +161,7 @@ export function SettingsPage() {
   // Tab grants control visibility. Component-level action checks decide which
   // controls are available, while sensitive APIs continue to enforce access.
   const filteredTabs = TABS.filter(t =>
-    t.id === "profile" || t.id === "theme" || isAdmin || allowedSettingsTabs.includes(t.id)
+    isAdmin || allowedSettingsTabs.includes(t.id)
   );
 
   useEffect(() => {
@@ -176,7 +173,7 @@ export function SettingsPage() {
       }
     }
     if (!filteredTabs.some(item => item.id === tab)) {
-      setTab(filteredTabs[0]?.id || "profile");
+      setTab(filteredTabs[0]?.id || "");
     }
   }, [filteredTabs.map(item => item.id).join(","), tab, isAdmin, currentUser]);
 
@@ -184,16 +181,15 @@ export function SettingsPage() {
     <div style={{ padding: "1.5rem" }}>
       <h2 style={{ margin: "0 0 1rem", color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "0.5rem" }}>
         <SettingsIcon size={22} />
-        Settings & Admin
+        Administration
       </h2>
+      {filteredTabs.length === 0 && <p style={{ color: "var(--text-secondary)" }}>Your role does not include any admin sections. Personal settings are under Account settings in the sidebar.</p>}
       <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap", marginBottom: "1.25rem" }}>
         {filteredTabs.map(t => (
           <TabButton key={t.id} active={tab === t.id} label={t.label} icon={t.icon} onClick={() => setTab(t.id)} />
         ))}
       </div>
 
-      {tab === "profile" && <ProfileTab user={currentUser} onProfileUpdated={refreshUser} />}
-      {tab === "theme" && <ThemeTab />}
       {tab === "facilities" && <FacilitiesTab locations={locations} locationsLoading={locationsLoading} locationsError={locationsError} refetchLocations={refetchLocations} queryClient={queryClient} canEdit={isAdmin} />}
       {tab === "email-contacts" && <EmailContactsSettingsTab canManage={isAdmin} />}
       {tab === "network-orders" && <NetworkOrdersCircuitsTab canManage={isAdmin} />}
@@ -204,144 +200,6 @@ export function SettingsPage() {
       {tab === "application" && <ApplicationSettingsTab user={currentUser} />}
       {tab === "backup" && <BackupRestoreTab isAdmin={isAdmin} stageFile={stageBackupFile} setStageFile={setStageBackupFile} />}
       {tab === "danger" && <DangerZoneTab isAdmin={isAdmin} />}
-    </div>
-  );
-}
-
-/* ============================
-   0. PROFILE TAB
-   ============================ */
-function ProfileTab({ user, onProfileUpdated }: { user: any; onProfileUpdated: () => void }) {
-  const [fullName, setFullName] = useState(user?.full_name || "");
-  const [jobTitle, setJobTitle] = useState(user?.job_title || "");
-  const [contactInfo, setContactInfo] = useState(user?.contact_info || "");
-  const [defaultShift, setDefaultShift] = useState(user?.default_shift || "No Shift");
-  const [oldPwd, setOldPwd] = useState("");
-  const [newPwd, setNewPwd] = useState("");
-  const [recoveryEmail, setRecoveryEmail] = useState(user?.email || "");
-  const [recoveryMessage, setRecoveryMessage] = useState("");
-  const [recoveryError, setRecoveryError] = useState("");
-  const [showPwd, setShowPwd] = useState(false);
-
-  const updateProfile = useMutation({
-    mutationFn: (data: any) => api.post("/auth/update-profile", data, { params: { username: user?.username } }),
-    onSuccess: () => {
-      onProfileUpdated();
-      setOldPwd("");
-      setNewPwd("");
-    },
-    onError: (e: any) => alert(getApiErrorMessage(e, "Profile could not be updated.")),
-  });
-
-  const requestRecoveryEmail = useMutation({
-    mutationFn: () => api.post("/auth/request-recovery-email", { email: recoveryEmail }),
-    onSuccess: (response) => {
-      setRecoveryError("");
-      setRecoveryMessage(response.data.message || "Your email request is awaiting administrator approval.");
-      onProfileUpdated();
-    },
-    onError: (reason: any) => {
-      setRecoveryMessage("");
-      setRecoveryError(getApiErrorMessage(reason, "Recovery-email request could not be submitted."));
-    },
-  });
-  const resendEmailVerification = useMutation({
-    mutationFn: () => api.post("/auth/resend-recovery-email-verification"),
-    onSuccess: response => setRecoveryMessage(response.data.message || "A new verification link was sent."),
-    onError: (reason: any) => setRecoveryError(getApiErrorMessage(reason, "Unable to resend the verification email.")),
-  });
-
-  const handleSave = () => {
-    updateProfile.mutate({
-      full_name: fullName,
-      job_title: jobTitle,
-      contact_info: contactInfo,
-      default_shift: defaultShift,
-      old_password: oldPwd,
-      new_password: newPwd,
-    });
-  };
-
-  return (
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1.25rem" }}>
-      <Card title="Personal Information" icon={User}>
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
-          <div>
-            <SectionTitle text="Username" />
-            <input style={{ ...inputStyle, opacity: 0.6 }} value={user?.username || ""} disabled />
-          </div>
-          <div>
-            <SectionTitle text="Full Name" />
-            <input style={inputStyle} value={fullName} onChange={e => setFullName(e.target.value)} />
-          </div>
-          <div>
-            <SectionTitle text="Job Title" />
-            <input style={inputStyle} value={jobTitle} onChange={e => setJobTitle(e.target.value)} placeholder="e.g. Network Operations Analyst" />
-          </div>
-          <div>
-            <SectionTitle text="Contact Info" />
-            <input style={inputStyle} value={contactInfo} onChange={e => setContactInfo(e.target.value)} placeholder="e.g. NOC Desk / phone / email" />
-          </div>
-          <div>
-            <SectionTitle text="Default Shift" />
-            <select style={inputStyle} value={defaultShift} onChange={e => setDefaultShift(e.target.value)}>
-              {["No Shift", "Morning", "Afternoon"].map(s => <option key={s} value={s}>{s}</option>)}
-            </select>
-          </div>
-        </div>
-      </Card>
-
-      <Card title="Change Password" icon={Key}>
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
-          <div>
-            <SectionTitle text="Current Password" />
-            <div style={{ position: "relative" }}>
-              <input style={inputStyle} type={showPwd ? "text" : "password"} value={oldPwd} onChange={e => setOldPwd(e.target.value)} />
-              <span onClick={() => setShowPwd(p => !p)} style={{ position: "absolute", right: 8, top: 8, cursor: "pointer", color: "var(--text-muted)" }}>
-                {showPwd ? <EyeOff size={16} /> : <Eye size={16} />}
-              </span>
-            </div>
-          </div>
-          <div>
-            <SectionTitle text="New Password" />
-            <input style={inputStyle} type={showPwd ? "text" : "password"} value={newPwd} onChange={e => setNewPwd(e.target.value)} />
-          </div>
-          <div style={{ marginTop: "0.4rem" }}>
-            <SectionTitle text="Role" />
-            <input style={{ ...inputStyle, opacity: 0.6 }} value={user?.role || ""} disabled />
-          </div>
-        </div>
-      </Card>
-
-      {user?.account_type !== "display" && <div style={{ gridColumn: "1 / -1" }}>
-        <Card title="Password Recovery Email" icon={Mail}>
-          <p style={{ margin: "0 0 0.75rem", color: "var(--text-muted)", fontSize: "0.8rem", lineHeight: 1.5 }}>
-            This email is used to send a password-reset link if you forget your password. A user administrator must approve an email change, and the mailbox must be verified before it can be used for recovery.
-          </p>
-          <div style={{ display: "flex", gap: "0.5rem", alignItems: "end", flexWrap: "wrap" }}>
-            <div style={{ flex: 1, minWidth: 240 }}>
-              <SectionTitle text="Recovery email" />
-              <input style={inputStyle} type="email" required maxLength={254} value={recoveryEmail} onChange={e => setRecoveryEmail(e.target.value)} placeholder="you@example.com" />
-            </div>
-            <button type="button" onClick={() => requestRecoveryEmail.mutate()} disabled={requestRecoveryEmail.isPending || !recoveryEmail.trim()} style={btn("var(--accent-purple)")}>
-              <Mail size={14} /> {requestRecoveryEmail.isPending ? "Submitting..." : "Request email approval"}
-            </button>
-          </div>
-          {(recoveryMessage || recoveryError) && <p role={recoveryError ? "alert" : "status"} style={{ color: recoveryError ? "var(--accent-red)" : "var(--accent-green)", fontSize: "0.8rem", marginBottom: 0 }}>{recoveryError || recoveryMessage}</p>}
-          {user?.recovery_email_status === "pending_approval" && <p style={{ color: "var(--accent-orange)", fontSize: "0.78rem" }}>Request pending approval for {user.pending_email || "the new email address"}.</p>}
-          {user?.recovery_email_status === "pending_approval" && ["admin", "administrator"].includes(String(user?.role || "").toLowerCase()) && <p role="status" style={{ color: "var(--text-muted)", fontSize: "0.76rem" }}>
-            Another verified user administrator must approve this request. For a single-admin initial setup, configure the same address as `DEFAULT_ADMIN_EMAIL` and restart the API or worker.
-          </p>}
-          {user?.recovery_email_status === "pending_verification" && <p style={{ color: "var(--accent-orange)", fontSize: "0.78rem" }}>Administrator approval received. Check {user.pending_email || "the new email address"} for a verification link.</p>}
-          {user?.recovery_email_status === "pending_verification" && <button type="button" onClick={() => resendEmailVerification.mutate()} disabled={resendEmailVerification.isPending} style={btn("var(--bg-tertiary)")}>{resendEmailVerification.isPending ? "Sending..." : "Resend verification email"}</button>}
-        </Card>
-      </div>}
-
-      <div style={{ gridColumn: "1 / -1" }}>
-        <button onClick={handleSave} disabled={updateProfile.isPending} style={btn("var(--accent-blue)")}>
-          <Save size={14} /> {updateProfile.isPending ? "Saving..." : "Save Profile"}
-        </button>
-      </div>
     </div>
   );
 }
@@ -1652,16 +1510,6 @@ function DangerZoneTab({ isAdmin }: { isAdmin: boolean }) {
 /* ============================
    9. THEME TAB
    ============================ */
-function ThemeTab() {
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
-      <Card title="UI Theme" icon={Palette}>
-        <ThemeSelector />
-      </Card>
-    </div>
-  );
-}
-
 function Cloud({ size, ...props }: any) {
   return (
     <svg xmlns="http://www.w3.org/2000/svg" width={size || 24} height={size || 24} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}>

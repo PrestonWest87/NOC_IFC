@@ -3,10 +3,18 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import type { PermissionUser } from "./permissions";
+import { canOpenAdmin } from "./permissions";
+
 /** A protected workspace page: its route, backend page-permission key, nav icon, and lazy module loader. */
 export interface PageRoute {
   path: string;
+  /** Backend page-permission key. */
   page: string;
+  /** Navigation and header label, when it differs from the permission key. */
+  label?: string;
+  /** Extra condition for showing the page in navigation, beyond the page grant. */
+  visible?: (user: PermissionUser | null) => boolean;
   icon: LucideIcon;
   load: () => Promise<{ default: React.ComponentType }>;
 }
@@ -35,7 +43,7 @@ export const NAV_GROUPS: { label: string; routes: PageRoute[] }[] = [
     label: "Analysis & administration",
     routes: [
       { path: "/keyword-analysis", page: "Keyword Analysis", icon: ChartLine, load: () => import("../pages/KeywordAnalysisPage").then(m => ({ default: m.KeywordAnalysisPage })) },
-      { path: "/settings", page: "Settings & Admin", icon: Settings, load: () => import("../pages/SettingsPage").then(m => ({ default: m.SettingsPage })) },
+      { path: "/admin", page: "Settings & Admin", label: "Administration", icon: Settings, visible: canOpenAdmin, load: () => import("../pages/AdminPage").then(m => ({ default: m.AdminPage })) },
     ],
   },
 ];
@@ -45,6 +53,16 @@ export const PAGE_ROUTES: PageRoute[] = NAV_GROUPS.flatMap(group => group.routes
 
 /** Map HashRouter paths to the canonical backend page-permission keys. */
 export const PAGE_PERMISSION_MAP: Record<string, string> = Object.fromEntries(PAGE_ROUTES.map(r => [r.path, r.page]));
+
+/** Personal account settings, open to every signed-in user and reached from the sidebar user card. */
+export const ACCOUNT_PATH = "/account";
+
+/** Header title for each route. */
+export const ROUTE_TITLES: Record<string, string> = {
+  ...Object.fromEntries(PAGE_ROUTES.map(r => [r.path, r.label ?? r.page])),
+  [ACCOUNT_PATH]: "Account settings",
+  "/ui-kit": "UI kit",
+};
 
 /** Reverse lookup used to route a signed-in user to an allowed workspace. */
 export const PAGE_ROUTE_MAP: Record<string, string> = Object.fromEntries(PAGE_ROUTES.map(r => [r.page, r.path]));

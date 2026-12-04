@@ -1,9 +1,9 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
-import { LogOut, Map as MapIcon, Menu, Moon, Sun, X } from "lucide-react";
+import { ChevronRight, LogOut, Map as MapIcon, Menu, Moon, Sun, X } from "lucide-react";
 import { useAuth } from "../utils/AuthContext";
 import { hasPagePermission } from "../utils/permissions";
-import { NAV_GROUPS, PAGE_PERMISSION_MAP } from "../utils/routeConfig";
+import { ACCOUNT_PATH, NAV_GROUPS, ROUTE_TITLES } from "../utils/routeConfig";
 import { useAppStore } from "../store/useAppStore";
 import { selectTheme, useThemeStore } from "../utils/theme";
 import { Button } from "./ui/Button";
@@ -54,6 +54,8 @@ function FeedStatus() {
   );
 }
 
+const preloadAccount = () => void import("../pages/AccountSettingsPage");
+
 /** Account-recovery reminder for individual accounts without a verified recovery email. */
 function RecoveryEmailNotice({ user }: { user: NonNullable<ReturnType<typeof useAuth>["user"]> }) {
   const status = String(user.recovery_email_status || (!user.email ? "missing" : "unverified"));
@@ -67,7 +69,7 @@ function RecoveryEmailNotice({ user }: { user: NonNullable<ReturnType<typeof use
         : status === "pending_verification"
           ? `Your request was approved. Verify ${user.pending_email || "the new email address"} to make it your recovery email.`
           : "Add a recovery email so an approved address is available if you forget your password. Email changes require user-administrator approval and mailbox verification."}
-      {!pending && <> <a href="#/settings" className="text-accent-blue">Review your profile</a>.</>}
+      {!pending && <> <a href={`#${ACCOUNT_PATH}?tab=recovery`} className="text-accent-blue underline-offset-2 hover:underline">Add it in Account settings</a>.</>}
     </div>
   );
 }
@@ -81,7 +83,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const [navOpen, setNavOpen] = useState(false);
   const closeNav = () => setNavOpen(false);
-  const pageTitle = PAGE_PERMISSION_MAP[pathname] ?? "Workspace";
+  const pageTitle = ROUTE_TITLES[pathname] ?? "Workspace";
   const displayName = user?.full_name || user?.username || "";
   const initials = displayName.split(/\s+/).map(part => part[0]).join("").slice(0, 2).toUpperCase();
 
@@ -93,7 +95,7 @@ export function Layout({ children }: { children: ReactNode }) {
   }, [navOpen]);
 
   const groups = NAV_GROUPS
-    .map(group => ({ ...group, routes: group.routes.filter(route => hasPagePermission(user, route.page)) }))
+    .map(group => ({ ...group, routes: group.routes.filter(route => hasPagePermission(user, route.page) && (route.visible?.(user) ?? true)) }))
     .filter(group => group.routes.length > 0);
 
   return (
@@ -124,7 +126,7 @@ export function Layout({ children }: { children: ReactNode }) {
           {groups.map(group => (
             <div key={group.label} className="mb-4 border-t border-line pt-4">
               <p className="mb-2 px-3 text-[10px] font-semibold tracking-[.13em] text-fg-muted uppercase">{group.label}</p>
-              {group.routes.map(({ path, page, icon: Icon, load }) => (
+              {group.routes.map(({ path, page, label: navLabel, icon: Icon, load }) => (
                 <NavLink
                   key={path}
                   to={path}
@@ -137,7 +139,7 @@ export function Layout({ children }: { children: ReactNode }) {
                     : "border-transparent text-fg-secondary hover:bg-surface-raised hover:text-fg"}`}
                 >
                   <Icon className="size-[17px] shrink-0 transition-transform duration-200 ease-snappy group-hover:translate-x-0.5" strokeWidth={1.7} aria-hidden />
-                  <span className="truncate">{page}</span>
+                  <span className="truncate">{navLabel ?? page}</span>
                 </NavLink>
               ))}
             </div>
@@ -146,13 +148,23 @@ export function Layout({ children }: { children: ReactNode }) {
 
         <div className="border-t border-line pt-4">
           {hasPagePermission(user, "AIOps RCA") && <FeedStatus />}
-          <div className="mt-4 flex items-center gap-3 px-1">
-            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-surface-raised text-[11px] font-bold text-fg" aria-hidden>{initials}</span>
-            <div className="min-w-0">
-              <p className="truncate text-xs font-semibold">{displayName}</p>
-              <p className="mt-0.5 truncate text-[10px] text-fg-muted">{user?.job_title || user?.role}</p>
-            </div>
-            <Button variant="ghost" size="icon-sm" icon={LogOut} onClick={logout} aria-label="Log out" title="Log out" className="ml-auto" />
+          <div className="mt-3 flex items-center gap-1">
+            <NavLink
+              to={ACCOUNT_PATH}
+              onClick={closeNav}
+              onMouseEnter={preloadAccount}
+              onFocus={preloadAccount}
+              title="Account settings"
+              className={({ isActive }) => `group flex min-w-0 flex-1 items-center gap-3 rounded-md px-1.5 py-1.5 transition-colors duration-150 hover:bg-surface-raised ${isActive ? "bg-surface-raised" : ""}`}
+            >
+              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-surface-raised text-[11px] font-bold text-fg ring-1 ring-line" aria-hidden>{initials}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-xs font-semibold text-fg">{displayName}</span>
+                <span className="mt-0.5 block truncate text-[10px] text-fg-muted">Account settings</span>
+              </span>
+              <ChevronRight className="size-3.5 shrink-0 text-fg-muted transition-transform duration-200 ease-snappy group-hover:translate-x-0.5" aria-hidden />
+            </NavLink>
+            <Button variant="ghost" size="icon-sm" icon={LogOut} onClick={logout} aria-label="Log out" title="Log out" />
           </div>
         </div>
       </aside>

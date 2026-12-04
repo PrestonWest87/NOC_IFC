@@ -24,7 +24,7 @@ export default tseslint.config(
       "src/pages/OperationalEmailPage.tsx",
       "src/pages/RegionalGridPage.tsx",
       "src/pages/ReportingPage.tsx",
-      "src/pages/SettingsPage.tsx",
+      "src/pages/AdminPage.tsx",
       "src/pages/ShiftLogbookPage.tsx",
       "src/pages/ThreatHuntingPage.tsx",
       "src/pages/ThreatTelemetryPage.tsx",

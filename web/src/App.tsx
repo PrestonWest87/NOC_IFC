@@ -13,15 +13,17 @@ import { RegistrationPage } from "./pages/RegistrationPage";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 import { VerifyRecoveryEmailPage } from "./pages/VerifyRecoveryEmailPage";
-import { PAGE_ROUTES } from "./utils/routeConfig";
+import { ACCOUNT_PATH, PAGE_ROUTES } from "./utils/routeConfig";
 import { useAIOpsWebSocket } from "./hooks/useAIOpsWebSocket";
-import { ThemeSync } from "./components/ThemeSelector";
-import { hasPagePermission } from "./utils/permissions";
+import { ThemeSync } from "./components/ThemeSync";
+import { canOpenAdmin, hasPagePermission } from "./utils/permissions";
 
 /** Protected pages with their lazy components, created once at module load. */
 const LAZY_PAGES = PAGE_ROUTES.map(route => ({ ...route, Component: lazy(route.load) }));
 
 /** Component reference at `#/ui-kit`; Vite drops it from production builds. */
+const AccountSettingsPage = lazy(() => import("./pages/AccountSettingsPage").then(m => ({ default: m.AccountSettingsPage })));
+
 const UiKitPage = import.meta.env.DEV ? lazy(() => import("./pages/UiKitPage").then(m => ({ default: m.UiKitPage }))) : null;
 
 const queryClient = new QueryClient({
@@ -95,6 +97,12 @@ function PageGuard({ page, children }: { page: string; children: ReactNode }) {
         description={<>Your role does not include the <strong className="text-fg">{page}</strong> page. Contact an administrator to request access. Your session is still active.</>} />
     </div>
   );
+}
+
+/** Send old `#/settings` links to Admin when the user can open it, otherwise to Account settings. */
+function SettingsRedirect() {
+  const { user } = useAuth();
+  return <Navigate to={canOpenAdmin(user) ? "/admin" : ACCOUNT_PATH} replace />;
 }
 
 /** Present structured 403 permission feedback without clearing authentication state. */
@@ -190,6 +198,9 @@ function AppRoutes() {
         {LAZY_PAGES.map(({ path, page, Component }) => (
           <Route key={path} path={path} element={<PageGuard page={page}><Component /></PageGuard>} />
         ))}
+        <Route path={ACCOUNT_PATH} element={<AccountSettingsPage />} />
+        {/* The former combined Settings & Admin page; personal settings moved to Account settings. */}
+        <Route path="/settings" element={<SettingsRedirect />} />
         {UiKitPage && <Route path="/ui-kit" element={<UiKitPage />} />}
       </Route>
     </Routes>

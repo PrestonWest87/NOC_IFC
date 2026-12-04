@@ -66,3 +66,21 @@ export function RiskBadge({ level, className }: { level: string | null | undefin
     </span>
   );
 }
+
+const NOTICE: Record<"info" | "success" | "warning" | "danger", string> = {
+  info: "border-accent-blue/40 bg-accent-blue/10",
+  success: "border-accent-green/40 bg-accent-green/10",
+  warning: "border-accent-yellow/40 bg-accent-yellow/10",
+  danger: "border-accent-red/40 bg-accent-red/10",
+};
+
+/** Inline message for a form or section result. `danger` is announced immediately (`role="alert"`). */
+export function Notice({ tone = "info", className, children }: {
+  tone?: keyof typeof NOTICE; className?: string; children: ReactNode;
+}) {
+  return (
+    <div role={tone === "danger" ? "alert" : "status"} className={cx("rounded-sm border px-3 py-2 text-xs leading-5 text-fg", NOTICE[tone], className)}>
+      {children}
+    </div>
+  );
+}

@@ -27,12 +27,13 @@ Routes are hash-based (for example `/#/regional-grid`). Permission keys come fro
 | `#/shift-logbook` | Shift Logbook | `Shift Logbook` |
 | `#/reporting` | Reporting & Briefings | `Reporting & Briefings` |
 | `#/operational-email` | Operational Email | `Operational Email` |
-| `#/settings` | Settings & Admin | `Settings & Admin` |
+| `#/admin` | Administration | `Settings & Admin` (navigation also requires an admin section grant) |
+| `#/account` | Account settings | None (any signed-in user) |
 | `#/keyword-analysis` | Keyword Analysis | `Keyword Analysis` |
 
 After successful login, the browser navigates to the first page in `user.allowed_pages` that maps to a frontend route. `ProtectedLayout` keeps the app shell mounted and `PageGuard` checks the exact page grant. A logged-in user lacking a page grant sees an access-denied message inside the normal layout; the guard does not silently log the user out or redirect to another page.
 
-Tabs are filtered by `web/src/utils/permissions.ts`. Some Settings views are self-service: Profile and Theme appear to any authenticated user who can enter Settings. Other Settings tabs require their exact `Tab: Settings -> ...` grant. Individual controls may need a distinct action grant. Server dependencies remain authoritative for all reads/writes. See [`PERMISSIONS.md`](PERMISSIONS.md) and [`API.md`](API.md).
+Tabs are filtered by `web/src/utils/permissions.ts`. Personal settings (profile, password, recovery email, theme) are on Account settings (`#/account`), open to any signed-in user. Admin tabs require their exact `Tab: Settings -> ...` grant. Individual controls may need a distinct action grant. Server dependencies remain authoritative for all reads/writes. See [`PERMISSIONS.md`](PERMISSIONS.md) and [`API.md`](API.md).
 
 Fiber Outage ONPAGE includes optional text inputs for Rcount, Maps URL, and Closest Hand Hole. Follow-up and resolution composers omit their unused status inputs.
 
@@ -110,9 +111,11 @@ Three tabs: Daily Fusion Briefing, Custom Report Builder, Shared Library. Daily 
 
 Five tabs: Overview, Keyword Analysis, Category Breakdown, Timeline, and Cross-Reference. The page reads persisted analytics from `/keyword-analysis/*`; it does not re-run scoring in the browser. Recategorization processes stored articles in server batches and requires the legacy `Action: Trigger AI Functions` grant.
 
-### Settings & Admin
+### Account settings and Admin
 
-Twelve UI sections: Profile, Theme, Facilities, Email Contacts, Network Orders & Circuits, Internal Assets, RSS Sources, AI & SMTP, Application Settings, Users & Roles, Backup & Restore, and Danger Zone. The ten operational Settings sections use tab grants; Profile/Theme are self-service views. Tab visibility does not imply mutation permission.
+Account settings (`#/account`, from the sidebar user card) has Profile, Password, Recovery email (individual accounts), and Appearance; see [AccountSettingsPage](web/src/pages/AccountSettingsPage.md). The old `#/settings` link redirects to Admin or Account settings.
+
+Admin has ten sections: Facilities, Email Contacts, Network Orders & Circuits, Internal Assets, RSS Sources, AI & SMTP, Application Settings, Users & Roles, Backup & Restore, and Danger Zone. The sections use `Tab: Settings -> ...` grants. Tab visibility does not imply mutation permission.
 
 `UsersRolesTab` handles searchable user directories, invitations, display accounts, roles, account status, session revocation, and reviewed recovery requests. `ApplicationSettingsTab` separates global defaults/failed-login alerting, notification destinations and Elastic configuration, risk scoring, and scheduler settings by action grant. `OperationalIntegrationSettings` shows whether values come from the environment or database, masks the Elastic key, and supports resetting overrides. The AI & SMTP panel selects OpenAI-compatible, Ollama OpenAI-compatible, Ollama native, or vLLM for connection testing; its SMTP Broadcast card configures the SMTP relay and can send a test email. Backup and destructive controls are shown only for built-in administrators; the legacy JSON and `.db` migration tools are labeled as partial operations. Backup & Restore persists its active restore ID in `localStorage`, automatically reselects its tab on return to Settings, resumes `/restore-status` polling after navigation/reload, and renders the server's phase message and percentage in an accessible progress bar. Staging shows browser-side upload progress and the migrator worker's queued/preparing/ready/error state. A separate global host checks the public active-restore endpoint on load, on window focus, and when an API call returns `restore_in_progress`, polls it only while a restore is active, and displays the maintenance notice on every route, including login.
 
@@ -120,7 +123,7 @@ Twelve UI sections: Profile, Theme, Facilities, Email Contacts, Network Orders &
 
 - `Layout` filters sidebar links by page permission and displays the individual-account recovery prompt. Display accounts are exempt.
 - `MapContainer` waits for a non-zero size using `ResizeObserver` and implements **window-fill CSS positioning**, not the browser Fullscreen API.
-- `ThemeSelector` offers 22 themes, stores the choice in localStorage, and posts it to the signed-in account. Themes change colors only (never fonts), so switching does not shift layout. `ThemeSync` applies the saved account theme after user refresh.
+- The Appearance section of Account settings offers 22 themes, stores the choice in localStorage, and posts it to the signed-in account. Themes change colors only (never fonts), so switching does not shift layout. `ThemeSync` applies the saved account theme after user refresh.
 - `MarkdownContent` renders report, brief, and detection-package Markdown (headings, paragraphs, lists, quotes, tables, fenced code, emphasis, inline code, and safe links) without rendering raw HTML. Its parser also renders the Regional Grid SitRep brief for email.
 - Zustand's `useAppStore` holds the latest dashboard push payload, socket state, investigating-site list, and outbound message callback. TanStack Query holds endpoint data and is invalidated/merged by the WebSocket hook.
 

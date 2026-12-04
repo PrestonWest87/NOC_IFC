@@ -12,7 +12,7 @@ Renders the page when `hasPagePermission(user, page)` passes; otherwise shows an
 
 ## `AppRoutes()`
 
-Public routes: `/login`, `/register`, `/forgot-password`, `/reset-password` (single-use token), `/verify-email` (approved verification token). Protected routes are generated from `PAGE_ROUTES` in `web/src/utils/routeConfig.ts` (see that module for the path/permission table); each page is a `React.lazy` component created once at module load and wrapped in `PageGuard`.
+Public routes: `/login`, `/register`, `/forgot-password`, `/reset-password` (single-use token), `/verify-email` (approved verification token). `/account` renders Account settings for every signed-in user (inside the shell, no page guard). The former `/settings` route redirects to `/admin` when `canOpenAdmin(user)` and otherwise to `/account`. Protected routes are generated from `PAGE_ROUTES` in `web/src/utils/routeConfig.ts` (see that module for the path/permission table); each page is a `React.lazy` component created once at module load and wrapped in `PageGuard`.
 
 ## `PageErrorBoundary`
 
@@ -38,7 +38,7 @@ Provider hierarchy, from outermost to innermost:
 1. `QueryClientProvider`.
 2. `HashRouter`.
 3. `AuthProvider`.
-4. `ThemeSync`.
+4. `ThemeSync` (from `components/ThemeSync.tsx`).
 5. `RealtimeBridge`.
 6. `PageErrorBoundary` around `AppRoutes`.
 

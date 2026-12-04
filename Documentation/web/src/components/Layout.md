@@ -17,9 +17,9 @@ Workspace shell rendered once by `ProtectedLayout` in `App.tsx` and kept mounted
 
 ## Structure
 
-- **Rail:** brand block, navigation grouped by `NAV_GROUPS` (Situational awareness, Operations, Analysis & administration) filtered with `hasPagePermission`; empty groups are omitted. Links are `NavLink`s; hovering or focusing a link preloads that page's lazy chunk. The footer shows the AIOps live-feed state (only for users with the `AIOps RCA` page, since only they open the socket), the user's initials, name, job title or role, and a log-out button.
-- **Header:** menu button (`< lg`), `NOC IFC / <page>` breadcrumb from `PAGE_PERMISSION_MAP`, Central Time clock (`CentralClock`, isolated so its 15-second tick re-renders nothing else), and `ThemeToggle`, which switches between `standard` and `standard-light` and saves the choice like the Settings selector.
-- **Main:** scrolling content region. Shows the recovery-email reminder for individual accounts whose recovery email is missing, unverified, or pending, then the page.
+- **Rail:** brand block, navigation grouped by `NAV_GROUPS` (Situational awareness, Operations, Analysis & administration) filtered with `hasPagePermission` and each route's optional `visible` check (Admin requires `canOpenAdmin`); labels use the route `label` when set. Empty groups are omitted. Links are `NavLink`s; hovering or focusing a link preloads that page's lazy chunk. The footer shows the AIOps live-feed state (only for users with the `AIOps RCA` page, since only they open the socket), and the user card: initials and name linking to Account settings (`/account`, preloaded on hover/focus, highlighted while open), beside a log-out button.
+- **Header:** menu button (`< lg`), `NOC IFC / <page>` breadcrumb from `ROUTE_TITLES`, Central Time clock (`CentralClock`, isolated so its 15-second tick re-renders nothing else), and `ThemeToggle`, which switches between `standard` and `standard-light` and saves the choice like the Settings selector.
+- **Main:** scrolling content region. Shows the recovery-email reminder for individual accounts whose recovery email is missing, unverified, or pending (linking to `#/account?tab=recovery`), then the page.
 
 ## Motion
 

@@ -17,7 +17,13 @@ Defines the protected pages: route, backend page-permission key, navigation icon
 | | `/reporting` | `Reporting & Briefings` | `FileText` |
 | | `/operational-email` | `Operational Email` | `Mail` |
 | Analysis & administration | `/keyword-analysis` | `Keyword Analysis` | `ChartLine` |
-| | `/settings` | `Settings & Admin` | `Settings` |
+| | `/admin` | `Settings & Admin` (label **Administration**; shown only when `canOpenAdmin`) | `Settings` |
+
+A route may set `label` (navigation and header text, when it differs from the permission key) and `visible(user)` (an extra navigation condition beyond the page grant).
+
+## `ACCOUNT_PATH` / `ROUTE_TITLES`
+
+`ACCOUNT_PATH` is `/account`, the personal Account settings page; it is not a permission-gated page and is reached from the sidebar user card. `ROUTE_TITLES` maps each route (including `/account` and the dev-only `/ui-kit`) to its header title.
 
 ## `PAGE_PERMISSION_MAP` / `PAGE_ROUTE_MAP`
 

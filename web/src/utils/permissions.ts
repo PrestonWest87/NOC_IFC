@@ -41,6 +41,8 @@ export const TAB_PERMISSION_MAP: Record<string, Record<string, string>> = {
   },
   settings: {
     "Tab: Settings -> Facility Locations": "facilities",
+    "Tab: Settings -> Email Contacts": "email-contacts",
+    "Tab: Settings -> Network Orders & Circuits": "network-orders",
     "Tab: Settings -> Internal Assets": "assets",
     "Tab: Settings -> RSS Sources": "rss",
     "Tab: Settings -> AI & SMTP": "ai-smtp",
@@ -84,4 +86,10 @@ export function getAllowedTabs(
   return Object.entries(map)
     .filter(([action]) => allowedActions.includes(action))
     .map(([, tabKey]) => tabKey);
+}
+
+/** Admin is shown to users with the Settings & Admin page grant and at least one admin section. */
+export function canOpenAdmin(user: PermissionUser | null | undefined): boolean {
+  return hasPagePermission(user, "Settings & Admin")
+    && (isAdministrator(user) || getAllowedTabs(user?.allowed_actions, "settings").length > 0);
 }

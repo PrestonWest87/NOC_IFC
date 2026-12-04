@@ -1,6 +1,6 @@
-# SettingsPage.tsx
+# AdminPage.tsx
 
-Settings & Admin page. Provides twelve tabs: Profile, Theme, Facilities, Email Contacts, Network Orders & Circuits, Internal Assets, RSS Sources, AI & SMTP, Application Settings, Users & Roles, Backup & Restore, and Danger Zone.
+Admin page (route `#/admin`, page permission `Settings & Admin`). Personal profile, password, recovery email, and theme moved to [Account settings](AccountSettingsPage.md). Provides ten tabs: Facilities, Email Contacts, Network Orders & Circuits, Internal Assets, RSS Sources, AI & SMTP, Application Settings, Users & Roles, Backup & Restore, and Danger Zone.
 
 ## Current Source Behavior
 
@@ -11,8 +11,8 @@ The Email Contacts tab contains editable Fiber (Name, Company, Email, Phone) and
 ## Constants
 
 ### `TABS`
-Array of 12 tab configuration objects. Tab visibility is filtered by the current user's `Tab: Settings -> ...` grants; administrators see every tab:
-`profile`, `theme`, `facilities`, `email-contacts`, `network-orders`, `assets`, `rss`, `ai-smtp`, `application`, `users`, `backup`, `danger`.
+Array of 10 tab configuration objects. Tab visibility is filtered by the current user's `Tab: Settings -> ...` grants; administrators see every tab:
+`facilities`, `email-contacts`, `network-orders`, `assets`, `rss`, `ai-smtp`, `application`, `users`, `backup`, `danger`.
 
 ### `btn(color)`
 Returns a `React.CSSProperties` object with the given background color.
@@ -64,7 +64,7 @@ Renders a section heading.
 
 ---
 
-## `SettingsPage` (named export)
+## `AdminPage` (named export)
 
 ### Purpose
 Main settings page with tab navigation and permission filtering.
@@ -73,13 +73,13 @@ Main settings page with tab navigation and permission filtering.
 None (uses `useAuth` for user context).
 
 ### Returns
-- Title header "Settings & Admin"
+- Title header "Administration" (matching the sidebar label), and a notice when the role has no admin sections
 - Tab navigation bar (filtered by permissions)
 - Conditional rendering of tab content
 
 ### Flow
 1. Reads `currentUser` from `useAuth()`.
-2. Calls `getAllowedTabs(currentUser?.allowed_actions, "settings")`; Profile and Theme are available to signed-in users, while administrators see all tabs.
+2. Calls `getAllowedTabs(currentUser?.allowed_actions, "settings")`; administrators see all tabs. The first visible tab is selected.
 3. Enables tab-specific queries only while their tab is active: AI/SMTP config, facilities, contact/circuit directories, RSS/keywords, or ML counts.
 4. Keeps AI/SMTP changes in `saveConfigMutation`; permission-sensitive sections continue to rely on backend route authorization.
 5. Delegates account/role management to `UsersRolesTab` and risk/scheduler/global settings to `ApplicationSettingsTab`.
@@ -90,33 +90,8 @@ None (uses `useAuth` for user context).
 - `api` from `../utils/api`
 - `useAuth` from `../utils/AuthContext`
 - `getAllowedTabs`, `hasActionPermission`, `isAdministrator` from `../utils/permissions`
-- `ThemeSelector` from `../components/ThemeSelector`
 - `UsersRolesTab` and `ApplicationSettingsTab` from `../components/`
 - `lucide-react` icons
-
----
-
-## `ProfileTab({ user, onProfileUpdated })`
-
-### Purpose
-Profile settings — personal information, password change, and reviewed recovery-email requests.
-
-### Props
-| Prop | Type | Description |
-|------|------|-------------|
-| `user` | `any` | Current user object |
-| `onProfileUpdated` | `() => void` | Refreshes the current authenticated user after an update. |
-
-### Returns
-Two-column grid:
-- Personal Information card (username, full name, job title, contact info, default shift)
-- Change Password card (current password, new password with show/hide toggle, role display)
-- Password Recovery Email card (request approval, resend verification, and pending-state messages for individual accounts)
-
-### Flow
-1. Initializes local state from `user` object.
-2. `updateProfile` mutation posts to `POST /auth/update-profile`.
-3. HandleSave sends all profile fields plus optional password change.
 
 ---
 
@@ -210,7 +185,7 @@ AI & SMTP configuration.
 ## `UsersRolesTab({ user })`
 
 ### Purpose
-User and role management is implemented in `web/src/components/UsersRolesTab.tsx` and imported by `SettingsPage`. It receives the current user and fetches the directory, roles, invitations, permission catalog, and recovery queues itself.
+User and role management is implemented in `web/src/components/UsersRolesTab.tsx` and imported by `AdminPage`. It receives the current user and fetches the directory, roles, invitations, permission catalog, and recovery queues itself.
 
 ### Props
 | Prop | Type | Description |
@@ -263,19 +238,6 @@ Danger Zone — destructive administrative actions.
 | Nuke Active Alerts | `POST /rca/nuke-alerts` |
 
 All buttons use a `dangerBtn` helper that wraps each mutation with a `window.confirm` dialog.
-
----
-
-## `ThemeTab()`
-
-### Purpose
-Theme selection tab.
-
-### Returns
-A card containing the `ThemeSelector` component.
-
-### Dependencies
-- `ThemeSelector` from `../components/ThemeSelector`
 
 ---
 

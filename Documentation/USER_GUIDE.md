@@ -151,9 +151,13 @@ The page is not part of the default analyst role. Ask an administrator to grant 
 
 Overview, keyword ranking, category breakdown, timeline, score distribution, and category/keyword cross-reference views explain persisted scoring data. This page requires the `Keyword Analysis` page permission. Corpus-wide recategorization requires the legacy `Action: Trigger AI Functions` grant and commits changed records in batches.
 
-## Settings & Admin (`#/settings`)
+## Account settings (`#/account`)
 
-The UI contains Profile, Theme, Facilities, Email Contacts, Network Orders & Circuits, Internal Assets, RSS Sources, AI & SMTP, Application Settings, Users & Roles, Backup & Restore, and Danger Zone. Profile and Theme are self-service views once the Settings page is granted. The other sections use independent tab permissions; data changes require additional action permissions or the built-in administrator role.
+Select your name at the bottom of the sidebar. Profile edits your display name, job title, contact info, and default shift and shows your last sign-in. Password changes your password (at least 12 characters; your current password is required). Recovery email (individual accounts) requests an address change for user-administrator approval and resends the verification link. Appearance picks a theme, saved to your account. No page permission is needed.
+
+## Administration (`#/admin`)
+
+Shown in the sidebar to administrators and to roles with the `Settings & Admin` page and at least one admin section. The UI contains Facilities, Email Contacts, Network Orders & Circuits, Internal Assets, RSS Sources, AI & SMTP, Application Settings, Users & Roles, Backup & Restore, and Danger Zone. The sections use independent tab permissions; data changes require additional action permissions or the built-in administrator role.
 
 ### Email Contacts
 

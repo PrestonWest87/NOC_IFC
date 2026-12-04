@@ -1,5 +1,6 @@
 /* Standard theme variables. Other themes override them in ../themes/themes.css; Tailwind tokens map to them in index.css. */
-:root {
+:root,
+[data-theme="standard"] {
   color-scheme: dark;
   --bg-primary: #10161d;
   --bg-secondary: #151c24;

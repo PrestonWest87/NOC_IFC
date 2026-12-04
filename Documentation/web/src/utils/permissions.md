@@ -39,6 +39,8 @@ Permission mapping and resolution utilities for tab-level access control. Maps a
 | `reporting` | `Tab: Reporting -> Report Builder` | `"1"` |
 | `reporting` | `Tab: Reporting -> Shared Library` | `"2"` |
 | `settings` | `Tab: Settings -> Facility Locations` | `"facilities"` |
+| `settings` | `Tab: Settings -> Email Contacts` | `"email-contacts"` |
+| `settings` | `Tab: Settings -> Network Orders & Circuits` | `"network-orders"` |
 | `settings` | `Tab: Settings -> Internal Assets` | `"assets"` |
 | `settings` | `Tab: Settings -> RSS Sources` | `"rss"` |
 | `settings` | `Tab: Settings -> AI & SMTP` | `"ai-smtp"` |
@@ -81,3 +83,7 @@ Permission mapping and resolution utilities for tab-level access control. Maps a
 | Dependency | Purpose |
 |-----------|---------|
 | None | Standalone utility with no imports |
+
+## `canOpenAdmin(user)`
+
+True when the user has the `Settings & Admin` page grant and is an administrator or holds at least one `Tab: Settings -> ...` grant. Controls the Admin navigation link and the `#/settings` redirect.

@@ -24,7 +24,7 @@ The built-in `admin` and `administrator` role names receive the administrator ov
 | `Shift Logbook` | `/shift-logbook` | Shift notes and handoff history |
 | `Reporting & Briefings` | `/reporting` | Reports, briefings, and report library |
 | `Operational Email` | `/operational-email` | Operational email templates, sends, schedules, and history |
-| `Settings & Admin` | `/settings` | Profile, application settings, and user administration |
+| `Settings & Admin` | `/admin` | Admin: reference data, application settings, user administration, backups. Shown in navigation only with at least one `Tab: Settings -> ...` grant (or administrator). Personal settings are at `/account` and need no page grant. |
 | `Keyword Analysis` | `/#/keyword-analysis` | Scoring and category analytics |
 
 ## Tab catalog
