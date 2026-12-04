@@ -55,7 +55,7 @@ public sealed class ThreatHuntingQueries(IThreatHuntingStore hunting)
                 var key = row.IndicatorValue ?? "\0";
                 if (!cveGroups.TryGetValue(key, out var group))
                 {
-                    group = (row.IndicatorValue, row.Context ?? "Context unavailable.", detected, sourceLink, []);
+                    group = (row.IndicatorValue, IocContextText.Normalize(row.Context) ?? "Context unavailable.", detected, sourceLink, []);
                 }
                 group.Sources.Add(new ThreatHuntingSource(sourceLink, sourceTitle));
                 cveGroups[key] = group;
@@ -65,7 +65,7 @@ public sealed class ThreatHuntingQueries(IThreatHuntingStore hunting)
                 nonCve.Add(new ThreatHuntingIoc(
                     row.IndicatorType ?? "",
                     row.IndicatorValue,
-                    row.Context,
+                    IocContextText.Normalize(row.Context),
                     detected,
                     sourceLink,
                     [new ThreatHuntingSource(sourceLink, sourceTitle)],

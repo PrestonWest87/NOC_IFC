@@ -20,6 +20,7 @@ Threat Hunting & IOCs page at `#/threat-hunting` (page permission `Threat Huntin
 - Toolbar: text search across indicator, context, and source titles; time window; refresh; CSV export of the visible rows. Exported cells starting with `=`, `+`, `-`, `@`, tab, or CR get a leading `'` (`csvSafe`), because indicator text comes from external articles.
 - **Indicator mix** counts indicators per type; clicking a type shows or hides it. Every type starts visible.
 - Selecting a row opens the detail panel: indicator, detection time, context, source article links (http/https only, `safeUrl`), and an external pivot (VirusTotal for hashes and domains, Shodan for IPv4, NVD for CVEs, MITRE ATT&CK for techniques).
+- `Context` arrives as plain text: the API normalizes stored HTML snippets with `IocContextText`, and React renders it as text.
 - `Detected` is already Central wall-clock time from the API (`yyyy-MM-dd HH:mm:ss`); `formatDetected` displays it without another time-zone conversion.
 
 ## Deep hunt
