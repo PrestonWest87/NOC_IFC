@@ -105,24 +105,35 @@ export function SystemStatusTicks({ showLiveFeed }: { showLiveFeed: boolean }) {
   );
 }
 
-const timeFormat = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit", second: "2-digit" });
-const zoneFormat = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", timeZoneName: "short" });
+const clockFormat = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/Chicago", hour: "numeric", minute: "2-digit", second: "2-digit", timeZoneName: "short",
+});
 const dateFormat = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", weekday: "short", month: "short", day: "numeric" });
 
-/** Central Time clock with seconds; isolated so its one-second tick re-renders nothing else. */
+/** Split "8:25:07 PM CST" into the digits, AM/PM, and zone so each can be styled. */
+function clockParts(now: Date) {
+  const parts = clockFormat.formatToParts(now);
+  const value = (type: Intl.DateTimeFormatPartTypes) => parts.find(part => part.type === type)?.value ?? "";
+  return { digits: `${value("hour")}:${value("minute")}:${value("second")}`, period: value("dayPeriod"), zone: value("timeZoneName") || "CT" };
+}
+
+/**
+ * Central Time clock with seconds, on one baseline: monospace digits (so the width never shifts), small AM/PM,
+ * then zone and date. Isolated so its one-second tick re-renders nothing else.
+ */
 export function CentralClock() {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(timer);
   }, []);
-  const zone = zoneFormat.formatToParts(now).find(part => part.type === "timeZoneName")?.value ?? "CT";
+  const { digits, period, zone } = clockParts(now);
   return (
-    <time dateTime={now.toISOString()} className="flex items-baseline gap-2 leading-none">
-      <span className="text-sm font-semibold whitespace-nowrap text-fg tabular-nums sm:text-lg 3xl:text-xl">{timeFormat.format(now)}</span>
-      <span className="flex flex-col text-[10px] leading-tight text-fg-muted">
-        <span className="font-semibold tracking-wide">{zone}</span>
-        <span className="hidden sm:inline">{dateFormat.format(now)}</span>
+    <time dateTime={now.toISOString()} className="flex items-baseline gap-1.5 leading-none whitespace-nowrap">
+      <span className="font-mono text-sm font-semibold text-fg tabular-nums sm:text-base 3xl:text-lg">{digits}</span>
+      <span className="text-[11px] font-semibold text-fg-secondary">{period}</span>
+      <span className="ml-1 text-[11px] text-fg-muted">
+        {zone}<span className="hidden sm:inline"> · {dateFormat.format(now)}</span>
       </span>
     </time>
   );

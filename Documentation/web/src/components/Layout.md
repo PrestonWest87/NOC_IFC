@@ -35,4 +35,4 @@ Icon buttons are `Button` (`ghost`, `icon`/`icon-sm`) and the feed status is a `
 
 ## Status bar
 
-The header is a status bar (`components/StatusBar.tsx`): page title, `SystemStatusTicks` (API, Database, Worker, Webhook, and Live feed for AIOps users; polls `GET /api/v1/system/status` every 15 s; tooltips give state and heartbeat age; a Maintenance chip during restores), and a Central Time clock with seconds and date. The theme toggle was removed (themes are in Account settings → Appearance), and the sidebar no longer shows the live-feed line.
+The header is a status bar (`components/StatusBar.tsx`): page title, `SystemStatusTicks` (API, Database, Worker, Webhook, and Live feed for AIOps users; polls `GET /api/v1/system/status` every 15 s; tooltips give state and heartbeat age; a Maintenance chip during restores), and a Central Time clock on one baseline: monospace 12-hour digits with seconds (fixed width), small AM/PM, then zone and date (date hidden on phones). The theme toggle was removed (themes are in Account settings → Appearance), and the sidebar no longer shows the live-feed line.
