@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { Check, ChevronDown, X } from "lucide-react";
+import { cx } from "../utils/cx";
 
 /** One selectable item; value is the selected identifier and label is shown and searched. */
 export type SearchableMultiSelectOption = { value: string; label: string };
@@ -22,81 +23,66 @@ export function SearchableMultiSelect({
   const selected = new Set(value);
   const optionsByValue = new Map(options.map(option => [option.value, option] as const));
   const searchText = search.trim().toLocaleLowerCase();
-  const visibleOptions = options.filter(option => !searchText
-    || option.label.toLocaleLowerCase().includes(searchText));
+  const visibleOptions = options.filter(option => !searchText || option.label.toLocaleLowerCase().includes(searchText));
 
-  const toggle = (item: string) => onChange(selected.has(item)
-    ? value.filter(valueItem => valueItem !== item)
-    : [...value, item]);
+  const toggle = (item: string) => onChange(selected.has(item) ? value.filter(valueItem => valueItem !== item) : [...value, item]);
 
-  return <div style={{ display: "grid", gap: 6, minWidth: 0 }}>
-    <button
-      type="button"
-      aria-expanded={open}
-      aria-controls={open ? panelId : undefined}
-      disabled={disabled}
-      onClick={() => setOpen(current => !current)}
-      style={{
-        display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8,
-        width: "100%", padding: "0.5rem 0.6rem", border: "1px solid var(--border-primary)",
-        borderRadius: "var(--radius-sm)", background: "var(--bg-input)", color: "var(--text-primary)",
-        font: "inherit", fontSize: "0.78rem", textAlign: "left", opacity: disabled ? 0.75 : 1,
-      }}
-    >
-      <span>{value.length ? `${value.length} selected` : placeholder}</span>
-      <ChevronDown size={15} aria-hidden="true" />
-    </button>
+  return (
+    <div className="grid min-w-0 gap-1.5">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={open ? panelId : undefined}
+        aria-label={`${label}, ${value.length ? `${value.length} selected` : "none selected"}`}
+        disabled={disabled}
+        onClick={() => setOpen(current => !current)}
+        className="flex h-9 w-full items-center justify-between gap-2 rounded-sm border border-line bg-field px-3 text-left text-[13px] text-fg transition-colors enabled:hover:border-fg-muted disabled:opacity-50"
+      >
+        <span className={value.length ? "" : "text-fg-muted"}>{value.length ? `${value.length} selected` : placeholder}</span>
+        <ChevronDown className={cx("size-4 text-fg-muted transition-transform", open && "rotate-180")} aria-hidden />
+      </button>
 
-    {!!value.length && <div aria-label={`${label} selected items`} style={{
-      display: "flex", flexWrap: "wrap", gap: 5, maxHeight: 76, overflowY: "auto",
-    }}>
-      {value.map(item => {
-        const option = optionsByValue.get(item);
-        return <span key={item} style={{
-          display: "inline-flex", alignItems: "center", gap: 5, maxWidth: "100%",
-          padding: "0.2rem 0.35rem 0.2rem 0.5rem", borderRadius: 12,
-          background: "var(--bg-tertiary)", color: "var(--text-primary)", fontSize: "0.72rem",
-        }}>
-          <span title={option?.label || item} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            {option?.label || item}
-          </span>
-          {!disabled && <button
-            type="button"
-            aria-label={`Remove ${option?.label || item}`}
-            onClick={() => toggle(item)}
-            style={{ display: "inline-flex", padding: 0, border: 0, background: "transparent", color: "var(--text-secondary)" }}
-          ><X size={12} aria-hidden="true" /></button>}
-        </span>;
-      })}
-    </div>}
+      {value.length > 0 && (
+        <div aria-label={`${label} selected items`} className="flex max-h-20 flex-wrap gap-1 overflow-y-auto">
+          {value.map(item => {
+            const text = optionsByValue.get(item)?.label || item;
+            return (
+              <span key={item} className="inline-flex max-w-full items-center gap-1 rounded-full bg-surface-raised py-0.5 pr-1 pl-2 text-[11px] text-fg">
+                <span title={text} className="truncate">{text}</span>
+                {!disabled && (
+                  <button type="button" aria-label={`Remove ${text}`} onClick={() => toggle(item)}
+                    className="grid size-4 place-items-center rounded-full text-fg-secondary hover:bg-card-hover hover:text-fg">
+                    <X className="size-3" aria-hidden />
+                  </button>
+                )}
+              </span>
+            );
+          })}
+        </div>
+      )}
 
-    {open && <div id={panelId} style={{ display: "grid", gap: 6, padding: 8, border: "1px solid var(--border-primary)", borderRadius: "var(--radius-sm)", background: "var(--bg-card)" }}>
-      <input
-        type="search"
-        aria-label={`Search ${label}`}
-        placeholder={`Search ${label.toLocaleLowerCase()}`}
-        value={search}
-        onChange={event => setSearch(event.target.value)}
-        style={{ width: "100%", boxSizing: "border-box", padding: "0.4rem 0.5rem", borderRadius: 5, border: "1px solid var(--border-primary)", background: "var(--bg-input)", color: "var(--text-primary)", font: "inherit", fontSize: "0.76rem" }}
-      />
-      <div role="group" aria-label={`${label} options`} style={{ display: "grid", gap: 2, maxHeight: 240, overflowY: "auto" }}>
-        {visibleOptions.map(option => <label key={option.value} style={{
-          display: "flex", alignItems: "center", gap: 8, padding: "0.35rem 0.4rem",
-          borderRadius: 4, background: selected.has(option.value) ? "var(--bg-tertiary)" : "transparent",
-          color: "var(--text-primary)", fontSize: "0.76rem", cursor: "pointer",
-        }}>
+      {open && (
+        <div id={panelId} className="grid animate-fade-in gap-1.5 rounded-sm border border-line bg-card p-2 shadow-md">
           <input
-            className="size-4 shrink-0 accent-accent-blue"
-            type="checkbox"
-            checked={selected.has(option.value)}
-            disabled={disabled}
-            onChange={() => toggle(option.value)}
+            type="search"
+            aria-label={`Search ${label}`}
+            placeholder={`Search ${label.toLocaleLowerCase()}`}
+            value={search}
+            onChange={event => setSearch(event.target.value)}
+            className="h-8 w-full rounded-sm border border-line bg-field px-2 text-xs text-fg placeholder:text-fg-muted focus:border-accent-cyan focus:outline-none"
           />
-          <span style={{ overflowWrap: "anywhere" }}>{option.label}</span>
-          {selected.has(option.value) && <Check size={14} aria-hidden="true" style={{ marginLeft: "auto", flex: "0 0 auto", color: "var(--accent-green)" }} />}
-        </label>)}
-        {!visibleOptions.length && <small style={{ padding: "0.5rem", color: "var(--text-muted)" }}>{noOptionsMessage}</small>}
-      </div>
-    </div>}
-  </div>;
+          <div role="group" aria-label={`${label} options`} className="grid max-h-60 gap-0.5 overflow-y-auto">
+            {visibleOptions.map(option => (
+              <label key={option.value} className={cx("flex cursor-pointer items-center gap-2 rounded-sm px-1.5 py-1 text-xs text-fg hover:bg-surface-raised", selected.has(option.value) && "bg-surface-raised")}>
+                <input type="checkbox" className="size-4 shrink-0 accent-accent-cyan" checked={selected.has(option.value)} disabled={disabled} onChange={() => toggle(option.value)} />
+                <span className="[overflow-wrap:anywhere]">{option.label}</span>
+                {selected.has(option.value) && <Check className="ml-auto size-3.5 shrink-0 text-accent-green" aria-hidden />}
+              </label>
+            ))}
+            {visibleOptions.length === 0 && <small className="p-2 text-fg-muted">{noOptionsMessage}</small>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }

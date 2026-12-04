@@ -157,7 +157,7 @@ Select your name at the bottom of the sidebar. Profile edits your display name, 
 
 ## Administration (`#/admin`)
 
-Shown in the sidebar to administrators and to roles with the `Settings & Admin` page and at least one admin section. The UI contains Facilities, Email Contacts, Network Orders & Circuits, Internal Assets, RSS Sources, AI & SMTP, Application Settings, Users & Roles, Backup & Restore, and Danger Zone. The sections use independent tab permissions; data changes require additional action permissions or the built-in administrator role.
+Shown in the sidebar to administrators and to roles with the `Settings & Admin` page and at least one admin section. Sections are grouped under **Operations** (Facilities & sites, Email contacts, Network orders & circuits, Internal assets, RSS sources) and **Platform & access** (AI & integrations, Application settings, Users & roles, Backup & restore, Danger zone); the selected section is part of the page link. The sections use independent tab permissions; data changes require additional action permissions or the built-in administrator role. Results appear as notifications in the corner. Destructive actions ask for confirmation: restoring a backup requires typing the staged package id, and Danger zone actions require typing `CLEAR`. In Danger zone, **Clear tables** deletes only the tables you tick.
 
 ### Email Contacts
 

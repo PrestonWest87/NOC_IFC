@@ -30,3 +30,7 @@ Successful responses pass through unchanged. A `401` response:
 4. Rejects the original Axios error so the caller can handle it.
 
 Other response errors are rethrown without local session cleanup.
+
+## `getApiErrorMessage(error, fallback)`
+
+Operator-facing text for a failed request: 401 → session expired; 403 → the structured permission message; a string or `{ message }` `detail` from the response; an Axios error with no response → "Unable to reach the server"; a browser-side `SyntaxError` (e.g. an uploaded file that is not JSON) → "The file is not valid JSON."; any other non-network error → its own message, else `fallback`.

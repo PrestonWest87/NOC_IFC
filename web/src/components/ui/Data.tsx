@@ -16,11 +16,14 @@ export function Stat({ label, value, hint, tone = "neutral", className }: {
   );
 }
 
-/** Horizontally scrollable table with the app's header, row rule, and hover styling. */
-export function Table({ minWidth = 640, className, children }: { minWidth?: number; className?: string; children: ReactNode }) {
+/** Horizontally scrollable table with the app's header, row rule, and hover styling. `compact` tightens cell padding for wide tables. */
+export function Table({ minWidth = 640, compact = false, className, children }: { minWidth?: number; compact?: boolean; className?: string; children: ReactNode }) {
   return (
     <div className={cx("overflow-x-auto", className)}>
-      <table style={{ minWidth }} className="w-full border-collapse text-left text-xs [&_tbody_tr]:border-t [&_tbody_tr]:border-line [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-surface-raised/50">
+      <table style={{ minWidth }} className={cx(
+        "w-full border-collapse text-left text-xs [&_tbody_tr]:border-t [&_tbody_tr]:border-line [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-surface-raised/50",
+        compact && "[&_td]:px-3 [&_td:first-child]:pl-5 [&_td:last-child]:pr-5 [&_th]:px-3 [&_th:first-child]:pl-5 [&_th:last-child]:pr-5",
+      )}>
         {children}
       </table>
     </div>

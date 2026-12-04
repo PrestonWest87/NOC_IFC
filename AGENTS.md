@@ -440,8 +440,8 @@ On `dev` and `dev-c`, the active backend source is the C# modular monolith; the 
 | `src/NocIfc.Api/Controllers/` | C# MVC API controllers; keep them thin and call application use cases |
 | `src/core/site_contact_validation.py` | Shared server-side validation for optional site contact fields |
 | `src/api/routes/settings.py` | Settings reads, including tab-authorized Email Contacts and Network Orders directories |
-| `web/src/components/EmailContactsSettingsTab.tsx` | Fiber and ONPAGE email-contact directory editor/read view |
-| `web/src/components/NetworkOrdersCircuitsTab.tsx` | A/Z circuit and network-order directory editor/read view |
+| `web/src/pages/admin/EmailContactsSection.tsx` | Fiber and ONPAGE email-contact directory editor/read view |
+| `web/src/pages/admin/NetworkOrdersSection.tsx` | A/Z circuit and network-order directory editor/read view |
 | `web/src/components/SearchableMultiSelect.tsx` | Searchable checkbox multi-select with removable selected chips |
 | `src/core/arkansas_coverage.py` | Projected 50-mile Arkansas-border buffer, NWS geocode matching, and CAP active-time filtering |
 | `src/core/scheduler_registry.py` | Scheduler defaults, bounds, timezone, and startup policy |
@@ -452,10 +452,10 @@ On `dev` and `dev-c`, the active backend source is the C# modular monolith; the 
 | `src/utils/markdown.py` | Safe Markdown subset rendering for report/email content |
 | `src/api/routes/operational_email.py` | Operational Email page API with blanket page authorization |
 | `src/utils/risk_alert.py` | Risk level change detection + alerting |
-| `web/src/components/UsersRolesTab.tsx` | User directory, invitation, display-account, and role management |
-| `web/src/components/SiteContactsDialog.tsx` | Administrator editor and client-side validation for site contacts |
-| `web/src/components/ApplicationSettingsTab.tsx` | Risk scoring, scheduler, and global application settings |
-| `web/src/components/OperationalIntegrationSettings.tsx` | Notification destinations and Elastic settings editor |
+| `web/src/pages/admin/UsersSection.tsx` | User directory, invitation, display-account, and recovery-review management (role grants in `RoleEditor.tsx`) |
+| `web/src/pages/admin/SiteContactsDialog.tsx` | Administrator editor and client-side validation for site contacts |
+| `web/src/pages/admin/ApplicationSection.tsx` | Risk scoring, scheduler, and global application settings |
+| `web/src/pages/admin/NotificationSettingsPanel.tsx` | Notification destinations and Elastic settings editor |
 | `web/src/components/ConusMap.tsx` | Local contiguous-US MapLibre basemap shared by operational map views |
 | `web/src/pages/DashboardPage.tsx` | Dashboard with brief generation progress polling |
 | `web/src/pages/OperationalEmailPage.tsx` | Operational email templates, composition, attachments, schedule manager, and history |

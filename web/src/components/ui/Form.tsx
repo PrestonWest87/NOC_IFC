@@ -77,3 +77,19 @@ export const Checkbox = forwardRef<HTMLInputElement, Omit<InputHTMLAttributes<HT
     );
   },
 );
+
+/** Native file picker styled to match the other controls. */
+export const FileInput = forwardRef<HTMLInputElement, Omit<InputHTMLAttributes<HTMLInputElement>, "type">>(function FileInput({ id, className, ...props }, ref) {
+  return (
+    <input
+      ref={ref}
+      type="file"
+      {...useFieldProps(id)}
+      className={cx(
+        "block w-full text-xs text-fg-secondary file:mr-3 file:h-8 file:cursor-pointer file:rounded-sm file:border file:border-line file:bg-surface-raised file:px-3 file:text-xs file:font-semibold file:text-fg file:transition-colors hover:file:bg-card-hover disabled:opacity-50",
+        className,
+      )}
+      {...props}
+    />
+  );
+});

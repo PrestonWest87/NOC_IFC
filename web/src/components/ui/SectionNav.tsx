@@ -1,4 +1,4 @@
-import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { cx } from "../../utils/cx";
 
@@ -33,6 +33,11 @@ export function SectionLayout<T extends string>({ groups, active, onChange, labe
   const listRef = useRef<HTMLDivElement>(null);
   const sections = groups.flatMap(group => group.sections);
 
+  // In the horizontal (small-screen) row, keep the active section visible, e.g. when opened from a link.
+  useEffect(() => {
+    listRef.current?.querySelector<HTMLElement>(`#${idPrefix}-tab-${active}`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [active, idPrefix]);
+
   const onKeyDown = (event: KeyboardEvent) => {
     const index = sections.findIndex(section => section.id === active);
     const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
@@ -52,7 +57,7 @@ export function SectionLayout<T extends string>({ groups, active, onChange, labe
         aria-label={label}
         aria-orientation="vertical"
         onKeyDown={onKeyDown}
-        className="-mx-4 flex gap-1 overflow-x-auto border-b border-line px-4 pb-2 [scrollbar-width:none] sm:mx-0 sm:px-0 lg:flex-col lg:gap-0 lg:self-start lg:overflow-visible lg:border-r lg:border-b-0 lg:pr-4 lg:pb-0"
+        className="-mx-4 flex gap-1 overflow-x-auto border-b border-line px-4 pb-2 [scrollbar-width:none] sm:mx-0 sm:px-0 lg:sticky lg:top-6 lg:flex-col lg:gap-0 lg:self-start lg:overflow-visible lg:border-r lg:border-b-0 lg:pr-4 lg:pb-0"
       >
         {groups.map((group, groupIndex) => (
           <div key={group.label ?? groupIndex} className="contents lg:block">

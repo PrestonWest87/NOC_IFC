@@ -62,7 +62,12 @@ export function getApiErrorMessage(error: unknown, fallback = "The request could
   }
   if (typeof detail === "string" && detail) return detail;
   if (detail && typeof detail === "object" && detail.message) return detail.message;
-  if (!response) return "Unable to reach the server. Check your connection and try again.";
+  if (!response) {
+    // Only an Axios error without a response is a network failure; other errors happened in the browser (e.g. invalid JSON).
+    if (axios.isAxiosError(error)) return "Unable to reach the server. Check your connection and try again.";
+    if (error instanceof SyntaxError) return "The file is not valid JSON.";
+    return (error as Error)?.message || fallback;
+  }
   return (error as Error).message || fallback;
 }
 
