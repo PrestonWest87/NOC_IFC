@@ -60,9 +60,9 @@ Production nginx proxies `/api/` and `/ws` to the API. The Vite dev server proxi
 
 ### Global Dashboards
 
-Four tabs: Operational Dashboard, Global Risk, Internal Risk, and Unified Brief. Operational Dashboard has Threat Triage, Infrastructure Status, and AI Analysis panels; its subpanel auto-rotates every ten seconds when enabled. Dashboard metrics/article queries poll at 15–300 second intervals according to their data source.
+Four URL-backed tabs (`?tab=operational|global|internal|brief`): Operational, Global risk, Internal risk, and Unified brief, split into `pages/dashboard/`. Operational shows 24-hour counts, the NOC IFS handoff brief and security audit, live and pinned articles, and KEV/cloud/hazard lists. Dashboard queries poll at 15–300 second intervals according to their data source. See [DashboardPage](web/src/pages/DashboardPage.md).
 
-Global Risk displays the executive CIS score, 14-day score trend, evidence, and Global Threat Brief. Internal Risk displays the latest snapshot, history, hardware/software correlations, and Internal Asset Risk Brief. Risk overrides and scheduler forms are in Settings > Application Settings, not on Dashboard. Unified, global, and internal brief generation returns a generation ID; the page polls every two seconds and keeps the ID in `sessionStorage` across SPA navigation. Brief broadcasts require `Action: Dispatch Exec Report`.
+Global Risk displays the executive CIS score, 14-day score trend, evidence, and Global Threat Brief. Internal Risk displays the latest snapshot, history, hardware/software correlations, and Internal Asset Risk Brief. Risk overrides and scheduler forms are in Administration > Application settings, not on Dashboard. All briefs render as Markdown through the shared `BriefPanel`. Unified, global, and internal brief generation returns a generation ID; the page polls every two seconds and keeps the ID in `sessionStorage` across SPA navigation. Brief broadcasts require `Action: Dispatch Exec Report`.
 
 ### Threat Telemetry
 

@@ -35,8 +35,8 @@ function renderBlocks(blocks: MarkdownBlock[], prefix: string): ReactNode[] {
       const items = block.items.map((item, itemIndex) => <li key={`${key}-${itemIndex}`} style={{ lineHeight: 1.6 }}>{renderInline(item.content, `${key}-${itemIndex}`)}{renderBlocks(item.children, `${key}-${itemIndex}-nested`)}</li>);
       const style = { margin: 0, paddingLeft: "1.25rem", display: "grid", gap: "0.35rem" } as const;
       return block.ordered
-        ? <ol key={key} start={block.start} style={style}>{items}</ol>
-        : <ul key={key} style={style}>{items}</ul>;
+        ? <ol key={key} start={block.start} style={{ ...style, listStyle: "decimal" }}>{items}</ol>
+        : <ul key={key} style={{ ...style, listStyle: "disc" }}>{items}</ul>;
     }
     return <div key={key} style={{ overflowX: "auto" }}><table style={{ borderCollapse: "collapse", width: "100%", fontSize: "0.95em" }}>
       <thead><tr>{block.header.map((cell, cellIndex) => <th key={cellIndex} style={{ textAlign: "left", borderBottom: "1px solid var(--border-primary, #cbd5e1)", padding: "0.35rem 0.5rem" }}>{renderInline(cell, `${key}-header-${cellIndex}`)}</th>)}</tr></thead>

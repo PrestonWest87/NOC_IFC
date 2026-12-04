@@ -19,7 +19,6 @@ export default tseslint.config(
     // this list when its replacement lands. Hook-order and component-identity rules stay errors.
     files: [
       "src/pages/AiopsRcaPage.tsx",
-      "src/pages/DashboardPage.tsx",
       "src/pages/KeywordAnalysisPage.tsx",
       "src/pages/OperationalEmailPage.tsx",
       "src/pages/RegionalGridPage.tsx",

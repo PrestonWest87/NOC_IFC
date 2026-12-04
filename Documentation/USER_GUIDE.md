@@ -16,15 +16,15 @@ The sidebar contains up to ten pages: Global Dashboards, Threat Telemetry, Regio
 
 ## Global Dashboards (`#/`)
 
-### Operational Dashboard
+### Operational
 
-Shows 24-hour high-score article, CISA KEV, weather-hazard, and unresolved cloud-outage counts. The Threat Triage panel separates pinned from live articles; Infrastructure Status shows KEVs, cloud status, and hazards; AI Analysis shows the rolling shift handoff and authorized security-audit action. The subpanels rotate every ten seconds while Auto-Rotate is enabled.
+Shows 24-hour high-threat article, CISA KEV, regional-hazard, and cloud-outage counts, then the NOC IFS brief (the rolling shift handoff). **Refresh brief** regenerates it with `Action: Generate Reports`; **Audit stack vs 30-day KEVs** (`Action: Run RCA Analysis`) opens the security-audit report in a dialog. Below are the Live feed and Pinned intel article lists, followed by CISA KEVs, Cloud outages (both need the matching Threat Telemetry tab grants), and Regional hazards.
 
-Article actions include Pin/Unpin, +15 Score, and BLUF where the matching action grants are present. Pin and score actions require their corresponding grants. Article scoring is keyword-weight based; Keep/Dismiss feedback and classifier training have been retired.
+Article actions are Pin/Unpin (`Action: Pin Articles`) and Boost score +15 (`Action: Boost Threat Score`). Article scoring is keyword-weight based; Keep/Dismiss feedback and classifier training have been retired.
 
 ### Global Risk
 
-Displays the current external cyber/physical CIS posture, a 14-day score trend, scoring evidence, and the Global Threat Brief. The brief is generated daily at 02:00 Central by default and can be regenerated on demand with `Action: Generate Reports`. It combines OSINT, CISA KEVs, cloud/hazard context, and nearby headquarters-relative crime data. A brief is external-intelligence correlation, not evidence of an internal compromise.
+Displays the current external cyber/physical CIS posture (the **CIS levels** button explains each level), a 14-day score trend, signals by domain, physical and cyber evidence, and the Global Threat Brief. The brief is generated daily at 02:00 Central by default and can be regenerated on demand with `Action: Generate Reports`. It combines OSINT, CISA KEVs, cloud/hazard context, and nearby headquarters-relative crime data. A brief is external-intelligence correlation, not evidence of an internal compromise.
 
 ### Internal Risk
 
@@ -32,9 +32,9 @@ Displays the latest asset-risk snapshot, hardware/software OSINT matches, score 
 
 ### Unified Brief
 
-Generates a combined cyber, physical, cloud, weather, crime, and internal-asset brief. Generation is asynchronous; its progress bar polls by generation ID, which is kept in the current browser session across SPA navigation. Broadcasting any saved dashboard brief requires `Action: Dispatch Exec Report` and a ready active sender profile.
+Shows the combined cyber, physical, cloud, weather, crime, and internal-asset brief. Every dashboard brief renders as formatted Markdown and is visible to anyone with its tab. Generation is asynchronous; its progress bar polls by generation ID, which is kept in the current browser session across SPA navigation. Broadcasting any saved dashboard brief requires `Action: Dispatch Exec Report` and a ready active sender profile.
 
-Risk-scoring controls are in **Settings > Application Settings**, not on the dashboard. See [Operations Reference](OPERATIONS_REFERENCE.md) for the current automatic schedule.
+Risk-scoring controls are in **Administration > Application settings**, not on the dashboard. See [Operations Reference](OPERATIONS_REFERENCE.md) for the current automatic schedule.
 
 ## Threat Telemetry (`#/threat-telemetry`)
 
