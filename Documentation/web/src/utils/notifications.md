@@ -28,10 +28,11 @@ Browser Notification API wrapper that triggers desktop notifications for critica
 - **Flow**:
   1. Converts `id` to string via `String(id)` and checks `seenIds`. If already present, returns immediately.
   2. Adds the key to `seenIds`.
-  3. Checks `Notification` browser API availability.
-  4. If permission is `"granted"`, immediately creates a `new Notification(title, { body })`.
-  5. If permission is not `"denied"`, calls `Notification.requestPermission()` and creates the notification if granted.
-  6. Schedules a `setTimeout` for 3,600,000 ms (1 hour) to remove the key from `seenIds`, preventing unbounded memory growth.
+  3. Shows a danger toast (key `critical-<id>`, 10 s, with an **Open AIOps RCA** action) through `toast()` from `utils/toast.ts`.
+  4. Checks `Notification` browser API availability.
+  5. If permission is `"granted"`, immediately creates a `new Notification(title, { body })`.
+  6. If permission is not `"denied"`, calls `Notification.requestPermission()` and creates the notification if granted.
+  7. Schedules a `setTimeout` for 3,600,000 ms (1 hour) to remove the key from `seenIds`, preventing unbounded memory growth.
 
 ---
 

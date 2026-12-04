@@ -1,4 +1,5 @@
 import axios from "axios";
+import { toast } from "./toast";
 
 /** Same-origin `/api/v1` client with Bearer attachment and 401/403 UI events. */
 const api = axios.create({
@@ -29,7 +30,12 @@ api.interceptors.response.use(
       window.dispatchEvent(new Event("noc:restore-in-progress"));
     } else if (err.response?.status === 403) {
       const detail = err.response?.data?.detail;
-      window.dispatchEvent(new CustomEvent("noc:permission-denied", { detail }));
+      toast({
+        key: "permission-denied",
+        tone: "warning",
+        title: "Permission required",
+        message: typeof detail === "string" ? detail : detail?.message || "You do not have permission to perform this action.",
+      });
       if (detail && typeof detail === "object" && typeof detail.message === "string") {
         err.response.data.detail = detail.message;
       }

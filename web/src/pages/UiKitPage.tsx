@@ -9,6 +9,7 @@ import { Badge, RiskBadge, StatusDot } from "../components/ui/Badge";
 import { RISK_LEVELS, type Tone } from "../components/ui/tones";
 import { EmptyState, SegmentedControl, Skeleton, Stat, Table, Td, Th } from "../components/ui/Data";
 import { Dialog } from "../components/ui/Dialog";
+import { toast } from "../utils/toast";
 
 const TABS = [{ id: "controls", label: "Controls" }, { id: "data", label: "Data display" }] as const;
 const RANGES = [{ id: "24h", label: "24 hours" }, { id: "7d", label: "7 days" }] as const;
@@ -38,6 +39,11 @@ export function UiKitPage() {
               <Button size="sm" icon={RefreshCw}>Refresh</Button>
               <Button size="icon" icon={RefreshCw} aria-label="Refresh" />
               <Button size="icon-sm" variant="ghost" icon={Trash2} aria-label="Delete" />
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <Button size="sm" onClick={() => toast({ tone: "success", title: "Profile saved" })}>Success toast</Button>
+              <Button size="sm" onClick={() => toast({ tone: "warning", title: "Permission required", message: "You do not have permission to dispatch RCA tickets." })}>Warning toast</Button>
+              <Button size="sm" onClick={() => toast({ tone: "danger", title: "Critical Alert: CORE-RTR-01", message: "CRITICAL — North District", action: { label: "Open AIOps RCA", href: "#/aiops-rca" } })}>Danger toast</Button>
             </div>
           </Panel>
           <Panel title="Form controls" action={<SegmentedControl label="Range" options={RANGES} value={range} onChange={setRange} />}>

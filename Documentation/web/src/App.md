@@ -22,6 +22,10 @@ Class error boundary used around `AppRoutes` and around each protected page in `
 
 Calls `useAIOpsWebSocket()` once inside the authenticated provider tree and renders no visible markup. The hook publishes dashboard state and command behavior to the Zustand store and React Query cache.
 
+## `RestoreMaintenanceNoticeHost()`
+
+Checks `GET /restore-status/active` on load, on window focus, and when an API call returns `restore_in_progress` (`noc:restore-in-progress`), polling every 1.5 s only while a restore is active. The last active status is kept in `localStorage` (`noc_restore_notice`) so the warning survives brief API downtime. While a restore runs it shows a persistent, non-dismissible warning toast (key `restore-maintenance`) with the server's phase message and percent; the toast is removed when the restore ends. Renders nothing itself.
+
 ## `queryClient`
 
 Global `QueryClient` defaults:
@@ -35,7 +39,7 @@ Global `QueryClient` defaults:
 
 Provider hierarchy, from outermost to innermost:
 
-1. `QueryClientProvider`.
+1. `QueryClientProvider`, with `RestoreMaintenanceNoticeHost` and `Toaster` beside the router so they also cover the login and recovery pages.
 2. `HashRouter`.
 3. `AuthProvider`.
 4. `ThemeSync` (from `components/ThemeSync.tsx`).

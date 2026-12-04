@@ -11,4 +11,4 @@ Personal account settings at `#/account`, opened from the user card at the botto
 | `recovery` | Individual accounts | Status badge (verified, awaiting approval, awaiting verification, not verified, missing). `POST /auth/request-recovery-email` submits a change for user-administrator approval; while approval is pending, administrators see the single-admin `DEFAULT_ADMIN_EMAIL` guidance; after approval, `POST /auth/resend-recovery-email-verification` resends the link. |
 | `appearance` | Everyone | Theme picker (radio group) with a live preview of each theme's colors; selecting calls `selectTheme`, which applies the theme and saves it to the account. |
 
-Results appear inline with `Notice` (no browser alerts). The recovery-email reminder banner in `Layout` links to `#/account?tab=recovery`.
+Save, password, request, and resend results appear as toasts (no browser alerts). Pending approval/verification status stays inline in the Recovery email section as a `Notice`. The recovery-email reminder toast from `Layout` links to `#/account?tab=recovery`.

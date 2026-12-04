@@ -6,6 +6,8 @@ import { AuthProvider } from "./utils/AuthProvider";
 import api from "./utils/api";
 import { Layout } from "./components/Layout";
 import { PageShell } from "./components/ui/PageShell";
+import { Toaster } from "./components/ui/Toaster";
+import { dismissToast, toast } from "./utils/toast";
 import { Button } from "./components/ui/Button";
 import { RotateCw } from "lucide-react";
 import { LoginPage } from "./pages/LoginPage";
@@ -105,28 +107,6 @@ function SettingsRedirect() {
   return <Navigate to={canOpenAdmin(user) ? "/admin" : ACCOUNT_PATH} replace />;
 }
 
-/** Present structured 403 permission feedback without clearing authentication state. */
-function PermissionNoticeHost() {
-  const [message, setMessage] = useState("");
-  useEffect(() => {
-    const show = (event: Event) => {
-      const detail = (event as CustomEvent).detail;
-      setMessage(typeof detail === "string" ? detail : detail?.message || "You do not have permission to perform this action.");
-    };
-    window.addEventListener("noc:permission-denied", show);
-    return () => window.removeEventListener("noc:permission-denied", show);
-  }, []);
-  if (!message) return null;
-  return (
-    <div role="alert" aria-live="assertive" style={{ position: "fixed", right: 16, top: 16, zIndex: 4000, maxWidth: 440, padding: "0.9rem 1rem", border: "1px solid var(--accent-orange)", borderRadius: "var(--radius-md)", background: "var(--bg-card)", color: "var(--text-primary)", boxShadow: "var(--shadow-lg)" }}>
-      <div style={{ display: "flex", alignItems: "flex-start", gap: "0.75rem" }}>
-        <span>{message}</span>
-        <button type="button" onClick={() => setMessage("")} aria-label="Dismiss permission message" style={{ background: "none", border: 0, color: "inherit", cursor: "pointer", fontSize: "1.1rem" }}>×</button>
-      </div>
-    </div>
-  );
-}
-
 interface RestoreNotice {
   active: boolean;
   state?: string;
@@ -135,9 +115,10 @@ interface RestoreNotice {
 }
 
 const RESTORE_NOTICE_KEY = "noc_restore_notice";
+const RESTORE_TOAST = "restore-maintenance";
 
 /**
- * Show a restore warning across all routes, including login, and retain it through brief API downtime.
+ * Show a restore warning toast across all routes, including login, and retain it through brief API downtime.
  * Status is checked on load, on window focus, and when any API call returns `restore_in_progress`;
  * it polls only while a restore is active, so idle tabs do not query restore status.
  */
@@ -170,19 +151,26 @@ function RestoreMaintenanceNoticeHost() {
   }, [data]);
 
   const notice = data ? (data.active ? data : null) : stored?.active ? stored : null;
-  if (!notice) return null;
-  return (
-    <div role="alert" aria-live="assertive" style={{
-      position: "fixed", top: 0, left: 0, right: 0, zIndex: 5000,
-      padding: "0.7rem 1rem", background: "var(--bg-card)",
-      borderBottom: "2px solid var(--accent-orange)", color: "var(--text-primary)",
-      boxShadow: "var(--shadow-lg)", fontSize: "0.84rem", textAlign: "center",
-    }}>
-      <strong>Database restoration is underway.</strong>{" "}
-      The service may be temporarily unavailable. Avoid submitting changes until it completes.{" "}
-      {notice.message}{notice.percent != null ? ` (${notice.percent}%)` : ""}
-    </div>
-  );
+  const active = Boolean(notice);
+  const detail = notice ? `${notice.message ?? ""}${notice.percent != null ? ` (${notice.percent}%)` : ""}` : "";
+
+  // A persistent toast that cannot be dismissed while the restore runs; it clears itself when the restore ends.
+  useEffect(() => {
+    if (!active) {
+      dismissToast(RESTORE_TOAST);
+      return;
+    }
+    toast({
+      key: RESTORE_TOAST,
+      tone: "warning",
+      title: "Database restoration is underway",
+      message: <>The service may be temporarily unavailable. Avoid submitting changes until it completes.{detail && <span className="mt-1 block text-fg">{detail}</span>}</>,
+      duration: null,
+      dismissible: false,
+    });
+  }, [active, detail]);
+
+  return null;
 }
 
 /** Register public recovery routes and lazy-loaded page-protected workspaces. */
@@ -218,9 +206,9 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <RestoreMaintenanceNoticeHost />
+      <Toaster />
       <HashRouter>
         <AuthProvider>
-          <PermissionNoticeHost />
           <ThemeSync />
           <RealtimeBridge />
           <PageErrorBoundary><AppRoutes /></PageErrorBoundary>

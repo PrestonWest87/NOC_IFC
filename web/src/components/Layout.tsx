@@ -8,6 +8,7 @@ import { useAppStore } from "../store/useAppStore";
 import { selectTheme, useThemeStore } from "../utils/theme";
 import { Button } from "./ui/Button";
 import { StatusDot } from "./ui/Badge";
+import { dismissToast, toast } from "../utils/toast";
 
 const LIGHT_THEMES = new Set(["standard-light", "paper-light"]);
 const RECOVERY_PROMPT_STATES = ["missing", "unverified", "pending_approval", "pending_verification"];
@@ -56,22 +57,42 @@ function FeedStatus() {
 
 const preloadAccount = () => void import("../pages/AccountSettingsPage");
 
-/** Account-recovery reminder for individual accounts without a verified recovery email. */
-function RecoveryEmailNotice({ user }: { user: NonNullable<ReturnType<typeof useAuth>["user"]> }) {
+const RECOVERY_TOAST = "recovery-email-reminder";
+const RECOVERY_DISMISSED_KEY = "noc_recovery_reminder_dismissed";
+
+/**
+ * Account-recovery reminder toast for individual accounts without a verified recovery email.
+ * Dismissing it hides it for the rest of the browser session (per status); it clears itself once the email is verified.
+ */
+function RecoveryEmailReminder({ user }: { user: NonNullable<ReturnType<typeof useAuth>["user"]> }) {
   const status = String(user.recovery_email_status || (!user.email ? "missing" : "unverified"));
-  if (user.account_type === "display" || !RECOVERY_PROMPT_STATES.includes(status)) return null;
-  const pending = status === "pending_approval" || status === "pending_verification";
-  return (
-    <div role="status" className="animate-page-in mx-4 mt-4 rounded-sm border border-accent-yellow bg-shade-yellow px-4 py-3 text-[13px] text-fg sm:mx-6">
-      <strong>Account recovery email:</strong>{" "}
-      {status === "pending_approval"
-        ? `Your request for ${user.pending_email || "a recovery email"} is awaiting user-administrator approval.`
+  const show = user.account_type !== "display" && RECOVERY_PROMPT_STATES.includes(status);
+  const pendingEmail = user.pending_email;
+
+  useEffect(() => {
+    if (!show || sessionStorage.getItem(RECOVERY_DISMISSED_KEY) === status) {
+      dismissToast(RECOVERY_TOAST);
+      return;
+    }
+    const pending = status === "pending_approval" || status === "pending_verification";
+    toast({
+      key: RECOVERY_TOAST,
+      tone: pending ? "info" : "warning",
+      title: "Account recovery email",
+      message: status === "pending_approval"
+        ? `Your request for ${pendingEmail || "a recovery email"} is awaiting user-administrator approval.`
         : status === "pending_verification"
-          ? `Your request was approved. Verify ${user.pending_email || "the new email address"} to make it your recovery email.`
-          : "Add a recovery email so an approved address is available if you forget your password. Email changes require user-administrator approval and mailbox verification."}
-      {!pending && <> <a href={`#${ACCOUNT_PATH}?tab=recovery`} className="text-accent-blue underline-offset-2 hover:underline">Add it in Account settings</a>.</>}
-    </div>
-  );
+          ? `Your request was approved. Verify ${pendingEmail || "the new email address"} to make it your recovery email.`
+          : "Add a recovery email so you can reset your password if you forget it.",
+      action: pending ? undefined : { label: "Add it in Account settings", href: `#${ACCOUNT_PATH}?tab=recovery` },
+      duration: null,
+      onDismiss: () => sessionStorage.setItem(RECOVERY_DISMISSED_KEY, status),
+    });
+    // Signing out unmounts the shell; do not leave the reminder on the login screen.
+    return () => dismissToast(RECOVERY_TOAST);
+  }, [show, status, pendingEmail]);
+
+  return null;
 }
 
 /**
@@ -186,7 +207,7 @@ export function Layout({ children }: { children: ReactNode }) {
         </header>
 
         <main className="min-h-0 flex-1 overflow-auto">
-          {user && <RecoveryEmailNotice user={user} />}
+          {user && <RecoveryEmailReminder user={user} />}
           {children}
         </main>
       </div>

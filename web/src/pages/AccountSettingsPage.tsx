@@ -10,6 +10,7 @@ import type { Tone } from "../components/ui/tones";
 import { useTabParam } from "../hooks/useTabParam";
 import { useAuth, type User } from "../utils/AuthContext";
 import api, { getApiErrorMessage } from "../utils/api";
+import { toast } from "../utils/toast";
 import { formatInChicago } from "../utils/timezone";
 import { isAdministrator } from "../utils/permissions";
 import { selectTheme, THEMES, useThemeStore } from "../utils/theme";
@@ -81,7 +82,11 @@ function ProfileSection({ user, onSaved }: { user: User | null; onSaved: () => P
 
   const save = useMutation({
     mutationFn: () => api.post("/auth/update-profile", { ...form, old_password: "", new_password: "" }),
-    onSuccess: () => onSaved(),
+    onSuccess: async () => {
+      await onSaved();
+      toast({ tone: "success", title: "Profile saved" });
+    },
+    onError: error => toast({ tone: "danger", title: "Profile not saved", message: getApiErrorMessage(error, "Your profile could not be saved.") }),
   });
 
   const submit = (event: FormEvent) => {
@@ -121,9 +126,7 @@ function ProfileSection({ user, onSaved }: { user: User | null; onSaved: () => P
 
       <div className="mt-5 flex flex-wrap items-center gap-3">
         <Button type="submit" variant="primary" icon={Save} loading={save.isPending} disabled={!dirty}>Save changes</Button>
-        {save.isSuccess && !dirty && <span role="status" className="inline-flex items-center gap-1.5 text-xs text-accent-green"><Check className="size-3.5" aria-hidden />Saved</span>}
       </div>
-      {save.isError && <Notice tone="danger" className="mt-3">{getApiErrorMessage(save.error, "Your profile could not be saved.")}</Notice>}
     </form>
   );
 }
@@ -141,7 +144,11 @@ function PasswordSection({ user }: { user: User | null }) {
   const change = useMutation({
     // The endpoint also overwrites profile fields, so resend the saved values unchanged.
     mutationFn: () => api.post("/auth/update-profile", { ...profileFields(user), old_password: current, new_password: next }),
-    onSuccess: () => { setCurrent(""); setNext(""); setConfirm(""); },
+    onSuccess: () => {
+      setCurrent(""); setNext(""); setConfirm("");
+      toast({ tone: "success", title: "Password changed" });
+    },
+    onError: error => toast({ tone: "danger", title: "Password not changed", message: getApiErrorMessage(error, "Your password could not be changed.") }),
   });
 
   const submit = (event: FormEvent) => {
@@ -172,8 +179,6 @@ function PasswordSection({ user }: { user: User | null }) {
       <div className="flex flex-wrap items-center gap-3 border-t border-line pt-5">
         <Button type="submit" variant="primary" icon={KeyRound} loading={change.isPending} disabled={!ready}>Change password</Button>
       </div>
-      {change.isSuccess && <Notice tone="success" className="mt-3">Password changed.</Notice>}
-      {change.isError && <Notice tone="danger" className="mt-3">{getApiErrorMessage(change.error, "Your password could not be changed.")}</Notice>}
     </form>
   );
 }
@@ -185,9 +190,17 @@ function RecoverySection({ user, onChanged }: { user: User | null; onChanged: ()
 
   const request = useMutation({
     mutationFn: () => api.post("/auth/request-recovery-email", { email: email.trim() }),
-    onSuccess: () => onChanged(),
+    onSuccess: async response => {
+      await onChanged();
+      toast({ tone: "success", title: "Request submitted", message: response.data?.message || "Your request is awaiting administrator approval." });
+    },
+    onError: error => toast({ tone: "danger", title: "Request not submitted", message: getApiErrorMessage(error, "The recovery-email request could not be submitted.") }),
   });
-  const resend = useMutation({ mutationFn: () => api.post("/auth/resend-recovery-email-verification") });
+  const resend = useMutation({
+    mutationFn: () => api.post("/auth/resend-recovery-email-verification"),
+    onSuccess: response => toast({ tone: "success", title: "Verification link sent", message: response.data?.message }),
+    onError: error => toast({ tone: "danger", title: "Link not sent", message: getApiErrorMessage(error, "The verification email could not be resent.") }),
+  });
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -214,8 +227,6 @@ function RecoverySection({ user, onChanged }: { user: User | null; onChanged: ()
             <Button size="sm" variant="ghost" icon={Send} loading={resend.isPending} onClick={() => resend.mutate()} className="ml-2">Resend link</Button>
           </Notice>
         )}
-        {resend.isSuccess && <Notice tone="success">{resend.data?.data?.message || "A new verification link was sent."}</Notice>}
-        {resend.isError && <Notice tone="danger">{getApiErrorMessage(resend.error, "The verification email could not be resent.")}</Notice>}
 
         <div className="flex max-w-xl flex-col gap-3 sm:flex-row sm:items-end">
           <Field label="Email address" className="flex-1">
@@ -223,8 +234,6 @@ function RecoverySection({ user, onChanged }: { user: User | null; onChanged: ()
           </Field>
           <Button type="submit" variant="primary" icon={Mail} loading={request.isPending} disabled={!email.trim()}>Request approval</Button>
         </div>
-        {request.isSuccess && <Notice tone="success">{request.data?.data?.message || "Your request is awaiting administrator approval."}</Notice>}
-        {request.isError && <Notice tone="danger">{getApiErrorMessage(request.error, "The recovery-email request could not be submitted.")}</Notice>}
       </div>
     </form>
   );

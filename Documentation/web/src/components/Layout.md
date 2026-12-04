@@ -19,7 +19,8 @@ Workspace shell rendered once by `ProtectedLayout` in `App.tsx` and kept mounted
 
 - **Rail:** brand block, navigation grouped by `NAV_GROUPS` (Situational awareness, Operations, Analysis & administration) filtered with `hasPagePermission` and each route's optional `visible` check (Admin requires `canOpenAdmin`); labels use the route `label` when set. Empty groups are omitted. Links are `NavLink`s; hovering or focusing a link preloads that page's lazy chunk. The footer shows the AIOps live-feed state (only for users with the `AIOps RCA` page, since only they open the socket), and the user card: initials and name linking to Account settings (`/account`, preloaded on hover/focus, highlighted while open), beside a log-out button.
 - **Header:** menu button (`< lg`), `NOC IFC / <page>` breadcrumb from `ROUTE_TITLES`, Central Time clock (`CentralClock`, isolated so its 15-second tick re-renders nothing else), and `ThemeToggle`, which switches between `standard` and `standard-light` and saves the choice like the Settings selector.
-- **Main:** scrolling content region. Shows the recovery-email reminder for individual accounts whose recovery email is missing, unverified, or pending (linking to `#/account?tab=recovery`), then the page.
+- **Main:** scrolling content region for the page.
+- **Recovery-email reminder:** `RecoveryEmailReminder` shows a persistent toast (key `recovery-email-reminder`) for individual accounts whose recovery email is missing, unverified, or pending, with an **Add it in Account settings** action (`#/account?tab=recovery`) when no request is pending. Dismissing it hides it for the browser session until the status changes (`sessionStorage` `noc_recovery_reminder_dismissed`); it is removed when the email is verified or the shell unmounts (sign-out).
 
 ## Motion
 
