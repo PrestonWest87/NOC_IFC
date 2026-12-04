@@ -604,7 +604,7 @@ export function ThreatTelemetryPage() {
             <div style={{ padding: "0 1rem 1rem", borderTop: "1px solid var(--border-primary, #334155)" }}>
               {articleDetailQuery.isLoading ? (
                 <div style={{ textAlign: "center", padding: "1.5rem", color: "var(--text-secondary, #94a3b8)" }}>
-                  <RefreshCw size={18} className="spin" style={{ margin: "0 auto", opacity: 0.5 }} />
+                  <RefreshCw size={18} className="animate-spin" style={{ margin: "0 auto", opacity: 0.5 }} />
                 </div>
               ) : detail && !detail.error ? (
                 <>
@@ -789,7 +789,7 @@ export function ThreatTelemetryPage() {
               disabled={cooldownRss || syncFeedsMut.isPending}
               style={{ ...s.btnPrimary, opacity: cooldownRss ? 0.5 : 1, display: "flex", alignItems: "center", gap: "0.3rem" }}
             >
-              <RefreshCw size={14} className={syncFeedsMut.isPending ? "spin" : ""} />
+              <RefreshCw size={14} className={syncFeedsMut.isPending ? "animate-spin" : ""} />
               {cooldownRss ? "Syncing..." : "Force Fetch Feeds"}
             </button>}
           </div>
@@ -844,7 +844,7 @@ export function ThreatTelemetryPage() {
 
           {articlesQuery.isLoading ? (
             <div style={{ ...s.card, textAlign: "center", padding: "2rem" }}>
-              <RefreshCw size={24} className="spin" style={{ margin: "0 auto", opacity: 0.5 }} />
+              <RefreshCw size={24} className="animate-spin" style={{ margin: "0 auto", opacity: 0.5 }} />
             </div>
           ) : (
             <>
@@ -875,13 +875,13 @@ export function ThreatTelemetryPage() {
               disabled={cooldownKev || syncKevMut.isPending}
               style={{ ...s.btnPrimary, opacity: cooldownKev ? 0.5 : 1, display: "flex", alignItems: "center", gap: "0.3rem" }}
             >
-              <RefreshCw size={14} className={syncKevMut.isPending ? "spin" : ""} />
+              <RefreshCw size={14} className={syncKevMut.isPending ? "animate-spin" : ""} />
               {cooldownKev ? "Syncing..." : "Sync CISA KEV"}
             </button>}
           </div>
           {cvesQuery.isLoading ? (
             <div style={{ ...s.card, textAlign: "center", padding: "2rem" }}>
-              <RefreshCw size={24} className="spin" style={{ margin: "0 auto", opacity: 0.5 }} />
+              <RefreshCw size={24} className="animate-spin" style={{ margin: "0 auto", opacity: 0.5 }} />
             </div>
           ) : cves.length === 0 ? (
             <div style={{ ...s.card, textAlign: "center", color: "var(--text-secondary, #94a3b8)" }}>
@@ -931,7 +931,7 @@ export function ThreatTelemetryPage() {
               disabled={cooldownCloud || syncCloudMut.isPending}
               style={{ ...s.btnPrimary, opacity: cooldownCloud ? 0.5 : 1, display: "flex", alignItems: "center", gap: "0.3rem" }}
             >
-              <RefreshCw size={14} className={syncCloudMut.isPending ? "spin" : ""} />
+              <RefreshCw size={14} className={syncCloudMut.isPending ? "animate-spin" : ""} />
               {cooldownCloud ? "Syncing..." : "Sync Cloud Status"}
             </button>}
           </div>
@@ -983,7 +983,7 @@ export function ThreatTelemetryPage() {
 
           {outagesQuery.isLoading ? (
             <div style={{ ...s.card, textAlign: "center", padding: "2rem" }}>
-              <RefreshCw size={24} className="spin" style={{ margin: "0 auto", opacity: 0.5 }} />
+              <RefreshCw size={24} className="animate-spin" style={{ margin: "0 auto", opacity: 0.5 }} />
             </div>
           ) : activeOutages.length === 0 ? (
             <div style={{ ...s.card, textAlign: "center", padding: "1.5rem" }}>
@@ -1113,7 +1113,7 @@ export function ThreatTelemetryPage() {
                 disabled={fetchCrimeMut.isPending}
                 style={{ ...s.btnPrimary, display: "flex", alignItems: "center", gap: "0.3rem", height: "fit-content" }}
               >
-                <RefreshCw size={14} className={fetchCrimeMut.isPending ? "spin" : ""} />
+                <RefreshCw size={14} className={fetchCrimeMut.isPending ? "animate-spin" : ""} />
                 Force Fetch LRPD
               </button>}
             </div>
@@ -1121,7 +1121,7 @@ export function ThreatTelemetryPage() {
 
           {crimesQuery.isLoading ? (
             <div style={{ ...s.card, textAlign: "center", padding: "2rem" }}>
-              <RefreshCw size={24} className="spin" style={{ margin: "0 auto", opacity: 0.5 }} />
+              <RefreshCw size={24} className="animate-spin" style={{ margin: "0 auto", opacity: 0.5 }} />
             </div>
           ) : crimes.length === 0 ? (
             <div style={{ ...s.card, textAlign: "center", padding: "1.5rem" }}>

@@ -23,7 +23,7 @@ public sealed class AuthenticationService(
 {
     private static readonly HashSet<string> ValidThemes = new(StringComparer.Ordinal)
     {
-        "standard", "noc-terminal", "high-contrast", "cyberpunk", "solarized-dark", "midnight-ocean",
+        "standard", "standard-light", "noc-terminal", "high-contrast", "cyberpunk", "solarized-dark", "midnight-ocean",
         "arctic-command", "ember-watch", "forest-ops", "amethyst-grid", "slate-steel", "paper-light",
         "nordic-frost", "dracula-console", "synthwave", "desert-signal", "olive-command", "mono-ops",
         "rose-pine", "oceanic-teal", "copper-wire",

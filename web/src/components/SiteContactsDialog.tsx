@@ -38,7 +38,7 @@ const buttonStyle = (color: string): React.CSSProperties => ({
 });
 
 function validateContactField(field: ContactField, rawValue: string): string | undefined {
-  if (/[\x00-\x1f\x7f]/.test(rawValue)) return "Control characters are not allowed.";
+  if (Array.from(rawValue).some(ch => ch.charCodeAt(0) < 0x20 || ch.charCodeAt(0) === 0x7f)) return "Control characters are not allowed.";
   const value = rawValue.trim();
   if (!value) return undefined;
   if (value.length > fieldLimits[field]) return `Use at most ${fieldLimits[field]} characters.`;
@@ -258,7 +258,7 @@ export function SiteContactsDialog({
           </button>
         </div>
 
-        {contactsQuery.isLoading && <div role="status" style={{ padding: "1.5rem 0", color: "var(--text-muted)" }}><Loader2 size={15} className="spin" /> Loading contacts...</div>}
+        {contactsQuery.isLoading && <div role="status" style={{ padding: "1.5rem 0", color: "var(--text-muted)" }}><Loader2 size={15} className="animate-spin" /> Loading contacts...</div>}
         {contactsQuery.isError && (
           <div role="alert" style={{ marginTop: "1rem", color: "var(--accent-red)", fontSize: "0.82rem" }}>
             {getApiErrorMessage(contactsQuery.error, "Site contacts could not be loaded.")}
@@ -311,7 +311,7 @@ export function SiteContactsDialog({
                 disabled={!contactsQuery.isSuccess || saveMutation.isPending}
                 style={buttonStyle("var(--accent-green)")}
               >
-                {saveMutation.isPending ? <Loader2 size={14} className="spin" /> : <Save size={14} />}
+                {saveMutation.isPending ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
                 {saveMutation.isPending ? "Saving..." : "Save contacts"}
               </button>
             </div>

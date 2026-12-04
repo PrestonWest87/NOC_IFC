@@ -39,9 +39,10 @@ api.interceptors.response.use(
 );
 
 /** Convert structured auth, permission, and network failures into operator-facing text. */
-export function getApiErrorMessage(error: any, fallback = "The request could not be completed."): string {
-  const status = error?.response?.status;
-  const detail = error?.response?.data?.detail;
+export function getApiErrorMessage(error: unknown, fallback = "The request could not be completed."): string {
+  const response = axios.isAxiosError(error) ? error.response : undefined;
+  const status = response?.status;
+  const detail = (response?.data as { detail?: string | { message?: string; permission?: string } } | undefined)?.detail;
   if (status === 401) return "Your session has expired. Sign in again.";
   if (status === 403) {
     if (detail && typeof detail === "object") {
@@ -55,8 +56,8 @@ export function getApiErrorMessage(error: any, fallback = "The request could not
   }
   if (typeof detail === "string" && detail) return detail;
   if (detail && typeof detail === "object" && detail.message) return detail.message;
-  if (!error?.response) return "Unable to reach the server. Check your connection and try again.";
-  return error?.message || fallback;
+  if (!response) return "Unable to reach the server. Check your connection and try again.";
+  return (error as Error).message || fallback;
 }
 
 /** Shared Axios instance used by pages, hooks, and components. */

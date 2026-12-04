@@ -83,5 +83,5 @@ export function getAllowedTabs(
   if (!allowedActions || allowedActions.length === 0) return [];
   return Object.entries(map)
     .filter(([action]) => allowedActions.includes(action))
-    .map(([_, tabKey]) => tabKey);
+    .map(([, tabKey]) => tabKey);
 }

@@ -1,25 +1,26 @@
 # Module: `web/src/utils/routeConfig.ts`
 
-Defines the frontend page-permission contract.
+Defines the protected pages: route, backend page-permission key, navigation icon, navigation group, and lazy module loader.
 
-## `PAGE_PERMISSION_MAP`
+## `NAV_GROUPS` / `PAGE_ROUTES`
 
-Maps route paths to exact backend `allowed_pages` values:
+`NAV_GROUPS` lists the pages in navigation order under three groups; `PAGE_ROUTES` is the flattened list. `App.tsx` builds its lazy routes from `PAGE_ROUTES`, and `Layout` calls a route's `load()` on link hover/focus to preload its chunk.
 
-| Route | Permission |
-|---|---|
-| `/` | `Global Dashboards` |
-| `/threat-telemetry` | `Threat Telemetry` |
-| `/regional-grid` | `Regional Grid` |
-| `/threat-hunting` | `Threat Hunting & IOCs` |
-| `/aiops-rca` | `AIOps RCA` |
-| `/shift-logbook` | `Shift Logbook` |
-| `/reporting` | `Reporting & Briefings` |
-| `/settings` | `Settings & Admin` |
-| `/keyword-analysis` | `Keyword Analysis` |
+| Group | Route | Permission | Icon |
+|---|---|---|---|
+| Situational awareness | `/` | `Global Dashboards` | `LayoutDashboard` |
+| | `/threat-telemetry` | `Threat Telemetry` | `Globe` |
+| | `/regional-grid` | `Regional Grid` | `Map` |
+| Operations | `/threat-hunting` | `Threat Hunting & IOCs` | `ShieldCheck` |
+| | `/aiops-rca` | `AIOps RCA` | `Radio` |
+| | `/shift-logbook` | `Shift Logbook` | `BookOpen` |
+| | `/reporting` | `Reporting & Briefings` | `FileText` |
+| | `/operational-email` | `Operational Email` | `Mail` |
+| Analysis & administration | `/keyword-analysis` | `Keyword Analysis` | `ChartLine` |
+| | `/settings` | `Settings & Admin` | `Settings` |
 
-## `PAGE_ROUTE_MAP`
+## `PAGE_PERMISSION_MAP` / `PAGE_ROUTE_MAP`
 
-Constructed with `Object.fromEntries` by reversing `PAGE_PERMISSION_MAP`. `ProtectedRoute` uses it to send a user without access to the first page they are allowed to view.
+Path → permission and permission → path lookups derived from `PAGE_ROUTES`. The login and registration pages use `PAGE_ROUTE_MAP` to send a user to their first allowed page.
 
-Permission spelling is an integration contract. Change the backend role seed, frontend map, and Settings role controls together.
+Permission spelling is an integration contract. Change the backend role seed, this module, and Settings role controls together.

@@ -52,6 +52,21 @@ function StatCard({ label, value, icon, color }: { label: string; value: string 
 }
 
 /** Render persisted keyword/category analytics and permission-gated recategorization. */
+/** Recharts tooltip body shared by the bar charts. */
+function CustomTooltip({ active, payload, label }: any) {
+  if (!active || !payload?.length) return null;
+  return (
+    <div style={{ background: "var(--bg-card, #1e293b)", border: "1px solid var(--border-primary, #334155)", borderRadius: 8, padding: "0.6rem 0.8rem", fontSize: "0.78rem" }}>
+      <div style={{ fontWeight: 600, marginBottom: 4, color: "var(--text-primary, #e2e8f0)" }}>{label}</div>
+      {payload.map((p: any, i: number) => (
+        <div key={i} style={{ color: p.color, display: "flex", justifyContent: "space-between", gap: "1rem" }}>
+          <span>{p.name}:</span><span style={{ fontWeight: 600 }}>{p.value}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function KeywordAnalysisPage() {
   const queryClient = useQueryClient();
   const { user } = useAuth();
@@ -127,20 +142,6 @@ export function KeywordAnalysisPage() {
       <div style={{ width: `${Math.min(100, max > 0 ? (value / max) * 100 : 0)}%`, height: "100%", background: color, borderRadius: 3, transition: "width 0.3s" }} />
     </div>
   );
-
-  const CustomTooltip = ({ active, payload, label }: any) => {
-    if (!active || !payload?.length) return null;
-    return (
-      <div style={{ background: "var(--bg-card, #1e293b)", border: "1px solid var(--border-primary, #334155)", borderRadius: 8, padding: "0.6rem 0.8rem", fontSize: "0.78rem" }}>
-        <div style={{ fontWeight: 600, marginBottom: 4, color: "var(--text-primary, #e2e8f0)" }}>{label}</div>
-        {payload.map((p: any, i: number) => (
-          <div key={i} style={{ color: p.color, display: "flex", justifyContent: "space-between", gap: "1rem" }}>
-            <span>{p.name}:</span><span style={{ fontWeight: 600 }}>{p.value}</span>
-          </div>
-        ))}
-      </div>
-    );
-  };
 
   return (
     <div style={{ padding: "1.5rem", color: "var(--text-primary, #1e293b)" }}>
@@ -323,7 +324,7 @@ export function KeywordAnalysisPage() {
             </div>
             {canRunAi && <button onClick={() => recatMut.mutate()} disabled={recatMut.isPending}
               style={{ padding: "0.4rem 0.75rem", border: "1px solid var(--accent-blue, #3b82f6)", borderRadius: "var(--radius-sm, 4px)", background: "transparent", color: "var(--accent-blue, #3b82f6)", cursor: "pointer", fontSize: "0.8rem", fontWeight: 500, display: "flex", alignItems: "center", gap: "0.3rem" }}>
-              {recatMut.isPending ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />} Recategorize All
+              {recatMut.isPending ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} Recategorize All
             </button>}
           </div>
 

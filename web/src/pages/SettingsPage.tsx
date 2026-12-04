@@ -432,7 +432,7 @@ function FacilitiesTab({ locations, locationsLoading, locationsError, refetchLoc
       {locationsLoading && (
         <Card title="Facility Locations" icon={Globe}>
           <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", color: "var(--text-muted)", fontSize: "0.85rem" }}>
-            <Loader2 size={16} className="spin" /> Loading facility locations...
+            <Loader2 size={16} className="animate-spin" /> Loading facility locations...
           </div>
         </Card>
       )}
@@ -617,12 +617,6 @@ function AssetsTab({ canManage }: { canManage: boolean }) {
   const [hwFile, setHwFile] = useState<File | null>(null);
   const queryClient = useQueryClient();
 
-  if (!canManage) {
-    return <div role="status" style={{ background: "var(--bg-card)", border: "1px solid var(--border-primary)", borderRadius: "var(--radius-md)", padding: "1rem", color: "var(--text-secondary)" }}>
-      You can open Internal Assets settings, but asset imports are administrator-managed.
-    </div>;
-  }
-
   const uploadSw = useMutation({
     mutationFn: (file: File) => {
       const reader = new FileReader();
@@ -660,6 +654,12 @@ function AssetsTab({ canManage }: { canManage: boolean }) {
     onSuccess: (res: any) => { alert(res?.data?.message || "Hardware assets uploaded."); setHwFile(null); queryClient.invalidateQueries({ queryKey: ["settings-config"] }); },
     onError: (e: any) => alert("Error: " + (e.response?.data?.detail || e.message)),
   });
+
+  if (!canManage) {
+    return <div role="status" style={{ background: "var(--bg-card)", border: "1px solid var(--border-primary)", borderRadius: "var(--radius-md)", padding: "1rem", color: "var(--text-secondary)" }}>
+      You can open Internal Assets settings, but asset imports are administrator-managed.
+    </div>;
+  }
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>

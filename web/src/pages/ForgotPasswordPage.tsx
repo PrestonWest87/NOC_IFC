@@ -17,7 +17,7 @@ export function ForgotPasswordPage() {
     try {
       const response = await api.post("/auth/request-password-reset", { identifier: identifier.trim() });
       setMessage(response.data.message);
-    } catch (reason: any) {
+    } catch (reason) {
       setError(getApiErrorMessage(reason, "Unable to submit your recovery request."));
     } finally {
       setLoading(false);

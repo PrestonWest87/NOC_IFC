@@ -1,118 +1,183 @@
-import { useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { NavLink, useLocation } from "react-router-dom";
+import { LogOut, Map as MapIcon, Menu, Moon, Sun, X } from "lucide-react";
 import { useAuth } from "../utils/AuthContext";
 import { hasPagePermission } from "../utils/permissions";
-import {
-  Activity, Globe, Crosshair, Shield, Radio, BookOpen,
-  FileText, Settings, LogOut, Menu, User, ChevronLeft, Search, Mail
-} from "lucide-react";
+import { NAV_GROUPS, PAGE_PERMISSION_MAP } from "../utils/routeConfig";
+import { useAppStore } from "../store/useAppStore";
+import { selectTheme, useThemeStore } from "../utils/theme";
+import { Button } from "./ui/Button";
+import { StatusDot } from "./ui/Badge";
 
-const navItems = [
-  { label: "Global Dashboards", icon: Activity, href: "/" },
-  { label: "Threat Telemetry", icon: Globe, href: "/threat-telemetry" },
-  { label: "Regional Grid", icon: Crosshair, href: "/regional-grid" },
-  { label: "Threat Hunting & IOCs", icon: Shield, href: "/threat-hunting" },
-  { label: "AIOps RCA", icon: Radio, href: "/aiops-rca" },
-  { label: "Shift Logbook", icon: BookOpen, href: "/shift-logbook" },
-  { label: "Reporting & Briefings", icon: FileText, href: "/reporting" },
-  { label: "Operational Email", icon: Mail, href: "/operational-email" },
-  { label: "Keyword Analysis", icon: Search, href: "/keyword-analysis" },
-  { label: "Settings & Admin", icon: Settings, href: "/settings" },
-];
+const LIGHT_THEMES = new Set(["standard-light", "paper-light"]);
+const RECOVERY_PROMPT_STATES = ["missing", "unverified", "pending_approval", "pending_verification"];
+const clockFormat = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/Chicago", hour: "numeric", minute: "2-digit", timeZoneName: "short",
+});
 
-/** Render the shared workspace shell with permission-filtered navigation and account controls. */
-export function Layout({ children }: { children: React.ReactNode }) {
+/** Central Time wall clock; isolated so its tick re-renders nothing else. */
+function CentralClock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 15_000);
+    return () => clearInterval(timer);
+  }, []);
+  return <time dateTime={now.toISOString()} className="tabular-nums">{clockFormat.format(now)}</time>;
+}
+
+/** Header button that switches between the Standard dark and light palettes. */
+function ThemeToggle({ signedIn }: { signedIn: boolean }) {
+  const isLight = LIGHT_THEMES.has(useThemeStore((state) => state.theme));
+  const Icon = isLight ? Moon : Sun;
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      onClick={() => selectTheme(isLight ? "standard" : "standard-light", signedIn)}
+      aria-label={isLight ? "Switch to dark appearance" : "Switch to light appearance"}
+      title={isLight ? "Dark appearance" : "Light appearance"}
+    >
+      <Icon key={isLight ? "moon" : "sun"} className="size-4 animate-icon-swap" aria-hidden />
+    </Button>
+  );
+}
+
+/** Realtime AIOps feed state, shown only to users whose role opens the socket. */
+function FeedStatus() {
+  const connected = useAppStore((state) => state.connected);
+  return (
+    <div role="status" className="px-2">
+      <StatusDot tone={connected ? "success" : "warning"} pulse className="font-semibold">
+        {connected ? "Live feed connected" : "Live feed reconnecting"}
+      </StatusDot>
+    </div>
+  );
+}
+
+/** Account-recovery reminder for individual accounts without a verified recovery email. */
+function RecoveryEmailNotice({ user }: { user: NonNullable<ReturnType<typeof useAuth>["user"]> }) {
+  const status = String(user.recovery_email_status || (!user.email ? "missing" : "unverified"));
+  if (user.account_type === "display" || !RECOVERY_PROMPT_STATES.includes(status)) return null;
+  const pending = status === "pending_approval" || status === "pending_verification";
+  return (
+    <div role="status" className="animate-page-in mx-4 mt-4 rounded-sm border border-accent-yellow bg-shade-yellow px-4 py-3 text-[13px] text-fg sm:mx-6">
+      <strong>Account recovery email:</strong>{" "}
+      {status === "pending_approval"
+        ? `Your request for ${user.pending_email || "a recovery email"} is awaiting user-administrator approval.`
+        : status === "pending_verification"
+          ? `Your request was approved. Verify ${user.pending_email || "the new email address"} to make it your recovery email.`
+          : "Add a recovery email so an approved address is available if you forget your password. Email changes require user-administrator approval and mailbox verification."}
+      {!pending && <> <a href="#/settings" className="text-accent-blue">Review your profile</a>.</>}
+    </div>
+  );
+}
+
+/**
+ * Workspace shell: permission-filtered navigation rail, header, and scrolling content region.
+ * Below `lg` the rail is an off-canvas drawer; at `3xl`/`4xl` it widens for widescreen displays.
+ */
+export function Layout({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
-  const [collapsed, setCollapsed] = useState(false);
+  const { pathname } = useLocation();
+  const [navOpen, setNavOpen] = useState(false);
+  const closeNav = () => setNavOpen(false);
+  const pageTitle = PAGE_PERMISSION_MAP[pathname] ?? "Workspace";
+  const displayName = user?.full_name || user?.username || "";
+  const initials = displayName.split(/\s+/).map(part => part[0]).join("").slice(0, 2).toUpperCase();
+
+  useEffect(() => {
+    if (!navOpen) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setNavOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [navOpen]);
+
+  const groups = NAV_GROUPS
+    .map(group => ({ ...group, routes: group.routes.filter(route => hasPagePermission(user, route.page)) }))
+    .filter(group => group.routes.length > 0);
 
   return (
-    <div style={{ display: "flex", height: "100vh", background: "var(--bg-primary)", color: "var(--text-primary)", fontFamily: "var(--font-sans)" }}>
-      <nav style={{
-        width: collapsed ? 56 : 230, background: "var(--bg-secondary)",
-        display: "flex", flexDirection: "column", flexShrink: 0,
-        borderRight: "1px solid var(--border-primary)", transition: "width 0.2s",
-        overflow: "hidden", zIndex: 100,
-      }}>
-        <div style={{
-          padding: "0.75rem 1rem", display: "flex",
-          alignItems: "center", justifyContent: "space-between",
-          borderBottom: "1px solid var(--border-primary)",
-          minHeight: 48,
-        }}>
-          {!collapsed && (
-            <span style={{ fontWeight: 700, fontSize: "0.85rem", color: "var(--accent-cyan)", letterSpacing: "0.5px" }}>
-              NOC FUSION
-            </span>
-          )}
-          <button onClick={() => setCollapsed(!collapsed)}
-            aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
-            style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", padding: 2 }}>
-            {collapsed ? <Menu size={18} /> : <ChevronLeft size={18} />}
-          </button>
+    <div className="flex h-dvh bg-canvas font-sans text-fg antialiased">
+      <div
+        className={`fixed inset-0 z-40 bg-black/50 backdrop-blur-[2px] transition-opacity duration-300 lg:hidden ${navOpen ? "opacity-100" : "pointer-events-none opacity-0"}`}
+        onClick={closeNav}
+        aria-hidden
+      />
+
+      <aside
+        id="app-nav"
+        aria-label="Workspace navigation"
+        className={`fixed inset-y-0 left-0 z-50 flex w-[min(17rem,85vw)] shrink-0 flex-col border-r border-line bg-surface px-4 py-5 transition-[translate,visibility] duration-300 ease-snappy lg:static lg:visible lg:w-58 lg:translate-x-0 3xl:w-63 4xl:w-70 ${navOpen ? "translate-x-0" : "invisible -translate-x-full"}`}
+      >
+        <div className="flex items-center gap-3 px-2">
+          <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-accent-cyan/40 text-accent-cyan">
+            <MapIcon className="size-5" strokeWidth={1.7} aria-hidden />
+          </span>
+          <span className="min-w-0 leading-tight">
+            <strong className="block text-sm font-bold tracking-[.08em]">NOC INTELLIGENCE</strong>
+            <span className="mt-0.5 block text-[10px] tracking-[.13em] text-fg-muted">FUSION CENTER</span>
+          </span>
+          <Button variant="ghost" size="icon-sm" icon={X} onClick={closeNav} aria-label="Close navigation" className="ml-auto lg:hidden" />
         </div>
 
-        <div style={{ flex: 1, overflowY: "auto", padding: "0.25rem 0" }}>
-          {navItems.filter(item => {
-            return hasPagePermission(user, item.label);
-          }).map((item) => (
-            <a key={item.href} href={`#${item.href}`} aria-label={collapsed ? item.label : undefined}
-              style={{
-                display: "flex", alignItems: "center", gap: "0.6rem",
-                padding: "0.55rem 1rem", color: "var(--text-secondary)",
-                textDecoration: "none", fontSize: "0.82rem",
-                whiteSpace: "nowrap", transition: "all 0.1s",
-                borderLeft: "2px solid transparent",
-              }}
-              onMouseEnter={e => { e.currentTarget.style.background = "var(--bg-tertiary)"; e.currentTarget.style.color = "var(--text-primary)"; }}
-              onMouseLeave={e => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "var(--text-secondary)"; }}>
-              <item.icon size={16} style={{ flexShrink: 0 }} />
-              {!collapsed && item.label}
-            </a>
+        <nav className="-mx-1 mt-6 min-h-0 flex-1 overflow-y-auto px-1">
+          {groups.map(group => (
+            <div key={group.label} className="mb-4 border-t border-line pt-4">
+              <p className="mb-2 px-3 text-[10px] font-semibold tracking-[.13em] text-fg-muted uppercase">{group.label}</p>
+              {group.routes.map(({ path, page, icon: Icon, load }) => (
+                <NavLink
+                  key={path}
+                  to={path}
+                  end
+                  onClick={closeNav}
+                  onMouseEnter={() => void load()}
+                  onFocus={() => void load()}
+                  className={({ isActive }) => `group flex h-10 items-center gap-3 rounded-md border-l-2 px-3 text-[13px] transition-[color,background-color,border-color] duration-150 ${isActive
+                    ? "border-accent-cyan bg-surface-raised font-semibold text-fg"
+                    : "border-transparent text-fg-secondary hover:bg-surface-raised hover:text-fg"}`}
+                >
+                  <Icon className="size-[17px] shrink-0 transition-transform duration-200 ease-snappy group-hover:translate-x-0.5" strokeWidth={1.7} aria-hidden />
+                  <span className="truncate">{page}</span>
+                </NavLink>
+              ))}
+            </div>
           ))}
-        </div>
+        </nav>
 
-        <div style={{
-          borderTop: "1px solid var(--border-primary)",
-          padding: collapsed ? "0.5rem" : "0.5rem 0.75rem",
-        }}>
-          {!collapsed && user && (
-            <>
-              <div style={{ marginBottom: "0.5rem" }}>
-                <div style={{ fontWeight: 600, fontSize: "0.8rem", color: "var(--text-primary)", display: "flex", alignItems: "center", gap: 4 }}>
-                  <User size={14} /> {user.full_name || user.username}
-                </div>
-                <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>{user.job_title || user.role}</div>
-              </div>
-            </>
-          )}
-          <button onClick={logout}
-            style={{
-              display: "flex", alignItems: "center", gap: "0.4rem",
-              background: "none", border: "1px solid var(--border-primary)",
-              color: "var(--text-muted)", padding: "0.35rem 0.65rem",
-              borderRadius: "var(--radius-sm)", cursor: "pointer",
-              width: "100%", fontSize: "0.78rem",
-            }}>
-            <LogOut size={13} />
-            {!collapsed && "Log Out"}
-          </button>
-        </div>
-      </nav>
-      <main style={{ flex: 1, overflow: "auto", background: "var(--bg-primary)" }}>
-        {user?.account_type !== "display" && ["missing", "unverified", "pending_approval", "pending_verification"].includes(String(user?.recovery_email_status || (!user?.email ? "missing" : "unverified"))) && (
-          <div role="status" style={{ margin: "1rem 1.5rem 0", padding: "0.8rem 1rem", border: "1px solid var(--accent-yellow)", borderRadius: "var(--radius-sm)", background: "var(--shade-yellow)", color: "var(--text-primary)", fontSize: "0.82rem" }}>
-            <strong>Account recovery email:</strong>{" "}
-            {user?.recovery_email_status === "pending_approval"
-              ? `Your request for ${user.pending_email || "a recovery email"} is awaiting user-administrator approval.`
-              : user?.recovery_email_status === "pending_verification"
-                ? `Your request was approved. Verify ${user.pending_email || "the new email address"} to make it your recovery email.`
-                : "Add a recovery email so an approved address is available if you forget your password. Email changes require user-administrator approval and mailbox verification."}
-            {user?.recovery_email_status !== "pending_approval" && user?.recovery_email_status !== "pending_verification" && (
-              <> <a href="#/settings" style={{ color: "var(--accent-blue)" }}>Review your profile</a>.</>
-            )}
+        <div className="border-t border-line pt-4">
+          {hasPagePermission(user, "AIOps RCA") && <FeedStatus />}
+          <div className="mt-4 flex items-center gap-3 px-1">
+            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-surface-raised text-[11px] font-bold text-fg" aria-hidden>{initials}</span>
+            <div className="min-w-0">
+              <p className="truncate text-xs font-semibold">{displayName}</p>
+              <p className="mt-0.5 truncate text-[10px] text-fg-muted">{user?.job_title || user?.role}</p>
+            </div>
+            <Button variant="ghost" size="icon-sm" icon={LogOut} onClick={logout} aria-label="Log out" title="Log out" className="ml-auto" />
           </div>
-        )}
-        {children}
-      </main>
+        </div>
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line px-4 sm:px-6 3xl:px-10 4xl:px-16">
+          <Button variant="ghost" size="icon" icon={Menu} onClick={() => setNavOpen(true)} aria-label="Open navigation"
+            aria-expanded={navOpen} aria-controls="app-nav" className="-ml-1 lg:hidden" />
+          <div className="flex min-w-0 items-center gap-2 text-xs">
+            <span className="hidden text-fg-muted sm:inline">NOC IFC</span>
+            <span className="hidden text-line sm:inline" aria-hidden>/</span>
+            <strong key={pageTitle} className="animate-fade-in truncate font-semibold text-fg">{pageTitle}</strong>
+          </div>
+          <div className="ml-auto flex items-center gap-3 text-[11px] text-fg-secondary">
+            <CentralClock />
+            <span className="h-5 w-px bg-line" aria-hidden />
+            <ThemeToggle signedIn={Boolean(user)} />
+          </div>
+        </header>
+
+        <main className="min-h-0 flex-1 overflow-auto">
+          {user && <RecoveryEmailNotice user={user} />}
+          {children}
+        </main>
+      </div>
     </div>
   );
 }

@@ -9,12 +9,10 @@ The single stylesheet entry imported by `main.tsx`. It sets up Tailwind CSS v4 (
 | Layer | Contents |
 |---|---|
 | `theme` | Tailwind's default design tokens |
-| `base` | The existing global styles: [theme.css](theme.md) (variables and element rules for inputs, tables, links, scrollbars) and `../themes/themes.css` (per-theme variable overrides) |
+| `base` | Tailwind's preflight reset, [theme.css](theme.md) (Standard theme variables), `../themes/themes.css` (per-theme variable overrides), and a small base block: body colors and font, thin themed scrollbars, and the `:focus-visible` ring |
 | `utilities` | Tailwind utility classes generated from class names found in the source |
 
-Because utilities come last, a Tailwind class overrides a legacy element rule on the same element. Inline styles still win over both, so pages that have not been redesigned look the same.
-
-Tailwind's reset (preflight) is not imported yet. Add `@import "tailwindcss/preflight.css" layer(base);` after the theme import once unconverted pages no longer depend on browser default styles.
+There are no other global element styles. Components style themselves with utilities; the shared ones live in [components/ui](../components/ui/README.md). Pages that have not been redesigned rely on their inline styles.
 
 ## Theme tokens
 
@@ -30,3 +28,9 @@ Tailwind's reset (preflight) is not imported yet. Add `@import "tailwindcss/pref
 | `risk-{green,blue,yellow,orange,red}`, `shade-{...}` | `--risk-*`, `--shade-*` |
 
 For example: `bg-card text-fg-muted border border-line rounded-md`. `font-sans`, `font-mono`, `rounded-sm/md/lg`, and `shadow-sm/md/lg` resolve to the app's values because `theme.css` defines the same variable names in a later layer.
+
+Two breakpoints extend the defaults for widescreen operations displays (16:10 at 1680x1050, 1920x1200, 2560x1600): `3xl` (100rem / 1600px) and `4xl` (137.5rem / 2200px). The app shell (`components/Layout.tsx`) widens its rail at each.
+
+## Motion
+
+A second `@theme` block defines motion tokens: `ease-snappy`, `animate-page-in` (route content rises and fades in), `animate-fade-in`, `animate-icon-swap` (header theme icon), and `animate-progress` (indeterminate page-loading bar). The stylesheet also adds a global `:focus-visible` ring in the accent color, a 0.28s duration for the View Transitions theme cross-fade, and a `prefers-reduced-motion: reduce` rule that cuts all animations and transitions to near zero.

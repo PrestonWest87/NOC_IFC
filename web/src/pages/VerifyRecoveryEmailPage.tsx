@@ -8,15 +8,12 @@ export function VerifyRecoveryEmailPage() {
   const [params] = useSearchParams();
   const token = params.get("token") || "";
   const { refreshUser } = useAuth();
-  const [message, setMessage] = useState("Verifying your recovery email...");
-  const [error, setError] = useState("");
+  // The token comes from the link and does not change while the page is open.
+  const [message, setMessage] = useState(token ? "Verifying your recovery email..." : "");
+  const [error, setError] = useState(token ? "" : "This verification link is missing its token.");
 
   useEffect(() => {
-    if (!token) {
-      setError("This verification link is missing its token.");
-      setMessage("");
-      return;
-    }
+    if (!token) return;
     api.get("/auth/verify-recovery-email", { params: { token } })
       .then(async response => {
         signalAuthUserRefresh();

@@ -39,7 +39,7 @@ function closingDelimiter(value: string, delimiter: string, start: number): numb
 /** Permit relative, HTTP(S), and mailto URLs; reject empty, protocol-relative, control-character, and other-scheme values. */
 export function safeMarkdownHref(value: string): string | null {
   const href = value.trim();
-  if (!href || href.startsWith("//") || /[\u0000-\u0020]/.test(href)) return null;
+  if (!href || href.startsWith("//") || Array.from(href).some(ch => ch.charCodeAt(0) <= 0x20)) return null;
   const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(href)?.[1]?.toLowerCase();
   return scheme && !["http", "https", "mailto"].includes(scheme) ? null : href;
 }

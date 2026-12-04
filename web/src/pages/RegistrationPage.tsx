@@ -1,8 +1,15 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import axios from "axios";
 import api from "../utils/api";
+
+/** The API's string `detail` message, if the error carries one. */
+function apiDetail(reason: unknown): string | undefined {
+  const detail = axios.isAxiosError(reason) ? reason.response?.data?.detail : undefined;
+  return typeof detail === "string" ? detail : undefined;
+}
 import { PAGE_ROUTE_MAP } from "../utils/routeConfig";
-import { THEMES } from "../components/ThemeSelector";
+import { THEMES } from "../utils/theme";
 
 /** Validate an invitation token, collect the new account profile, and complete registration. */
 export function RegistrationPage() {
@@ -10,19 +17,17 @@ export function RegistrationPage() {
   const navigate = useNavigate();
   const inviteToken = params.get("token") || "";
   const [invite, setInvite] = useState<{ username: string; role: string; email: string } | null>(null);
-  const [error, setError] = useState("");
+  // The token comes from the link and does not change while the page is open.
+  const [error, setError] = useState(() => inviteToken ? "" : "This registration link is missing its invitation token.");
   const [message, setMessage] = useState("");
   const [form, setForm] = useState({ password: "", confirm: "", full_name: "", job_title: "", contact_info: "", default_shift: "No Shift", theme: "standard" });
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (!inviteToken) {
-      setError("This registration link is missing its invitation token.");
-      return;
-    }
+    if (!inviteToken) return;
     api.get("/auth/register/validate", { params: { token: inviteToken } })
       .then((response) => setInvite(response.data))
-      .catch((reason) => setError(reason.response?.data?.detail || "This registration link is invalid or expired."));
+      .catch((reason) => setError(apiDetail(reason) || "This registration link is invalid or expired."));
   }, [inviteToken]);
 
   const update = (key: string, value: string) => setForm((previous) => ({ ...previous, [key]: value }));
@@ -40,8 +45,8 @@ export function RegistrationPage() {
       const firstAllowed = response.data.user.allowed_pages?.[0];
       navigate(firstAllowed ? PAGE_ROUTE_MAP[firstAllowed] || "/" : "/", { replace: true });
       window.location.reload();
-    } catch (reason: any) {
-      setError(reason.response?.data?.detail || "Registration failed. Please request a new link.");
+    } catch (reason) {
+      setError(apiDetail(reason) || "Registration failed. Please request a new link.");
     } finally {
       setLoading(false);
     }

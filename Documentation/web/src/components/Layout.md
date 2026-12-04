@@ -1,68 +1,32 @@
 # Layout
 
+**Source:** [`web/src/components/Layout.tsx`](../../../../web/src/components/Layout.tsx)
+
 ## Overview
 
-Primary application shell providing a collapsible sidebar navigation and a main content area. Integrates with the auth context to show the current user and conditionally render navigation items based on allowed pages.
+Workspace shell rendered once by `ProtectedLayout` in `App.tsx` and kept mounted across protected pages. Built with Tailwind utilities against the theme tokens in `styles/index.css`.
 
----
+## Responsive behavior
 
-## Interface: `Layout` Props
+| Width | Navigation rail |
+|---|---|
+| `< lg` (1024px) | Off-canvas drawer opened from the header menu button; closes on backdrop click, Escape, or navigation. Hidden (`invisible`) when closed so its links leave the tab order. |
+| `lg`+ | Static rail, 232px |
+| `3xl`+ (1600px) | 252px, wider header padding |
+| `4xl`+ (2200px) | 280px |
+
+## Structure
+
+- **Rail:** brand block, navigation grouped by `NAV_GROUPS` (Situational awareness, Operations, Analysis & administration) filtered with `hasPagePermission`; empty groups are omitted. Links are `NavLink`s; hovering or focusing a link preloads that page's lazy chunk. The footer shows the AIOps live-feed state (only for users with the `AIOps RCA` page, since only they open the socket), the user's initials, name, job title or role, and a log-out button.
+- **Header:** menu button (`< lg`), `NOC IFC / <page>` breadcrumb from `PAGE_PERMISSION_MAP`, Central Time clock (`CentralClock`, isolated so its 15-second tick re-renders nothing else), and `ThemeToggle`, which switches between `standard` and `standard-light` and saves the choice like the Settings selector.
+- **Main:** scrolling content region. Shows the recovery-email reminder for individual accounts whose recovery email is missing, unverified, or pending, then the page.
+
+## Motion
+
+Icon buttons are `Button` (`ghost`, `icon`/`icon-sm`) and the feed status is a `StatusDot` from `components/ui`. The drawer slides with `ease-snappy` over a fading, lightly blurred backdrop; nav links tint smoothly and nudge their icon on hover; the breadcrumb title fades on page change; the live-feed dot pings softly when connected and pulses while reconnecting. All motion respects `prefers-reduced-motion`.
+
+## Props
 
 | Prop | Type | Description |
 |------|------|-------------|
-| `children` | `React.ReactNode` | Page content rendered in the main area |
-
----
-
-## Constants
-
-### `navItems`
-
-- **Type**: `Array<{ label: string; icon: LucideIcon; href: string }>`
-- **Description**: Static route definitions for the sidebar. Each entry maps a display label, icon component, and hash-based href.
-
-| Label | Icon | href |
-|-------|------|------|
-| Global Dashboards | `Activity` | `/` |
-| Threat Telemetry | `Globe` | `/threat-telemetry` |
-| Regional Grid | `Crosshair` | `/regional-grid` |
-| Threat Hunting & IOCs | `Shield` | `/threat-hunting` |
-| AIOps RCA | `Radio` | `/aiops-rca` |
-| Shift Logbook | `BookOpen` | `/shift-logbook` |
-| Reporting & Briefings | `FileText` | `/reporting` |
-| Settings & Admin | `Settings` | `/settings` |
-
----
-
-## Functions
-
-### `Layout` (component)
-
-- **Purpose**: Provides the persistent application layout with a collapsible sidebar navigation, user profile section, and logout button.
-- **Flow**:
-  1. Reads `user` and `logout` from `useAuth()`.
-  2. Maintains `collapsed` state for the sidebar width (56px collapsed, 230px expanded).
-  3. Shows recovery-email status for individual accounts that still need an approved recovery address.
-  4. Filters `navItems` against `user.allowed_pages` — items whose label is NOT in the array are hidden.
-  5. Each navigation item renders as an `<a>` tag pointing to `#/{href}` (hash routing).
-  6. Bottom sidebar section shows the user's name, job title (or role), and a logout button.
-  7. Main content area renders `children` with `overflow: auto`.
-- **Returns**: A flex container with a `<nav>` sidebar and a `<main>` content area.
-
----
-
-## State
-
-| Variable | Type | Default | Description |
-|----------|------|---------|-------------|
-| `collapsed` | `boolean` | `false` | Sidebar collapsed state |
-
----
-
-## Dependencies
-
-| Dependency | Purpose |
-|-----------|---------|
-| `react` (useState) | Local component state |
-| `../utils/AuthContext` (useAuth) | User auth state and logout function |
-| `lucide-react` | Icon components for navigation items |
+| `children` | `ReactNode` | Page content rendered in the main area |

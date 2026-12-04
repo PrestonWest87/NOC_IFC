@@ -4,7 +4,7 @@ The frontend is a TypeScript/React single-page application in `web/`. It uses Vi
 
 ## Application setup
 
-`web/src/main.tsx` imports the base theme, component styles, and theme overrides; calls `initTheme()` before rendering; and mounts `<App />` in `React.StrictMode`.
+`web/src/main.tsx` imports the self-hosted fonts and `styles/index.css`; calls `initTheme()` (from `utils/theme.ts`) before rendering; and mounts `<App />` in `React.StrictMode`.
 
 `App.tsx` wraps the application with `QueryClientProvider`, `HashRouter`, `AuthProvider`, `ThemeSync`, `RealtimeBridge`, and a page-level error boundary. The shared query defaults are 30-second stale time, no refetch-on-window-focus, refetch-on-reconnect, and one retry. Protected page modules are lazy-loaded under `Suspense`.
 
@@ -30,7 +30,7 @@ Routes are hash-based (for example `/#/regional-grid`). Permission keys come fro
 | `#/settings` | Settings & Admin | `Settings & Admin` |
 | `#/keyword-analysis` | Keyword Analysis | `Keyword Analysis` |
 
-After successful login, the browser navigates to the first page in `user.allowed_pages` that maps to a frontend route. `ProtectedRoute` checks the exact page grant. A logged-in user lacking a page grant sees an access-denied message inside the normal layout; the guard does not silently log the user out or redirect to another page.
+After successful login, the browser navigates to the first page in `user.allowed_pages` that maps to a frontend route. `ProtectedLayout` keeps the app shell mounted and `PageGuard` checks the exact page grant. A logged-in user lacking a page grant sees an access-denied message inside the normal layout; the guard does not silently log the user out or redirect to another page.
 
 Tabs are filtered by `web/src/utils/permissions.ts`. Some Settings views are self-service: Profile and Theme appear to any authenticated user who can enter Settings. Other Settings tabs require their exact `Tab: Settings -> ...` grant. Individual controls may need a distinct action grant. Server dependencies remain authoritative for all reads/writes. See [`PERMISSIONS.md`](PERMISSIONS.md) and [`API.md`](API.md).
 
@@ -120,7 +120,7 @@ Twelve UI sections: Profile, Theme, Facilities, Email Contacts, Network Orders &
 
 - `Layout` filters sidebar links by page permission and displays the individual-account recovery prompt. Display accounts are exempt.
 - `MapContainer` waits for a non-zero size using `ResizeObserver` and implements **window-fill CSS positioning**, not the browser Fullscreen API.
-- `ThemeSelector` offers 21 themes, stores the choice in localStorage, and posts it to the signed-in account. `ThemeSync` applies the saved account theme after user refresh.
+- `ThemeSelector` offers 22 themes, stores the choice in localStorage, and posts it to the signed-in account. Themes change colors only (never fonts), so switching does not shift layout. `ThemeSync` applies the saved account theme after user refresh.
 - `MarkdownContent` renders report, brief, and detection-package Markdown (headings, paragraphs, lists, quotes, tables, fenced code, emphasis, inline code, and safe links) without rendering raw HTML. Its parser also renders the Regional Grid SitRep brief for email.
 - Zustand's `useAppStore` holds the latest dashboard push payload, socket state, investigating-site list, and outbound message callback. TanStack Query holds endpoint data and is invalidated/merged by the WebSocket hook.
 
@@ -128,7 +128,7 @@ Twelve UI sections: Profile, Theme, Facilities, Email Contacts, Network Orders &
 
 ## Timezone and themes
 
-`web/src/utils/timezone.ts` treats server date strings without an explicit offset as UTC and formats in `America/Chicago`. Theme variables live in `styles/theme.css` and `themes/themes.css`; `standard` uses the base palette. Styling uses Tailwind CSS v4 through `@tailwindcss/vite`: [`styles/index.css`](web/src/styles/index.md) layers Tailwind utilities above those global styles and maps the theme variables to Tailwind colors (`bg-card`, `text-fg-muted`, `border-line`, `text-accent-blue`, ...) so utilities follow the theme selector.
+`web/src/utils/timezone.ts` treats server date strings without an explicit offset as UTC and formats in `America/Chicago`. Theme variables live in `styles/theme.css` and `themes/themes.css`; `standard` uses the base palette. Styling uses Tailwind CSS v4 through `@tailwindcss/vite`: [`styles/index.css`](web/src/styles/index.md) enables Tailwind's reset and maps the theme variables to Tailwind colors (`bg-card`, `text-fg-muted`, `border-line`, `text-accent-blue`, ...) so utilities follow the theme selector. There are no global element styles. Redesigned pages use `PageShell` and the shared components in [`components/ui/`](web/src/components/ui/README.md); in development, `#/ui-kit` renders all of them.
 
 ## Development and production build
 
@@ -136,7 +136,10 @@ Twelve UI sections: Profile, Theme, Facilities, Email Contacts, Network Orders &
 cd web
 npm ci
 npm run dev
+npm run lint
 npm run build
 ```
+
+`npm run lint` runs ESLint (`web/eslint.config.js`): JavaScript and `typescript-eslint` recommended rules, `eslint-plugin-react-hooks` (including its React Compiler rules), and `eslint-plugin-react-refresh` for Vite Fast Refresh boundaries. Pages awaiting the redesign, and components only they use, are listed in the config with untyped-data and effect/memo findings lowered to warnings; remove a file from that list when its page is rewritten. New code must lint without errors.
 
 The Vite development server listens on container port 5173 and uses polling for Docker file mounts; the `dev` profile publishes HMR on host port 5174. Production `web/Dockerfile` compiles to `dist/` and serves the static bundle through nginx on container port 5173 (host port 8503). Production frontend changes require rebuilding/recreating `web`.

@@ -1,0 +1,131 @@
+import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+
+/** One tab in a page's tab row. */
+export interface PageTab<T extends string = string> {
+  id: T;
+  label: string;
+}
+
+interface PageShellProps<T extends string> {
+  /** Small uppercase context line above the title, e.g. "Operations · Handoff". */
+  eyebrow?: string;
+  title: string;
+  description?: ReactNode;
+  /** Right side of the header: buttons, or status text such as "Updated 10:34 CT". */
+  actions?: ReactNode;
+  tabs?: readonly PageTab<T>[];
+  activeTab?: T;
+  onTabChange?: (id: T) => void;
+  /** `full` drops the max width for map and board pages that should use the whole screen. */
+  width?: "contained" | "full";
+  children?: ReactNode;
+}
+
+/** Accessible tab row: arrow keys, Home, and End move between tabs; it scrolls sideways on narrow screens. */
+function TabList<T extends string>({ tabs, active, onChange, idPrefix }: {
+  tabs: readonly PageTab<T>[]; active: T; onChange: (id: T) => void; idPrefix: string;
+}) {
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    const index = tabs.findIndex(tab => tab.id === active);
+    const target = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 }[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    const next = tabs[(target + tabs.length) % tabs.length];
+    onChange(next.id);
+    listRef.current?.querySelector<HTMLElement>(`#${idPrefix}-tab-${next.id}`)?.focus();
+  };
+
+  return (
+    <div ref={listRef} role="tablist" onKeyDown={onKeyDown}
+      className="-mx-4 mb-5 flex overflow-x-auto border-b border-line px-4 text-xs [scrollbar-width:none] sm:mx-0 sm:px-0">
+      {tabs.map(tab => {
+        const selected = tab.id === active;
+        return (
+          <button
+            key={tab.id}
+            id={`${idPrefix}-tab-${tab.id}`}
+            type="button"
+            role="tab"
+            aria-selected={selected}
+            aria-controls={`${idPrefix}-panel`}
+            tabIndex={selected ? 0 : -1}
+            onClick={() => onChange(tab.id)}
+            className={`-mb-px shrink-0 border-b-2 px-4 py-3 focus-visible:-outline-offset-2 whitespace-nowrap transition-colors duration-150 ${selected
+              ? "border-accent-cyan font-semibold text-fg"
+              : "border-transparent text-fg-secondary hover:border-line hover:text-fg"}`}
+          >
+            {tab.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * Standard page frame inside the app shell: a width-scaled container, the page header
+ * (eyebrow, title, description, actions), an optional tab row, and the page content.
+ * The browser tab title follows `title`.
+ */
+export function PageShell<T extends string>({
+  eyebrow, title, description, actions, tabs, activeTab, onTabChange, width = "contained", children,
+}: PageShellProps<T>) {
+  const idPrefix = useId().replace(/:/g, "");
+  const hasTabs = Boolean(tabs?.length && activeTab && onTabChange);
+
+  useEffect(() => {
+    document.title = `${title} · NOC Intelligence Fusion Center`;
+  }, [title]);
+
+  return (
+    <div className={`mx-auto w-full px-4 py-5 sm:px-6 lg:px-8 lg:py-7 3xl:px-10 4xl:px-16 ${width === "contained" ? "max-w-[1460px] 3xl:max-w-[1700px] 4xl:max-w-[2100px]" : ""}`}>
+      <header className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
+        <div className="min-w-0">
+          {eyebrow && <p className="mb-2 text-[10px] font-semibold tracking-[.15em] text-accent-cyan uppercase">{eyebrow}</p>}
+          <h1 className="text-2xl font-semibold tracking-[-.02em] text-fg lg:text-[27px] 4xl:text-[32px]">{title}</h1>
+          {description && <p className="mt-1.5 max-w-prose text-[13px] text-fg-secondary">{description}</p>}
+        </div>
+        {actions && <div className="flex shrink-0 flex-wrap items-center gap-2 text-[11px] text-fg-muted sm:justify-end sm:text-right">{actions}</div>}
+      </header>
+
+      {hasTabs && <TabList tabs={tabs!} active={activeTab!} onChange={onTabChange!} idPrefix={idPrefix} />}
+
+      {hasTabs ? (
+        <div key={activeTab} id={`${idPrefix}-panel`} role="tabpanel" aria-labelledby={`${idPrefix}-tab-${activeTab}`} className="animate-fade-in">
+          {children}
+        </div>
+      ) : children}
+    </div>
+  );
+}
+
+/**
+ * Bordered content section with an optional header. `flush` removes body padding (for tables and maps)
+ * and separates the header with a rule.
+ */
+export function Panel({ title, description, action, flush = false, className = "", children }: {
+  title?: ReactNode;
+  description?: ReactNode;
+  action?: ReactNode;
+  flush?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  const hasHeader = Boolean(title || action);
+  return (
+    <section className={`min-w-0 border border-line bg-card ${className}`}>
+      {hasHeader && (
+        <header className={`flex items-start justify-between gap-4 px-5 ${flush ? "border-b border-line py-3.5" : "pt-4 pb-3"}`}>
+          <div className="min-w-0">
+            {title && <h2 className="text-sm font-semibold text-fg">{title}</h2>}
+            {description && <p className="mt-1 text-[11px] text-fg-muted">{description}</p>}
+          </div>
+          {action && <div className="shrink-0 text-[11px]">{action}</div>}
+        </header>
+      )}
+      <div className={flush ? "" : hasHeader ? "px-5 pb-4" : "px-5 py-4"}>{children}</div>
+    </section>
+  );
+}

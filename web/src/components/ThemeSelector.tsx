@@ -1,58 +1,11 @@
-import { useState, useEffect } from "react";
-import api from "../utils/api";
+import { useEffect } from "react";
 import { useAuth } from "../utils/AuthContext";
-
-/** Theme identifiers and labels supported by the stylesheet and account profile. */
-export const THEMES = [
-  { id: "standard", label: "Standard" },
-  { id: "noc-terminal", label: "NOC Terminal" },
-  { id: "high-contrast", label: "High Contrast (Dark)" },
-  { id: "cyberpunk", label: "Cyberpunk" },
-  { id: "solarized-dark", label: "Solarized Dark" },
-  { id: "midnight-ocean", label: "Midnight Ocean" },
-  { id: "arctic-command", label: "Arctic Command" },
-  { id: "ember-watch", label: "Ember Watch" },
-  { id: "forest-ops", label: "Forest Ops" },
-  { id: "amethyst-grid", label: "Amethyst Grid" },
-  { id: "slate-steel", label: "Slate Steel" },
-  { id: "paper-light", label: "Paper Light" },
-  { id: "nordic-frost", label: "Nordic Frost" },
-  { id: "dracula-console", label: "Dracula Console" },
-  { id: "synthwave", label: "Synthwave" },
-  { id: "desert-signal", label: "Desert Signal" },
-  { id: "olive-command", label: "Olive Command" },
-  { id: "mono-ops", label: "Monochrome Ops" },
-  { id: "rose-pine", label: "Rose Pine" },
-  { id: "oceanic-teal", label: "Oceanic Teal" },
-  { id: "copper-wire", label: "Copper Wire" },
-];
-
-const STORAGE_KEY = "noc_theme";
-
-/** Read the local fallback theme before authenticated account state is available. */
-function getSavedTheme(): string {
-  return localStorage.getItem(STORAGE_KEY) || "standard";
-}
-
-/** Apply the document theme and persist the local browser preference. */
-function applyTheme(themeId: string) {
-  document.body.setAttribute("data-theme", themeId);
-  localStorage.setItem(STORAGE_KEY, themeId);
-}
+import { selectTheme, THEMES, useThemeStore } from "../utils/theme";
 
 /** Render selectable themes and sync a signed-in user's choice to the API. */
 export function ThemeSelector() {
   const { user } = useAuth();
-  const [theme, setTheme] = useState(getSavedTheme);
-
-  useEffect(() => {
-    applyTheme(theme);
-  }, [theme]);
-
-  const selectTheme = (themeId: string) => {
-    setTheme(themeId);
-    if (user) api.post("/auth/update-theme", { theme: themeId }).catch(() => {});
-  };
+  const theme = useThemeStore((state) => state.theme);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
@@ -60,7 +13,7 @@ export function ThemeSelector() {
         {THEMES.map((t) => (
           <button
             key={t.id}
-            onClick={() => selectTheme(t.id)}
+            onClick={() => selectTheme(t.id, Boolean(user))}
             style={{
               background: theme === t.id ? "var(--accent-blue)" : "var(--bg-tertiary)",
               color: theme === t.id ? "#fff" : "var(--text-secondary)",
@@ -89,14 +42,8 @@ export function ThemeSync() {
   const { user } = useAuth();
 
   useEffect(() => {
-    if (user?.theme) applyTheme(user.theme);
+    if (user?.theme) useThemeStore.getState().setTheme(user.theme);
   }, [user?.theme]);
 
   return null;
-}
-
-/** Restore the locally saved theme before the React tree is rendered. */
-export function initTheme() {
-  const saved = getSavedTheme();
-  applyTheme(saved);
 }

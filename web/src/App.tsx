@@ -1,29 +1,28 @@
 import { Component, lazy, Suspense, useEffect, useState, type ErrorInfo, type ReactNode } from "react";
-import { HashRouter, Routes, Route, Navigate } from "react-router-dom";
+import { HashRouter, Routes, Route, Navigate, Outlet, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AuthProvider, useAuth } from "./utils/AuthContext";
+import { useAuth } from "./utils/AuthContext";
+import { AuthProvider } from "./utils/AuthProvider";
 import api from "./utils/api";
 import { Layout } from "./components/Layout";
+import { PageShell } from "./components/ui/PageShell";
+import { Button } from "./components/ui/Button";
+import { RotateCw } from "lucide-react";
 import { LoginPage } from "./pages/LoginPage";
 import { RegistrationPage } from "./pages/RegistrationPage";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 import { VerifyRecoveryEmailPage } from "./pages/VerifyRecoveryEmailPage";
-import { PAGE_PERMISSION_MAP } from "./utils/routeConfig";
+import { PAGE_ROUTES } from "./utils/routeConfig";
 import { useAIOpsWebSocket } from "./hooks/useAIOpsWebSocket";
 import { ThemeSync } from "./components/ThemeSelector";
 import { hasPagePermission } from "./utils/permissions";
 
-const DashboardPage = lazy(() => import("./pages/DashboardPage").then(m => ({ default: m.DashboardPage })));
-const ThreatTelemetryPage = lazy(() => import("./pages/ThreatTelemetryPage").then(m => ({ default: m.ThreatTelemetryPage })));
-const RegionalGridPage = lazy(() => import("./pages/RegionalGridPage").then(m => ({ default: m.RegionalGridPage })));
-const ThreatHuntingPage = lazy(() => import("./pages/ThreatHuntingPage").then(m => ({ default: m.ThreatHuntingPage })));
-const AiopsRcaPage = lazy(() => import("./pages/AiopsRcaPage").then(m => ({ default: m.AiopsRcaPage })));
-const ShiftLogbookPage = lazy(() => import("./pages/ShiftLogbookPage").then(m => ({ default: m.ShiftLogbookPage })));
-const ReportingPage = lazy(() => import("./pages/ReportingPage").then(m => ({ default: m.ReportingPage })));
-const OperationalEmailPage = lazy(() => import("./pages/OperationalEmailPage").then(m => ({ default: m.OperationalEmailPage })));
-const SettingsPage = lazy(() => import("./pages/SettingsPage").then(m => ({ default: m.SettingsPage })));
-const KeywordAnalysisPage = lazy(() => import("./pages/KeywordAnalysisPage").then(m => ({ default: m.KeywordAnalysisPage })));
+/** Protected pages with their lazy components, created once at module load. */
+const LAZY_PAGES = PAGE_ROUTES.map(route => ({ ...route, Component: lazy(route.load) }));
+
+/** Component reference at `#/ui-kit`; Vite drops it from production builds. */
+const UiKitPage = import.meta.env.DEV ? lazy(() => import("./pages/UiKitPage").then(m => ({ default: m.UiKitPage }))) : null;
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -51,38 +50,51 @@ class PageErrorBoundary extends Component<{ children: ReactNode }, { error: Erro
   render() {
     if (this.state.error) {
       return (
-        <div style={{ padding: "2rem", color: "var(--text-primary)", fontFamily: "var(--font-sans)" }}>
-          <h2>Workspace page failed to load</h2>
-          <p style={{ color: "var(--text-secondary)" }}>{this.state.error.message}</p>
-          <button onClick={() => window.location.reload()} style={{ padding: "0.5rem 0.8rem", cursor: "pointer" }}>
-            Reload page
-          </button>
-        </div>
+        <PageShell eyebrow="Workspace error" title="This page failed to load" description={this.state.error.message}
+          actions={<Button icon={RotateCw} onClick={() => window.location.reload()}>Reload page</Button>} />
       );
     }
     return this.props.children;
   }
 }
 
-/** Preserve an authenticated session while showing an access-denied page for missing grants. */
-function ProtectedRoute({ children, path }: { children: React.ReactNode; path?: string }) {
+/** Thin indeterminate bar along the top of the content region while a page chunk loads. */
+function PageLoading() {
+  return (
+    <div role="status" aria-label="Loading workspace" className="relative h-0.5 overflow-hidden bg-line/40">
+      <div className="animate-progress absolute inset-y-0 w-1/3 rounded-full bg-accent-cyan" />
+    </div>
+  );
+}
+
+/** Keep the shell mounted across protected pages; lazy pages load and fail inside the content region. */
+function ProtectedLayout() {
   const { user } = useAuth();
+  const { pathname } = useLocation();
   if (!user) return <Navigate to="/login" replace />;
-  if (path) {
-    const pageName = PAGE_PERMISSION_MAP[path];
-    if (pageName && !hasPagePermission(user, pageName)) {
-      return (
-        <Layout>
-          <section role="alert" style={{ margin: "2rem", padding: "1.25rem", border: "1px solid var(--accent-red)", borderRadius: "var(--radius-md)", color: "var(--text-primary)" }}>
-            <h2 style={{ marginTop: 0 }}>Access denied</h2>
-            <p>Your role does not include the <strong>{pageName}</strong> page.</p>
-            <p style={{ color: "var(--text-muted)" }}>Contact an administrator to request access. Your session is still active.</p>
-          </section>
-        </Layout>
-      );
-    }
-  }
-  return <Layout>{children}</Layout>;
+  return (
+    <Layout>
+      <PageErrorBoundary key={pathname}>
+        <Suspense fallback={<PageLoading />}>
+          <div className="animate-page-in">
+            <Outlet />
+          </div>
+        </Suspense>
+      </PageErrorBoundary>
+    </Layout>
+  );
+}
+
+/** Show an access-denied notice for a missing page grant while preserving the session. */
+function PageGuard({ page, children }: { page: string; children: ReactNode }) {
+  const { user } = useAuth();
+  if (hasPagePermission(user, page)) return children;
+  return (
+    <div role="alert">
+      <PageShell eyebrow="Access denied" title={page}
+        description={<>Your role does not include the <strong className="text-fg">{page}</strong> page. Contact an administrator to request access. Your session is still active.</>} />
+    </div>
+  );
 }
 
 /** Present structured 403 permission feedback without clearing authentication state. */
@@ -107,6 +119,15 @@ function PermissionNoticeHost() {
   );
 }
 
+interface RestoreNotice {
+  active: boolean;
+  state?: string;
+  message?: string;
+  percent?: number | null;
+}
+
+const RESTORE_NOTICE_KEY = "noc_restore_notice";
+
 /**
  * Show a restore warning across all routes, including login, and retain it through brief API downtime.
  * Status is checked on load, on window focus, and when any API call returns `restore_in_progress`;
@@ -114,14 +135,15 @@ function PermissionNoticeHost() {
  */
 function RestoreMaintenanceNoticeHost() {
   const queryClient = useQueryClient();
-  const [cached, setCached] = useState<any>(() => {
-    try { return JSON.parse(localStorage.getItem("noc_restore_notice") || "null"); }
+  // Last active notice saved by an earlier page load, shown until the first status response arrives.
+  const [stored] = useState<RestoreNotice | null>(() => {
+    try { return JSON.parse(localStorage.getItem(RESTORE_NOTICE_KEY) || "null"); }
     catch { return null; }
   });
-  const { data } = useQuery({
+  const { data } = useQuery<RestoreNotice>({
     queryKey: ["restore-maintenance-notice"],
     queryFn: () => api.get("/restore-status/active").then(response => response.data),
-    refetchInterval: query => (query.state.data?.active || (!query.state.data && cached?.active) ? 1500 : false),
+    refetchInterval: query => (query.state.data?.active || (!query.state.data && stored?.active) ? 1500 : false),
     refetchIntervalInBackground: true,
     refetchOnWindowFocus: true,
   });
@@ -132,17 +154,14 @@ function RestoreMaintenanceNoticeHost() {
     return () => window.removeEventListener("noc:restore-in-progress", check);
   }, [queryClient]);
 
+  // React Query keeps the last successful response while the API is down, so `data` covers brief outages.
   useEffect(() => {
-    if (data?.active) {
-      setCached(data);
-      localStorage.setItem("noc_restore_notice", JSON.stringify(data));
-    } else if (data && !data.active) {
-      setCached(null);
-      localStorage.removeItem("noc_restore_notice");
-    }
-  }, [data?.active, data?.state, data?.message, data?.percent]);
+    if (!data) return;
+    if (data.active) localStorage.setItem(RESTORE_NOTICE_KEY, JSON.stringify(data));
+    else localStorage.removeItem(RESTORE_NOTICE_KEY);
+  }, [data]);
 
-  const notice = data?.active ? data : cached?.active ? cached : null;
+  const notice = data ? (data.active ? data : null) : stored?.active ? stored : null;
   if (!notice) return null;
   return (
     <div role="alert" aria-live="assertive" style={{
@@ -161,25 +180,19 @@ function RestoreMaintenanceNoticeHost() {
 /** Register public recovery routes and lazy-loaded page-protected workspaces. */
 function AppRoutes() {
   return (
-    <Suspense fallback={<div style={{ padding: "2rem", color: "var(--text-primary)" }}>Loading NOC workspace...</div>}>
-      <Routes>
+    <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegistrationPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/verify-email" element={<VerifyRecoveryEmailPage />} />
-      <Route path="/" element={<ProtectedRoute path="/"><DashboardPage /></ProtectedRoute>} />
-      <Route path="/threat-telemetry" element={<ProtectedRoute path="/threat-telemetry"><ThreatTelemetryPage /></ProtectedRoute>} />
-      <Route path="/regional-grid" element={<ProtectedRoute path="/regional-grid"><RegionalGridPage /></ProtectedRoute>} />
-      <Route path="/threat-hunting" element={<ProtectedRoute path="/threat-hunting"><ThreatHuntingPage /></ProtectedRoute>} />
-      <Route path="/aiops-rca" element={<ProtectedRoute path="/aiops-rca"><AiopsRcaPage /></ProtectedRoute>} />
-      <Route path="/shift-logbook" element={<ProtectedRoute path="/shift-logbook"><ShiftLogbookPage /></ProtectedRoute>} />
-      <Route path="/reporting" element={<ProtectedRoute path="/reporting"><ReportingPage /></ProtectedRoute>} />
-      <Route path="/operational-email" element={<ProtectedRoute path="/operational-email"><OperationalEmailPage /></ProtectedRoute>} />
-      <Route path="/settings" element={<ProtectedRoute path="/settings"><SettingsPage /></ProtectedRoute>} />
-      <Route path="/keyword-analysis" element={<ProtectedRoute path="/keyword-analysis"><KeywordAnalysisPage /></ProtectedRoute>} />
-      </Routes>
-    </Suspense>
+      <Route element={<ProtectedLayout />}>
+        {LAZY_PAGES.map(({ path, page, Component }) => (
+          <Route key={path} path={path} element={<PageGuard page={page}><Component /></PageGuard>} />
+        ))}
+        {UiKitPage && <Route path="/ui-kit" element={<UiKitPage />} />}
+      </Route>
+    </Routes>
   );
 }
 

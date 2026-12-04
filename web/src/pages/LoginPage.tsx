@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Link } from "react-router-dom";
 import { useAuth } from "../utils/AuthContext";
 import { PAGE_ROUTE_MAP } from "../utils/routeConfig";
+import axios from "axios";
 import { getApiErrorMessage } from "../utils/api";
 
 /** Authenticate the operator and route to the first workspace allowed by their page grants. */
@@ -22,8 +23,8 @@ export function LoginPage() {
       const user = await login(username, password);
       const firstAllowed = user.allowed_pages?.[0];
       navigate(firstAllowed ? PAGE_ROUTE_MAP[firstAllowed] || "/" : "/", { replace: true });
-    } catch (reason: any) {
-      setError(reason?.response?.status === 401 ? "Invalid credentials" : getApiErrorMessage(reason, "Unable to sign in."));
+    } catch (reason) {
+      setError(axios.isAxiosError(reason) && reason.response?.status === 401 ? "Invalid credentials" : getApiErrorMessage(reason, "Unable to sign in."));
     } finally {
       setLoading(false);
     }

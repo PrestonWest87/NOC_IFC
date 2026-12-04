@@ -2,7 +2,7 @@
 
 ## Overview
 
-UI component and initialization utility for switching between 21 application themes. Theme choice is persisted in `localStorage` and, for authenticated users, to the user account through `POST /api/v1/auth/update-theme`. It is applied by setting a `data-theme` attribute on `document.body`.
+UI component for switching between 22 application themes. The theme list and logic (`THEMES`, `useThemeStore`, `selectTheme`, `initTheme`) live in `web/src/utils/theme.ts`, so this file exports only components (`ThemeSelector`, `ThemeSync`) for Fast Refresh. Theme choice is persisted in `localStorage` and, for authenticated users, to the user account through `POST /api/v1/auth/update-theme`. It is applied by setting a `data-theme` attribute on `document.body`. The current theme lives in the `useThemeStore` Zustand store, so the Settings selector and the header `ThemeToggle` in `Layout` stay in sync; `selectTheme(themeId, signedIn)` applies a theme (cross-faded with `document.startViewTransition` where supported and motion is not reduced) and saves it to the account when signed in. The server accepts only the ids in `AuthenticationService.ValidThemes`.
 
 ---
 
@@ -16,6 +16,7 @@ UI component and initialization utility for switching between 21 application the
 | id | label |
 |----|-------|
 | `"standard"` | Standard |
+| `"standard-light"` | Standard Light |
 | `"noc-terminal"` | NOC Terminal |
 | `"high-contrast"` | High Contrast (Dark) |
 | `"cyberpunk"` | Cyberpunk |

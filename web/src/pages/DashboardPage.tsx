@@ -649,7 +649,7 @@ export function DashboardPage() {
                       fontWeight: 500, display: "flex", alignItems: "center", gap: "0.3rem", opacity: refreshBriefingMut.isPending ? 0.6 : 1,
                     }}
                   >
-                    {refreshBriefingMut.isPending ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />} Force Refresh Briefing
+                    {refreshBriefingMut.isPending ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} Force Refresh Briefing
                   </button>}
                 </div>
                 <div
@@ -680,7 +680,7 @@ export function DashboardPage() {
                     opacity: securityAuditMut.isPending ? 0.6 : 1,
                   }}
                 >
-                  {securityAuditMut.isPending ? <Loader2 size={16} className="spin" /> : <Zap size={16} />} Scan Stack Against 30-Day KEVs
+                  {securityAuditMut.isPending ? <Loader2 size={16} className="animate-spin" /> : <Zap size={16} />} Scan Stack Against 30-Day KEVs
                 </button>}
               </div>
             </div>
@@ -900,7 +900,7 @@ export function DashboardPage() {
                   opacity: globalBriefGenId ? 0.6 : 1,
                 }}
               >
-                {globalBriefGenId ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />} Force Refresh Global Brief
+                {globalBriefGenId ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} Force Refresh Global Brief
               </button>}
             </div>
 
@@ -910,7 +910,7 @@ export function DashboardPage() {
                 border: "1px solid var(--border-primary, #e2e8f0)", marginBottom: "1.5rem",
               }}>
                 <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", marginBottom: "0.75rem" }}>
-                  <Loader2 size={18} className="spin" style={{ color: "var(--accent-blue, #3b82f6)" }} />
+                  <Loader2 size={18} className="animate-spin" style={{ color: "var(--accent-blue, #3b82f6)" }} />
                   <span style={{ fontSize: "0.85rem", fontWeight: 600, color: "var(--text-primary, #1e293b)" }}>
                     Generating Global Threat Brief...
                   </span>
@@ -1027,7 +1027,7 @@ export function DashboardPage() {
                 opacity: generateInternalMut.isPending ? 0.6 : 1,
               }}
             >
-              {generateInternalMut.isPending ? <Loader2 size={14} className="spin" /> : <RotateCw size={14} />} Force Generate
+              {generateInternalMut.isPending ? <Loader2 size={14} className="animate-spin" /> : <RotateCw size={14} />} Force Generate
             </button>}
           </div>
 
@@ -1048,7 +1048,7 @@ export function DashboardPage() {
                   opacity: generateInternalMut.isPending ? 0.6 : 1,
                 }}
               >
-                {generateInternalMut.isPending ? <Loader2 size={14} className="spin" /> : null} Trigger Manual Calculation
+                {generateInternalMut.isPending ? <Loader2 size={14} className="animate-spin" /> : null} Trigger Manual Calculation
               </button>}
             </div>
           ) : (
@@ -1184,7 +1184,7 @@ export function DashboardPage() {
                       opacity: internalBriefGenId ? 0.6 : 1,
                     }}
                   >
-                    {internalBriefGenId ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />} Force Refresh Internal Brief
+                    {internalBriefGenId ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} Force Refresh Internal Brief
                   </button>}
                 </div>
 
@@ -1194,7 +1194,7 @@ export function DashboardPage() {
                     border: "1px solid var(--border-primary, #e2e8f0)", marginBottom: "1.5rem",
                   }}>
                     <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", marginBottom: "0.75rem" }}>
-                      <Loader2 size={18} className="spin" style={{ color: "var(--accent-blue, #3b82f6)" }} />
+                      <Loader2 size={18} className="animate-spin" style={{ color: "var(--accent-blue, #3b82f6)" }} />
                       <span style={{ fontSize: "0.85rem", fontWeight: 600, color: "var(--text-primary, #1e293b)" }}>
                         Generating Internal Asset Risk Brief...
                       </span>
@@ -1316,7 +1316,7 @@ export function DashboardPage() {
                 opacity: briefGenId ? 0.6 : 1,
               }}
             >
-              {briefGenId ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />} Force Refresh Brief
+              {briefGenId ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} Force Refresh Brief
             </button>}
           </div>
 
@@ -1327,7 +1327,7 @@ export function DashboardPage() {
               border: "1px solid var(--border-primary, #e2e8f0)", marginBottom: "1.5rem",
             }}>
               <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", marginBottom: "0.75rem" }}>
-                <Loader2 size={18} className="spin" style={{ color: "var(--accent-blue, #3b82f6)" }} />
+                <Loader2 size={18} className="animate-spin" style={{ color: "var(--accent-blue, #3b82f6)" }} />
                 <span style={{ fontSize: "0.85rem", fontWeight: 600, color: "var(--text-primary, #1e293b)" }}>
                   Generating Unified Risk Brief...
                 </span>

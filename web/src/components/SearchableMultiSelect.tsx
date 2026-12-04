@@ -86,7 +86,7 @@ export function SearchableMultiSelect({
           color: "var(--text-primary)", fontSize: "0.76rem", cursor: "pointer",
         }}>
           <input
-            className="searchable-multi-select-checkbox"
+            className="size-4 shrink-0 accent-accent-blue"
             type="checkbox"
             checked={selected.has(option.value)}
             disabled={disabled}

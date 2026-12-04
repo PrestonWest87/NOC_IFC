@@ -1,0 +1,83 @@
+import type { ReactNode, TdHTMLAttributes, ThHTMLAttributes } from "react";
+import type { LucideIcon } from "lucide-react";
+import { cx } from "../../utils/cx";
+import { TONE_TEXT, type Tone } from "./tones";
+
+/** Labeled figure, e.g. "Open incidents 07". Lay several out with `flex divide-x divide-line`. */
+export function Stat({ label, value, hint, tone = "neutral", className }: {
+  label: ReactNode; value: ReactNode; hint?: ReactNode; tone?: Tone; className?: string;
+}) {
+  return (
+    <div className={cx("min-w-0", className)}>
+      <span className="block text-[10px] font-semibold tracking-[.1em] text-fg-muted uppercase">{label}</span>
+      <strong className={cx("mt-1 block text-lg font-semibold tabular-nums", tone === "neutral" ? "text-fg" : TONE_TEXT[tone])}>{value}</strong>
+      {hint && <span className="mt-0.5 block text-[11px] text-fg-muted">{hint}</span>}
+    </div>
+  );
+}
+
+/** Horizontally scrollable table with the app's header, row rule, and hover styling. */
+export function Table({ minWidth = 640, className, children }: { minWidth?: number; className?: string; children: ReactNode }) {
+  return (
+    <div className={cx("overflow-x-auto", className)}>
+      <table style={{ minWidth }} className="w-full border-collapse text-left text-xs [&_tbody_tr]:border-t [&_tbody_tr]:border-line [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-surface-raised/50">
+        {children}
+      </table>
+    </div>
+  );
+}
+
+export function Th({ className, ...props }: ThHTMLAttributes<HTMLTableCellElement>) {
+  return <th className={cx("px-5 py-3 text-[10px] font-medium tracking-[.08em] text-fg-muted uppercase", className)} {...props} />;
+}
+
+export function Td({ className, ...props }: TdHTMLAttributes<HTMLTableCellElement>) {
+  return <td className={cx("px-5 py-3 text-fg-secondary", className)} {...props} />;
+}
+
+/** Placeholder block for content that is loading. */
+export function Skeleton({ className }: { className?: string }) {
+  return <div className={cx("animate-pulse rounded-sm bg-surface-raised", className)} aria-hidden />;
+}
+
+/** Message for an empty list or a view with nothing to show, with an optional next step. */
+export function EmptyState({ icon: Icon, title, description, action, className }: {
+  icon?: LucideIcon; title: ReactNode; description?: ReactNode; action?: ReactNode; className?: string;
+}) {
+  return (
+    <div className={cx("flex flex-col items-center gap-2 px-6 py-10 text-center", className)}>
+      {Icon && <Icon className="mb-1 size-6 text-fg-muted" strokeWidth={1.5} aria-hidden />}
+      <p className="text-sm font-semibold text-fg">{title}</p>
+      {description && <p className="max-w-sm text-xs text-fg-muted">{description}</p>}
+      {action && <div className="mt-2">{action}</div>}
+    </div>
+  );
+}
+
+/** Small option switch, e.g. "24 hours / 7 days" in a panel header. */
+export function SegmentedControl<T extends string>({ options, value, onChange, label }: {
+  options: readonly { id: T; label: string }[];
+  value: T;
+  onChange: (id: T) => void;
+  /** Accessible name for the group. */
+  label: string;
+}) {
+  return (
+    <div role="group" aria-label={label} className="inline-flex gap-1 text-[11px]">
+      {options.map(option => (
+        <button
+          key={option.id}
+          type="button"
+          aria-pressed={option.id === value}
+          onClick={() => onChange(option.id)}
+          className={cx(
+            "border-b px-2 py-1 transition-colors duration-150",
+            option.id === value ? "border-accent-cyan font-semibold text-fg" : "border-transparent text-fg-muted hover:text-fg",
+          )}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}

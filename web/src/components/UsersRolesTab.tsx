@@ -153,7 +153,7 @@ export function UsersRolesTab({ user }: { user: { id?: number; role?: string; al
     });
   }, [usersQuery.data, search, typeFilter, statusFilter]);
 
-  const runMutation = <T,>(
+  const useAdminMutation = <T,>(
     mutationFn: (value: T) => Promise<any>,
     success: string,
     invalidate: string[] = ["admin-users"],
@@ -172,7 +172,7 @@ export function UsersRolesTab({ user }: { user: { id?: number; role?: string; al
     },
   });
 
-  const inviteMutation = runMutation(
+  const inviteMutation = useAdminMutation(
     (data: typeof invite) => api.post("/user-admin/invitations", data),
     "Invitation created and email delivery queued.",
     ["admin-users", "admin-invitations"],
@@ -181,64 +181,64 @@ export function UsersRolesTab({ user }: { user: { id?: number; role?: string; al
       if (response.data.delivery_status !== "sent") setNotice("Invitation created and email delivery queued. The registration link is available below if it needs to be shared manually.");
     },
   );
-  const displayMutation = runMutation(
+  const displayMutation = useAdminMutation(
     (data: typeof display) => api.post("/user-admin/display-accounts", data),
     "Display account created.",
     ["admin-users"],
   );
-  const roleMutation = runMutation(
+  const roleMutation = useAdminMutation(
     (data: { username: string; role: string }) => api.put(`/user-admin/users/${encodeURIComponent(data.username)}/role`, { role: data.role }),
     "User role updated.",
     ["admin-users"],
   );
-  const statusMutation = runMutation(
+  const statusMutation = useAdminMutation(
     (data: { username: string; is_active: boolean }) => api.patch(`/user-admin/users/${encodeURIComponent(data.username)}/status`, { is_active: data.is_active }),
     "Account status updated.",
     ["admin-users"],
   );
-  const accountTypeMutation = runMutation(
+  const accountTypeMutation = useAdminMutation(
     (data: { username: string; account_type: string }) => api.patch(`/user-admin/users/${encodeURIComponent(data.username)}/account-type`, { account_type: data.account_type }),
     "Account type updated.",
     ["admin-users"],
   );
-  const identityMutation = runMutation(
+  const identityMutation = useAdminMutation(
     (data: { username: string; full_name: string; job_title: string; contact_info: string }) => api.put(`/user-admin/users/${encodeURIComponent(data.username)}/profile`, data),
     "User profile updated.",
     ["admin-users"],
   );
-  const resendInviteMutation = runMutation(
+  const resendInviteMutation = useAdminMutation(
     (inviteId: number) => api.post(`/user-admin/invitations/${inviteId}/resend`),
     "Invitation email queued again.",
     ["admin-invitations"],
     response => setInviteUrl(response.data.registration_url),
   );
-  const revokeInviteMutation = runMutation(
+  const revokeInviteMutation = useAdminMutation(
     (inviteId: number) => api.delete(`/user-admin/invitations/${inviteId}`),
     "Invitation revoked.",
     ["admin-invitations"],
   );
-  const revokeMutation = runMutation(
+  const revokeMutation = useAdminMutation(
     (username: string) => api.post(`/user-admin/users/${encodeURIComponent(username)}/revoke-sessions`),
     "All sessions revoked.",
     ["admin-users"],
   );
-  const resetMutation = runMutation(
+  const resetMutation = useAdminMutation(
     (data: { username: string; new_password: string }) => api.post(`/user-admin/users/${encodeURIComponent(data.username)}/administrator-reset`, { new_password: data.new_password }),
     "Administrator-assisted password reset completed; prior sessions were revoked.",
     ["admin-users"],
     () => { setResetTarget(""); setResetPassword(""); },
   );
-  const recoveryDecisionMutation = runMutation(
+  const recoveryDecisionMutation = useAdminMutation(
     (data: { id: number; approve: boolean; reason: string }) => api.post(`/user-admin/recovery-requests/${data.id}/decision`, { approve: data.approve, reason: data.reason }),
     "Password-reset request reviewed.",
     ["password-reset-requests"],
   );
-  const emailDecisionMutation = runMutation(
+  const emailDecisionMutation = useAdminMutation(
     (data: { id: number; approve: boolean; reason: string }) => api.post(`/user-admin/email-change-requests/${data.id}/decision`, { approve: data.approve, reason: data.reason }),
     "Recovery-email request reviewed.",
     ["recovery-email-requests", "admin-users"],
   );
-  const createRoleMutation = runMutation(
+  const createRoleMutation = useAdminMutation(
     (data: RoleRecord) => api.post("/user-admin/roles", data),
     "Role created.",
     ["admin-roles", "admin-role-definitions"],
@@ -250,7 +250,7 @@ export function UsersRolesTab({ user }: { user: { id?: number; role?: string; al
       setPermissionSearch("");
     },
   );
-  const updateRoleMutation = runMutation(
+  const updateRoleMutation = useAdminMutation(
     (data: RoleRecord) => api.put(`/user-admin/roles/${encodeURIComponent(data.name)}`, data),
     "Role permissions updated.",
     ["admin-roles", "admin-role-definitions"],

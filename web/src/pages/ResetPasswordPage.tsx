@@ -25,7 +25,7 @@ export function ResetPasswordPage() {
       setMessage(response.data.message);
       setPassword("");
       setConfirm("");
-    } catch (reason: any) {
+    } catch (reason) {
       setError(getApiErrorMessage(reason, "Unable to reset password."));
     } finally {
       setLoading(false);

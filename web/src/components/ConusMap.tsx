@@ -2,7 +2,7 @@ import { MapLibreOverlay } from "@deck.gl/maplibre";
 import type { MapLibreOverlayProps } from "@deck.gl/maplibre";
 import { Map as MapLibreMap, useControl } from "@vis.gl/react-maplibre";
 import type { MapViewState } from "@deck.gl/core";
-import { setWorkerUrl } from "maplibre-gl";
+import { setWorkerUrl, type Map as MaplibreMap, type StyleSpecification } from "maplibre-gl";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
 
@@ -17,7 +17,7 @@ const DEFAULT_VIEW: MapViewState = {
 };
 
 /** Local, contiguous-US-only vector basemap with no remote style/tile dependency. */
-const CONUS_STYLE = {
+const CONUS_STYLE: StyleSpecification = {
   version: 8,
   name: "NOC Contiguous US",
   sources: {
@@ -97,17 +97,16 @@ export function ConusMap({
   initialViewState = DEFAULT_VIEW,
   style,
 }: ConusMapProps) {
-  const reportViewport = (event: any) => {
+  const reportViewport = (event: { target: MaplibreMap }) => {
     if (!onViewportChange) return;
-    const bounds = event?.target?.getBounds?.();
-    if (!bounds) return;
+    const bounds = event.target.getBounds();
     onViewportChange([
       bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth(),
     ]);
   };
   return (
     <MapLibreMap
-      mapStyle={CONUS_STYLE as any}
+      mapStyle={CONUS_STYLE}
       maxBounds={CONUS_BOUNDS}
       initialViewState={initialViewState}
       renderWorldCopies={false}

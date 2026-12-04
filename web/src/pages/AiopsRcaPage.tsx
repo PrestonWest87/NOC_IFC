@@ -1466,7 +1466,7 @@ export function AiopsRcaPage() {
             disabled={deepAnalysisRun && analysisLoading}
             onClick={handleRunDeepAnalysis}
           >
-            {analysisLoading ? <RefreshCw size={15} className="spin" /> : <Play size={15} />}
+            {analysisLoading ? <RefreshCw size={15} className="animate-spin" /> : <Play size={15} />}
             {analysisLoading ? "Processing..." : "Run Deep Analysis"}
           </button>
 
