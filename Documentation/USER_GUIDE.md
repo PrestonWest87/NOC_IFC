@@ -40,23 +40,23 @@ Risk-scoring controls are in **Administration > Application settings**, not on t
 
 ### RSS Triage
 
-Pinned, Live, Low, and Search sub-tabs provide article pagination and category/search filters. Opening an article can show full-content enrichment, matched keyword weights, and extracted IOCs. Pin and score-boost controls require their own action grants. Manual feed fetch requires `Action: Manually Sync Data`.
+Choose the Live, Pinned, or Low score feed, filter by category, or type in the search box to search all articles (with an optional minimum score). Select an article to see its BLUF, score breakdown, matched keyword weights, extracted IOCs, and content; on wide screens this opens beside the list. Pin, Boost +15, and Generate BLUF need their own action grants plus Global Dashboards Operational access. **Fetch feeds** requires `Action: Manually Sync Data`.
 
 The category dropdown uses the same labels as the backend categorizer, including `Cloud & IT Infrastructure`, `Physical Security & Crime`, `Severe Weather & Natural Hazards`, and `Data Breach & Privacy`.
 
 ### CISA KEV
 
-Browse the locally synchronized CISA Known Exploited Vulnerabilities records. Manual refresh requires the tab grant plus `Action: Manually Sync Data`.
+Shows Known Exploited Vulnerabilities added in the last 30 days: counts of new, due-soon, and past-due entries, a weekly additions chart, and a filterable table. Select a row for the description, required action, and an NVD link. Manual refresh requires the tab grant plus `Action: Manually Sync Data`.
 
 ### Cloud Services
 
-Review active and resolved status-feed items. Provider status is polled from configured RSS/Atom feeds; scheduled sync runs every eight minutes by default. Manual sync requires the same manual-sync action.
+Review active provider incidents (filter by provider) and incidents resolved in the last 72 hours. Provider status is polled from configured RSS/Atom feeds; scheduled sync runs every eight minutes by default. Manual sync requires the same manual-sync action.
 
 The Cloud Services tab also shows Microsoft-published incident notices for Outlook/Exchange Online, Teams, SharePoint, OneDrive, and related Microsoft 365 applications. The source is Microsoft's public status feed; a service with no matching notice is labeled “No active incident reported,” not verified operational. Tenant-specific service health requires Microsoft Graph permissions and is not represented here.
 
 ### Perimeter Crime
 
-Displays incidents from the Little Rock police CAD feed. Addresses are geocoded when possible and fallback locations are marked approximate. Incident distance and the perimeter notification threshold are measured from the Little Rock headquarters point, not from each monitored facility. The page offers a display radius filter and an authorized manual fetch.
+Displays incidents from the Little Rock police CAD feed. Addresses are geocoded when possible and fallback locations are marked approximate. Incident distance and the perimeter notification threshold are measured from the Little Rock headquarters point, not from each monitored facility. The page offers a 1–10 mile radius filter, a map with the geofence and campus boundary, a distance-sorted incident list (select an incident to locate it on the map), and an authorized manual fetch.
 
 ## Regional Grid (`#/regional-grid`)
 

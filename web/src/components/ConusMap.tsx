@@ -1,6 +1,7 @@
 import { MapLibreOverlay } from "@deck.gl/maplibre";
 import type { MapLibreOverlayProps } from "@deck.gl/maplibre";
-import { Map as MapLibreMap, useControl } from "@vis.gl/react-maplibre";
+import { useEffect } from "react";
+import { Map as MapLibreMap, useControl, useMap } from "@vis.gl/react-maplibre";
 import type { MapViewState } from "@deck.gl/core";
 import { setWorkerUrl, type Map as MaplibreMap, type StyleSpecification } from "maplibre-gl";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
@@ -68,7 +69,19 @@ type DeckOverlayProps = Pick<
 interface ConusMapProps extends DeckOverlayProps {
   onViewportChange?: (bounds: [number, number, number, number]) => void;
   initialViewState?: MapViewState;
+  /** Fly the camera here whenever the value changes (initialViewState only applies on mount). */
+  focus?: { longitude: number; latitude: number; zoom: number } | null;
   style?: React.CSSProperties;
+}
+
+/** Ease the camera to `focus` when its coordinates or zoom change. */
+function FocusCamera({ focus }: { focus?: ConusMapProps["focus"] }) {
+  const { current: map } = useMap();
+  const { longitude, latitude, zoom } = focus ?? {};
+  useEffect(() => {
+    if (map && longitude != null && latitude != null && zoom != null) map.flyTo({ center: [longitude, latitude], zoom, duration: 800 });
+  }, [map, longitude, latitude, zoom]);
+  return null;
 }
 
 /** Attach deck.gl to MapLibre's overlay canvas above the shared local basemap. */
@@ -95,6 +108,7 @@ export function ConusMap({
   getCursor,
   onViewportChange,
   initialViewState = DEFAULT_VIEW,
+  focus,
   style,
 }: ConusMapProps) {
   const reportViewport = (event: { target: MaplibreMap }) => {
@@ -117,6 +131,7 @@ export function ConusMap({
       style={{ width: "100%", height: "100%", ...style }}
     >
       <DeckGLOverlay layers={layers} onClick={onClick} onHover={onHover} getTooltip={getTooltip} getCursor={getCursor} />
+      <FocusCamera focus={focus} />
     </MapLibreMap>
   );
 }

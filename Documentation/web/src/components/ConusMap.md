@@ -19,6 +19,7 @@ The prebuild runs for both Vite development and production builds. The API/worke
 |---|---|---|
 | `layers` | `Layer[]` | deck.gl overlay layers; facility markers and selected hazard layers are rendered above the basemap. |
 | `initialViewState` | `MapViewState` | Initial center, zoom, pitch, and bearing for the MapLibre camera. |
+| `focus` | `{ longitude, latitude, zoom } \| null` | Optional. The camera flies here whenever the coordinates or zoom change (`initialViewState` applies only on mount). |
 | `onClick` | deck.gl picking callback | Optional layer-picking handler. |
 | `onHover` | deck.gl picking callback | Optional layer-hover handler. |
 | `getTooltip` | deck.gl tooltip callback | Optional tooltip renderer for picked features. |

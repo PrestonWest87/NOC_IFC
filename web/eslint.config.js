@@ -25,7 +25,6 @@ export default tseslint.config(
       "src/pages/ReportingPage.tsx",
       "src/pages/ShiftLogbookPage.tsx",
       "src/pages/ThreatHuntingPage.tsx",
-      "src/pages/ThreatTelemetryPage.tsx",
       "src/components/AIOpsMap.tsx",
     ],
     rules: {

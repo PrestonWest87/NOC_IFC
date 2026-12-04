@@ -66,7 +66,7 @@ Global Risk displays the executive CIS score, 14-day score trend, evidence, and 
 
 ### Threat Telemetry
 
-Four tabs: RSS Triage, CISA KEV, Cloud Services, and Perimeter Crime. RSS triage has Pinned, Live, Low, and Search sub-tabs; the page supports pagination, category/search filters, and permission-gated pin/boost/BLUF actions. KEV, cloud, and crime sync actions require `Action: Manually Sync Data` plus their tab grant. The crime feed is Little Rock CAD data geocoded and measured from the Little Rock headquarters point.
+Four URL-backed tabs (`?tab=rss|kev|cloud|crime`): RSS triage, CISA KEV, Cloud services, and Perimeter crime, split into `pages/threat-telemetry/`. RSS triage has Live, Pinned, and Low score feeds, a debounced search, category filter, pagination, and an article detail panel with permission-gated pin/boost/BLUF actions (which also need dashboard Operational access). Every sync action requires `Action: Manually Sync Data` plus its tab grant. See [ThreatTelemetryPage](web/src/pages/ThreatTelemetryPage.md). The crime feed is Little Rock CAD data geocoded and measured from the Little Rock headquarters point.
 
 The Threat Telemetry filter uses the current categorizer labels, including all nine non-General categories. `KeywordAnalysisPage` retains color mappings for the legacy `Physical Security` and `Severe Weather` labels so older stored articles remain recognizable.
 

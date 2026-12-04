@@ -12,6 +12,7 @@ import api, { getApiErrorMessage } from "../../utils/api";
 import { formatInChicago } from "../../utils/timezone";
 import { toast } from "../../utils/toast";
 import { cx } from "../../utils/cx";
+import { scoreTone } from "../../utils/score";
 import { BRIEFS_KEY, type Briefs } from "./briefs";
 
 type Metrics = { rss_count?: number; cve_count?: number; hazard_count?: number; cloud_count?: number };
@@ -30,11 +31,6 @@ export type OperationalPermissions = {
 };
 
 const ARTICLE_KEYS = [["pinned-articles"], ["live-articles"]];
-
-/** Threat score badge: 80+ red, 60+ orange, 40+ yellow, otherwise neutral. */
-function scoreTone(score: number): Tone {
-  return score >= 80 ? "danger" : score >= 60 ? "alert" : score >= 40 ? "warning" : "neutral";
-}
 
 /** Live operational picture: 24-hour counts, the NOC handoff brief, threat feeds, and infrastructure status. */
 export function OperationalTab({ briefs, permissions }: { briefs?: Briefs; permissions: OperationalPermissions }) {
