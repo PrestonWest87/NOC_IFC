@@ -46,8 +46,14 @@ public sealed class ResourceCommandsTests
     [InlineData("DEPLOYED", "TECH", true)]
     [InlineData("DEPLOYED", "CAMPUS", false)]
     [InlineData("DEPLOYED", "OFFSITE", false)]
+    [InlineData("READY", "CAMPUS", true)]
+    [InlineData("READY", "SITE", true)]
     [InlineData("READY", "TECH", true)]
+    [InlineData("READY", "OFFSITE", true)]
+    [InlineData("NOT_READY", "CAMPUS", true)]
     [InlineData("NOT_READY", "SITE", true)]
+    [InlineData("NOT_READY", "TECH", true)]
+    [InlineData("NOT_READY", "OFFSITE", true)]
     public void StatusMustMatchLocation(string status, string kind, bool allowed)
     {
         var input = Equipment(status, kind, site: 1, tech: 2, custodian: "Vendor");
@@ -59,6 +65,17 @@ public sealed class ResourceCommandsTests
         {
             Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizeEquipment(input));
         }
+    }
+
+    [Fact]
+    public void PermanentInstallRequiresASiteAndAllowsMaintenanceInPlace()
+    {
+        var installed = ResourceCommands.NormalizeEquipment(Equipment("MAINTENANCE", "SITE", site: 3) with { IsPermanent = true });
+        Assert.True(installed.IsPermanent);
+        Assert.Contains("must be at a SITE", Assert.Throws<ArgumentException>(() =>
+            ResourceCommands.NormalizeEquipment(Equipment(kind: "CAMPUS") with { IsPermanent = true })).Message);
+        Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizeEquipment(Equipment("MAINTENANCE", "SITE", site: 3)));
+        Assert.False(ResourceCommands.NormalizeEquipment(Equipment(kind: "SITE", site: 3)).IsPermanent);
     }
 
     [Fact]

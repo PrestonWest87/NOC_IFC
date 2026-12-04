@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using System.Text.Json.Nodes;
 using NocIfc.Api.Services;
+using NocIfc.Api.Authentication;
 using NocIfc.Api.Authorization;
 using NocIfc.Application.Features.Settings;
 
@@ -45,7 +46,7 @@ public sealed class DangerZoneController(DangerZoneCommands dangerZone, AiopsWeb
                 }
                 modelNames.Add(name);
             }
-            await dangerZone.ClearTablesAsync(modelNames, cancellationToken);
+            await dangerZone.ClearTablesAsync(modelNames, AuthenticatedUserContext.GetUser(HttpContext)!, cancellationToken);
             await websockets.BroadcastRefreshAsync(cancellationToken);
             return Ok(new { status = "ok" });
         }
@@ -53,10 +54,7 @@ public sealed class DangerZoneController(DangerZoneCommands dangerZone, AiopsWeb
         {
             return UnprocessableEntity(new { detail = exception.Message });
         }
-        catch (InvalidOperationException exception)
-        {
-            return Conflict(new { detail = exception.Message });
-        }
+
     }
 
     [HttpPost("nuke/crime")]

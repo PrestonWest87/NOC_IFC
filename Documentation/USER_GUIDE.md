@@ -147,6 +147,17 @@ Every message is sent through the SMTP relay configured in Settings > AI & SMTP.
 
 The page is not part of the default analyst role. Ask an administrator to grant the `Operational Email` page permission if you need access.
 
+## Resource Management (`#/resources`)
+
+Tracks equipment (mobile generators, static generators, replacement equipment) and field technicians. Anyone with the `Resource Management` page grant can view both tabs; only administrators see the add, edit, and delete controls. Each tab has a search box and filters (equipment by status, category, and location; techs by status and location), status badges, and the time and administrator of the last change. Every change is also recorded in the audit history.
+
+The **home base** is shown in the page header. It is LR Campus by default; administrators can choose any monitored site in **Settings & Admin → Facilities → Resource Home Base**. Everything listed at the home base then shows that site's name.
+
+- **Equipment** shows each item's status, the reason for it, and where it is: at the home base, at a monitored site, with a tech, or offsite with a named custodian. Equipment at a site can be marked **permanently installed**, which shows in its location. Equipment with a tech shows the tech's current site, so moving a tech moves their equipment too. `Ready` and `Not ready` equipment can be anywhere; `Deployed` equipment must be at a site or with a tech; `Maintenance` equipment must be at the home base, offsite, or permanently installed at its site. The editor flags a mismatch before saving.
+- **Personnel** shows each tech's contact details, status (Available, On site, En route, Returning, Off duty), where they are working or heading to or from (the home base or a monitored site), and how many items they hold. Techs are records, not user accounts.
+
+Deleting asks for confirmation. Deleting a tech returns their equipment to the home base. Removing a site through a Facility Locations replace import or Danger Zone does the same for equipment and techs at that site, and resets the home base to LR Campus if it was that site. Returned equipment that was `Deployed` becomes `Not ready`, with a note in its status description to check it before redeploying.
+
 ## Keyword Analysis (`#/keyword-analysis`)
 
 Overview, keyword ranking, category breakdown, timeline, score distribution, and category/keyword cross-reference views explain persisted scoring data. This page requires the `Keyword Analysis` page permission. Corpus-wide recategorization requires the legacy `Action: Trigger AI Functions` grant and commits changed records in batches.

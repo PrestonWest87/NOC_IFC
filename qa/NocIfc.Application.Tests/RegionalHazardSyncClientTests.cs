@@ -1,3 +1,4 @@
+using NocIfc.Domain.Identity;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
@@ -300,7 +301,7 @@ public sealed class RegionalHazardSyncClientTests
         public Task<IReadOnlyList<MonitoredLocationEntry>> GetAdminLocationsAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<MonitoredLocationEntry>>(locations ?? []);
         public Task<IReadOnlyList<MonitoredLocationContactEntry>?> GetSiteContactsAsync(int locationId, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<MonitoredLocationContactEntry>?>(null);
         public Task<IReadOnlyList<MonitoredLocationContactEntry>?> ReplaceSiteContactsAsync(int locationId, IReadOnlyList<MonitoredLocationContactValue> contacts, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<MonitoredLocationContactEntry>?>(null);
-        public Task<int> ImportLocationsAsync(IReadOnlyList<MonitoredLocationImportRow> locations, string mode, CancellationToken cancellationToken) => Task.FromResult(0);
+        public Task<int> ImportLocationsAsync(IReadOnlyList<MonitoredLocationImportRow> locations, string mode, AuthenticatedUser actor, CancellationToken cancellationToken) => Task.FromResult(0);
         public Task UpdateLocationsAsync(IReadOnlyList<MonitoredLocationEditRow> locations, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 

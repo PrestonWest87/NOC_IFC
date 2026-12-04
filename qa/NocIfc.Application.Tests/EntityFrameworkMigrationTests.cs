@@ -41,6 +41,7 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
     ];
 
     // AddResourceManagement: equipment and personnel with RESTRICT foreign keys to sites and techs.
+    // ResourcePermanentInstallAndHomeBase: equipment.is_permanent and system_config.resource_home_base_site_id.
     private static readonly string[] ResourceManagementLines =
     [
         "autoincrement equipment",
@@ -48,6 +49,7 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "column equipment.category type=VARCHAR(32) notnull=1 default=null pk=0",
         "column equipment.created_at type=DATETIME notnull=1 default=null pk=0",
         "column equipment.id type=INTEGER notnull=1 default=null pk=1",
+        "column equipment.is_permanent type=BOOLEAN notnull=1 default=0 pk=0",
         "column equipment.location_kind type=VARCHAR(16) notnull=1 default=null pk=0",
         "column equipment.name type=VARCHAR(128) notnull=1 default=null pk=0",
         "column equipment.offsite_custodian type=VARCHAR(255) notnull=0 default=null pk=0",
@@ -74,6 +76,7 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "index personnel(site_id) unique=0 origin=c",
         "table equipment",
         "table personnel",
+        "column system_config.resource_home_base_site_id type=INTEGER notnull=0 default=null pk=0",
     ];
 
     private static IReadOnlyList<string> LatestSchema() => SchemaSnapshot.AlembicBaseline()

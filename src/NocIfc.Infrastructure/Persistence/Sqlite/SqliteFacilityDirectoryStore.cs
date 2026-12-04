@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.Data.Sqlite;
 using NocIfc.Application.Abstractions.Settings;
 using NocIfc.Application.Features.Settings;
+using NocIfc.Domain.Identity;
 using NocIfc.Domain.Settings;
 
 namespace NocIfc.Infrastructure.Persistence.Sqlite;
@@ -90,13 +91,14 @@ public sealed class SqliteFacilityDirectoryStore(SqliteConnectionFactory connect
     /// <summary>
     /// Imports sites by name. "add" inserts new names only; "upsert" also updates matching names;
     /// "replace" upserts and then deletes only the sites whose names are missing from the file, so
-    /// surviving sites keep their IDs (and their contacts, equipment, and personnel links). A replace
-    /// that would delete a site still referenced by equipment or personnel throws
-    /// <see cref="InvalidOperationException"/> and changes nothing.
+    /// surviving sites keep their IDs (and their contacts, equipment, and personnel links). Equipment
+    /// and personnel at a removed site return to the Resource Management home base, and a removed
+    /// home-base site clears that setting; each move is audited under <paramref name="actor"/>.
     /// </summary>
     public async Task<int> ImportLocationsAsync(
         IReadOnlyList<MonitoredLocationImportRow> locations,
         string mode,
+        AuthenticatedUser actor,
         CancellationToken cancellationToken)
     {
         await using var connection = connections.Create();
@@ -124,7 +126,7 @@ public sealed class SqliteFacilityDirectoryStore(SqliteConnectionFactory connect
         {
             var keep = validRows.Select(location => location.Name!).ToHashSet(StringComparer.Ordinal);
             var removed = existingNames.Where(name => !keep.Contains(name)).ToArray();
-            await DeleteUnreferencedSitesAsync(connection, transaction, removed, cancellationToken);
+            await DeleteSitesAsync(connection, transaction, removed, actor, cancellationToken);
             existingNames.ExceptWith(removed);
         }
 
@@ -156,51 +158,32 @@ public sealed class SqliteFacilityDirectoryStore(SqliteConnectionFactory connect
         return count;
     }
 
-    private static async Task DeleteUnreferencedSitesAsync(
+    private static async Task DeleteSitesAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
         IReadOnlyCollection<string> names,
+        AuthenticatedUser actor,
         CancellationToken cancellationToken)
     {
-        if (names.Count == 0)
-        {
-            return;
-        }
-        var referenced = new List<string>();
-        await using (var query = connection.CreateCommand())
-        {
-            query.Transaction = transaction;
-            query.CommandText = """
-                SELECT name FROM monitored_locations AS l
-                WHERE EXISTS (SELECT 1 FROM equipment WHERE site_id = l.id)
-                   OR EXISTS (SELECT 1 FROM personnel WHERE site_id = l.id)
-                ORDER BY name
-                """;
-            await using var reader = await query.ExecuteReaderAsync(cancellationToken);
-            while (await reader.ReadAsync(cancellationToken))
-            {
-                if (!reader.IsDBNull(0) && names.Contains(reader.GetString(0)))
-                {
-                    referenced.Add(reader.GetString(0));
-                }
-            }
-        }
-        if (referenced.Count > 0)
-        {
-            throw new InvalidOperationException(
-                $"The import would remove sites that equipment or personnel still reference ({SqliteResourceStore.DescribeNames(referenced)}). "
-                + "Reassign those items or keep the sites in the file.");
-        }
         foreach (var name in names)
         {
+            int id;
+            await using (var lookup = connection.CreateCommand())
+            {
+                lookup.Transaction = transaction;
+                lookup.CommandText = "SELECT id FROM monitored_locations WHERE name = $name";
+                lookup.Parameters.AddWithValue("$name", name);
+                id = Convert.ToInt32(await lookup.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
+            }
+            await SqliteResourceStore.ReturnSiteReferencesToHomeBaseAsync(
+                connection, transaction, id, $"site \"{name}\" was removed by a site import", actor, cancellationToken);
             await using var delete = connection.CreateCommand();
             delete.Transaction = transaction;
             delete.CommandText = """
-                DELETE FROM monitored_location_contacts
-                WHERE monitored_location_id IN (SELECT id FROM monitored_locations WHERE name = $name);
-                DELETE FROM monitored_locations WHERE name = $name;
+                DELETE FROM monitored_location_contacts WHERE monitored_location_id = $id;
+                DELETE FROM monitored_locations WHERE id = $id;
                 """;
-            delete.Parameters.AddWithValue("$name", name);
+            delete.Parameters.AddWithValue("$id", id);
             await delete.ExecuteNonQueryAsync(cancellationToken);
         }
     }

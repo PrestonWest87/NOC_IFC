@@ -15,9 +15,10 @@ public sealed class EquipmentRequest
     [JsonPropertyName("site_id")] public int? SiteId { get; init; }
     [JsonPropertyName("tech_id")] public int? TechId { get; init; }
     [JsonPropertyName("offsite_custodian")] public string? OffsiteCustodian { get; init; }
+    [JsonPropertyName("is_permanent")] public bool? IsPermanent { get; init; }
 
     public EquipmentInput ToInput() =>
-        new(Name, Category, Status, StatusDescription, LocationKind, SiteId, TechId, OffsiteCustodian);
+        new(Name, Category, Status, StatusDescription, LocationKind, SiteId, TechId, OffsiteCustodian, IsPermanent);
 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -32,9 +33,24 @@ public sealed class PersonnelRequest
     public PersonnelInput ToInput() => new(Name, Contact, Status, SiteKind, SiteId);
 }
 
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed class HomeBaseRequest
+{
+    /// <summary>A monitored site ID, or null to fall back to LR Campus.</summary>
+    [JsonPropertyName("site_id")] public int? SiteId { get; init; }
+}
+
+/// <summary>The home base that the CAMPUS location kind stands for.</summary>
+public sealed record HomeBaseResponse(
+    [property: JsonPropertyName("site_id")] int? SiteId,
+    [property: JsonPropertyName("name")] string Name)
+{
+    public static HomeBaseResponse From(HomeBase homeBase) => new(homeBase.SiteId, homeBase.Name);
+}
+
 /// <summary>
 /// Where an equipment item is now. For a TECH location, <c>site_kind</c>/<c>site_id</c>/<c>site_name</c>
-/// are the tech's current site, resolved at read time.
+/// are the tech's current site, resolved at read time. CAMPUS resolves to the configured home base.
 /// </summary>
 public sealed record EquipmentLocationResponse(
     [property: JsonPropertyName("kind")] string Kind,
@@ -52,32 +68,40 @@ public sealed record EquipmentResponse(
     [property: JsonPropertyName("category")] string Category,
     [property: JsonPropertyName("status")] string Status,
     [property: JsonPropertyName("status_description")] string StatusDescription,
+    [property: JsonPropertyName("is_permanent")] bool IsPermanent,
     [property: JsonPropertyName("location")] EquipmentLocationResponse Location,
     [property: JsonPropertyName("created_at")] DateTime CreatedAt,
     [property: JsonPropertyName("updated_at")] DateTime UpdatedAt,
     [property: JsonPropertyName("updated_by")] string? UpdatedBy)
 {
-    public const string CampusName = "LR Campus";
+    public static EquipmentResponse From(EquipmentEntry entry, HomeBase home) => new(
+        entry.Id, entry.Name, entry.Category, entry.Status, entry.StatusDescription, entry.IsPermanent,
+        ResolveLocation(entry, home), entry.CreatedAt, entry.UpdatedAt, entry.UpdatedBy);
 
-    public static EquipmentResponse From(EquipmentEntry entry) => new(
-        entry.Id, entry.Name, entry.Category, entry.Status, entry.StatusDescription,
-        ResolveLocation(entry), entry.CreatedAt, entry.UpdatedAt, entry.UpdatedBy);
-
-    private static EquipmentLocationResponse ResolveLocation(EquipmentEntry entry) => entry.LocationKind switch
+    private static EquipmentLocationResponse ResolveLocation(EquipmentEntry entry, HomeBase home)
     {
-        ResourceCommands.Site => new(entry.LocationKind, entry.SiteName ?? $"Site {entry.SiteId}",
-            ResourceCommands.Site, entry.SiteId, entry.SiteName, null, null, null),
-        ResourceCommands.Tech => new(entry.LocationKind,
-            $"With {entry.TechName} ({SiteLabel(entry.TechSiteKind, entry.TechSiteName, entry.TechSiteId)})",
-            entry.TechSiteKind, entry.TechSiteId, entry.TechSiteKind == ResourceCommands.Campus ? CampusName : entry.TechSiteName,
-            entry.TechId, entry.TechName, null),
-        ResourceCommands.Offsite => new(entry.LocationKind, $"Offsite: {entry.OffsiteCustodian}",
-            null, null, null, null, null, entry.OffsiteCustodian),
-        _ => new(entry.LocationKind, CampusName, ResourceCommands.Campus, null, CampusName, null, null, null),
-    };
+        switch (entry.LocationKind)
+        {
+            case ResourceCommands.Site:
+                var site = entry.SiteName ?? $"Site {entry.SiteId}";
+                return new(entry.LocationKind, entry.IsPermanent ? $"{site} (permanently installed)" : site,
+                    ResourceCommands.Site, entry.SiteId, entry.SiteName, null, null, null);
+            case ResourceCommands.Tech:
+                var (kind, siteId, siteName) = ResolveSite(entry.TechSiteKind, entry.TechSiteId, entry.TechSiteName, home);
+                return new(entry.LocationKind, $"With {entry.TechName} ({siteName})", kind, siteId, siteName,
+                    entry.TechId, entry.TechName, null);
+            case ResourceCommands.Offsite:
+                return new(entry.LocationKind, $"Offsite: {entry.OffsiteCustodian}", null, null, null, null, null, entry.OffsiteCustodian);
+            default:
+                return new(entry.LocationKind, home.Name, ResourceCommands.Campus, home.SiteId, home.Name, null, null, null);
+        }
+    }
 
-    internal static string SiteLabel(string? kind, string? siteName, int? siteId) =>
-        kind == ResourceCommands.Site ? siteName ?? $"Site {siteId}" : CampusName;
+    /// <summary>A CAMPUS kind resolves to the home base (its site ID and name); a SITE kind to that site.</summary>
+    internal static (string Kind, int? SiteId, string SiteName) ResolveSite(string? kind, int? siteId, string? siteName, HomeBase home) =>
+        kind == ResourceCommands.Site
+            ? (ResourceCommands.Site, siteId, siteName ?? $"Site {siteId}")
+            : (ResourceCommands.Campus, home.SiteId, home.Name);
 }
 
 public sealed record PersonnelResponse(
@@ -92,8 +116,11 @@ public sealed record PersonnelResponse(
     [property: JsonPropertyName("updated_at")] DateTime UpdatedAt,
     [property: JsonPropertyName("updated_by")] string? UpdatedBy)
 {
-    public static PersonnelResponse From(PersonnelEntry entry) => new(
-        entry.Id, entry.Name, entry.Contact, entry.Status, entry.SiteKind, entry.SiteId,
-        EquipmentResponse.SiteLabel(entry.SiteKind, entry.SiteName, entry.SiteId),
-        entry.CreatedAt, entry.UpdatedAt, entry.UpdatedBy);
+    /// <remarks>For a CAMPUS tech, <c>site_id</c> is the home-base site (null when it is LR Campus).</remarks>
+    public static PersonnelResponse From(PersonnelEntry entry, HomeBase home)
+    {
+        var (kind, siteId, siteName) = EquipmentResponse.ResolveSite(entry.SiteKind, entry.SiteId, entry.SiteName, home);
+        return new(entry.Id, entry.Name, entry.Contact, entry.Status, kind, siteId, siteName,
+            entry.CreatedAt, entry.UpdatedAt, entry.UpdatedBy);
+    }
 }

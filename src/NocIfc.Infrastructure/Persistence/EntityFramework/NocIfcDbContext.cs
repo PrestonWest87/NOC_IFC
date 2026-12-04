@@ -595,7 +595,8 @@ public partial class NocIfcDbContext : DbContext
                     "(location_kind = 'SITE') = (site_id IS NOT NULL) AND (location_kind = 'TECH') = (tech_id IS NOT NULL) "
                     + "AND (location_kind = 'OFFSITE') = (offsite_custodian IS NOT NULL)");
                 table.HasCheckConstraint("ck_equipment_maintenance_location",
-                    "status <> 'MAINTENANCE' OR location_kind IN ('CAMPUS', 'OFFSITE')");
+                    "status <> 'MAINTENANCE' OR location_kind IN ('CAMPUS', 'OFFSITE') OR is_permanent = 1");
+                table.HasCheckConstraint("ck_equipment_permanent_site", "is_permanent = 0 OR location_kind = 'SITE'");
                 table.HasCheckConstraint("ck_equipment_deployed_location",
                     "status <> 'DEPLOYED' OR location_kind IN ('SITE', 'TECH')");
             });
@@ -612,6 +613,7 @@ public partial class NocIfcDbContext : DbContext
             entity.Property(e => e.SiteId).HasColumnName("site_id");
             entity.Property(e => e.TechId).HasColumnName("tech_id");
             entity.Property(e => e.OffsiteCustodian).HasColumnType("VARCHAR(255)").HasColumnName("offsite_custodian");
+            entity.Property(e => e.IsPermanent).HasColumnType("BOOLEAN").HasColumnName("is_permanent");
             entity.Property(e => e.CreatedAt).HasColumnType("DATETIME").HasColumnName("created_at");
             entity.Property(e => e.UpdatedAt).HasColumnType("DATETIME").HasColumnName("updated_at");
             entity.Property(e => e.UpdatedBy).HasColumnType("VARCHAR").HasColumnName("updated_by");
@@ -1821,6 +1823,8 @@ public partial class NocIfcDbContext : DbContext
             entity.Property(e => e.FailedLoginAlertRecipients).HasColumnName("failed_login_alert_recipients");
             entity.Property(e => e.FailedLoginAlertThreshold).HasColumnName("failed_login_alert_threshold");
             entity.Property(e => e.FailedLoginAlertWindowMinutes).HasColumnName("failed_login_alert_window_minutes");
+            // Logical reference to monitored_locations.id (no FK: adding one would rebuild system_config).
+            entity.Property(e => e.ResourceHomeBaseSiteId).HasColumnName("resource_home_base_site_id");
             entity.Property(e => e.GlobalBrief).HasColumnName("global_brief");
             entity.Property(e => e.GlobalBriefTime)
                 .HasColumnType("DATETIME")

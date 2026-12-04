@@ -8,8 +8,8 @@ using NocIfc.Domain.Identity;
 namespace NocIfc.Api.Controllers;
 
 /// <summary>
-/// Resource Management: equipment and field technicians. Reads need the page grant; every write
-/// needs an administrator. 404 = missing record, 409 = delete blocked by references, 422 = invalid input.
+/// Resource Management: equipment, field technicians, and the home base. Reads need the page grant;
+/// every write needs an administrator. 404 = missing record, 422 = invalid input or unknown site/tech.
 /// </summary>
 [ApiController]
 [Route("api/v1/resources")]
@@ -17,20 +17,30 @@ namespace NocIfc.Api.Controllers;
 public sealed class ResourcesController(ResourceCommands resources) : ControllerBase
 {
     [HttpGet("equipment")]
-    public async Task<IActionResult> GetEquipment(CancellationToken cancellationToken) =>
-        Ok((await resources.GetEquipmentAsync(cancellationToken)).Select(EquipmentResponse.From).ToArray());
+    public async Task<IActionResult> GetEquipment(CancellationToken cancellationToken)
+    {
+        var home = await resources.GetHomeBaseAsync(cancellationToken);
+        return Ok((await resources.GetEquipmentAsync(cancellationToken)).Select(entry => EquipmentResponse.From(entry, home)).ToArray());
+    }
 
     [HttpPost("equipment")]
     [RequireAdministrator]
     public Task<IActionResult> CreateEquipment([FromBody] EquipmentRequest request, CancellationToken cancellationToken) =>
-        Write(async actor => StatusCode(StatusCodes.Status201Created,
-            EquipmentResponse.From(await resources.CreateEquipmentAsync(request.ToInput(), actor, cancellationToken))));
+        Write(async actor =>
+        {
+            var created = await resources.CreateEquipmentAsync(request.ToInput(), actor, cancellationToken);
+            return StatusCode(StatusCodes.Status201Created,
+                EquipmentResponse.From(created, await resources.GetHomeBaseAsync(cancellationToken)));
+        });
 
     [HttpPut("equipment/{id:int}")]
     [RequireAdministrator]
     public Task<IActionResult> UpdateEquipment(int id, [FromBody] EquipmentRequest request, CancellationToken cancellationToken) =>
-        Write(async actor => Ok(EquipmentResponse.From(
-            await resources.UpdateEquipmentAsync(id, request.ToInput(), actor, cancellationToken))));
+        Write(async actor =>
+        {
+            var updated = await resources.UpdateEquipmentAsync(id, request.ToInput(), actor, cancellationToken);
+            return Ok(EquipmentResponse.From(updated, await resources.GetHomeBaseAsync(cancellationToken)));
+        });
 
     [HttpDelete("equipment/{id:int}")]
     [RequireAdministrator]
@@ -42,21 +52,32 @@ public sealed class ResourcesController(ResourceCommands resources) : Controller
         });
 
     [HttpGet("personnel")]
-    public async Task<IActionResult> GetPersonnel(CancellationToken cancellationToken) =>
-        Ok((await resources.GetPersonnelAsync(cancellationToken)).Select(PersonnelResponse.From).ToArray());
+    public async Task<IActionResult> GetPersonnel(CancellationToken cancellationToken)
+    {
+        var home = await resources.GetHomeBaseAsync(cancellationToken);
+        return Ok((await resources.GetPersonnelAsync(cancellationToken)).Select(entry => PersonnelResponse.From(entry, home)).ToArray());
+    }
 
     [HttpPost("personnel")]
     [RequireAdministrator]
     public Task<IActionResult> CreatePersonnel([FromBody] PersonnelRequest request, CancellationToken cancellationToken) =>
-        Write(async actor => StatusCode(StatusCodes.Status201Created,
-            PersonnelResponse.From(await resources.CreatePersonnelAsync(request.ToInput(), actor, cancellationToken))));
+        Write(async actor =>
+        {
+            var created = await resources.CreatePersonnelAsync(request.ToInput(), actor, cancellationToken);
+            return StatusCode(StatusCodes.Status201Created,
+                PersonnelResponse.From(created, await resources.GetHomeBaseAsync(cancellationToken)));
+        });
 
     [HttpPut("personnel/{id:int}")]
     [RequireAdministrator]
     public Task<IActionResult> UpdatePersonnel(int id, [FromBody] PersonnelRequest request, CancellationToken cancellationToken) =>
-        Write(async actor => Ok(PersonnelResponse.From(
-            await resources.UpdatePersonnelAsync(id, request.ToInput(), actor, cancellationToken))));
+        Write(async actor =>
+        {
+            var updated = await resources.UpdatePersonnelAsync(id, request.ToInput(), actor, cancellationToken);
+            return Ok(PersonnelResponse.From(updated, await resources.GetHomeBaseAsync(cancellationToken)));
+        });
 
+    /// <summary>Deletes a tech; equipment they hold returns to the home base.</summary>
     [HttpDelete("personnel/{id:int}")]
     [RequireAdministrator]
     public Task<IActionResult> DeletePersonnel(int id, CancellationToken cancellationToken) =>
@@ -65,6 +86,15 @@ public sealed class ResourcesController(ResourceCommands resources) : Controller
             await resources.DeletePersonnelAsync(id, actor, cancellationToken);
             return Ok(new { status = "ok" });
         });
+
+    [HttpGet("home-base")]
+    public async Task<IActionResult> GetHomeBase(CancellationToken cancellationToken) =>
+        Ok(HomeBaseResponse.From(await resources.GetHomeBaseAsync(cancellationToken)));
+
+    [HttpPut("home-base")]
+    [RequireAdministrator]
+    public Task<IActionResult> SetHomeBase([FromBody] HomeBaseRequest request, CancellationToken cancellationToken) =>
+        Write(async actor => Ok(HomeBaseResponse.From(await resources.SetHomeBaseAsync(request.SiteId, actor, cancellationToken))));
 
     private async Task<IActionResult> Write(Func<AuthenticatedUser, Task<IActionResult>> action)
     {
@@ -80,10 +110,6 @@ public sealed class ResourcesController(ResourceCommands resources) : Controller
         catch (KeyNotFoundException exception)
         {
             return NotFound(new { detail = exception.Message });
-        }
-        catch (InvalidOperationException exception)
-        {
-            return Conflict(new { detail = exception.Message });
         }
         catch (ArgumentException exception)
         {

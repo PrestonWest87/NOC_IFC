@@ -8,6 +8,7 @@ export const PAGE_PERMISSION_MAP: Record<string, string> = {
   "/shift-logbook": "Shift Logbook",
   "/reporting": "Reporting & Briefings",
   "/operational-email": "Operational Email",
+  "/resources": "Resource Management",
   "/settings": "Settings & Admin",
   "/keyword-analysis": "Keyword Analysis",
 };

@@ -123,7 +123,7 @@ Two-column grid:
 ## `FacilitiesTab({ locations, locationsLoading, locationsError, refetchLocations, queryClient, canEdit })`
 
 ### Purpose
-Facility locations management — JSON import, manual table editing, and administrator-managed site contacts.
+Facility locations management — JSON import, manual table editing, and administrator-managed site contacts. Administrators also see `HomeBaseCard`, the Resource Management home-base picker ("LR Campus (default)" or any named site); saving calls `PUT /resources/home-base` and refreshes the Resource Management equipment/personnel queries, whose labels use the home base name.
 
 ### Props
 | Prop | Type | Description |

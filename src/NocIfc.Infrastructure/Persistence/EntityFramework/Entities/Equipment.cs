@@ -20,6 +20,8 @@ public partial class Equipment
 
     public string? OffsiteCustodian { get; set; }
 
+    public bool IsPermanent { get; set; }
+
     public DateTime CreatedAt { get; set; }
 
     public DateTime UpdatedAt { get; set; }

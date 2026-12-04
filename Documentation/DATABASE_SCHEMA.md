@@ -218,7 +218,7 @@ The legacy ER diagram is conceptual: its `(FK→)` labels do not distinguish enf
 | `equipment` | `tech_id` | → | `personnel` | `id` | Enforced FK (`RESTRICT`); equipment held by a tech |
 | `personnel` | `site_id` | → | `monitored_locations` | `id` | Enforced FK (`RESTRICT`); tech's current site |
 
-> `monitored_location_contacts.monitored_location_id` declares `ON DELETE CASCADE`; services also remove child rows explicitly. Site replace imports keep site IDs stable by name, and refuse (409) to remove a site that `equipment` or `personnel` still reference. Orphaned `extracted_iocs` are cleaned up by the hourly DB maintenance job.
+> `monitored_location_contacts.monitored_location_id` declares `ON DELETE CASCADE`; services also remove child rows explicitly. Site replace imports keep site IDs stable by name. Removing a site that `equipment` or `personnel` reference (by import or Danger Zone) first returns those rows to the Resource Management home base. Orphaned `extracted_iocs` are cleaned up by the hourly DB maintenance job.
 
 ---
 
@@ -359,6 +359,7 @@ The schema EF adopted is Alembic head `20261125_0025`; revisions `20261111_0012`
 | `permission_catalog_version` | Integer | NO | `0` | — | One-time permission grant migration version |
 | `scheduler_revision` | Integer | NO | `0` | — | Incremented when a scheduler setting changes |
 | `scheduler_applied_revision` | Integer | NO | `0` | — | Latest revision loaded by the scheduler worker |
+| `resource_home_base_site_id` | Integer | YES | NULL | — | Resource Management home base (`monitored_locations.id`, logical reference with no FK); NULL means LR Campus. Reset to NULL when that site is removed. |
 
 > **Application convention:** Bootstrap inserts one `SystemConfig` row when the table is empty and application code normally reads the first row. The schema does not enforce singleton cardinality.
 
@@ -994,7 +995,7 @@ Resource Management technician records. Techs are not user accounts: there is no
 | `updated_at` | DateTime | NO | `utcnow` (app, also on update) | — |
 | `updated_by` | String | YES | NULL | Username of the administrator who made the last change |
 
-### 2.47 `equipment` — Tracked Equipment (12 columns)
+### 2.47 `equipment` — Tracked Equipment (13 columns)
 
 Resource Management equipment. The location is one of four kinds; equipment held by a tech stores only `tech_id`, and the tech's current site is joined in when it is read, so nothing needs updating when a tech moves. Every write also records a `resource_equipment_*` audit event.
 
@@ -1005,15 +1006,16 @@ Resource Management equipment. The location is one of four kinds; equipment held
 | `category` | String(32) | NO | — | CHECK: `MOBILE_GENERATOR`, `STATIC_GENERATOR`, `REPLACEMENT_EQUIPMENT` |
 | `status` | String(16) | NO | — | CHECK: `READY`, `NOT_READY`, `DEPLOYED`, `MAINTENANCE` |
 | `status_description` | Text | NO | — | Reason for the status |
-| `location_kind` | String(16) | NO | `CAMPUS` (app) | CHECK: `CAMPUS` (LR Campus), `SITE`, `TECH`, `OFFSITE` |
+| `location_kind` | String(16) | NO | `CAMPUS` (app) | CHECK: `CAMPUS` (the home base, see `system_config.resource_home_base_site_id`), `SITE`, `TECH`, `OFFSITE` |
 | `site_id` | Integer | YES | NULL | Index; FK to `monitored_locations.id` `ON DELETE RESTRICT`; set exactly when `location_kind = 'SITE'` |
 | `tech_id` | Integer | YES | NULL | Index; FK to `personnel.id` `ON DELETE RESTRICT`; set exactly when `location_kind = 'TECH'` |
 | `offsite_custodian` | String(255) | YES | NULL | Who controls it; set exactly when `location_kind = 'OFFSITE'` |
+| `is_permanent` | Boolean | NO | `0` (server) | Permanently installed at its site; CHECK: only when `location_kind = 'SITE'` |
 | `created_at` | DateTime | NO | `utcnow` (app) | — |
 | `updated_at` | DateTime | NO | `utcnow` (app, also on update) | — |
 | `updated_by` | String | YES | NULL | Username of the administrator who made the last change |
 
-Table CHECK constraints repeat the [`ResourceCommands`](src/NocIfc.Application/Features/Resources/ResourceCommands.md) rules: `MAINTENANCE` requires `CAMPUS` or `OFFSITE`, and `DEPLOYED` requires `SITE` or `TECH`.
+Table CHECK constraints repeat the [`ResourceCommands`](src/NocIfc.Application/Features/Resources/ResourceCommands.md) rules: `MAINTENANCE` requires `CAMPUS` or `OFFSITE` or a permanent install, `DEPLOYED` requires `SITE` or `TECH`, and `READY`/`NOT_READY` are allowed anywhere. When a tech or site is deleted, equipment pointing at it returns to `CAMPUS` (deployed items become `NOT_READY`).
 
 ---
 
@@ -1242,7 +1244,7 @@ The schema declares foreign keys for independently revocable sessions, account-r
 - `operational_email_attachments.operational_email_id` and `operational_email_deliveries.operational_email_id` → `operational_emails.id` (`ON DELETE CASCADE` declaration).
 - `equipment.site_id` and `personnel.site_id` → `monitored_locations.id`; `equipment.tech_id` → `personnel.id` (all `ON DELETE RESTRICT`).
 
-The bundled native SQLite library (`e_sqlite3`) enables `PRAGMA foreign_keys` by default and the connection setup does not turn it off, so these declarations are enforced on the raw-SQL connections (`SqliteResourceStoreTests.ForeignKeysAreEnforcedOnRawConnections` pins this). Stores still check references themselves so that callers get a clear 409/422 instead of a constraint error; backup restore switches enforcement off only around its bulk copy. Other relationships—including `users.role`, `user_weather_prefs.username`, `extracted_iocs.article_id`, and alert/site-name mappings—are logical joins without declared foreign keys. Hourly maintenance removes orphaned IOC rows.
+The bundled native SQLite library (`e_sqlite3`) enables `PRAGMA foreign_keys` by default and the connection setup does not turn it off, so these declarations are enforced on the raw-SQL connections (`SqliteResourceStoreTests.ForeignKeysAreEnforcedOnRawConnections` pins this). Stores still handle references themselves (returning Resource Management rows to the home base, or a clear 422 for an unknown site/tech) instead of surfacing a constraint error; backup restore switches enforcement off only around its bulk copy. Other relationships—including `users.role`, `user_weather_prefs.username`, `extracted_iocs.article_id`, and alert/site-name mappings—are logical joins without declared foreign keys. Hourly maintenance removes orphaned IOC rows.
 
 ### JSON Columns for Flexible Data
 

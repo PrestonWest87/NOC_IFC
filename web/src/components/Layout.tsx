@@ -3,7 +3,7 @@ import { useAuth } from "../utils/AuthContext";
 import { hasPagePermission } from "../utils/permissions";
 import {
   Activity, Globe, Crosshair, Shield, Radio, BookOpen,
-  FileText, Settings, LogOut, Menu, User, ChevronLeft, Search, Mail
+  FileText, Settings, LogOut, Menu, User, ChevronLeft, Search, Mail, Boxes
 } from "lucide-react";
 
 const navItems = [
@@ -15,6 +15,7 @@ const navItems = [
   { label: "Shift Logbook", icon: BookOpen, href: "/shift-logbook" },
   { label: "Reporting & Briefings", icon: FileText, href: "/reporting" },
   { label: "Operational Email", icon: Mail, href: "/operational-email" },
+  { label: "Resource Management", icon: Boxes, href: "/resources" },
   { label: "Keyword Analysis", icon: Search, href: "/keyword-analysis" },
   { label: "Settings & Admin", icon: Settings, href: "/settings" },
 ];

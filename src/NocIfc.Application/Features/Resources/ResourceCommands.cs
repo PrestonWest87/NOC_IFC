@@ -12,12 +12,14 @@ public sealed record EquipmentInput(
     string? LocationKind,
     int? SiteId,
     int? TechId,
-    string? OffsiteCustodian);
+    string? OffsiteCustodian,
+    bool? IsPermanent = null);
 
 public sealed record PersonnelInput(string? Name, string? Contact, string? Status, string? SiteKind, int? SiteId);
 
 /// <summary>
-/// Resource Management use cases. Validation and the status/location rules live here; the SQLite
+/// Resource Management use cases. Validation and the status/location rules live here (READY and
+/// NOT_READY are allowed anywhere); deletes that strand equipment return it to CAMPUS in the store. The SQLite
 /// CHECK constraints on <c>equipment</c> and <c>personnel</c> repeat them as a backstop. Callers
 /// authorize first (reads need the page grant, writes need an administrator).
 /// </summary>
@@ -74,6 +76,18 @@ public sealed class ResourceCommands(IResourceStore store)
         }
     }
 
+    public Task<HomeBase> GetHomeBaseAsync(CancellationToken cancellationToken) => store.GetHomeBaseAsync(cancellationToken);
+
+    /// <summary>Sets the home base to a monitored site, or back to LR Campus with <c>null</c>.</summary>
+    public Task<HomeBase> SetHomeBaseAsync(int? siteId, AuthenticatedUser actor, CancellationToken cancellationToken)
+    {
+        if (siteId is <= 0)
+        {
+            throw new ArgumentException("site_id must be a positive site ID or null.");
+        }
+        return store.SetHomeBaseAsync(siteId, actor, cancellationToken);
+    }
+
     /// <summary>Validates equipment input. Fields that do not belong to the chosen location kind are dropped.</summary>
     public static EquipmentValue NormalizeEquipment(EquipmentInput input)
     {
@@ -88,16 +102,22 @@ public sealed class ResourceCommands(IResourceStore store)
         int? siteId = kind == Site ? PositiveId("site_id", input.SiteId, "a SITE location") : null;
         int? techId = kind == Tech ? PositiveId("tech_id", input.TechId, "a TECH location") : null;
         var custodian = kind == Offsite ? Required("offsite_custodian", input.OffsiteCustodian, 255) : null;
+        var permanent = input.IsPermanent == true;
 
-        if (status == "MAINTENANCE" && kind is not (Campus or Offsite))
+        if (permanent && kind != Site)
         {
-            throw new ArgumentException("MAINTENANCE equipment must be at CAMPUS or OFFSITE.");
+            throw new ArgumentException("Permanently installed equipment must be at a SITE.");
+        }
+        // Permanently installed equipment is serviced where it stands.
+        if (status == "MAINTENANCE" && kind is not (Campus or Offsite) && !permanent)
+        {
+            throw new ArgumentException("MAINTENANCE equipment must be at CAMPUS or OFFSITE, or permanently installed at its SITE.");
         }
         if (status == "DEPLOYED" && kind is not (Site or Tech))
         {
             throw new ArgumentException("DEPLOYED equipment must be at a SITE or with a TECH.");
         }
-        return new EquipmentValue(name, category, status, description, kind, siteId, techId, custodian);
+        return new EquipmentValue(name, category, status, description, kind, siteId, techId, custodian, permanent);
     }
 
     /// <summary>Validates personnel input. <c>site_id</c> is dropped unless the site kind is SITE.</summary>

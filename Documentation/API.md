@@ -518,7 +518,7 @@ Administrator-only replacement endpoint for Network Orders & Circuits. Body: `{r
 Administrator-only CSV import with JSON body `{csv_text,mode?}` (`merge` by Circuit/Network Order ID by default, or `replace` all rows). Required headers are `a_location,z_location,circuit_network_order_id,company`; optional `Associated Circuit/Network Order IDs` contains semicolon-separated IDs. Merge preserves existing associations when the optional column is omitted. Display headers such as `A location`, `Z location`, and `Circuit/Network Order ID` are accepted. Imports are limited to 1 MB and 250 data rows.
 
 ### POST /admin/location/import?mode=add|upsert|replace
-Body: array of location dicts. Sites are matched by exact name. `add` inserts new names only; `upsert` also updates matching sites. `replace` upserts the file and then deletes only the sites whose names are missing from it: surviving sites keep their IDs, contacts, maintenance state, and Resource Management links, and contacts of removed sites are deleted. Rows without a name or coordinates are skipped (and therefore count as missing in `replace`). Returns `{status, mode, count}`. Returns **409** without changing anything when `replace` would remove a site that equipment or personnel still reference.
+Body: array of location dicts. Sites are matched by exact name. `add` inserts new names only; `upsert` also updates matching sites. `replace` upserts the file and then deletes only the sites whose names are missing from it: surviving sites keep their IDs, contacts, maintenance state, and Resource Management links, and contacts of removed sites are deleted. Equipment and techs at a removed site return to the Resource Management home base (deployed equipment becomes `NOT_READY`), and a removed home-base site resets the home base to LR Campus; each move is audited. Rows without a name or coordinates are skipped (and therefore count as missing in `replace`). Returns `{status, mode, count}`.
 
 ### PUT /admin/location
 Body: array of edited location records (`list[dict]`).
@@ -580,7 +580,7 @@ Accepts a `.db` upload and imports table rows into the current database. It does
 Generic record deletion.
 
 ### POST /admin/nuke
-Body: `{tables: ["CloudOutage", "MonitoredLocation", "Article", "ExtractedIOC", "FeedSource", "Keyword"]}`. Other names are ignored by the service. This is a limited table-clear helper, not a full database reset. Clearing `MonitoredLocation` returns **409** while any equipment or personnel record references a site.
+Body: `{tables: ["CloudOutage", "MonitoredLocation", "Article", "ExtractedIOC", "FeedSource", "Keyword"]}`. Other names are ignored by the service. This is a limited table-clear helper, not a full database reset. Clearing `MonitoredLocation` returns Resource Management equipment and techs at those sites to the home base and resets the home base to LR Campus, as for a replace import.
 
 ### POST /admin/nuke/crime
 Deletes all crime data.
@@ -687,34 +687,39 @@ Lists successfully sent Fiber Outage records available as sources for linked pro
 
 ## Resource Management Endpoints (/resources)
 
-Equipment (mobile generators, static generators, replacement equipment) and field technicians. Every route requires the `Resource Management` page grant; create, update, and delete also require the built-in administrator role. Every write is time-stamped (`updated_at`, `updated_by`) and recorded in `account_audit_events` with the before and after values (`resource_equipment_created|updated|deleted`, `resource_personnel_created|updated|deleted`). Errors: **404** unknown ID, **409** delete blocked by references, **422** invalid body or unknown `site_id`/`tech_id`. Request bodies reject unknown fields. Enum values are case-insensitive and returned upper case. Timestamps are UTC ISO-8601.
+Equipment (mobile generators, static generators, replacement equipment), field technicians, and the home base. Every route requires the `Resource Management` page grant; create, update, delete, and setting the home base also require the built-in administrator role. Every write is time-stamped (`updated_at`, `updated_by`) and recorded in `account_audit_events` with the before and after values (`resource_equipment_created|updated|deleted|returned`, `resource_personnel_created|updated|deleted|returned`, `resource_home_base_updated`). Errors: **404** unknown ID, **422** invalid body or unknown `site_id`/`tech_id`. Request bodies reject unknown fields. Enum values are case-insensitive and returned upper case. Timestamps are UTC ISO-8601.
+
+The `CAMPUS` location kind means the **home base**: the monitored site an administrator selects, or LR Campus when none is set. Responses resolve it to the current home base name.
+
+### GET /resources/home-base and PUT /resources/home-base
+GET returns `{site_id, name}` (`site_id` null and `name` `LR Campus` when unset). PUT (administrator) takes `{site_id}`, a monitored site ID or `null` to reset to LR Campus, and returns the same shape. If the home-base site is later removed by a site import or Danger Zone clear, the setting resets to LR Campus.
 
 ### GET /resources/equipment
-Returns every equipment item ordered by name: `{id, name, category, status, status_description, location, created_at, updated_at, updated_by}`. `location` is `{kind, label, site_kind, site_id, site_name, tech_id, tech_name, offsite_custodian}`:
+Returns every equipment item ordered by name: `{id, name, category, status, status_description, is_permanent, location, created_at, updated_at, updated_by}`. `location` is `{kind, label, site_kind, site_id, site_name, tech_id, tech_name, offsite_custodian}`:
 
 | `kind` | Meaning | Filled fields |
 |---|---|---|
-| `CAMPUS` | At LR Campus (the home site) | `site_kind: "CAMPUS"`, `site_name: "LR Campus"` |
+| `CAMPUS` | At the home base | `site_kind: "CAMPUS"`, `site_id` (home-base site, or null for LR Campus), `site_name` (home base name) |
 | `SITE` | At a monitored site | `site_id`, `site_name` |
 | `TECH` | Held by a tech | `tech_id`, `tech_name`, and the tech's **current** `site_kind`/`site_id`/`site_name`, resolved at read time |
 | `OFFSITE` | Controlled by someone else (vendor, other owner) | `offsite_custodian` |
 
-`label` is display text such as `LR Campus`, `Pine Bluff Sub`, `With Pat Tech (LR Campus)`, or `Offsite: Acme Rental`.
+`label` is display text such as `LR Campus`, `Pine Bluff Sub`, `Pine Bluff Sub (permanently installed)`, `With Pat Tech (LR Campus)`, or `Offsite: Acme Rental`.
 
 ### POST /resources/equipment and PUT /resources/equipment/{id}
-Administrator only. Body: `{name, category, status, status_description, location_kind?, site_id?, tech_id?, offsite_custodian?}`. `location_kind` defaults to `CAMPUS`. Only the field for the chosen kind is kept (`site_id` for `SITE`, `tech_id` for `TECH`, `offsite_custodian` for `OFFSITE`) and it is required. `MAINTENANCE` requires `CAMPUS` or `OFFSITE`; `DEPLOYED` requires `SITE` or `TECH`. `name` ≤ 128, `status_description` ≤ 4,000, `offsite_custodian` ≤ 255 characters. POST returns **201** with the equipment item; PUT returns 200.
+Administrator only. Body: `{name, category, status, status_description, location_kind?, site_id?, tech_id?, offsite_custodian?, is_permanent?}`. `location_kind` defaults to `CAMPUS`. Only the field for the chosen kind is kept (`site_id` for `SITE`, `tech_id` for `TECH`, `offsite_custodian` for `OFFSITE`) and it is required. `is_permanent` marks equipment permanently installed at its site and requires `SITE`. `READY` and `NOT_READY` are allowed anywhere; `DEPLOYED` requires `SITE` or `TECH`; `MAINTENANCE` requires `CAMPUS` or `OFFSITE`, or a permanent install (serviced in place). `name` ≤ 128, `status_description` ≤ 4,000, `offsite_custodian` ≤ 255 characters. POST returns **201** with the equipment item; PUT returns 200.
 
 ### DELETE /resources/equipment/{id}
 Administrator only. Returns `{status: "ok"}`.
 
 ### GET /resources/personnel
-Returns every tech ordered by name: `{id, name, contact, status, site_kind, site_id, site_name, created_at, updated_at, updated_by}`. `site_name` is `LR Campus` when `site_kind` is `CAMPUS`.
+Returns every tech ordered by name: `{id, name, contact, status, site_kind, site_id, site_name, created_at, updated_at, updated_by}`. For `CAMPUS`, `site_name` is the home base name and `site_id` the home-base site (null for LR Campus).
 
 ### POST /resources/personnel and PUT /resources/personnel/{id}
-Administrator only. Body: `{name, contact, status, site_kind?, site_id?}`. `status` is `AVAILABLE`, `ON_SITE`, `EN_ROUTE`, `RETURNING`, or `OFF_DUTY`. `site_kind` (`CAMPUS` default, or `SITE`) is where the tech is working, or heading to or back from; `site_id` is required for `SITE` and dropped otherwise. `name` ≤ 128 and `contact` ≤ 255 characters. Moving a tech moves the reported location of all equipment they hold.
+Administrator only. Body: `{name, contact, status, site_kind?, site_id?}`. `status` is `AVAILABLE`, `ON_SITE`, `EN_ROUTE`, `RETURNING`, or `OFF_DUTY`. `site_kind` (`CAMPUS`, the home base, by default; or `SITE`) is where the tech is working, or heading to or back from; `site_id` is required for `SITE` and dropped otherwise. `name` ≤ 128 and `contact` ≤ 255 characters. Moving a tech moves the reported location of all equipment they hold.
 
 ### DELETE /resources/personnel/{id}
-Administrator only. Returns **409** while the tech still holds equipment; reassign it first.
+Administrator only. Equipment the tech holds returns to the home base first: deployed items become `NOT_READY` with an explanatory status description, other statuses are kept, and each move is audited as `resource_equipment_returned`.
 
 ## Email Endpoints (/email)
 

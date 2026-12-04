@@ -44,7 +44,7 @@ External feeds, LLM responses, SMTP delivery, and runtime credentials are enviro
 
 | Check | Result |
 |---|---|
-| C# per-file coverage | Passed: all 346 hand-written `.cs` files across the seven `src/NocIfc.*` projects have a matching page under `Documentation/src/`; the 54 entity and generated migration files are covered by their folder pages. No orphan pages. |
+| C# per-file coverage | Passed: all 346 hand-written `.cs` files across the seven `src/NocIfc.*` projects have a matching page under `Documentation/src/`; the 56 entity and generated migration files are covered by their folder pages. No orphan pages. |
 | Frontend per-file coverage | Passed: all 44 tracked TS/TSX/JS/JSX/CSS files under `web/src/` have a matching page under `Documentation/web/src/`. |
 | API/scheduler/schema inventory | Current guides describe 214 C# HTTP operations, all 21 scheduler jobs, and all 47 shared SQLite tables. |
 | Local Markdown paths | Passed for `Documentation/`, `README.md`, `README_DEV_C.md`, `AGENTS.md`, and `CHANGELOG.md`, including archived main records. Preserved untracked working notes were excluded from link rewriting/validation by owner direction. |

@@ -66,13 +66,14 @@ public sealed class FacilityDirectoryCommands(IFacilityDirectoryStore facilities
     public Task<int> ImportLocationsAsync(
         IReadOnlyList<MonitoredLocationImportRow> locations,
         string mode,
+        AuthenticatedUser actor,
         CancellationToken cancellationToken)
     {
         if (mode is not ("add" or "upsert" or "replace"))
         {
             throw new ArgumentException("mode must be 'add', 'upsert', or 'replace'.");
         }
-        return facilities.ImportLocationsAsync(locations, mode, cancellationToken);
+        return facilities.ImportLocationsAsync(locations, mode, actor, cancellationToken);
     }
 
     public Task UpdateLocationsAsync(

@@ -15,7 +15,7 @@ import {
    Key, Shield, Settings as SettingsIcon, Database, FileJson,
    Rss, Cpu, Mail, Users, HardDrive, Skull, Server, Globe, Network,
   FileSpreadsheet, Plus, Eye, EyeOff, X, User, Loader2, Palette,
-  Pin, PinOff
+  Pin, PinOff, Home
 } from "lucide-react";
 import { ThemeSelector } from "../components/ThemeSelector";
 import { ScatterplotLayer } from "@deck.gl/layers";
@@ -429,6 +429,7 @@ function FacilitiesTab({ locations, locationsLoading, locationsError, refetchLoc
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
+      {canEdit && <HomeBaseCard sites={locs} />}
       {locationsLoading && (
         <Card title="Facility Locations" icon={Globe}>
           <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", color: "var(--text-muted)", fontSize: "0.85rem" }}>
@@ -612,6 +613,43 @@ function FacilitiesTab({ locations, locationsLoading, locationsError, refetchLoc
 /* ============================
    2. INTERNAL ASSETS TAB
    ============================ */
+// Resource Management's home base: where CAMPUS equipment/personnel live. Administrator-only, like the PUT.
+function HomeBaseCard({ sites }: { sites: any[] }) {
+  const queryClient = useQueryClient();
+  const [draft, setDraft] = useState<string | null>(null);
+  const [notice, setNotice] = useState("");
+  const homeQuery = useQuery({ queryKey: ["resources-home-base"], queryFn: () => api.get<{ site_id: number | null; name: string }>("/resources/home-base").then(r => r.data) });
+  const current = String(homeQuery.data?.site_id ?? "");
+  const save = useMutation({
+    mutationFn: (siteId: number | null) => api.put("/resources/home-base", { site_id: siteId }),
+    onSuccess: response => {
+      queryClient.setQueryData(["resources-home-base"], response.data);
+      queryClient.invalidateQueries({ queryKey: ["resources-equipment"] });
+      queryClient.invalidateQueries({ queryKey: ["resources-personnel"] });
+      setDraft(null);
+      setNotice(`Home base set to ${response.data.name}.`);
+    },
+    onError: error => setNotice(getApiErrorMessage(error, "The home base could not be saved.")),
+  });
+  const named = sites.filter(site => site.name).sort((a, b) => a.name.localeCompare(b.name));
+  return (
+    <Card title="Resource Home Base" icon={Home}>
+      <p style={{ margin: "0 0 0.6rem", color: "var(--text-muted)", fontSize: "0.8rem" }}>Where Resource Management equipment and personnel are based when not deployed.</p>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        <select aria-label="Home base site" value={draft ?? current} onChange={e => { setDraft(e.target.value); setNotice(""); }} style={{ ...inputStyle, width: "auto" }}>
+          <option value="">LR Campus (default)</option>
+          {named.map(site => <option key={site.id} value={site.id}>{site.name}</option>)}
+        </select>
+        {draft !== null && draft !== current &&
+          <button type="button" disabled={save.isPending} onClick={() => save.mutate(draft ? Number(draft) : null)} style={btn("var(--accent-green)")}>
+            {save.isPending ? <Loader2 size={14} className="spin" /> : <Save size={14} />} Save
+          </button>}
+        {notice && <span role="status" style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>{notice}</span>}
+      </div>
+    </Card>
+  );
+}
+
 function AssetsTab({ canManage }: { canManage: boolean }) {
   const [swFile, setSwFile] = useState<File | null>(null);
   const [hwFile, setHwFile] = useState<File | null>(null);

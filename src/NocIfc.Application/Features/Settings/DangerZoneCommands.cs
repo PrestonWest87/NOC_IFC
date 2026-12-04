@@ -1,4 +1,5 @@
 using NocIfc.Application.Abstractions.Settings;
+using NocIfc.Domain.Identity;
 
 namespace NocIfc.Application.Features.Settings;
 
@@ -35,12 +36,12 @@ public sealed class DangerZoneCommands(IDangerZoneStore store)
         return store.DeleteRecordAsync(table, recordId, cancellationToken);
     }
 
-    public Task ClearTablesAsync(IReadOnlyList<string> modelNames, CancellationToken cancellationToken)
+    public Task ClearTablesAsync(IReadOnlyList<string> modelNames, AuthenticatedUser actor, CancellationToken cancellationToken)
     {
         var tables = modelNames.Where(ClearableTables.ContainsKey)
             .Select(name => ClearableTables[name])
             .Distinct(StringComparer.Ordinal).ToArray();
-        return store.ClearTablesAsync(tables, cancellationToken);
+        return store.ClearTablesAsync(tables, actor, cancellationToken);
     }
 
     public Task ClearCrimeDataAsync(CancellationToken cancellationToken) =>

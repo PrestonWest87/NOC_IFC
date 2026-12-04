@@ -573,6 +573,11 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                         .HasColumnType("DATETIME")
                         .HasColumnName("created_at");
 
+                    b.Property<bool>("IsPermanent")
+                        .HasColumnType("BOOLEAN")
+                        .HasColumnName("is_permanent")
+                        .HasDefaultValueSql("0");
+
                     b.Property<string>("LocationKind")
                         .IsRequired()
                         .HasColumnType("VARCHAR(16)")
@@ -630,7 +635,9 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
 
                             t.HasCheckConstraint("ck_equipment_location_target", "(location_kind = 'SITE') = (site_id IS NOT NULL) AND (location_kind = 'TECH') = (tech_id IS NOT NULL) AND (location_kind = 'OFFSITE') = (offsite_custodian IS NOT NULL)");
 
-                            t.HasCheckConstraint("ck_equipment_maintenance_location", "status <> 'MAINTENANCE' OR location_kind IN ('CAMPUS', 'OFFSITE')");
+                            t.HasCheckConstraint("ck_equipment_maintenance_location", "status <> 'MAINTENANCE' OR location_kind IN ('CAMPUS', 'OFFSITE') OR is_permanent = 1");
+
+                            t.HasCheckConstraint("ck_equipment_permanent_site", "is_permanent = 0 OR location_kind = 'SITE'");
 
                             t.HasCheckConstraint("ck_equipment_status", "status IN ('READY', 'NOT_READY', 'DEPLOYED', 'MAINTENANCE')");
                         });
@@ -2655,6 +2662,10 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                     b.Property<string>("RemedyforceTicketEmail")
                         .HasColumnType("TEXT")
                         .HasColumnName("remedyforce_ticket_email");
+
+                    b.Property<int?>("ResourceHomeBaseSiteId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("resource_home_base_site_id");
 
                     b.Property<string>("RiskAlertRecipients")
                         .HasColumnType("TEXT")

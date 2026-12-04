@@ -7,7 +7,7 @@
 Route base `/api/v1/admin`; class-level `RequireAdministrator` protects each action.
 
 - `DELETE /record?model_name=...&record_id=...` deletes one record from a fixed application allowlist; invalid model returns 400.
-- `POST /nuke` accepts an optional JSON array of table names, requires strings, and clears only store-allowlisted tables. Invalid types/tables return 422; clearing sites still referenced by Resource Management returns 409. A successful clear broadcasts a WebSocket refresh.
+- `POST /nuke` accepts an optional JSON array of table names, requires strings, and clears only store-allowlisted tables. Invalid types/tables return 422. The acting administrator is passed to the store so Resource Management returns-to-home-base are audited. A successful clear broadcasts a WebSocket refresh.
 - `POST /nuke/crime` clears crime data.
 - `POST /nuke/weather` clears weather cache/hazard data and resets site risk indicators.
 - `POST /maintenance` manually runs database retention/optimization.

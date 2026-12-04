@@ -29,6 +29,7 @@ public sealed class ResourcesControllerTests : IDisposable
     [Theory]
     [InlineData(nameof(ResourcesController.GetEquipment))]
     [InlineData(nameof(ResourcesController.GetPersonnel))]
+    [InlineData(nameof(ResourcesController.GetHomeBase))]
     public async Task ReadsNeedThePageGrantOnly(string action)
     {
         Assert.Null(await AuthorizeAsync(action, Viewer));
@@ -43,6 +44,7 @@ public sealed class ResourcesControllerTests : IDisposable
     [InlineData(nameof(ResourcesController.CreatePersonnel))]
     [InlineData(nameof(ResourcesController.UpdatePersonnel))]
     [InlineData(nameof(ResourcesController.DeletePersonnel))]
+    [InlineData(nameof(ResourcesController.SetHomeBase))]
     public async Task WritesNeedAnAdministrator(string action)
     {
         Assert.Null(await AuthorizeAsync(action, Admin));
@@ -58,8 +60,16 @@ public sealed class ResourcesControllerTests : IDisposable
         {
             connection.Open();
             using var user = connection.CreateCommand();
-            user.CommandText = "INSERT INTO users (id, username, account_type, is_active, created_at) VALUES (1, 'admin', 'individual', 1, '2026-12-01 00:00:00.000000')";
+            user.CommandText = """
+                INSERT INTO users (id, username, account_type, is_active, created_at) VALUES (1, 'admin', 'individual', 1, '2026-12-01 00:00:00.000000');
+                INSERT INTO monitored_locations (id, name, lat, lon) VALUES (7, 'North Yard', 34, -92);
+                """;
             user.ExecuteNonQuery();
+        }
+        using (var context = NocIfcDbContext.Create(_databasePath))
+        {
+            context.SystemConfigs.Add(new NocIfc.Infrastructure.Persistence.EntityFramework.Entities.SystemConfig());
+            context.SaveChanges();
         }
         var controller = await ControllerAsync(Admin);
 
@@ -72,6 +82,13 @@ public sealed class ResourcesControllerTests : IDisposable
             new PersonnelRequest { Name = "Pat Tech", Contact = "501-555-0101", Status = "AVAILABLE" },
             CancellationToken.None)).Value);
         Assert.Equal("LR Campus", tech.SiteName);
+        var installed = Assert.IsType<EquipmentResponse>(Assert.IsType<ObjectResult>(await controller.CreateEquipment(new EquipmentRequest
+        {
+            Name = "Static 1", Category = "STATIC_GENERATOR", Status = "READY", StatusDescription = "Installed",
+            LocationKind = "SITE", SiteId = 7, IsPermanent = true,
+        }, CancellationToken.None)).Value);
+        Assert.Equal(("North Yard (permanently installed)", true), (installed.Location.Label, installed.IsPermanent));
+        Assert.IsType<OkObjectResult>(await controller.DeleteEquipment(installed.Id, CancellationToken.None));
 
         var created = Assert.IsType<ObjectResult>(await controller.CreateEquipment(new EquipmentRequest
         {
@@ -82,7 +99,17 @@ public sealed class ResourcesControllerTests : IDisposable
         var equipment = Assert.IsType<EquipmentResponse>(created.Value);
         Assert.Equal("With Pat Tech (LR Campus)", equipment.Location.Label);
 
-        Assert.IsType<ConflictObjectResult>(await controller.DeletePersonnel(tech.Id, CancellationToken.None));
+        var home = Assert.IsType<HomeBaseResponse>(Assert.IsType<OkObjectResult>(
+            await controller.SetHomeBase(new HomeBaseRequest { SiteId = 7 }, CancellationToken.None)).Value);
+        Assert.Equal("North Yard", home.Name);
+        Assert.IsType<UnprocessableEntityObjectResult>(await controller.SetHomeBase(new HomeBaseRequest { SiteId = 999 }, CancellationToken.None));
+
+        // Deleting the tech returns the equipment to the home base, now labelled with the chosen site.
+        Assert.IsType<OkObjectResult>(await controller.DeletePersonnel(tech.Id, CancellationToken.None));
+        var returned = Assert.Single(Assert.IsType<EquipmentResponse[]>(Assert.IsType<OkObjectResult>(
+            await controller.GetEquipment(CancellationToken.None)).Value));
+        Assert.Equal(("CAMPUS", "North Yard", (int?)7, "NOT_READY"),
+            (returned.Location.Kind, returned.Location.Label, returned.Location.SiteId, returned.Status));
         Assert.IsType<NotFoundObjectResult>(await controller.DeleteEquipment(9999, CancellationToken.None));
         Assert.IsType<NotFoundObjectResult>(await controller.UpdatePersonnel(9999,
             new PersonnelRequest { Name = "x", Contact = "y", Status = "AVAILABLE" }, CancellationToken.None));
@@ -90,7 +117,6 @@ public sealed class ResourcesControllerTests : IDisposable
             new PersonnelRequest { Name = "x", Contact = "y", Status = "AVAILABLE", SiteKind = "SITE", SiteId = 424242 },
             CancellationToken.None));
         Assert.IsType<OkObjectResult>(await controller.DeleteEquipment(equipment.Id, CancellationToken.None));
-        Assert.IsType<OkObjectResult>(await controller.DeletePersonnel(tech.Id, CancellationToken.None));
     }
 
     /// <summary>Runs the controller- and action-level authorization attributes the framework would run.</summary>

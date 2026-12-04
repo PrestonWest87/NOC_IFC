@@ -1,3 +1,4 @@
+using NocIfc.Domain.Identity;
 using System.Globalization;
 using NocIfc.Application.Features.Settings;
 using NocIfc.Domain.Settings;
@@ -8,6 +9,8 @@ namespace NocIfc.Application.Tests;
 
 public sealed class SqliteFacilityDirectoryStoreTests
 {
+    private static readonly AuthenticatedUser Admin = new(1, "admin", "admin", [], [], []);
+
     [Fact]
     public async Task ImportsUpdatesAndPreservesSameNameContactsAcrossReplacement()
     {
@@ -33,8 +36,14 @@ public sealed class SqliteFacilityDirectoryStoreTests
                         id INTEGER PRIMARY KEY, monitored_location_id INTEGER NOT NULL,
                         name TEXT, phone TEXT, email TEXT, sort_order INTEGER NOT NULL
                     );
-                    CREATE TABLE equipment (id INTEGER PRIMARY KEY, site_id INTEGER);
-                    CREATE TABLE personnel (id INTEGER PRIMARY KEY, site_id INTEGER);
+                    CREATE TABLE equipment (id INTEGER PRIMARY KEY, name TEXT, category TEXT, status TEXT, status_description TEXT,
+                        location_kind TEXT, site_id INTEGER, tech_id INTEGER, offsite_custodian TEXT, is_permanent INTEGER DEFAULT 0,
+                        created_at DATETIME, updated_at DATETIME, updated_by TEXT);
+                    CREATE TABLE personnel (id INTEGER PRIMARY KEY, name TEXT, contact TEXT, status TEXT, site_kind TEXT,
+                        site_id INTEGER, created_at DATETIME, updated_at DATETIME, updated_by TEXT);
+                    CREATE TABLE system_config (id INTEGER PRIMARY KEY, resource_home_base_site_id INTEGER);
+                    CREATE TABLE account_audit_events (id INTEGER PRIMARY KEY, actor_user_id INTEGER, subject_user_id INTEGER,
+                        event_type TEXT, event_detail TEXT, created_at DATETIME);
                     INSERT INTO monitored_locations (
                         id, name, lat, lon, loc_type, district, priority, current_spc_risk,
                         last_updated, under_maintenance
@@ -62,6 +71,7 @@ public sealed class SqliteFacilityDirectoryStoreTests
                 new("Site C", 36, -90, null, "POWER", null, null),
             ],
                 "replace",
+                Admin,
                 CancellationToken.None);
             Assert.Equal(2, replacedCount);
             var replaced = await store.GetLocationsAsync(CancellationToken.None);
@@ -79,6 +89,7 @@ public sealed class SqliteFacilityDirectoryStoreTests
                 new("Site D", 30, -90, null, null, null, null),
             ],
                 "upsert",
+                Admin,
                 CancellationToken.None);
             Assert.Equal(2, upsertedCount);
             var updated = (await store.GetLocationsAsync(CancellationToken.None)).Single(location => location.Name == "Site A");
