@@ -62,6 +62,35 @@ public sealed class SqliteBackupManagerTests
     }
 
     [Fact]
+    public void ReportsActiveBackupOnlyWhileTheBackupLockIsHeld()
+    {
+        using var workspace = new TemporaryDirectory("nocifc-active-backup-");
+        var databasePath = Path.Combine(workspace.Path, "database.sqlite");
+        CreateDatabase(databasePath, includeRestoreTables: false);
+        var manager = CreateManager(databasePath);
+        Assert.Null(manager.GetActiveBackup());
+
+        manager.CreateBackup("manual");
+        var backups = Path.Combine(workspace.Path, "backups");
+        var marker = Path.Combine(backups, ".backup-active.json");
+        Assert.False(File.Exists(marker));
+        Assert.Null(manager.GetActiveBackup());
+
+        File.WriteAllText(marker, "{\"kind\":\"scheduled\",\"started_at\":\"2026-12-04T06:00:00Z\"}");
+        using (new FileStream(Path.Combine(backups, ".backup.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        {
+            var active = manager.GetActiveBackup();
+            Assert.NotNull(active);
+            Assert.Equal("scheduled", active.Kind);
+            Assert.Equal(new DateTimeOffset(2026, 12, 4, 6, 0, 0, TimeSpan.Zero), active.StartedAt);
+        }
+
+        // Lock released with the marker still present: a crashed backup, cleared on read.
+        Assert.Null(manager.GetActiveBackup());
+        Assert.False(File.Exists(marker));
+    }
+
+    [Fact]
     public void RejectsUnsupportedAlembicRevisionDuringPreparation()
     {
         using var workspace = new TemporaryDirectory("nocifc-old-backup-");

@@ -1,19 +1,21 @@
 using Microsoft.AspNetCore.Mvc;
 using NocIfc.Api.Services;
 using NocIfc.Application.Abstractions.BackupRestore;
+using NocIfc.Domain.BackupRestore;
 using NocIfc.Infrastructure.Persistence.Sqlite;
 
 namespace NocIfc.Api.Controllers;
 
 /// <summary>
-/// Platform health for the frontend status bar: database readiness, restore maintenance, and the worker and
-/// webhook heartbeats those processes publish every few seconds. Requires a signed-in session.
+/// Platform health for the frontend status bar: database readiness, restore maintenance, an in-progress backup, and
+/// the worker and webhook heartbeats those processes publish every few seconds. Requires a signed-in session.
 /// </summary>
 [ApiController]
 [Route("api/v1/system")]
 public sealed class SystemStatusController(
     SqliteReadinessProbe database,
     IRestoreMaintenanceControl restore,
+    IBackupManager backups,
     AiopsWebSocketHub websockets,
     ILogger<SystemStatusController> logger) : ControllerBase
 {
@@ -35,6 +37,16 @@ public sealed class SystemStatusController(
             databaseReady = false;
         }
 
+        ActiveBackup? backup = null;
+        try
+        {
+            backup = backups.GetActiveBackup();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(exception, "Active backup check failed for the system status endpoint.");
+        }
+
         return Ok(new
         {
             checked_at = now,
@@ -43,6 +55,7 @@ public sealed class SystemStatusController(
             worker = Describe(restore.GetLatestProcessStatus("worker"), now),
             webhook = Describe(restore.GetLatestProcessStatus("webhook"), now),
             websocket_clients = websockets.Count,
+            backup = backup is null ? null : new { kind = backup.Kind, started_at = backup.StartedAt },
         });
     }
 

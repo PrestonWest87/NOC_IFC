@@ -1,25 +1,14 @@
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import axios from "axios";
 import { Wrench } from "lucide-react";
-import api from "../utils/api";
+import { useSystemStatus, type ProcessHealth, type SystemStatus } from "../hooks/useSystemStatus";
 import { useAppStore } from "../store/useAppStore";
 import { cx } from "../utils/cx";
 import { Tooltip } from "./ui/Tooltip";
 
-type Health = "ok" | "paused" | "stale" | "unknown";
-type ProcessHealth = { status: Health; state: string | null; updated_at: string | null };
-type SystemStatus = {
-  checked_at: string;
-  maintenance: boolean;
-  database: "ok" | "unavailable";
-  worker: ProcessHealth;
-  webhook: ProcessHealth;
-};
 type Level = "ok" | "warn" | "down" | "unknown";
 type Tick = { key: string; label: string; level: Level; detail: string };
 
-const POLL_MS = 15_000;
 const LEVEL_DOT: Record<Level, string> = { ok: "bg-accent-green", warn: "bg-accent-yellow", down: "bg-accent-red", unknown: "bg-fg-muted" };
 const LEVEL_WORD: Record<Level, string> = { ok: "OK", warn: "Degraded", down: "Down", unknown: "Unknown" };
 
@@ -44,13 +33,7 @@ function processTick(key: string, label: string, status: SystemStatus | undefine
  */
 export function SystemStatusTicks({ showLiveFeed }: { showLiveFeed: boolean }) {
   const connected = useAppStore(state => state.connected);
-  const query = useQuery({
-    queryKey: ["system-status"],
-    queryFn: () => api.get<SystemStatus>("/system/status").then(response => response.data),
-    refetchInterval: POLL_MS,
-    refetchIntervalInBackground: true,
-    retry: false,
-  });
+  const query = useSystemStatus();
 
   // An HTTP response other than a 5xx means the API answered; a network error or 5xx means it did not.
   // During a database restore the API answers 503 `restore_in_progress`: that is maintenance, not an outage.

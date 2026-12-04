@@ -1,9 +1,8 @@
-import { Component, lazy, Suspense, useEffect, useState, type ErrorInfo, type ReactNode } from "react";
+import { Component, lazy, Suspense, useEffect, type ErrorInfo, type ReactNode } from "react";
 import { HashRouter, Routes, Route, Navigate, Outlet, useLocation } from "react-router-dom";
-import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useAuth } from "./utils/AuthContext";
 import { AuthProvider } from "./utils/AuthProvider";
-import api from "./utils/api";
 import { Layout } from "./components/Layout";
 import { PageShell } from "./components/ui/PageShell";
 import { Toaster } from "./components/ui/Toaster";
@@ -17,6 +16,7 @@ import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 import { VerifyRecoveryEmailPage } from "./pages/VerifyRecoveryEmailPage";
 import { ACCOUNT_PATH, PAGE_ROUTES } from "./utils/routeConfig";
 import { useAIOpsWebSocket } from "./hooks/useAIOpsWebSocket";
+import { useRestoreNotice } from "./hooks/useRestoreNotice";
 import { ThemeSync } from "./components/ThemeSync";
 import { canOpenAdmin, hasPagePermission } from "./utils/permissions";
 
@@ -107,51 +107,18 @@ function SettingsRedirect() {
   return <Navigate to={canOpenAdmin(user) ? "/admin" : ACCOUNT_PATH} replace />;
 }
 
-interface RestoreNotice {
-  active: boolean;
-  state?: string;
-  message?: string;
-  percent?: number | null;
-}
-
-const RESTORE_NOTICE_KEY = "noc_restore_notice";
 const RESTORE_TOAST = "restore-maintenance";
+/** Routes rendered without the app layout, so without the system marquee. */
+const PUBLIC_PATHS = new Set(["/login", "/register", "/forgot-password", "/reset-password", "/verify-email"]);
 
 /**
- * Show a restore warning toast across all routes, including login, and retain it through brief API downtime.
- * Status is checked on load, on window focus, and when any API call returns `restore_in_progress`;
- * it polls only while a restore is active, so idle tabs do not query restore status.
+ * Restore warning toast for public routes (login, recovery). Pages inside the app layout show the restore in the
+ * system marquee above the status bar instead.
  */
 function RestoreMaintenanceNoticeHost() {
-  const queryClient = useQueryClient();
-  // Last active notice saved by an earlier page load, shown until the first status response arrives.
-  const [stored] = useState<RestoreNotice | null>(() => {
-    try { return JSON.parse(localStorage.getItem(RESTORE_NOTICE_KEY) || "null"); }
-    catch { return null; }
-  });
-  const { data } = useQuery<RestoreNotice>({
-    queryKey: ["restore-maintenance-notice"],
-    queryFn: () => api.get("/restore-status/active").then(response => response.data),
-    refetchInterval: query => (query.state.data?.active || (!query.state.data && stored?.active) ? 1500 : false),
-    refetchIntervalInBackground: true,
-    refetchOnWindowFocus: true,
-  });
-
-  useEffect(() => {
-    const check = () => queryClient.invalidateQueries({ queryKey: ["restore-maintenance-notice"] });
-    window.addEventListener("noc:restore-in-progress", check);
-    return () => window.removeEventListener("noc:restore-in-progress", check);
-  }, [queryClient]);
-
-  // React Query keeps the last successful response while the API is down, so `data` covers brief outages.
-  useEffect(() => {
-    if (!data) return;
-    if (data.active) localStorage.setItem(RESTORE_NOTICE_KEY, JSON.stringify(data));
-    else localStorage.removeItem(RESTORE_NOTICE_KEY);
-  }, [data]);
-
-  const notice = data ? (data.active ? data : null) : stored?.active ? stored : null;
-  const active = Boolean(notice);
+  const { pathname } = useLocation();
+  const notice = useRestoreNotice();
+  const active = Boolean(notice) && PUBLIC_PATHS.has(pathname);
   const detail = notice ? `${notice.message ?? ""}${notice.percent != null ? ` (${notice.percent}%)` : ""}` : "";
 
   // A persistent toast that cannot be dismissed while the restore runs; it clears itself when the restore ends.
@@ -205,11 +172,11 @@ function RealtimeBridge() {
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <RestoreMaintenanceNoticeHost />
       <Toaster />
       <HashRouter>
         <AuthProvider>
           <ThemeSync />
+          <RestoreMaintenanceNoticeHost />
           <RealtimeBridge />
           <PageErrorBoundary><AppRoutes /></PageErrorBoundary>
         </AuthProvider>

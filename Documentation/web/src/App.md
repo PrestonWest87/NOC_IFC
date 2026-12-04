@@ -24,7 +24,7 @@ Calls `useAIOpsWebSocket()` once inside the authenticated provider tree and rend
 
 ## `RestoreMaintenanceNoticeHost()`
 
-Checks `GET /restore-status/active` on load, on window focus, and when an API call returns `restore_in_progress` (`noc:restore-in-progress`), polling every 1.5 s only while a restore is active. The last active status is kept in `localStorage` (`noc_restore_notice`) so the warning survives brief API downtime. While a restore runs it shows a persistent, non-dismissible warning toast (key `restore-maintenance`) with the server's phase message and percent; the toast is removed when the restore ends. Renders nothing itself.
+Reads the active restore from `useRestoreNotice` (`hooks/useRestoreNotice.ts`). That hook checks `GET /restore-status/active` on load, on window focus, and when an API call returns `restore_in_progress` (`noc:restore-in-progress`), and polls every 1.5 s only while a restore is active. It keeps the last active status in `localStorage` (`noc_restore_notice`) so the warning survives brief API downtime. On public routes (login, registration, password reset, recovery-email verification) a running restore shows a persistent, non-dismissible warning toast (key `restore-maintenance`) with the server's phase message and percent, removed when the restore ends. Pages inside the app layout show the restore in the system marquee instead (see [Layout](components/Layout.md)). Renders nothing itself.
 
 ## `queryClient`
 
@@ -39,10 +39,10 @@ Global `QueryClient` defaults:
 
 Provider hierarchy, from outermost to innermost:
 
-1. `QueryClientProvider`, with `RestoreMaintenanceNoticeHost` and `Toaster` beside the router so they also cover the login and recovery pages.
+1. `QueryClientProvider`, with `Toaster` beside the router so toasts also cover the login and recovery pages.
 2. `HashRouter`.
 3. `AuthProvider`.
-4. `ThemeSync` (from `components/ThemeSync.tsx`).
+4. `ThemeSync` (from `components/ThemeSync.tsx`) and `RestoreMaintenanceNoticeHost` (inside the router, because it reads the route).
 5. `RealtimeBridge`.
 6. `PageErrorBoundary` around `AppRoutes`.
 

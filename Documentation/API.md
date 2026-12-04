@@ -715,4 +715,4 @@ Send only authorized JSON object commands. `INVESTIGATING_UPDATE` and `RCA_UPDAT
 
 ## `GET /api/v1/system/status`
 
-Signed-in session required. Returns `checked_at`, `maintenance`, `database` (`ok`/`unavailable`), `worker` and `webhook` (`{ status: ok|paused|stale|unknown, state, updated_at }` from the heartbeats those processes publish; stale after 30 s), and `websocket_clients`. Used by the frontend status bar.
+Signed-in session required. Returns `checked_at`, `maintenance`, `database` (`ok`/`unavailable`), `worker` and `webhook` (`{ status: ok|paused|stale|unknown, state, updated_at }` from the heartbeats those processes publish; stale after 30 s), `websocket_clients`, and `backup`: `null`, or `{ kind: manual|scheduled|pre-restore, started_at }` while any process writes a full backup. Used by the frontend status bar and backup marquee.

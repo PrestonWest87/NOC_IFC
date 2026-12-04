@@ -4,6 +4,9 @@ public sealed record BackupEncryptionSettings(string KeysJson, string ActiveKeyI
 
 public sealed record BackupStatus(bool EncryptionConfigured, long MaxBytes, string ScheduledPolicy);
 
+/// <summary>A backup being written right now, in any process. Kind is manual, scheduled, or pre-restore.</summary>
+public sealed record ActiveBackup(string Kind, DateTimeOffset? StartedAt);
+
 public sealed record BackupEntry(
     string Id,
     string Filename,

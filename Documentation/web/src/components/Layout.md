@@ -36,3 +36,8 @@ Icon buttons are `Button` (`ghost`, `icon`/`icon-sm`) and the feed status is a `
 ## Status bar
 
 The header is a status bar (`components/StatusBar.tsx`): page title, `SystemStatusTicks` (API, Database, Worker, Webhook, and Live feed for AIOps users; polls `GET /api/v1/system/status` every 15 s; tooltips give state and heartbeat age; a Maintenance chip during restores), and a Central Time clock on one baseline: monospace 12-hour digits with seconds (fixed width), small AM/PM, then zone and date (date hidden on phones). The theme toggle was removed (themes are in Account settings → Appearance), and the sidebar no longer shows the live-feed line.
+
+`SystemMarquee` (`components/SystemMarquee.tsx`) shows a band above the status bar while a database restore is applied or a full backup is written. The band has a pulsing tag, drifting stripes, and a scrolling message (paused on hover; a screen-reader status line carries the same text).
+
+- **Restore** (red, takes priority): from `useRestoreNotice`. Shows the server's current step and percent, with a progress bar along the bottom edge (indeterminate while no percent is reported).
+- **Backup** (amber): from `backup` in the shared `useSystemStatus` hook (`hooks/useSystemStatus.ts`), which polls every 15 s, or every 3 s while a backup runs. Shows the backup kind and start time. Very short backups may finish between polls.

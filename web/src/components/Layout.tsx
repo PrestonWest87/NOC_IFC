@@ -6,6 +6,7 @@ import { hasPagePermission } from "../utils/permissions";
 import { ACCOUNT_PATH, NAV_GROUPS, ROUTE_TITLES } from "../utils/routeConfig";
 import { Button } from "./ui/Button";
 import { CentralClock, SystemStatusTicks } from "./StatusBar";
+import { SystemMarquee } from "./SystemMarquee";
 import { dismissToast, toast } from "../utils/toast";
 
 const RECOVERY_PROMPT_STATES = ["missing", "unverified", "pending_approval", "pending_verification"];
@@ -143,6 +144,7 @@ export function Layout({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
+        <SystemMarquee />
         {/* Status bar: where you are, platform health, and Central Time. */}
         <header className="flex h-14 shrink-0 cursor-default items-center gap-3 border-b border-line bg-surface select-none px-4 sm:px-6 3xl:h-16 3xl:px-10 4xl:px-16">
           <Button variant="ghost" size="icon" icon={Menu} onClick={() => setNavOpen(true)} aria-label="Open navigation"
