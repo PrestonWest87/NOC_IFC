@@ -35,6 +35,7 @@ public sealed class WfcaWildfireClientTests
         Assert.Equal("ok", root.GetProperty("meta").GetProperty("status").GetString());
         Assert.Equal(50, root.GetProperty("meta").GetProperty("coverage_miles").GetInt32());
         Assert.All(handler.Requests, uri => Assert.Contains("bbox=", uri, StringComparison.Ordinal));
+        Assert.All(handler.UserAgents, agent => Assert.Equal("NOC-IFC/2.0", agent));
     }
 
     [Fact]
@@ -128,6 +129,7 @@ public sealed class WfcaWildfireClientTests
     private sealed class WfsHandler(bool fail = false) : HttpMessageHandler
     {
         public List<string> Requests { get; } = [];
+        public List<string> UserAgents { get; } = [];
 
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
@@ -135,6 +137,7 @@ public sealed class WfcaWildfireClientTests
         {
             var requestUri = request.RequestUri!.ToString();
             Requests.Add(requestUri);
+            UserAgents.Add(request.Headers.UserAgent.ToString());
             if (fail)
             {
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));

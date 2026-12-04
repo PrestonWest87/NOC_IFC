@@ -45,6 +45,7 @@ public sealed class WfcaWildfireClient(
     private const int MaxWfsFeatures = WfsPageSize * MaxWfsPages;
     private const int MaxResponseBytes = 32 * 1024 * 1024;
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(5);
+    internal const string UserAgent = "NOC-IFC/2.0";
 
     public async Task<string> GetActiveWildfiresJsonAsync(CancellationToken cancellationToken)
     {
@@ -173,6 +174,8 @@ public sealed class WfcaWildfireClient(
             var uri = new Uri($"{WfsUrl}?{queryString}", UriKind.Absolute);
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            // Identify the client like the other integrations; HttpClient sends no User-Agent by default.
+            request.Headers.UserAgent.ParseAdd(UserAgent);
             using var response = await httpClient.SendAsync(
                 request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             if (!response.IsSuccessStatusCode)
