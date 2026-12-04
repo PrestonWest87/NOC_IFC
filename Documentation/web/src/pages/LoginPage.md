@@ -1,44 +1,30 @@
 # LoginPage.tsx
 
-Authentication page — renders a login form with username/password fields and error handling.
+**Source:** [`web/src/pages/LoginPage.tsx`](../../../../web/src/pages/LoginPage.tsx)
 
----
+Sign-in page at `#/login`, outside the app shell. Uses the browser's saved theme, so it follows the operator's last light/dark choice.
 
-## `LoginPage` (named export)
+## Layout
 
-### Purpose
-Renders the NOC Fusion Center login form, handles credential submission, and navigates to the dashboard on success.
+A bordered two-panel frame centered on the canvas, sized for widescreen displays (max width 1420px, 1640px at `3xl`, 1920px at `4xl`; height capped at 760px, or 900px at `4xl`). 
 
-### Props
-None (uses `useAuth` for authentication context).
+- **Left panel (form):** the NOC Intelligence / Fusion Center brand above the "Sign in to your workspace" heading, username and password fields (`Field`/`Input`), a **Forgot password?** link to `#/forgot-password`, and a full-width **Sign in** button with a loading state.
+- **Right panel (notice):** the restricted-system notice, centered over `AnalyticsBackdrop`, a minimal decorative SVG (dot grid, guide lines, low bar columns, and two trend lines, faded toward the edges) drawn in theme colors, so it follows every theme and needs no external image request.
+- **Phones:** the panels stack with the notice first, so it is read before signing in.
 
-### Returns
-A full-viewport centered form with:
-- Title "NOC Fusion Center" and subtitle "Intelligence Fusion Gateway"
-- Error message banner (conditionally rendered)
-- Username input field (default: "admin")
-- Password input field (blank until the operator enters the configured password)
-- "Sign In" submit button with loading state
+## Restricted-system notice
 
-### Flow
+Rendered as `<section role="note" aria-label="Restricted system notice">` with an amber left rule. Its wording is fixed and must not change without approval:
 
-#### State Management
-| State | Type | Default | Description |
-|-------|------|---------|-------------|
-| `username` | `string` | `"admin"` | Username input value |
-| `password` | `string` | `""` | Password input value |
-| `error` | `string` | `""` | Error message on failed login |
-| `loading` | `boolean` | `false` | Loading indicator during authentication |
+> RESTRICTED SYSTEM — AUTHORIZED USE ONLY
+>
+> This system is for authorized users only. Access and activity may be monitored, recorded, and audited. By accessing this system, you consent to such monitoring. Unauthorized use is prohibited and may result in disciplinary action and civil or criminal penalties.
 
-#### `handleSubmit(e)`
-1. Prevents default form submission.
-2. Clears any previous error.
-3. Sets `loading` to true.
-4. Calls `login(username, password)` from `AuthContext`.
-5. On success, sets `window.location.hash` to `#/`.
-6. On failure, sets error message to "Invalid credentials".
-7. Sets `loading` to false in the `finally` block.
+## Sign-in flow
 
-### Dependencies
-- `useState` from `react`
-- `useAuth` from `../utils/AuthContext`
+1. The username field is focused on load; fields use `autocomplete="username"` and `current-password` for password managers.
+2. Submitting calls `login(username, password)` from `AuthContext`.
+3. On success, navigates to the first page in `user.allowed_pages` (via `PAGE_ROUTE_MAP`), or `/`.
+4. On failure, shows an inline danger `Notice`: "Invalid credentials" for a 401, otherwise `getApiErrorMessage`. A form error stays inline next to the fields rather than as a toast.
+
+Sets `document.title` to "Sign in · NOC Intelligence Fusion Center".
