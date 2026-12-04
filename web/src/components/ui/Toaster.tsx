@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, Info, X, XCircle, type LucideIcon } from "lucide-react";
 import { dismissToast, useToastStore, type Toast, type ToastTone } from "../../utils/toast";
 import { cx } from "../../utils/cx";
+import { Button } from "./Button";
 
 const TONES: Record<ToastTone, { icon: LucideIcon; accent: string }> = {
   info: { icon: Info, accent: "text-accent-blue" },
@@ -62,10 +63,7 @@ function ToastItem({ toast: t }: { toast: Toast }) {
         )}
       </div>
       {t.dismissible && (
-        <button type="button" onClick={close} aria-label="Dismiss notification"
-          className="-mt-1 -mr-2 grid size-7 shrink-0 place-items-center rounded-sm text-fg-muted transition-colors hover:bg-surface-raised hover:text-fg">
-          <X className="size-3.5" aria-hidden />
-        </button>
+        <Button variant="ghost" size="icon-sm" icon={X} onClick={close} aria-label="Dismiss notification" tooltip="Dismiss" className="-mt-1 -mr-2" />
       )}
     </div>
   );

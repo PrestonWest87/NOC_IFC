@@ -9,7 +9,7 @@ The single stylesheet entry imported by `main.tsx`. It sets up Tailwind CSS v4 (
 | Layer | Contents |
 |---|---|
 | `theme` | Tailwind's default design tokens |
-| `base` | Tailwind's preflight reset, [theme.css](theme.md) (Standard theme variables), `../themes/themes.css` (per-theme variable overrides), and a small base block: body colors and font, thin themed scrollbars, and the `:focus-visible` ring |
+| `base` | Tailwind's preflight reset, [theme.css](theme.md) (Standard theme variables), `../themes/themes.css` (per-theme variable overrides), and a small base block: body colors and font, thin themed scrollbars, a pointer cursor on enabled interactive controls (buttons, `role="button"`, selects, `summary`, checkbox/radio/file/color/range inputs; Tailwind v4's reset leaves buttons on the default arrow), a not-allowed cursor on `:disabled`/`aria-disabled="true"`, and the `:focus-visible` ring |
 | `utilities` | Tailwind utility classes generated from class names found in the source |
 
 There are no other global element styles. Components style themselves with utilities; the shared ones live in [components/ui](../components/ui/README.md). Pages that have not been redesigned rely on their inline styles.
