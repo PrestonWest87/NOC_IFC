@@ -108,7 +108,7 @@ Non-administrator role editors cannot grant pages, actions, or site types that t
 ## Dashboard Endpoints (/dashboard)
 
 ### GET /dashboard/metrics
-Returns counts: high-score articles, recent CVEs, active hazards, unresolved cloud outages.
+Returns counts: high-score articles (24h), active CISA KEVs (remediation due date today or later), active hazards, unresolved cloud outages.
 
 ### GET /dashboard/pinned-articles
 All pinned articles, newest first.
@@ -248,7 +248,7 @@ Returns cached GeoJSON layers plus active NWS event names and per-feed health me
 
 ### GET /regional/wildfires
 
-Returns active wildfire incidents, reported perimeters, and recent FIRMS satellite-footprint polygons from the [WFCA Fire Map](https://wfca.com/fire-map/arkansas) GeoServer, independently of the regional weather-feed response. Satellite footprints are estimated detection areas, not reported fire perimeters. Data is limited to non-stale wildfires inside Arkansas plus a projected 50-mile buffer across Louisiana, Texas, Mississippi, Missouri, Oklahoma, and Tennessee; prescribed fires are excluded. Fires at or below one acre are omitted from the map when more than one mile from every monitored site, and proximity alerts for those small fires are sent only to sites within one mile. The service refreshes its in-memory cache every five minutes; optional `bbox` limits returned features to the current map viewport.
+Returns active wildfire incidents, reported perimeters, and recent FIRMS satellite-footprint polygons from the [WFCA Fire Map](https://wfca.com/fire-map/arkansas) GeoServer, independently of the regional weather-feed response. Satellite footprints are estimated detection areas, not reported fire perimeters. Data is limited to non-stale wildfires inside Arkansas plus a projected 50-mile buffer across Louisiana, Texas, Mississippi, Missouri, Oklahoma, and Tennessee; prescribed fires are excluded. Fires at or below one acre (and their perimeters and footprints) are omitted from this response and the map; proximity alerts for those small fires are still sent to sites within one mile. The service refreshes its in-memory cache every five minutes; optional `bbox` limits returned features to the current map viewport.
 
 ### POST /regional/compile-map
 Body keys: `toggles`, `selected_events`, `map_df`, optional `include_analytics`, and optional `viewport_bounds=[west,south,east,north]`. The server reads only the cached feeds needed for selected layers; full analytics requests use the full operating region. Legacy raw feed keys remain accepted for compatibility.

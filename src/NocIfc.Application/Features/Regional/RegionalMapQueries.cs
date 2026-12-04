@@ -508,16 +508,7 @@ public sealed class RegionalMapQueries(
                     {
                         continue;
                     }
-                    var acres = TryNumber(incident["acres"], out var parsedAcres) ? parsedAcres : 0;
-                    if (acres <= 1.0)
-                    {
-                        var longitudeScale = 1.0 / (69.172 * Math.Cos(latitude * Math.PI / 180.0));
-                        geometry = CreateEllipse(longitude, latitude, longitudeScale, 1.0 / 69.0);
-                    }
-                    else
-                    {
-                        geometry = CreateEllipse(longitude, latitude, 0.03, 0.03);
-                    }
+                    geometry = CreateEllipse(longitude, latitude, 0.03, 0.03);
                 }
                 hazards.Add(new MapHazard(
                     $"Active Wildfire: {PropertyString(incident, "name", "Unknown Fire")}",

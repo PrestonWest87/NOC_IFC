@@ -501,7 +501,7 @@ export function DashboardPage() {
         <div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "1rem", marginBottom: "1.5rem" }}>
             <MetricCard label="High-Threat RSS (24h)" value={metrics?.rss_count ?? 0} icon={<Activity size={24} />} />
-            <MetricCard label="Active KEVs (24h)" value={metrics?.cve_count ?? 0} icon={<Shield size={24} />} />
+            <MetricCard label="Active KEVs (Due Date Open)" value={metrics?.cve_count ?? 0} icon={<Shield size={24} />} />
             <MetricCard label="Hazards (24h)" value={metrics?.hazard_count ?? 0} icon={<AlertTriangle size={24} />} />
             <MetricCard label="Cloud Outages (24h)" value={metrics?.cloud_count ?? 0} icon={<Cloud size={24} />} />
           </div>
@@ -656,10 +656,10 @@ export function DashboardPage() {
                   style={{
                     background: "var(--bg-secondary, #f8fafc)", borderRadius: "var(--radius-sm, 4px)",
                     padding: "1rem", fontSize: "0.85rem", color: "var(--text-primary, #1e293b)",
-                    lineHeight: 1.6, whiteSpace: "pre-wrap",
+                    lineHeight: 1.6,
                   }}
                 >
-                  {sysConfig?.rolling_summary || "The automated NOC handoff brief is initializing."}
+                  <MarkdownContent content={sysConfig?.rolling_summary || "The automated NOC handoff brief is initializing."} />
                 </div>
               </div>
               <div style={{ background: "var(--bg-card, #fff)", borderRadius: "var(--radius-md, 8px)", padding: "1.25rem", border: "1px solid var(--border-primary, #e2e8f0)" }}>
@@ -845,7 +845,7 @@ export function DashboardPage() {
                   <RiskBadge level={executiveIntel.physical_score} />
                 </div>
                 <div style={{ fontSize: "0.85rem", color: "var(--text-primary, #1e293b)", marginBottom: "0.75rem", lineHeight: 1.5 }}>
-                  {executiveIntel.physical_brief}
+                  <MarkdownContent content={executiveIntel.physical_brief || ""} />
                 </div>
                 {executiveIntel.recent_crimes && executiveIntel.recent_crimes.length > 0 && (
                   <div>
@@ -866,13 +866,13 @@ export function DashboardPage() {
                   <RiskBadge level={executiveIntel.cyber_score} />
                 </div>
                 <div style={{ fontSize: "0.85rem", color: "var(--text-primary, #1e293b)", marginBottom: "0.75rem", lineHeight: 1.5 }}>
-                  {executiveIntel.cyber_brief}
+                  <MarkdownContent content={executiveIntel.cyber_brief || ""} />
                 </div>
                 {executiveIntel.evidence_log && executiveIntel.evidence_log.length > 0 && (
                   <div>
                     <strong style={{ fontSize: "0.82rem" }}>Evidence Log:</strong>
                     {executiveIntel.evidence_log.map((log: string, i: number) => (
-                      <div key={i} style={{ fontSize: "0.78rem", color: "var(--text-secondary, #64748b)", padding: "0.25rem 0", borderBottom: "1px solid var(--border-primary, #e2e8f0)" }}>{log}</div>
+                      <div key={i} style={{ fontSize: "0.78rem", color: "var(--text-secondary, #64748b)", padding: "0.25rem 0", borderBottom: "1px solid var(--border-primary, #e2e8f0)" }}><MarkdownContent content={log} /></div>
                     ))}
                   </div>
                 )}
@@ -1249,10 +1249,10 @@ export function DashboardPage() {
                       Last Auto-Generated: {sysConfig.internal_brief_time ? formatInChicago(sysConfig.internal_brief_time) : "Unknown"}
                     </div>
                     <div style={{
-                      fontSize: "0.85rem", lineHeight: 1.7, whiteSpace: "pre-wrap",
+                      fontSize: "0.85rem", lineHeight: 1.7,
                       color: "var(--text-primary, #1e293b)",
                     }}>
-                      {sysConfig.internal_brief}
+                      <MarkdownContent content={sysConfig.internal_brief} />
                     </div>
                   </div>}
 
@@ -1383,10 +1383,10 @@ export function DashboardPage() {
                   Last Auto-Generated: {sysConfig.unified_brief_time ? formatInChicago(sysConfig.unified_brief_time) : "Unknown"}
                 </div>
                 <div style={{
-                  fontSize: "0.85rem", lineHeight: 1.7, whiteSpace: "pre-wrap",
+                  fontSize: "0.85rem", lineHeight: 1.7,
                   color: "var(--text-primary, #1e293b)",
                 }}>
-                  {sysConfig.unified_brief}
+                  <MarkdownContent content={sysConfig.unified_brief} />
                 </div>
               </div>}
 

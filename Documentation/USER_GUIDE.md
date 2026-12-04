@@ -18,7 +18,7 @@ The sidebar contains up to ten pages: Global Dashboards, Threat Telemetry, Regio
 
 ### Operational Dashboard
 
-Shows 24-hour high-score article, CISA KEV, weather-hazard, and unresolved cloud-outage counts. The Threat Triage panel separates pinned from live articles; Infrastructure Status shows KEVs, cloud status, and hazards; AI Analysis shows the rolling shift handoff and authorized security-audit action. The subpanels rotate every ten seconds while Auto-Rotate is enabled.
+Shows 24-hour high-score article and weather-hazard counts, active CISA KEVs (remediation due date today or later), and unresolved cloud outages. The Threat Triage panel separates pinned from live articles; Infrastructure Status shows KEVs, cloud status, and hazards; AI Analysis shows the rolling shift handoff and authorized security-audit action. The subpanels rotate every ten seconds while Auto-Rotate is enabled.
 
 Article actions include Pin/Unpin, +15 Score, and BLUF where the matching action grants are present. Pin and score actions require their corresponding grants. Article scoring is keyword-weight based; Keep/Dismiss feedback and classifier training have been retired.
 
@@ -65,7 +65,7 @@ Six tabs provide a geospatial overlay, executive dashboard, deep hazard analytic
 Active NWS messages automatically leave active views at their CAP `Expires` time or when NWS updates/cancels them. The expected event-ending time is shown separately and does not clear an alert before its CAP expiry.
 
 - Site markers are intersected with currently selected hazard geometry; filters control which data is shown.
-- WFCA reported perimeters are distinct from FIRMS-derived estimated satellite footprints. Small fires at or below one acre are omitted when farther than one mile from monitored sites; alerts for those small fires use the same one-mile rule. Larger-fire proximity alerts use five miles.
+- WFCA reported perimeters are distinct from FIRMS-derived estimated satellite footprints. Fires at or below one acre are not shown on the map; proximity alerts for those small fires are still sent to sites within one mile. Larger-fire proximity alerts use five miles.
 - Atmos Weather can show a selected site's NWS forecast and save the signed-in user's weather-alert preferences.
 - Manual hazard sync requires an eligible regional tab and `Action: Manually Sync Data`.
 
