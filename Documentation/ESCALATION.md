@@ -24,7 +24,7 @@ Each known tier has a five-hour ticket cooldown except P1 (one hour). Unknown/un
 
 `GetTier` reads normalized/source alert-level fields from raw SolarWinds JSON and maps P1–P5. For each site, ticket candidates exclude already-ticketed/dispatched alerts and nodes still on cooldown. Page candidates require an on-page rule, no prior page for that node/incident, and cooldown rules; already-ticketed alerts may bypass the routine site cooldown for an eligible P1 page.
 
-Candidates are ordered by receipt time, then the target changes only when a later candidate has greater rule weight. A weight increase marks the selection as a cascade; cascade candidates are immediately due. Otherwise the configured tier wait applies. After-hours non-P1 tickets are suppressed for one hour after the site's last escalation ticket.
+Candidates are ordered by receipt time, then the target changes only when a later candidate has greater rule weight. A weight increase marks the selection as a cascade; cascade candidates are immediately due. Otherwise the configured tier wait applies. After-hours non-P1 tickets are suppressed for one hour after the site's last on-call page. That time is stored in `monitored_locations.last_escalation_ticket`, a legacy field name kept from the Python runtime; only page delivery sets it.
 
 ## Delivery order and destinations
 

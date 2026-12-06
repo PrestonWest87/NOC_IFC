@@ -101,6 +101,7 @@ public sealed class SqliteAutoEscalationStore(SqliteConnectionFactory connection
 
         await using var location = connection.CreateCommand();
         location.Transaction = transaction;
+        // Legacy field name retained: it records the last on-call page, which drives the after-hours site cooldown.
         location.CommandText = "UPDATE monitored_locations SET last_escalation_ticket = $now WHERE name = $site";
         location.Parameters.AddWithValue("$now", timestamp);
         location.Parameters.AddWithValue("$site", siteName);
