@@ -110,6 +110,9 @@ Non-administrator role editors cannot grant pages, actions, or site types that t
 ### GET /dashboard/metrics
 Returns counts: high-score articles (24h), active CISA KEVs (remediation due date today or later), active hazards, unresolved cloud outages.
 
+### GET /dashboard/metric-history
+Hourly history of the four `/dashboard/metrics` values for the Operational trendlines, oldest first: `[{hour, rss_count, cve_count, hazard_count, cloud_count}]`, where `hour` is the UTC hour start (ISO 8601 with `Z`) and each count is the highest value recorded in that hour. `hours` (query, default 168, 1–720) sets the window; out of range returns 422. Needs `Tab: Dashboards -> Operational`. Hours the Worker did not sample are absent; rows are kept for 30 days.
+
 ### GET /dashboard/pinned-articles
 All pinned articles, newest first.
 

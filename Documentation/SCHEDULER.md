@@ -18,6 +18,7 @@ The active scheduler is `SchedulerWorker` in `src/NocIfc.Worker/`. Job definitio
 | `regional_hazards` | 7 min | 5–60 min | Yes | Yes | SPC, USGS, wildfire feeds |
 | `cloud_outages` | 8 min | 5–60 min | Yes | Yes | Cloud/Microsoft 365 status |
 | `crime_fetch` | 10 min | 5–60 min | Yes | Yes | Little Rock CAD/geocode/proximity alerts |
+| `dashboard_metric_history` | 15 min | 5–60 min | Yes | Yes | Record the Operational dashboard metrics into the hour's history row (hourly peak) |
 | `database_maintenance` | 60 min | 15–240 min | Yes | No | Retention and SQLite maintenance |
 | `internal_risk` | 2 hours | 1–24 hours | Yes | Yes | Internal asset/CVE scoring |
 | `rolling_summary` | 30 min | 15–360 min | Yes | No | Shift handoff summary |

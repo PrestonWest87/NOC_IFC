@@ -722,6 +722,8 @@ public sealed class OperationalEmailSendCommandsTests
     private sealed class TestDashboardStore(string rollingSummary) : IOperationalDashboardStore
     {
         public Task<DashboardMetrics> GetMetricsAsync(DateTime sinceUtc, DateTime nowUtc, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task RecordMetricSampleAsync(DateTime hourUtc, DashboardMetrics metrics, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<DashboardMetricSample>> GetMetricHistoryAsync(DateTime sinceUtc, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<DashboardRegionalHazard>> GetHazardsAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<DailyThreatScoreEntry>> GetThreatTrendsAsync(DateTime sinceUtc, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<DashboardBriefSnapshot?> GetBriefsAsync(CancellationToken cancellationToken) =>

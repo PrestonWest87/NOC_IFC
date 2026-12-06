@@ -24,6 +24,7 @@ If the legacy crime-dispatch column is missing, adoption adds it, marks existing
 | `RemoveGmailSender` | Drops `system_config.active_smtp_provider` and the seven `gmail_smtp_*` columns with plain `ALTER TABLE … DROP COLUMN`, so the rest of the table is not rebuilt. | Deletes the saved Gmail OAuth client ID, client secret, and refresh token. Installs that had Gmail selected must configure the SMTP relay. Delivery history keeps its `smtp_provider` values. **This is the first schema-changing migration: the Python release cannot run on the database afterwards.** |
 | `AddResourceManagement` | Creates the `personnel` and `equipment` tables (CHECK constraints, `ON DELETE RESTRICT` foreign keys, foreign-key indexes). | Additive only; existing tables and rows are untouched. |
 | `ResourcePermanentInstallAndHomeBase` | Adds `equipment.is_permanent` and its CHECK constraints (EF rebuilds `equipment`, copying every row), and adds nullable `system_config.resource_home_base_site_id` with a plain `ALTER TABLE … ADD COLUMN`. | Existing equipment gets `is_permanent = 0`; the home base starts unset (LR Campus). |
+| `AddDashboardMetricHistory` | Creates `dashboard_metric_history` (one row per UTC hour, a unique index on `recorded_hour`). | Additive only; trendlines start empty and fill as the Worker samples. |
 
 A test pins the fresh schema to the Alembic baseline plus exactly the changes in this table.
 

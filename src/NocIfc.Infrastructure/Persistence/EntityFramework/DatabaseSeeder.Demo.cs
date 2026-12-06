@@ -88,6 +88,51 @@ public static partial class DatabaseSeeder
     /// sites, equipment, and personnel are all empty, so it never mixes with real data. No alerts are
     /// seeded, because escalation would email or page them on a host with mail configured.
     /// </summary>
+    /// <summary>
+    /// Seven days of hourly Operational metric history ending at the last full hour before <paramref name="nowUtc"/>,
+    /// so the dashboard trendlines have something to show. Runs only while the history table is empty. Deterministic:
+    /// a daily RSS rhythm with a news spike, stepped active-KEV counts, a storm system, and two short cloud incidents.
+    /// </summary>
+    internal static void SeedDemoMetricHistory(NocIfcDbContext context, DateTime nowUtc, ILogger logger)
+    {
+        if (context.DashboardMetricHistory.Any())
+        {
+            return;
+        }
+        const int hours = 7 * 24;
+        var lastHour = new DateTime(nowUtc.Year, nowUtc.Month, nowUtc.Day, nowUtc.Hour, 0, 0, DateTimeKind.Utc).AddHours(-1);
+        var random = new Random(20261206);
+        var rows = Enumerable.Range(0, hours).Select(index =>
+        {
+            var age = hours - 1 - index; // hours before the last full hour
+            var hour = lastHour.AddHours(-age);
+            var centralHour = (hour.Hour + 18) % 24; // approximate Central time for the daily rhythm
+            // Rolling-24h high-threat articles: busier during the US workday, plus a news spike about 3.5 days ago.
+            var rss = 14 + 5 * Math.Sin((centralHour - 9) / 24.0 * 2 * Math.PI) + Bump(age, 84, 14, 22) + random.Next(-2, 3);
+            // Active KEVs step up as catalog additions land and down as remediation due dates pass.
+            var kev = 9 + (age < 130 ? 3 : 0) + (age < 70 ? 2 : 0) - (age < 40 ? 4 : 0) + (age < 12 ? 1 : 0);
+            // Regional hazards: a few routine alerts and a storm system peaking about two days ago.
+            var hazards = 1 + (centralHour is >= 13 and <= 20 ? 1 : 0) + Bump(age, 48, 7, 8) + random.Next(0, 2);
+            // Cloud outages: two short provider incidents.
+            var cloud = (age is >= 100 and <= 104 ? 1 : 0) + (age is >= 20 and <= 22 ? 2 : 0);
+            return new DashboardMetricHistory
+            {
+                RecordedHour = hour,
+                RssCount = (int)Math.Max(0, Math.Round(rss)),
+                CveCount = kev,
+                HazardCount = (int)Math.Max(0, Math.Round(hazards)),
+                CloudCount = cloud,
+            };
+        }).ToArray();
+        context.DashboardMetricHistory.AddRange(rows);
+        context.SaveChanges();
+        logger.LogInformation("Seeded {Count} hours of demo dashboard metric history.", rows.Length);
+
+        // A smooth rise and fall of <paramref name="height"/> centered <paramref name="center"/> hours ago.
+        static double Bump(int age, int center, double width, double height) =>
+            height * Math.Exp(-Math.Pow((age - center) / width, 2));
+    }
+
     private static void SeedDemoResources(NocIfcDbContext context, ILogger logger)
     {
         if (context.MonitoredLocations.Any() || context.Equipment.Any() || context.Personnel.Any())

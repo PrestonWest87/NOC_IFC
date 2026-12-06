@@ -4,7 +4,7 @@
 > **Active runtime:** C# API/Worker/Webhook over SQLite through raw-SQL stores in `NocIfc.Infrastructure.Persistence.Sqlite` and the EF Core model `NocIfcDbContext`
 > **Last aligned with dev runtime:** 2026-12-01
 
-The 47-table inventory and column names reflect the shared SQLite schema used by the C# runtime. EF migrations define the persisted schema. The EF entity model mirrors it, and the raw-SQL stores issue explicit SQL against the same tables.
+The 48-table inventory and column names reflect the shared SQLite schema used by the C# runtime. EF migrations define the persisted schema. The EF entity model mirrors it, and the raw-SQL stores issue explicit SQL against the same tables.
 
 ---
 
@@ -508,6 +508,19 @@ The schema EF adopted is Alembic head `20261125_0025`; revisions `20261111_0012`
 | `physical_points` | Float | YES | `0.0` | — | Daily physical score |
 | `cyber_baseline` | Float | YES | `0.0` | — | Baseline reference |
 | `physical_baseline` | Float | YES | `0.0` | — | Baseline reference |
+
+### 2.16a `dashboard_metric_history` — Operational Metric Trend
+
+The Global Dashboards Operational trendlines. The `dashboard_metric_history` Worker job samples the four Operational metrics every 15 minutes and raises the current hour's row to any higher value, so each row holds the hour's peak. The source rows behind those metrics are purged within days (or hours, for inactive hazards and resolved outages), so this history can only be kept going forward.
+
+| Column | Type | Nullable | Default | Index | Constraints |
+|---|---|---|---|---|---|
+| `id` | Integer | NO | autoincrement | PK | PRIMARY KEY |
+| `recorded_hour` | DateTime | NO | — | YES (unique) | UTC hour start; one row per hour |
+| `rss_count` | Integer | NO | `0` | — | Highest high-threat (score ≥ 50) article count over the prior 24 hours |
+| `cve_count` | Integer | NO | `0` | — | Highest count of KEVs with an open remediation due date |
+| `hazard_count` | Integer | NO | `0` | — | Highest active regional hazard count (updated in the prior 24 hours) |
+| `cloud_count` | Integer | NO | `0` | — | Highest unresolved cloud outage count (updated in the prior 24 hours) |
 
 ### 2.17 `regional_hazards` — NWS Alert Lifecycle
 
@@ -1141,6 +1154,7 @@ Entries may group independent indexes for brevity; a grouped row does not imply 
 | `crime_incidents` | `is_alert_dispatched` | B-tree | Dispatch state |
 | `daily_briefings` | `report_date` | UNIQUE | One-per-day |
 | `daily_threat_scores` | `record_date` | UNIQUE | One-per-day |
+| `dashboard_metric_history` | `recorded_hour` | UNIQUE | One-per-hour |
 | `feed_sources` | `url` | UNIQUE | Dedup on ingest |
 | `keywords` | `word` | UNIQUE | Keyword lookup |
 | `saved_reports` | `title` | B-tree | Title search |
@@ -1304,6 +1318,7 @@ Centralized retention is enforced by the hourly **`database_maintenance` C# Work
 | `regional_hazards` | **Non-active > 48 hours:** delete | `WHERE status != 'active' AND updated_at < now()-48h`; verified active NWS messages are retained through CAP expiry/update/cancel |
 | `regional_outages` | **> 12 hours:** delete | `WHERE detected_at < now()-12h` |
 | `bgp_anomalies` | **> 12 hours:** delete | `WHERE detected_at < now()-12h` |
+| `dashboard_metric_history` | **> 30 days:** delete | `WHERE recorded_hour < now()-30d` |
 | `cve_items` | **> 7 days:** delete | `WHERE date_added < now()-7d` |
 | `cloud_outages` | **Resolved > 24 hours:** delete | `WHERE is_resolved=True AND updated_at < now()-24h` |
 | `cloud_outages` | **Unresolved > 14 days:** delete | `WHERE is_resolved=False AND updated_at < now()-14d` |

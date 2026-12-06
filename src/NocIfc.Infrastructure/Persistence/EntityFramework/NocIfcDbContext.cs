@@ -28,6 +28,8 @@ public partial class NocIfcDbContext : DbContext
 
     public virtual DbSet<DailyThreatScore> DailyThreatScores { get; set; }
 
+    public virtual DbSet<DashboardMetricHistory> DashboardMetricHistory { get; set; }
+
     public virtual DbSet<ElasticEvent> ElasticEvents { get; set; }
 
     public virtual DbSet<EmailChangeRequest> EmailChangeRequests { get; set; }
@@ -388,6 +390,20 @@ public partial class NocIfcDbContext : DbContext
             entity.Property(e => e.ReportDate)
                 .HasColumnType("DATETIME")
                 .HasColumnName("report_date");
+        });
+
+        modelBuilder.Entity<DashboardMetricHistory>(entity =>
+        {
+            entity.ToTable("dashboard_metric_history");
+
+            entity.HasIndex(e => e.RecordedHour, "ix_dashboard_metric_history_recorded_hour").IsUnique();
+
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.RecordedHour).HasColumnType("DATETIME").HasColumnName("recorded_hour");
+            entity.Property(e => e.RssCount).HasColumnName("rss_count").HasDefaultValueSql("0");
+            entity.Property(e => e.CveCount).HasColumnName("cve_count").HasDefaultValueSql("0");
+            entity.Property(e => e.HazardCount).HasColumnName("hazard_count").HasDefaultValueSql("0");
+            entity.Property(e => e.CloudCount).HasColumnName("cloud_count").HasDefaultValueSql("0");
         });
 
         modelBuilder.Entity<DailyThreatScore>(entity =>

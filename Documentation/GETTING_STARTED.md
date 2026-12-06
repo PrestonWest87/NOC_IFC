@@ -117,7 +117,7 @@ The checked-in `.env.example` is the complete environment template, and [the env
 | `ELASTIC_CA_CERTS` | Empty | Optional CA bundle path for Elasticsearch |
 | `ELASTIC_REQUEST_TIMEOUT` | `15` | Elasticsearch request timeout in seconds |
 | `ELASTIC_MAX_RESULTS` | `500` | Maximum results per Elastic query page |
-| `DEMO_SEED_DATA` | `true` only for disposable demos | Synthetic asset seed data |
+| `DEMO_SEED_DATA` | `true` only for disposable demos | Synthetic assets, resources, and dashboard trend history (empty tables only) |
 | `DEFAULT_ADMIN_PASSWORD` | Initial admin password | First boot when no users exist |
 | `DEFAULT_ADMIN_EMAIL` | Optional trusted bootstrap email for the administrator | Initial account recovery/reviewer setup, applied by the `migrate` service |
 | `BACKUP_ENCRYPTION_ACTIVE_KEY_ID` | `primary` | Active key ID for full encrypted database backups; set with `BACKUP_ENCRYPTION_KEYS` to enable backups |

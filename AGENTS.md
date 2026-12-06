@@ -285,12 +285,12 @@ On `dev` and `dev-c`, canonical C# runtime documentation is in [`Documentation/`
 | [User Guide](Documentation/USER_GUIDE.md) | Operator workflows in the current React/C# runtime |
 | [API](Documentation/API.md) | C# MVC/OpenAPI REST and WebSocket contracts, permissions, and status behavior |
 | [Permissions](Documentation/PERMISSIONS.md) | Shared exact page/tab/action/site-type permission contract and enforcement |
-| [Database Schema](Documentation/DATABASE_SCHEMA.md) | Shared 47-table SQLite schema, indexes, relationships, and retention |
+| [Database Schema](Documentation/DATABASE_SCHEMA.md) | Shared 48-table SQLite schema, indexes, relationships, and retention |
 | [Migration Compatibility](Documentation/MIGRATION_COMPATIBILITY.md) | EF migration ownership, Alembic `20261125_0025` adoption, rollback boundary, and retired revision history |
 | [Data Flows](Documentation/DATA_FLOWS.md) | C# ingestion, AIOps, reporting, email, regional, and restore paths |
 | [Trigger and Action Flows](Documentation/TRIGGER_ACTION_FLOWS.md) | Webhook, scheduler, HTTP, and WebSocket caller-to-effect paths |
 | [Services](Documentation/SERVICES.md) | Modular C# application features, ports, adapters, and composition roots |
-| [Scheduler](Documentation/SCHEDULER.md) | All 21 C# Worker jobs, timing, startup, reload, and restore behavior |
+| [Scheduler](Documentation/SCHEDULER.md) | All 22 C# Worker jobs, timing, startup, reload, and restore behavior |
 | [Escalation](Documentation/ESCALATION.md) | AIOps ticket/page policy and persistence boundaries |
 | [Webhook](Documentation/WEBHOOK.md) | C# SolarWinds signatures, bounds, queue, persistence, and readiness |
 | [Frontend](Documentation/FRONTEND.md) | React routes, state, permissions, WebSocket, and feature pages |
@@ -403,7 +403,7 @@ On `dev` and `dev-c`, the active backend source is the C# modular monolith; the 
 | `src/NocIfc.Migrator/Program.cs` | One-shot migrate/seed host and offline `restore` command (Compose `migrate` service) |
 | `src/NocIfc.Infrastructure/Integrations/` | LLM, email, Elastic, RSS/CISA/cloud/crime, regional weather and telemetry providers |
 | `src/NocIfc.Worker/SchedulerWorker.cs` | Persisted scheduler reload, startup groups, non-overlap, restore coordination |
-| `src/NocIfc.Worker/ScheduledJobExecutor.cs` | Mapping of 21 registry job keys to application operations |
+| `src/NocIfc.Worker/ScheduledJobExecutor.cs` | Mapping of 22 registry job keys to application operations |
 | `src/NocIfc.Webhook/Program.cs` | HMAC/body-bounded SolarWinds ingress and queue host |
 | `web/src/` | Retained React/Vite user interface |
 | `contracts/permission_catalog.json` | Shared page/tab/action permission contract |
@@ -463,7 +463,7 @@ On `dev` and `dev-c`, the active backend source is the C# modular monolith; the 
 
 ## Scheduler Jobs
 
-`dev` and `dev-c` use the C# registry documented in [`Documentation/SCHEDULER.md`](Documentation/SCHEDULER.md). It contains 21 jobs, and the registry/executor mapping is verified at Worker startup. The former Python scheduler is not present on these branches; do not use the historical `src/scheduler.py` list above to change C# timing.
+`dev` and `dev-c` use the C# registry documented in [`Documentation/SCHEDULER.md`](Documentation/SCHEDULER.md). It contains 22 jobs, and the registry/executor mapping is verified at Worker startup. The former Python scheduler is not present on these branches; do not use the historical `src/scheduler.py` list above to change C# timing.
 
 ## Critical Context
 

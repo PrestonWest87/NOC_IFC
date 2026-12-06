@@ -15,6 +15,19 @@ public sealed record DashboardMetricsResponse(
         metrics.RssCount, metrics.CveCount, metrics.HazardCount, metrics.CloudCount);
 }
 
+/// <summary>One hour of Operational metric history: the highest value each metric reached in that UTC hour.</summary>
+public sealed record DashboardMetricSampleResponse(
+    [property: JsonPropertyName("hour")] string Hour,
+    [property: JsonPropertyName("rss_count")] int RssCount,
+    [property: JsonPropertyName("cve_count")] int CveCount,
+    [property: JsonPropertyName("hazard_count")] int HazardCount,
+    [property: JsonPropertyName("cloud_count")] int CloudCount)
+{
+    public static DashboardMetricSampleResponse From(DashboardMetricSample sample) => new(
+        sample.HourUtc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture),
+        sample.Metrics.RssCount, sample.Metrics.CveCount, sample.Metrics.HazardCount, sample.Metrics.CloudCount);
+}
+
 public sealed record DashboardRegionalHazardResponse(
     [property: JsonPropertyName("id")] int Id,
     [property: JsonPropertyName("hazard_id")] string? HazardId,

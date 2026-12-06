@@ -115,6 +115,8 @@ public sealed class SqliteDangerZoneStore(SqliteConnectionFactory connections) :
             cancellationToken, ("$cutoff", hours12));
         await ExecuteAsync(connection, transaction, "DELETE FROM bgp_anomalies WHERE detected_at < $cutoff",
             cancellationToken, ("$cutoff", hours12));
+        await ExecuteAsync(connection, transaction, "DELETE FROM dashboard_metric_history WHERE recorded_hour < $cutoff",
+            cancellationToken, ("$cutoff", days30));
         await ExecuteAsync(connection, transaction, "DELETE FROM cve_items WHERE date_added < $cutoff",
             cancellationToken, ("$cutoff", days7));
         await ExecuteAsync(connection, transaction,

@@ -30,6 +30,28 @@ public sealed class DashboardQueries(IOperationalDashboardStore dashboard)
         return dashboard.GetMetricsAsync(now.AddDays(-1), now, cancellationToken);
     }
 
+    /// <summary>
+    /// Record the current Operational metrics into this hour's history row (the hour keeps its highest values).
+    /// The four metrics are rolling counts with short source retention, so their trend can only be kept going forward.
+    /// </summary>
+    public async Task RecordMetricSampleAsync(CancellationToken cancellationToken)
+    {
+        var now = DateTime.UtcNow;
+        var metrics = await dashboard.GetMetricsAsync(now.AddDays(-1), now, cancellationToken);
+        var hour = new DateTime(now.Year, now.Month, now.Day, now.Hour, 0, 0, DateTimeKind.Utc);
+        await dashboard.RecordMetricSampleAsync(hour, metrics, cancellationToken);
+    }
+
+    /// <summary>Hourly metric history for the last <paramref name="hours"/> hours (1-720), oldest first.</summary>
+    public Task<IReadOnlyList<DashboardMetricSample>> GetMetricHistoryAsync(int hours, CancellationToken cancellationToken)
+    {
+        if (hours is < 1 or > 720)
+        {
+            throw new ArgumentOutOfRangeException(nameof(hours), "hours must be between 1 and 720.");
+        }
+        return dashboard.GetMetricHistoryAsync(DateTime.UtcNow.AddHours(-hours), cancellationToken);
+    }
+
     public Task<IReadOnlyList<DashboardRegionalHazard>> GetHazardsAsync(
         int limit,
         CancellationToken cancellationToken)

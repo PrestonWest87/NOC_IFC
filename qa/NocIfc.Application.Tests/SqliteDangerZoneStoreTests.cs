@@ -123,6 +123,7 @@ public sealed class SqliteDangerZoneStoreTests
                     CREATE TABLE password_reset_requests (id INTEGER PRIMARY KEY, status TEXT, requested_at DATETIME);
                     CREATE TABLE email_change_requests (id INTEGER PRIMARY KEY, status TEXT, verification_expires_at DATETIME, requested_at DATETIME);
                     CREATE TABLE extracted_iocs (id INTEGER PRIMARY KEY, article_id INTEGER);
+                    CREATE TABLE dashboard_metric_history (id INTEGER PRIMARY KEY, recorded_hour DATETIME);
                     """;
                 await setup.ExecuteNonQueryAsync();
                 await using var seed = connection.CreateCommand();
@@ -134,6 +135,8 @@ public sealed class SqliteDangerZoneStoreTests
                     INSERT INTO password_reset_requests VALUES (2, 'completed', '2026-08-01 00:00:00');
                     INSERT INTO email_change_requests VALUES (1, 'pending_verification', NULL, '2026-11-01 00:00:00');
                     INSERT INTO extracted_iocs VALUES (1, 999);
+                    INSERT INTO dashboard_metric_history VALUES (1, '2026-10-20 12:00:00.000000');
+                    INSERT INTO dashboard_metric_history VALUES (2, '2026-11-20 12:00:00.000000');
                     """;
                 await seed.ExecuteNonQueryAsync();
             }
@@ -145,6 +148,8 @@ public sealed class SqliteDangerZoneStoreTests
             Assert.Equal("expired", await ScalarAsync(connections, "SELECT status FROM password_reset_requests WHERE id = 1"));
             Assert.Equal(0, await CountAsync(connections, "password_reset_requests WHERE status = 'completed'"));
             Assert.Equal(0, await CountAsync(connections, "extracted_iocs"));
+            Assert.Equal(1, await CountAsync(connections, "dashboard_metric_history WHERE id = 2"));
+            Assert.Equal(1, await CountAsync(connections, "dashboard_metric_history"));
         }
         finally
         {

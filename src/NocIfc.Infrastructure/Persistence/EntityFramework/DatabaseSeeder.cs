@@ -76,6 +76,7 @@ public static partial class DatabaseSeeder
         {
             Stage(context, logger, "demo assets", () => SeedDemoAssets(context, logger));
             Stage(context, logger, "demo resources", () => SeedDemoResources(context, logger));
+            Stage(context, logger, "demo metric history", () => SeedDemoMetricHistory(context, DateTime.UtcNow, logger));
         }
     }
 

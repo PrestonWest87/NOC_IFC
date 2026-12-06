@@ -79,9 +79,24 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "column system_config.resource_home_base_site_id type=INTEGER notnull=0 default=null pk=0",
     ];
 
+    // AddDashboardMetricHistory: hourly peaks of the Operational dashboard metrics.
+    private static readonly string[] DashboardMetricHistoryLines =
+    [
+        "autoincrement dashboard_metric_history",
+        "column dashboard_metric_history.cloud_count type=INTEGER notnull=1 default=0 pk=0",
+        "column dashboard_metric_history.cve_count type=INTEGER notnull=1 default=0 pk=0",
+        "column dashboard_metric_history.hazard_count type=INTEGER notnull=1 default=0 pk=0",
+        "column dashboard_metric_history.id type=INTEGER notnull=1 default=null pk=1",
+        "column dashboard_metric_history.recorded_hour type=DATETIME notnull=1 default=null pk=0",
+        "column dashboard_metric_history.rss_count type=INTEGER notnull=1 default=0 pk=0",
+        "index dashboard_metric_history(recorded_hour) unique=1 origin=c",
+        "table dashboard_metric_history",
+    ];
+
     private static IReadOnlyList<string> LatestSchema() => SchemaSnapshot.AlembicBaseline()
         .Where(line => !RemovedGmailColumns.Any(column => line.StartsWith($"column system_config.{column} ", StringComparison.Ordinal)))
         .Concat(ResourceManagementLines)
+        .Concat(DashboardMetricHistoryLines)
         .Order(StringComparer.Ordinal)
         .ToArray();
 
@@ -346,6 +361,43 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         Assert.Equal(["Real Site"], untouched.MonitoredLocations.Select(site => site.Name!).ToArray());
         Assert.Empty(untouched.Personnel);
         Assert.Empty(untouched.Equipment);
+    }
+
+    [Fact]
+    public void DemoSeedAddsSevenDaysOfHourlyMetricHistoryOnlyWhenEmpty()
+    {
+        var path = NewPath();
+        DatabaseMigrator.Migrate(path);
+        var before = DateTime.UtcNow;
+        for (var run = 0; run < 2; run++)
+        {
+            using var context = NocIfcDbContext.Create(path);
+            DatabaseSeeder.Seed(context, new SeedOptions("pw", null, DemoData: true), NullLogger.Instance);
+        }
+        var after = DateTime.UtcNow;
+
+        using (var check = NocIfcDbContext.Create(path))
+        {
+            var hours = check.DashboardMetricHistory.OrderBy(row => row.RecordedHour).Select(row => row.RecordedHour).ToArray();
+            Assert.Equal(168, hours.Length);
+            // Ends at the last full hour, one row per hour with no gaps.
+            Assert.InRange(hours[^1], TruncateToHour(before).AddHours(-1), TruncateToHour(after).AddHours(-1));
+            Assert.All(hours.Zip(hours.Skip(1)), pair => Assert.Equal(TimeSpan.FromHours(1), pair.Second - pair.First));
+            Assert.All(check.DashboardMetricHistory, row => Assert.True(row.RssCount >= 0 && row.CveCount >= 0 && row.HazardCount >= 0 && row.CloudCount >= 0));
+        }
+
+        // Real history is never padded with demo rows.
+        var existing = NewPath();
+        DatabaseMigrator.Migrate(existing);
+        Execute(existing, "INSERT INTO dashboard_metric_history (recorded_hour, rss_count) VALUES ('2026-12-01 10:00:00.000000', 3)");
+        using (var context = NocIfcDbContext.Create(existing))
+        {
+            DatabaseSeeder.Seed(context, new SeedOptions("pw", null, DemoData: true), NullLogger.Instance);
+        }
+        using var untouched = NocIfcDbContext.Create(existing);
+        Assert.Equal(1, untouched.DashboardMetricHistory.Count());
+
+        static DateTime TruncateToHour(DateTime value) => new(value.Year, value.Month, value.Day, value.Hour, 0, 0, value.Kind);
     }
 
     [Fact]

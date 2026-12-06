@@ -14,8 +14,13 @@ import { toast } from "../../utils/toast";
 import { cx } from "../../utils/cx";
 import { scoreTone } from "../../utils/score";
 import { BRIEFS_KEY, type Briefs } from "./briefs";
+import { MetricSparkline } from "./MetricSparkline";
 
 type Metrics = { rss_count?: number; cve_count?: number; hazard_count?: number; cloud_count?: number };
+type MetricKey = keyof Metrics;
+/** One hour of `/dashboard/metric-history`: each metric's highest value in that UTC hour. */
+type MetricSample = Required<Metrics> & { hour: string };
+const HISTORY_HOURS = 168;
 type Article = { id: number; title: string; link?: string; source?: string; category?: string; score?: number | null; summary?: string | null; ai_bluf?: string | null; is_pinned?: boolean };
 type Cve = { id?: number; cve_id: string; vendor?: string; product?: string; vulnerability_name?: string };
 type Outage = { id: number; provider?: string; title?: string; link?: string; description?: string };
@@ -35,24 +40,38 @@ const ARTICLE_KEYS = [["pinned-articles"], ["live-articles"]];
 /** Live operational picture: 24-hour counts, the NOC handoff brief, threat feeds, and infrastructure status. */
 export function OperationalTab({ briefs, permissions }: { briefs?: Briefs; permissions: OperationalPermissions }) {
   const metrics = useQuery({ queryKey: ["dashboard-metrics"], queryFn: () => api.get<Metrics>("/dashboard/metrics").then(r => r.data), refetchInterval: 30000 });
+  const history = useQuery({
+    queryKey: ["dashboard-metric-history"],
+    queryFn: () => api.get<MetricSample[]>("/dashboard/metric-history", { params: { hours: HISTORY_HOURS } }).then(r => r.data),
+    refetchInterval: 300000,
+  });
   const m = metrics.data;
+  // The 7-day window ends at the last history fetch (every 5 minutes), so it advances without re-rendering on a timer.
+  const windowEnd = history.dataUpdatedAt || 0;
+  const trend = (key: MetricKey) => (history.data ?? []).map(sample => ({ t: Date.parse(sample.hour), value: sample[key] }));
 
   return (
     <div className="grid gap-5">
       <section aria-label="Last 24 hours" className="grid grid-cols-2 gap-px border border-line bg-line md:grid-cols-4">
-        {[
-          { label: "High-threat RSS · 24h", value: m?.rss_count, icon: Newspaper },
+        {([
+          { key: "rss_count", label: "High-threat RSS · 24h", icon: Newspaper },
           // Counts KEVs whose remediation due date is still open, not KEVs added in the last 24 hours.
-          { label: "Active KEVs · due date open", value: m?.cve_count, icon: ShieldAlert },
-          { label: "Regional hazards · 24h", value: m?.hazard_count, icon: AlertTriangle },
-          { label: "Cloud outages · 24h", value: m?.cloud_count, icon: CloudOff },
-        ].map(item => (
-          <div key={item.label} className="flex items-center justify-between gap-3 bg-card px-5 py-4">
-            <Stat label={item.label} value={metrics.isLoading ? "—" : String(item.value ?? 0).padStart(2, "0")} />
-            <item.icon className="size-5 shrink-0 text-fg-muted" strokeWidth={1.6} aria-hidden />
+          { key: "cve_count", label: "Active KEVs · due date open", icon: ShieldAlert },
+          { key: "hazard_count", label: "Regional hazards · 24h", icon: AlertTriangle },
+          { key: "cloud_count", label: "Cloud outages · 24h", icon: CloudOff },
+        ] as const).map(item => (
+          <div key={item.key} className="grid gap-2 bg-card px-5 pt-4 pb-3">
+            <div className="flex items-center justify-between gap-3">
+              <Stat label={item.label} value={metrics.isLoading ? "—" : String(m?.[item.key] ?? 0).padStart(2, "0")} />
+              <item.icon className="size-5 shrink-0 text-fg-muted" strokeWidth={1.6} aria-hidden />
+            </div>
+            {history.isSuccess
+              ? <MetricSparkline points={trend(item.key)} label={item.label} windowStart={windowEnd - HISTORY_HOURS * 3600_000} windowEnd={windowEnd} />
+              : <div className="h-9" aria-hidden />}
           </div>
         ))}
       </section>
+      <p className="-mt-3 text-[11px] text-fg-muted">Trendlines show each hour's highest value over the last 7 days.</p>
 
       <HandoffBrief briefs={briefs} permissions={permissions} />
 

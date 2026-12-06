@@ -80,6 +80,7 @@ public sealed class SchedulerSettingsCommands(ISchedulerSettingsStore settings)
         new("regional_hazards", "Regional hazards", "Refresh SPC, USGS, and wildfire hazards.", Interval(7, "minutes"), 5, 60, true, true),
         new("cloud_outages", "Cloud status", "Refresh cloud provider outage status.", Interval(8, "minutes"), 5, 60, true, true),
         new("crime_fetch", "Crime fetch", "Refresh nearby crime incidents and alerts.", Interval(10, "minutes"), 5, 60, true, true),
+        new("dashboard_metric_history", "Dashboard metric history", "Record the Operational dashboard metrics for their trendlines.", Interval(15, "minutes"), 5, 60, true, true),
         new("database_maintenance", "Database maintenance", "Run retention cleanup and SQLite maintenance.", Interval(60, "minutes"), 15, 240, true, false),
         new("internal_risk", "Internal risk calculation", "Calculate and save internal asset risk.", Interval(2, "hours"), 1, 24, true, true),
         new("rolling_summary", "Rolling shift summary", "Generate the shift handoff summary.", Interval(30, "minutes"), 15, 360, true, false),

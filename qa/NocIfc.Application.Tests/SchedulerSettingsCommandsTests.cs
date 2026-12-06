@@ -13,7 +13,7 @@ public sealed class SchedulerSettingsCommandsTests
         var commands = new SchedulerSettingsCommands(store);
         var snapshot = await commands.GetAsync(CancellationToken.None);
 
-        Assert.Equal(21, snapshot.Jobs.Count);
+        Assert.Equal(22, snapshot.Jobs.Count);
         Assert.Equal(4, snapshot.Revision);
         Assert.Equal(3, snapshot.AppliedRevision);
         Assert.Equal(1, snapshot.Jobs.Single(job => job.Key == "tiered_alert_escalation").Schedule.EveryValue);
