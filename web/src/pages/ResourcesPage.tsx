@@ -486,7 +486,7 @@ function RowMenu({ label, actions, disabled }: { label: string; actions: [string
     return () => document.removeEventListener("mousedown", close);
   }, [open]);
   return <div ref={ref} style={{ position: "relative", flex: "none" }}
-    onKeyDown={event => { if (event.key === "Escape") { setOpen(false); ref.current?.querySelector("button")?.focus(); } }}>
+    onKeyDown={event => { if (event.key === "Escape" && open) { event.stopPropagation(); setOpen(false); ref.current?.querySelector("button")?.focus(); } }}>
     <button type="button" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} disabled={disabled}
       onClick={() => setOpen(current => !current)} style={{
         display: "inline-flex", alignItems: "center", justifyContent: "center", width: 28, height: 28, padding: 0,
@@ -540,6 +540,8 @@ function AllocationBoard({ sites, home, equipment, personnel }: { sites: Resourc
   const [note, setNote] = useState("");
   const [techSearch, setTechSearch] = useState("");
   const [equipmentSearch, setEquipmentSearch] = useState("");
+  const [managing, setManaging] = useState<number | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
 
   const siteName = (id: number | null | undefined) => sites.find(site => site.id === id)?.name ?? `Site ${id}`;
@@ -611,6 +613,39 @@ function AllocationBoard({ sites, home, equipment, personnel }: { sites: Resourc
   const pickUp = (item: Equipment, tech: Personnel) => run([{ type: "equipment", id: item.id,
     body: { status: "DEPLOYED", status_description: `Picked up by ${tech.name}`, location_kind: "TECH", tech_id: tech.id } }], `${tech.name} picked up ${item.name}.`, noop);
 
+  /** Rows for the techs and equipment at one site, with their action menus; shared by the cards and the site dialog. */
+  const siteRows = (id: number, techs: Personnel[], items: Equipment[]) => {
+    const name = siteName(id);
+    const present = techs.filter(tech => tech.status !== "RETURNING");
+    return [
+    ...techs.map(tech => {
+      const carrying = carriedBy(tech);
+      const actions: [string, () => void][] = [
+        ...(tech.status === "EN_ROUTE" ? [["Arrived", () => arrived(tech, id)] as [string, () => void]] : []),
+        ...(tech.status === "RETURNING" ? [] : carrying.length
+          ? [["Heading back, leave equipment", () => headingBack(tech, id, name, true)], ["Heading back, take equipment", () => headingBack(tech, id, name, false)]] as [string, () => void][]
+          : [["Heading back", () => headingBack(tech, id, name, false)]] as [string, () => void][]),
+        ["Back at base", () => backAtBase(tech, name)],
+      ];
+      return <AssignmentRow key={`t${tech.id}`} icon={HardHat} name={tech.name} title={tech.contact}
+        status={PERSONNEL_STATUSES[tech.status] ?? { label: tech.status, color: "var(--text-muted)" }}
+        note={carrying.length ? `carrying ${carrying.map(item => item.name).join(", ")}` : ""}
+        actions={canAllocate ? actions : []} disabled={assign.isPending} />;
+    }),
+    ...items.map(item => {
+      const actions: [string, () => void][] = [
+        ...(item.location.kind === "TECH" ? [["Leave at site", () => run([leaveItem(item, id, `Left at ${name}`)], `${item.name} left at ${name}.`, noop)]] as [string, () => void][] : []),
+        ...(item.location.kind === "SITE" ? present.map(tech => [`Pick up with ${tech.name}`, () => pickUp(item, tech)] as [string, () => void]) : []),
+        ["Return to base", () => run([returnItem(item, name)], `${item.name} returned to ${home}.`, noop)],
+      ];
+      return <AssignmentRow key={`e${item.id}`} icon={Truck} name={item.name}
+        status={EQUIPMENT_STATUSES[item.status] ?? { label: item.status, color: "var(--text-muted)" }}
+        note={item.location.kind === "TECH" ? `with ${item.location.tech_name}` : present.length ? "" : "awaiting pickup"}
+        actions={canAllocate ? actions : []} disabled={assign.isPending} />;
+    })
+    ];
+  };
+
   const layers = useMemo(() => {
     const placed = sites.filter(site => site.lat != null && site.lon != null);
     const staffed = new Set(assignments.map(([id]) => id));
@@ -646,7 +681,7 @@ function AllocationBoard({ sites, home, equipment, personnel }: { sites: Resourc
       site.under_maintenance ? "Under maintenance" : "",
       here?.techs.length ? `Techs: ${here.techs.map(tech => `${tech.name} (${PERSONNEL_STATUSES[tech.status]?.label ?? tech.status})`).join(", ")}` : "",
       here?.items.length ? `Equipment: ${here.items.map(item => item.name).join(", ")}` : "",
-      canAllocate ? "Click to set as allocation target" : "",
+      "Click to manage this site",
     ].filter(Boolean).join("\n") };
   };
 
@@ -664,7 +699,7 @@ function AllocationBoard({ sites, home, equipment, personnel }: { sites: Resourc
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: "1rem", marginBottom: "1rem" }}>
       <MapContainer height="600px">
         <ConusMap layers={layers} initialViewState={ARKANSAS_VIEW} style={{ height: "100%" }} getTooltip={tooltip}
-          onClick={(info: any) => { if (canAllocate && info.object && info.layer?.id === "resource-sites") setSelectedSite(String(info.object.id)); }}
+          onClick={(info: any) => { if (info.object && info.layer?.id === "resource-sites") setManaging(info.object.id); }}
           getCursor={({ isDragging, isHovering }: any) => isDragging ? "grabbing" : isHovering ? "pointer" : "default"} />
         <div role="group" aria-label="Allocation map legend" style={{
           position: "absolute", bottom: 10, left: 10, zIndex: 10, ...cardStyle, padding: "0.45rem 0.6rem", fontSize: "0.72rem", display: "grid", gap: 3,
@@ -702,7 +737,7 @@ function AllocationBoard({ sites, home, equipment, personnel }: { sites: Resourc
     }}>{notice.text}</div>}
 
     <div>
-      {canAllocate && <form onSubmit={allocate} style={{ ...cardStyle, display: "grid", gap: "0.7rem" }}>
+      {canAllocate && <form ref={formRef} onSubmit={allocate} style={{ ...cardStyle, display: "grid", gap: "0.7rem" }}>
         <h3 style={{ margin: 0, fontSize: "0.95rem", display: "flex", alignItems: "center", gap: 6 }}><Send size={15} />Resource Assignment</h3>
         <Field label="Fiber site (or click it on the map)">
           <select required value={selectedSite} onChange={event => setSelectedSite(event.target.value)} style={inputStyle}>
@@ -767,36 +802,47 @@ function AllocationBoard({ sites, home, equipment, personnel }: { sites: Resourc
                   title="Every tech here heads back with what they carry; equipment left at the site stays deployed until picked up"
                   style={{ marginLeft: "auto", background: "none", border: 0, padding: 0, color: "var(--accent-green)", fontSize: "0.74rem", fontWeight: 650, cursor: "pointer" }}>Clear site</button>}
               </div>
-              {techs.map(tech => {
-                const carrying = carriedBy(tech);
-                const actions: [string, () => void][] = [
-                  ...(tech.status === "EN_ROUTE" ? [["Arrived", () => arrived(tech, id)] as [string, () => void]] : []),
-                  ...(tech.status === "RETURNING" ? [] : carrying.length
-                    ? [["Heading back, leave equipment", () => headingBack(tech, id, name, true)], ["Heading back, take equipment", () => headingBack(tech, id, name, false)]] as [string, () => void][]
-                    : [["Heading back", () => headingBack(tech, id, name, false)]] as [string, () => void][]),
-                  ["Back at base", () => backAtBase(tech, name)],
-                ];
-                return <AssignmentRow key={`t${tech.id}`} icon={HardHat} name={tech.name} title={tech.contact}
-                  status={PERSONNEL_STATUSES[tech.status] ?? { label: tech.status, color: "var(--text-muted)" }}
-                  note={carrying.length ? `carrying ${carrying.map(item => item.name).join(", ")}` : ""}
-                  actions={canAllocate ? actions : []} disabled={assign.isPending} />;
-              })}
-              {items.map(item => {
-                const actions: [string, () => void][] = [
-                  ...(item.location.kind === "TECH" ? [["Leave at site", () => run([leaveItem(item, id, `Left at ${name}`)], `${item.name} left at ${name}.`, noop)]] as [string, () => void][] : []),
-                  ...(item.location.kind === "SITE" ? present.map(tech => [`Pick up with ${tech.name}`, () => pickUp(item, tech)] as [string, () => void]) : []),
-                  ["Return to base", () => run([returnItem(item, name)], `${item.name} returned to ${home}.`, noop)],
-                ];
-                return <AssignmentRow key={`e${item.id}`} icon={Truck} name={item.name}
-                  status={EQUIPMENT_STATUSES[item.status] ?? { label: item.status, color: "var(--text-muted)" }}
-                  note={item.location.kind === "TECH" ? `with ${item.location.tech_name}` : present.length ? "" : "awaiting pickup"}
-                  actions={canAllocate ? actions : []} disabled={assign.isPending} />;
-              })}
+              {siteRows(id, techs, items)}
             </div>;
           })}
         </div>
       </section>
     </div>
+
+    {managing != null && (() => {
+      const site = sites.find(entry => entry.id === managing);
+      if (!site) return null;
+      const here = assignments.find(([id]) => id === managing)?.[1] ?? { techs: [], items: [] };
+      const installed = equipment.filter(item => item.is_permanent && item.location.site_id === managing);
+      const present = here.techs.filter(tech => tech.status !== "RETURNING");
+      const cleared = site.status === "up" && (here.techs.length > 0 || here.items.length > 0);
+      return <Dialog title={`Manage site: ${site.name}`} onClose={() => setManaging(null)}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", fontSize: "0.8rem", marginBottom: "0.75rem" }}>
+          <Badge label={SITE_STATUS[site.status].label} color={SITE_STATUS[site.status].swatch} />
+          {cleared && <Badge label="Cleared" color="#eab308" />}
+          {site.under_maintenance && <Badge label="Under maintenance" color="var(--accent-blue)" />}
+          <span style={{ color: "var(--text-secondary)" }}>{site.alert_count} unresolved alert(s) · {site.loc_type}</span>
+        </div>
+        {notice && <div role={notice.kind === "error" ? "alert" : "status"} style={{ fontSize: "0.78rem", marginBottom: "0.6rem",
+          color: notice.kind === "error" ? "var(--accent-red)" : "var(--accent-green)" }}>{notice.text}</div>}
+        <div style={{ color: "var(--text-muted)", fontSize: "0.72rem", fontWeight: 700, letterSpacing: "0.5px", textTransform: "uppercase" }}>Resources here</div>
+        {here.techs.length + here.items.length === 0
+          ? <Empty text="No techs or equipment assigned to this site." />
+          : siteRows(managing, here.techs, here.items)}
+        {installed.length > 0 && <div style={{ color: "var(--text-secondary)", fontSize: "0.76rem", marginTop: "0.6rem" }}>
+          Installed: {installed.map(item => `${item.name} (${EQUIPMENT_STATUSES[item.status]?.label ?? item.status})`).join(", ")}
+        </div>}
+        {canAllocate && <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: "1rem" }}>
+          {present.length > 0 && <button type="button" disabled={assign.isPending} onClick={() => clearSite(managing, site.name, here.techs)}
+            title="Every tech here heads back with what they carry; equipment left at the site stays deployed until picked up"
+            style={buttonStyle("var(--bg-tertiary)")}><CheckCircle2 size={14} />Clear site</button>}
+          <button type="button" onClick={() => {
+            setSelectedSite(String(managing)); setManaging(null);
+            requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+          }} style={buttonStyle("var(--accent-green)")}><Send size={14} />Allocate to this site</button>
+        </div>}
+      </Dialog>;
+    })()}
   </>;
 }
 

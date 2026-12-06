@@ -24,7 +24,7 @@ Movable means not permanently installed; permanent installs belong to their site
 
 **Layout.** A 600 px row splits evenly between the map and three stacked panels: Deployed Equipment (`DEPLOYED`), Ready Equipment (`READY`, excluding permanent installs), and Personnel Status. The full-width Resource Assignment form (allocators only) sits below.
 
-**Map.** `ConusMap` opens on Arkansas (zoom 6.7). The `resource-sites` layer colors each fiber site with the AIOps Active Board palette (`SITE_STATUS`: up, down, needs_response (Needs Field Response), ticketed (Ticket Sent)), with a blue outline under maintenance. The `resource-assigned` layer adds an orange ring at sites with assignments, and `resource-target` adds a cyan ring at the selected site. The plain-text tooltip lists status, alert count, maintenance, and the techs and equipment there. For allocators, clicking a site selects it as the target. A legend shows the colors and the fiber-site count.
+**Map.** `ConusMap` opens on Arkansas (zoom 6.7). The `resource-sites` layer colors each fiber site with the AIOps Active Board palette (`SITE_STATUS`: up, down, needs_response (Needs Field Response), ticketed (Ticket Sent)), with a blue outline under maintenance. The `resource-assigned` layer adds an orange ring at sites with assignments, and `resource-target` adds a cyan ring at the selected site. The plain-text tooltip lists status, alert count, maintenance, and the techs and equipment there. Clicking a site opens the **Manage site** dialog (see below); hovering still shows the tooltip. A legend shows the colors and the fiber-site count.
 
 **Resource Assignment form.** Pick a fiber site, tick techs (anyone not `OFF_DUTY`) and Ready equipment (each list has its own search box, matching name, status/category, location, or contact; hidden selections stay checked), choose the transport ("Delivered directly to the site" or "Carried by <selected tech>"), and add an optional note (default `Allocated to <site>`), then press **Allocate**. Submitting calls the `/assignment` routes one record at a time: techs first (`EN_ROUTE` at the site), then equipment (`DEPLOYED` at the site, or at `TECH` with the carrier). The calls are not atomic; a mid-batch failure is reported and leaves earlier changes in place.
 
@@ -42,6 +42,8 @@ Movable means not permanently installed; permanent installs belong to their site
 | Return to base | item → `READY` at `CAMPUS` ("Returned to <home> from <site>") |
 
 Returned equipment comes back `READY`; whether it should come back `NOT_READY` for a check is an open decision.
+
+**Manage site dialog.** Opens for anyone with the page grant when a site is clicked on the map. It shows the site's AIOps status, a Cleared badge when the site is up with resources still assigned, maintenance, alert count, and location type; the techs and equipment there as the same rows and ⋯ menus as Active Assignments (`siteRows`, shared by both); and any permanently installed equipment as a read-only line. Allocators also get **Clear site** (when techs are present) and **Allocate to this site**, which selects the site in the Resource Assignment form, closes the dialog, and scrolls to the form. Action results appear inside the dialog. Escape closes an open ⋯ menu first, then the dialog.
 
 ## Resource Management (`ManagementTab`)
 
