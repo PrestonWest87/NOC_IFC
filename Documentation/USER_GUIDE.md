@@ -120,9 +120,9 @@ Auto-Draft reads scoped AIOps data and requires both AIOps page access and `Acti
 
 ## Reporting & Briefings (`#/reporting`)
 
-- **Daily Fusion Briefing:** generate/archive the previous local calendar day's report and optionally broadcast supplied content.
-- **Custom Report Builder:** search article title/summary/full content, select matches or article IDs, provide an objective, then poll asynchronous generation. You can save or email the resulting report.
-- **Shared Library:** list, open, and delete saved reports.
+- **Daily Fusion:** pick a date in the archive to read that day's report, generate yesterday's report, or email the selected report.
+- **Report builder:** search article titles and summaries, choose which matches to use, describe the objective, and generate. Progress continues if you leave the page, and the finished report stays until you start a new one. Save it to the library or email it.
+- **Shared library:** search saved reports, open one to read it, and delete it.
 
 Generation requires `Action: Generate Reports`; report broadcasts, saving through the current report-builder route, and library deletion require `Action: Dispatch Exec Report`. Email recipient lists accept comma/semicolon-separated addresses, reject line breaks, and are limited to 20 addresses.
 

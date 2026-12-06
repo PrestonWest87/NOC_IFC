@@ -107,7 +107,7 @@ Auto-Draft requires both `AIOps RCA` page access and `Action: Run RCA Analysis`;
 
 ### Reporting & Briefings
 
-Three tabs: Daily Fusion Briefing, Custom Report Builder, Shared Library. Daily Fusion can generate the previous local calendar day's report and broadcast supplied content. The custom builder searches using space/comma/semicolon-separated terms and quoted phrases, selects matching articles or explicit IDs, then starts an asynchronous report generation. The user may save or broadcast the final report. Broadcast recipient lists allow up to 20 comma/semicolon-separated email addresses and reject newlines.
+Three URL-backed tabs: Daily Fusion (`daily`), Report builder (`builder`), and Shared library (`library`); see [ReportingPage](web/src/pages/ReportingPage.md). Daily Fusion lists archived reports by Central date, generates the previous day's report, and emails the selected one. The builder searches articles (up to 30 matches), selects sources, and polls asynchronous generation; the finished report survives navigation for the session and can be saved or emailed. The library lists saved reports with a search and opens each in a dialog. Recipient lists are validated by the server (up to 20 comma/semicolon-separated addresses, no line breaks).
 
 ### Keyword Analysis
 

@@ -1,168 +1,41 @@
 # ReportingPage.tsx
 
-Reporting & Briefings page. Provides three tabs: Daily Fusion Briefing, Custom Report Builder, and Shared Library.
+**Source:** [`web/src/pages/ReportingPage.tsx`](../../../../web/src/pages/ReportingPage.tsx) and [`web/src/pages/reporting/`](../../../../web/src/pages/reporting/)
 
-## Current Source Behavior
+Reporting & Briefings page at `#/reporting` (page permission `Reporting & Briefings`).
 
-Custom report generation is asynchronous. The page submits `POST /reporting/generate-custom`, stores the returned generation ID, and polls `GET /reporting/generate-custom-status` until the progress/result store reports completion or error. Custom reports may use a target/search scope or explicit article IDs. Recipient validation accepts commas and semicolons, rejects newlines, validates email format, and limits broadcasts to 20 recipients.
+## Frame
 
----
+`PageShell` with URL-backed tabs (`?tab=<id>`, via `useTabParam`). Tab ids are the grant ids in `utils/permissions.ts`; administrators see every tab. With no granted tabs, an empty state asks the user to request access.
 
-## Constants
+| Tab id | Label | Component | Grant |
+|---|---|---|---|
+| `daily` | Daily Fusion | `reporting/DailyFusionTab.tsx` | `Tab: Reporting -> Daily Fusion` |
+| `builder` | Report builder | `reporting/ReportBuilderTab.tsx` | `Tab: Reporting -> Report Builder` |
+| `library` | Shared library | `reporting/LibraryTab.tsx` | `Tab: Reporting -> Shared Library` |
 
-### Style Constants
-- `btn(color)`: Returns a `React.CSSProperties` object for a button with the given background color.
-- `inputStyle`, `textareaStyle`, `selectStyle`, `cardStyle`, `sectionTitle` — shared CSS property objects.
+`Action: Generate Reports` gates generation; `Action: Dispatch Exec Report` gates email, saving to the library, and library deletion. The server enforces the same grants.
 
----
+## Shared (`reporting/shared.tsx`)
 
-## `formatDate(d)`
+- `ReportBody`: report Markdown (`MarkdownContent`) in the dashboard brief reading style.
+- `EmailForm`: recipients field and Send. Posts the given payload plus `recipients` and toasts the `{ status, message }` reply. The server validates the list (comma/semicolon-separated, at most 20 addresses, no line breaks); its 422 detail is shown as the error.
 
-### Purpose
-Formats a date string to YYYY-MM-DD.
+## Daily Fusion
 
-### Parameters
-| Param | Type | Description |
-|-------|------|-------------|
-| `d` | `string \| null \| undefined` | ISO date string |
+- `GET /reporting/daily-briefings` (60 s), newest report date first. The **Archive** lists the dates; the newest is selected by default.
+- `report_date` is a Central calendar date serialized as local midnight without an offset, so the page reads its date part directly (converting from UTC would show the previous day).
+- **Generate yesterday's** (`Action: Generate Reports`): `POST /reporting/generate-daily`. The endpoint answers 200 with `status: "error"` when AI is disabled or generation fails; that shows an error toast. On success the archive refreshes and the newest report is selected. Regenerating a date replaces it.
+- **Broadcast** (`Action: Dispatch Exec Report`): `POST /reporting/broadcast` with `report_date` (`YYYY-MM-DD`), `content`, and `recipients`.
 
-### Returns
-First 10 characters of the date, or empty string if falsy.
+## Report builder
 
----
+1. **Sources**: `POST /reporting/search-articles` with `target` (up to 500 characters; terms separated by spaces, commas, or semicolons, quoted phrases, OR-combined) and `days_back` (1, 3, 7, 14, or 30). The server returns up to 30 matches and validates the terms; its error message is shown. All matches start selected.
+2. **Report brief**: analyst (defaults to the user's name, up to 120 characters) and objective (up to 4,000). **Generate** (`Action: Generate Reports`) sends `POST /reporting/generate-custom` with the selected `article_ids`, `target`, `days_back`, `objective`, and `analyst`.
+3. **Progress**: polls `GET /reporting/generate-custom-status` every 2 s. The generation id (`custom_report_gen_id`) and the finished report (`custom_report_content`) are kept in `sessionStorage`, because the status endpoint returns a finished report only once; polling resumes and the report stays available after navigating away.
+4. **Generated report** (`Action: Dispatch Exec Report`): **Save** posts `POST /reporting/save-report` with the title (up to 200 characters), the user's name as author, and the content; **Email** posts `POST /reporting/broadcast-custom` with the title and content. **New report** clears the stored report.
 
-## `Spinner()`
+## Shared library
 
-### Purpose
-Renders a rotating `Loader2` icon as a loading indicator.
-
-### Returns
-A `<Loader2>` element with a CSS spin animation.
-
-### Dependencies
-- `Loader2` icon from `lucide-react`
-
----
-
-## `ReportingPage` (named export)
-
-### Purpose
-Main reporting page with tab navigation and permission filtering.
-
-### Props
-None (uses `useAuth` for user context).
-
-### Returns
-- Title header "Reporting & Briefings"
-- Tab navigation bar with three tabs: Daily Fusion Briefing, Custom Report Builder, Shared Library
-- Conditional rendering of tab content
-
-### Flow
-1. Reads `user` from `useAuth()`.
-2. Calls `getAllowedTabs(user?.allowed_actions, "reporting")` for permission filtering.
-3. Renders filtered tab buttons.
-4. Renders `DailyFusionBriefing` (`tab === 0`), `CustomReportBuilder` (`tab === 1`), or `SharedLibrary` (`tab === 2`).
-
-### Dependencies
-- `useState`, `useEffect` from `react`
-- `useQuery`, `useMutation`, `useQueryClient` from `@tanstack/react-query`
-- `api` from `../utils/api`
-- `useAuth` from `../utils/AuthContext`
-- `getAllowedTabs` from `../utils/permissions`
-- `lucide-react` icons
-
----
-
-## `DailyFusionBriefing()`
-
-### Purpose
-AI-synthesized daily situational report covering cyber, vulnerabilities, physical hazards, and cloud infrastructure.
-
-### Returns
-- Generate Yesterday's Report button (triggers `POST /reporting/generate-daily`)
-- Success/error status indicators
-- Historical briefing selector dropdown
-- Selected briefing content display (monospace, scrollable)
-- Broadcast report form (email recipients + transmit button via `POST /reporting/broadcast`)
-
-### Flow
-1. Fetches briefings via `GET /reporting/daily-briefings` (60s refetch).
-2. Fetches config via `GET /settings/config` (60s refetch) for default SMTP recipient.
-3. `genMutation`: Generates new briefing, invalidates cache on success.
-4. `broadcastMutation`: Sends report via email with report date, content, and recipients.
-5. User selects historical briefings via dropdown (`selectedIdx`).
-
-### Dependencies
-- `useQuery`, `useMutation`, `useQueryClient` from `@tanstack/react-query`
-- `api` from `../utils/api`
-- `Spinner` (local)
-
----
-
-## `CustomReportBuilder()`
-
-### Purpose
-Search and compile intelligence articles into a formatted custom report.
-
-### Returns
-- Target Entity input field
-- Historical Depth selector (1, 3, 7, 14, 30 days)
-- Analyst name field (auto-populated from session storage)
-- AI Objective textarea with default prompt
-- Compile Custom Report button (triggers `POST /reporting/generate-custom`)
-- Generated report display area
-- Save to Library form (title input + save button via `POST /reporting/save-report`)
-
-### Flow
-1. User fills in target, depth, analyst name, and objective.
-2. `genMutation` posts to `/reporting/generate-custom`.
-3. On success, displays generated content and pre-fills a save title.
-4. `saveMutation` posts to `/reporting/save-report` and invalidates `saved-reports` cache.
-
-### Dependencies
-- `useState` from `react`
-- `useMutation`, `useQueryClient` from `@tanstack/react-query`
-- `api` from `../utils/api`
-- `lucide-react` icons
-
----
-
-## `SharedLibrary()`
-
-### Purpose
-Organization Shared Library — browsable list of saved reports with expand/collapse and delete.
-
-### Returns
-- Report count badge
-- Report list with expandable items (title, author, date)
-- Expanded report content (monospace, scrollable)
-- Delete button with confirmation dialog
-
-### Flow
-1. Fetches saved reports via `GET /reporting/saved-reports` (30s refetch).
-2. Each report renders as a collapsible row with title, author, created_at metadata.
-3. Expand/collapse managed via `expandedId` state.
-4. `deleteMutation` sends `DELETE /reporting/saved-reports/{id}` and invalidates cache.
-5. Delete requires user confirmation via `window.confirm`.
-
-### Dependencies
-- `useState` from `react`
-- `useQuery`, `useMutation`, `useQueryClient` from `@tanstack/react-query`
-- `api` from `../utils/api`
-- `lucide-react` icons
-
----
-
-## `MessageSquare({ size, ...props })`
-
-### Purpose
-Custom SVG icon component for a message/chat bubble (used in the report builder objective section).
-
-### Props
-| Prop | Type | Description |
-|------|------|-------------|
-| `size` | `number` (optional) | Width and height in pixels |
-| `...props` | `any` | Additional SVG attributes |
-
-### Returns
-An inline SVG element.
+- `GET /reporting/saved-reports` (30 s) in a table (title, author, saved time) with a text search over title, author, and content.
+- Selecting a title opens the report in a dialog. **Delete** (`Action: Dispatch Exec Report`) confirms, then sends `DELETE /reporting/saved-reports/{id}`.

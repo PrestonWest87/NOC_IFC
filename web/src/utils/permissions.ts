@@ -35,9 +35,9 @@ export const TAB_PERMISSION_MAP: Record<string, Record<string, string>> = {
     "Tab: Shift Log -> History": "history",
   },
   reporting: {
-    "Tab: Reporting -> Daily Fusion": "0",
-    "Tab: Reporting -> Report Builder": "1",
-    "Tab: Reporting -> Shared Library": "2",
+    "Tab: Reporting -> Daily Fusion": "daily",
+    "Tab: Reporting -> Report Builder": "builder",
+    "Tab: Reporting -> Shared Library": "library",
   },
   settings: {
     "Tab: Settings -> Facility Locations": "facilities",
