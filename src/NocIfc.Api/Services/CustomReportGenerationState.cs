@@ -14,12 +14,19 @@ public sealed class CustomReportGenerationState(
 
     public Guid Start(CustomReportGenerationInput input)
     {
+        // Results are normally removed when the browser fetches them; drop ones a closed tab abandoned.
+        var abandoned = DateTime.UtcNow.AddHours(-1);
+        foreach (var (key, state) in _generations)
+        {
+            if (state.Result is not null && state.StartedAt < abandoned) _generations.TryRemove(key, out _);
+        }
+
         var id = Guid.NewGuid();
-        _generations[id] = new GenerationState(
+        _generations[id] = new GenerationState(DateTime.UtcNow, 
             new CustomReportProgress("starting", "Initializing report generation...", 0), null);
         if (!restoreControl.TryBeginApiBackgroundWriter())
         {
-            _generations[id] = new GenerationState(
+            _generations[id] = new GenerationState(DateTime.UtcNow, 
                 new CustomReportProgress("error", "A database restore is in progress.", 0),
                 new CustomReportGenerationResult(false, null, "A database restore is in progress."));
             return id;
@@ -54,14 +61,14 @@ public sealed class CustomReportGenerationState(
                 progress => UpdateProgress(id, progress),
                 CancellationToken.None);
             _generations.AddOrUpdate(id,
-                _ => new GenerationState(new CustomReportProgress("error", "Generation state expired.", 0), result),
+                _ => new GenerationState(DateTime.UtcNow, new CustomReportProgress("error", "Generation state expired.", 0), result),
                 (_, state) => state with { Result = result });
         }
         catch (Exception exception)
         {
             logger.LogError(exception, "Custom report generation {GenerationId} failed.", id);
             _generations.AddOrUpdate(id,
-                _ => new GenerationState(new CustomReportProgress("error", "Report generation failed.", 0),
+                _ => new GenerationState(DateTime.UtcNow, new CustomReportProgress("error", "Report generation failed.", 0),
                     new CustomReportGenerationResult(false, null, "Report generation failed.")),
                 (_, state) => state with
                 {
@@ -77,8 +84,8 @@ public sealed class CustomReportGenerationState(
 
     private void UpdateProgress(Guid id, CustomReportProgress progress) =>
         _generations.AddOrUpdate(id,
-            _ => new GenerationState(progress, null),
+            _ => new GenerationState(DateTime.UtcNow, progress, null),
             (_, state) => state with { Progress = progress });
 
-    private sealed record GenerationState(CustomReportProgress Progress, CustomReportGenerationResult? Result);
+    private sealed record GenerationState(DateTime StartedAt, CustomReportProgress Progress, CustomReportGenerationResult? Result);
 }
