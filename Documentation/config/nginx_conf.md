@@ -4,7 +4,7 @@ This is the active `dev` production Nginx server block, copied into the web imag
 
 ## Server and static assets
 
-The server listens on container port 5173, serves the Vite production build from `/usr/share/nginx/html`, enables gzip, and serves `/health` locally. Versioned `/maps/` GeoJSON gets a one-year immutable cache header. Missing `.mjs` files return 404 instead of the SPA shell.
+The server listens on container port 5173, serves the Vite production build from `/usr/share/nginx/html`, enables gzip, and serves `/health` locally. Content-hashed Vite files under `/assets/` and versioned `/maps/` GeoJSON get a one-year immutable cache header. `index.html`, including the SPA-route fallback, and the fixed-name MapLibre worker files (`/assets/*.mjs`) are sent with `Cache-Control: no-cache`, so a deploy is picked up on the next page load. Missing `.mjs` files return 404 instead of the SPA shell.
 
 The root SPA location has an `allow 10.0.0.0/8` directive but no matching `deny all`; it is not an allowlist. Enforce network restrictions at a firewall or trusted reverse proxy.
 
