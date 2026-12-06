@@ -66,12 +66,10 @@
   "overrides": [
     {
       "files": [
-        "src/pages/AiopsRcaPage.tsx",
         "src/pages/KeywordAnalysisPage.tsx",
         "src/pages/OperationalEmailPage.tsx",
         "src/pages/ReportingPage.tsx",
-        "src/pages/ShiftLogbookPage.tsx",
-        "src/components/AIOpsMap.tsx"
+        "src/pages/ShiftLogbookPage.tsx"
       ],
       "rules": {
         "typescript/no-explicit-any": "warn",

@@ -87,7 +87,7 @@ Elastic SIEM displays a local cache of high-severity events. Manual synchronizat
 
 ### AIOps RCA
 
-Visible tabs are Active Board, Patterns, and Global; their catalog grants are `Tab: AIOps RCA -> Active Board`, `... -> Predictive Analytics`, and `... -> Global Correlation`. Dashboard polling is ten seconds when enabled; analysis polling is sixty seconds. AIOps sockets additionally require Active Board access.
+Rebuilt in `pages/aiops-rca/` (see [AiopsRcaPage](web/src/pages/AiopsRcaPage.md)). URL-backed tabs Active board (`?tab=board`), Predictive analytics (`patterns`), and Global correlation (`global`) follow the catalog grants `Tab: AIOps RCA -> Active Board`, `... -> Predictive Analytics`, and `... -> Global Correlation`. While Live is on, board polling is ten seconds and analysis polling sixty; analysis runs only with `Action: Run RCA Analysis`. AIOps sockets additionally require Active Board access.
 
 The map distinguishes:
 

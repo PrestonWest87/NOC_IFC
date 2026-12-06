@@ -91,7 +91,9 @@ Displays locally cached high-severity Elasticsearch events. The AI triage summar
 
 ## AIOps RCA (`#/aiops-rca`)
 
-The page has Active Board, Patterns, and Global tabs. Dashboard refresh defaults to ten seconds; root-cause analysis refresh defaults to sixty seconds. Both page and tab grants are needed, and server-side site-type scope filters locations, alerts, timeline events, and permitted mutations.
+The page has **Active board**, **Predictive analytics**, and **Global correlation** tabs, each with its own grant; server-side site-type scope filters locations, alerts, timeline events, and permitted changes. While **Live** is on (header), the board refreshes every ten seconds and root-cause analysis every sixty; switch to **Paused** to hold the view.
+
+The Active board shows carrier fleet events, a summary strip (sites down, unresolved alerts, needs dispatch, investigating, tickets dispatched, under maintenance), the site map with the event log, and the incidents, highest priority first. Hover a site for its status; select it (or **Manage site** on an incident) to open the site dialog, where you can mark the site up, set its workflow status, or set and clear maintenance. On an incident, **Draft ticket** loads an editable ticket from the same generator automatic tickets use, and **Send ticket** emails it to the configured Remedyforce address and marks the alerts dispatched. **Acknowledge** asks for confirmation first. Predictive analytics runs the 60-day chronic-degradation analysis on demand; Global correlation generates the multi-domain situation report (it needs access to every site type).
 
 ### Site health versus workflow
 
@@ -106,7 +108,7 @@ The page has Active Board, Patterns, and Global tabs. Dashboard refresh defaults
 
 Acknowledgement marks alerts correlated and removes them from the uncorrelated alert list, but it does not resolve their underlying status; the site remains operationally down while unresolved alerts exist. **Mark Site Up** resolves every unresolved alert for the site and clears stale Needs Dispatch/investigating state. It does not clear a maintenance window. Maintenance can be cleared from the site dialog even when no incident is active; expiry clears it after the ETR date ends in Central time.
 
-Available controls are separately permissioned: RCA analysis, acknowledgement/Mark Site Up, dispatch/ticket email, investigation, and maintenance. An acknowledged alert is not the same as a resolved alert. The current map offsets co-located sites with connector spokes and does not use the earlier red alert pulse.
+Available controls are separately permissioned: RCA analysis, acknowledgement/Mark Site Up, dispatch/ticket email, investigation, and maintenance. An acknowledged alert is not the same as a resolved alert. Root-cause analysis needs `Action: Run RCA Analysis`; without it, incidents show their alerts and status but no root cause. The map offsets co-located sites with connector spokes.
 
 ## Shift Logbook (`#/shift-logbook`)
 

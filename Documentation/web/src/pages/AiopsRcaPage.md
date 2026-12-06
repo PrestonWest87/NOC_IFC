@@ -1,145 +1,56 @@
 # AiopsRcaPage.tsx
 
-AIOps Root Cause Analysis page. Provides three tabs: Active Board (live map + correlation cards), Predictive Analytics & Chronic Degradation, and Deterministic Global Correlation Engine.
+**Source:** [`web/src/pages/AiopsRcaPage.tsx`](../../../../web/src/pages/AiopsRcaPage.tsx) and [`web/src/pages/aiops-rca/`](../../../../web/src/pages/aiops-rca/)
 
-## Current Source Behavior
+AIOps RCA page at `#/aiops-rca` (page permission `AIOps RCA`): live correlation of SolarWinds alerts with site, carrier, and regional context.
 
-Live dashboard polling is 10 seconds when enabled; analysis polling is 60 seconds. Maintenance state is sticky until manually cleared; investigating state clears when active alerts transition from present to none. Site filtering respects `user.allowed_site_types`, and RCA synchronization also arrives through the authenticated WebSocket hook.
+## Frame
 
----
+`PageShell` (full width) with URL-backed tabs (`?tab=<id>`, via `useTabParam`). Each tab needs its grant; administrators see every tab. With no granted tabs, an empty state asks the user to request access.
 
-## Constants
+| Tab id | Label | Grant | Component |
+|---|---|---|---|
+| `board` | Active board | `Tab: AIOps RCA -> Active Board` | `aiops-rca/BoardTab.tsx` |
+| `patterns` | Predictive analytics | `Tab: AIOps RCA -> Predictive Analytics` | `aiops-rca/AnalysisTabs.tsx` (`PatternsTab`) |
+| `global` | Global correlation | `Tab: AIOps RCA -> Global Correlation` | `aiops-rca/AnalysisTabs.tsx` (`GlobalTab`) |
 
-### `INITIAL_VIEW`
-- Default deck.gl MapViewState: lat `34.8`, lon `-92.2`, zoom `6`, pitch `0`.
+With the Active board grant, the header shows the update state (a pulsing dot while live, the last board refresh in Central time) and a **Live / Paused** switch.
 
-### `RCA_TAB_LABELS`
-- Values: `["Active Board", "Patterns", "Global"]`
+## Data (`aiops-rca/useRcaData.ts`)
 
-### Style Constants
-- `tabBtn(active)`: Dynamic style for tab buttons with active/inactive state.
-- `card`, `inputBase`, `btnBase`, `label`: Shared CSS property objects.
+| Query | Endpoint | Refresh while live | Enabled |
+|---|---|---|---|
+| `rca-dashboard` | `GET /rca/dashboard` | 10 s | Active board grant |
+| `rca-analyze` | `POST /rca/analyze` | 60 s | `Action: Run RCA Analysis` (which the endpoint requires) and either the Active board tab or a Predictive analytics run |
 
----
+`useAIOpsWebSocket` also invalidates or patches both keys when the server pushes a refresh.
 
-## `AiopsRcaPage` (named export)
+Sites come from the board's `locations`, limited to the user's `allowed_site_types`. Each site's alert count is its `active_issue_counts` entry (falling back to its mapped alerts). Map status: no unresolved issue is **up**; otherwise **dispatched** (every alert dispatched) beats **investigating** beats **needs dispatch** beats **down / action required**. Maintenance is an annotation (a thick blue outline), never a status color.
 
-### Purpose
-Main AIOps RCA page with live polling, site status map, alert correlation, chronic degradation analysis, and global sitrep generation.
+Incidents are the sites with analyzed clusters, root causes, or unresolved alerts, sorted by priority tier (P1 first), then name. Root causes are read from the `/rca/analyze` tuple `[cause, score, priority, evidence, blast radius, patient zero, cascade delay]`.
 
-### Props
-None (uses `useAuth` for user context).
+Mutations patch the `rca-dashboard` cache from the completed write, then refetch: `POST /rca/investigate`, `/rca/acknowledge`, `/rca/dispatch`, `/rca/needs-dispatch`, `/rca/resolve-site`, and `/rca/site-maintenance`. Investigating clears itself when a site's alerts drop from some to none. When new alerts arrive after the first load, a browser notification is shown (permission is requested once).
 
-### Returns
-- Tab navigation with three tabs
-- Tab 0: Live map with event log + incident correlation cards
-- Tab 1: Predictive analytics with deep analysis runner
-- Tab 2: Global correlation engine with sitrep generation
+## Active board (`BoardTab`)
 
-### Flow
+- **Fleet events**: a danger notice per carrier fleet outage (five or more sites on one provider), whose individual root causes the fleet event overrides.
+- **Summary strip**: sites down, unresolved alerts, needs dispatch (flagged plus new, as one figure), investigating, tickets dispatched, under maintenance.
+- **Map** (`siteMap.ts`): one pickable `sites` layer colored by status. Sites with identical coordinates fan out around a shared anchor joined by spokes. Hovering shows a card (status, alert count, dispatch, investigating, maintenance); selecting a site opens the site dialog. A legend sits on the map.
+- **Event log**: timeline events, newest first, with Central times.
+- **Incidents** (`IncidentCard`): priority, site, status and maintenance badges, alert count, root cause (or a note when the user cannot run analysis), patient zero, blast radius, who acknowledged and who dispatched, and the maintenance ETR and reason. Actions, each with its grant:
+  - **Ticket dispatched** checkbox (`Action: Dispatch RCA Tickets`): `POST /rca/dispatch` for the incident's alerts.
+  - **Draft ticket** (`Action: Dispatch RCA Tickets`): fetches the draft from `POST /rca/generate-ticket` (the generator automatic tickets use), shows it in an editable text area, and **Send ticket** posts `/rca/send-ticket` to the configured Remedyforce ticket address and marks the alerts dispatched. Results appear as toasts.
+  - **Manage site**: opens the site dialog.
+  - **Acknowledge** (`Action: Acknowledge RCA Alerts`): asks for confirmation, then acknowledges the incident's alerts and clears it from the board. Acknowledging does not resolve alerts.
 
-#### State Management
-| State | Type | Default | Description |
-|-------|------|---------|-------------|
-| `activeTab` | `number` | `0` | Active tab index |
-| `livePolling` | `boolean` | `true` | Enables 10s dashboard polling and 60s analysis polling |
-| `ticketExpanded` | `string \| null` | `null` | Site with expanded ticket panel |
-| `maintExpanded` | `string \| null` | `null` | Site with expanded maintenance panel |
-| `maintForm` | `Record<string, { status, etr, reason }>` | `{}` | Maintenance form data per site |
-| `ticketTexts` | `Record<string, string>` | `{}` | Ticket text per site |
-| `sitrepReport` | `string \| null` | `null` | Global correlation sitrep report |
-| `deepAnalysisRun` | `boolean` | `false` | Whether deep analysis has been triggered |
-| `investigatingSites` | `Set<string>` | `new Set()` | Sites marked as investigating |
-| `siteDialog` | `object \| null` | `null` | Map popup dialog state |
-| `dialogStatus` | `SiteWorkflowStatus \| null` | `null` | Selected workflow state: action required, investigating, needs dispatch, dispatched, or maintenance |
-| `dialogEtr` | `string` | today's date | Dialog ETR date |
-| `dialogReason` | `string` | `""` | Dialog reason text |
+## Site dialog (`SiteDialog`)
 
-#### Data Queries
-| Query Key | Endpoint | Interval | Description |
-|-----------|----------|----------|-------------|
-| `rca-dashboard` | `GET /rca/dashboard` | 10s (when live) | Current dashboard state |
-| `rca-analyze` | `POST /rca/analyze` | 60s (when live) | Root cause analysis |
-| `rca-sitrep` | `GET /rca/sitrep` | manual only | Global sitrep |
+Opened from the map or an incident. Shows operational health and, with `Action: Acknowledge RCA Alerts`, **Mark up · resolve N alerts** (`POST /rca/resolve-site`). Workflow status options: down / action required, investigating, needs dispatch, and ticket dispatched (`Action: Dispatch RCA Tickets`, active alerts required), and under maintenance with ETR date and notes (`Action: Manage Site Maintenance`). **Save changes** applies the writes one at a time: investigating, maintenance, dispatch (not for maintenance), then needs-dispatch. **Clear maintenance** removes maintenance with its ETR and reason. The last status change and its author are shown; errors appear in the dialog.
 
-#### Mutations
-| Mutation | Endpoint | Description |
-|----------|----------|-------------|
-| `ackMutation` | `POST /rca/acknowledge` | Acknowledge alert IDs |
-| `dispatchMutation` | `POST /rca/dispatch` | Toggle dispatch state |
-| `maintMutation` | `POST /rca/site-maintenance` | Set maintenance state |
+## Predictive analytics (`PatternsTab`)
 
-#### Tab Content
+**Run deep analysis** (`Action: Run RCA Analysis`) loads `/rca/analyze` and shows its 60-day chronic insights: top offending nodes (node, device type, site, incidents), infrastructure hotspots (site, incidents), and the AI predictive maintenance forecast as Markdown. Without history, it says no patterns were found.
 
-**Tab 0 — Active Board:**
-- Live polling toggle (10s interval for dashboard, 60s for analysis)
-- deck.gl map with:
-  - Site scatter points color-coded as Up/Clear (green), Down/Action Required (red), Needs Dispatch (bright silver/white), Investigating (amber), or Ticket Dispatched (purple); Under Maintenance is a thicker blue outline.
-  - Operational health is green when no unresolved site alerts remain, including when maintenance or workflow labels remain. Acknowledged unresolved alerts still count as active issues.
-  - Co-located sites are spread around their shared coordinates in a compact ring, with spokes and a center marker preserving the actual location. Down sites do not use the former red pulse overlay.
-  - Click handler opens a site dialog showing derived Up/Clear or Down/Action Required health, a Mark Site Up / Resolve Alerts action, and workflow choices. Dispatch workflow choices are disabled without active alerts; ETR, maintenance notes, and a dedicated Clear Maintenance action are available to authorized users.
-- Event Log sidebar (timestamped event messages)
-- Global Fleet Event banner (when fleet outages detected)
-- Incident correlation cards per site showing:
-  - Priority, site name, alert count
-  - Root cause text with patient zero
-  - Maintenance banner (when site is under maintenance)
-  - Action buttons: Ticket Dispatched checkbox, Draft & Dispatch Ticket, Acknowledge, Mark Site Up, Maintenance Controls
-  - Expanded ticket textarea with dispatch button
-  - Expanded maintenance form (status, ETR, reason, save)
+## Global correlation (`GlobalTab`)
 
-**Tab 1 — Patterns (Predictive Analytics):**
-- Run Deep Analysis button (triggers `POST /rca/analyze`)
-- Results when analysis has been run:
-  - Top Offending Nodes table (high-frequency flapping devices)
-  - Infrastructure Hotspots table (chronically unstable sites/regions)
-  - AI Predictive Maintenance Forecast (string, array, or table format)
-- Empty state when analysis hasn't been run
-
-**Tab 2 — Global (Correlation Engine):**
-- Run Global Correlation button (triggers `GET /rca/sitrep`)
-- Sitrep report display in monospace font
-- Broadcast SitRep button (triggers `POST /rca/dispatch`)
-- Empty state when correlation hasn't been run
-
-#### Derived Data
-- `sites`: Memoized mapping of locations with unresolved-alert counts (including acknowledged alerts), dispatch, and maintenance status.
-- `incidentSites`: Unique set of site names from clustered analysis, root cause, and alerts.
-- `getRc(site)`: Parses root cause data (array or object format) into structured object with cause, score, priority, evidenceLog, blastRadius, patientZero, cascadeStr.
-- `getClusterAlerts(site)`: Returns alerts for a site from clustered data or filtered alerts.
-- `chronOffNodes`, `chronHotspots`, `chronForecast`: Extracted from chronic insights data (handles multiple data formats).
-
-#### Handlers
-- `handleAcknowledge(site)`: Collects alert IDs for the site and acknowledges them.
-- `handleDispatchToggle(site, checked)`: Sets dispatch state for all alerts at the site.
-- `updateDispatchStatus(alertIds, dispatched)`: Updates dispatch flags in the dashboard query cache immediately, then refetches the current server state.
-- `handleGenerateTicket(site)`: Generates a ticket via API or falls back to formatted text.
-- `openSiteDialog(site)`: Populates the site dialog state from a site object.
-- `handleMapClick(info)`: Opens site dialog when a mapped site is clicked.
-- `handleSaveSiteDialog()`: Applies the selected workflow state through the permission-specific investigation, dispatch, and maintenance APIs.
-- `handleRunDeepAnalysis()`: Triggers analysis refetch and sets state flag.
-- `handleRunGlobalCorrelation()`: Triggers sitrep fetch and stores report.
-- `saveMaint(site)`: Saves maintenance form data via mutation.
-- `mapTooltip(info)`: Shows the map status, operational up/down state, unresolved alert count, dispatch state, investigation state, and maintenance state for the hovered site. Dynamic site names are HTML-escaped.
-- `mapLayers`: Memoized deck.gl layers for site statuses and co-location guides, with maintenance-band and alert-status styling.
-- `renderChronicTable(data, caption)`: Renders a generic tabular display for chronic insights.
-
-#### Permission Enforcement
-- `getAllowedTabs(user?.allowed_actions, "aiopsRca")` filters tabs.
-- `canDispatch` = `userAllowedActions.includes("Action: Dispatch RCA Tickets")`.
-- `canManageMaint` = `userAllowedActions.includes("Action: Manage Site Maintenance")`.
-- Dispatch/Maintenance controls are conditionally rendered based on these permissions.
-- `useEffect` enforces tab permissions on changes.
-
-### Dependencies
-- `useState`, `useMemo`, `useCallback`, `useEffect` from `react`
-- `useQuery`, `useMutation`, `useQueryClient` from `@tanstack/react-query`
-- `api` from `../utils/api`
-- `useAuth` from `../utils/AuthContext`
-- `getAllowedTabs` from `../utils/permissions`
-- `MapContainer` from `../components/MapContainer`
-- `ConusMap` from `../components/ConusMap` (MapLibre base map with a deck.gl overlay control)
-- `ScatterplotLayer` from `@deck.gl/layers`
-- `MapViewState` type from `@deck.gl/core`
-- `maplibre-gl/dist/maplibre-gl.css`
-- `lucide-react` icons (15+ icons)
+**Run global correlation** (`Action: Generate Reports`) fetches `GET /rca/sitrep` and renders the situation report as Markdown. The server requires access to every site type and answers 403 otherwise; the error is shown in the panel. There is no broadcast action: the previous **Broadcast SitRep** button posted an empty dispatch and reported success without sending anything, so it was removed.
