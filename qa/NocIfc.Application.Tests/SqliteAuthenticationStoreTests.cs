@@ -70,7 +70,14 @@ public sealed class SqliteAuthenticationStoreTests
             var disabled = await authentication.AuthenticateAsync("disabled", TestPassword, CancellationToken.None);
 
             Assert.NotNull(login);
-            Assert.True(Guid.TryParse(login.Token, out _));
+            Assert.Equal(43, login.Token.Length);
+            await using (var stored = connections.Create())
+            {
+                await stored.OpenAsync();
+                await using var tokenQuery = stored.CreateCommand();
+                tokenQuery.CommandText = "SELECT token FROM user_sessions WHERE user_id = 1";
+                Assert.Equal(CapabilityTokenHash.Sha256(login.Token), (string?)await tokenQuery.ExecuteScalarAsync());
+            }
             Assert.Equal("Alice", login.User.FullName);
             Assert.Equal("pending_approval", login.User.RecoveryEmailStatus);
             Assert.Equal("alice.pending@example.com", login.User.PendingEmail);

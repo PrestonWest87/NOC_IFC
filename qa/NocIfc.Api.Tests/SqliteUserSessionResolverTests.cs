@@ -18,7 +18,7 @@ public sealed class SqliteUserSessionResolverTests
             {
                 await connection.OpenAsync();
                 await using var command = connection.CreateCommand();
-                command.CommandText = """
+                command.CommandText = $"""
                     CREATE TABLE users (
                         id INTEGER PRIMARY KEY,
                         username TEXT NOT NULL,
@@ -44,11 +44,11 @@ public sealed class SqliteUserSessionResolverTests
                         1, 'analyst', '["Threat Telemetry"]', '["Action: Pin Articles"]', '["NOC"]');
                     INSERT INTO roles VALUES (2, 'admin', '[]', '[]', '[]');
                     INSERT INTO users VALUES (1, 'operator', 'analyst', 1, 'legacy-token', NULL);
-                    INSERT INTO user_sessions VALUES (1, 1, 'active-token', strftime('%Y-%m-%d %H:%M:%f', 'now', '-23 hours'));
-                    INSERT INTO user_sessions VALUES (3, 1, 'expired-token', strftime('%Y-%m-%d %H:%M:%f', 'now', '-25 hours'));
-                    INSERT INTO user_sessions VALUES (4, 1, 'undated-token', NULL);
+                    INSERT INTO user_sessions VALUES (1, 1, '{CapabilityTokenHash.Sha256("active-token")}', strftime('%Y-%m-%d %H:%M:%f', 'now', '-23 hours'));
+                    INSERT INTO user_sessions VALUES (3, 1, '{CapabilityTokenHash.Sha256("expired-token")}', strftime('%Y-%m-%d %H:%M:%f', 'now', '-25 hours'));
+                    INSERT INTO user_sessions VALUES (4, 1, '{CapabilityTokenHash.Sha256("undated-token")}', NULL);
                     INSERT INTO users VALUES (2, 'admin', 'admin', 1, NULL, NULL);
-                    INSERT INTO user_sessions VALUES (2, 2, 'admin-token', strftime('%Y-%m-%d %H:%M:%f', 'now'));
+                    INSERT INTO user_sessions VALUES (2, 2, '{CapabilityTokenHash.Sha256("admin-token")}', strftime('%Y-%m-%d %H:%M:%f', 'now'));
                     """;
                 await command.ExecuteNonQueryAsync();
             }

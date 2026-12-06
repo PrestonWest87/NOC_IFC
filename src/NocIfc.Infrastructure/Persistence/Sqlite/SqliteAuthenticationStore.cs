@@ -30,7 +30,7 @@ public sealed class SqliteAuthenticationStore(SqliteConnectionFactory connection
 
     public async Task<LoginUser?> CreateSessionAsync(
         LoginCredential credential,
-        string token,
+        string sessionTokenHash,
         DateTime now,
         CancellationToken cancellationToken)
     {
@@ -60,7 +60,7 @@ public sealed class SqliteAuthenticationStore(SqliteConnectionFactory connection
             insert.Transaction = transaction;
             insert.CommandText = "INSERT INTO user_sessions (user_id, token, created_at) VALUES ($user_id, $token, $now)";
             insert.Parameters.AddWithValue("$user_id", credential.Id);
-            insert.Parameters.AddWithValue("$token", token);
+            insert.Parameters.AddWithValue("$token", sessionTokenHash);
             insert.Parameters.AddWithValue("$now", FormatDatabaseDate(now));
             await insert.ExecuteNonQueryAsync(cancellationToken);
         }
@@ -81,28 +81,15 @@ public sealed class SqliteAuthenticationStore(SqliteConnectionFactory connection
         return await ReadUserAsync(connection, null, userId, cancellationToken);
     }
 
-    public async Task RevokeSessionAsync(int userId, string token, CancellationToken cancellationToken)
+    public async Task RevokeSessionAsync(int userId, string sessionTokenHash, CancellationToken cancellationToken)
     {
         await using var connection = connections.Create();
         await connection.OpenAsync(cancellationToken);
-        using var transaction = connection.BeginTransaction();
-        await using (var delete = connection.CreateCommand())
-        {
-            delete.Transaction = transaction;
-            delete.CommandText = "DELETE FROM user_sessions WHERE user_id = $user_id AND token = $token";
-            delete.Parameters.AddWithValue("$user_id", userId);
-            delete.Parameters.AddWithValue("$token", token);
-            await delete.ExecuteNonQueryAsync(cancellationToken);
-        }
-        await using (var update = connection.CreateCommand())
-        {
-            update.Transaction = transaction;
-            update.CommandText = "UPDATE users SET session_token = NULL WHERE id = $user_id AND session_token = $token";
-            update.Parameters.AddWithValue("$user_id", userId);
-            update.Parameters.AddWithValue("$token", token);
-            await update.ExecuteNonQueryAsync(cancellationToken);
-        }
-        transaction.Commit();
+        await using var delete = connection.CreateCommand();
+        delete.CommandText = "DELETE FROM user_sessions WHERE user_id = $user_id AND token = $token";
+        delete.Parameters.AddWithValue("$user_id", userId);
+        delete.Parameters.AddWithValue("$token", sessionTokenHash);
+        await delete.ExecuteNonQueryAsync(cancellationToken);
     }
 
     public async Task<bool> UpdateThemeAsync(int userId, string theme, CancellationToken cancellationToken)
@@ -202,7 +189,7 @@ public sealed class SqliteAuthenticationStore(SqliteConnectionFactory connection
         string contactInfo,
         string defaultShift,
         string theme,
-        string sessionToken,
+        string sessionTokenHash,
         DateTime now,
         CancellationToken cancellationToken)
     {
@@ -310,7 +297,7 @@ public sealed class SqliteAuthenticationStore(SqliteConnectionFactory connection
             createSession.Transaction = transaction;
             createSession.CommandText = "INSERT INTO user_sessions (user_id, token, created_at) VALUES ($user_id, $token, $now)";
             createSession.Parameters.AddWithValue("$user_id", userId);
-            createSession.Parameters.AddWithValue("$token", sessionToken);
+            createSession.Parameters.AddWithValue("$token", sessionTokenHash);
             createSession.Parameters.AddWithValue("$now", FormatDatabaseDate(now));
             await createSession.ExecuteNonQueryAsync(cancellationToken);
         }

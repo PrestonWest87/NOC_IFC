@@ -38,7 +38,7 @@ public sealed class SqliteUserSessionResolver(SqliteConnectionFactory connection
         await using (var command = connection.CreateCommand())
         {
             command.CommandText = UserQuery;
-            command.Parameters.AddWithValue("$token", token);
+            command.Parameters.AddWithValue("$token", CapabilityTokenHash.Sha256(token));
             command.Parameters.AddWithValue(
                 "$cutoff",
                 (DateTime.UtcNow - SessionLifetime).ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture));

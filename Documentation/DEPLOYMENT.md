@@ -315,7 +315,7 @@ All C# containers attach to Docker's built-in bridge network without allocating 
 
 | Area | Current behavior | Production consideration |
 |------|------------------|--------------------------|
-| REST authentication | C# session middleware protects `/api/v1/*` except explicit login, registration/recovery, health, and readiness routes. Bearer tokens are preferred; query tokens remain for compatibility. | Configure the reverse proxy and access logs so session tokens are not recorded from legacy query-string clients. |
+| REST authentication | C# session middleware protects `/api/v1/*` except explicit login, registration/recovery, health, and readiness routes. Bearer tokens only; sessions expire after 24 hours and are stored as SHA-256 hashes. | Only `/ws` carries a token in its URL, and `web/nginx.conf` logs `/ws` by default; turn its access log off if logs are shared. |
 | Authorization | Backend authorization enforces page, tab, action, administrator, and site-type grants. The shared catalog is `contracts/permission_catalog.json`, consumed by the C# API. | Keep role grants least-privilege and verify any custom roles after upgrades. |
 | Administrative routes | Administrator aliases require the administrator role; user and application settings routes use their specific permissions. | Do not expose backend ports directly to untrusted networks. |
 | CORS | `CORS_ORIGINS` is an explicit origin list; the default allows the local production and development frontends. | Set only the deployed frontend origin(s). |

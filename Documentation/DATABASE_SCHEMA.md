@@ -712,13 +712,13 @@ The Global Dashboards Operational trendlines. The `dashboard_metric_history` Wor
 
 ### 2.29 `user_sessions` — Independently Revocable Sessions
 
-Stores one opaque session token and creation timestamp per browser/device. Sessions are valid for 24 hours from `created_at`; they are deleted on logout, reset, role change, administrator revocation, or by database maintenance once expired; durable sign-in/activity timestamps live on `users`.
+Stores the SHA-256 hash of one session token (32 random bytes, never stored raw) and its creation timestamp per browser/device. Sessions are valid for 24 hours from `created_at`; they are deleted on logout, reset, role change, administrator revocation, or by database maintenance once expired; durable sign-in/activity timestamps live on `users`.
 
 | Column | Type | Nullable | Default | Index / constraint |
 |---|---|---|---|---|
 | `id` | Integer | NO | autoincrement | Primary key |
 | `user_id` | Integer | NO | — | Index; FK to `users.id` |
-| `token` | String | NO | — | Unique index |
+| `token` | String | NO | — | Unique index; lowercase hex SHA-256 of the session token |
 | `created_at` | DateTime | NO | `utcnow` | — |
 
 ### 2.30 `registration_invites` — Email-Bound Individual Invitations
