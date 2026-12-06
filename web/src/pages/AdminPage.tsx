@@ -59,7 +59,7 @@ export function AdminPage() {
     .filter(group => group.sections.length > 0);
 
   return (
-    <PageShell eyebrow="Administration · Access-controlled" title="Administration" description="Reference data, platform configuration, user access, and recovery.">
+    <PageShell title="Administration">
       {groups.length === 0 ? (
         <EmptyState icon={ShieldOff} title="No admin sections" description="Your role does not include any admin sections. Personal settings are under Account settings in the sidebar." />
       ) : (

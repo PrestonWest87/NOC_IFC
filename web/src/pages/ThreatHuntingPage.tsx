@@ -16,7 +16,6 @@ const TABS: PageTab<TabId>[] = [
   { id: "hunt", label: "Deep hunt" },
   { id: "siem", label: "Elastic SIEM" },
 ];
-const EYEBROW = "Detection · Indicator workflow";
 
 /** Threat Hunting & IOCs: extracted indicators, intelligence hunts with detection templates, and Elastic SIEM triage. */
 export function ThreatHuntingPage() {
@@ -25,7 +24,7 @@ export function ThreatHuntingPage() {
   const tabs = TABS.filter(tab => isAdministrator(user) || allowed.has(tab.id));
 
   return tabs.length === 0 ? (
-    <PageShell eyebrow={EYEBROW} title="Threat Hunting & IOCs">
+    <PageShell title="Threat Hunting & IOCs">
       <EmptyState icon={ShieldOff} title="No hunting tabs" description="Your role does not include any Threat Hunting tabs. Contact an administrator to request access." />
     </PageShell>
   ) : <Hunting tabs={tabs} />;
@@ -35,7 +34,7 @@ function Hunting({ tabs }: { tabs: PageTab<TabId>[] }) {
   const { user } = useAuth();
   const [tab, setTab] = useTabParam(tabs);
   return (
-    <PageShell eyebrow={EYEBROW} title="Threat Hunting & IOCs" description="Inspect indicators, their source context, and the detection work they drive."
+    <PageShell title="Threat Hunting & IOCs"
       tabs={tabs} activeTab={tab} onTabChange={setTab} width="full">
       {tab === "ioc" && <IocTab />}
       {tab === "hunt" && <HuntTab />}

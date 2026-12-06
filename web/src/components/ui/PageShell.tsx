@@ -7,11 +7,9 @@ export interface PageTab<T extends string = string> {
 }
 
 interface PageShellProps<T extends string> {
-  /** Small uppercase context line above the title, e.g. "Operations · Handoff". */
-  eyebrow?: string;
+  /** Browser tab title and the page's (visually hidden) heading; the status bar already shows the page name. */
   title: string;
-  description?: ReactNode;
-  /** Right side of the header: buttons, or status text such as "Updated 10:34 CT". */
+  /** Right end of the tab row (or a slim row of its own without tabs): buttons, or status text such as "Updated 10:34 CT". */
   actions?: ReactNode;
   tabs?: readonly PageTab<T>[];
   activeTab?: T;
@@ -22,8 +20,8 @@ interface PageShellProps<T extends string> {
 }
 
 /** Accessible tab row: arrow keys, Home, and End move between tabs; it scrolls sideways on narrow screens. */
-function TabList<T extends string>({ tabs, active, onChange, idPrefix }: {
-  tabs: readonly PageTab<T>[]; active: T; onChange: (id: T) => void; idPrefix: string;
+function TabList<T extends string>({ tabs, active, onChange, idPrefix, actions }: {
+  tabs: readonly PageTab<T>[]; active: T; onChange: (id: T) => void; idPrefix: string; actions?: ReactNode;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -38,8 +36,10 @@ function TabList<T extends string>({ tabs, active, onChange, idPrefix }: {
   };
 
   return (
-    <div ref={listRef} role="tablist" onKeyDown={onKeyDown}
-      className="-mx-4 mb-5 flex overflow-x-auto border-b border-line px-4 text-xs [scrollbar-width:none] sm:mx-0 sm:px-0">
+    // The tab list keeps its own bottom rule (selected tabs overlap it); the actions cell continues the rule.
+    <div className="-mx-4 mb-5 flex flex-wrap px-4 sm:mx-0 sm:px-0">
+      <div ref={listRef} role="tablist" onKeyDown={onKeyDown}
+        className="flex min-w-0 flex-1 overflow-x-auto border-b border-line text-xs [scrollbar-width:none]">
       {tabs.map(tab => {
         const selected = tab.id === active;
         return (
@@ -61,16 +61,18 @@ function TabList<T extends string>({ tabs, active, onChange, idPrefix }: {
         );
       })}
     </div>
+      {actions && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-b border-line py-1.5 pl-4 text-[11px] text-fg-muted max-sm:w-full">{actions}</div>}
+    </div>
   );
 }
 
 /**
- * Standard page frame inside the app shell: a width-scaled container, the page header
- * (eyebrow, title, description, actions), an optional tab row, and the page content.
- * The browser tab title follows `title`.
+ * Standard page frame inside the app shell: a width-scaled container, an optional tab row with the page actions at
+ * its right end, and the page content. There is no visible page header: the status bar names the page, so `title`
+ * sets the browser tab title and a visually hidden `h1` for screen readers.
  */
 export function PageShell<T extends string>({
-  eyebrow, title, description, actions, tabs, activeTab, onTabChange, width = "contained", children,
+  title, actions, tabs, activeTab, onTabChange, width = "contained", children,
 }: PageShellProps<T>) {
   const idPrefix = useId().replace(/:/g, "");
   const hasTabs = Boolean(tabs?.length && activeTab && onTabChange);
@@ -81,16 +83,10 @@ export function PageShell<T extends string>({
 
   return (
     <div className={`mx-auto w-full px-4 py-5 sm:px-6 lg:px-8 lg:py-7 3xl:px-10 4xl:px-16 ${width === "contained" ? "max-w-[1460px] 3xl:max-w-[1700px] 4xl:max-w-[2100px]" : ""}`}>
-      <header className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
-        <div className="min-w-0">
-          {eyebrow && <p className="mb-2 text-[10px] font-semibold tracking-[.15em] text-accent-cyan uppercase">{eyebrow}</p>}
-          <h1 className="text-2xl font-semibold tracking-[-.02em] text-fg lg:text-[27px] 4xl:text-[32px]">{title}</h1>
-          {description && <p className="mt-1.5 max-w-prose text-[13px] text-fg-secondary">{description}</p>}
-        </div>
-        {actions && <div className="flex shrink-0 flex-wrap items-center gap-2 text-[11px] text-fg-muted sm:justify-end sm:text-right">{actions}</div>}
-      </header>
-
-      {hasTabs && <TabList tabs={tabs!} active={activeTab!} onChange={onTabChange!} idPrefix={idPrefix} />}
+      <h1 className="sr-only">{title}</h1>
+      {hasTabs
+        ? <TabList tabs={tabs!} active={activeTab!} onChange={onTabChange!} idPrefix={idPrefix} actions={actions} />
+        : actions && <div className="mb-4 flex flex-wrap items-center justify-end gap-2 text-[11px] text-fg-muted">{actions}</div>}
 
       {hasTabs ? (
         <div key={activeTab} id={`${idPrefix}-panel`} role="tabpanel" aria-labelledby={`${idPrefix}-tab-${activeTab}`} className="animate-fade-in">

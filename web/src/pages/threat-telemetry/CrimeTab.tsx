@@ -97,7 +97,7 @@ export function CrimeTab({ canSync }: { canSync: boolean }) {
 
   return (
     <div className="grid gap-5">
-      <section aria-label="Perimeter filters" className="flex flex-col gap-3 border-y border-line py-4 sm:flex-row sm:items-center sm:justify-between">
+      <section aria-label="Perimeter filters" className="flex flex-col gap-3 border-b border-line pb-4 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-fg">
           {query.isLoading ? "Loading incidents…" : <><strong className="font-semibold">{crimes.length}</strong> incident{crimes.length === 1 ? "" : "s"} within {radius} mi of HQ · last 7 days</>}
         </p>

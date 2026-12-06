@@ -57,7 +57,7 @@ export function SiemTab({ canSync, canTriage }: { canSync: boolean; canTriage: b
 
   return (
     <div className="grid gap-5">
-      <section aria-label="SIEM summary" className="flex flex-col gap-4 border-y border-line py-4 sm:flex-row sm:items-center sm:justify-between">
+      <section aria-label="SIEM summary" className="flex flex-col gap-4 border-b border-line pb-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap gap-x-8 gap-y-3 sm:gap-0 sm:divide-x sm:divide-line">
           <Stat className="sm:pr-5" label="Local events · 24h" value={query.isLoading ? "—" : query.data?.total ?? events.length} />
           <Stat className="sm:px-5" label="Unique source IPs" value={query.isLoading ? "—" : stats.ips} />

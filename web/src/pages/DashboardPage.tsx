@@ -30,7 +30,7 @@ export function DashboardPage() {
   const tabs = TABS.filter(tab => isAdministrator(user) || allowed.has(tab.grant));
 
   return tabs.length === 0 ? (
-    <PageShell eyebrow="Operations · Situational awareness" title="Global Dashboards">
+    <PageShell title="Global Dashboards">
       <EmptyState icon={ShieldOff} title="No dashboard tabs" description="Your role does not include any Global Dashboards tabs. Contact an administrator to request access." />
     </PageShell>
   ) : <Dashboards tabs={tabs} />;
@@ -47,9 +47,7 @@ function Dashboards({ tabs }: { tabs: PageTab<TabId>[] }) {
 
   return (
     <PageShell
-      eyebrow="Operations · Situational awareness"
       title="Global Dashboards"
-      description="A concise read on current posture and the work that needs attention."
       tabs={tabs}
       activeTab={tab}
       onTabChange={setTab}

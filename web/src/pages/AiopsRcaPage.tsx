@@ -18,7 +18,6 @@ const TABS: (PageTab<TabId> & { grant: string })[] = [
   { id: "patterns", label: "Predictive analytics", grant: "1" },
   { id: "global", label: "Global correlation", grant: "2" },
 ];
-const EYEBROW = "Operations · Incident response";
 const LIVE_OPTIONS = [{ id: "live", label: "Live" }, { id: "paused", label: "Paused" }] as const;
 
 /**
@@ -31,7 +30,7 @@ export function AiopsRcaPage() {
   const tabs = TABS.filter(tab => isAdministrator(user) || allowed.has(tab.grant));
 
   return tabs.length === 0 ? (
-    <PageShell eyebrow={EYEBROW} title="AIOps RCA">
+    <PageShell title="AIOps RCA">
       <EmptyState icon={ShieldOff} title="No AIOps RCA tabs" description="Your role does not include any AIOps RCA tabs. Contact an administrator to request access." />
     </PageShell>
   ) : <Rca tabs={tabs} />;
@@ -58,8 +57,7 @@ function Rca({ tabs }: { tabs: PageTab<TabId>[] }) {
   };
 
   return (
-    <PageShell eyebrow={EYEBROW} title="AIOps RCA" width="full"
-      description="Live correlation of monitoring alerts with site, carrier, and regional intelligence."
+    <PageShell title="AIOps RCA" width="full"
       tabs={tabs} activeTab={tab} onTabChange={setTab}
       actions={hasBoard && <>
         <StatusDot tone={live ? "success" : "neutral"} pulse={live}>

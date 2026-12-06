@@ -40,7 +40,7 @@ export function CloudTab({ canSync }: { canSync: boolean }) {
 
   return (
     <div className="grid gap-5">
-      <section aria-label="Cloud summary" className="flex flex-col gap-3 border-y border-line py-4 sm:flex-row sm:items-center sm:justify-between">
+      <section aria-label="Cloud summary" className="flex flex-col gap-3 border-b border-line pb-4 sm:flex-row sm:items-center sm:justify-between">
         <p className="flex items-center gap-2 text-sm text-fg">
           {outages.isLoading ? "Checking provider status…" : active.length === 0
             ? <><CheckCircle2 className="size-4 text-accent-green" aria-hidden />All tracked SaaS and IaaS providers are clear.</>

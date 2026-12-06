@@ -76,7 +76,7 @@ export function KevTab({ canSync }: { canSync: boolean }) {
 
   return (
     <div className="grid gap-5">
-      <section aria-label="KEV summary" className="flex flex-col gap-4 border-y border-line py-4 sm:flex-row sm:items-center sm:justify-between">
+      <section aria-label="KEV summary" className="flex flex-col gap-4 border-b border-line pb-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap gap-x-8 gap-y-3 sm:gap-0 sm:divide-x sm:divide-line">
           <Stat className="sm:pr-5" label="Added · 30 days" value={query.isLoading ? "—" : kevs.length} />
           <Stat className="sm:px-5" label="Added · 7 days" value={query.isLoading ? "—" : stats.lastWeek} tone={stats.lastWeek > 0 ? "warning" : "neutral"} />

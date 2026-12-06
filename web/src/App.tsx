@@ -8,7 +8,8 @@ import { PageShell } from "./components/ui/PageShell";
 import { Toaster } from "./components/ui/Toaster";
 import { dismissToast, toast } from "./utils/toast";
 import { Button } from "./components/ui/Button";
-import { RotateCw } from "lucide-react";
+import { RotateCw, ShieldOff, TriangleAlert } from "lucide-react";
+import { EmptyState } from "./components/ui/Data";
 import { LoginPage } from "./pages/LoginPage";
 import { RegistrationPage } from "./pages/RegistrationPage";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
@@ -54,8 +55,10 @@ class PageErrorBoundary extends Component<{ children: ReactNode }, { error: Erro
   render() {
     if (this.state.error) {
       return (
-        <PageShell eyebrow="Workspace error" title="This page failed to load" description={this.state.error.message}
-          actions={<Button icon={RotateCw} onClick={() => window.location.reload()}>Reload page</Button>} />
+        <PageShell title="This page failed to load">
+          <EmptyState icon={TriangleAlert} title="This page failed to load" description={this.state.error.message}
+            action={<Button icon={RotateCw} onClick={() => window.location.reload()}>Reload page</Button>} />
+        </PageShell>
       );
     }
     return this.props.children;
@@ -95,8 +98,10 @@ function PageGuard({ page, children }: { page: string; children: ReactNode }) {
   if (hasPagePermission(user, page)) return children;
   return (
     <div role="alert">
-      <PageShell eyebrow="Access denied" title={page}
-        description={<>Your role does not include the <strong className="text-fg">{page}</strong> page. Contact an administrator to request access. Your session is still active.</>} />
+      <PageShell title={page}>
+        <EmptyState icon={ShieldOff} title="Access denied"
+          description={<>Your role does not include the <strong className="text-fg">{page}</strong> page. Contact an administrator to request access. Your session is still active.</>} />
+      </PageShell>
     </div>
   );
 }

@@ -4,7 +4,9 @@
 
 ## Overview
 
-Standard frame for a page inside the app shell (`Layout`). Every redesigned page renders one `PageShell`, then lays out `Panel`s inside it. The access-denied (`PageGuard`) and page-error (`PageErrorBoundary`) screens in `App.tsx` use it too.
+Standard frame for a page inside the app shell (`Layout`). Every redesigned page renders one `PageShell`, then lays out `Panel`s inside it. The access-denied (`PageGuard`) and page-error (`PageErrorBoundary`) screens in `App.tsx` use it too, with their message in an `EmptyState`.
+
+There is no visible page header (no eyebrow, title, or description): the status bar already names the page, so content starts with the tab row. New pages should not add their own header or flavor text.
 
 ```tsx
 const TABS = [{ id: "operational", label: "Operational" }, { id: "global", label: "Global Risk" }] as const;
@@ -12,8 +14,7 @@ const TABS = [{ id: "operational", label: "Operational" }, { id: "global", label
 export function DashboardPage() {
   const [tab, setTab] = useTabParam(TABS);
   return (
-    <PageShell eyebrow="Operations · Central region" title="Global Dashboards"
-      description="A concise read on current posture." actions={<span>Updated 10:34 CT</span>}
+    <PageShell title="Global Dashboards" actions={<span>Updated 10:34 CT</span>}
       tabs={TABS} activeTab={tab} onTabChange={setTab}>
       {tab === "operational" && <Panel title="Priority incidents" flush>…</Panel>}
     </PageShell>
@@ -25,15 +26,13 @@ export function DashboardPage() {
 
 | Prop | Description |
 |---|---|
-| `eyebrow` | Small uppercase accent line above the title (`Area · Context`). |
-| `title` | Page heading (`h1`); also sets `document.title` to `<title> · NOC Intelligence Fusion Center`. |
-| `description` | One-line summary under the title. |
-| `actions` | Right side of the header: buttons or status text. Stacks under the title on small screens. |
+| `title` | Sets `document.title` to `<title> · NOC Intelligence Fusion Center` and a visually hidden `h1` (`sr-only`) for screen readers. Not shown on screen. |
+| `actions` | Buttons or status text at the right end of the tab row, which continues the tab row's bottom rule; on phones they take their own line. Without tabs, a slim right-aligned row above the content. |
 | `tabs`, `activeTab`, `onTabChange` | Optional tab row. Tabs render only when all three are given. |
 | `width` | `contained` (default): max width 1460px, 1700px at `3xl`, 2100px at `4xl`. `full`: no max width, for map/board pages. |
 | `children` | Page content. With tabs, it is wrapped in a `tabpanel` that fades in on each tab change. |
 
-Horizontal padding matches the `Layout` header at each breakpoint so the page edge lines up with the breadcrumb.
+Horizontal padding matches the `Layout` status bar at each breakpoint so the page edge lines up with it.
 
 ## Tabs
 

@@ -65,7 +65,7 @@ export function InternalRiskTab({ briefs, canGenerateSnapshot, canGenerateBrief,
         </Panel>
       ) : (
         <>
-          <section aria-label="Internal asset posture" className="flex flex-col gap-4 border-y border-line py-4 lg:flex-row lg:items-center lg:justify-between">
+          <section aria-label="Internal asset posture" className="flex flex-col gap-4 border-b border-line pb-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-center gap-5">
               <div>
                 <span className="text-[10px] font-semibold tracking-[.12em] text-fg-muted uppercase">Internal asset posture · CIS</span>

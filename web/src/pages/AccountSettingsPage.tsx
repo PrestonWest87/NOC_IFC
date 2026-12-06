@@ -61,7 +61,7 @@ export function AccountSettingsPage() {
   const [section, setSection] = useTabParam(groups.flatMap(group => group.sections));
 
   return (
-    <PageShell eyebrow="Personal · Your account" title="Account settings" description="Your profile, sign-in security, and how the workspace looks for you.">
+    <PageShell title="Account settings">
       <SectionLayout label="Account settings sections" groups={groups} active={section} onChange={setSection}>
         <div className="max-w-[1050px]">
           {section === "profile" && <ProfileSection user={user} onSaved={refreshUser} />}

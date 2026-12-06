@@ -29,7 +29,6 @@ const TABS: PageTab<TabId>[] = [
 ];
 /** Tabs whose grants allow `/regional/sync-hazards`. */
 const SYNC_TABS: TabId[] = ["geospatial", "executive", "hazard"];
-const EYEBROW = "Physical risk · Regional operations";
 
 /**
  * Regional Grid: NWS, SPC, USGS, and wildfire hazards against monitored sites across Arkansas and its 50-mile border
@@ -41,7 +40,7 @@ export function RegionalGridPage() {
   const tabs = TABS.filter(tab => isAdministrator(user) || allowed.has(tab.id));
 
   return tabs.length === 0 ? (
-    <PageShell eyebrow={EYEBROW} title="Regional Grid">
+    <PageShell title="Regional Grid">
       <EmptyState icon={ShieldOff} title="No Regional Grid tabs" description="Your role does not include any Regional Grid tabs. Contact an administrator to request access." />
     </PageShell>
   ) : <RegionalGrid tabs={tabs} />;
@@ -66,7 +65,7 @@ function RegionalGrid({ tabs }: { tabs: PageTab<TabId>[] }) {
   });
 
   return (
-    <PageShell eyebrow={EYEBROW} title="Regional Grid" description="Weather, hazards, and monitored sites in one spatial view."
+    <PageShell title="Regional Grid"
       actions={canSync && <Button size="sm" icon={RefreshCw} loading={sync.isPending} onClick={() => sync.mutate()}>Sync hazards</Button>}
       tabs={tabs} activeTab={tab} onTabChange={setTab} width="full">
       <div className="grid gap-4">

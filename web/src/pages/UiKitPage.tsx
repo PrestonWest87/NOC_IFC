@@ -21,7 +21,7 @@ export function UiKitPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
 
   return (
-    <PageShell eyebrow="Development · Reference" title="UI kit" description="Shared components in components/ui/, on the current theme."
+    <PageShell title="UI kit"
       actions={<Button variant="primary" icon={Plus} onClick={() => setDialogOpen(true)}>Open dialog</Button>}
       tabs={TABS} activeTab={tab} onTabChange={setTab}>
       {tab === "controls" ? (

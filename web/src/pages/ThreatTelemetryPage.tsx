@@ -18,7 +18,6 @@ const TABS: (PageTab<TabId> & { grant: string })[] = [
   { id: "cloud", label: "Cloud services", grant: "2" },
   { id: "crime", label: "Perimeter crime", grant: "3" },
 ];
-const EYEBROW = "Intelligence · Feed triage";
 
 /**
  * Threat Telemetry: RSS triage, CISA KEVs, cloud service health, and perimeter crime. Each tab needs its
@@ -30,7 +29,7 @@ export function ThreatTelemetryPage() {
   const tabs = TABS.filter(tab => isAdministrator(user) || allowed.has(tab.grant));
 
   return tabs.length === 0 ? (
-    <PageShell eyebrow={EYEBROW} title="Threat Telemetry">
+    <PageShell title="Threat Telemetry">
       <EmptyState icon={ShieldOff} title="No telemetry tabs" description="Your role does not include any Threat Telemetry tabs. Contact an administrator to request access." />
     </PageShell>
   ) : <Telemetry tabs={tabs} />;
@@ -44,7 +43,7 @@ function Telemetry({ tabs }: { tabs: PageTab<TabId>[] }) {
   const dashboardArticles = hasPagePermission(user, "Global Dashboards") && hasActionPermission(user, "Tab: Dashboards -> Operational");
 
   return (
-    <PageShell eyebrow={EYEBROW} title="Threat Telemetry" description="Triage external reporting and regional signals."
+    <PageShell title="Threat Telemetry"
       tabs={tabs} activeTab={tab} onTabChange={setTab} width="full">
       {tab === "rss" && (
         <RssTab canSync={canSync} actions={{
