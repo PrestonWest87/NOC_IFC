@@ -116,7 +116,7 @@ Custom roles are not broadened on normal startup. Role creation validates grants
 
 | Boundary | Enforcement |
 |---|---|
-| HTTP authentication | Middleware authenticates protected `/api/v1/*` requests from a Bearer token. `token` and `session_token` query parameters remain supported for compatibility. Public auth/recovery, health/readiness, and restore-status routes are explicit exceptions. |
+| HTTP authentication | Middleware authenticates protected `/api/v1/*` requests from a Bearer token; query-string tokens are not accepted, and sessions expire 24 hours after sign-in. Public auth/recovery, health/readiness, and restore-status routes are explicit exceptions. |
 | Page/tab/action | Router and handler dependencies check exact catalog keys. A 401 means no valid active session; a 403 means the session is valid but a required grant is missing. |
 | Operational Email | Every `/operational-email/*` route requires the `Operational Email` page grant. Shared template-default updates also require an administrator role; sending, scheduling, cancellation, and message-level edits have no separate action grant. |
 | Resource Allocation | Every `/resources/*` route requires the `Resource Allocation` page grant. Equipment and personnel create/update/delete require `Action: Manage Resources`; the `/assignment` routes require `Action: Allocate Resources` or `Action: Manage Resources`; `PUT /resources/home-base` requires an administrator role. |

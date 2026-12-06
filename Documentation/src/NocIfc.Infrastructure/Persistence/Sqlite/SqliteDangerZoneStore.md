@@ -18,6 +18,7 @@ Implements `IDangerZoneStore` with hard-coded table allowlists. `DeleteRecordAsy
 | SolarWinds alerts | 60 days. |
 | Regional hazards | Non-active rows older than 48 hours. |
 | Regional outages / BGP anomalies | 12 hours. |
+| User sessions | Rows older than the 24-hour session lifetime, or without `created_at`. |
 | CISA KEV rows | 7 days by `date_added`. |
 | Cloud outages | Resolved 24 hours; unresolved 14 days by `updated_at`. |
 | Crime incidents | 7 days. |

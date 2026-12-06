@@ -8,15 +8,17 @@ namespace NocIfc.Infrastructure.Persistence.Sqlite;
 
 public sealed class SqliteUserSessionResolver(SqliteConnectionFactory connections, SiteTypeQueries siteTypes) : IUserSessionResolver
 {
+    public static readonly TimeSpan SessionLifetime = TimeSpan.FromHours(24);
+
     private const string UserQuery = """
         SELECT u.id, u.username, COALESCE(NULLIF(u.role, ''), 'analyst'), u.is_active,
                u.last_activity_at, r.allowed_pages, r.allowed_actions, r.allowed_site_types
         FROM users AS u
         LEFT JOIN roles AS r ON r.name = u.role
         WHERE u.is_active = 1
-          AND (
-            EXISTS (SELECT 1 FROM user_sessions AS s WHERE s.user_id = u.id AND s.token = $token)
-            OR u.session_token = $token
+          AND EXISTS (
+            SELECT 1 FROM user_sessions AS s
+            WHERE s.user_id = u.id AND s.token = $token AND s.created_at >= $cutoff
           )
         LIMIT 1
         """;
@@ -37,6 +39,9 @@ public sealed class SqliteUserSessionResolver(SqliteConnectionFactory connection
         {
             command.CommandText = UserQuery;
             command.Parameters.AddWithValue("$token", token);
+            command.Parameters.AddWithValue(
+                "$cutoff",
+                (DateTime.UtcNow - SessionLifetime).ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture));
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
             if (!await reader.ReadAsync(cancellationToken))
             {

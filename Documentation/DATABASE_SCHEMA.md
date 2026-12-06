@@ -236,7 +236,7 @@ The schema EF adopted is Alembic head `20261125_0025`; revisions `20261111_0012`
 | `username` | String | YES | — | YES (unique) | UNIQUE |
 | `password_hash` | String | YES | — | — | bcrypt hash |
 | `role` | String | YES | `"analyst"` | YES | Logical role name → `roles.name`; no SQL foreign key |
-| `session_token` | String | YES | NULL | YES | Session tracking |
+| `session_token` | String | YES | NULL | YES | Legacy; no longer written or accepted for authentication (sessions live in `user_sessions`) |
 | `full_name` | String | YES | NULL | — | Display name |
 | `job_title` | String | YES | NULL | — | Role description |
 | `contact_info` | String | YES | NULL | — | Email/phone |
@@ -712,7 +712,7 @@ The Global Dashboards Operational trendlines. The `dashboard_metric_history` Wor
 
 ### 2.29 `user_sessions` — Independently Revocable Sessions
 
-Stores one opaque session token and creation timestamp per browser/device. Sessions are deleted on logout, reset, role change, or administrator revocation; durable sign-in/activity timestamps live on `users`.
+Stores one opaque session token and creation timestamp per browser/device. Sessions are valid for 24 hours from `created_at`; they are deleted on logout, reset, role change, administrator revocation, or by database maintenance once expired; durable sign-in/activity timestamps live on `users`.
 
 | Column | Type | Nullable | Default | Index / constraint |
 |---|---|---|---|---|

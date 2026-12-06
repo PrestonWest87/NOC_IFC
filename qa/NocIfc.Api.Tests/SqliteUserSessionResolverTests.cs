@@ -9,7 +9,7 @@ namespace NocIfc.Api.Tests;
 public sealed class SqliteUserSessionResolverTests
 {
     [Fact]
-    public async Task ResolvesActiveAndLegacySessionsWithRoleGrants()
+    public async Task ResolvesOnlyUnexpiredSessionsWithRoleGrants()
     {
         var databasePath = Path.Combine(Path.GetTempPath(), $"noc-ifc-session-{Guid.NewGuid():N}.sqlite");
         try
@@ -30,7 +30,8 @@ public sealed class SqliteUserSessionResolverTests
                     CREATE TABLE user_sessions (
                         id INTEGER PRIMARY KEY,
                         user_id INTEGER NOT NULL,
-                        token TEXT NOT NULL
+                        token TEXT NOT NULL,
+                        created_at TEXT
                     );
                     CREATE TABLE roles (
                         id INTEGER PRIMARY KEY,
@@ -43,9 +44,11 @@ public sealed class SqliteUserSessionResolverTests
                         1, 'analyst', '["Threat Telemetry"]', '["Action: Pin Articles"]', '["NOC"]');
                     INSERT INTO roles VALUES (2, 'admin', '[]', '[]', '[]');
                     INSERT INTO users VALUES (1, 'operator', 'analyst', 1, 'legacy-token', NULL);
-                    INSERT INTO user_sessions VALUES (1, 1, 'active-token');
+                    INSERT INTO user_sessions VALUES (1, 1, 'active-token', strftime('%Y-%m-%d %H:%M:%f', 'now', '-23 hours'));
+                    INSERT INTO user_sessions VALUES (3, 1, 'expired-token', strftime('%Y-%m-%d %H:%M:%f', 'now', '-25 hours'));
+                    INSERT INTO user_sessions VALUES (4, 1, 'undated-token', NULL);
                     INSERT INTO users VALUES (2, 'admin', 'admin', 1, NULL, NULL);
-                    INSERT INTO user_sessions VALUES (2, 2, 'admin-token');
+                    INSERT INTO user_sessions VALUES (2, 2, 'admin-token', strftime('%Y-%m-%d %H:%M:%f', 'now'));
                     """;
                 await command.ExecuteNonQueryAsync();
             }
@@ -56,6 +59,8 @@ public sealed class SqliteUserSessionResolverTests
 
             var activeUser = await resolver.ResolveAsync("active-token", CancellationToken.None);
             var legacyUser = await resolver.ResolveAsync("legacy-token", CancellationToken.None);
+            var expiredUser = await resolver.ResolveAsync("expired-token", CancellationToken.None);
+            var undatedUser = await resolver.ResolveAsync("undated-token", CancellationToken.None);
             var unknownUser = await resolver.ResolveAsync("unknown-token", CancellationToken.None);
             var adminUser = await resolver.ResolveAsync("admin-token", CancellationToken.None);
             var roles = await new SqliteRoleDirectory(new SqliteConnectionFactory($"sqlite:///{databasePath}"))
@@ -65,7 +70,9 @@ public sealed class SqliteUserSessionResolverTests
             Assert.Equal(new[] { "Threat Telemetry" }, activeUser?.AllowedPages);
             Assert.Equal(new[] { "Action: Pin Articles" }, activeUser?.AllowedActions);
             Assert.Equal(new[] { "NOC" }, activeUser?.AllowedSiteTypes);
-            Assert.Equal("operator", legacyUser?.Username);
+            Assert.Null(legacyUser);
+            Assert.Null(expiredUser);
+            Assert.Null(undatedUser);
             Assert.Null(unknownUser);
             Assert.Contains("Settings & Admin", adminUser!.AllowedPages);
             Assert.Contains("Action: Manage Roles", adminUser.AllowedActions);

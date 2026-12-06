@@ -106,7 +106,7 @@ public sealed class SqliteRegistrationTests
             Assert.Equal("Bob.Example@example.com", reader.GetString(0));
             Assert.Equal("bob.example@example.com", reader.GetString(1));
             Assert.False(reader.IsDBNull(2));
-            Assert.Equal(registration.Token, reader.GetString(3));
+            Assert.True(reader.IsDBNull(3));
             Assert.Equal(1, reader.GetInt32(4));
             Assert.False(reader.IsDBNull(5));
             Assert.Equal(tokenHash, reader.GetString(6));

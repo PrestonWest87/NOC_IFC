@@ -282,7 +282,7 @@ public sealed class SqliteAuthenticationStore(SqliteConnectionFactory connection
                     contact_info, default_shift, theme, account_type, email, email_normalized,
                     email_verified_at, is_active, created_at, last_login_at, last_activity_at
                 ) VALUES (
-                    $username, $password_hash, $role, $session_token, $full_name, $job_title,
+                    $username, $password_hash, $role, NULL, $full_name, $job_title,
                     $contact_info, $default_shift, $theme, 'individual', $email, $email_normalized,
                     $now, 1, $now, $now, $now
                 )
@@ -290,7 +290,6 @@ public sealed class SqliteAuthenticationStore(SqliteConnectionFactory connection
             createUser.Parameters.AddWithValue("$username", username);
             createUser.Parameters.AddWithValue("$password_hash", passwordHash);
             createUser.Parameters.AddWithValue("$role", role);
-            createUser.Parameters.AddWithValue("$session_token", sessionToken);
             createUser.Parameters.AddWithValue("$full_name", fullName);
             createUser.Parameters.AddWithValue("$job_title", jobTitle);
             createUser.Parameters.AddWithValue("$contact_info", contactInfo);

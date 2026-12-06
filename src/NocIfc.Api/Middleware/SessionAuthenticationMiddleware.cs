@@ -103,9 +103,6 @@ public sealed class SessionAuthenticationMiddleware(
             }
         }
 
-        return context.Request.Query["token"].ToString()
-            is { Length: > 0 } token
-                ? token
-                : context.Request.Query["session_token"].ToString();
+        return "";
     }
 }

@@ -8,7 +8,7 @@ The active C# OpenAPI schema contains 214 HTTP operations. It was compared with 
 
 ## Authentication
 
-The API installs `authentication_middleware` for `/api/v1/*`. Login, invitation validation/registration, password-reset request/completion, and recovery-email verification are public. Protected routes accept `Authorization: Bearer <session-token>` and retain `token`/`session_token` query parameters for compatibility. Route dependencies enforce page, tab, action, role, and site-type permissions.
+The API installs `authentication_middleware` for `/api/v1/*`. Login, invitation validation/registration, password-reset request/completion, and recovery-email verification are public. Protected routes require `Authorization: Bearer <session-token>`; query-string tokens are rejected. Sessions expire 24 hours after sign-in. Route dependencies enforce page, tab, action, role, and site-type permissions.
 
 401 responses mean the session is missing, invalid, revoked, or belongs to an inactive account; 403 responses preserve the session and return a structured permission error, for example `detail.code = "permission_denied"` with the missing `permission`. Site-scope denials use `detail.code = "site_scope_denied"`. Request binding/validation failures return HTTP 422 with a FastAPI-style `detail` error list.
 
@@ -41,7 +41,7 @@ Public body: `{token, password, full_name, job_title, contact_info, default_shif
 
 ### GET /auth/me
 
-Returns the authenticated user object with permissions attached. Send `Authorization: Bearer <session-token>`; the legacy `token` or `session_token` query parameter remains accepted for compatibility.
+Returns the authenticated user object with permissions attached. Send `Authorization: Bearer <session-token>`.
 
 ### POST /auth/logout
 
