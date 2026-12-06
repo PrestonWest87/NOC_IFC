@@ -10,14 +10,18 @@ Use cases for the Resource Allocation page: list, create, update, and delete equ
 
 `NormalizeEquipment` and `NormalizePersonnel` are static and pure. They throw `ArgumentException` (422) with the field name.
 
-- `name` (≤ 128) and `status_description` (≤ 4,000) are required and trimmed. Personnel `contact` (≤ 255) is required.
+- `name` (≤ 128) and `status_description` (≤ 4,000) are required and trimmed. Personnel `email` and `phone` are optional, but at least one is required; each is validated by [`SiteContactRules`](../Settings/SiteContactRules.md) (single address; phone digits/separators/extension) and blank becomes null.
 - Category, status, and kind values are matched case-insensitively and stored upper case: categories `MOBILE_GENERATOR`, `STATIC_GENERATOR`, `REPLACEMENT_EQUIPMENT`; equipment statuses `READY`, `NOT_READY`, `DEPLOYED`, `MAINTENANCE`; personnel statuses `AVAILABLE`, `ON_SITE`, `EN_ROUTE`, `RETURNING`, `OFF_DUTY`.
 - An equipment location kind defaults to `CAMPUS` (the home base). `SITE` requires `site_id`, `TECH` requires `tech_id`, and `OFFSITE` requires `offsite_custodian` (≤ 255). Fields for other kinds are dropped, so a form can switch kinds without clearing stale values.
 - `is_permanent` (permanently installed) requires `SITE`.
 - `READY` and `NOT_READY` are allowed at any location. `DEPLOYED` requires `SITE` or `TECH`. `MAINTENANCE` requires `CAMPUS` or `OFFSITE`, or equipment permanently installed at its site (serviced in place).
 - A personnel site kind defaults to `CAMPUS`; `SITE` requires `site_id`.
 - `SetHomeBaseAsync` takes a positive site ID, or `null` for LR Campus.
-- `AssignEquipmentAsync` and `AssignPersonnelAsync` change only status and location: they load the current record (404 if missing), keep its name/category/contact, and run the normal update validation. `is_permanent` survives only when the equipment stays at the same site.
+- `AssignEquipmentAsync` and `AssignPersonnelAsync` change only status and location: they load the current record (404 if missing), keep its name/category/email/phone, and run the normal update validation. `is_permanent` survives only when the equipment stays at the same site.
+
+## CSV import
+
+`ImportEquipmentAsync` and `ImportPersonnelAsync` read CSV text with [`CsvRecordParser.ReadTable`](../Settings/CsvRecordParser.md) (columns `EquipmentCsvColumns` / `PersonnelCsvColumns`, at most 1,000 data rows). Each row is normalized with the rules above. `site` and `tech` names are resolved to IDs (blank or `CAMPUS` site = home base; an unknown name, or a tech name shared by several techs, is an error). The target record is the row's `id`, else a unique case-insensitive name match, else a new record. Each record may appear once per file. A leading apostrophe before `=`, `+`, `-`, or `@` (from the Admin formula-safe export) is removed. All rows are validated before the first write, so a bad row writes nothing; rows are then written one store call (one transaction) each. Nothing is deleted. Returns `ResourceImportResult(ImportedRows, Added, Updated)`.
 
 Whether a referenced site or tech exists is checked by the store inside its write transaction. The SQLite CHECK constraints repeat these rules as a backstop.
 

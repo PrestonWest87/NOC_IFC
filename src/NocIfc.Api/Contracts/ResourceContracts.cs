@@ -26,12 +26,28 @@ public sealed class EquipmentRequest
 public sealed class PersonnelRequest
 {
     [JsonPropertyName("name")] public string? Name { get; init; }
-    [JsonPropertyName("contact")] public string? Contact { get; init; }
+    [JsonPropertyName("email")] public string? Email { get; init; }
+    [JsonPropertyName("phone")] public string? Phone { get; init; }
     [JsonPropertyName("status")] public string? Status { get; init; }
     [JsonPropertyName("site_kind")] public string? SiteKind { get; init; }
     [JsonPropertyName("site_id")] public int? SiteId { get; init; }
 
-    public PersonnelInput ToInput() => new(Name, Contact, Status, SiteKind, SiteId);
+    public PersonnelInput ToInput() => new(Name, Email, Phone, Status, SiteKind, SiteId);
+}
+
+/// <summary>CSV text to add or update equipment or techs from; columns match the Admin CSV export.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed class ResourceCsvImportRequest
+{
+    [JsonPropertyName("csv_text")] public string? CsvText { get; init; }
+}
+
+public sealed record ResourceImportResponse(
+    [property: JsonPropertyName("imported_rows")] int ImportedRows,
+    [property: JsonPropertyName("added")] int Added,
+    [property: JsonPropertyName("updated")] int Updated)
+{
+    public static ResourceImportResponse From(ResourceImportResult result) => new(result.ImportedRows, result.Added, result.Updated);
 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -174,7 +190,8 @@ public sealed record EquipmentResponse(
 public sealed record PersonnelResponse(
     [property: JsonPropertyName("id")] int Id,
     [property: JsonPropertyName("name")] string Name,
-    [property: JsonPropertyName("contact")] string Contact,
+    [property: JsonPropertyName("email")] string? Email,
+    [property: JsonPropertyName("phone")] string? Phone,
     [property: JsonPropertyName("status")] string Status,
     [property: JsonPropertyName("site_kind")] string SiteKind,
     [property: JsonPropertyName("site_id")] int? SiteId,
@@ -187,7 +204,7 @@ public sealed record PersonnelResponse(
     public static PersonnelResponse From(PersonnelEntry entry, HomeBase home)
     {
         var (kind, siteId, siteName) = EquipmentResponse.ResolveSite(entry.SiteKind, entry.SiteId, entry.SiteName, home);
-        return new(entry.Id, entry.Name, entry.Contact, entry.Status, kind, siteId, siteName,
+        return new(entry.Id, entry.Name, entry.Email, entry.Phone, entry.Status, kind, siteId, siteName,
             entry.CreatedAt, entry.UpdatedAt, entry.UpdatedBy);
     }
 }

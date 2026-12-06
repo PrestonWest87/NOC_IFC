@@ -134,7 +134,7 @@ export function PersonnelDialog({ item, sites, home, onClose }: {
 }) {
   const formId = useId();
   const [form, setForm] = useState({
-    name: item?.name ?? "", contact: item?.contact ?? "", status: item?.status ?? "AVAILABLE",
+    name: item?.name ?? "", email: item?.email ?? "", phone: item?.phone ?? "", status: item?.status ?? "AVAILABLE",
     site_kind: item?.site_kind ?? "CAMPUS", site_id: item?.site_kind === "SITE" && item.site_id ? String(item.site_id) : "",
   });
   // Equipment shows its holder's site, so a tech change refreshes both lists.
@@ -143,14 +143,17 @@ export function PersonnelDialog({ item, sites, home, onClose }: {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    save.mutate({ id: item?.id, body: { ...form, site_id: form.site_kind === "SITE" ? Number(form.site_id) : null } });
+    save.mutate({ id: item?.id, body: { ...form, email: form.email || null, phone: form.phone || null, site_id: form.site_kind === "SITE" ? Number(form.site_id) : null } });
   };
 
   return (
     <Dialog open onClose={onClose} title={item ? `Edit ${item.name}` : "Add tech"} footer={<SaveFooter formId={formId} pending={save.isPending} onClose={onClose} />}>
       <form id={formId} onSubmit={submit} className="grid gap-3">
         <Field label="Name" required><Input required maxLength={128} value={form.name} onChange={event => set("name")(event.target.value)} /></Field>
-        <Field label="Contact" hint="Phone, email, or radio." required><Input required maxLength={255} value={form.contact} onChange={event => set("contact")(event.target.value)} /></Field>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Email" hint="Email or phone is required."><Input type="email" maxLength={254} required={!form.phone.trim()} autoComplete="off" value={form.email} onChange={event => set("email")(event.target.value)} /></Field>
+          <Field label="Phone" hint="Digits, +, separators, optional ext."><Input type="tel" maxLength={64} required={!form.email.trim()} autoComplete="off" value={form.phone} onChange={event => set("phone")(event.target.value)} /></Field>
+        </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Status">
             <Select value={form.status} onChange={event => set("status")(event.target.value)}>

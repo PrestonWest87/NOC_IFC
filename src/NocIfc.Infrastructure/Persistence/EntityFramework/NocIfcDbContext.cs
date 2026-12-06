@@ -652,7 +652,8 @@ public partial class NocIfcDbContext : DbContext
 
             entity.Property(e => e.Id).HasColumnName("id");
             entity.Property(e => e.Name).HasColumnType("VARCHAR(128)").HasColumnName("name");
-            entity.Property(e => e.Contact).HasColumnType("VARCHAR(255)").HasColumnName("contact");
+            entity.Property(e => e.Email).HasColumnType("VARCHAR(254)").HasColumnName("email");
+            entity.Property(e => e.Phone).HasColumnType("VARCHAR(64)").HasColumnName("phone");
             entity.Property(e => e.Status).HasColumnType("VARCHAR(16)").HasColumnName("status");
             entity.Property(e => e.SiteKind).HasColumnType("VARCHAR(16)").HasColumnName("site_kind");
             entity.Property(e => e.SiteId).HasColumnName("site_id");

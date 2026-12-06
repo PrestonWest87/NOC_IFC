@@ -85,17 +85,26 @@ public sealed class ResourceCommandsTests
         Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizeEquipment(Equipment() with { Name = new string('x', 129) }));
         Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizeEquipment(Equipment() with { StatusDescription = null }));
         Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizeEquipment(Equipment() with { Category = "TRUCK" }));
-        Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizePersonnel(new("Pat", "", "AVAILABLE", null, null)));
-        Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizePersonnel(new("Pat", "x", "BUSY", null, null)));
+        Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizePersonnel(new("Pat", " ", null, "AVAILABLE", null, null)));
+        Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizePersonnel(new("Pat", "pat@example.com", null, "BUSY", null, null)));
     }
 
     [Fact]
     public void PersonnelSiteIdOnlyForSiteKind()
     {
-        var campus = ResourceCommands.NormalizePersonnel(new(" Pat ", " pat@example.com ", "on_site", null, 5));
-        Assert.Equal(("Pat", "pat@example.com", "ON_SITE", "CAMPUS", (int?)null),
-            (campus.Name, campus.Contact, campus.Status, campus.SiteKind, campus.SiteId));
-        Assert.Equal(5, ResourceCommands.NormalizePersonnel(new("Pat", "x", "EN_ROUTE", "SITE", 5)).SiteId);
-        Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizePersonnel(new("Pat", "x", "EN_ROUTE", "SITE", null)));
+        var campus = ResourceCommands.NormalizePersonnel(new(" Pat ", " pat@example.com ", " ", "on_site", null, 5));
+        Assert.Equal(("Pat", "pat@example.com", (string?)null, "ON_SITE", "CAMPUS", (int?)null),
+            (campus.Name, campus.Email, campus.Phone, campus.Status, campus.SiteKind, campus.SiteId));
+        Assert.Equal(5, ResourceCommands.NormalizePersonnel(new("Pat", null, "501-555-0101", "EN_ROUTE", "SITE", 5)).SiteId);
+        Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizePersonnel(new("Pat", "pat@example.com", null, "EN_ROUTE", "SITE", null)));
+    }
+
+    [Fact]
+    public void PersonnelEmailAndPhoneAreValidatedSeparately()
+    {
+        Assert.Contains("email or phone is required", Assert.Throws<ArgumentException>(() =>
+            ResourceCommands.NormalizePersonnel(new("Pat", null, " ", "AVAILABLE", null, null))).Message);
+        Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizePersonnel(new("Pat", "not-an-email", null, "AVAILABLE", null, null)));
+        Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizePersonnel(new("Pat", null, "radio 5", "AVAILABLE", null, null)));
     }
 }

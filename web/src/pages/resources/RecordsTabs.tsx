@@ -12,8 +12,8 @@ import { formatInChicago } from "../../utils/timezone";
 import { toast } from "../../utils/toast";
 import { EquipmentDialog, PersonnelDialog } from "./RecordDialogs";
 import {
-  CATEGORIES, EQUIPMENT_KEY, EQUIPMENT_STATUSES, PERSONNEL_KEY, PERSONNEL_STATUSES, equipmentStatus, locationKinds, personnelStatus,
-  type Equipment, type Personnel, type ResourceData,
+  CATEGORIES, EQUIPMENT_KEY, EQUIPMENT_STATUSES, PERSONNEL_KEY, PERSONNEL_STATUSES, equipmentStatus,
+  locationKinds, personnelStatus, techContact, type Equipment, type Personnel, type ResourceData,
 } from "./resources";
 
 const labels = (source: Record<string, { label: string }>) => Object.fromEntries(Object.entries(source).map(([key, value]) => [key, value.label]));
@@ -143,7 +143,7 @@ export function PersonnelTab({ data, canEdit }: { data: ResourceData; canEdit: b
   const rows = useMemo(() => data.personnel.filter(tech =>
     (!filter.status || tech.status === filter.status)
     && (!filter.site || tech.site_kind === filter.site)
-    && (!term || [tech.name, tech.contact, tech.site_name].some(text => text.toLowerCase().includes(term)))),
+    && (!term || [tech.name, techContact(tech), tech.site_name].some(text => text.toLowerCase().includes(term)))),
   [data.personnel, filter, term]);
   const held = (techId: number) => data.equipment.filter(item => item.location.tech_id === techId);
 
@@ -156,15 +156,16 @@ export function PersonnelTab({ data, canEdit }: { data: ResourceData; canEdit: b
           <FilterSelect label="Location" all="All locations" value={filter.site} options={{ CAMPUS: `Home base (${data.home})`, SITE: "Monitored site" }} onChange={site => setFilter(current => ({ ...current, site }))} />
         </>} />
       <RecordsBody data={data} loading={data.loading} icon={HardHat} empty={rows.length ? null : data.personnel.length ? "No techs match the filters" : "No techs yet"}>
-        <Table minWidth={820}>
-          <thead><tr><Th>Name</Th><Th>Contact</Th><Th>Status</Th><Th>Location</Th><Th>Carrying</Th><Th>Updated</Th>{canEdit && <Th><span className="sr-only">Actions</span></Th>}</tr></thead>
+        <Table minWidth={900}>
+          <thead><tr><Th>Name</Th><Th>Email</Th><Th>Phone</Th><Th>Status</Th><Th>Location</Th><Th>Carrying</Th><Th>Updated</Th>{canEdit && <Th><span className="sr-only">Actions</span></Th>}</tr></thead>
           <tbody>
             {rows.map(tech => {
               const carrying = held(tech.id);
               return (
                 <tr key={tech.id}>
                   <Td className="font-semibold text-fg">{tech.name}</Td>
-                  <Td>{tech.contact}</Td>
+                  <Td>{tech.email ? <a href={`mailto:${tech.email}`} className="hover:underline">{tech.email}</a> : <span className="text-fg-muted">—</span>}</Td>
+                  <Td className="whitespace-nowrap">{tech.phone ? <a href={`tel:${tech.phone}`} className="hover:underline">{tech.phone}</a> : <span className="text-fg-muted">—</span>}</Td>
                   <Td><Badge tone={personnelStatus(tech.status).tone}>{personnelStatus(tech.status).label}</Badge></Td>
                   <Td>{tech.site_name}</Td>
                   <Td className="max-w-[220px] text-[11px]">{carrying.length ? carrying.map(item => item.name).join(", ") : <span className="text-fg-muted">—</span>}</Td>

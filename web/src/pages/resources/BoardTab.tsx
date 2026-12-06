@@ -18,7 +18,7 @@ import { getApiErrorMessage } from "../../utils/api";
 import { cx } from "../../utils/cx";
 import { toast } from "../../utils/toast";
 import {
-  CATEGORIES, PERSONNEL_STATUSES, SITE_STATUS, byUrgency, equipmentSiteId, equipmentStatus, personnelSiteId, personnelStatus, sitePriority, useAssign,
+  CATEGORIES, PERSONNEL_STATUSES, SITE_STATUS, byUrgency, equipmentSiteId, equipmentStatus, personnelSiteId, personnelStatus, sitePriority, techContact, useAssign,
   type Assignment, type Equipment, type Personnel, type ResourceData, type ResourceSite,
 } from "./resources";
 
@@ -96,7 +96,7 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
           ["Back at base", () => backAtBase(tech, name)],
         ];
         const status = personnelStatus(tech.status);
-        return <AssignmentRow key={`t${tech.id}`} icon={HardHat} name={tech.name} title={tech.contact} status={status.label} tone={status.tone}
+        return <AssignmentRow key={`t${tech.id}`} icon={HardHat} name={tech.name} title={techContact(tech)} status={status.label} tone={status.tone}
           note={carrying.length ? `Carrying ${carrying.map(item => item.name).join(", ")}` : ""} actions={canAllocate ? actions : []} disabled={assign.isPending} />;
       }),
       ...items.map(item => {
@@ -375,7 +375,7 @@ function RosterPanel({ data }: { data: ResourceData }) {
       <RosterSection title="Techs" summary={`${available} available · ${onDuty} on duty`} empty="No techs recorded">
         {techs.map(tech => {
           const status = personnelStatus(tech.status);
-          return <RosterRow key={tech.id} icon={HardHat} name={tech.name} detail={tech.site_name} title={tech.contact} badge={<Badge tone={status.tone}>{status.label}</Badge>} muted={tech.status === "OFF_DUTY"} />;
+          return <RosterRow key={tech.id} icon={HardHat} name={tech.name} detail={tech.site_name} title={techContact(tech)} badge={<Badge tone={status.tone}>{status.label}</Badge>} muted={tech.status === "OFF_DUTY"} />;
         })}
       </RosterSection>
       <RosterSection title="Ready equipment" summary={String(ready.length)} empty="No equipment ready">

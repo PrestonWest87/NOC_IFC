@@ -1,5 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Logging.Abstractions;
 using NocIfc.Infrastructure.Persistence.EntityFramework;
 using NocIfc.Infrastructure.Persistence.EntityFramework.Entities;
@@ -42,6 +44,7 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
 
     // AddResourceManagement: equipment and personnel with RESTRICT foreign keys to sites and techs.
     // ResourcePermanentInstallAndHomeBase: equipment.is_permanent and system_config.resource_home_base_site_id.
+    // SplitPersonnelContact: personnel.contact became optional personnel.email and personnel.phone.
     private static readonly string[] ResourceManagementLines =
     [
         "autoincrement equipment",
@@ -59,7 +62,8 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "column equipment.tech_id type=INTEGER notnull=0 default=null pk=0",
         "column equipment.updated_at type=DATETIME notnull=1 default=null pk=0",
         "column equipment.updated_by type=VARCHAR notnull=0 default=null pk=0",
-        "column personnel.contact type=VARCHAR(255) notnull=1 default=null pk=0",
+        "column personnel.email type=VARCHAR(254) notnull=0 default=null pk=0",
+        "column personnel.phone type=VARCHAR(64) notnull=0 default=null pk=0",
         "column personnel.created_at type=DATETIME notnull=1 default=null pk=0",
         "column personnel.id type=INTEGER notnull=1 default=null pk=1",
         "column personnel.name type=VARCHAR(128) notnull=1 default=null pk=0",
@@ -424,6 +428,24 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         Assert.Equal("completed", check.EmailChangeRequests.Single(r => r.RequestedEmail == "noc@example.com").Status);
         Assert.Equal("denied", check.EmailChangeRequests.Single(r => r.RequestedEmail == "old@example.com").Status);
         Assert.Equal("bootstrap_recovery_email_configured", check.AccountAuditEvents.Single().EventType);
+    }
+
+    [Fact]
+    public void SplitPersonnelContactMovesEmailsAndPhones()
+    {
+        var path = NewPath();
+        using (var context = NocIfcDbContext.Create(path))
+        {
+            context.GetService<IMigrator>().Migrate("20261204205248_ResourcePermanentInstallAndHomeBase");
+        }
+        Execute(path, """
+            INSERT INTO personnel (name, contact, status, site_kind, created_at, updated_at) VALUES
+                ('Mail', ' pat@example.com ', 'AVAILABLE', 'CAMPUS', '2026-12-01', '2026-12-01'),
+                ('Phone', '501-555-0101', 'AVAILABLE', 'CAMPUS', '2026-12-01', '2026-12-01');
+            """);
+        DatabaseMigrator.Migrate(path);
+        Assert.Equal("pat@example.com|", Scalar(path, "SELECT coalesce(email, '') || '|' || coalesce(phone, '') FROM personnel WHERE name = 'Mail'"));
+        Assert.Equal("|501-555-0101", Scalar(path, "SELECT coalesce(email, '') || '|' || coalesce(phone, '') FROM personnel WHERE name = 'Phone'"));
     }
 
     // A database shaped like one Alembic left at 20261125_0025: the baseline schema plus

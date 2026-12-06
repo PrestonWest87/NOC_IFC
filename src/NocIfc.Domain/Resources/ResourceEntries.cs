@@ -43,7 +43,8 @@ public sealed record EquipmentValue(
 public sealed record PersonnelEntry(
     int Id,
     string Name,
-    string Contact,
+    string? Email,
+    string? Phone,
     string Status,
     string SiteKind,
     int? SiteId,
@@ -52,8 +53,8 @@ public sealed record PersonnelEntry(
     DateTime UpdatedAt,
     string? UpdatedBy);
 
-/// <summary>Validated personnel fields; <see cref="SiteId"/> is set only for a <c>SITE</c> kind.</summary>
-public sealed record PersonnelValue(string Name, string Contact, string Status, string SiteKind, int? SiteId);
+/// <summary>Validated personnel fields; at least one of email and phone is set, and <see cref="SiteId"/> only for a <c>SITE</c> kind.</summary>
+public sealed record PersonnelValue(string Name, string? Email, string? Phone, string Status, string SiteKind, int? SiteId);
 
 /// <summary>
 /// The configured home base: the monitored site that the CAMPUS location kind stands for. When no

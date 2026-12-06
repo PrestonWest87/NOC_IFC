@@ -101,7 +101,7 @@ public sealed class ResourcesControllerTests : IDisposable
         Assert.IsType<UnprocessableEntityObjectResult>(invalid);
 
         var tech = Assert.IsType<PersonnelResponse>(Assert.IsType<ObjectResult>(await controller.CreatePersonnel(
-            new PersonnelRequest { Name = "Pat Tech", Contact = "501-555-0101", Status = "AVAILABLE" },
+            new PersonnelRequest { Name = "Pat Tech", Phone = "501-555-0101", Status = "AVAILABLE" },
             CancellationToken.None)).Value);
         Assert.Equal("LR Campus", tech.SiteName);
         var installed = Assert.IsType<EquipmentResponse>(Assert.IsType<ObjectResult>(await controller.CreateEquipment(new EquipmentRequest
@@ -124,7 +124,7 @@ public sealed class ResourcesControllerTests : IDisposable
         // Allocating moves the tech (and the equipment riding with them) without touching name or contact.
         var moved = Assert.IsType<PersonnelResponse>(Assert.IsType<OkObjectResult>(await controller.AssignPersonnel(tech.Id,
             new PersonnelAssignmentRequest { Status = "EN_ROUTE", SiteKind = "SITE", SiteId = 7 }, CancellationToken.None)).Value);
-        Assert.Equal(("Pat Tech", "501-555-0101", "EN_ROUTE", "North Yard"), (moved.Name, moved.Contact, moved.Status, moved.SiteName));
+        Assert.Equal(("Pat Tech", "501-555-0101", "EN_ROUTE", "North Yard"), (moved.Name, moved.Phone, moved.Status, moved.SiteName));
         var riding = Assert.Single(Assert.IsType<EquipmentResponse[]>(Assert.IsType<OkObjectResult>(
             await controller.GetEquipment(CancellationToken.None)).Value));
         Assert.Equal("With Pat Tech (North Yard)", riding.Location.Label);
@@ -153,9 +153,9 @@ public sealed class ResourcesControllerTests : IDisposable
             (returned.Location.Kind, returned.Location.Label, returned.Location.SiteId, returned.Status));
         Assert.IsType<NotFoundObjectResult>(await controller.DeleteEquipment(9999, CancellationToken.None));
         Assert.IsType<NotFoundObjectResult>(await controller.UpdatePersonnel(9999,
-            new PersonnelRequest { Name = "x", Contact = "y", Status = "AVAILABLE" }, CancellationToken.None));
+            new PersonnelRequest { Name = "x", Email = "x@example.com", Status = "AVAILABLE" }, CancellationToken.None));
         Assert.IsType<UnprocessableEntityObjectResult>(await controller.CreatePersonnel(
-            new PersonnelRequest { Name = "x", Contact = "y", Status = "AVAILABLE", SiteKind = "SITE", SiteId = 424242 },
+            new PersonnelRequest { Name = "x", Email = "x@example.com", Status = "AVAILABLE", SiteKind = "SITE", SiteId = 424242 },
             CancellationToken.None));
         Assert.IsType<OkObjectResult>(await controller.DeleteEquipment(equipment.Id, CancellationToken.None));
     }

@@ -8,6 +8,7 @@
 
 - `GET /equipment`, `GET /personnel`, `GET /home-base`, and `GET /sites` need only the page grant. `GET /sites` takes `AiopsDashboardQueries` by `[FromServices]` and returns fiber sites with their AIOps status (`ResourceSiteResponse`).
 - `POST /equipment`, `PUT /equipment/{id}`, `DELETE /equipment/{id}`, and the same three under `/personnel` need `Action: Manage Resources`. Creates return 201.
+- `POST /equipment/import` and `POST /personnel/import` need `Action: Manage Resources`; they take `ResourceCsvImportRequest` and return `ResourceImportResponse`.
 - `PUT /equipment/{id}/assignment` and `PUT /personnel/{id}/assignment` need `Action: Allocate Resources` or `Action: Manage Resources`.
 - `PUT /home-base` needs `RequireAdministrator`.
 

@@ -1889,20 +1889,23 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("id");
 
-                    b.Property<string>("Contact")
-                        .IsRequired()
-                        .HasColumnType("VARCHAR(255)")
-                        .HasColumnName("contact");
-
                     b.Property<string>("CreatedAt")
                         .IsRequired()
                         .HasColumnType("DATETIME")
                         .HasColumnName("created_at");
 
+                    b.Property<string>("Email")
+                        .HasColumnType("VARCHAR(254)")
+                        .HasColumnName("email");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("VARCHAR(128)")
                         .HasColumnName("name");
+
+                    b.Property<string>("Phone")
+                        .HasColumnType("VARCHAR(64)")
+                        .HasColumnName("phone");
 
                     b.Property<int?>("SiteId")
                         .HasColumnType("INTEGER")

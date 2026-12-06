@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ScatterplotLayer } from "@deck.gl/layers";
 import type { PickingInfo } from "@deck.gl/core";
-import { MapPin, RefreshCw, Save, Upload, Users } from "lucide-react";
+import { Download, MapPin, RefreshCw, Save, Upload, Users } from "lucide-react";
 import { ConusMap } from "../../components/ConusMap";
 import { SectionHeader } from "../../components/ui/SectionNav";
 import { Panel } from "../../components/ui/PageShell";
@@ -15,6 +15,8 @@ import { Dialog } from "../../components/ui/Dialog";
 import api, { getApiErrorMessage } from "../../utils/api";
 import { toast } from "../../utils/toast";
 import { SiteContactsDialog } from "./SiteContactsDialog";
+import { CsvImportControl } from "../../components/CsvImportControl";
+import { exportEquipmentCsv, exportPersonnelCsv, useCsvImport, type Equipment, type Personnel } from "../resources/resources";
 
 /** Monitored location as returned by `/settings/facilities`; unknown fields are kept and sent back on save. */
 type Location = {
@@ -58,6 +60,7 @@ export function FacilitiesSection({ canEdit }: { canEdit: boolean }) {
         </Notice>
       )}
       {canEdit && <HomeBasePanel locations={locations} />}
+      {canEdit && <ResourceCsvPanel />}
       <FacilityMap locations={locations} loading={locationsQuery.isLoading} />
       {!canEdit && <Directory locations={locations} />}
       {canEdit && <ImportPanel />}
@@ -99,6 +102,36 @@ function HomeBasePanel({ locations }: { locations: Location[] }) {
         {draft !== null && draft !== current && (
           <Button variant="primary" icon={Save} loading={save.isPending} onClick={() => save.mutate(draft ? Number(draft) : null)}>Save</Button>
         )}
+      </div>
+    </Panel>
+  );
+}
+
+/** Resource Allocation equipment and tech records as CSV. The import adds and updates by id or name and never deletes. */
+function ResourceCsvPanel() {
+  const equipment = useCsvImport("equipment");
+  const personnel = useCsvImport("personnel");
+  const exportCsv = async (type: "equipment" | "personnel") => {
+    try {
+      if (type === "equipment") exportEquipmentCsv((await api.get<Equipment[]>("/resources/equipment")).data);
+      else exportPersonnelCsv((await api.get<Personnel[]>("/resources/personnel")).data);
+    } catch (error) {
+      toast({ tone: "danger", title: "Export failed", message: getApiErrorMessage(error) });
+    }
+  };
+  const onError = (message: string) => toast({ tone: "danger", title: "CSV not imported", message });
+  const row = (type: "equipment" | "personnel", label: string, upload: typeof equipment) => (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="w-24 text-sm font-semibold text-fg">{label}</span>
+      <Button size="sm" icon={Download} onClick={() => { void exportCsv(type); }} className="h-9">Export CSV</Button>
+      <CsvImportControl label={type} mergeOnly pending={upload.isPending} onImport={csvText => upload.mutate(csvText)} onError={onError} />
+    </div>
+  );
+  return (
+    <Panel title="Resource Allocation data" description="Export, edit, and re-import equipment and techs. Rows match by id, or by name when id is blank; nothing is deleted. Import techs before equipment that names them.">
+      <div className="grid gap-3">
+        {row("personnel", "Techs", personnel)}
+        {row("equipment", "Equipment", equipment)}
       </div>
     </Panel>
   );

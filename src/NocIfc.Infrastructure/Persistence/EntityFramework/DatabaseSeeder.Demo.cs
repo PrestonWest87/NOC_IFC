@@ -148,7 +148,7 @@ public static partial class DatabaseSeeder
 
         Personnel Tech(string name, string phone, string status, string? site = null) => new()
         {
-            Name = name, Contact = phone, Status = status,
+            Name = name, Phone = phone, Status = status,
             SiteKind = site is null ? "CAMPUS" : "SITE", SiteId = site is null ? null : siteId[site], UpdatedBy = "demo seed",
         };
         var techs = new[]

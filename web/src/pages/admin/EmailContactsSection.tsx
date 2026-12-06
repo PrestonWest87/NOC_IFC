@@ -10,7 +10,7 @@ import { Skeleton, Table, Td, Th } from "../../components/ui/Data";
 import api, { getApiErrorMessage } from "../../utils/api";
 import { downloadCsv } from "../../utils/csv";
 import { toast } from "../../utils/toast";
-import { CsvImportControl, type CsvImportMode } from "./CsvImportControl";
+import { CsvImportControl, type CsvImportMode } from "../../components/CsvImportControl";
 
 type FiberContact = { id?: number; name: string; company: string; email: string; phone: string };
 type OnpageContact = { id?: number; department: string; email: string };

@@ -11,7 +11,7 @@ import { SearchableMultiSelect, type SearchableMultiSelectOption } from "../../c
 import api, { getApiErrorMessage } from "../../utils/api";
 import { downloadCsv } from "../../utils/csv";
 import { toast } from "../../utils/toast";
-import { CsvImportControl, type CsvImportMode } from "./CsvImportControl";
+import { CsvImportControl, type CsvImportMode } from "../../components/CsvImportControl";
 
 type NetworkOrderRow = {
   id?: number;

@@ -992,7 +992,7 @@ Stores the latest poll outcome for Microsoft's public service-health feed. Last-
 | `last_http_status` | Integer | YES | NULL | Most recent HTTP status |
 | `last_error` | String(500) | YES | NULL | Sanitized fetch/parse error |
 
-### 2.46 `personnel` — Field Technicians (9 columns)
+### 2.46 `personnel` — Field Technicians (10 columns)
 
 Resource Management technician records. Techs are not user accounts: there is no login and no link to `users`. Written by [`SqliteResourceStore`](src/NocIfc.Infrastructure/Persistence/Sqlite/SqliteResourceStore.md); every create/update/delete also writes an `account_audit_events` row (`resource_personnel_*`) with before/after values.
 
@@ -1000,7 +1000,8 @@ Resource Management technician records. Techs are not user accounts: there is no
 |---|---|---|---|---|
 | `id` | Integer | NO | autoincrement (`AUTOINCREMENT`) | Primary key |
 | `name` | String(128) | NO | — | — |
-| `contact` | String(255) | NO | — | Free text (email, phone, etc.) |
+| `email` | String(254) | YES | NULL | Single email address; the app requires email or phone |
+| `phone` | String(64) | YES | NULL | Phone number with optional extension |
 | `status` | String(16) | NO | — | CHECK: `AVAILABLE`, `ON_SITE`, `EN_ROUTE`, `RETURNING`, `OFF_DUTY` |
 | `site_kind` | String(16) | NO | `CAMPUS` (app) | CHECK: `CAMPUS` or `SITE` — where the tech is working, or heading to or back from |
 | `site_id` | Integer | YES | NULL | Index; FK to `monitored_locations.id` `ON DELETE RESTRICT`; CHECK: set exactly when `site_kind = 'SITE'` |

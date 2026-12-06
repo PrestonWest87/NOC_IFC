@@ -55,6 +55,13 @@ public sealed class ResourcesController(ResourceCommands resources) : Controller
             return Ok(new { status = "ok" });
         });
 
+    /// <summary>Adds or updates equipment from CSV; nothing is deleted, and an invalid row rejects the whole file before any write.</summary>
+    [HttpPost("equipment/import")]
+    [RequireAction(ManageResources)]
+    public Task<IActionResult> ImportEquipment([FromBody] ResourceCsvImportRequest request, CancellationToken cancellationToken) =>
+        Write(async actor => Ok(ResourceImportResponse.From(
+            await resources.ImportEquipmentAsync(request.CsvText ?? "", actor, cancellationToken))));
+
     [HttpGet("personnel")]
     public async Task<IActionResult> GetPersonnel(CancellationToken cancellationToken)
     {
@@ -90,6 +97,13 @@ public sealed class ResourcesController(ResourceCommands resources) : Controller
             await resources.DeletePersonnelAsync(id, actor, cancellationToken);
             return Ok(new { status = "ok" });
         });
+
+    /// <summary>Adds or updates techs from CSV, like the equipment import.</summary>
+    [HttpPost("personnel/import")]
+    [RequireAction(ManageResources)]
+    public Task<IActionResult> ImportPersonnel([FromBody] ResourceCsvImportRequest request, CancellationToken cancellationToken) =>
+        Write(async actor => Ok(ResourceImportResponse.From(
+            await resources.ImportPersonnelAsync(request.CsvText ?? "", actor, cancellationToken))));
 
     [HttpPut("equipment/{id:int}/assignment")]
     [RequireAnyAction(AllocateResources, ManageResources)]

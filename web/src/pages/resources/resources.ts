@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import api from "../../utils/api";
+import api, { getApiErrorMessage } from "../../utils/api";
+import { csvSafe, downloadCsv } from "../../utils/csv";
+import { toast } from "../../utils/toast";
 import type { Tone } from "../../components/ui/tones";
 
 export type Location = {
@@ -11,7 +13,7 @@ export type Equipment = {
   location: Location; updated_at: string; updated_by: string | null;
 };
 export type Personnel = {
-  id: number; name: string; contact: string; status: string; site_kind: string;
+  id: number; name: string; email: string | null; phone: string | null; status: string; site_kind: string;
   site_id: number | null; site_name: string; updated_at: string; updated_by: string | null;
 };
 /** A fiber site from /resources/sites with its AIOps health. */
@@ -117,5 +119,40 @@ export function useAssign() {
       queryClient.invalidateQueries({ queryKey: EQUIPMENT_KEY });
       queryClient.invalidateQueries({ queryKey: PERSONNEL_KEY });
     },
+  });
+}
+
+/** A tech's email and phone on one line, for tooltips and search. */
+export const techContact = (tech: Personnel) => [tech.email, tech.phone].filter(Boolean).join(" · ");
+
+// Column order matches ResourceCommands.EquipmentCsvColumns / PersonnelCsvColumns, so an export re-imports as updates.
+const EQUIPMENT_CSV = ["id", "name", "category", "status", "status_description", "location_kind", "site", "tech", "offsite_custodian", "is_permanent"];
+const PERSONNEL_CSV = ["id", "name", "email", "phone", "status", "site"];
+
+export function exportEquipmentCsv(items: Equipment[]) {
+  downloadCsv("equipment.csv", EQUIPMENT_CSV, items.map(item => [
+    item.id, item.name, item.category, item.status, item.status_description, item.location.kind,
+    item.location.kind === "SITE" ? item.location.site_name : "", item.location.tech_name, item.location.offsite_custodian, item.is_permanent,
+  ].map(value => csvSafe(String(value ?? "")))));
+}
+
+export function exportPersonnelCsv(techs: Personnel[]) {
+  downloadCsv("personnel.csv", PERSONNEL_CSV, techs.map(tech => [
+    tech.id, tech.name, tech.email, tech.phone, tech.status, tech.site_kind === "SITE" ? tech.site_name : "CAMPUS",
+  ].map(value => csvSafe(String(value ?? "")))));
+}
+
+/** Upload a CSV that adds or updates equipment or techs; both lists refresh because equipment shows its tech. */
+export function useCsvImport(type: "equipment" | "personnel") {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (csvText: string) =>
+      api.post<{ imported_rows: number; added: number; updated: number }>(`/resources/${type}/import`, { csv_text: csvText }).then(response => response.data),
+    onSuccess: result => {
+      queryClient.invalidateQueries({ queryKey: EQUIPMENT_KEY });
+      queryClient.invalidateQueries({ queryKey: PERSONNEL_KEY });
+      toast({ tone: "success", title: "CSV imported", message: `${result.added} added, ${result.updated} updated.` });
+    },
+    onError: error => toast({ tone: "danger", title: "CSV not imported", message: getApiErrorMessage(error, "No rows were imported.") }),
   });
 }
