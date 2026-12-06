@@ -1,53 +1,76 @@
-import { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useEffect, useState, type FormEvent } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import axios from "axios";
+import { ArrowLeft, CircleCheck, KeyRound, Link2Off, LogIn } from "lucide-react";
 import api, { getApiErrorMessage } from "../utils/api";
+import { AuthHeading, AuthLayout, AuthMessage, AUTH_LINK, MIN_PASSWORD, NewPasswordFields } from "../components/AuthLayout";
+import { Button } from "../components/ui/Button";
+import { Notice } from "../components/ui/Badge";
 
-/** Complete a token-authorized password reset; existing server sessions are revoked. */
+/** True when the API rejected the link itself (used, expired, or unknown) rather than the password. */
+const isInvalidToken = (reason: unknown) =>
+  axios.isAxiosError(reason) && (reason.response?.data as { detail?: { code?: string } } | undefined)?.detail?.code === "invalid_reset_token";
+
+/** Complete a token-authorized password reset. The server signs the account out everywhere when it succeeds. */
 export function ResetPasswordPage() {
   const [params] = useSearchParams();
-  const token = params.get("token") || "";
+  const navigate = useNavigate();
+  const token = params.get("token") ?? "";
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [message, setMessage] = useState("");
+  const [outcome, setOutcome] = useState<{ done: string } | { invalid: string } | null>(() => token ? null : { invalid: "This reset link is missing its token." });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const valid = password.length >= MIN_PASSWORD && password === confirm;
 
-  const submit = async (event: React.FormEvent) => {
+  useEffect(() => {
+    document.title = "IFC · Choose a new password";
+  }, []);
+
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (!valid) return;
     setError("");
-    setMessage("");
-    if (!token) return setError("This reset link is missing its token.");
-    if (password.length < 12) return setError("Password must be at least 12 characters.");
-    if (password !== confirm) return setError("Passwords do not match.");
     setLoading(true);
     try {
-      const response = await api.post("/auth/reset-password", { token, new_password: password });
-      setMessage(response.data.message);
-      setPassword("");
-      setConfirm("");
+      const response = await api.post<{ message: string }>("/auth/reset-password", { token, new_password: password });
+      setOutcome({ done: response.data.message });
     } catch (reason) {
-      setError(getApiErrorMessage(reason, "Unable to reset password."));
+      if (isInvalidToken(reason)) setOutcome({ invalid: getApiErrorMessage(reason, "This password-reset link is invalid or expired.") });
+      else setError(getApiErrorMessage(reason, "Unable to reset your password."));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "var(--bg-primary)", color: "var(--text-primary)", padding: "1rem" }}>
-      <form onSubmit={submit} style={{ width: 420, maxWidth: "100%", padding: "2rem", background: "var(--bg-card)", border: "1px solid var(--border-primary)", borderRadius: "var(--radius-lg)" }}>
-        <h1 style={{ marginTop: 0, fontSize: "1.25rem" }}>Choose a new password</h1>
-        <p style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>Reset links expire after one hour and can be used once.</p>
-        {message && <p role="status" style={{ color: "var(--accent-green)" }}>{message}</p>}
-        {error && <p role="alert" style={{ color: "var(--accent-red)" }}>{error}</p>}
-        <label htmlFor="new-password" style={{ display: "block", marginBottom: "0.35rem", fontSize: "0.8rem" }}>New password</label>
-        <input id="new-password" required minLength={12} autoComplete="new-password" type="password" value={password} onChange={e => setPassword(e.target.value)} style={{ width: "100%", boxSizing: "border-box", padding: "0.65rem", borderRadius: 4, border: "1px solid var(--border-primary)", background: "var(--bg-input)", color: "var(--text-primary)" }} />
-        <label htmlFor="confirm-password" style={{ display: "block", margin: "0.75rem 0 0.35rem", fontSize: "0.8rem" }}>Confirm password</label>
-        <input id="confirm-password" required minLength={12} autoComplete="new-password" type="password" value={confirm} onChange={e => setConfirm(e.target.value)} style={{ width: "100%", boxSizing: "border-box", padding: "0.65rem", borderRadius: 4, border: "1px solid var(--border-primary)", background: "var(--bg-input)", color: "var(--text-primary)" }} />
-        <button type="submit" disabled={loading || !token} style={{ width: "100%", marginTop: "1rem", padding: "0.7rem", border: 0, borderRadius: 4, background: "var(--accent-blue)", color: "white", fontWeight: 700 }}>
-          {loading ? "Resetting..." : "Reset password"}
-        </button>
-        <p style={{ marginBottom: 0, textAlign: "center", fontSize: "0.8rem" }}><Link to="/login">Return to sign in</Link></p>
-      </form>
-    </main>
+    <AuthLayout>
+      {outcome && "done" in outcome ? (
+        <AuthMessage icon={CircleCheck} tone="success" title="Password updated" description={outcome.done}
+          action={<Button variant="primary" icon={LogIn} onClick={() => navigate("/login", { replace: true })} className="h-11 w-full">Sign in</Button>}>
+          You have been signed out on every other device and browser. Sign in again there with the new password.
+        </AuthMessage>
+      ) : outcome ? (
+        <AuthMessage icon={Link2Off} tone="danger" title="This reset link can't be used" description={outcome.invalid}
+          action={<>
+            <Link to="/forgot-password" className={AUTH_LINK}><KeyRound className="size-3.5" aria-hidden />Request a new link</Link>
+            <Link to="/login" className={AUTH_LINK}><ArrowLeft className="size-3.5" aria-hidden />Back to sign in</Link>
+          </>}>
+          Reset links work once and expire 60 minutes after an administrator approves the request. Request a new one and an administrator will review it again.
+        </AuthMessage>
+      ) : (
+        <div className="animate-fade-in">
+          <Link to="/login" className={`${AUTH_LINK} mb-6`}><ArrowLeft className="size-3.5" aria-hidden />Back to sign in</Link>
+          <AuthHeading title="Choose a new password" description="Your reset request was approved. Setting a new password signs your account out everywhere else." />
+          <form onSubmit={submit} className="grid gap-4">
+            {error && <Notice tone="danger">{error}</Notice>}
+            <NewPasswordFields label="New password" password={password} confirm={confirm} onPassword={setPassword} onConfirm={setConfirm} />
+            <Button type="submit" variant="primary" icon={KeyRound} loading={loading} disabled={!valid} className="mt-2 h-11 w-full">
+              {loading ? "Updating password..." : "Update password"}
+            </Button>
+          </form>
+        </div>
+      )}
+    </AuthLayout>
   );
 }
