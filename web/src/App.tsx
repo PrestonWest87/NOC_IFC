@@ -11,7 +11,7 @@ import { RegistrationPage } from "./pages/RegistrationPage";
 import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 import { VerifyRecoveryEmailPage } from "./pages/VerifyRecoveryEmailPage";
 import { AccessDeniedPage, AppCrashScreen, NotFoundPage, PageErrorPage } from "./pages/StatusPages";
-import { ACCOUNT_PATH, PAGE_ROUTES } from "./utils/routeConfig";
+import { ACCOUNT_PATH, PAGE_ROUTES, homePath } from "./utils/routeConfig";
 import { useAIOpsWebSocket } from "./hooks/useAIOpsWebSocket";
 import { useRestoreNotice } from "./hooks/useRestoreNotice";
 import { ThemeSync } from "./components/ThemeSync";
@@ -80,6 +80,12 @@ function ProtectedLayout() {
   );
 }
 
+/** Send a signed-in user away from the sign-in, registration, and password-reset pages to their workspace. */
+function SignedOutOnly() {
+  const { user } = useAuth();
+  return user ? <Navigate to={homePath(user)} replace /> : <Outlet />;
+}
+
 /** Show the access-denied page for a missing page grant while preserving the session. */
 function PageGuard({ page, children }: { page: string; children: ReactNode }) {
   const { user } = useAuth();
@@ -129,10 +135,12 @@ function RestoreMaintenanceNoticeHost() {
 function AppRoutes() {
   return (
     <Routes>
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/register" element={<RegistrationPage />} />
-      <Route path="/forgot-password" element={<LoginPage />} />
-      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route element={<SignedOutOnly />}>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegistrationPage />} />
+        <Route path="/forgot-password" element={<LoginPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+      </Route>
       <Route path="/verify-email" element={<VerifyRecoveryEmailPage />} />
       <Route element={<ProtectedLayout />}>
         {LAZY_PAGES.map(({ path, page, Component }) => (
