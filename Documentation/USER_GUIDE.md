@@ -151,11 +151,21 @@ The page is not part of the default analyst role. Ask an administrator to grant 
 
 Allocates equipment (mobile generators, static generators, replacement equipment) and field technicians to **fiber sites**: monitored sites whose location type contains "fiber" (any case). Other sites do not appear on this page. Anyone with the `Resource Allocation` page grant can view both tabs. The page refreshes every 30 seconds.
 
+A **preparedness strip** under the header shows overall Readiness (ready equipment and available techs as a share of all movable equipment and on-duty techs), generators ready, techs available, fiber sites down (and how many have nothing assigned), and equipment deployed. Permanently installed equipment is not counted.
+
 ### Allocation Board
 
 - **Map:** a zoomed Arkansas map of fiber sites, colored like the AIOps Active Board (green Up / Clear, red Down / Action Required, white Needs Field Response, purple Ticket Sent; blue outline under maintenance). An orange ring marks sites with techs or equipment assigned; a cyan ring marks the selected allocation target. Hover a site for its status and the resources there; click it to make it the allocation target.
 - **Side panels:** Deployed Equipment, Ready Equipment, and Personnel Status, each with a count, sharing the row equally with the map.
 - **Resource Assignment** (needs `Action: Allocate Resources` or `Action: Manage Resources`): pick a fiber site, tick techs (anyone not Off duty) and Ready equipment, and choose whether the equipment is delivered directly to the site or carried by one of the selected techs (it then follows that tech). Techs become En route to the site; equipment becomes Deployed, with the allocation note (default "Allocated to <site>") as its status description.
+- **Active Assignments** (below Resource Assignment) groups techs and equipment by fiber site, one row each, with a **⋯** menu of actions per row. With `Action: Allocate Resources` or `Action: Manage Resources`:
+  - **Arrived** marks an en-route tech On site.
+  - **Heading back** marks the tech Returning. If they carry equipment, choose **leave equipment** (it stays Deployed at the site) or **take equipment** (it travels with them).
+  - **Back at base** makes the tech Available at the home base; equipment they carry returns as Ready.
+  - **Clear site** sends every tech there back with what they carry. Equipment left at the site stays Deployed and shows "awaiting pickup" until someone **picks it up** with a tech at the site or **returns it to base**.
+  - **Leave at site** drops carried equipment at the site.
+  - A site that AIOps shows as back up while resources are still there is marked **Cleared** (yellow border, and a yellow ring on the map). Nothing moves automatically.
+  Returned equipment currently comes back as Ready.
 
 ### Resource Management
 

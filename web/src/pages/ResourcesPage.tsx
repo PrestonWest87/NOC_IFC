@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Boxes, CheckCircle2, HardHat, Home, Loader2, MapPin, Pencil, Plus, RefreshCw, Save, Send, Trash2, Truck, Users, X } from "lucide-react";
+import { Activity, AlertTriangle, Boxes, CheckCircle2, Gauge, MoreHorizontal, HardHat, Home, Loader2, MapPin, Pencil, Plus, RefreshCw, Save, Send, Trash2, Truck, Users, X } from "lucide-react";
 import { ScatterplotLayer } from "@deck.gl/layers";
 import type { MapViewState } from "@deck.gl/core";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -474,11 +474,62 @@ function PanelRow({ primary, secondary, badge }: { primary: string; secondary: s
 
 const Empty = ({ text }: { text: string }) => <div style={{ padding: "0.8rem 0", color: "var(--text-muted)", fontSize: "0.76rem", textAlign: "center" }}>{text}</div>;
 
+/** "⋯" button with a small action menu. Escape, an outside click, or choosing an action closes it. */
+function RowMenu({ label, actions, disabled }: { label: string; actions: [string, () => void][]; disabled: boolean }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => { if (!ref.current?.contains(event.target as Node)) setOpen(false); };
+    document.addEventListener("mousedown", close);
+    ref.current?.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus();
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
+  return <div ref={ref} style={{ position: "relative", flex: "none" }}
+    onKeyDown={event => { if (event.key === "Escape") { setOpen(false); ref.current?.querySelector("button")?.focus(); } }}>
+    <button type="button" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} disabled={disabled}
+      onClick={() => setOpen(current => !current)} style={{
+        display: "inline-flex", alignItems: "center", justifyContent: "center", width: 28, height: 28, padding: 0,
+        border: "1px solid var(--border-primary)", borderRadius: 6, cursor: "pointer",
+        background: open ? "var(--bg-tertiary)" : "transparent", color: "var(--text-secondary)",
+      }}><MoreHorizontal size={16} /></button>
+    {open && <div role="menu" aria-label={label} style={{
+      position: "absolute", right: 0, top: "calc(100% + 4px)", zIndex: 30, minWidth: 220, padding: 4,
+      background: "var(--bg-tertiary)", border: "1px solid var(--border-primary)", borderRadius: 8, boxShadow: "0 10px 30px rgba(0,0,0,0.45)",
+    }}>
+      {actions.map(([text, action]) => <button key={text} type="button" role="menuitem"
+        onClick={() => { setOpen(false); action(); }}
+        onMouseEnter={event => { event.currentTarget.style.background = "var(--bg-card-hover)"; }}
+        onMouseLeave={event => { event.currentTarget.style.background = "transparent"; }}
+        style={{ display: "block", width: "100%", textAlign: "left", padding: "0.45rem 0.6rem", border: 0, borderRadius: 5,
+          background: "transparent", color: "var(--text-primary)", fontSize: "0.78rem", cursor: "pointer" }}>{text}</button>)}
+    </div>}
+  </div>;
+}
+
+/** One tech or equipment line in Active Assignments: name and status, a note underneath, and a ⋯ action menu. */
+function AssignmentRow({ icon: Icon, name, title, status, note, actions, disabled }: {
+  icon: typeof Truck; name: string; title?: string; status: { label: string; color: string }; note: string;
+  actions: [string, () => void][]; disabled: boolean;
+}) {
+  return <div title={title} style={{ display: "flex", alignItems: "center", gap: 8, padding: "0.45rem 0.25rem", borderTop: "1px solid var(--border-primary)" }}>
+    <Icon size={15} aria-hidden style={{ flex: "none", color: "var(--text-secondary)" }} />
+    <div style={{ flex: 1, minWidth: 0 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <span style={{ fontWeight: 650, fontSize: "0.82rem", color: "var(--text-primary)" }}>{name}</span>
+        <Badge {...status} />
+      </div>
+      {note && <div style={{ color: "var(--text-secondary)", fontSize: "0.74rem", marginTop: 2 }}>{note}</div>}
+    </div>
+    {actions.length > 0 && <RowMenu label={`Update ${name}`} actions={actions} disabled={disabled} />}
+  </div>;
+}
+
 /**
  * Allocation Board: fiber-site health map beside the deployed/ready equipment and personnel panels, and the
  * Resource Assignment form below. Viewing needs the page grant; changes need Allocate or Manage Resources.
  */
-function AllocationBoard({ sites, equipment, personnel }: { sites: ResourceSite[]; equipment: Equipment[]; personnel: Personnel[] }) {
+function AllocationBoard({ sites, home, equipment, personnel }: { sites: ResourceSite[]; home: string; equipment: Equipment[]; personnel: Personnel[] }) {
   const { user } = useAuth();
   const canAllocate = hasActionPermission(user, ALLOCATE) || hasActionPermission(user, MANAGE);
   const queryClient = useQueryClient();
@@ -535,6 +586,31 @@ function AllocationBoard({ sites, equipment, personnel }: { sites: ResourceSite[
     ], `Allocated to ${target.name}.`, () => { setTechIds([]); setEquipmentIds([]); setCarrier(""); setNote(""); });
   };
 
+  // Close-out actions. Equipment carried by a tech follows the tech, so moving the tech moves it too.
+  // ponytail: returned equipment comes back READY; whether it should need a check first (NOT_READY) is still open.
+  const carriedBy = (tech: Personnel) => equipment.filter(item => item.location.tech_id === tech.id);
+  const returnItem = (item: Equipment, from: string): Assignment =>
+    ({ type: "equipment", id: item.id, body: { status: "READY", status_description: `Returned to ${home} from ${from}`, location_kind: "CAMPUS" } });
+  const leaveItem = (item: Equipment, siteId: number, text: string): Assignment =>
+    ({ type: "equipment", id: item.id, body: { status: "DEPLOYED", status_description: text, location_kind: "SITE", site_id: siteId } });
+  const techTo = (tech: Personnel, status: string, siteId: number): Assignment =>
+    ({ type: "personnel", id: tech.id, body: { status, site_kind: "SITE", site_id: siteId } });
+  const noop = () => undefined;
+  const arrived = (tech: Personnel, siteId: number) => run([techTo(tech, "ON_SITE", siteId)], `${tech.name} is on site.`, noop);
+  const headingBack = (tech: Personnel, siteId: number, name: string, leaveEquipment: boolean) => run([
+    ...(leaveEquipment ? carriedBy(tech).map(item => leaveItem(item, siteId, `Left at ${name} by ${tech.name}`)) : []),
+    techTo(tech, "RETURNING", siteId),
+  ], `${tech.name} is heading back${leaveEquipment && carriedBy(tech).length ? "; equipment left at site" : ""}.`, noop);
+  const backAtBase = (tech: Personnel, from: string) => run([
+    ...carriedBy(tech).map(item => returnItem(item, from)),
+    { type: "personnel", id: tech.id, body: { status: "AVAILABLE", site_kind: "CAMPUS" } },
+  ], `${tech.name} is back at ${home}.`, noop);
+  const clearSite = (siteId: number, name: string, techs: Personnel[]) => run(
+    techs.filter(tech => tech.status !== "RETURNING").map(tech => techTo(tech, "RETURNING", siteId)),
+    `${name} cleared: techs heading back; equipment left there stays deployed until picked up.`, noop);
+  const pickUp = (item: Equipment, tech: Personnel) => run([{ type: "equipment", id: item.id,
+    body: { status: "DEPLOYED", status_description: `Picked up by ${tech.name}`, location_kind: "TECH", tech_id: tech.id } }], `${tech.name} picked up ${item.name}.`, noop);
+
   const layers = useMemo(() => {
     const placed = sites.filter(site => site.lat != null && site.lon != null);
     const staffed = new Set(assignments.map(([id]) => id));
@@ -547,11 +623,11 @@ function AllocationBoard({ sites, equipment, personnel }: { sites: ResourceSite[
         getLineColor: site => site.under_maintenance ? [59, 130, 246, 255] : [255, 255, 255, 220],
         getLineWidth: site => site.under_maintenance ? 4 : 1, lineWidthUnits: "pixels",
       }),
-      // Orange ring: resources assigned here. Cyan ring: the allocation target.
+      // Orange ring: resources assigned here. Yellow ring: site cleared but resources still there. Cyan ring: the allocation target.
       new ScatterplotLayer<ResourceSite>({
         id: "resource-assigned", data: placed.filter(site => staffed.has(site.id)), stroked: true, filled: false,
         getPosition: site => [site.lon!, site.lat!], getRadius: 6500, radiusMinPixels: 9, radiusMaxPixels: 22,
-        getLineColor: [249, 115, 22, 255], getLineWidth: 3, lineWidthUnits: "pixels",
+        getLineColor: site => site.status === "up" ? [234, 179, 8, 255] : [249, 115, 22, 255], getLineWidth: 3, lineWidthUnits: "pixels",
       }),
       new ScatterplotLayer<ResourceSite>({
         id: "resource-target", data: placed.filter(site => String(site.id) === selectedSite), stroked: true, filled: false,
@@ -596,6 +672,7 @@ function AllocationBoard({ sites, equipment, personnel }: { sites: ResourceSite[
           {Object.values(SITE_STATUS).map(({ label, swatch }) => <span key={label} style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <span style={{ width: 10, height: 10, borderRadius: 999, background: swatch, border: "1px solid #fff" }} />{label}</span>)}
           <span style={{ display: "flex", alignItems: "center", gap: 6 }}><span style={{ width: 10, height: 10, borderRadius: 999, border: "2px solid #f97316" }} />Resources assigned</span>
+          <span style={{ display: "flex", alignItems: "center", gap: 6 }}><span style={{ width: 10, height: 10, borderRadius: 999, border: "2px solid #eab308" }} />Cleared, resources still there</span>
           <span style={{ display: "flex", alignItems: "center", gap: 6 }}><span style={{ width: 10, height: 10, borderRadius: 999, border: "2px solid #3b82f6" }} />Under maintenance</span>
           <span style={{ color: "var(--text-muted)" }}>{sites.length} fiber site(s)</span>
         </div>
@@ -670,8 +747,112 @@ function AllocationBoard({ sites, equipment, personnel }: { sites: ResourceSite[
           {assign.isPending ? <Loader2 size={14} className="spin" /> : <Send size={14} />}Allocate
         </button>
       </form>}
+
+      <section style={{ ...cardStyle, marginTop: "1rem" }}>
+        <h3 style={{ margin: "0 0 0.6rem", fontSize: "0.95rem", display: "flex", alignItems: "center", gap: 6 }}><MapPin size={15} />Active Assignments ({assignments.length} site(s))</h3>
+        {assignments.length === 0 && <Empty text={`Nothing assigned; all techs and equipment are at ${home} or offsite.`} />}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(380px, 1fr))", gap: "0.75rem", alignItems: "start" }}>
+          {assignments.map(([id, { techs, items }]) => {
+            const site = sites.find(entry => entry.id === id);
+            const name = siteName(id);
+            const cleared = site?.status === "up";
+            const present = techs.filter(tech => tech.status !== "RETURNING");
+            return <div key={id} style={{ background: "var(--bg-secondary)", border: `1px solid ${cleared ? "#eab308" : "var(--border-primary)"}`, borderRadius: 8, padding: "0.6rem 0.75rem" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+                <button type="button" onClick={() => setSelectedSite(String(id))} title="Select on the map"
+                  style={{ background: "none", border: 0, padding: 0, color: "var(--text-primary)", fontWeight: 700, cursor: "pointer", fontSize: "0.85rem", textAlign: "left" }}>{name}</button>
+                {cleared ? <Badge label="Cleared" color="#eab308" />
+                  : site && <Badge label={SITE_STATUS[site.status].label} color={SITE_STATUS[site.status].swatch} />}
+                {canAllocate && present.length > 0 && <button type="button" disabled={assign.isPending} onClick={() => clearSite(id, name, techs)}
+                  title="Every tech here heads back with what they carry; equipment left at the site stays deployed until picked up"
+                  style={{ marginLeft: "auto", background: "none", border: 0, padding: 0, color: "var(--accent-green)", fontSize: "0.74rem", fontWeight: 650, cursor: "pointer" }}>Clear site</button>}
+              </div>
+              {techs.map(tech => {
+                const carrying = carriedBy(tech);
+                const actions: [string, () => void][] = [
+                  ...(tech.status === "EN_ROUTE" ? [["Arrived", () => arrived(tech, id)] as [string, () => void]] : []),
+                  ...(tech.status === "RETURNING" ? [] : carrying.length
+                    ? [["Heading back, leave equipment", () => headingBack(tech, id, name, true)], ["Heading back, take equipment", () => headingBack(tech, id, name, false)]] as [string, () => void][]
+                    : [["Heading back", () => headingBack(tech, id, name, false)]] as [string, () => void][]),
+                  ["Back at base", () => backAtBase(tech, name)],
+                ];
+                return <AssignmentRow key={`t${tech.id}`} icon={HardHat} name={tech.name} title={tech.contact}
+                  status={PERSONNEL_STATUSES[tech.status] ?? { label: tech.status, color: "var(--text-muted)" }}
+                  note={carrying.length ? `carrying ${carrying.map(item => item.name).join(", ")}` : ""}
+                  actions={canAllocate ? actions : []} disabled={assign.isPending} />;
+              })}
+              {items.map(item => {
+                const actions: [string, () => void][] = [
+                  ...(item.location.kind === "TECH" ? [["Leave at site", () => run([leaveItem(item, id, `Left at ${name}`)], `${item.name} left at ${name}.`, noop)]] as [string, () => void][] : []),
+                  ...(item.location.kind === "SITE" ? present.map(tech => [`Pick up with ${tech.name}`, () => pickUp(item, tech)] as [string, () => void]) : []),
+                  ["Return to base", () => run([returnItem(item, name)], `${item.name} returned to ${home}.`, noop)],
+                ];
+                return <AssignmentRow key={`e${item.id}`} icon={Truck} name={item.name}
+                  status={EQUIPMENT_STATUSES[item.status] ?? { label: item.status, color: "var(--text-muted)" }}
+                  note={item.location.kind === "TECH" ? `with ${item.location.tech_name}` : present.length ? "" : "awaiting pickup"}
+                  actions={canAllocate ? actions : []} disabled={assign.isPending} />;
+              })}
+            </div>;
+          })}
+        </div>
+      </section>
     </div>
   </>;
+}
+
+/** One cell of the preparedness strip: label, big value, detail line, icon on the right. */
+function Stat({ label, value, detail, icon: Icon, color, title }: {
+  label: string; value: string; detail: string; icon: typeof Truck; color?: string; title?: string;
+}) {
+  return <div title={title} style={{ flex: "1 1 180px", padding: "0.85rem 1rem", display: "flex", justifyContent: "space-between", gap: 8, minWidth: 0 }}>
+    <div style={{ minWidth: 0 }}>
+      <div style={{ color: "var(--text-muted)", fontSize: "0.68rem", fontWeight: 700, letterSpacing: "0.6px", textTransform: "uppercase" }}>{label}</div>
+      <div style={{ fontSize: "1.6rem", fontWeight: 700, lineHeight: 1.2, marginTop: 4, color: color ?? "var(--text-primary)" }}>{value}</div>
+      <div style={{ color: "var(--text-secondary)", fontSize: "0.72rem", marginTop: 2 }}>{detail}</div>
+    </div>
+    <Icon size={20} aria-hidden style={{ color: "var(--text-muted)", flex: "none" }} />
+  </div>;
+}
+
+/**
+ * Preparedness at a glance. Readiness = (Ready movable equipment + Available techs) / (all movable equipment +
+ * techs not off duty); permanently installed equipment belongs to its site and is left out.
+ */
+function PreparednessStrip({ sites, equipment, personnel }: { sites: ResourceSite[]; equipment: Equipment[]; personnel: Personnel[] }) {
+  const movable = equipment.filter(item => !item.is_permanent);
+  const onDuty = personnel.filter(tech => tech.status !== "OFF_DUTY");
+  const count = <T,>(list: T[], test: (item: T) => boolean) => list.filter(test).length;
+  const readyItems = count(movable, item => item.status === "READY");
+  const availableTechs = count(onDuty, tech => tech.status === "AVAILABLE");
+  const pool = movable.length + onDuty.length;
+  const readiness = pool ? Math.round(100 * (readyItems + availableTechs) / pool) : 0;
+  const generators = movable.filter(item => item.category === "MOBILE_GENERATOR");
+  const deployed = movable.filter(item => item.status === "DEPLOYED");
+  const covered = new Set([
+    ...personnel.map(personnelSiteId), ...movable.map(equipmentSiteId),
+  ].filter((id): id is number => id != null));
+  const down = sites.filter(site => site.status !== "up");
+  const pct = (n: number, of: number) => `${n} / ${of}`;
+  return <section aria-label="Preparedness" style={{ ...cardStyle, padding: 0, display: "flex", flexWrap: "wrap", marginBottom: "1rem" }}>
+    {[
+      <Stat key="r" label="Readiness" value={pool ? `${readiness}%` : "—"} icon={Gauge}
+        color={!pool ? undefined : readiness >= 60 ? "var(--accent-green)" : readiness >= 30 ? "var(--accent-orange)" : "var(--accent-red)"}
+        detail={`${readyItems + availableTechs} of ${pool} ready or available`}
+        title="Ready movable equipment plus available techs, out of all movable equipment and on-duty techs" />,
+      <Stat key="g" label="Generators ready" value={pct(count(generators, g => g.status === "READY"), generators.length)} icon={Activity}
+        detail={`${count(generators, g => g.status === "DEPLOYED")} deployed · ${count(generators, g => g.status === "MAINTENANCE" || g.status === "NOT_READY")} unavailable`} />,
+      <Stat key="t" label="Techs available" value={pct(availableTechs, onDuty.length)} icon={HardHat}
+        detail={`${count(onDuty, t => t.status === "EN_ROUTE")} en route · ${count(onDuty, t => t.status === "ON_SITE")} on site · ${count(onDuty, t => t.status === "RETURNING")} returning`} />,
+      <Stat key="d" label="Fiber sites down" value={pct(down.length, sites.length)} icon={AlertTriangle}
+        color={down.length ? "var(--accent-red)" : undefined}
+        detail={`${count(down, site => !covered.has(site.id))} with no resources assigned`} />,
+      <Stat key="e" label="Equipment deployed" value={String(deployed.length)} icon={Truck}
+        detail={`across ${new Set(deployed.map(equipmentSiteId).filter(id => id != null)).size} site(s)`} />,
+    ].map((cell, index) => <div key={index} style={{ display: "contents" }}>
+      {index > 0 && <div aria-hidden style={{ width: 1, background: "var(--border-primary)" }} />}
+      {cell}
+    </div>)}
+  </section>;
 }
 
 /** Resource Allocation: the Allocation Board and the Resource Management records tab. */
@@ -699,10 +880,9 @@ export function ResourcesPage() {
         </p>
       </div>
       <div style={{ ...cardStyle, padding: "0.6rem 0.8rem", fontSize: "0.8rem", display: "flex", alignItems: "center", gap: 8 }}>
-        <Home size={15} aria-hidden /><strong>Home base:</strong><span>{home}</span>
-        <span style={{ color: "var(--text-muted)" }}>(change in Settings → Facilities)</span>
-      </div>
+        <Home size={15} aria-hidden /><strong>Home base:</strong><span>{home}</span>      </div>
     </header>
+    <PreparednessStrip sites={sitesQuery.data ?? []} equipment={equipmentQuery.data ?? []} personnel={personnelQuery.data ?? []} />
     <nav role="tablist" aria-label="Resource Allocation views" style={{ display: "flex", gap: 8, marginBottom: "1rem" }}>
       {tabButton("allocation", "Allocation Board", MapPin)}
       {tabButton("manage", "Resource Management", Boxes)}
@@ -712,7 +892,7 @@ export function ResourcesPage() {
       <button type="button" onClick={() => failed.refetch()} style={{ ...buttonStyle(), marginLeft: "0.75rem" }}><RefreshCw size={14} /> Retry</button>
     </div>}
     {tab === "allocation"
-      ? <AllocationBoard sites={sitesQuery.data ?? []} equipment={equipmentQuery.data ?? []} personnel={personnelQuery.data ?? []} />
+      ? <AllocationBoard sites={sitesQuery.data ?? []} home={home} equipment={equipmentQuery.data ?? []} personnel={personnelQuery.data ?? []} />
       : <ManagementTab sites={sitesQuery.data ?? []} home={home} />}
   </main>;
 }
