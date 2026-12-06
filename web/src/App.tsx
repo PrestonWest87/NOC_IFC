@@ -12,7 +12,6 @@ import { RotateCw, ShieldOff, TriangleAlert } from "lucide-react";
 import { EmptyState } from "./components/ui/Data";
 import { LoginPage } from "./pages/LoginPage";
 import { RegistrationPage } from "./pages/RegistrationPage";
-import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 import { VerifyRecoveryEmailPage } from "./pages/VerifyRecoveryEmailPage";
 import { ACCOUNT_PATH, PAGE_ROUTES } from "./utils/routeConfig";
@@ -151,7 +150,7 @@ function AppRoutes() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegistrationPage />} />
-      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/forgot-password" element={<LoginPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/verify-email" element={<VerifyRecoveryEmailPage />} />
       <Route element={<ProtectedLayout />}>

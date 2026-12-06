@@ -16,7 +16,7 @@ Routes are hash-based (for example `/#/regional-grid`). Permission keys come fro
 |---|---|---|
 | `#/login` | Login | Public |
 | `#/register` | Registration invitation | Public |
-| `#/forgot-password` | Password reset request | Public |
+| `#/forgot-password` | Password reset request (the sign-in page's reset view) | Public |
 | `#/reset-password` | Password reset completion | Public token flow |
 | `#/verify-email` | Recovery-email verification | Public token flow |
 | `#/` | Global Dashboards | `Global Dashboards` |
