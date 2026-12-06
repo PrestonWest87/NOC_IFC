@@ -111,7 +111,7 @@ Three URL-backed tabs: Daily Fusion (`daily`), Report builder (`builder`), and S
 
 ### Keyword Analysis
 
-Five tabs: Overview, Keyword Analysis, Category Breakdown, Timeline, and Cross-Reference. The page reads persisted analytics from `/keyword-analysis/*`; it does not re-run scoring in the browser. Recategorization processes stored articles in server batches and requires the legacy `Action: Trigger AI Functions` grant.
+Five URL-backed tabs: Overview, Keywords, Categories, Timeline, and Cross-reference; see [KeywordAnalysisPage](web/src/pages/KeywordAnalysisPage.md). The page reads persisted analytics from `/keyword-analysis/*` and does not re-run scoring in the browser. Ranked figures use one-hue bar lists, the timeline splits counts, match rate, and average score into separate charts (no second y-axis), and the cross-reference is a one-hue heatmap; keywords open a dialog with their 30-day trend and latest articles. Recategorization processes stored articles in server batches and requires the legacy `Action: Trigger AI Functions` grant.
 
 ### Account settings and Admin
 
