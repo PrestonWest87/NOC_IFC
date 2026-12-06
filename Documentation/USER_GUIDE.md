@@ -155,16 +155,16 @@ The page is not part of the default analyst role. Ask an administrator to grant 
 
 ## Resource Allocation (`#/resources`)
 
-Allocates equipment (mobile generators, static generators, replacement equipment) and field technicians to **fiber sites**: monitored sites whose location type contains "fiber" (any case). Other sites do not appear on this page. Anyone with the `Resource Allocation` page grant can view both tabs. The page refreshes every 30 seconds.
+Allocates equipment (mobile generators, static generators, replacement equipment) and field technicians to **fiber sites**: monitored sites whose location type contains "fiber" (any case). Other sites do not appear on this page. Anyone with the `Resource Allocation` page grant can view all three tabs: **Allocation board**, **Equipment**, and **Personnel**. The page refreshes every 30 seconds.
 
-A **preparedness strip** under the header shows overall Readiness (ready equipment and available techs as a share of all movable equipment and on-duty techs), generators ready, techs available, fiber sites down (and how many have nothing assigned), and equipment deployed. Permanently installed equipment is not counted.
+A **preparedness strip** at the top of the Allocation board shows overall Readiness (ready equipment and available techs as a share of all movable equipment and on-duty techs), generators ready, techs available, fiber sites down (with how many are P1/P2 and how many have nothing assigned), and equipment deployed. Permanently installed equipment is not counted.
 
-### Allocation Board
+### Allocation board
 
-- **Map:** a zoomed Arkansas map of fiber sites, colored like the AIOps Active Board (green Up / Clear, red Down / Action Required, white Needs Field Response, purple Ticket Sent; blue outline under maintenance). An orange ring marks sites with techs or equipment assigned; a cyan ring marks the selected allocation target. Hover a site for its status and the resources there; click it to open **Manage site**, which lists the resources there with the same actions as Active Assignments, any permanently installed equipment, and (for allocators) **Clear site** and **Allocate to this site**.
-- **Side panels:** Deployed Equipment, Ready Equipment, and Personnel Status, each with a count, sharing the row equally with the map.
-- **Resource Assignment** (needs `Action: Allocate Resources` or `Action: Manage Resources`): pick a fiber site, tick techs (anyone not Off duty) and Ready equipment, and choose whether the equipment is delivered directly to the site or carried by one of the selected techs (it then follows that tech). Techs become En route to the site; equipment becomes Deployed, with the allocation note (default "Allocated to <site>") as its status description.
-- **Active Assignments** (below Resource Assignment) groups techs and equipment by fiber site, one row each, with a **⋯** menu of actions per row. With `Action: Allocate Resources` or `Action: Manage Resources`:
+- **Map:** a zoomed Arkansas map of fiber sites, colored like the AIOps Active Board (green Up / Clear, red Down / Action Required, white Needs Field Response, purple Ticket Sent; blue outline under maintenance). An orange ring marks sites with techs or equipment assigned; a cyan ring marks the selected allocation target. Sites that are down carry their AIOps priority and SLA (for example P1 Critical · SLA 15 Minutes), shown in the hover, the site dialog, the assignment cards, and the site picker. Hover a site for its status, priority, and the resources there; click it to open **Manage site**, which lists the resources there with the same actions as Active Assignments, any permanently installed equipment, and (for allocators) **Clear site** and **Allocate to this site**.
+- **Roster** (beside the map): every tech with their status and site (available first), ready equipment, and deployed equipment, so you can see who and what is free at a glance.
+- **Allocate** (below the map; needs `Action: Allocate Resources` or `Action: Manage Resources`): pick a fiber site (listed most urgent first), choose techs (anyone not Off duty) and Ready equipment, and choose whether the equipment is delivered directly to the site or carried by one of the selected techs (it then follows that tech). Techs become En route to the site; equipment becomes Deployed, with the allocation note (default "Allocated to <site>") as its status description.
+- **Active assignments** (below Allocate, most urgent site first) groups techs and equipment by fiber site, one row each, with a **⋯** menu of actions per row. With `Action: Allocate Resources` or `Action: Manage Resources`:
   - **Arrived** marks an en-route tech On site.
   - **Heading back** marks the tech Returning. If they carry equipment, choose **leave equipment** (it stays Deployed at the site) or **take equipment** (it travels with them).
   - **Back at base** makes the tech Available at the home base; equipment they carry returns as Ready.
@@ -173,11 +173,11 @@ A **preparedness strip** under the header shows overall Readiness (ready equipme
   - A site that AIOps shows as back up while resources are still there is marked **Cleared** (yellow border, and a yellow ring on the map). Nothing moves automatically.
   Returned equipment currently comes back as Ready.
 
-### Resource Management
+### Equipment and Personnel
 
-Lists the equipment and technician records. Only users with `Action: Manage Resources` see the add, edit, and delete controls; site pickers list fiber sites. Each tab has a search box and filters (equipment by status, category, and location; techs by status and location), status badges, and the time and user of the last change. Every change is also recorded in the audit history.
+The **Equipment** and **Personnel** tabs list the records. Only users with `Action: Manage Resources` see the add, edit, and delete controls; site pickers list fiber sites. Each has a search box and filters (equipment by status, category, and location; techs by status and location), status badges, and the time and user of the last change. Every change is also recorded in the audit history.
 
-The **home base** is shown in the page header. It is LR Campus by default; administrators can choose any monitored site in **Administration → Facilities & sites → Resource home base**. Everything listed at the home base then shows that site's name.
+The **home base** is shown at the right of the tab row. It is LR Campus by default; administrators can choose any monitored site in **Administration → Facilities & sites → Resource home base**. Everything listed at the home base then shows that site's name.
 
 - **Equipment** shows each item's status, the reason for it, and where it is: at the home base, at a monitored site, with a tech, or offsite with a named custodian. Equipment at a site can be marked **permanently installed**, which shows in its location. Equipment with a tech shows the tech's current site, so moving a tech moves their equipment too. `Ready` and `Not ready` equipment can be anywhere; `Deployed` equipment must be at a site or with a tech; `Maintenance` equipment must be at the home base, offsite, or permanently installed at its site. The editor flags a mismatch before saving.
 - **Personnel** shows each tech's contact details, status (Available, On site, En route, Returning, Off duty), where they are working or heading to or from (the home base or a monitored site), and how many items they hold. Techs are records, not user accounts.

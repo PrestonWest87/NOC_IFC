@@ -70,10 +70,16 @@ public sealed record ResourceSiteResponse(
     [property: JsonPropertyName("loc_type")] string? LocationType,
     [property: JsonPropertyName("status")] string Status,
     [property: JsonPropertyName("alert_count")] int AlertCount,
-    [property: JsonPropertyName("under_maintenance")] bool UnderMaintenance)
+    [property: JsonPropertyName("under_maintenance")] bool UnderMaintenance,
+    [property: JsonPropertyName("priority")] string? Priority)
 {
-    /// <summary>Mirrors the AIOps Active Board map: alert counts come from active issues, falling back to mapped alerts.</summary>
-    public static IReadOnlyList<ResourceSiteResponse> From(AiopsBoardSnapshot board) => board.Locations
+    /// <summary>
+    /// Mirrors the AIOps Active Board map: alert counts come from active issues, falling back to mapped alerts.
+    /// <paramref name="rootCauses"/> (the AIOps RCA analysis, keyed by site name) supplies the priority with its SLA,
+    /// for example "P1 - CRITICAL (SLA: 15 Minutes)"; sites that are up carry none.
+    /// </summary>
+    public static IReadOnlyList<ResourceSiteResponse> From(
+        AiopsBoardSnapshot board, IReadOnlyDictionary<string, AiopsRootCause>? rootCauses = null) => board.Locations
         .Where(location => !string.IsNullOrWhiteSpace(location.Name) && IsFiberSite(location.LocationType))
         .Select(location =>
         {
@@ -83,8 +89,9 @@ public sealed record ResourceSiteResponse(
                 : alerts.Length > 0 && alerts.All(alert => alert.IsDispatched) ? "ticketed"
                 : alerts.Any(alert => alert.NeedsDispatch) ? "needs_response"
                 : "down";
+            var priority = count > 0 && rootCauses?.TryGetValue(location.Name!, out var rootCause) == true ? rootCause!.Priority : null;
             return new ResourceSiteResponse(location.Id, location.Name!, location.Latitude, location.Longitude,
-                location.LocationType, status, count, location.UnderMaintenance == true);
+                location.LocationType, status, count, location.UnderMaintenance == true, priority);
         })
         .OrderBy(site => site.Name, StringComparer.OrdinalIgnoreCase)
         .ToArray();

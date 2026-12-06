@@ -1,34 +1,44 @@
 # Page: Resource Allocation
 
-**Source:** `web/src/pages/ResourcesPage.tsx`
+**Source:** [`web/src/pages/ResourcesPage.tsx`](../../../../web/src/pages/ResourcesPage.tsx) and [`web/src/pages/resources/`](../../../../web/src/pages/resources/)
 **Route:** `#/resources`
 **Permission:** `Resource Allocation` (viewing); `Action: Allocate Resources` or `Action: Manage Resources` (allocation board changes); `Action: Manage Resources` (record edits)
 
-`ResourcesPage` renders the header (read-only home base) and two tabs, **Allocation Board** (default) and **Resource Management**. It loads `GET /resources/home-base`, plus `GET /resources/sites`, `GET /resources/equipment`, and `GET /resources/personnel`, which poll every 30 seconds. The tabs share these query keys. A failed load shows one alert with Retry. Only fiber sites (location type containing "fiber") come back from `/resources/sites`, so the map and every site picker list fiber sites only.
+## Frame
 
-## Preparedness strip (`PreparednessStrip`)
+`PageShell` with URL-backed tabs (`?tab=<id>`, via `useTabParam`) and the read-only home base at the right of the tab row. Everyone with the page grant sees every tab; actions follow the grants above, and the server enforces the same rules.
 
-Above the tabs, five cells computed client-side from the same queries:
+| Tab id | Label | Component |
+|---|---|---|
+| `board` | Allocation board | `resources/BoardTab.tsx` |
+| `equipment` | Equipment | `resources/RecordsTabs.tsx` (`EquipmentTab`) |
+| `personnel` | Personnel | `resources/RecordsTabs.tsx` (`PersonnelTab`) |
 
-| Cell | Value | Detail |
+## Data (`resources/resources.ts`)
+
+`useResourceData()` loads `GET /resources/home-base`, plus `GET /resources/sites`, `GET /resources/equipment`, and `GET /resources/personnel`, which poll every 30 seconds. Only fiber sites (location type containing "fiber") come back from `/resources/sites`, so the map and every site picker list fiber sites only. Sites carry the AIOps `priority` (with SLA) while they are down; `sitePriority()` splits it into tier, short label (`P1 Critical`), SLA, and badge tone (P1 red, P2 orange, P3 yellow, P4 blue, P5 neutral), and `byUrgency` orders sites by tier, then down before up, then name. The file also holds the status and category labels with their badge tones, the AIOps site palette, the status/location rules mirrored from the server, and `useAssign()`, which sends allocation changes to the `/assignment` routes one record at a time and refreshes both lists afterwards. The calls are not atomic; a mid-batch failure is reported as a toast and leaves earlier changes in place.
+
+## Allocation board
+
+**Preparedness.** Five figures computed client-side:
+
+| Figure | Value | Detail |
 |---|---|---|
 | Readiness | (Ready movable equipment + Available techs) ÷ (movable equipment + techs not `OFF_DUTY`), as a percentage; green ≥ 60%, orange ≥ 30%, red below | ready-or-available count out of the pool |
 | Generators ready | Ready / all mobile generators (movable) | deployed, and unavailable (`MAINTENANCE` or `NOT_READY`) |
 | Techs available | `AVAILABLE` / techs not `OFF_DUTY` | en route, on site, returning |
-| Fiber sites down | sites whose status is not `up` / all fiber sites (red when any) | down sites with no tech or movable equipment at them |
+| Fiber sites down | sites whose status is not `up` / all fiber sites (red when any) | down sites at P1 or P2, and down sites with no tech or movable equipment at them |
 | Equipment deployed | `DEPLOYED` movable items | number of sites they are at |
 
 Movable means not permanently installed; permanent installs belong to their site and are left out of every count.
 
-## Allocation Board (`AllocationBoard`)
+**Map.** `ConusMap` opens on Arkansas (zoom 6.7) beside the roster. The `resource-sites` layer colors each fiber site with the AIOps Active Board palette (`up`, `down`, `needs_response`, `ticketed`), with a blue outline under maintenance. `resource-assigned` adds an orange ring at sites with assignments (yellow once the site is back up), and `resource-target` a cyan ring at the selected allocation target. Hovering shows the status, alert count, priority and SLA, maintenance, and the techs and equipment there; clicking a site opens the site dialog. A legend sits in the lower left.
 
-**Layout.** A 600 px row splits evenly between the map and three stacked panels: Deployed Equipment (`DEPLOYED`), Ready Equipment (`READY`, excluding permanent installs), and Personnel Status. The full-width Resource Assignment form (allocators only) sits below.
+**Roster.** Beside the map, the same height, for everyone: **Techs** (every tech with a status badge and site, available first, off-duty dimmed; the header counts available and on-duty techs), **Ready equipment** (movable, with category and location), and **Deployed equipment** (movable, with location). Each section scrolls on its own.
 
-**Map.** `ConusMap` opens on Arkansas (zoom 6.7). The `resource-sites` layer colors each fiber site with the AIOps Active Board palette (`SITE_STATUS`: up, down, needs_response (Needs Field Response), ticketed (Ticket Sent)), with a blue outline under maintenance. The `resource-assigned` layer adds an orange ring at sites with assignments, and `resource-target` adds a cyan ring at the selected site. The plain-text tooltip lists status, alert count, maintenance, and the techs and equipment there. Clicking a site opens the **Manage site** dialog (see below); hovering still shows the tooltip. A legend shows the colors and the fiber-site count.
+**Allocate** (allocators; below the map). Pick a fiber site (or click it on the map, or use **Allocate to this site** in the site dialog, which scrolls here); the picker lists sites most urgent first with their priority and SLA. Then choose techs (anyone not `OFF_DUTY`) and Ready movable equipment from searchable multi-selects, choose the transport ("Delivered directly to the site" or "Carried by <selected tech>"), and add an optional note (default `Allocated to <site>`). Submitting sends techs first (`EN_ROUTE` at the site), then equipment (`DEPLOYED` at the site, or at `TECH` with the carrier). The carrier must be one of the selected techs; deselecting that tech falls back to direct delivery.
 
-**Resource Assignment form.** Pick a fiber site, tick techs (anyone not `OFF_DUTY`) and Ready equipment (each list has its own search box, matching name, status/category, location, or contact; hidden selections stay checked), choose the transport ("Delivered directly to the site" or "Carried by <selected tech>"), and add an optional note (default `Allocated to <site>`), then press **Allocate**. Submitting calls the `/assignment` routes one record at a time: techs first (`EN_ROUTE` at the site), then equipment (`DEPLOYED` at the site, or at `TECH` with the carrier). The calls are not atomic; a mid-batch failure is reported and leaves earlier changes in place.
-
-**Active Assignments.** Below the form, a card per fiber site lists its techs (including those `RETURNING` from it) and non-permanent equipment; equipment carried by a tech counts at that tech's site. Clicking a site name selects it on the map. Each tech or item is one row (`AssignmentRow`): name and status badge, a note underneath (what a tech carries, who carries an item, or "awaiting pickup"), the contact in the row tooltip, and a **⋯** button (`RowMenu`) whose menu action runs immediately. The menu closes on Escape, an outside click, or a choice, and focuses its first item when opened. Cards use the darker secondary background for contrast. Cards align to the top rather than stretching. Cards for sites whose status is `up` get a yellow border and a "Cleared" badge in place of the AIOps status, and the map draws their assignment ring yellow instead of orange. **Clear site** is a text button in the card header. Actions (allocators only), each sent through the `/assignment` routes:
+**Active assignments.** A card per fiber site, most urgent first, shows the site's status and priority badge (with SLA) and lists its techs (including those `RETURNING` from it) and non-permanent equipment; equipment carried by a tech counts at that tech's site. The site name opens the site dialog. Each row shows the name, a status badge, a note (what a tech carries, who carries an item, or "Awaiting pickup"), the contact as the row tooltip, and a **⋯** menu (`RowMenu`, closes on Escape, an outside click, or a choice). Cards for sites whose status is `up` get a yellow border and a "Cleared" badge. Actions (allocators only), each sent through the `/assignment` routes:
 
 | Action | Changes |
 |---|---|
@@ -36,25 +46,19 @@ Movable means not permanently installed; permanent installs belong to their site
 | Heading back · leave equipment | carried items → `DEPLOYED` at `SITE` ("Left at <site> by <tech>"), then tech → `RETURNING` from the site |
 | Heading back · take equipment / Heading back | tech → `RETURNING`; carried items follow the tech |
 | Back at base | carried items → `READY` at `CAMPUS`, tech → `AVAILABLE` at `CAMPUS` |
-| Clear site | every tech there not already returning → `RETURNING`; equipment left at the site stays deployed ("awaiting pickup" once no tech remains) |
+| Clear site | every tech there not already returning → `RETURNING`; equipment left at the site stays deployed ("Awaiting pickup" once no tech remains) |
 | Leave at site (carried item) | item → `DEPLOYED` at `SITE` |
 | Pick up with… (item at site) | item → `DEPLOYED` with the chosen tech at the site |
 | Return to base | item → `READY` at `CAMPUS` ("Returned to <home> from <site>") |
 
-Returned equipment comes back `READY`; whether it should come back `NOT_READY` for a check is an open decision.
+Returned equipment comes back `READY`; whether it should come back `NOT_READY` for a check is an open decision. Results show as toasts.
 
-**Manage site dialog.** Opens for anyone with the page grant when a site is clicked on the map. It shows the site's AIOps status, a Cleared badge when the site is up with resources still assigned, maintenance, alert count, and location type; the techs and equipment there as the same rows and ⋯ menus as Active Assignments (`siteRows`, shared by both); and any permanently installed equipment as a read-only line. Allocators also get **Clear site** (when techs are present) and **Allocate to this site**, which selects the site in the Resource Assignment form, closes the dialog, and scrolls to the form. Action results appear inside the dialog. Escape closes an open ⋯ menu first, then the dialog.
+**Site dialog.** Shows the site's AIOps status and priority with SLA, a Cleared badge when it is up with resources still assigned, maintenance, alert count, and location type; the resources there as the same rows and menus as the cards; and any permanently installed equipment. Allocators also get **Clear site** (when techs are present) and **Allocate to this site**, which selects the site in the Allocate panel, closes the dialog, and scrolls to the panel.
 
-## Resource Management (`ManagementTab`)
+## Equipment and Personnel
 
-The **Equipment** and **Personnel** sub-tabs show record counts in their buttons. Site pickers use `/resources/sites`. Users without `Action: Manage Resources` see a read-only note.
+Each tab has a search box, filters (equipment by status, category, and location kind; personnel by status and home base or monitored site), a shown/total count, and a table. Equipment rows show name (with "installed" for permanent installs), category, a status badge with the status description, the server-resolved `location.label`, and the last change time in America/Chicago with the editor. Personnel rows show name, contact, status, site, the equipment the tech carries, and the last change.
 
-**Home base.** The header shows the home base (read-only), which the `CAMPUS` location kind stands for. Administrators change it in Administration → Facilities & sites (`HomeBasePanel` in `pages/admin/FacilitiesSection.tsx`). Location options and filters read "Home base (<name>)".
+With `Action: Manage Resources` (administrators always have it), **Add** and per-row edit and delete controls appear. The equipment editor switches its location input with the chosen kind: a site picker (with a "Permanently installed at this site" checkbox), a tech picker (listing each tech's current site), or a custodian field. It mirrors the server's status/location rules (`READY`/`NOT_READY` anywhere; `DEPLOYED` → site or tech; `MAINTENANCE` → home base, offsite, or a permanent install), flags a mismatch on the Location field, and does not submit it; the server's 422 message appears in the dialog. Saving a tech refreshes both lists, because equipment shows its holder's site. Delete confirms in a dialog; for a tech carrying equipment it says how many items return to the home base and that deployed items become Not ready.
 
-**Filtering.** One search box matches name, status description, location label, or contact. Equipment filters by status, category, and location kind. Personnel filters by status and location (home base or monitored site). All filtering is client-side.
-
-**Tables.** Equipment rows show name, category, a status badge with the status description, the server-resolved `location.label` (for example `With Pat Tech (Pine Bluff Sub)` or `Pine Bluff Sub (permanently installed)`), and the last change time in America/Chicago with the editor's username. Personnel rows show name, contact, a status badge, site, the number of equipment items the tech holds (counted from the equipment list), and the last change.
-
-**Editing (`Action: Manage Resources`).** The Add, Edit, and Delete controls render only with that grant (administrators always have it); the server enforces the same rule. The equipment editor switches its location input with the chosen kind: a site picker (with a "Permanently installed at this site" checkbox), a tech picker (listing each tech's current site), or a custodian text field. It mirrors the server's status/location rules (`READY`/`NOT_READY` anywhere; `DEPLOYED` → site or tech; `MAINTENANCE` → home base, offsite, or a permanent install), flags a mismatch inline, and does not submit it. The server remains authoritative, and its 422 message appears in the dialog. Saving a tech refreshes both lists, because equipment shows its holder's site. Delete asks `window.confirm`; for a tech holding equipment, the prompt says how many items will return to the home base and that deployed items become Not ready.
-
-Dialogs are modal (`role="dialog"`, focus moves to the title and returns on close, Escape or a backdrop click closes them). Results use `role="status"`/`role="alert"` announcements. Icon-only buttons carry `aria-label` and `title`. See [Resource Allocation API](../../../API.md).
+**Home base.** The `CAMPUS` location kind stands for the home base, shown read-only in the tab row. Administrators change it in Administration → Facilities & sites (`HomeBasePanel` in `pages/admin/FacilitiesSection.tsx`). Location options and filters read "Home base (<name>)". See [Resource Allocation API](../../../API.md).

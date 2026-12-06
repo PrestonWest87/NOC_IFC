@@ -109,16 +109,27 @@ public sealed class ResourcesController(ResourceCommands resources) : Controller
             return Ok(PersonnelResponse.From(updated, await resources.GetHomeBaseAsync(cancellationToken)));
         });
 
-    /// <summary>Monitored sites (scoped to the user's site types) with AIOps health, for the allocation map and site pickers.</summary>
+    /// <summary>
+    /// Monitored fiber sites (scoped to the user's site types) with AIOps health, and, for sites that are down, the
+    /// AIOps priority and SLA, for the allocation map and site pickers. The page grant is enough: the priority does not
+    /// need AIOps RCA access.
+    /// </summary>
     [HttpGet("sites")]
-    public async Task<IActionResult> GetSites([FromServices] AiopsDashboardQueries dashboard, CancellationToken cancellationToken)
+    public async Task<IActionResult> GetSites(
+        [FromServices] AiopsDashboardQueries dashboard,
+        [FromServices] AiopsRcaAnalysisQueries analysis,
+        CancellationToken cancellationToken)
     {
         var user = AuthenticatedUserContext.GetUser(HttpContext);
         if (user is null)
         {
             return Unauthorized(new { detail = new { code = "unauthenticated", message = "Not authenticated" } });
         }
-        return Ok(ResourceSiteResponse.From(await dashboard.GetBoardAsync(user, cancellationToken)));
+        var board = await dashboard.GetBoardAsync(user, cancellationToken);
+        // ponytail: the analysis reads the board inputs again; it runs only while some site has active issues, so idle polls stay one read.
+        var anyDown = board.ActiveIssueCounts.Values.Any(count => count > 0) || board.Alerts.Any(alert => alert.MappedLocation is not null);
+        var rootCauses = anyDown ? (await analysis.AnalyzeAsync(user, cancellationToken)).RootCause : null;
+        return Ok(ResourceSiteResponse.From(board, rootCauses));
     }
 
     [HttpGet("home-base")]
