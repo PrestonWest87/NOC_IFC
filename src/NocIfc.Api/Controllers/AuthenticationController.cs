@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using NocIfc.Api.Authentication;
 using NocIfc.Api.Contracts;
 using NocIfc.Api.Services;
@@ -62,6 +63,7 @@ public sealed class AuthenticationController(
     }
 
     [HttpPost("login")]
+    [EnableRateLimiting("login")]
     public async Task<IActionResult> Login(
         [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] LoginRequest? request,
         CancellationToken cancellationToken)

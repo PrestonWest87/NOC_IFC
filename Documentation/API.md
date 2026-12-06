@@ -26,10 +26,10 @@ Request body:
 ```
 Response (200):
 ```json
-{"user": {"id": 1, "username": "admin", ...}, "token": "uuid-string"}
+{"user": {"id": 1, "username": "admin", ...}, "token": "<43-character random token>"}
 ```
 
-When failed-login alerts are enabled in Settings > Application Settings, validly configured failed credentials are counted across users. Reaching the configured threshold in its 1–60 minute window claims one alert and queues a background email. Login failures return the generic `401` body `{detail:{code:"invalid_credentials",message:"Invalid credentials"}}`.
+When failed-login alerts are enabled in Settings > Application Settings, validly configured failed credentials are counted across users. Reaching the configured threshold in its 1–60 minute window claims one alert and queues a background email. Login failures return the generic `401` body `{detail:{code:"invalid_credentials",message:"Invalid credentials"}}`. More than 10 login requests per minute from one client IP return `429` with `{detail:{code:"rate_limited",message}}`.
 
 ### GET /auth/register/validate?token=
 
