@@ -16,6 +16,8 @@ interface PageShellProps<T extends string> {
   onTabChange?: (id: T) => void;
   /** `full` drops the max width for map and board pages that should use the whole screen. */
   width?: "contained" | "full";
+  /** Keep the tab panel mounted across tab changes, so a page can hide (rather than unmount) a tab that holds unsaved work. */
+  keepMounted?: boolean;
   children?: ReactNode;
 }
 
@@ -72,7 +74,7 @@ function TabList<T extends string>({ tabs, active, onChange, idPrefix, actions }
  * sets the browser tab title and a visually hidden `h1` for screen readers.
  */
 export function PageShell<T extends string>({
-  title, actions, tabs, activeTab, onTabChange, width = "contained", children,
+  title, actions, tabs, activeTab, onTabChange, width = "contained", keepMounted = false, children,
 }: PageShellProps<T>) {
   const idPrefix = useId().replace(/:/g, "");
   const hasTabs = Boolean(tabs?.length && activeTab && onTabChange);
@@ -89,7 +91,7 @@ export function PageShell<T extends string>({
         : actions && <div className="mb-4 flex flex-wrap items-center justify-end gap-2 text-[11px] text-fg-muted">{actions}</div>}
 
       {hasTabs ? (
-        <div key={activeTab} id={`${idPrefix}-panel`} role="tabpanel" aria-labelledby={`${idPrefix}-tab-${activeTab}`} className="animate-fade-in">
+        <div key={keepMounted ? undefined : activeTab} id={`${idPrefix}-panel`} role="tabpanel" aria-labelledby={`${idPrefix}-tab-${activeTab}`} className="animate-fade-in">
           {children}
         </div>
       ) : children}

@@ -66,8 +66,7 @@
   "overrides": [
     {
       "files": [
-        "src/pages/KeywordAnalysisPage.tsx",
-        "src/pages/OperationalEmailPage.tsx"
+        "src/pages/KeywordAnalysisPage.tsx"
       ],
       "rules": {
         "typescript/no-explicit-any": "warn",
