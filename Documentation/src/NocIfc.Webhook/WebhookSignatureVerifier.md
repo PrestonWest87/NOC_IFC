@@ -15,7 +15,7 @@ Timestamps are parsed invariantly as Unix seconds, must be finite, and must fall
 
 ## Replay handling and process boundary
 
-Timestamped successful signatures are recorded as `timestamp:signature` in a lock-protected in-memory map. A repeated pair returns 409. Entries older than the replay window are pruned on verification; the map is bounded to 10,000 entries by evicting oldest timestamps. Replay memory is process-local and is lost on restart; timestamps still bound the replay opportunity, but this does not provide a shared, durable nonce store across replicas.
+Timestamped successful signatures are recorded by signature alone in a lock-protected in-memory map (including the timestamp would let a legacy body-only signature replay with a fresh timestamp header). A repeated signature returns 409; identical bodies signed body-only within the window are therefore treated as replays. Entries older than the replay window are pruned on verification; the map is bounded to 10,000 entries by evicting oldest timestamps. Replay memory is process-local and is lost on restart; timestamps still bound the replay opportunity, but this does not provide a shared, durable nonce store across replicas.
 
 ## Related code
 

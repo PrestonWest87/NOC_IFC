@@ -39,7 +39,17 @@ public sealed class WebhookGatewayTests
             [options.TimestampHeader] = timestamp,
             [options.SignatureHeader] = Sign(secret, body),
         };
-        new WebhookSignatureVerifier(options).Verify(legacyHeaders, body, now);
+        var legacyVerifier = new WebhookSignatureVerifier(options);
+        legacyVerifier.Verify(legacyHeaders, body, now);
+        var later = now.AddSeconds(5);
+        var refreshedTimestamp = new HeaderDictionary
+        {
+            [options.TimestampHeader] = later.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture),
+            [options.SignatureHeader] = Sign(secret, body),
+        };
+        var legacyReplay = Assert.Throws<WebhookRejectionException>(
+            () => legacyVerifier.Verify(refreshedTimestamp, body, later));
+        Assert.Equal(StatusCodes.Status409Conflict, legacyReplay.StatusCode);
     }
 
     [Fact]

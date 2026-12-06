@@ -12,7 +12,7 @@ The handler checks restore maintenance and database readiness, limits request by
 
 ## Signing behavior and current limitation
 
-When `WEBHOOK_HMAC_SECRET` is configured, the configured signature header is required. With the default replay window, a numeric Unix timestamp header must be within `WEBHOOK_REPLAY_WINDOW_SECONDS` (default 300). The verifier uses HMAC-SHA256 and constant-time comparison. For timestamped requests it currently accepts both `HMAC(timestamp + "." + body)` and the legacy `HMAC(body)` form; replay entries are process-local and keyed by `timestamp:signature`. Because the legacy form does not authenticate the timestamp, a captured legacy signature can be replayed with a changed timestamp. Use only timestamp-prefixed signatures until this compatibility behavior is retired.
+When `WEBHOOK_HMAC_SECRET` is configured, the configured signature header is required. With the default replay window, a numeric Unix timestamp header must be within `WEBHOOK_REPLAY_WINDOW_SECONDS` (default 300). The verifier uses HMAC-SHA256 and constant-time comparison. For timestamped requests it currently accepts both `HMAC(timestamp + "." + body)` and the legacy `HMAC(body)` form; replay entries are process-local and keyed by the signature alone, so a legacy signature cannot be reused by changing the timestamp header within the replay window. Because the legacy form does not authenticate the timestamp, a captured legacy request can still be replayed once that window has passed. Use only timestamp-prefixed signatures until this compatibility behavior is retired.
 
 If the HMAC secret is absent, requests fail with 503 unless `ALLOW_UNSIGNED_WEBHOOKS=true` is explicitly enabled. Header names and bounds are configured by `WEBHOOK_SIGNATURE_HEADER`, `WEBHOOK_TIMESTAMP_HEADER`, `WEBHOOK_REPLAY_WINDOW_SECONDS`, and `WEBHOOK_MAX_BODY_BYTES`.
 
@@ -33,7 +33,7 @@ The queue is bounded and process-local. A restart can lose requests already ackn
 | Body validated and queued | 200, `status="accepted"` |
 | Invalid JSON | 400 |
 | Missing/invalid/expired signature | Configured 401 rejection |
-| Replayed timestamp/signature pair | 409 |
+| Replayed signature within the replay window | 409 |
 | Invalid root shape or more than 100 fields | 422 |
 | Body exceeds configured maximum | 413 |
 | Restore/not-ready/full queue or signing not configured | 503 |

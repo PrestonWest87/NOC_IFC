@@ -68,10 +68,10 @@ public sealed class WebhookSignatureVerifier(WebhookSecurityOptions options)
             throw new WebhookRejectionException(StatusCodes.Status401Unauthorized, "Invalid webhook signature.");
         }
 
-        if (timestamp.Length > 0) RecordNonce(timestamp, supplied, now);
+        if (timestamp.Length > 0) RecordNonce(supplied, now);
     }
 
-    private void RecordNonce(string timestamp, string signature, DateTimeOffset now)
+    private void RecordNonce(string signature, DateTimeOffset now)
     {
         lock (_sync)
         {
@@ -80,7 +80,9 @@ public sealed class WebhookSignatureVerifier(WebhookSecurityOptions options)
             {
                 _seen.Remove(expired);
             }
-            var nonce = $"{timestamp}:{signature}";
+            // Keyed on the signature alone: a body-only signature does not cover the timestamp header,
+            // so including the timestamp would let a captured request replay with a fresh timestamp.
+            var nonce = signature;
             if (_seen.ContainsKey(nonce))
             {
                 throw new WebhookRejectionException(StatusCodes.Status409Conflict, "Replayed webhook request.");
