@@ -7,10 +7,10 @@ import { Badge, Notice } from "../../components/ui/Badge";
 import { EmptyState, Skeleton, Table, Td, Th } from "../../components/ui/Data";
 import { Input, Select } from "../../components/ui/Form";
 import api, { getApiErrorMessage } from "../../utils/api";
-import { downloadCsv } from "../../utils/csv";
+import { csvSafe, downloadCsv } from "../../utils/csv";
 import { chicagoDateString } from "../../utils/timezone";
 import { cx } from "../../utils/cx";
-import { csvSafe, formatDetected, IOC_TYPES, pivotLink, safeUrl, UNKNOWN_TYPE, type Ioc } from "./iocs";
+import { formatDetected, IOC_TYPES, pivotLink, safeUrl, UNKNOWN_TYPE, type Ioc } from "./iocs";
 
 const WINDOWS = [{ days: 3, label: "Last 72 hours" }, { days: 7, label: "Last 7 days" }, { days: 14, label: "Last 14 days" }, { days: 30, label: "Last 30 days" }];
 const keyOf = (ioc: Ioc) => `${ioc.Type}:${ioc.Indicator}`;

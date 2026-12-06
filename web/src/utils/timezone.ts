@@ -14,7 +14,7 @@ const TIME_OPTIONS: Intl.DateTimeFormatOptions = {
 };
 
 /** Parse database timestamps as UTC when they omit an explicit offset. */
-function ensureUtcDate(d: string | Date): Date {
+export function ensureUtcDate(d: string | Date): Date {
   if (d instanceof Date) return d;
   
   // If it's a string and doesn't contain a timezone marker (Z or +/- offset), append 'Z'

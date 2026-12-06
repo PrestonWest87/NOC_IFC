@@ -59,7 +59,3 @@ export function formatDetected(value: string) {
   return new Date(year, month - 1, day, hour, minute).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
-/** Neutralize spreadsheet formulas in exported cells (indicator text comes from external articles). */
-export function csvSafe(value: string) {
-  return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-}

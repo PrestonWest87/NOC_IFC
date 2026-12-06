@@ -112,9 +112,9 @@ Available controls are separately permissioned: RCA analysis, acknowledgement/Ma
 
 ## Shift Logbook (`#/shift-logbook`)
 
-Create notes with Morning, Afternoon, Evening, or No Shift; No Shift can take a custom date. Identity comes from the signed-in user and non-administrators cannot assign another role. Recent Entries is separate from History; History grants unlock the searchable/date-filtered explorer with day/week views. Administrators can export filtered, non-deleted records as CSV.
+**Active shift** shows today's log. Add notes with Morning, Afternoon, Evening, or No shift (which takes a date); Ctrl+Enter adds the entry. Identity comes from the signed-in user and non-administrators cannot assign another role. **Draft from AIOps** appends a line for each active correlated outage. **History** (separate grant) searches a date range, grouped by day; administrators can filter by role and export the visible entries as CSV.
 
-Entries are soft-deleted/restored through `is_deleted`; the API does not store a deletion reason. Cross-user changes require `Action: Manage Shift Logs`. Summary generation supports current shift/day and trailing-week scopes; end-of-day/week reports include all shifts and skip earlier generated rollups. The UI appends the report and labels source-only fallback output when LLM batches fail or exceed 30 seconds.
+Select an entry to read it in full. Deleting asks for confirmation and soft-deletes it through `is_deleted`; deleted entries no longer appear on the page and the API does not store a deletion reason. Cross-user changes require `Action: Manage Shift Logs`. Summary generation supports current shift/day and trailing-week scopes; end-of-day/week reports include all shifts and skip earlier generated rollups. The **Handoff report** panel adds the report to the log and labels source-only fallback output when LLM batches fail or exceed 30 seconds.
 
 Auto-Draft reads scoped AIOps data and requires both AIOps page access and `Action: Run RCA Analysis`.
 

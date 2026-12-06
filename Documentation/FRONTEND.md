@@ -100,7 +100,7 @@ Acknowledgment hides alerts from the uncorrelated alert list but does not resolv
 
 ### Shift Logbook
 
-The Active Shift view includes note entry, recent-day navigation, and report generation. History access enables the independent explorer with search, role/date filters, day/week views, and administrator CSV export. Soft delete/restore stores `is_deleted`; the current API does not collect a deletion reason. A summary uses the selected shift/day/week scope, appends the generated result when requested by the UI, and displays a status notice when a deterministic source-only fallback is used after LLM failure or the 30-second deadline.
+Two URL-backed tabs. **Active shift** shows today's counts, the entry composer (with an AIOps draft for users who can run RCA analysis), today's timeline, and the Shift / End of day / Week handoff report, which is added to the log; a source-only fallback after LLM failure or the 30-second deadline shows a warning notice. **History** searches a date range (default 7 days), groups entries by day, and offers administrators a role filter and CSV export. Deleting asks for confirmation and stores `is_deleted`; the API does not return deleted entries, so there is no restore control.
 
 Auto-Draft requires both `AIOps RCA` page access and `Action: Run RCA Analysis`; it fetches the scoped board and analysis and appends the generated incident-duration lines to the unsaved form.
 

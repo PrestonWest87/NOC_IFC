@@ -68,8 +68,7 @@
       "files": [
         "src/pages/KeywordAnalysisPage.tsx",
         "src/pages/OperationalEmailPage.tsx",
-        "src/pages/ReportingPage.tsx",
-        "src/pages/ShiftLogbookPage.tsx"
+        "src/pages/ReportingPage.tsx"
       ],
       "rules": {
         "typescript/no-explicit-any": "warn",
