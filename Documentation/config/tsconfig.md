@@ -23,14 +23,14 @@ Configures the TypeScript compiler for the React frontend project. Defines langu
 | `module` | `ESNext` | Module code generation. ESNext preserves `import`/`export` statements — Vite handles tree-shaking and bundling. |
 | `moduleResolution` | `bundler` | Module resolution strategy. `bundler` is the modern option for use with bundlers like Vite — it supports `package.json` `exports`, `imports`, and extensionless imports. |
 | `allowImportingTsExtensions` | `true` | Allows `.ts` and `.tsx` extensions in import paths (e.g., `import { foo } from "./bar.ts"`). Required by Vite. |
-| `isolatedModules` | `true` | Ensures each file can be transpiled independently by non-TSC tools (like Vite's esbuild). Disallows features that require cross-file type information (e.g., `const enum` exports, re-export of types with `export *`). |
+| `isolatedModules` | `true` | Ensures each file can be transpiled independently by non-TSC tools (like Vite's Rolldown/Oxc transform). Disallows features that require cross-file type information (e.g., `const enum` exports, re-export of types with `export *`). |
 | `moduleDetection` | `force` | Forces all files to be treated as ES modules (modules with import/export), even if they lack `import`/`export` statements. Prevents issues with files being treated as scripts. |
 
 ### Build Output
 
 | Option | Value | Description |
 |--------|-------|-------------|
-| `noEmit` | `true` | TypeScript does not emit compiled JS files. Vite/esbuild handles all output generation. TypeScript is used solely for type-checking (via `tsc -b` in the `build` script). |
+| `noEmit` | `true` | TypeScript does not emit compiled JS files. Vite handles all output generation. TypeScript is used solely for type-checking (via `tsc -b` in the `build` script). |
 
 ### Type Checking Strictness
 

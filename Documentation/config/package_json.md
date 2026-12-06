@@ -54,11 +54,11 @@ NPM package manifest for the React/TypeScript frontend. Declares project metadat
 |---------|---------|---------|
 | `@types/react` | `^18.3.0` | TypeScript type declarations for React. |
 | `@types/react-dom` | `^18.3.0` | TypeScript type declarations for ReactDOM. |
-| `@vitejs/plugin-react` | `^5.0.4` | Vite plugin — enables React Fast Refresh, JSX transform, and Babel integration. |
+| `@vitejs/plugin-react` | `^6.3.1` | Vite plugin — enables React Fast Refresh and the JSX transform. |
 | `topojson-client` | `^3.1.0` | Decodes Census-derived TopoJSON into build-time GeoJSON map assets. |
-| `typescript` | `^5.5.0` | TypeScript compiler (`tsc`) for type-checking. |
+| `typescript` | `^7.0.2` | Native (Go) TypeScript compiler (`tsc`) for type-checking; roughly 7× faster than TypeScript 5 on this project. |
 | `us-atlas` | `^3.0.1` | Pinned Census 2017 cartographic state/county boundary TopoJSON used only during basemap compilation. |
-| `vite` | `^7.3.6` | Patched bundler and dev server with native ES module support. |
+| `vite` | `^8.4.1` | Bundler and dev server; Vite 8 bundles and pre-bundles with Rolldown. |
 
 ## Dependency Notes
 
