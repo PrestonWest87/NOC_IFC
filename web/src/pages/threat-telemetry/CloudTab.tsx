@@ -7,10 +7,10 @@ import { Badge, Notice, StatusDot } from "../../components/ui/Badge";
 import { EmptyState, SegmentedControl, Skeleton } from "../../components/ui/Data";
 import type { Tone } from "../../components/ui/tones";
 import api, { getApiErrorMessage } from "../../utils/api";
-import { chicagoDateString, chicagoNow, formatInChicago } from "../../utils/timezone";
+import { formatInChicago } from "../../utils/timezone";
+import { activeIncidents, useActiveCloudOutages, type Outage } from "./cloud";
 import { useSourceSync } from "./sync";
 
-type Outage = { id: number; provider?: string; service?: string; title?: string; description?: string; link?: string; is_resolved?: boolean; updated_at?: string };
 type M365Service = { id: string; name: string; status: "operational" | "incident" | "unknown" | string; status_label?: string; active_incidents?: { id: string; title?: string; link?: string }[] };
 type M365Status = {
   feed_status?: "current" | "degraded" | string;
@@ -24,37 +24,15 @@ type M365Status = {
 const SERVICE_TONE: Record<string, Tone> = { operational: "success", incident: "alert", unknown: "neutral" };
 const FEED_TONE: Record<string, Tone> = { current: "success", degraded: "warning" };
 
-/** Today's date in the formats provider notices use ("dec 4", "december 4", "2026-12-04", "12/04/2026"). */
-function todayFormats() {
-  const now = chicagoNow();
-  const parts = (month: "short" | "long") => new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month, day: "numeric" }).formatToParts(now).map(part => part.value).join(" ").toLowerCase();
-  return [parts("short"), parts("long"), chicagoDateString(now), `${String(now.getMonth() + 1).padStart(2, "0")}/${String(now.getDate()).padStart(2, "0")}/${now.getFullYear()}`];
-}
-
-/**
- * Drop scheduled-maintenance notices that are neither in progress nor dated today; Microsoft 365 incidents
- * always count as active.
- */
-function isActiveIncident(outage: Outage, today: string[]) {
-  if (outage.provider === "Microsoft 365") return true;
-  const text = `${outage.title ?? ""} ${outage.description ?? ""}`.toLowerCase();
-  const maintenance = /maintenance|scheduled|upcoming|update/.test(text);
-  const inProgress = /in progress|started|currently undergoing/.test(text);
-  return !maintenance || inProgress || today.some(format => text.includes(format));
-}
-
 /** Microsoft 365 service health, active provider incidents, and incidents resolved in the last 72 hours. */
 export function CloudTab({ canSync }: { canSync: boolean }) {
   const m365 = useQuery({ queryKey: ["microsoft-365-status"], queryFn: () => api.get<M365Status>("/threat/microsoft-365-status").then(r => r.data), refetchInterval: 120000 });
-  const outages = useQuery({ queryKey: ["outages"], queryFn: () => api.get<Outage[]>("/threat/cloud-outages", { params: { active_only: true } }).then(r => r.data), refetchInterval: 120000 });
+  const outages = useActiveCloudOutages();
   const recent = useQuery({ queryKey: ["resolved-outages", 3], queryFn: () => api.get<Outage[]>("/threat/cloud-outages", { params: { active_only: false, days_back: 3 } }).then(r => r.data) });
   const sync = useSourceSync("/threat/sync-cloud-status", "Cloud status sync", [["outages"], ["microsoft-365-status"], ["resolved-outages"], ["outages-dash"]]);
   const [provider, setProvider] = useState("all");
 
-  const active = useMemo(() => {
-    const today = todayFormats();
-    return (outages.data ?? []).filter(outage => isActiveIncident(outage, today));
-  }, [outages.data]);
+  const active = useMemo(() => activeIncidents(outages.data), [outages.data]);
   const providers = useMemo(() => [...new Set(active.map(outage => outage.provider).filter((name): name is string => !!name))].sort(), [active]);
   const shown = provider === "all" || !providers.includes(provider) ? active : active.filter(outage => outage.provider === provider);
   const resolved = (recent.data ?? []).filter(outage => outage.is_resolved);

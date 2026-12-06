@@ -35,7 +35,12 @@ Icon buttons are `Button` (`ghost`, `icon`/`icon-sm`) and the feed status is a `
 
 ## Status bar
 
-The header is a status bar (`components/StatusBar.tsx`): page title, `SystemStatusTicks` (API, Database, Worker, Webhook, and Live feed for AIOps users; polls `GET /api/v1/system/status` every 15 s; tooltips give state and heartbeat age; a Maintenance chip during restores), and a Central Time clock on one baseline: monospace 12-hour digits with seconds (fixed width), small AM/PM, then zone and date (date hidden on phones). The theme toggle was removed (themes are in Account settings → Appearance), and the sidebar no longer shows the live-feed line.
+The header is a status bar (`components/StatusBar.tsx`): page title, `SystemStatusTicks`, and a Central Time clock. `SystemStatusTicks` shows a Maintenance chip during restores and two metrics, each a dot (worst level: down, then degraded, then unknown, then OK), a label, and a short value, with a wrapped hover/focus list (`Tooltip wide`) and an accessible name carrying the same details:
+
+- **Cloud** (only with the Threat Telemetry page and `Tab: Threat Telemetry -> Cloud Services`): the number of active provider incidents from `GET /threat/cloud-outages?active_only=true` (every 2 minutes, shared cache with the Cloud services tab), filtered by the same `activeIncidents` rule as that tab (`pages/threat-telemetry/cloud.ts`). Hover lists up to five incidents; selecting it opens `#/threat-telemetry?tab=cloud`. The Cloud services tab is unchanged.
+- **Services**: OK count out of API, Database, Worker, Webhook, and (for AIOps users) Live feed, from `GET /api/v1/system/status` every 15 s. Hover lists each with its state and heartbeat age.
+
+The clock is on one baseline: monospace 12-hour digits with seconds (fixed width), small AM/PM, then zone and date (date hidden on phones). The theme toggle was removed (themes are in Account settings → Appearance), and the sidebar no longer shows the live-feed line.
 
 `SystemMarquee` (`components/SystemMarquee.tsx`) shows a band above the status bar while a database restore is applied or a full backup is written. The band has a pulsing tag, drifting stripes, and a scrolling message (paused on hover; a screen-reader status line carries the same text).
 

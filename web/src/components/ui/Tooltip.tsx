@@ -5,12 +5,12 @@ const GAP = 6;
 const EDGE = 8;
 
 /**
- * Small label shown above (or below, near the top edge) its trigger on mouse hover after a short delay,
+ * Small label (or, with `wide`, a short wrapped list) shown above (or below, near the top edge) its trigger on mouse hover after a short delay,
  * and immediately on keyboard focus. Rendered with the Popover API, so it sits in the top layer and is
  * never clipped by scrolling containers. It repeats the trigger's accessible name, so it is hidden from
  * assistive technology (`aria-hidden`); the trigger must carry its own `aria-label`.
  */
-export function Tooltip({ content, children }: { content: string; children: ReactNode }) {
+export function Tooltip({ content, wide = false, children }: { content: ReactNode; wide?: boolean; children: ReactNode }) {
   const triggerRef = useRef<HTMLSpanElement>(null);
   const tipRef = useRef<HTMLSpanElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -60,7 +60,7 @@ export function Tooltip({ content, children }: { content: string; children: Reac
       <span
         ref={tipRef}
         aria-hidden
-        className="pointer-events-none fixed inset-auto m-0 w-max max-w-60 animate-fade-in rounded-sm border border-line bg-surface-raised px-2 py-1 text-[11px] font-medium whitespace-nowrap text-fg shadow-md"
+        className={`pointer-events-none fixed inset-auto m-0 w-max animate-fade-in rounded-sm border border-line bg-surface-raised px-2 py-1 text-[11px] font-medium text-fg shadow-md ${wide ? "max-w-80 whitespace-normal" : "max-w-60 whitespace-nowrap"}`}
       >
         {content}
       </span>

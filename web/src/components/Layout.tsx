@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { LogOut, Map as MapIcon, Menu, X } from "lucide-react";
 import { useAuth } from "../utils/AuthContext";
-import { hasPagePermission } from "../utils/permissions";
+import { hasActionPermission, hasPagePermission } from "../utils/permissions";
 import { ACCOUNT_PATH, NAV_GROUPS, ROUTE_TITLES } from "../utils/routeConfig";
 import { Button } from "./ui/Button";
 import { CentralClock, SystemStatusTicks } from "./StatusBar";
@@ -155,7 +155,8 @@ export function Layout({ children }: { children: ReactNode }) {
             <strong key={pageTitle} className="animate-fade-in truncate font-semibold text-fg">{pageTitle}</strong>
           </div>
           <div className="ml-auto flex items-center gap-2 sm:gap-4">
-            <SystemStatusTicks showLiveFeed={hasPagePermission(user, "AIOps RCA")} />
+            <SystemStatusTicks showLiveFeed={hasPagePermission(user, "AIOps RCA")}
+              showCloud={hasPagePermission(user, "Threat Telemetry") && hasActionPermission(user, "Tab: Threat Telemetry -> Cloud Services")} />
             <span className="h-7 w-px bg-line" aria-hidden />
             <CentralClock />
           </div>
