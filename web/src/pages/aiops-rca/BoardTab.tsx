@@ -73,20 +73,20 @@ export function BoardTab({ data, permissions, canAnalyze }: {
                 {hover.lines.map((line, index) => <span key={line} className={index === 0 ? "font-semibold text-fg" : undefined}>{line}</span>)}
               </div>
             )}
-          </MapContainer>
-          <div role="group" aria-label="Site status legend"
-            className="absolute bottom-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] flex-wrap gap-x-3 gap-y-1 rounded-sm border border-line bg-card/95 px-3 py-2 text-[11px] text-fg-secondary shadow-md">
-            {SITE_STATUS_ORDER.map(status => (
-              <span key={status} className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                <span className="size-2.5 rounded-full border border-white/70" style={{ background: SITE_STATUS[status].swatch }} aria-hidden />
-                {SITE_STATUS[status].label}
+            <div role="group" aria-label="Site status legend"
+              className="absolute bottom-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] flex-wrap gap-x-3 gap-y-1 rounded-sm border border-line bg-card/95 px-3 py-2 text-[11px] text-fg-secondary shadow-md">
+              {SITE_STATUS_ORDER.map(status => (
+                <span key={status} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                  <span className="size-2.5 rounded-full border border-white/70" style={{ background: SITE_STATUS[status].swatch }} aria-hidden />
+                  {SITE_STATUS[status].label}
+                </span>
+              ))}
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><span className="size-2.5 rounded-full border-2 border-accent-blue" aria-hidden />Maintenance</span>
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap" title="Markers joined to a shared point have identical coordinates.">
+                <span className="h-px w-3 bg-fg-muted" aria-hidden />Co-located
               </span>
-            ))}
-            <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><span className="size-2.5 rounded-full border-2 border-accent-blue" aria-hidden />Maintenance</span>
-            <span className="inline-flex items-center gap-1.5 whitespace-nowrap" title="Markers joined to a shared point have identical coordinates.">
-              <span className="h-px w-3 bg-fg-muted" aria-hidden />Co-located
-            </span>
-          </div>
+            </div>
+          </MapContainer>
         </div>
 
         <Panel flush title={<span className="inline-flex items-center gap-2"><Clock className="size-4 text-fg-muted" aria-hidden />Event log</span>} description="Newest first">
