@@ -68,6 +68,10 @@ public sealed class SqliteDangerZoneStoreTests
             Assert.Equal(0, await CountAsync(connections, "keywords"));
             await Assert.ThrowsAsync<ArgumentException>(
                 () => commands.DeleteRecordAsync("NotAllowed", 1, CancellationToken.None));
+            await Assert.ThrowsAsync<ArgumentException>(
+                () => commands.DeleteRecordAsync("User", 1, CancellationToken.None));
+            await Assert.ThrowsAsync<ArgumentException>(
+                () => commands.DeleteRecordAsync("Role", 1, CancellationToken.None));
 
             await using (var connection = connections.Create())
             {

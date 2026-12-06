@@ -98,6 +98,7 @@ The C# Worker registry runs `database_maintenance` every 60 minutes. `DangerZone
 | Timeline events | Deletes records older than 90 days |
 | Elastic events | Deletes records older than 72 hours |
 | Failed-login attempts | Deletes records older than 24 hours |
+| User sessions | Deletes sessions older than the 24-hour session lifetime |
 | Orphaned IOCs | Deletes IOC rows whose article no longer exists |
 | Password-reset tokens | Deletes expired or used tokens older than 30 days |
 | Password-reset requests | Marks pending requests older than 30 days expired; deletes terminal/unmatched requests older than 90 days |

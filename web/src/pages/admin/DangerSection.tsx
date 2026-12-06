@@ -43,8 +43,6 @@ const CLEARABLE_MODELS: { model: string; label: string; note?: string }[] = [
 const DELETABLE_MODELS = [
   { model: "Keyword", label: "Keyword" },
   { model: "FeedSource", label: "RSS feed" },
-  { model: "User", label: "User" },
-  { model: "Role", label: "Role" },
   { model: "SavedReport", label: "Saved report" },
 ];
 

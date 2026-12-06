@@ -69,4 +69,4 @@ Administrator-only; every action confirms in a dialog.
 
 - **Clear tables:** choose any of Articles, Extracted IOCs, Cloud outages, RSS feeds, Scoring keywords, Monitored locations (also deletes site contacts); type `CLEAR`; `POST /admin/nuke` with the selected model names. (The previous UI sent no table list, so the server cleared nothing.)
 - **Clear operational data:** crime incidents, weather data (hazards, cached hazard layers, site SPC risk reset), all SolarWinds alerts, all timeline events — each requires typing `CLEAR` — and **Run retention cleanup** (the scheduled retention job, run now).
-- **Delete a single record:** Keyword, RSS feed, User, Role, or Saved report by ID (`DELETE /admin/record`).
+- **Delete a single record:** Keyword, RSS feed, or Saved report by ID (`DELETE /admin/record`).
