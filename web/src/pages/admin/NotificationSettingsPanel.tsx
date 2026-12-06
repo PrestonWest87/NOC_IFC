@@ -118,7 +118,7 @@ function SettingsForm({ initial }: { initial: Settings }) {
           </Field>
         </div>
         <div className="flex items-center gap-2">
-          <Checkbox label="Verify Elastic TLS certificates" checked={form.elastic_verify_certs !== false} onChange={e => update("elastic_verify_certs", e.target.checked)} />
+          <Checkbox label="Verify Elastic TLS certificates" checked={form.elastic_verify_certs !== false} onChange={checked => update("elastic_verify_certs", checked)} />
           {source("elastic_verify_certs")}
         </div>
       </div>

@@ -1,11 +1,14 @@
-import { useId, useState } from "react";
+import { useState } from "react";
+import { Combobox, ComboboxButton, ComboboxInput, ComboboxOption, ComboboxOptions } from "@headlessui/react";
 import { Check, ChevronDown, X } from "lucide-react";
-import { cx } from "../utils/cx";
 
 /** One selectable item; value is the selected identifier and label is shown and searched. */
 export type SearchableMultiSelectOption = { value: string; label: string };
 
-/** Searchable checkbox multi-select that returns selected values and renders removable chips. */
+/**
+ * Searchable multi-select on Headless UI's Combobox: type to filter, arrow keys and Enter to toggle options, Escape
+ * to close. Selected items show as removable chips below. Inside a `Field`, the field's label names the input.
+ */
 export function SearchableMultiSelect({
   label, options, value, onChange, disabled = false, placeholder = "Choose items", noOptionsMessage = "No matching items.",
 }: {
@@ -17,71 +20,60 @@ export function SearchableMultiSelect({
   placeholder?: string;
   noOptionsMessage?: string;
 }) {
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  const panelId = useId();
-  const selected = new Set(value);
-  const optionsByValue = new Map(options.map(option => [option.value, option] as const));
-  const searchText = search.trim().toLocaleLowerCase();
-  const visibleOptions = options.filter(option => !searchText || option.label.toLocaleLowerCase().includes(searchText));
-
-  const toggle = (item: string) => onChange(selected.has(item) ? value.filter(valueItem => valueItem !== item) : [...value, item]);
+  const [query, setQuery] = useState("");
+  const labels = new Map(options.map(option => [option.value, option.label] as const));
+  const needle = query.trim().toLocaleLowerCase();
+  const visible = needle ? options.filter(option => option.label.toLocaleLowerCase().includes(needle)) : options;
+  const remove = (item: string) => onChange(value.filter(entry => entry !== item));
 
   return (
     <div className="grid min-w-0 gap-1.5">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={open ? panelId : undefined}
-        aria-label={`${label}, ${value.length ? `${value.length} selected` : "none selected"}`}
-        disabled={disabled}
-        onClick={() => setOpen(current => !current)}
-        className="flex h-9 w-full items-center justify-between gap-2 rounded-sm border border-line bg-field px-3 text-left text-[13px] text-fg transition-colors enabled:hover:border-fg-muted disabled:opacity-50"
-      >
-        <span className={value.length ? "" : "text-fg-muted"}>{value.length ? `${value.length} selected` : placeholder}</span>
-        <ChevronDown className={cx("size-4 text-fg-muted transition-transform", open && "rotate-180")} aria-hidden />
-      </button>
+      <Combobox multiple immediate value={value} onChange={next => { onChange(next); setQuery(""); }} onClose={() => setQuery("")} disabled={disabled}>
+        <div className="relative">
+          <ComboboxInput
+            aria-label={label}
+            placeholder={value.length ? `${value.length} selected · search to add` : placeholder}
+            value={query}
+            onChange={event => setQuery(event.target.value)}
+            className="h-9 w-full rounded-sm border border-line bg-field pr-8 pl-3 text-[13px] text-fg transition-[border-color,box-shadow] duration-150 placeholder:text-fg-muted focus:border-accent-cyan focus:ring-2 focus:ring-accent-cyan/25 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+          />
+          <ComboboxButton aria-label={`Show ${label} options`} className="group absolute inset-y-0 right-0 grid w-8 place-items-center text-fg-muted disabled:opacity-50">
+            <ChevronDown className="size-4 transition-transform group-data-open:rotate-180" aria-hidden />
+          </ComboboxButton>
+        </div>
+        <ComboboxOptions anchor={{ to: "bottom start", gap: 4 }} transition
+          className="z-[1200] grid max-h-64 w-(--input-width) gap-0.5 overflow-y-auto rounded-sm border border-line bg-card p-1 shadow-lg transition duration-100 ease-out empty:invisible data-closed:opacity-0">
+          {visible.length === 0
+            ? <p className="px-2 py-1.5 text-xs text-fg-muted">{noOptionsMessage}</p>
+            : visible.map(option => (
+              <ComboboxOption key={option.value} value={option.value}
+                className="group flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-xs text-fg data-focus:bg-surface-raised">
+                <span className="grid size-4 shrink-0 place-items-center rounded-[3px] border border-line group-data-selected:border-accent-cyan group-data-selected:bg-accent-cyan">
+                  <Check className="size-3 text-canvas opacity-0 group-data-selected:opacity-100" strokeWidth={3} aria-hidden />
+                </span>
+                <span className="[overflow-wrap:anywhere]">{option.label}</span>
+              </ComboboxOption>
+            ))}
+        </ComboboxOptions>
+      </Combobox>
 
       {value.length > 0 && (
-        <div aria-label={`${label} selected items`} className="flex max-h-20 flex-wrap gap-1 overflow-y-auto">
+        <ul aria-label={`${label} selected`} className="flex max-h-20 flex-wrap gap-1 overflow-y-auto">
           {value.map(item => {
-            const text = optionsByValue.get(item)?.label || item;
+            const text = labels.get(item) || item;
             return (
-              <span key={item} className="inline-flex max-w-full items-center gap-1 rounded-full bg-surface-raised py-0.5 pr-1 pl-2 text-[11px] text-fg">
+              <li key={item} className="inline-flex max-w-full items-center gap-1 rounded-full bg-surface-raised py-0.5 pr-1 pl-2 text-[11px] text-fg">
                 <span title={text} className="truncate">{text}</span>
                 {!disabled && (
-                  <button type="button" aria-label={`Remove ${text}`} onClick={() => toggle(item)}
+                  <button type="button" aria-label={`Remove ${text}`} onClick={() => remove(item)}
                     className="grid size-4 place-items-center rounded-full text-fg-secondary hover:bg-card-hover hover:text-fg">
                     <X className="size-3" aria-hidden />
                   </button>
                 )}
-              </span>
+              </li>
             );
           })}
-        </div>
-      )}
-
-      {open && (
-        <div id={panelId} className="grid animate-fade-in gap-1.5 rounded-sm border border-line bg-card p-2 shadow-md">
-          <input
-            type="search"
-            aria-label={`Search ${label}`}
-            placeholder={`Search ${label.toLocaleLowerCase()}`}
-            value={search}
-            onChange={event => setSearch(event.target.value)}
-            className="h-8 w-full rounded-sm border border-line bg-field px-2 text-xs text-fg placeholder:text-fg-muted focus:border-accent-cyan focus:outline-none"
-          />
-          <div role="group" aria-label={`${label} options`} className="grid max-h-60 gap-0.5 overflow-y-auto">
-            {visibleOptions.map(option => (
-              <label key={option.value} className={cx("flex cursor-pointer items-center gap-2 rounded-sm px-1.5 py-1 text-xs text-fg hover:bg-surface-raised", selected.has(option.value) && "bg-surface-raised")}>
-                <input type="checkbox" className="size-4 shrink-0 accent-accent-cyan" checked={selected.has(option.value)} disabled={disabled} onChange={() => toggle(option.value)} />
-                <span className="[overflow-wrap:anywhere]">{option.label}</span>
-                {selected.has(option.value) && <Check className="ml-auto size-3.5 shrink-0 text-accent-green" aria-hidden />}
-              </label>
-            ))}
-            {visibleOptions.length === 0 && <small className="p-2 text-fg-muted">{noOptionsMessage}</small>}
-          </div>
-        </div>
+        </ul>
       )}
     </div>
   );

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { Menu, MenuButton, MenuItem, MenuItems } from "@headlessui/react";
 import { ScatterplotLayer } from "@deck.gl/layers";
 import type { MapViewState, PickingInfo } from "@deck.gl/core";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -432,30 +433,20 @@ function AssignmentRow({ icon: Icon, name, title, status, tone, note, actions, d
   );
 }
 
-/** "⋯" button with a small action menu. Escape, an outside click, or choosing an action closes it. */
+/** "⋯" button with an action menu (Headless UI Menu: arrow keys, Escape, and outside clicks are handled). */
 function RowMenu({ label, actions, disabled }: { label: string; actions: Action[]; disabled: boolean }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: MouseEvent) => { if (!ref.current?.contains(event.target as Node)) setOpen(false); };
-    document.addEventListener("mousedown", close);
-    ref.current?.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus();
-    return () => document.removeEventListener("mousedown", close);
-  }, [open]);
   return (
-    <div ref={ref} className="relative shrink-0"
-      onKeyDown={event => { if (event.key === "Escape" && open) { event.stopPropagation(); setOpen(false); ref.current?.querySelector("button")?.focus(); } }}>
-      <Button size="icon-sm" variant="ghost" icon={MoreHorizontal} aria-label={label} aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={() => setOpen(current => !current)} />
-      {open && (
-        <div role="menu" aria-label={label} className="absolute top-full right-0 z-30 mt-1 grid min-w-56 border border-line bg-card p-1 shadow-lg">
-          {actions.map(([text, action]) => (
-            <button key={text} type="button" role="menuitem" onClick={() => { setOpen(false); action(); }}
-              className="rounded-sm px-2.5 py-1.5 text-left text-xs text-fg hover:bg-surface-raised focus-visible:bg-surface-raised">{text}</button>
-          ))}
-        </div>
-      )}
-    </div>
+    <Menu>
+      <MenuButton as={Button} size="icon-sm" variant="ghost" icon={MoreHorizontal} aria-label={label} disabled={disabled} />
+      <MenuItems anchor={{ to: "bottom end", gap: 4 }} transition
+        className="z-[1200] grid min-w-56 border border-line bg-card p-1 shadow-lg transition duration-100 ease-out focus:outline-none data-closed:opacity-0">
+        {actions.map(([text, action]) => (
+          <MenuItem key={text}>
+            <button type="button" onClick={action} className="rounded-sm px-2.5 py-1.5 text-left text-xs text-fg data-focus:bg-surface-raised">{text}</button>
+          </MenuItem>
+        ))}
+      </MenuItems>
+    </Menu>
   );
 }
 

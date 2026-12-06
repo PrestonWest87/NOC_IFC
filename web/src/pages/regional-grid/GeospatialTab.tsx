@@ -198,7 +198,7 @@ export function GeospatialTab({ data }: { data: RegionalData }) {
         <Panel title={<span className="inline-flex items-center gap-2"><Layers className="size-4 text-fg-muted" aria-hidden />Layers</span>}>
           <div className="grid gap-4">
             <LayerGroup title="Weather" layers={WEATHER_LAYERS} data={data} />
-            <Checkbox label="Precipitation loop panel" checked={radarLoop} onChange={e => setRadarLoop(e.target.checked)} />
+            <Checkbox label="Precipitation loop panel" checked={radarLoop} onChange={checked => setRadarLoop(checked)} />
             <LayerGroup title="Fire and geologic" layers={FIRE_LAYERS} data={data} />
             {(toggles.active_wildfires || toggles.earthquakes) && (
               <ul className="grid gap-1 rounded-sm border border-line bg-canvas/40 p-2.5 text-[11px] text-fg-secondary">

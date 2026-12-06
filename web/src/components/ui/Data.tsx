@@ -1,4 +1,5 @@
 import type { ReactNode, TdHTMLAttributes, ThHTMLAttributes } from "react";
+import { Radio, RadioGroup } from "@headlessui/react";
 import type { LucideIcon } from "lucide-react";
 import { cx } from "../../utils/cx";
 import { TONE_TEXT, type Tone } from "./tones";
@@ -57,7 +58,7 @@ export function EmptyState({ icon: Icon, title, description, action, className }
   );
 }
 
-/** Small option switch, e.g. "24 hours / 7 days" in a panel header. */
+/** Small option switch, e.g. "24 hours / 7 days" in a panel header: a Headless UI radio group (arrow keys move the choice). */
 export function SegmentedControl<T extends string>({ options, value, onChange, label }: {
   options: readonly { id: T; label: string }[];
   value: T;
@@ -66,21 +67,13 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
   label: string;
 }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex gap-1 text-[11px]">
+    <RadioGroup value={value} onChange={onChange} aria-label={label} className="inline-flex gap-1 text-[11px]">
       {options.map(option => (
-        <button
-          key={option.id}
-          type="button"
-          aria-pressed={option.id === value}
-          onClick={() => onChange(option.id)}
-          className={cx(
-            "border-b px-2 py-1 transition-colors duration-150",
-            option.id === value ? "border-accent-cyan font-semibold text-fg" : "border-transparent text-fg-muted hover:text-fg",
-          )}
-        >
+        <Radio key={option.id} value={option.id}
+          className="cursor-pointer border-b border-transparent px-2 py-1 text-fg-muted transition-colors duration-150 data-checked:border-accent-cyan data-checked:font-semibold data-checked:text-fg data-hover:text-fg">
           {option.label}
-        </button>
+        </Radio>
       ))}
-    </div>
+    </RadioGroup>
   );
 }

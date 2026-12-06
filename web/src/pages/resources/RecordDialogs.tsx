@@ -107,7 +107,7 @@ export function EquipmentDialog({ item, sites, techs, home, onClose }: {
         {form.location_kind === "SITE" && (
           <>
             <SitePicker sites={sites} value={form.site_id} onChange={set("site_id")} />
-            <Checkbox label="Permanently installed at this site" checked={permanent} onChange={event => setPermanent(event.target.checked)} />
+            <Checkbox label="Permanently installed at this site" checked={permanent} onChange={checked => setPermanent(checked)} />
           </>
         )}
         {form.location_kind === "TECH" && (

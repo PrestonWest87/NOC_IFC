@@ -103,7 +103,7 @@ function DefaultsForm({ initial }: { initial: ApplicationSettings }) {
         <Field label="Monitored ASNs"><Input value={form.monitored_asns || ""} onChange={e => update("monitored_asns", e.target.value)} /></Field>
       </div>
       <div className="grid gap-4 border-t border-line pt-4">
-        <Checkbox label="Enable failed-login alerts" checked={!!form.failed_login_alert_enabled} onChange={e => update("failed_login_alert_enabled", e.target.checked)} />
+        <Checkbox label="Enable failed-login alerts" checked={!!form.failed_login_alert_enabled} onChange={checked => update("failed_login_alert_enabled", checked)} />
         <div className="grid gap-4 md:grid-cols-[2fr_1fr_1fr]">
           <Field label="Recipients"><Textarea className="min-h-16" value={form.failed_login_alert_recipients || ""} onChange={e => update("failed_login_alert_recipients", e.target.value)} placeholder="security@example.com" /></Field>
           <Field label="Failed attempts" hint="2–100"><Input type="number" min={2} max={100} value={form.failed_login_alert_threshold ?? 5} onChange={e => update("failed_login_alert_threshold", Number(e.target.value))} /></Field>
@@ -218,7 +218,7 @@ function SchedulerPanel() {
                   </Td>
                   <Td>
                     <Checkbox label={<span className="sr-only">{job.label} enabled</span>} checked={schedule.enabled} disabled={!job.can_disable}
-                      onChange={e => edit(job, { enabled: e.target.checked })} />
+                      onChange={checked => edit(job, { enabled: checked })} />
                   </Td>
                   <Td>
                     <Button size="sm" variant={dirty ? "primary" : "secondary"} icon={Save} disabled={!dirty || save.isPending}

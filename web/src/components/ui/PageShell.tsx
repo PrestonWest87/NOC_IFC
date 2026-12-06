@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, type ReactNode } from "react";
+import { Tab, TabGroup, TabList } from "@headlessui/react";
 
 /** One tab in a page's tab row. */
 export interface PageTab<T extends string = string> {
@@ -21,50 +22,27 @@ interface PageShellProps<T extends string> {
   children?: ReactNode;
 }
 
-/** Accessible tab row: arrow keys, Home, and End move between tabs; it scrolls sideways on narrow screens. */
-function TabList<T extends string>({ tabs, active, onChange, idPrefix, actions }: {
+/**
+ * Tab row on Headless UI Tabs (arrow keys, Home, and End move between tabs and select them); it scrolls sideways on
+ * narrow screens. The page renders its own panel, so a page can keep one tab mounted across changes.
+ */
+function TabRow<T extends string>({ tabs, active, onChange, idPrefix, actions }: {
   tabs: readonly PageTab<T>[]; active: T; onChange: (id: T) => void; idPrefix: string; actions?: ReactNode;
 }) {
-  const listRef = useRef<HTMLDivElement>(null);
-
-  const onKeyDown = (event: KeyboardEvent) => {
-    const index = tabs.findIndex(tab => tab.id === active);
-    const target = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 }[event.key];
-    if (target === undefined) return;
-    event.preventDefault();
-    const next = tabs[(target + tabs.length) % tabs.length];
-    onChange(next.id);
-    listRef.current?.querySelector<HTMLElement>(`#${idPrefix}-tab-${next.id}`)?.focus();
-  };
-
   return (
     // The tab list keeps its own bottom rule (selected tabs overlap it); the actions cell continues the rule.
-    <div className="-mx-4 mb-5 flex flex-wrap px-4 sm:mx-0 sm:px-0">
-      <div ref={listRef} role="tablist" onKeyDown={onKeyDown}
-        className="flex min-w-0 flex-1 overflow-x-auto border-b border-line text-xs [scrollbar-width:none]">
-      {tabs.map(tab => {
-        const selected = tab.id === active;
-        return (
-          <button
-            key={tab.id}
-            id={`${idPrefix}-tab-${tab.id}`}
-            type="button"
-            role="tab"
-            aria-selected={selected}
-            aria-controls={`${idPrefix}-panel`}
-            tabIndex={selected ? 0 : -1}
-            onClick={() => onChange(tab.id)}
-            className={`-mb-px shrink-0 border-b-2 px-4 py-3 focus-visible:-outline-offset-2 whitespace-nowrap transition-colors duration-150 ${selected
-              ? "border-accent-cyan font-semibold text-fg"
-              : "border-transparent text-fg-secondary hover:border-line hover:text-fg"}`}
-          >
+    <TabGroup selectedIndex={Math.max(0, tabs.findIndex(tab => tab.id === active))} onChange={index => onChange(tabs[index].id)}
+      className="-mx-4 mb-5 flex flex-wrap px-4 sm:mx-0 sm:px-0">
+      <TabList className="flex min-w-0 flex-1 overflow-x-auto border-b border-line text-xs [scrollbar-width:none]">
+        {tabs.map(tab => (
+          <Tab key={tab.id} id={`${idPrefix}-tab-${tab.id}`} aria-controls={`${idPrefix}-panel`}
+            className="-mb-px shrink-0 border-b-2 border-transparent px-4 py-3 whitespace-nowrap text-fg-secondary transition-colors duration-150 focus-visible:-outline-offset-2 data-hover:border-line data-hover:text-fg data-selected:border-accent-cyan data-selected:font-semibold data-selected:text-fg">
             {tab.label}
-          </button>
-        );
-      })}
-    </div>
+          </Tab>
+        ))}
+      </TabList>
       {actions && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-b border-line py-1.5 pl-4 text-[11px] text-fg-muted max-sm:w-full">{actions}</div>}
-    </div>
+    </TabGroup>
   );
 }
 
@@ -87,7 +65,7 @@ export function PageShell<T extends string>({
     <div className={`mx-auto w-full px-4 py-5 sm:px-6 lg:px-8 lg:py-7 3xl:px-10 4xl:px-16 ${width === "contained" ? "max-w-[1460px] 3xl:max-w-[1700px] 4xl:max-w-[2100px]" : ""}`}>
       <h1 className="sr-only">{title}</h1>
       {hasTabs
-        ? <TabList tabs={tabs!} active={activeTab!} onChange={onTabChange!} idPrefix={idPrefix} actions={actions} />
+        ? <TabRow tabs={tabs!} active={activeTab!} onChange={onTabChange!} idPrefix={idPrefix} actions={actions} />
         : actions && <div className="mb-4 flex flex-wrap items-center justify-end gap-2 text-[11px] text-fg-muted">{actions}</div>}
 
       {hasTabs ? (

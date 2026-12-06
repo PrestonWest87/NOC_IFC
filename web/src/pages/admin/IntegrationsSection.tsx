@@ -160,7 +160,7 @@ function ConfigForm({ config, readOnly }: { config: Config; readOnly: boolean })
           Ollama native uses <code className="font-mono">/api/chat</code>; Ollama OpenAI-compatible and vLLM use <code className="font-mono">/v1/chat/completions</code>.
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4">
-          <Checkbox label="Enable AI" disabled={readOnly} checked={form.is_active} onChange={e => update("is_active", e.target.checked)} />
+          <Checkbox label="Enable AI" disabled={readOnly} checked={form.is_active} onChange={checked => update("is_active", checked)} />
           {!readOnly && <Button size="sm" icon={PlugZap} loading={testLlm.isPending} onClick={() => { setLlmTest(null); testLlm.mutate(); }}>Test connection</Button>}
           {!readOnly && config.llm_api_key_configured && (
             <ConfirmButton size="sm" variant="ghost" className="text-accent-red" confirmTitle="Clear the saved API key?" confirmDescription="The saved key is removed immediately. Local providers that need no key keep working."
@@ -185,7 +185,7 @@ function ConfigForm({ config, readOnly }: { config: Config; readOnly: boolean })
           <Field label="Fallback recipient"><Input disabled={readOnly} value={form.smtp_recipient} onChange={e => update("smtp_recipient", e.target.value)} placeholder="admin@example.com" /></Field>
         </div>
         <div className="mt-4 border-t border-line pt-4">
-          <Checkbox label="Enable SMTP" disabled={readOnly} checked={form.smtp_enabled} onChange={e => update("smtp_enabled", e.target.checked)} />
+          <Checkbox label="Enable SMTP" disabled={readOnly} checked={form.smtp_enabled} onChange={checked => update("smtp_enabled", checked)} />
         </div>
         {!readOnly && (
           <div className="mt-4 grid gap-2 border-t border-line pt-4">

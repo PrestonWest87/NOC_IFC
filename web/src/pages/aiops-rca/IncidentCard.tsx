@@ -116,7 +116,7 @@ export function IncidentCard({ name, site, data, permissions, canAnalyze, onMana
         <div className="flex flex-wrap items-center gap-2 pt-1">
           {permissions.dispatch && (
             <Checkbox label="Ticket dispatched" checked={dispatched} disabled={ids.length === 0 || data.dispatch.isPending} className="mr-2 text-xs"
-              onChange={event => data.dispatch.mutate({ ids, dispatched: event.target.checked }, { onError: fail("Dispatch status not saved") })} />
+              onChange={checked => data.dispatch.mutate({ ids, dispatched: checked }, { onError: fail("Dispatch status not saved") })} />
           )}
           {permissions.dispatch && (
             <Button size="sm" icon={FileText} onClick={toggleTicket} aria-expanded={ticketOpen}>

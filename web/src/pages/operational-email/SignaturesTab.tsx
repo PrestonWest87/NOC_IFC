@@ -62,9 +62,9 @@ export function SignaturesTab() {
           <Field label="Name" required><Input value={draft.name} maxLength={100} onChange={event => setDraft(current => ({ ...current, name: event.target.value }))} /></Field>
           <Field label="Text" required><Textarea value={draft.content} maxLength={4000} rows={7} onChange={event => setDraft(current => ({ ...current, content: event.target.value }))} /></Field>
           <Checkbox label="Active (offered to senders)" checked={draft.is_active}
-            onChange={event => setDraft(current => ({ ...current, is_active: event.target.checked, is_default: event.target.checked && current.is_default }))} />
+            onChange={checked => setDraft(current => ({ ...current, is_active: checked, is_default: checked && current.is_default }))} />
           <Checkbox label="Default signature" checked={draft.is_default} disabled={!draft.is_active}
-            onChange={event => setDraft(current => ({ ...current, is_default: event.target.checked }))} />
+            onChange={checked => setDraft(current => ({ ...current, is_default: checked }))} />
           <div className="flex justify-end gap-2">
             {draft.id !== null && <Button onClick={() => setDraft(EMPTY)}>Cancel</Button>}
             <Button type="submit" variant="primary" icon={Save} loading={save.isPending} disabled={!draft.name.trim() || !draft.content.trim()}>{draft.id ? "Save" : "Create"}</Button>
