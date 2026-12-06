@@ -1,5 +1,5 @@
 import {
-  BookOpen, ChartLine, FileText, Globe, LayoutDashboard, Mail, Map, Radio, Settings, ShieldCheck,
+  BookOpen, Boxes, ChartLine, FileText, Globe, LayoutDashboard, Mail, Map, Radio, Settings, ShieldCheck,
   type LucideIcon,
 } from "lucide-react";
 
@@ -37,6 +37,7 @@ export const NAV_GROUPS: { label: string; routes: PageRoute[] }[] = [
       { path: "/shift-logbook", page: "Shift Logbook", icon: BookOpen, load: () => import("../pages/ShiftLogbookPage").then(m => ({ default: m.ShiftLogbookPage })) },
       { path: "/reporting", page: "Reporting & Briefings", icon: FileText, load: () => import("../pages/ReportingPage").then(m => ({ default: m.ReportingPage })) },
       { path: "/operational-email", page: "Operational Email", icon: Mail, load: () => import("../pages/OperationalEmailPage").then(m => ({ default: m.OperationalEmailPage })) },
+      { path: "/resources", page: "Resource Allocation", icon: Boxes, load: () => import("../pages/ResourcesPage").then(m => ({ default: m.ResourcesPage })) },
     ],
   },
   {

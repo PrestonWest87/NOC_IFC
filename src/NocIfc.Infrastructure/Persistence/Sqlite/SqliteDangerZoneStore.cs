@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.Data.Sqlite;
 using NocIfc.Application.Abstractions.Settings;
+using NocIfc.Domain.Identity;
 
 namespace NocIfc.Infrastructure.Persistence.Sqlite;
 
@@ -22,7 +23,7 @@ public sealed class SqliteDangerZoneStore(SqliteConnectionFactory connections) :
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    public async Task ClearTablesAsync(IReadOnlyList<string> tableNames, CancellationToken cancellationToken)
+    public async Task ClearTablesAsync(IReadOnlyList<string> tableNames, AuthenticatedUser actor, CancellationToken cancellationToken)
     {
         var tables = tableNames.Distinct(StringComparer.Ordinal).ToArray();
         if (tables.Any(table => !ClearableTables.Contains(table)))
@@ -35,6 +36,24 @@ public sealed class SqliteDangerZoneStore(SqliteConnectionFactory connections) :
         using var transaction = connection.BeginTransaction();
         if (tables.Contains("monitored_locations", StringComparer.Ordinal))
         {
+            var siteIds = new List<int>();
+            await using (var sites = connection.CreateCommand())
+            {
+                sites.Transaction = transaction;
+                sites.CommandText = """
+                    SELECT id FROM monitored_locations AS l
+                    WHERE EXISTS (SELECT 1 FROM equipment WHERE site_id = l.id)
+                       OR EXISTS (SELECT 1 FROM personnel WHERE site_id = l.id)
+                       OR EXISTS (SELECT 1 FROM system_config WHERE resource_home_base_site_id = l.id)
+                    """;
+                await using var reader = await sites.ExecuteReaderAsync(cancellationToken);
+                while (await reader.ReadAsync(cancellationToken)) siteIds.Add(reader.GetInt32(0));
+            }
+            foreach (var siteId in siteIds)
+            {
+                await SqliteResourceStore.ReturnSiteReferencesToHomeBaseAsync(
+                    connection, transaction, siteId, "all monitored sites were cleared", actor, cancellationToken);
+            }
             await ExecuteAsync(connection, transaction,
                 "DELETE FROM monitored_location_contacts", cancellationToken);
         }

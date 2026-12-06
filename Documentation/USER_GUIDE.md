@@ -18,7 +18,7 @@ The sidebar contains up to ten pages: Global Dashboards, Threat Telemetry, Regio
 
 ### Operational
 
-Shows 24-hour high-threat article, CISA KEV, regional-hazard, and cloud-outage counts, then the NOC IFS brief (the rolling shift handoff). **Refresh brief** regenerates it with `Action: Generate Reports`; **Audit stack vs 30-day KEVs** (`Action: Run RCA Analysis`) opens the security-audit report in a dialog. Below are the Live feed and Pinned intel article lists, followed by CISA KEVs, Cloud outages (both need the matching Threat Telemetry tab grants), and Regional hazards.
+Shows 24-hour high-threat article, regional-hazard, and cloud-outage counts and active CISA KEVs (remediation due date today or later), then the NOC IFS brief (the rolling shift handoff). **Refresh brief** regenerates it with `Action: Generate Reports`; **Audit stack vs 30-day KEVs** (`Action: Run RCA Analysis`) opens the security-audit report in a dialog. Below are the Live feed and Pinned intel article lists, followed by CISA KEVs, Cloud outages (both need the matching Threat Telemetry tab grants), and Regional hazards.
 
 Article actions are Pin/Unpin (`Action: Pin Articles`) and Boost score +15 (`Action: Boost Threat Score`). Article scoring is keyword-weight based; Keep/Dismiss feedback and classifier training have been retired.
 
@@ -67,7 +67,7 @@ Active NWS messages automatically leave active views at their CAP `Expires` time
 - On the Geospatial overlay, switch layers on in the left rail; the **Impacted sites** list shows each monitored site the visible layers intersect. Hover the map for alert and feature details. Filter chips narrow hazard types, facility types, and priorities.
 - The Executive dashboard summarizes exposure, can generate an AI weather briefing (`Action: Generate Reports`), and emails an executive SitRep (`Action: Send Email`). Hazard analytics lists every site and hazard pair and can email a priority SitRep.
 - The Weather alerts log lists current NWS alerts; select one for its full description and instructions.
-- WFCA reported perimeters are distinct from FIRMS-derived estimated satellite footprints. Small fires at or below one acre are omitted when farther than one mile from monitored sites; alerts for those small fires use the same one-mile rule. Larger-fire proximity alerts use five miles.
+- WFCA reported perimeters are distinct from FIRMS-derived estimated satellite footprints. Fires at or below one acre are not shown on the map; proximity alerts for those small fires are still sent to sites within one mile. Larger-fire proximity alerts use five miles.
 - Atmos Weather keeps a personal watch list of NWS event types (saved when you click **Save watch list**), shows matching active alerts, a selected site's 7-day forecast, SPC Day 1–3 outlooks, and live radar.
 - **Sync hazards** appears on the Geospatial, Executive, and Hazard tabs and requires `Action: Manually Sync Data`.
 
@@ -148,6 +148,37 @@ For company-grouped sends and schedules, circuit-free copies are consolidated so
 Every message is sent through the SMTP relay configured in Settings > AI & SMTP. Structured Network Orders/Circuit IDs are bold in the HTML alternative; the plain-text message remains available. Fiber Maintenance and selected-circuit Fiber Outage use company-specific To recipients and always include Global From in Cc. Fiber Outage and its linked updates/resolutions scope circuit details per BCC recipient company and preserve the remaining message for mismatched contacts. ONPAGE contacts appear in To only for After-Hours ONPAGE and Fiber Outage ONPAGE. Fiber contact name/phone details are not autofilled into message text. Contact directories load from Settings reference data. Administrators can edit shared template wording/recipient defaults and manage reusable signatures, including an optional default. Senders can choose that default, another active signature, or no signature. Signature content is snapshotted with sent and scheduled emails. Scheduled messages preserve their content and attachments; Morning Report alone refreshes its shift-analysis source at delivery. Delivery status and message details, including sender profile and hidden BCC recipients, are available in Sent / History.
 
 The page is not part of the default analyst role. Ask an administrator to grant the `Operational Email` page permission if you need access.
+
+## Resource Allocation (`#/resources`)
+
+Allocates equipment (mobile generators, static generators, replacement equipment) and field technicians to **fiber sites**: monitored sites whose location type contains "fiber" (any case). Other sites do not appear on this page. Anyone with the `Resource Allocation` page grant can view both tabs. The page refreshes every 30 seconds.
+
+A **preparedness strip** under the header shows overall Readiness (ready equipment and available techs as a share of all movable equipment and on-duty techs), generators ready, techs available, fiber sites down (and how many have nothing assigned), and equipment deployed. Permanently installed equipment is not counted.
+
+### Allocation Board
+
+- **Map:** a zoomed Arkansas map of fiber sites, colored like the AIOps Active Board (green Up / Clear, red Down / Action Required, white Needs Field Response, purple Ticket Sent; blue outline under maintenance). An orange ring marks sites with techs or equipment assigned; a cyan ring marks the selected allocation target. Hover a site for its status and the resources there; click it to open **Manage site**, which lists the resources there with the same actions as Active Assignments, any permanently installed equipment, and (for allocators) **Clear site** and **Allocate to this site**.
+- **Side panels:** Deployed Equipment, Ready Equipment, and Personnel Status, each with a count, sharing the row equally with the map.
+- **Resource Assignment** (needs `Action: Allocate Resources` or `Action: Manage Resources`): pick a fiber site, tick techs (anyone not Off duty) and Ready equipment, and choose whether the equipment is delivered directly to the site or carried by one of the selected techs (it then follows that tech). Techs become En route to the site; equipment becomes Deployed, with the allocation note (default "Allocated to <site>") as its status description.
+- **Active Assignments** (below Resource Assignment) groups techs and equipment by fiber site, one row each, with a **⋯** menu of actions per row. With `Action: Allocate Resources` or `Action: Manage Resources`:
+  - **Arrived** marks an en-route tech On site.
+  - **Heading back** marks the tech Returning. If they carry equipment, choose **leave equipment** (it stays Deployed at the site) or **take equipment** (it travels with them).
+  - **Back at base** makes the tech Available at the home base; equipment they carry returns as Ready.
+  - **Clear site** sends every tech there back with what they carry. Equipment left at the site stays Deployed and shows "awaiting pickup" until someone **picks it up** with a tech at the site or **returns it to base**.
+  - **Leave at site** drops carried equipment at the site.
+  - A site that AIOps shows as back up while resources are still there is marked **Cleared** (yellow border, and a yellow ring on the map). Nothing moves automatically.
+  Returned equipment currently comes back as Ready.
+
+### Resource Management
+
+Lists the equipment and technician records. Only users with `Action: Manage Resources` see the add, edit, and delete controls; site pickers list fiber sites. Each tab has a search box and filters (equipment by status, category, and location; techs by status and location), status badges, and the time and user of the last change. Every change is also recorded in the audit history.
+
+The **home base** is shown in the page header. It is LR Campus by default; administrators can choose any monitored site in **Administration → Facilities & sites → Resource home base**. Everything listed at the home base then shows that site's name.
+
+- **Equipment** shows each item's status, the reason for it, and where it is: at the home base, at a monitored site, with a tech, or offsite with a named custodian. Equipment at a site can be marked **permanently installed**, which shows in its location. Equipment with a tech shows the tech's current site, so moving a tech moves their equipment too. `Ready` and `Not ready` equipment can be anywhere; `Deployed` equipment must be at a site or with a tech; `Maintenance` equipment must be at the home base, offsite, or permanently installed at its site. The editor flags a mismatch before saving.
+- **Personnel** shows each tech's contact details, status (Available, On site, En route, Returning, Off duty), where they are working or heading to or from (the home base or a monitored site), and how many items they hold. Techs are records, not user accounts.
+
+Deleting asks for confirmation. Deleting a tech returns their equipment to the home base. Removing a site through a Facility Locations replace import or Danger Zone does the same for equipment and techs at that site, and resets the home base to LR Campus if it was that site. Returned equipment that was `Deployed` becomes `Not ready`, with a note in its status description to check it before redeploying.
 
 ## Keyword Analysis (`#/keyword-analysis`)
 

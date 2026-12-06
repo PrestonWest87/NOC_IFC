@@ -39,6 +39,36 @@ public sealed class RegionalWildfireQueriesTests
         Assert.Equal(1, provider.Calls);
     }
 
+    [Fact]
+    public async Task HidesFiresOfOneAcreOrLessWithTheirPerimetersAndFootprints()
+    {
+        var provider = new StubWildfireProvider("""
+            {
+              "incidents": [
+                {"name":"big","irwin_id":"A","acres":1.5,"lon":-93,"lat":34},
+                {"name":"one","irwin_id":"B","acres":1,"lon":-93,"lat":34},
+                {"name":"tiny","irwin_id":"C","acres":0.1,"lon":-93,"lat":34},
+                {"name":"unknown","lon":-93,"lat":34}
+              ],
+              "perimeters": [
+                {"name":"big","irwin_id":"A","acres":1.5},
+                {"name":"one","irwin_id":"B","acres":1}
+              ],
+              "footprints": [
+                {"name":"big","irwin_id":"A"},
+                {"name":"tiny","irwin_id":"C"}
+              ]
+            }
+            """);
+
+        var result = await new RegionalWildfireQueries(provider).GetAsync(null, CancellationToken.None);
+
+        string[] Names(string key) => result![key]!.AsArray().Select(item => item!["name"]!.GetValue<string>()).ToArray();
+        Assert.Equal(new[] { "big", "unknown" }, Names("incidents"));
+        Assert.Equal(new[] { "big" }, Names("perimeters"));
+        Assert.Equal(new[] { "big" }, Names("footprints"));
+    }
+
     private sealed class StubWildfireProvider(string payload) : IRegionalWildfireProvider
     {
         public int Calls { get; private set; }

@@ -91,12 +91,14 @@ public sealed class FacilitiesAdminController(FacilityDirectoryCommands faciliti
         try
         {
             var count = await facilities.ImportLocationsAsync(
-                locations.Select(location => location.ToRow()).ToArray(), mode, cancellationToken);
+                locations.Select(location => location.ToRow()).ToArray(), mode,
+                AuthenticatedUserContext.GetUser(HttpContext)!, cancellationToken);
             return Ok(new { status = "ok", mode, count });
         }
         catch (ArgumentException exception)
         {
             return BadRequest(new { detail = exception.Message });
         }
+
     }
 }

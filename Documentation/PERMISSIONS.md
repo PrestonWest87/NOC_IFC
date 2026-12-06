@@ -24,6 +24,7 @@ The built-in `admin` and `administrator` role names receive the administrator ov
 | `Shift Logbook` | `/shift-logbook` | Shift notes and handoff history |
 | `Reporting & Briefings` | `/reporting` | Reports, briefings, and report library |
 | `Operational Email` | `/operational-email` | Operational email templates, sends, schedules, and history |
+| `Resource Allocation` | `/resources` | Allocation board and equipment/field technician tracking |
 | `Settings & Admin` | `/admin` | Admin: reference data, application settings, user administration, backups. Shown in navigation only with at least one `Tab: Settings -> ...` grant (or administrator). Personal settings are at `/account` and need no page grant. |
 | `Keyword Analysis` | `/#/keyword-analysis` | Scoring and category analytics |
 
@@ -107,6 +108,8 @@ Bootstrap behavior is defined in `src/core/bootstrap.py`:
 
 Custom roles are not broadened on normal startup. Role creation validates grants against the current catalog. Delegated role editors cannot grant permissions or site types they do not hold, cannot assign administrator/elevated user-administration roles, and cannot edit the built-in administrator role. Existing legacy site-type grants can be retained or removed during an edit; new site-type grants must be in the live catalog.
 
+`Resource Allocation` (renamed from the unreleased `Resource Management` key; stale grants of the old key are tolerated on existing roles and simply grant nothing) was added after the one-time catalog conversion, so existing roles do not receive it; administrators grant it explicitly. Its actions are `Action: Allocate Resources` (assign equipment and techs to sites and change their status) and `Action: Manage Resources` (add, edit, and delete equipment and tech records). A freshly seeded `analyst` role includes the page and `Action: Allocate Resources`; `Action: Manage Resources` is never granted by default.
+
 `Operational Email` is excluded from the default analyst baseline because it sends external messages. Administrators receive it through the normal full-access override; other roles receive access only when an administrator grants the page. That single page grant authorizes all operational-email page functions. Editing shared template defaults additionally requires the built-in administrator role; page-authorized users may still customize each message before sending or scheduling it. Fiber Maintenance subject/message text is rendered from shared defaults per company to keep circuit details isolated.
 
 ## Enforcement by boundary
@@ -116,6 +119,7 @@ Custom roles are not broadened on normal startup. Role creation validates grants
 | HTTP authentication | Middleware authenticates protected `/api/v1/*` requests from a Bearer token. `token` and `session_token` query parameters remain supported for compatibility. Public auth/recovery, health/readiness, and restore-status routes are explicit exceptions. |
 | Page/tab/action | Router and handler dependencies check exact catalog keys. A 401 means no valid active session; a 403 means the session is valid but a required grant is missing. |
 | Operational Email | Every `/operational-email/*` route requires the `Operational Email` page grant. Shared template-default updates also require an administrator role; sending, scheduling, cancellation, and message-level edits have no separate action grant. |
+| Resource Allocation | Every `/resources/*` route requires the `Resource Allocation` page grant. Equipment and personnel create/update/delete require `Action: Manage Resources`; the `/assignment` routes require `Action: Allocate Resources` or `Action: Manage Resources`; `PUT /resources/home-base` requires an administrator role. |
 | Email Contacts | Directory reads require the Settings & Admin page and `Tab: Settings -> Email Contacts`; Fiber/ONPAGE contact replacements require an administrator role. |
 | Network Orders & Circuits | Directory reads require the Settings & Admin page and `Tab: Settings -> Network Orders & Circuits`; table replacement requires an administrator role. |
 | Legacy administrator API | The `/api/v1/admin/*` router requires the built-in administrator role. New delegated user and application-settings routes use finer-grained grants. |

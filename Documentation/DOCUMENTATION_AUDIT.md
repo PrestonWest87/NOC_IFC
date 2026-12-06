@@ -10,7 +10,7 @@
 - Database: SQLite schema owned by EF Core migrations (baseline reproduces Alembic `20261125_0025`; Alembic databases are adopted). The one-shot `migrate` service applies migrations and seeds; the other hosts require the latest migration and never migrate.
 - API: 214 current C# HTTP operations; five operations from the 219-operation historical Python contract were intentionally retired with classifier/feedback.
 - Worker: 21 registry-managed jobs with handlers validated at startup.
-- Shared schema: 45 application tables.
+- Shared schema: 47 application tables.
 - Python: none. The former `src/core/`, `src/models/`, `migrations/`, `tools/offline-python/`, and `alembic.ini` were removed.
 
 ## Source-to-page coverage target
@@ -44,9 +44,9 @@ External feeds, LLM responses, SMTP delivery, and runtime credentials are enviro
 
 | Check | Result |
 |---|---|
-| C# per-file coverage | Passed: all 339 hand-written `.cs` files across the seven `src/NocIfc.*` projects have a matching page under `Documentation/src/`; the 48 scaffolded entity and generated migration files are covered by their folder pages. No orphan pages. |
+| C# per-file coverage | Passed: all 346 hand-written `.cs` files across the seven `src/NocIfc.*` projects have a matching page under `Documentation/src/`; the 56 entity and generated migration files are covered by their folder pages. No orphan pages. |
 | Frontend per-file coverage | Passed: all 44 tracked TS/TSX/JS/JSX/CSS files under `web/src/` have a matching page under `Documentation/web/src/`. |
-| API/scheduler/schema inventory | Current guides describe 214 C# HTTP operations, all 21 scheduler jobs, and all 45 shared SQLite tables. |
+| API/scheduler/schema inventory | Current guides describe 214 C# HTTP operations, all 21 scheduler jobs, and all 47 shared SQLite tables. |
 | Local Markdown paths | Passed for `Documentation/`, `README.md`, `README_DEV_C.md`, `AGENTS.md`, and `CHANGELOG.md`, including archived main records. Preserved untracked working notes were excluded from link rewriting/validation by owner direction. |
 | Local Markdown heading links | Passed for the same tracked documentation/index files and archived main records. |
 | Whitespace | Passed: `git diff --check`. |

@@ -1,0 +1,16 @@
+# `NocIfc.Api/Controllers/ResourcesController.cs`
+
+**Source:** [`src/NocIfc.Api/Controllers/ResourcesController.cs`](../../../../src/NocIfc.Api/Controllers/ResourcesController.cs)
+
+## Routes
+
+`/api/v1/resources`, with `RequirePage("Resource Allocation")` on the class:
+
+- `GET /equipment`, `GET /personnel`, `GET /home-base`, and `GET /sites` need only the page grant. `GET /sites` takes `AiopsDashboardQueries` by `[FromServices]` and returns fiber sites with their AIOps status (`ResourceSiteResponse`).
+- `POST /equipment`, `PUT /equipment/{id}`, `DELETE /equipment/{id}`, and the same three under `/personnel` need `Action: Manage Resources`. Creates return 201.
+- `PUT /equipment/{id}/assignment` and `PUT /personnel/{id}/assignment` need `Action: Allocate Resources` or `Action: Manage Resources`.
+- `PUT /home-base` needs `RequireAdministrator`.
+
+Every response is built with the current home base. Writes resolve the acting user from the session (401 if absent) and map errors: `KeyNotFoundException` → 404, `ArgumentException` → 422 (invalid input or an unknown site/tech). Deleting a tech returns their equipment to the home base. Business rules live in [`ResourceCommands`](../../NocIfc.Application/Features/Resources/ResourceCommands.md); response shapes are in [`ResourceContracts`](../Contracts/ResourceContracts.md). See the [Resource Allocation API](../../../API.md).
+
+Tests: `ResourcesControllerTests` (authorization through the real attributes; status mapping, assignments, and home-base labels against a migrated database; the fiber-site filter and status mapping).

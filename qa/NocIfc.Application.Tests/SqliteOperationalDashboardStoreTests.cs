@@ -22,7 +22,7 @@ public sealed class SqliteOperationalDashboardStoreTests
                 await using var setup = connection.CreateCommand();
                 setup.CommandText = """
                     CREATE TABLE articles (id INTEGER PRIMARY KEY, published_date DATETIME, score REAL);
-                    CREATE TABLE cve_items (id INTEGER PRIMARY KEY, date_added DATETIME);
+                    CREATE TABLE cve_items (id INTEGER PRIMARY KEY, date_added DATETIME, due_date TEXT);
                     CREATE TABLE regional_hazards (
                         id INTEGER PRIMARY KEY, hazard_id TEXT, hazard_type TEXT, severity TEXT,
                         title TEXT, description TEXT, location TEXT, updated_at DATETIME,
@@ -46,7 +46,7 @@ public sealed class SqliteOperationalDashboardStoreTests
                 await using var seed = connection.CreateCommand();
                 seed.CommandText = """
                     INSERT INTO articles VALUES (1, $recent, 80), (2, $recent, 20), (3, $old, 90);
-                    INSERT INTO cve_items VALUES (1, $recent), (2, $old);
+                    INSERT INTO cve_items VALUES (1, $old, $today), (2, $recent, $yesterday);
                     INSERT INTO regional_hazards VALUES
                         (1, 'haz-1', 'Tornado Warning', 'Severe', 'Current warning', 'Description', 'County', $recent, $recent, 'active', $recent, $past, NULL, $future, NULL, 'Alert', '["REF-1"]', 'state', 'county'),
                         (2, 'haz-2', 'Watch', 'Moderate', 'Expired warning', 'Description', 'County', $recent, $recent, 'active', $recent, $past, NULL, $past, NULL, 'Alert', '[]', 'state', 'county'),
@@ -60,6 +60,8 @@ public sealed class SqliteOperationalDashboardStoreTests
                 seed.Parameters.AddWithValue("$old", FormatDate(now.AddDays(-20)));
                 seed.Parameters.AddWithValue("$past", FormatDate(now.AddHours(-1)));
                 seed.Parameters.AddWithValue("$future", FormatDate(now.AddHours(1)));
+                seed.Parameters.AddWithValue("$today", now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+                seed.Parameters.AddWithValue("$yesterday", now.AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
                 await seed.ExecuteNonQueryAsync();
             }
 

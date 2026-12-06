@@ -1,0 +1,13 @@
+# `NocIfc.Application/Abstractions/Resources/IResourceStore.cs`
+
+**Source:** [`src/NocIfc.Application/Abstractions/Resources/IResourceStore.cs`](../../../../../src/NocIfc.Application/Abstractions/Resources/IResourceStore.cs)
+
+## Contract
+
+The persistence port for Resource Management, implemented by [`SqliteResourceStore`](../../../NocIfc.Infrastructure/Persistence/Sqlite/SqliteResourceStore.md).
+
+- `Get*Async` returns every row with names resolved: site names, and for equipment held by a tech, the tech's current site.
+- `Create*Async` and `Update*Async` take already-validated values and the acting `AuthenticatedUser`. They stamp `updated_at`/`updated_by` and return the stored entry. `Update*Async` returns `null` for an unknown ID.
+- `Delete*Async` returns `false` for an unknown ID. `DeletePersonnelAsync` first returns the tech's equipment to the home base.
+- `GetHomeBaseAsync`/`SetHomeBaseAsync` read and set the home base (the monitored site that the `CAMPUS` kind stands for; `null` means LR Campus).
+- Every write records an audit event with before/after values in the same transaction. Writes throw `ArgumentException` when a referenced site or tech does not exist.

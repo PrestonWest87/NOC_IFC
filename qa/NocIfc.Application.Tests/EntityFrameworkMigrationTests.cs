@@ -40,8 +40,49 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "gmail_smtp_password", "gmail_smtp_refresh_token", "gmail_smtp_sender", "gmail_smtp_username",
     ];
 
+    // AddResourceManagement: equipment and personnel with RESTRICT foreign keys to sites and techs.
+    // ResourcePermanentInstallAndHomeBase: equipment.is_permanent and system_config.resource_home_base_site_id.
+    private static readonly string[] ResourceManagementLines =
+    [
+        "autoincrement equipment",
+        "autoincrement personnel",
+        "column equipment.category type=VARCHAR(32) notnull=1 default=null pk=0",
+        "column equipment.created_at type=DATETIME notnull=1 default=null pk=0",
+        "column equipment.id type=INTEGER notnull=1 default=null pk=1",
+        "column equipment.is_permanent type=BOOLEAN notnull=1 default=0 pk=0",
+        "column equipment.location_kind type=VARCHAR(16) notnull=1 default=null pk=0",
+        "column equipment.name type=VARCHAR(128) notnull=1 default=null pk=0",
+        "column equipment.offsite_custodian type=VARCHAR(255) notnull=0 default=null pk=0",
+        "column equipment.site_id type=INTEGER notnull=0 default=null pk=0",
+        "column equipment.status type=VARCHAR(16) notnull=1 default=null pk=0",
+        "column equipment.status_description type=TEXT notnull=1 default=null pk=0",
+        "column equipment.tech_id type=INTEGER notnull=0 default=null pk=0",
+        "column equipment.updated_at type=DATETIME notnull=1 default=null pk=0",
+        "column equipment.updated_by type=VARCHAR notnull=0 default=null pk=0",
+        "column personnel.contact type=VARCHAR(255) notnull=1 default=null pk=0",
+        "column personnel.created_at type=DATETIME notnull=1 default=null pk=0",
+        "column personnel.id type=INTEGER notnull=1 default=null pk=1",
+        "column personnel.name type=VARCHAR(128) notnull=1 default=null pk=0",
+        "column personnel.site_id type=INTEGER notnull=0 default=null pk=0",
+        "column personnel.site_kind type=VARCHAR(16) notnull=1 default=null pk=0",
+        "column personnel.status type=VARCHAR(16) notnull=1 default=null pk=0",
+        "column personnel.updated_at type=DATETIME notnull=1 default=null pk=0",
+        "column personnel.updated_by type=VARCHAR notnull=0 default=null pk=0",
+        "fk equipment(site_id) -> monitored_locations(id) on_update=NO ACTION on_delete=RESTRICT",
+        "fk equipment(tech_id) -> personnel(id) on_update=NO ACTION on_delete=RESTRICT",
+        "fk personnel(site_id) -> monitored_locations(id) on_update=NO ACTION on_delete=RESTRICT",
+        "index equipment(site_id) unique=0 origin=c",
+        "index equipment(tech_id) unique=0 origin=c",
+        "index personnel(site_id) unique=0 origin=c",
+        "table equipment",
+        "table personnel",
+        "column system_config.resource_home_base_site_id type=INTEGER notnull=0 default=null pk=0",
+    ];
+
     private static IReadOnlyList<string> LatestSchema() => SchemaSnapshot.AlembicBaseline()
         .Where(line => !RemovedGmailColumns.Any(column => line.StartsWith($"column system_config.{column} ", StringComparison.Ordinal)))
+        .Concat(ResourceManagementLines)
+        .Order(StringComparer.Ordinal)
         .ToArray();
 
     [Fact]
@@ -270,6 +311,41 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         Assert.Equal(7, check.FeedSources.Count());
         Assert.Equal(1, check.SystemConfigs.Single().PermissionCatalogVersion);
         Assert.Empty(check.HardwareAssets);
+    }
+
+    [Fact]
+    public void DemoSeedAddsResourceAllocationDataOnlyToAnEmptyDatabase()
+    {
+        var path = NewPath();
+        DatabaseMigrator.Migrate(path);
+        for (var run = 0; run < 2; run++)
+        {
+            using var context = NocIfcDbContext.Create(path);
+            DatabaseSeeder.Seed(context, new SeedOptions("pw", null, DemoData: true), NullLogger.Instance);
+        }
+
+        using (var check = NocIfcDbContext.Create(path))
+        {
+            Assert.Equal(14, check.MonitoredLocations.Count());
+            Assert.Equal(11, check.MonitoredLocations.Count(site => site.LocType!.ToLower().Contains("fiber")));
+            Assert.Equal(6, check.Personnel.Count());
+            Assert.Equal(10, check.Equipment.Count());
+            Assert.Equal(["CAMPUS", "OFFSITE", "SITE", "TECH"], check.Equipment.Select(item => item.LocationKind).Distinct().OrderBy(kind => kind).ToArray());
+            Assert.Empty(check.SolarwindsAlerts);
+        }
+
+        // A database that already has sites never gets demo resources.
+        var existing = NewPath();
+        DatabaseMigrator.Migrate(existing);
+        Execute(existing, "INSERT INTO monitored_locations (name, lat, lon) VALUES ('Real Site', 34, -92)");
+        using (var context = NocIfcDbContext.Create(existing))
+        {
+            DatabaseSeeder.Seed(context, new SeedOptions("pw", null, DemoData: true), NullLogger.Instance);
+        }
+        using var untouched = NocIfcDbContext.Create(existing);
+        Assert.Equal(["Real Site"], untouched.MonitoredLocations.Select(site => site.Name!).ToArray());
+        Assert.Empty(untouched.Personnel);
+        Assert.Empty(untouched.Equipment);
     }
 
     [Fact]

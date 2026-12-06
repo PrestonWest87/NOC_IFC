@@ -101,6 +101,9 @@ public partial class SystemConfig
 
     public string? PublicAppUrl { get; set; }
 
+    /// <summary>Resource Management home base (a monitored site); null means LR Campus.</summary>
+    public int? ResourceHomeBaseSiteId { get; set; }
+
     public int PermissionCatalogVersion { get; set; }
 
     public int SchedulerRevision { get; set; }

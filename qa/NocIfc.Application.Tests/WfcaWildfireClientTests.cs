@@ -1,3 +1,4 @@
+using NocIfc.Domain.Identity;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -191,6 +192,7 @@ public sealed class WfcaWildfireClientTests
         public Task<int> ImportLocationsAsync(
             IReadOnlyList<MonitoredLocationImportRow> locations,
             string mode,
+            AuthenticatedUser actor,
             CancellationToken cancellationToken) => Task.FromResult(0);
         public Task UpdateLocationsAsync(
             IReadOnlyList<MonitoredLocationEditRow> locations,

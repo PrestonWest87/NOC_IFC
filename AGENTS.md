@@ -285,7 +285,7 @@ On `dev` and `dev-c`, canonical C# runtime documentation is in [`Documentation/`
 | [User Guide](Documentation/USER_GUIDE.md) | Operator workflows in the current React/C# runtime |
 | [API](Documentation/API.md) | C# MVC/OpenAPI REST and WebSocket contracts, permissions, and status behavior |
 | [Permissions](Documentation/PERMISSIONS.md) | Shared exact page/tab/action/site-type permission contract and enforcement |
-| [Database Schema](Documentation/DATABASE_SCHEMA.md) | Shared 45-table SQLite schema, indexes, relationships, and retention |
+| [Database Schema](Documentation/DATABASE_SCHEMA.md) | Shared 47-table SQLite schema, indexes, relationships, and retention |
 | [Migration Compatibility](Documentation/MIGRATION_COMPATIBILITY.md) | EF migration ownership, Alembic `20261125_0025` adoption, rollback boundary, and retired revision history |
 | [Data Flows](Documentation/DATA_FLOWS.md) | C# ingestion, AIOps, reporting, email, regional, and restore paths |
 | [Trigger and Action Flows](Documentation/TRIGGER_ACTION_FLOWS.md) | Webhook, scheduler, HTTP, and WebSocket caller-to-effect paths |
@@ -382,6 +382,7 @@ The complete environment template and source mapping are maintained in [`.env.ex
 | `/shift-logbook` | ShiftLogbookPage | `web/src/pages/ShiftLogbookPage.tsx` |
 | `/reporting` | ReportingPage | `web/src/pages/ReportingPage.tsx` |
 | `/operational-email` | OperationalEmailPage | `web/src/pages/OperationalEmailPage.tsx` |
+| `/resources` | ResourcesPage | `web/src/pages/ResourcesPage.tsx` |
 | `/admin` | AdminPage | `web/src/pages/AdminPage.tsx` |
 | `/account` | AccountSettingsPage | `web/src/pages/AccountSettingsPage.tsx` |
 | `/#/keyword-analysis` | KeywordAnalysisPage | `web/src/pages/KeywordAnalysisPage.tsx` |

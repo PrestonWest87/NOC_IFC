@@ -6,6 +6,7 @@ import { Button } from "../../components/ui/Button";
 import { RiskBadge } from "../../components/ui/Badge";
 import { EmptyState, Skeleton } from "../../components/ui/Data";
 import { Dialog } from "../../components/ui/Dialog";
+import { MarkdownContent } from "../../components/MarkdownContent";
 import { RISK_LEVELS } from "../../components/ui/tones";
 import api from "../../utils/api";
 import { chicagoDateString, formatInChicago } from "../../utils/timezone";
@@ -94,7 +95,7 @@ export function GlobalRiskTab({ briefs, canGenerate, canBroadcast }: { briefs?: 
       {intel && (
         <div className="grid gap-5 xl:grid-cols-2">
           <Panel title={<span className="inline-flex items-center gap-2"><Globe2 className="size-4 text-fg-muted" aria-hidden />Physical & perimeter</span>} description="Within 1 mile of monitored sites" action={<RiskBadge level={intel.physical_score} />}>
-            <p className="text-[13px] leading-6 text-fg-secondary">{intel.physical_brief}</p>
+            <div className="text-[13px] leading-6 text-fg-secondary [&_strong]:text-fg"><MarkdownContent content={intel.physical_brief || ""} /></div>
             {(intel.recent_crimes?.length ?? 0) > 0 && (
               <div className="mt-4 border-t border-line pt-3">
                 <h3 className="mb-2 text-[10px] font-semibold tracking-[.12em] text-fg-muted uppercase">Grid-relevant perimeter incidents</h3>
@@ -110,11 +111,11 @@ export function GlobalRiskTab({ briefs, canGenerate, canBroadcast }: { briefs?: 
             )}
           </Panel>
           <Panel title={<span className="inline-flex items-center gap-2"><Server className="size-4 text-fg-muted" aria-hidden />Cyber & SCADA</span>} description="Last 48 hours" action={<RiskBadge level={intel.cyber_score} />}>
-            <p className="text-[13px] leading-6 text-fg-secondary">{intel.cyber_brief}</p>
+            <div className="text-[13px] leading-6 text-fg-secondary [&_strong]:text-fg"><MarkdownContent content={intel.cyber_brief || ""} /></div>
             {(intel.evidence_log?.length ?? 0) > 0 && (
               <div className="mt-4 border-t border-line pt-3">
                 <h3 className="mb-2 text-[10px] font-semibold tracking-[.12em] text-fg-muted uppercase">Evidence log</h3>
-                <ul className="divide-y divide-line">{intel.evidence_log!.map((entry, index) => <li key={index} className="py-1.5 text-xs text-fg-secondary">{entry}</li>)}</ul>
+                <ul className="divide-y divide-line">{intel.evidence_log!.map((entry, index) => <li key={index} className="py-1.5 text-xs text-fg-secondary"><MarkdownContent content={entry} /></li>)}</ul>
               </div>
             )}
           </Panel>

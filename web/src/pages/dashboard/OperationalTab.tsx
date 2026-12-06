@@ -41,13 +41,14 @@ export function OperationalTab({ briefs, permissions }: { briefs?: Briefs; permi
     <div className="grid gap-5">
       <section aria-label="Last 24 hours" className="grid grid-cols-2 gap-px border border-line bg-line md:grid-cols-4">
         {[
-          { label: "High-threat RSS", value: m?.rss_count, icon: Newspaper },
-          { label: "Active KEVs", value: m?.cve_count, icon: ShieldAlert },
-          { label: "Regional hazards", value: m?.hazard_count, icon: AlertTriangle },
-          { label: "Cloud outages", value: m?.cloud_count, icon: CloudOff },
+          { label: "High-threat RSS · 24h", value: m?.rss_count, icon: Newspaper },
+          // Counts KEVs whose remediation due date is still open, not KEVs added in the last 24 hours.
+          { label: "Active KEVs · due date open", value: m?.cve_count, icon: ShieldAlert },
+          { label: "Regional hazards · 24h", value: m?.hazard_count, icon: AlertTriangle },
+          { label: "Cloud outages · 24h", value: m?.cloud_count, icon: CloudOff },
         ].map(item => (
           <div key={item.label} className="flex items-center justify-between gap-3 bg-card px-5 py-4">
-            <Stat label={`${item.label} · 24h`} value={metrics.isLoading ? "—" : String(item.value ?? 0).padStart(2, "0")} />
+            <Stat label={item.label} value={metrics.isLoading ? "—" : String(item.value ?? 0).padStart(2, "0")} />
             <item.icon className="size-5 shrink-0 text-fg-muted" strokeWidth={1.6} aria-hidden />
           </div>
         ))}

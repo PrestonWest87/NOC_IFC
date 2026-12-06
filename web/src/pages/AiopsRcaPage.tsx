@@ -967,7 +967,7 @@ export function AiopsRcaPage() {
                           const disabled = needsActiveAlerts && siteDialog.alert_count === 0;
                           return (
                             <label key={status} style={{ display: "flex", alignItems: "center", gap: "0.35rem", fontSize: "0.82rem", cursor: disabled ? "not-allowed" : "pointer", marginBottom: "0.2rem", opacity: disabled ? 0.55 : 1 }}>
-                              <input type="radio" name="site-status-modal" value={status}
+                              <input type="radio" className="searchable-multi-select-checkbox" name="site-status-modal" value={status}
                                 checked={dialogStatus === status}
                                 disabled={disabled}
                                 onChange={() => setDialogStatus(status)}

@@ -108,7 +108,7 @@ Non-administrator role editors cannot grant pages, actions, or site types that t
 ## Dashboard Endpoints (/dashboard)
 
 ### GET /dashboard/metrics
-Returns counts: high-score articles, recent CVEs, active hazards, unresolved cloud outages.
+Returns counts: high-score articles (24h), active CISA KEVs (remediation due date today or later), active hazards, unresolved cloud outages.
 
 ### GET /dashboard/pinned-articles
 All pinned articles, newest first.
@@ -248,7 +248,7 @@ Returns cached GeoJSON layers plus active NWS event names and per-feed health me
 
 ### GET /regional/wildfires
 
-Returns active wildfire incidents, reported perimeters, and recent FIRMS satellite-footprint polygons from the [WFCA Fire Map](https://wfca.com/fire-map/arkansas) GeoServer, independently of the regional weather-feed response. Satellite footprints are estimated detection areas, not reported fire perimeters. Data is limited to non-stale wildfires inside Arkansas plus a projected 50-mile buffer across Louisiana, Texas, Mississippi, Missouri, Oklahoma, and Tennessee; prescribed fires are excluded. Fires at or below one acre are omitted from the map when more than one mile from every monitored site, and proximity alerts for those small fires are sent only to sites within one mile. The service refreshes its in-memory cache every five minutes; optional `bbox` limits returned features to the current map viewport.
+Returns active wildfire incidents, reported perimeters, and recent FIRMS satellite-footprint polygons from the [WFCA Fire Map](https://wfca.com/fire-map/arkansas) GeoServer, independently of the regional weather-feed response. Satellite footprints are estimated detection areas, not reported fire perimeters. Data is limited to non-stale wildfires inside Arkansas plus a projected 50-mile buffer across Louisiana, Texas, Mississippi, Missouri, Oklahoma, and Tennessee; prescribed fires are excluded. Fires at or below one acre (and their perimeters and footprints) are omitted from this response and the map; proximity alerts for those small fires are still sent to sites within one mile. The service refreshes its in-memory cache every five minutes; optional `bbox` limits returned features to the current map viewport.
 
 ### POST /regional/compile-map
 Body keys: `toggles`, `selected_events`, `map_df`, optional `include_analytics`, and optional `viewport_bounds=[west,south,east,north]`. The server reads only the cached feeds needed for selected layers; full analytics requests use the full operating region. Legacy raw feed keys remain accepted for compatibility.
@@ -518,7 +518,7 @@ Administrator-only replacement endpoint for Network Orders & Circuits. Body: `{r
 Administrator-only CSV import with JSON body `{csv_text,mode?}` (`merge` by Circuit/Network Order ID by default, or `replace` all rows). Required headers are `a_location,z_location,circuit_network_order_id,company`; optional `Associated Circuit/Network Order IDs` contains semicolon-separated IDs. Merge preserves existing associations when the optional column is omitted. Display headers such as `A location`, `Z location`, and `Circuit/Network Order ID` are accepted. Imports are limited to 1 MB and 250 data rows.
 
 ### POST /admin/location/import?mode=add|upsert|replace
-Body: array of location dicts. `replace` retains contacts for sites with the same name in the imported site list and removes contacts for sites that are removed.
+Body: array of location dicts. Sites are matched by exact name. `add` inserts new names only; `upsert` also updates matching sites. `replace` upserts the file and then deletes only the sites whose names are missing from it: surviving sites keep their IDs, contacts, maintenance state, and Resource Management links, and contacts of removed sites are deleted. Equipment and techs at a removed site return to the Resource Management home base (deployed equipment becomes `NOT_READY`), and a removed home-base site resets the home base to LR Campus; each move is audited. Rows without a name or coordinates are skipped (and therefore count as missing in `replace`). Returns `{status, mode, count}`.
 
 ### PUT /admin/location
 Body: array of edited location records (`list[dict]`).
@@ -580,7 +580,7 @@ Accepts a `.db` upload and imports table rows into the current database. It does
 Generic record deletion.
 
 ### POST /admin/nuke
-Body: `{tables: ["CloudOutage", "MonitoredLocation", "Article", "ExtractedIOC", "FeedSource", "Keyword"]}`. Other names are ignored by the service. This is a limited table-clear helper, not a full database reset.
+Body: `{tables: ["CloudOutage", "MonitoredLocation", "Article", "ExtractedIOC", "FeedSource", "Keyword"]}`. Other names are ignored by the service. This is a limited table-clear helper, not a full database reset. Clearing `MonitoredLocation` returns Resource Management equipment and techs at those sites to the home base and resets the home base to LR Campus, as for a replace import.
 
 ### POST /admin/nuke/crime
 Deletes all crime data.
@@ -684,6 +684,48 @@ Lists successfully sent Maintenance and Fiber Maintenance notifications availabl
 ### GET /operational-email/fiber-outages?limit=100
 
 Lists successfully sent Fiber Outage records available as sources for linked progress updates and resolution notices; each grouped Fiber Outage batch appears once.
+
+## Resource Allocation Endpoints (/resources)
+
+Equipment (mobile generators, static generators, replacement equipment), field technicians, fiber sites, and the home base. Every route requires the `Resource Allocation` page grant. Create, update, and delete require `Action: Manage Resources`; the `/assignment` routes require `Action: Allocate Resources` or `Action: Manage Resources`; setting the home base requires the built-in administrator role. Every write is time-stamped (`updated_at`, `updated_by`) and recorded in `account_audit_events` with the before and after values (`resource_equipment_created|updated|deleted|returned`, `resource_personnel_created|updated|deleted|returned`, `resource_home_base_updated`). Errors: **404** unknown ID, **422** invalid body or unknown `site_id`/`tech_id`. Request bodies reject unknown fields. Enum values are case-insensitive and returned upper case. Timestamps are UTC ISO-8601.
+
+The `CAMPUS` location kind means the **home base**: the monitored site an administrator selects, or LR Campus when none is set. Responses resolve it to the current home base name.
+
+### GET /resources/home-base and PUT /resources/home-base
+GET returns `{site_id, name}` (`site_id` null and `name` `LR Campus` when unset). PUT (administrator) takes `{site_id}`, a monitored site ID or `null` to reset to LR Campus, and returns the same shape. If the home-base site is later removed by a site import or Danger Zone clear, the setting resets to LR Campus.
+
+### GET /resources/sites
+Fiber sites for the allocation map and site pickers: monitored sites whose `loc_type` contains `fiber` (case-insensitive), limited to the caller's allowed site types and ordered by name. Each row is `{id, name, lat, lon, loc_type, status, alert_count, under_maintenance}`. `status` follows the AIOps Active Board map: `up` (no unresolved issues), `ticketed` (every open alert at the site has a field ticket sent), `needs_response` (an alert is flagged for field response), or `down`. `alert_count` is the site's active-issue count, falling back to its mapped unresolved alerts.
+
+### PUT /resources/equipment/{id}/assignment and PUT /resources/personnel/{id}/assignment
+Allocation changes; `Action: Allocate Resources` or `Action: Manage Resources`. Equipment body: `{status, status_description, location_kind?, site_id?, tech_id?, offsite_custodian?}`; personnel body: `{status, site_kind?, site_id?}`. Name, category, and contact stay as recorded, and the same validation as the full update applies. Equipment keeps `is_permanent` only while it stays at the same site; moving it elsewhere clears the flag. Returns the updated record.
+
+### GET /resources/equipment
+Returns every equipment item ordered by name: `{id, name, category, status, status_description, is_permanent, location, created_at, updated_at, updated_by}`. `location` is `{kind, label, site_kind, site_id, site_name, tech_id, tech_name, offsite_custodian}`:
+
+| `kind` | Meaning | Filled fields |
+|---|---|---|
+| `CAMPUS` | At the home base | `site_kind: "CAMPUS"`, `site_id` (home-base site, or null for LR Campus), `site_name` (home base name) |
+| `SITE` | At a monitored site | `site_id`, `site_name` |
+| `TECH` | Held by a tech | `tech_id`, `tech_name`, and the tech's **current** `site_kind`/`site_id`/`site_name`, resolved at read time |
+| `OFFSITE` | Controlled by someone else (vendor, other owner) | `offsite_custodian` |
+
+`label` is display text such as `LR Campus`, `Pine Bluff Sub`, `Pine Bluff Sub (permanently installed)`, `With Pat Tech (LR Campus)`, or `Offsite: Acme Rental`.
+
+### POST /resources/equipment and PUT /resources/equipment/{id}
+`Action: Manage Resources`. Body: `{name, category, status, status_description, location_kind?, site_id?, tech_id?, offsite_custodian?, is_permanent?}`. `location_kind` defaults to `CAMPUS`. Only the field for the chosen kind is kept (`site_id` for `SITE`, `tech_id` for `TECH`, `offsite_custodian` for `OFFSITE`) and it is required. `is_permanent` marks equipment permanently installed at its site and requires `SITE`. `READY` and `NOT_READY` are allowed anywhere; `DEPLOYED` requires `SITE` or `TECH`; `MAINTENANCE` requires `CAMPUS` or `OFFSITE`, or a permanent install (serviced in place). `name` ≤ 128, `status_description` ≤ 4,000, `offsite_custodian` ≤ 255 characters. POST returns **201** with the equipment item; PUT returns 200.
+
+### DELETE /resources/equipment/{id}
+`Action: Manage Resources`. Returns `{status: "ok"}`.
+
+### GET /resources/personnel
+Returns every tech ordered by name: `{id, name, contact, status, site_kind, site_id, site_name, created_at, updated_at, updated_by}`. For `CAMPUS`, `site_name` is the home base name and `site_id` the home-base site (null for LR Campus).
+
+### POST /resources/personnel and PUT /resources/personnel/{id}
+`Action: Manage Resources`. Body: `{name, contact, status, site_kind?, site_id?}`. `status` is `AVAILABLE`, `ON_SITE`, `EN_ROUTE`, `RETURNING`, or `OFF_DUTY`. `site_kind` (`CAMPUS`, the home base, by default; or `SITE`) is where the tech is working, or heading to or back from; `site_id` is required for `SITE` and dropped otherwise. `name` ≤ 128 and `contact` ≤ 255 characters. Moving a tech moves the reported location of all equipment they hold.
+
+### DELETE /resources/personnel/{id}
+`Action: Manage Resources`. Equipment the tech holds returns to the home base first: deployed items become `NOT_READY` with an explanatory status description, other statuses are kept, and each move is audited as `resource_equipment_returned`.
 
 ## Email Endpoints (/email)
 

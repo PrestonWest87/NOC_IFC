@@ -1,0 +1,222 @@
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Abstractions;
+using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Logging.Abstractions;
+using NocIfc.Api.Contracts;
+using NocIfc.Api.Controllers;
+using NocIfc.Api.Middleware;
+using NocIfc.Application.Abstractions.Identity;
+using NocIfc.Application.Features.Resources;
+using NocIfc.Domain.Identity;
+using NocIfc.Infrastructure.Persistence.EntityFramework;
+using NocIfc.Infrastructure.Persistence.Sqlite;
+using Xunit;
+
+namespace NocIfc.Api.Tests;
+
+public sealed class ResourcesControllerTests : IDisposable
+{
+    private static readonly AuthenticatedUser Viewer = new(8, "viewer", "analyst", ["Resource Allocation"], [], []);
+    private static readonly AuthenticatedUser Allocator = new(10, "allocator", "analyst", ["Resource Allocation"], ["Action: Allocate Resources"], []);
+    private static readonly AuthenticatedUser Manager = new(11, "manager", "analyst", ["Resource Allocation"], ["Action: Manage Resources"], []);
+    private static readonly AuthenticatedUser NoGrant = new(9, "operator", "analyst", ["Global Dashboards"], [], []);
+    private static readonly AuthenticatedUser Admin = new(1, "admin", "admin", [], [], []);
+
+    private readonly string _databasePath = Path.Combine(Path.GetTempPath(), $"nocifc-resources-api-{Guid.NewGuid():N}.db");
+
+    public void Dispose() => File.Delete(_databasePath);
+
+    [Theory]
+    [InlineData(nameof(ResourcesController.GetEquipment))]
+    [InlineData(nameof(ResourcesController.GetPersonnel))]
+    [InlineData(nameof(ResourcesController.GetHomeBase))]
+    [InlineData(nameof(ResourcesController.GetSites))]
+    public async Task ReadsNeedThePageGrantOnly(string action)
+    {
+        Assert.Null(await AuthorizeAsync(action, Viewer));
+        Assert.Null(await AuthorizeAsync(action, Admin));
+        Assert.Equal(StatusCodes.Status403Forbidden, (await AuthorizeAsync(action, NoGrant))?.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(nameof(ResourcesController.CreateEquipment))]
+    [InlineData(nameof(ResourcesController.UpdateEquipment))]
+    [InlineData(nameof(ResourcesController.DeleteEquipment))]
+    [InlineData(nameof(ResourcesController.CreatePersonnel))]
+    [InlineData(nameof(ResourcesController.UpdatePersonnel))]
+    [InlineData(nameof(ResourcesController.DeletePersonnel))]
+    public async Task RecordEditsNeedManageResources(string action)
+    {
+        Assert.Null(await AuthorizeAsync(action, Admin));
+        Assert.Null(await AuthorizeAsync(action, Manager));
+        Assert.Equal(StatusCodes.Status403Forbidden, (await AuthorizeAsync(action, Allocator))?.StatusCode);
+        Assert.Equal(StatusCodes.Status403Forbidden, (await AuthorizeAsync(action, Viewer))?.StatusCode);
+        Assert.Equal(StatusCodes.Status403Forbidden, (await AuthorizeAsync(action, NoGrant))?.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(nameof(ResourcesController.AssignEquipment))]
+    [InlineData(nameof(ResourcesController.AssignPersonnel))]
+    public async Task AssignmentsNeedAllocateOrManageResources(string action)
+    {
+        Assert.Null(await AuthorizeAsync(action, Admin));
+        Assert.Null(await AuthorizeAsync(action, Allocator));
+        Assert.Null(await AuthorizeAsync(action, Manager));
+        Assert.Equal(StatusCodes.Status403Forbidden, (await AuthorizeAsync(action, Viewer))?.StatusCode);
+    }
+
+    [Fact]
+    public async Task HomeBaseNeedsAnAdministrator()
+    {
+        Assert.Null(await AuthorizeAsync(nameof(ResourcesController.SetHomeBase), Admin));
+        Assert.Equal(StatusCodes.Status403Forbidden, (await AuthorizeAsync(nameof(ResourcesController.SetHomeBase), Manager))?.StatusCode);
+    }
+
+    [Fact]
+    public async Task WritesMapErrorsToStatusCodesAndResolveTechLocation()
+    {
+        DatabaseMigrator.Migrate(_databasePath);
+        using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_databasePath};Pooling=False"))
+        {
+            connection.Open();
+            using var user = connection.CreateCommand();
+            user.CommandText = """
+                INSERT INTO users (id, username, account_type, is_active, created_at) VALUES (1, 'admin', 'individual', 1, '2026-12-01 00:00:00.000000');
+                INSERT INTO monitored_locations (id, name, lat, lon) VALUES (7, 'North Yard', 34, -92);
+                """;
+            user.ExecuteNonQuery();
+        }
+        using (var context = NocIfcDbContext.Create(_databasePath))
+        {
+            context.SystemConfigs.Add(new NocIfc.Infrastructure.Persistence.EntityFramework.Entities.SystemConfig());
+            context.SaveChanges();
+        }
+        var controller = await ControllerAsync(Admin);
+
+        var invalid = await controller.CreateEquipment(
+            new EquipmentRequest { Name = "Gen", Category = "MOBILE_GENERATOR", Status = "DEPLOYED", StatusDescription = "x" },
+            CancellationToken.None);
+        Assert.IsType<UnprocessableEntityObjectResult>(invalid);
+
+        var tech = Assert.IsType<PersonnelResponse>(Assert.IsType<ObjectResult>(await controller.CreatePersonnel(
+            new PersonnelRequest { Name = "Pat Tech", Contact = "501-555-0101", Status = "AVAILABLE" },
+            CancellationToken.None)).Value);
+        Assert.Equal("LR Campus", tech.SiteName);
+        var installed = Assert.IsType<EquipmentResponse>(Assert.IsType<ObjectResult>(await controller.CreateEquipment(new EquipmentRequest
+        {
+            Name = "Static 1", Category = "STATIC_GENERATOR", Status = "READY", StatusDescription = "Installed",
+            LocationKind = "SITE", SiteId = 7, IsPermanent = true,
+        }, CancellationToken.None)).Value);
+        Assert.Equal(("North Yard (permanently installed)", true), (installed.Location.Label, installed.IsPermanent));
+        Assert.IsType<OkObjectResult>(await controller.DeleteEquipment(installed.Id, CancellationToken.None));
+
+        var created = Assert.IsType<ObjectResult>(await controller.CreateEquipment(new EquipmentRequest
+        {
+            Name = "Gen 1", Category = "MOBILE_GENERATOR", Status = "DEPLOYED",
+            StatusDescription = "Riding with Pat", LocationKind = "TECH", TechId = tech.Id,
+        }, CancellationToken.None));
+        Assert.Equal(StatusCodes.Status201Created, created.StatusCode);
+        var equipment = Assert.IsType<EquipmentResponse>(created.Value);
+        Assert.Equal("With Pat Tech (LR Campus)", equipment.Location.Label);
+
+        // Allocating moves the tech (and the equipment riding with them) without touching name or contact.
+        var moved = Assert.IsType<PersonnelResponse>(Assert.IsType<OkObjectResult>(await controller.AssignPersonnel(tech.Id,
+            new PersonnelAssignmentRequest { Status = "EN_ROUTE", SiteKind = "SITE", SiteId = 7 }, CancellationToken.None)).Value);
+        Assert.Equal(("Pat Tech", "501-555-0101", "EN_ROUTE", "North Yard"), (moved.Name, moved.Contact, moved.Status, moved.SiteName));
+        var riding = Assert.Single(Assert.IsType<EquipmentResponse[]>(Assert.IsType<OkObjectResult>(
+            await controller.GetEquipment(CancellationToken.None)).Value));
+        Assert.Equal("With Pat Tech (North Yard)", riding.Location.Label);
+        var dropped = Assert.IsType<EquipmentResponse>(Assert.IsType<OkObjectResult>(await controller.AssignEquipment(equipment.Id,
+            new EquipmentAssignmentRequest { Status = "DEPLOYED", StatusDescription = "Left at site", LocationKind = "SITE", SiteId = 7 },
+            CancellationToken.None)).Value);
+        Assert.Equal(("Gen 1", "MOBILE_GENERATOR", "North Yard"), (dropped.Name, dropped.Category, dropped.Location.Label));
+        Assert.IsType<UnprocessableEntityObjectResult>(await controller.AssignEquipment(equipment.Id,
+            new EquipmentAssignmentRequest { Status = "DEPLOYED", StatusDescription = "x", LocationKind = "CAMPUS" }, CancellationToken.None));
+        Assert.IsType<NotFoundObjectResult>(await controller.AssignPersonnel(9999,
+            new PersonnelAssignmentRequest { Status = "AVAILABLE" }, CancellationToken.None));
+        Assert.IsType<OkObjectResult>(await controller.AssignEquipment(equipment.Id,
+            new EquipmentAssignmentRequest { Status = "DEPLOYED", StatusDescription = "Riding with Pat", LocationKind = "TECH", TechId = tech.Id },
+            CancellationToken.None));
+
+        var home = Assert.IsType<HomeBaseResponse>(Assert.IsType<OkObjectResult>(
+            await controller.SetHomeBase(new HomeBaseRequest { SiteId = 7 }, CancellationToken.None)).Value);
+        Assert.Equal("North Yard", home.Name);
+        Assert.IsType<UnprocessableEntityObjectResult>(await controller.SetHomeBase(new HomeBaseRequest { SiteId = 999 }, CancellationToken.None));
+
+        // Deleting the tech returns the equipment to the home base, now labelled with the chosen site.
+        Assert.IsType<OkObjectResult>(await controller.DeletePersonnel(tech.Id, CancellationToken.None));
+        var returned = Assert.Single(Assert.IsType<EquipmentResponse[]>(Assert.IsType<OkObjectResult>(
+            await controller.GetEquipment(CancellationToken.None)).Value));
+        Assert.Equal(("CAMPUS", "North Yard", (int?)7, "NOT_READY"),
+            (returned.Location.Kind, returned.Location.Label, returned.Location.SiteId, returned.Status));
+        Assert.IsType<NotFoundObjectResult>(await controller.DeleteEquipment(9999, CancellationToken.None));
+        Assert.IsType<NotFoundObjectResult>(await controller.UpdatePersonnel(9999,
+            new PersonnelRequest { Name = "x", Contact = "y", Status = "AVAILABLE" }, CancellationToken.None));
+        Assert.IsType<UnprocessableEntityObjectResult>(await controller.CreatePersonnel(
+            new PersonnelRequest { Name = "x", Contact = "y", Status = "AVAILABLE", SiteKind = "SITE", SiteId = 424242 },
+            CancellationToken.None));
+        Assert.IsType<OkObjectResult>(await controller.DeleteEquipment(equipment.Id, CancellationToken.None));
+    }
+
+    [Fact]
+    public void SitesAreFiberOnlyWithAiopsStatus()
+    {
+        static NocIfc.Domain.Settings.MonitoredLocationEntry Site(int id, string name, string? type) =>
+            new(id, name, 34, -92, type, null, null, null, null, false, null, null, null, null, null, null, null, null);
+        static NocIfc.Domain.AIOps.AiopsAlertEntry Alert(string site, bool ticketed, bool needs) =>
+            new(1, null, null, null, null, null, null, null, null, null, site, null, null, ticketed, false, false, needs,
+                null, null, null, null, null, null, null, null);
+        var board = new NocIfc.Domain.AIOps.AiopsBoardSnapshot(
+            [Alert("Hut B", true, false), Alert("Cab C", false, true), Alert("Hut D", false, false)], [], [],
+            new Dictionary<string, int> { ["Hut B"] = 1, ["Cab C"] = 1, ["Hut D"] = 2 },
+            [Site(1, "Hut A", "Fiber Hut"), Site(2, "Hut B", "FIBER HUT"), Site(3, "Cab C", "fiber cabinet"),
+             Site(4, "Hut D", "Fiber Hut"), Site(5, "Office", "Field Office"), Site(6, "Untyped", null)],
+            [], true);
+
+        var sites = ResourceSiteResponse.From(board);
+
+        Assert.Equal(["Cab C:needs_response", "Hut A:up", "Hut B:ticketed", "Hut D:down"],
+            sites.Select(site => $"{site.Name}:{site.Status}").ToArray());
+    }
+
+        /// <summary>Runs the controller- and action-level authorization attributes the framework would run.</summary>
+    private static async Task<ObjectResult?> AuthorizeAsync(string action, AuthenticatedUser user)
+    {
+        var context = await AuthenticatedContext(user);
+        var filter = new AuthorizationFilterContext(new ActionContext(context, new RouteData(), new ActionDescriptor()), []);
+        var method = typeof(ResourcesController).GetMethod(action)!;
+        var filters = typeof(ResourcesController).GetCustomAttributes(inherit: true)
+            .Concat(method.GetCustomAttributes(inherit: true))
+            .OfType<IAuthorizationFilter>();
+        foreach (var authorization in filters)
+        {
+            authorization.OnAuthorization(filter);
+            if (filter.Result is not null) break;
+        }
+        return filter.Result as ObjectResult;
+    }
+
+    private async Task<ResourcesController> ControllerAsync(AuthenticatedUser user) => new(
+        new ResourceCommands(new SqliteResourceStore(new SqliteConnectionFactory($"sqlite:///{_databasePath}"))))
+    {
+        ControllerContext = new ControllerContext { HttpContext = await AuthenticatedContext(user) },
+    };
+
+    private static async Task<DefaultHttpContext> AuthenticatedContext(AuthenticatedUser user)
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Path = "/api/v1/resources/equipment";
+        context.Request.Headers.Authorization = "Bearer test-token";
+        await new SessionAuthenticationMiddleware(_ => Task.CompletedTask, NullLogger<SessionAuthenticationMiddleware>.Instance)
+            .InvokeAsync(context, new StubSessionResolver(user));
+        return context;
+    }
+
+    private sealed class StubSessionResolver(AuthenticatedUser user) : IUserSessionResolver
+    {
+        public Task<AuthenticatedUser?> ResolveAsync(string token, CancellationToken cancellationToken) =>
+            Task.FromResult<AuthenticatedUser?>(user);
+    }
+}

@@ -16,6 +16,6 @@ Every action has `RequireAdministrator`:
 - `GET /location/{locationId}/contacts` returns contact rows or 404 for missing site.
 - `PUT /location/{locationId}/contacts` validates/replaces ordered contacts; invalid contacts return 422.
 - `PUT /location` applies location edits; command argument errors return 400.
-- `POST /location/import?mode=add|upsert|replace` imports a site list and returns count/mode; invalid input/mode returns 400.
+- `POST /location/import?mode=add|upsert|replace` imports a site list and returns count/mode; invalid input/mode returns 400. In `replace`, equipment and techs at removed sites return to the Resource Management home base, audited under the calling administrator.
 
 Contact validation and preservation-on-same-name replace imports are in the feature command/store. Automatic ONPAGE uses these site contacts as reference text, not recipients. The admin path is explicitly administrator-only rather than relying on a tab grant. See [Facilities API](../../../API.md) and [site-contact operations](../../../USER_GUIDE.md).

@@ -1,0 +1,29 @@
+# `NocIfc.Infrastructure/Persistence/Sqlite/SqliteResourceStore.cs`
+
+**Source:** [`src/NocIfc.Infrastructure/Persistence/Sqlite/SqliteResourceStore.cs`](../../../../../src/NocIfc.Infrastructure/Persistence/Sqlite/SqliteResourceStore.cs)
+
+## Reads
+
+Implements [`IResourceStore`](../../../NocIfc.Application/Abstractions/Resources/IResourceStore.md) with raw SQLite against `equipment`, `personnel`, and `system_config.resource_home_base_site_id`. Equipment reads left-join `monitored_locations` for a `SITE` location, and `personnel` plus that tech's `monitored_locations` row for a `TECH` location. Equipment held by a tech therefore always reports the tech's current site, with no copy to keep in sync. Lists are ordered by name (case-insensitive), then ID. The home base reads as LR Campus when unset, or when the stored ID no longer matches a site.
+
+## Writes
+
+Each create, update, and delete runs in one transaction:
+
+1. For update/delete, read the current row (missing → `null`/`false`).
+2. Check that a referenced site (`monitored_locations`) or tech (`personnel`) exists; otherwise throw `ArgumentException`.
+3. Write the row with `updated_at` = now (`yyyy-MM-dd HH:mm:ss.ffffff` UTC, the shared storage format; `created_at` on insert) and `updated_by` = the actor's username.
+4. Insert an `account_audit_events` row: `actor_user_id` = the actor, event type `resource_equipment_created|updated|deleted|returned`, `resource_personnel_created|updated|deleted|returned`, or `resource_home_base_updated`. `event_detail` is `{resource, id, reason, before, after}` with the resolved entries in snake_case (`before` is null on create, `after` is null on delete, and `reason` is set only for automatic returns). Personnel contact values are included, as the proposal requires before/after values.
+
+## Returning to the home base
+
+Deletes never fail because of references; whatever pointed at the deleted record moves to the home base (`CAMPUS`):
+
+- `DeletePersonnelAsync` returns the tech's equipment, then deletes the tech.
+- `ReturnSiteReferencesToHomeBaseAsync` runs inside the site-deleting transaction of the [facility replace import](SqliteFacilityDirectoryStore.md) and [Danger Zone clear](SqliteDangerZoneStore.md). It clears the home-base setting if it is that site, moves techs at the site to `CAMPUS` (their equipment follows them), and returns equipment located at the site.
+
+Returned equipment loses its site, tech, custodian, and permanent flag. `DEPLOYED` equipment cannot be at the home base, so it becomes `NOT_READY` and its status description says why ("Returned to home base automatically because … Check it before redeploying."). Other statuses and descriptions are kept. Each move writes a `*_returned` audit event with the reason.
+
+The `ON DELETE RESTRICT` foreign keys and table CHECK constraints are enforced by SQLite as a backstop.
+
+Tests: `SqliteResourceStoreTests` (on a freshly migrated database).

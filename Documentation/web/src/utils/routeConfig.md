@@ -16,6 +16,7 @@ Defines the protected pages: route, backend page-permission key, navigation icon
 | | `/shift-logbook` | `Shift Logbook` | `BookOpen` |
 | | `/reporting` | `Reporting & Briefings` | `FileText` |
 | | `/operational-email` | `Operational Email` | `Mail` |
+| | `/resources` | `Resource Allocation` | `Boxes` |
 | Analysis & administration | `/keyword-analysis` | `Keyword Analysis` | `ChartLine` |
 | | `/admin` | `Settings & Admin` (label **Administration**; shown only when `canOpenAdmin`) | `Settings` |
 

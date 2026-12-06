@@ -1,3 +1,4 @@
+using NocIfc.Domain.Identity;
 using NocIfc.Application.Abstractions.Settings;
 using NocIfc.Application.Features.Settings;
 using NocIfc.Infrastructure.Persistence.Sqlite;
@@ -22,6 +23,14 @@ public sealed class SqliteDangerZoneStoreTests
                 setup.CommandText = """
                     CREATE TABLE monitored_locations (id INTEGER PRIMARY KEY, current_spc_risk TEXT);
                     CREATE TABLE monitored_location_contacts (id INTEGER PRIMARY KEY, monitored_location_id INTEGER);
+                    CREATE TABLE equipment (id INTEGER PRIMARY KEY, name TEXT, category TEXT, status TEXT, status_description TEXT,
+                        location_kind TEXT, site_id INTEGER, tech_id INTEGER, offsite_custodian TEXT, is_permanent INTEGER DEFAULT 0,
+                        created_at DATETIME, updated_at DATETIME, updated_by TEXT);
+                    CREATE TABLE personnel (id INTEGER PRIMARY KEY, name TEXT, contact TEXT, status TEXT, site_kind TEXT,
+                        site_id INTEGER, created_at DATETIME, updated_at DATETIME, updated_by TEXT);
+                    CREATE TABLE system_config (id INTEGER PRIMARY KEY, resource_home_base_site_id INTEGER);
+                    CREATE TABLE account_audit_events (id INTEGER PRIMARY KEY, actor_user_id INTEGER, subject_user_id INTEGER,
+                        event_type TEXT, event_detail TEXT, created_at DATETIME);
                     CREATE TABLE articles (id INTEGER PRIMARY KEY);
                     CREATE TABLE extracted_iocs (id INTEGER PRIMARY KEY);
                     CREATE TABLE feed_sources (id INTEGER PRIMARY KEY);
@@ -49,7 +58,7 @@ public sealed class SqliteDangerZoneStoreTests
             }
 
             var commands = new DangerZoneCommands(new SqliteDangerZoneStore(connections));
-            await commands.ClearTablesAsync(["MonitoredLocation", "Article", "NotAllowed"], CancellationToken.None);
+            await commands.ClearTablesAsync(["MonitoredLocation", "Article", "NotAllowed"], new AuthenticatedUser(1, "admin", "admin", [], [], []), CancellationToken.None);
             Assert.Equal(0, await CountAsync(connections, "monitored_locations"));
             Assert.Equal(0, await CountAsync(connections, "monitored_location_contacts"));
             Assert.Equal(0, await CountAsync(connections, "articles"));

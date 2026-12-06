@@ -38,7 +38,7 @@ public partial class NocIfcDbContext
     // `server_default=text("0")` columns. The scaffolder skips a default equal to the CLR default.
     private static readonly (string Table, string Column)[] ZeroServerDefaults =
     [
-        ("fiber_email_contacts", "sort_order"), ("monitored_location_contacts", "sort_order"),
+        ("equipment", "is_permanent"), ("fiber_email_contacts", "sort_order"), ("monitored_location_contacts", "sort_order"),
         ("network_order_circuits", "sort_order"), ("onpage_email_contacts", "sort_order"),
         ("operational_emails", "bcc_copy_only"), ("solarwinds_alerts", "needs_dispatch"),
     ];

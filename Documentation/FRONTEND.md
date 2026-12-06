@@ -27,6 +27,7 @@ Routes are hash-based (for example `/#/regional-grid`). Permission keys come fro
 | `#/shift-logbook` | Shift Logbook | `Shift Logbook` |
 | `#/reporting` | Reporting & Briefings | `Reporting & Briefings` |
 | `#/operational-email` | Operational Email | `Operational Email` |
+| `#/resources` | Resource Allocation | `Resource Allocation` |
 | `#/admin` | Administration | `Settings & Admin` (navigation also requires an admin section grant) |
 | `#/account` | Account settings | None (any signed-in user) |
 | `#/keyword-analysis` | Keyword Analysis | `Keyword Analysis` |
@@ -144,6 +145,6 @@ npm run lint
 npm run build
 ```
 
-`npm run lint` runs ESLint (`web/eslint.config.js`): JavaScript and `typescript-eslint` recommended rules, `eslint-plugin-react-hooks` (including its React Compiler rules), and `eslint-plugin-react-refresh` for Vite Fast Refresh boundaries. Pages awaiting the redesign, and components only they use, are listed in the config with untyped-data and effect/memo findings lowered to warnings; remove a file from that list when its page is rewritten. New code must lint without errors.
+`npm run lint` runs Oxlint (`web/.oxlintrc.json`): JavaScript correctness rules, the `typescript-eslint` recommended rules Oxlint implements, its native React rules (rules of hooks, exhaustive deps, and React Compiler checks such as set-state-in-effect, purity, and preserve-manual-memoization), and Fast Refresh `only-export-components`. Oxlint does not depend on the TypeScript package, so the project uses a single TypeScript 7; existing `eslint-disable` comments are honored. Pages awaiting the redesign, and components only they use, are listed in the config with untyped-data and effect/memo/purity findings lowered to warnings; remove a file from that list when its page is rewritten. New code must lint without errors.
 
 The Vite development server listens on container port 5173 and uses polling for Docker file mounts; the `dev` profile publishes HMR on host port 5174. Production `web/Dockerfile` compiles to `dist/` and serves the static bundle through nginx on container port 5173 (host port 8503). Production frontend changes require rebuilding/recreating `web`.

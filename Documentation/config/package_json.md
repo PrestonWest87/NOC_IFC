@@ -23,7 +23,8 @@ NPM package manifest for the React/TypeScript frontend. Declares project metadat
 | `predev` | `node scripts/build-basemap.mjs` | Generates local map boundary assets before starting Vite development. |
 | `dev` | `vite` | Starts the Vite development server with hot-module replacement on port 5173 (or as configured in `vite.config.ts`). |
 | `prebuild` | `node scripts/build-basemap.mjs` | Generates the versioned local basemap data before the production build. |
-| `build` | `tsc -b && vite build` | **Production build pipeline.** TypeScript build mode checks the source first; `noEmit: true` prevents JavaScript/declaration output, then Vite creates the production bundle. Fails if type errors exist. |
+| `build` | `tsc -b && vite build` | **Production build pipeline.** TypeScript 7 (native) build mode checks the source first; `noEmit: true` prevents JavaScript/declaration output, then Vite creates the production bundle. Fails if type errors exist. |
+| `lint` | `oxlint` | Oxlint with `.oxlintrc.json`; needs no TypeScript package, so it works alongside TypeScript 7. |
 | `preview` | `vite preview` | Starts a local static file server to preview the production build output (`dist/`). Useful for verifying the built bundle before deployment. |
 
 ## Dependencies (Production)
@@ -54,11 +55,12 @@ NPM package manifest for the React/TypeScript frontend. Declares project metadat
 |---------|---------|---------|
 | `@types/react` | `^18.3.0` | TypeScript type declarations for React. |
 | `@types/react-dom` | `^18.3.0` | TypeScript type declarations for ReactDOM. |
-| `@vitejs/plugin-react` | `^5.0.4` | Vite plugin — enables React Fast Refresh, JSX transform, and Babel integration. |
+| `@vitejs/plugin-react` | `^6.3.1` | Vite plugin — enables React Fast Refresh and the JSX transform. |
 | `topojson-client` | `^3.1.0` | Decodes Census-derived TopoJSON into build-time GeoJSON map assets. |
-| `typescript` | `^5.5.0` | TypeScript compiler (`tsc`) for type-checking. |
+| `oxlint` | `^1.96.0` | Linter (Rust). Replaces ESLint, `typescript-eslint`, and the React hooks/refresh plugins, which cannot run on TypeScript 7 because `typescript-eslint` needs the TypeScript JavaScript API. Includes native React Compiler rules. |
+| `typescript` | `^7.0.2` | Native (Go) TypeScript compiler (`tsc`) for type-checking; roughly 7× faster than TypeScript 5 on this project. The only TypeScript in the project. |
 | `us-atlas` | `^3.0.1` | Pinned Census 2017 cartographic state/county boundary TopoJSON used only during basemap compilation. |
-| `vite` | `^7.3.6` | Patched bundler and dev server with native ES module support. |
+| `vite` | `^8.4.1` | Bundler and dev server; Vite 8 bundles and pre-bundles with Rolldown. |
 
 ## Dependency Notes
 

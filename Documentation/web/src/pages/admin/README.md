@@ -4,6 +4,7 @@ One file per Administration section, built from the shared UI kit ([components/u
 
 ## `FacilitiesSection.tsx`
 
+- Administrators see a **Resource home base** panel (`HomeBasePanel`): a site picker with "LR Campus (default)" that saves through `PUT /resources/home-base` and refreshes the Resource Allocation equipment/personnel queries, whose labels use the home base name.
 - `GET /settings/facilities` (retried twice, refetched on mount). Map of sites with coordinates on `ConusMap` (deck.gl scatterplot); selecting a marker opens a details dialog.
 - Viewers see a read-only directory (name, site type, district).
 - Administrators: JSON import (`POST /admin/location/import?mode=add|upsert|replace`; **Replace all** confirms first, since sites not in the file are removed with their contacts), and an editable table (name, site type, district, priority, latitude, longitude) saved with `PUT /admin/location`. Unknown fields returned by the API are kept and sent back.

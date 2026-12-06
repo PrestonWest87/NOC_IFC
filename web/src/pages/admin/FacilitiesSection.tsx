@@ -57,11 +57,50 @@ export function FacilitiesSection({ canEdit }: { canEdit: boolean }) {
           <Button size="sm" variant="ghost" icon={RefreshCw} onClick={() => locationsQuery.refetch()} className="ml-2">Retry</Button>
         </Notice>
       )}
+      {canEdit && <HomeBasePanel locations={locations} />}
       <FacilityMap locations={locations} loading={locationsQuery.isLoading} />
       {!canEdit && <Directory locations={locations} />}
       {canEdit && <ImportPanel />}
       {canEdit && locationsQuery.data && <EditTable key={locationsQuery.dataUpdatedAt} initial={locations} />}
     </div>
+  );
+}
+
+/** Resource Allocation home base: where CAMPUS equipment and personnel live. Administrator-only, like the PUT. */
+function HomeBasePanel({ locations }: { locations: Location[] }) {
+  const queryClient = useQueryClient();
+  const [draft, setDraft] = useState<string | null>(null);
+  const homeQuery = useQuery({
+    queryKey: ["resources-home-base"],
+    queryFn: () => api.get<{ site_id: number | null; name: string }>("/resources/home-base").then(response => response.data),
+  });
+  const current = String(homeQuery.data?.site_id ?? "");
+  const save = useMutation({
+    mutationFn: (siteId: number | null) => api.put<{ site_id: number | null; name: string }>("/resources/home-base", { site_id: siteId }),
+    onSuccess: response => {
+      queryClient.setQueryData(["resources-home-base"], response.data);
+      queryClient.invalidateQueries({ queryKey: ["resources-equipment"] });
+      queryClient.invalidateQueries({ queryKey: ["resources-personnel"] });
+      setDraft(null);
+      toast({ tone: "success", title: `Home base set to ${response.data.name}` });
+    },
+    onError: error => toast({ tone: "danger", title: "Home base not saved", message: getApiErrorMessage(error) }),
+  });
+  const named = locations.filter(site => site.name && site.id != null).sort((a, b) => a.name!.localeCompare(b.name!));
+  return (
+    <Panel title="Resource home base" description="Where Resource Allocation equipment and personnel are based when not deployed.">
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label="Home base site">
+          <Select value={draft ?? current} onChange={e => setDraft(e.target.value)}>
+            <option value="">LR Campus (default)</option>
+            {named.map(site => <option key={site.id} value={site.id}>{site.name}</option>)}
+          </Select>
+        </Field>
+        {draft !== null && draft !== current && (
+          <Button variant="primary" icon={Save} loading={save.isPending} onClick={() => save.mutate(draft ? Number(draft) : null)}>Save</Button>
+        )}
+      </div>
+    </Panel>
   );
 }
 

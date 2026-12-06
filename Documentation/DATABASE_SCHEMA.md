@@ -4,7 +4,7 @@
 > **Active runtime:** C# API/Worker/Webhook over SQLite through raw-SQL stores in `NocIfc.Infrastructure.Persistence.Sqlite` and the EF Core model `NocIfcDbContext`
 > **Last aligned with dev runtime:** 2026-12-01
 
-The 45-table inventory and column names reflect the shared SQLite schema used by the C# runtime. EF migrations define the persisted schema. The EF entity model mirrors it, and the raw-SQL stores issue explicit SQL against the same tables.
+The 47-table inventory and column names reflect the shared SQLite schema used by the C# runtime. EF migrations define the persisted schema. The EF entity model mirrors it, and the raw-SQL stores issue explicit SQL against the same tables.
 
 ---
 
@@ -22,7 +22,7 @@ The 45-table inventory and column names reflect the shared SQLite schema used by
 
 ## 1. Entity-Relationship Overview
 
-Most operational relationships are logical rather than enforced foreign keys. The account-session, recovery-request/token, account-audit, Operational Email, and site-contact tables declare database foreign keys; `scheduler_job_config` and legacy name-based relationships do not. SQLite foreign-key enforcement is not enabled by the active C# connection factory, so application deletion/import paths explicitly preserve or clean dependent rows.
+Most operational relationships are logical rather than enforced foreign keys. The account-session, recovery-request/token, account-audit, Operational Email, site-contact, and Resource Management (`equipment`, `personnel`) tables declare database foreign keys; `scheduler_job_config` and legacy name-based relationships do not. The bundled SQLite library enforces declared foreign keys on the C# connections (see Section 6); application deletion/import paths still check and clean dependent rows themselves so callers get clear errors.
 
 The legacy ER diagram is conceptual: its `(FK→)` labels do not distinguish enforced constraints from logical joins. In particular, `users.role`, `user_weather_prefs.username`, and `extracted_iocs.article_id` are not SQL-enforced foreign keys; Section 6 lists the actual constraints.
 
@@ -214,8 +214,11 @@ The legacy ER diagram is conceptual: its `(FK→)` labels do not distinguish enf
 | `user_weather_prefs` | `username` | → | `users` | `username` | Per-user preferences |
 | `timeline_events` | `source` | → | *(various)* | *(various)* | Event origin tracking |
 | `monitored_location_contacts` | `monitored_location_id` | → | `monitored_locations` | `id` | Enforced FK; site reference contacts |
+| `equipment` | `site_id` | → | `monitored_locations` | `id` | Enforced FK (`RESTRICT`); equipment at a site |
+| `equipment` | `tech_id` | → | `personnel` | `id` | Enforced FK (`RESTRICT`); equipment held by a tech |
+| `personnel` | `site_id` | → | `monitored_locations` | `id` | Enforced FK (`RESTRICT`); tech's current site |
 
-> `monitored_location_contacts.monitored_location_id` declares `ON DELETE CASCADE`; the SQLite runtime does not enable foreign-key enforcement, so ORM and bulk-delete services also remove child rows explicitly. Orphaned `extracted_iocs` are cleaned up by the hourly DB maintenance job.
+> `monitored_location_contacts.monitored_location_id` declares `ON DELETE CASCADE`; services also remove child rows explicitly. Site replace imports keep site IDs stable by name. Removing a site that `equipment` or `personnel` reference (by import or Danger Zone) first returns those rows to the Resource Management home base. Orphaned `extracted_iocs` are cleaned up by the hourly DB maintenance job.
 
 ---
 
@@ -356,6 +359,7 @@ The schema EF adopted is Alembic head `20261125_0025`; revisions `20261111_0012`
 | `permission_catalog_version` | Integer | NO | `0` | — | One-time permission grant migration version |
 | `scheduler_revision` | Integer | NO | `0` | — | Incremented when a scheduler setting changes |
 | `scheduler_applied_revision` | Integer | NO | `0` | — | Latest revision loaded by the scheduler worker |
+| `resource_home_base_site_id` | Integer | YES | NULL | — | Resource Management home base (`monitored_locations.id`, logical reference with no FK); NULL means LR Campus. Reset to NULL when that site is removed. |
 
 > **Application convention:** Bootstrap inserts one `SystemConfig` row when the table is empty and application code normally reads the first row. The schema does not enforce singleton cardinality.
 
@@ -975,6 +979,44 @@ Stores the latest poll outcome for Microsoft's public service-health feed. Last-
 | `last_http_status` | Integer | YES | NULL | Most recent HTTP status |
 | `last_error` | String(500) | YES | NULL | Sanitized fetch/parse error |
 
+### 2.46 `personnel` — Field Technicians (9 columns)
+
+Resource Management technician records. Techs are not user accounts: there is no login and no link to `users`. Written by [`SqliteResourceStore`](src/NocIfc.Infrastructure/Persistence/Sqlite/SqliteResourceStore.md); every create/update/delete also writes an `account_audit_events` row (`resource_personnel_*`) with before/after values.
+
+| Column | Type | Nullable | Default | Index / constraint |
+|---|---|---|---|---|
+| `id` | Integer | NO | autoincrement (`AUTOINCREMENT`) | Primary key |
+| `name` | String(128) | NO | — | — |
+| `contact` | String(255) | NO | — | Free text (email, phone, etc.) |
+| `status` | String(16) | NO | — | CHECK: `AVAILABLE`, `ON_SITE`, `EN_ROUTE`, `RETURNING`, `OFF_DUTY` |
+| `site_kind` | String(16) | NO | `CAMPUS` (app) | CHECK: `CAMPUS` or `SITE` — where the tech is working, or heading to or back from |
+| `site_id` | Integer | YES | NULL | Index; FK to `monitored_locations.id` `ON DELETE RESTRICT`; CHECK: set exactly when `site_kind = 'SITE'` |
+| `created_at` | DateTime | NO | `utcnow` (app) | — |
+| `updated_at` | DateTime | NO | `utcnow` (app, also on update) | — |
+| `updated_by` | String | YES | NULL | Username of the administrator who made the last change |
+
+### 2.47 `equipment` — Tracked Equipment (13 columns)
+
+Resource Management equipment. The location is one of four kinds; equipment held by a tech stores only `tech_id`, and the tech's current site is joined in when it is read, so nothing needs updating when a tech moves. Every write also records a `resource_equipment_*` audit event.
+
+| Column | Type | Nullable | Default | Index / constraint |
+|---|---|---|---|---|
+| `id` | Integer | NO | autoincrement (`AUTOINCREMENT`) | Primary key |
+| `name` | String(128) | NO | — | — |
+| `category` | String(32) | NO | — | CHECK: `MOBILE_GENERATOR`, `STATIC_GENERATOR`, `REPLACEMENT_EQUIPMENT` |
+| `status` | String(16) | NO | — | CHECK: `READY`, `NOT_READY`, `DEPLOYED`, `MAINTENANCE` |
+| `status_description` | Text | NO | — | Reason for the status |
+| `location_kind` | String(16) | NO | `CAMPUS` (app) | CHECK: `CAMPUS` (the home base, see `system_config.resource_home_base_site_id`), `SITE`, `TECH`, `OFFSITE` |
+| `site_id` | Integer | YES | NULL | Index; FK to `monitored_locations.id` `ON DELETE RESTRICT`; set exactly when `location_kind = 'SITE'` |
+| `tech_id` | Integer | YES | NULL | Index; FK to `personnel.id` `ON DELETE RESTRICT`; set exactly when `location_kind = 'TECH'` |
+| `offsite_custodian` | String(255) | YES | NULL | Who controls it; set exactly when `location_kind = 'OFFSITE'` |
+| `is_permanent` | Boolean | NO | `0` (server) | Permanently installed at its site; CHECK: only when `location_kind = 'SITE'` |
+| `created_at` | DateTime | NO | `utcnow` (app) | — |
+| `updated_at` | DateTime | NO | `utcnow` (app, also on update) | — |
+| `updated_by` | String | YES | NULL | Username of the administrator who made the last change |
+
+Table CHECK constraints repeat the [`ResourceCommands`](src/NocIfc.Application/Features/Resources/ResourceCommands.md) rules: `MAINTENANCE` requires `CAMPUS` or `OFFSITE` or a permanent install, `DEPLOYED` requires `SITE` or `TECH`, and `READY`/`NOT_READY` are allowed anywhere. When a tech or site is deleted, equipment pointing at it returns to `CAMPUS` (deployed items become `NOT_READY`).
+
 ---
 
 ## 3. Schema Evolution Strategy
@@ -1112,6 +1154,9 @@ Entries may group independent indexes for brevity; a grouped row does not imply 
 | `timeline_events` | `event_type` | B-tree | Type filtering |
 | `timeline_events` | `site_name` | B-tree | Site-scope filtering |
 | `node_aliases` | `node_pattern` | B-tree | Node-pattern lookup |
+| `equipment` | `site_id` | B-tree | Site reference guard / join |
+| `equipment` | `tech_id` | B-tree | Tech reference guard / join |
+| `personnel` | `site_id` | B-tree | Site reference guard / join |
 
 ### SQLite WAL and Host-Side Connection Tuning
 
@@ -1187,7 +1232,7 @@ Host-side bootstrap does not recalculate stored article scores. Keyword changes 
 The schema declares foreign keys for independently revocable sessions, account-recovery requests/tokens, account-audit actor/subject references, monitored-site contacts, and Operational Email records:
 
 - `user_sessions.user_id` → `users.id`.
-- `monitored_location_contacts.monitored_location_id` → `monitored_locations.id` (`ON DELETE CASCADE` declaration; service-level deletion also applies because SQLite foreign-key enforcement is off).
+- `monitored_location_contacts.monitored_location_id` → `monitored_locations.id` (`ON DELETE CASCADE`; the stores also delete contacts explicitly).
 - `email_change_requests.user_id` and `reviewed_by_id` → `users.id`.
 - `password_reset_requests.user_id` and `reviewed_by_id` → `users.id`.
 - `password_reset_tokens.request_id` → `password_reset_requests.id`; `user_id` → `users.id`.
@@ -1197,8 +1242,9 @@ The schema declares foreign keys for independently revocable sessions, account-r
 - `operational_emails.signature_id` and `operational_email_deliveries.signature_id` → `operational_email_signatures.id`.
 - `operational_emails.parent_email_id` → `operational_emails.id` for maintenance close-outs and fiber outage follow-ups/resolution notices.
 - `operational_email_attachments.operational_email_id` and `operational_email_deliveries.operational_email_id` → `operational_emails.id` (`ON DELETE CASCADE` declaration).
+- `equipment.site_id` and `personnel.site_id` → `monitored_locations.id`; `equipment.tech_id` → `personnel.id` (all `ON DELETE RESTRICT`).
 
-The SQLite connection setup does not enable `PRAGMA foreign_keys`, so applications must not assume SQLite is enforcing those declarations at runtime. Other relationships—including `users.role`, `user_weather_prefs.username`, `extracted_iocs.article_id`, and alert/site-name mappings—are logical joins without declared foreign keys. Hourly maintenance removes orphaned IOC rows.
+The bundled native SQLite library (`e_sqlite3`) enables `PRAGMA foreign_keys` by default and the connection setup does not turn it off, so these declarations are enforced on the raw-SQL connections (`SqliteResourceStoreTests.ForeignKeysAreEnforcedOnRawConnections` pins this). Stores still handle references themselves (returning Resource Management rows to the home base, or a clear 422 for an unknown site/tech) instead of surfacing a constraint error; backup restore switches enforcement off only around its bulk copy. Other relationships—including `users.role`, `user_weather_prefs.username`, `extracted_iocs.article_id`, and alert/site-name mappings—are logical joins without declared foreign keys. Hourly maintenance removes orphaned IOC rows.
 
 ### JSON Columns for Flexible Data
 

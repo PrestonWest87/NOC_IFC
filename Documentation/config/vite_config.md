@@ -6,7 +6,7 @@
 
 Configures the Vite bundler for the React/TypeScript frontend. Defines build plugins, dev server port, and HTTP/WebSocket proxy rules to the default C# `dev` API.
 
-The `maplibre-assets` plugin serves MapLibre's module worker and shared module during development and emits both files into `dist/assets/` for production. MapLibre resolves these files relative to its bundled JavaScript, and the worker imports the shared module by its fixed sibling filename. It also removes an obsolete Firefox-only focus selector and guards MapLibre's drag-selection reset against undefined CSS values. A dependency-optimizer compatibility plugin uses WebGL's standard renderer value in Firefox rather than requesting the deprecated unmasked-renderer extension.
+The `maplibre-assets` plugin serves MapLibre's module worker and shared module during development and emits both files into `dist/assets/` for production. MapLibre resolves these files relative to its bundled JavaScript, and the worker imports the shared module by its fixed sibling filename. It also removes an obsolete Firefox-only focus selector and guards MapLibre's drag-selection reset against undefined CSS values. A dependency-optimizer compatibility plugin (a Rolldown `load` hook, since Vite 8 pre-bundles dependencies with Rolldown) applies the same MapLibre drag-selection fix to the pre-bundled dependency and uses WebGL's standard renderer value in Firefox rather than requesting the deprecated unmasked-renderer extension.
 
 ## Configuration Options
 
@@ -16,7 +16,7 @@ The `maplibre-assets` plugin serves MapLibre's module worker and shared module d
 |--------|-------|-------------|
 | `plugins` | `[react(), maplibreAssets(), lumaFirefoxRendererInfo()]` | React transform/HMR plus MapLibre asset handling and Firefox compatibility fixes. |
 | `maplibre-assets` | MapLibre compatibility and worker plugin | Serves `maplibre-gl-worker.mjs` and `maplibre-gl-shared.mjs` in development, emits them together under `assets/` in production builds, and applies the Firefox CSS/drag-selection compatibility fixes. |
-| `optimizeDeps.esbuildOptions.plugins` | Browser compatibility optimizer | Avoids Firefox's deprecated `WEBGL_debug_renderer_info` query while retaining standard `VENDOR`/`RENDERER` device information. |
+| `optimizeDeps.rolldownOptions.plugins` | Browser compatibility optimizer | Patches MapLibre and luma.gl while dev dependencies are pre-bundled. Avoids Firefox's deprecated `WEBGL_debug_renderer_info` query while retaining standard `VENDOR`/`RENDERER` device information. |
 
 ### `server`
 

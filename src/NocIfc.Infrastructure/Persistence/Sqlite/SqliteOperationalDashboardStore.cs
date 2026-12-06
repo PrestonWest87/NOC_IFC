@@ -19,7 +19,7 @@ public sealed class SqliteOperationalDashboardStore(SqliteConnectionFactory conn
         command.CommandText = """
             SELECT
                 (SELECT COUNT(*) FROM articles WHERE published_date >= $since AND score >= 50),
-                (SELECT COUNT(*) FROM cve_items WHERE date_added >= $since),
+                (SELECT COUNT(*) FROM cve_items WHERE due_date >= substr($now, 1, 10)),
                 (SELECT COUNT(*) FROM regional_hazards
                     WHERE updated_at >= $since AND status = 'active'
                       AND (expires_at IS NULL OR expires_at > $now)

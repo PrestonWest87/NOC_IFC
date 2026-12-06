@@ -47,7 +47,7 @@ public sealed class FacilityDirectoryCommandsTests
             CancellationToken.None));
         await Assert.ThrowsAsync<ArgumentException>(() => commands.ReplaceSiteContactsAsync(
             1, [new SiteContactInput("Contact", "555", null)], CancellationToken.None));
-        await Assert.ThrowsAsync<ArgumentException>(() => commands.ImportLocationsAsync([], "append", CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => commands.ImportLocationsAsync([], "append", new AuthenticatedUser(1, "admin", "admin", [], [], []), CancellationToken.None));
         Assert.Equal(0, store.ContactReplaceCalls);
         Assert.Equal(0, store.ImportCalls);
     }
@@ -83,6 +83,7 @@ public sealed class FacilityDirectoryCommandsTests
         public Task<int> ImportLocationsAsync(
             IReadOnlyList<MonitoredLocationImportRow> locations,
             string mode,
+            AuthenticatedUser actor,
             CancellationToken cancellationToken)
         {
             ImportCalls++;
