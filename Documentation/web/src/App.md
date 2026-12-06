@@ -1,22 +1,22 @@
 # Module: `web/src/App.tsx`
 
-Application root for the React SPA. It provides React Query, hash routing, authentication, theme synchronization, a page error boundary, and the realtime AIOps bridge.
+Application root for the React SPA. It provides React Query, hash routing, authentication, theme synchronization, error boundaries with status pages, and the realtime AIOps bridge.
 
 ## `ProtectedLayout()`
 
-Layout route for every protected page. Redirects to `/login` without a user; otherwise renders `Layout` once, with a `PageErrorBoundary` (keyed by path, so an error clears on navigation) and a `Suspense` fallback (`PageLoading`, a thin indeterminate bar) around the `Outlet`, which is wrapped in `animate-page-in` so each page fades up on entry. The shell stays mounted while a lazy page loads or fails.
+Layout route for every protected page. Redirects to `/login` without a user; otherwise renders `Layout` once, with an `ErrorBoundary` showing `PageErrorPage` (keyed by path, so an error clears on navigation) and a `Suspense` fallback (`PageLoading`, a thin indeterminate bar) around the `Outlet`, which is wrapped in `animate-page-in` so each page fades up on entry. The shell stays mounted while a lazy page loads or fails.
 
 ## `PageGuard({ page, children })`
 
-Renders the page when `hasPagePermission(user, page)` passes; otherwise shows an access-denied notice inside the shell. The session is kept.
+Renders the page when `hasPagePermission(user, page)` passes; otherwise shows `AccessDeniedPage` inside the shell. The session is kept.
 
 ## `AppRoutes()`
 
-Public routes: `/login`, `/register`, `/forgot-password`, `/reset-password` (single-use token), `/verify-email` (approved verification token). `/account` renders Account settings for every signed-in user (inside the shell, no page guard). The former `/settings` route redirects to `/admin` when `canOpenAdmin(user)` and otherwise to `/account`. Protected routes are generated from `PAGE_ROUTES` in `web/src/utils/routeConfig.ts` (see that module for the path/permission table); each page is a `React.lazy` component created once at module load and wrapped in `PageGuard`.
+Public routes: `/login`, `/register`, `/forgot-password`, `/reset-password` (single-use token), `/verify-email` (approved verification token). `/account` renders Account settings for every signed-in user (inside the shell, no page guard). The former `/settings` route redirects to `/admin` when `canOpenAdmin(user)` and otherwise to `/account`. Protected routes are generated from `PAGE_ROUTES` in `web/src/utils/routeConfig.ts` (see that module for the path/permission table); each page is a `React.lazy` component created once at module load and wrapped in `PageGuard`. Any other path inside the protected layout renders `NotFoundPage` (a signed-out user is sent to `/login` first).
 
-## `PageErrorBoundary`
+## `ErrorBoundary({ fallback })`
 
-Class error boundary used around `AppRoutes` and around each protected page in `ProtectedLayout`. `getDerivedStateFromError` stores the error; `componentDidCatch` logs it; the fallback shows the error message and a reload button.
+Class error boundary: `getDerivedStateFromError` stores the error, `componentDidCatch` logs it, and `fallback(error)` renders in place of the children. Around each protected page it renders `PageErrorPage` inside the shell; around `AppRoutes` it renders the full-screen `AppCrashScreen`. See [StatusPages](pages/StatusPages.md).
 
 ## `RealtimeBridge()`
 

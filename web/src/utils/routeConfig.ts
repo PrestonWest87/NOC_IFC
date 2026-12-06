@@ -67,3 +67,9 @@ export const ROUTE_TITLES: Record<string, string> = {
 
 /** Reverse lookup used to route a signed-in user to an allowed workspace. */
 export const PAGE_ROUTE_MAP: Record<string, string> = Object.fromEntries(PAGE_ROUTES.map(r => [r.page, r.path]));
+
+/** Where a signed-in user starts: the route of their first granted page, or the dashboard. */
+export function homePath(user: { allowed_pages?: string[] } | null | undefined): string {
+  const first = user?.allowed_pages?.[0];
+  return (first && PAGE_ROUTE_MAP[first]) || "/";
+}

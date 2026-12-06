@@ -31,8 +31,9 @@ Routes are hash-based (for example `/#/regional-grid`). Permission keys come fro
 | `#/admin` | Administration | `Settings & Admin` (navigation also requires an admin section grant) |
 | `#/account` | Account settings | None (any signed-in user) |
 | `#/keyword-analysis` | Keyword Analysis | `Keyword Analysis` |
+| any other `#/` path | Not found (404) | Signed in; signed-out users go to `#/login` |
 
-After successful login, the browser navigates to the first page in `user.allowed_pages` that maps to a frontend route. `ProtectedLayout` keeps the app shell mounted and `PageGuard` checks the exact page grant. A logged-in user lacking a page grant sees an access-denied message inside the normal layout; the guard does not silently log the user out or redirect to another page.
+After successful login, the browser navigates to the first page in `user.allowed_pages` that maps to a frontend route. `ProtectedLayout` keeps the app shell mounted and `PageGuard` checks the exact page grant. A logged-in user lacking a page grant sees the access-denied page inside the normal layout; the guard does not silently log the user out or redirect to another page. Unknown paths, page render failures, and stale page code after a deploy also have status pages ([StatusPages](web/src/pages/StatusPages.md)).
 
 Tabs are filtered by `web/src/utils/permissions.ts`. Personal settings (profile, password, recovery email, theme) are on Account settings (`#/account`), open to any signed-in user. Admin tabs require their exact `Tab: Settings -> ...` grant. Individual controls may need a distinct action grant. Server dependencies remain authoritative for all reads/writes. See [`PERMISSIONS.md`](PERMISSIONS.md) and [`API.md`](API.md).
 

@@ -4,16 +4,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useAuth } from "./utils/AuthContext";
 import { AuthProvider } from "./utils/AuthProvider";
 import { Layout } from "./components/Layout";
-import { PageShell } from "./components/ui/PageShell";
 import { Toaster } from "./components/ui/Toaster";
 import { dismissToast, toast } from "./utils/toast";
-import { Button } from "./components/ui/Button";
-import { RotateCw, ShieldOff, TriangleAlert } from "lucide-react";
-import { EmptyState } from "./components/ui/Data";
 import { LoginPage } from "./pages/LoginPage";
 import { RegistrationPage } from "./pages/RegistrationPage";
 import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 import { VerifyRecoveryEmailPage } from "./pages/VerifyRecoveryEmailPage";
+import { AccessDeniedPage, AppCrashScreen, NotFoundPage, PageErrorPage } from "./pages/StatusPages";
 import { ACCOUNT_PATH, PAGE_ROUTES } from "./utils/routeConfig";
 import { useAIOpsWebSocket } from "./hooks/useAIOpsWebSocket";
 import { useRestoreNotice } from "./hooks/useRestoreNotice";
@@ -39,8 +36,8 @@ const queryClient = new QueryClient({
   },
 });
 
-/** Catch render failures at the page boundary and offer a full-workspace reload. */
-class PageErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+/** Catch render failures and show `fallback` with the error; key it to reset (the in-shell boundary keys on the path). */
+class ErrorBoundary extends Component<{ fallback: (error: Error) => ReactNode; children: ReactNode }, { error: Error | null }> {
   state = { error: null as Error | null };
 
   static getDerivedStateFromError(error: Error) {
@@ -48,19 +45,11 @@ class PageErrorBoundary extends Component<{ children: ReactNode }, { error: Erro
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error("NOC page render error", error, info.componentStack);
+    console.error("NOC render error", error, info.componentStack);
   }
 
   render() {
-    if (this.state.error) {
-      return (
-        <PageShell title="This page failed to load">
-          <EmptyState icon={TriangleAlert} title="This page failed to load" description={this.state.error.message}
-            action={<Button icon={RotateCw} onClick={() => window.location.reload()}>Reload page</Button>} />
-        </PageShell>
-      );
-    }
-    return this.props.children;
+    return this.state.error ? this.props.fallback(this.state.error) : this.props.children;
   }
 }
 
@@ -80,29 +69,21 @@ function ProtectedLayout() {
   if (!user) return <Navigate to="/login" replace />;
   return (
     <Layout>
-      <PageErrorBoundary key={pathname}>
+      <ErrorBoundary key={pathname} fallback={error => <PageErrorPage error={error} />}>
         <Suspense fallback={<PageLoading />}>
           <div className="animate-page-in">
             <Outlet />
           </div>
         </Suspense>
-      </PageErrorBoundary>
+      </ErrorBoundary>
     </Layout>
   );
 }
 
-/** Show an access-denied notice for a missing page grant while preserving the session. */
+/** Show the access-denied page for a missing page grant while preserving the session. */
 function PageGuard({ page, children }: { page: string; children: ReactNode }) {
   const { user } = useAuth();
-  if (hasPagePermission(user, page)) return children;
-  return (
-    <div role="alert">
-      <PageShell title={page}>
-        <EmptyState icon={ShieldOff} title="Access denied"
-          description={<>Your role does not include the <strong className="text-fg">{page}</strong> page. Contact an administrator to request access. Your session is still active.</>} />
-      </PageShell>
-    </div>
-  );
+  return hasPagePermission(user, page) ? children : <AccessDeniedPage page={page} />;
 }
 
 /** Send old `#/settings` links to Admin when the user can open it, otherwise to Account settings. */
@@ -161,6 +142,7 @@ function AppRoutes() {
         {/* The former combined Settings & Admin page; personal settings moved to Account settings. */}
         <Route path="/settings" element={<SettingsRedirect />} />
         {UiKitPage && <Route path="/ui-kit" element={<UiKitPage />} />}
+        <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
   );
@@ -182,7 +164,7 @@ export default function App() {
           <ThemeSync />
           <RestoreMaintenanceNoticeHost />
           <RealtimeBridge />
-          <PageErrorBoundary><AppRoutes /></PageErrorBoundary>
+          <ErrorBoundary fallback={error => <AppCrashScreen error={error} />}><AppRoutes /></ErrorBoundary>
         </AuthProvider>
       </HashRouter>
     </QueryClientProvider>

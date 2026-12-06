@@ -28,6 +28,6 @@ A route may set `label` (navigation and header text, when it differs from the pe
 
 ## `PAGE_PERMISSION_MAP` / `PAGE_ROUTE_MAP`
 
-Path → permission and permission → path lookups derived from `PAGE_ROUTES`. The login and registration pages use `PAGE_ROUTE_MAP` to send a user to their first allowed page.
+Path → permission and permission → path lookups derived from `PAGE_ROUTES`. `homePath(user)` returns the route of the user's first granted page, or `/`; sign-in and the status pages' **Go to …** button use it.
 
 Permission spelling is an integration contract. Change the backend role seed, this module, and Settings role controls together.
