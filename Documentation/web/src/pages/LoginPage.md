@@ -27,4 +27,4 @@ Rendered as `<section role="note" aria-label="Restricted system notice">` with a
 3. On success, navigates to the first page in `user.allowed_pages` (via `PAGE_ROUTE_MAP`), or `/`.
 4. On failure, shows an inline danger `Notice`: "Invalid credentials" for a 401, otherwise `getApiErrorMessage`. A form error stays inline next to the fields rather than as a toast.
 
-Sets `document.title` to "Sign in · NOC Intelligence Fusion Center".
+Sets `document.title` to "IFC · Sign in".

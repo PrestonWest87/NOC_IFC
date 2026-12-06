@@ -19,7 +19,7 @@ export function LoginPage() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    document.title = "Sign in · NOC Intelligence Fusion Center";
+    document.title = "IFC · Sign in";
   }, []);
 
   const handleSubmit = async (event: FormEvent) => {

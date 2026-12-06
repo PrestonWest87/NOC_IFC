@@ -78,7 +78,7 @@ export function PageShell<T extends string>({
   const hasTabs = Boolean(tabs?.length && activeTab && onTabChange);
 
   useEffect(() => {
-    document.title = `${title} · NOC Intelligence Fusion Center`;
+    document.title = `IFC · ${title}`;
   }, [title]);
 
   return (

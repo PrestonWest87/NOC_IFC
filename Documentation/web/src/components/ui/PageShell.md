@@ -26,7 +26,7 @@ export function DashboardPage() {
 
 | Prop | Description |
 |---|---|
-| `title` | Sets `document.title` to `<title> · NOC Intelligence Fusion Center` and a visually hidden `h1` (`sr-only`) for screen readers. Not shown on screen. |
+| `title` | Sets `document.title` to `IFC · <title>` and a visually hidden `h1` (`sr-only`) for screen readers. Not shown on screen. |
 | `actions` | Buttons or status text at the right end of the tab row, which continues the tab row's bottom rule; on phones they take their own line. Without tabs, a slim right-aligned row above the content. |
 | `tabs`, `activeTab`, `onTabChange` | Optional tab row. Tabs render only when all three are given. |
 | `width` | `contained` (default): max width 1460px, 1700px at `3xl`, 2100px at `4xl`. `full`: no max width, for map/board pages. |

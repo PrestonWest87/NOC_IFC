@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Root HTML document for the React single-page application. Served as the entry point by both the Vite dev server (development) and Nginx (production). The file is minimal — it provides the mounting point for React, sets meta tags, and loads the application bundle.
+Root HTML document for the React single-page application. Served as the entry point by both the Vite dev server (development) and Nginx (production). The file is minimal — it provides the mounting point for React, sets meta tags and icons, and loads the application bundle.
 
 ## Elements
 
@@ -29,11 +29,21 @@ Root HTML document for the React single-page application. Served as the entry po
 | `name` | `viewport` | Controls viewport dimensions and scaling for responsive design. |
 | `content` | `width=device-width, initial-scale=1.0` | Sets viewport width to the device width and initial zoom to 1.0. Ensures the application renders correctly on mobile and desktop. |
 
+#### Icons (`<link rel="icon">`, `<link rel="apple-touch-icon">`)
+
+The Electric Cooperatives of Arkansas logo, served from `web/public/` (copied into `dist/` by Vite and served by Nginx's `location /`).
+
+| File | Size | Use |
+|------|------|-----|
+| `favicon.ico` | 16, 32, 48 px | Browser tab icon; transparent outside the circular mark. |
+| `favicon.png` | 192 px | High-resolution icon for browsers that prefer PNG. |
+| `apple-touch-icon.png` | 180 px | iOS/iPadOS home-screen icon; the mark on a white background, because iOS does not show transparency. |
+
 #### `<title>`
 
 | Content | Description |
 |---------|-------------|
-| `NOC Intelligence Fusion Center` | Browser tab title and search result heading. Reflects the application's purpose as a NOC (Network Operations Center) intelligence dashboard. |
+| `NOC Intelligence Fusion Center` | Initial browser tab title, and the title of pages that do not set their own; `PageShell` pages show `IFC · <Page>`. Reflects the application's purpose as a NOC (Network Operations Center) intelligence dashboard. |
 
 ### `<body>`
 
