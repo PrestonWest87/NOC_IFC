@@ -4,7 +4,7 @@ namespace NocIfc.Application.Features.Settings;
 
 public static class SchedulerScheduleClock
 {
-    private static readonly TimeZoneInfo CentralTimeZone =
+    public static readonly TimeZoneInfo CentralTimeZone =
         TimeZoneInfo.FindSystemTimeZoneById("America/Chicago");
 
     public static DateTimeOffset NextRunUtc(SchedulerSchedule schedule, DateTimeOffset nowUtc)

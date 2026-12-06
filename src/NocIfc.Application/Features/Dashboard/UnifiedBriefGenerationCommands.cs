@@ -29,7 +29,6 @@ public sealed class UnifiedBriefGenerationCommands(
     ILlmChatCompletionClient llm)
 {
     private const int MapChunkSize = 15;
-    private static readonly TimeZoneInfo CentralTimeZone = TimeZoneInfo.FindSystemTimeZoneById("America/Chicago");
 
     private const string CyberMapPrompt = """
         Extract factual data points regarding threat actors, vulnerabilities (CVEs), cloud service disruptions, and active exploits. Provide reason why an item is applicable. DO NOT embellish. Use strict bullet points.

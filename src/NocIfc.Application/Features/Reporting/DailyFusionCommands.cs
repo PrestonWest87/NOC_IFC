@@ -14,7 +14,6 @@ public sealed class DailyFusionCommands(
     IAiSmtpSettingsStore aiSettings,
     ILlmChatCompletionClient llm)
 {
-    private static readonly TimeZoneInfo CentralTimeZone = TimeZoneInfo.FindSystemTimeZoneById("America/Chicago");
 
     public async Task<DailyFusionGenerationResult> GenerateAsync(CancellationToken cancellationToken)
     {
@@ -24,12 +23,12 @@ public sealed class DailyFusionCommands(
             return new DailyFusionGenerationResult(false, null, null, "Report generation failed or AI is disabled.");
         }
 
-        var nowCentral = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, CentralTimeZone);
+        var nowCentral = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, SchedulerScheduleClock.CentralTimeZone);
         var reportDate = DateOnly.FromDateTime(nowCentral.DateTime).AddDays(-1);
         var reportDateLocal = reportDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
         var nextDateLocal = reportDate.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
-        var startUtc = TimeZoneInfo.ConvertTimeToUtc(reportDateLocal, CentralTimeZone);
-        var endUtc = TimeZoneInfo.ConvertTimeToUtc(nextDateLocal, CentralTimeZone);
+        var startUtc = TimeZoneInfo.ConvertTimeToUtc(reportDateLocal, SchedulerScheduleClock.CentralTimeZone);
+        var endUtc = TimeZoneInfo.ConvertTimeToUtc(nextDateLocal, SchedulerScheduleClock.CentralTimeZone);
         var dateLabel = reportDateLocal.ToString("dddd, MMMM dd, yyyy", CultureInfo.InvariantCulture);
         var inputs = await briefings.GetGenerationInputsAsync(startUtc, endUtc, DateTime.UtcNow, cancellationToken);
         var llmSettings = await GetLlmSettingsAsync(config, cancellationToken);

@@ -21,7 +21,6 @@ public sealed class TieredAlertEscalationCommands(
     IOperationalIntegrationSettingsStore integration,
     IEmailSender emailSender)
 {
-    private static readonly TimeZoneInfo CentralTimeZone = TimeZoneInfo.FindSystemTimeZoneById("America/Chicago");
     private static readonly AuthenticatedUser SystemUser = new(0, "scheduler", "administrator", [], [], []);
     private static readonly IReadOnlyDictionary<string, EscalationRule> DayRules = new Dictionary<string, EscalationRule>(StringComparer.Ordinal)
     {
@@ -82,7 +81,7 @@ public sealed class TieredAlertEscalationCommands(
     {
         if (timestampUtc is null) return false;
         var utc = DateTime.SpecifyKind(timestampUtc.Value, DateTimeKind.Utc);
-        var local = TimeZoneInfo.ConvertTimeFromUtc(utc, CentralTimeZone);
+        var local = TimeZoneInfo.ConvertTimeFromUtc(utc, SchedulerScheduleClock.CentralTimeZone);
         return local.DayOfWeek is >= DayOfWeek.Monday and <= DayOfWeek.Friday
             && local.Hour is >= 6 and < 20;
     }

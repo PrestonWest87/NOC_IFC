@@ -25,7 +25,6 @@ public sealed class CustomReportCommands(
     IAiSmtpSettingsStore aiSettings,
     ILlmChatCompletionClient llm)
 {
-    private static readonly TimeZoneInfo CentralTimeZone = TimeZoneInfo.FindSystemTimeZoneById("America/Chicago");
     private static readonly Regex NoThreatNoise = new(
         "no[\\s_-]*threat|there\\s+are\\s+no\\s+threat|not\\s+contain.*threat|no\\s+specific\\s+threat|does\\s+not\\s+contain.*threat|only\\s+news\\s+articles|can\\s+extract\\s+some\\s+general|if\\s+you[\\s']?d\\s+like|let\\s+me\\s+know|here\\s+are\\s+the\\s+extracted|note\\s+that\\s+the\\s+other|i\\s+can\\s+provide\\s+a\\s+general",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
@@ -172,7 +171,7 @@ public sealed class CustomReportCommands(
         }
 
         reportProgress(new CustomReportProgress("assembling", "Assembling final report...", 95));
-        var now = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, CentralTimeZone);
+        var now = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, SchedulerScheduleClock.CentralTimeZone);
         var zoneName = now.Offset == TimeSpan.FromHours(-5) ? "CDT" : "CST";
         var date = $"{now.ToString("dddd, MMMM dd, yyyy 'at' hh:mm tt", CultureInfo.InvariantCulture)} {zoneName}";
         var reportTarget = hasTarget ? target : string.Join(", ", articleIds);

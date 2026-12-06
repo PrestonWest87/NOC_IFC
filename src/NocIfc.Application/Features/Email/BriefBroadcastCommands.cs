@@ -1,3 +1,4 @@
+using NocIfc.Application.Features.Settings;
 using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
@@ -13,7 +14,6 @@ public sealed class BriefBroadcastCommands(
     IInternalRiskStore internalRisk,
     IEmailSender emailSender)
 {
-    private static readonly TimeZoneInfo CentralTimeZone = TimeZoneInfo.FindSystemTimeZoneById("America/Chicago");
     private static readonly Regex Disclaimer = new(
         "^---\\s*\\n\\*\\*OSINT CORRELATION DISCLAIMER:\\*\\*\\s*(.*?)\\n\\s*\\n\\*\\*AI-GENERATED CONTENT:\\*\\*\\s*(.*?)\\n---",
         RegexOptions.Singleline | RegexOptions.Multiline | RegexOptions.CultureInvariant | RegexOptions.Compiled);
@@ -165,7 +165,7 @@ public sealed class BriefBroadcastCommands(
 
     private static string FormatReportTime()
     {
-        var now = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, CentralTimeZone);
+        var now = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, SchedulerScheduleClock.CentralTimeZone);
         var zone = now.Offset == TimeSpan.FromHours(-5) ? "CDT" : "CST";
         return $"{now.ToString("dddd, MMMM dd, yyyy 'at' hh:mm tt", CultureInfo.InvariantCulture)} {zone}";
     }

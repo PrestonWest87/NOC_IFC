@@ -1,3 +1,4 @@
+using NocIfc.Application.Features.Settings;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -28,7 +29,6 @@ public sealed class ShiftLogbookCommands(
     private const string ManageGrant = "Action: Manage Shift Logs";
     private const int MaxSummaryLogs = 200;
     private static readonly TimeSpan SummaryTimeout = TimeSpan.FromSeconds(30);
-    private static readonly TimeZoneInfo CentralTimeZone = TimeZoneInfo.FindSystemTimeZoneById("America/Chicago");
     private static readonly string[] DefaultSummaryLabels =
         ["Morning Shift", "Afternoon Shift", "Evening Shift", "No Shift Shift"];
     private static readonly string[] OperationalMarkers =
@@ -50,9 +50,9 @@ public sealed class ShiftLogbookCommands(
         var endExclusiveUtc = endUtc?.AddDays(1);
         if (!user.IsAdministrator && !user.AllowedActions.Contains(HistoryGrant, StringComparer.Ordinal))
         {
-            var localToday = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, CentralTimeZone).Date;
+            var localToday = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, SchedulerScheduleClock.CentralTimeZone).Date;
             var localMidnight = DateTime.SpecifyKind(localToday, DateTimeKind.Unspecified);
-            startUtc = TimeZoneInfo.ConvertTimeToUtc(localMidnight, CentralTimeZone);
+            startUtc = TimeZoneInfo.ConvertTimeToUtc(localMidnight, SchedulerScheduleClock.CentralTimeZone);
             endExclusiveUtc = startUtc.Value.AddDays(1);
         }
         return await logs.GetEntriesAsync(
@@ -92,9 +92,9 @@ public sealed class ShiftLogbookCommands(
             {
                 throw new ArgumentException("custom_date must be an ISO date.");
             }
-            var localNow = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, CentralTimeZone);
+            var localNow = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, SchedulerScheduleClock.CentralTimeZone);
             var localTimestamp = DateTime.SpecifyKind(selectedDate.Date.Add(localNow.TimeOfDay), DateTimeKind.Unspecified);
-            createdAtUtc = TimeZoneInfo.ConvertTimeToUtc(localTimestamp, CentralTimeZone);
+            createdAtUtc = TimeZoneInfo.ConvertTimeToUtc(localTimestamp, SchedulerScheduleClock.CentralTimeZone);
         }
         await logs.CreateAsync(analyst, authorRole, shiftPeriod, content, createdAtUtc, createdAtUtc, cancellationToken);
     }
@@ -130,12 +130,12 @@ public sealed class ShiftLogbookCommands(
             throw new ArgumentException("timeframe_label must be 120 characters or fewer and contain no control characters.");
         }
 
-        var nowCentral = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, CentralTimeZone);
+        var nowCentral = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, SchedulerScheduleClock.CentralTimeZone);
         var nowUtc = nowCentral.UtcDateTime;
         var startCentral = timeframe == "week"
             ? nowCentral.AddDays(-7)
             : new DateTimeOffset(DateTime.SpecifyKind(nowCentral.Date, DateTimeKind.Unspecified),
-                CentralTimeZone.GetUtcOffset(nowCentral.Date));
+                SchedulerScheduleClock.CentralTimeZone.GetUtcOffset(nowCentral.Date));
         var startUtc = startCentral.UtcDateTime;
         string? periodFilter = shiftPeriod;
         var excludeGeneratedSummaries = false;
@@ -437,7 +437,7 @@ public sealed class ShiftLogbookCommands(
 
     private static string FormatCentral(DateTimeOffset value)
     {
-        var zone = TimeZoneInfo.FindSystemTimeZoneById("America/Chicago");
+        var zone = SchedulerScheduleClock.CentralTimeZone;
         var local = TimeZoneInfo.ConvertTime(value, zone);
         return $"{local:yyyy-MM-dd HH:mm} {(zone.IsDaylightSavingTime(local) ? "CDT" : "CST")}";
     }
@@ -457,6 +457,6 @@ public sealed class ShiftLogbookCommands(
         {
             throw new ArgumentException("Date filters must be ISO dates or timestamps.");
         }
-        return TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), CentralTimeZone);
+        return TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), SchedulerScheduleClock.CentralTimeZone);
     }
 }

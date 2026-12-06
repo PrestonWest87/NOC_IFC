@@ -1,3 +1,4 @@
+using NocIfc.Application.Features.Settings;
 using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
@@ -24,7 +25,6 @@ public sealed class CrimeDataSyncClient(
     private const int MaxCadResponseBytes = 16 * 1024 * 1024;
     private const int MaxGeocodeResponseBytes = 1024 * 1024;
     private const int GeocodeCacheCapacity = 500;
-    private static readonly TimeZoneInfo CentralTimeZone = TimeZoneInfo.FindSystemTimeZoneById("America/Chicago");
     private static readonly object GeocodeCacheLock = new();
     private static readonly Dictionary<string, LinkedListNode<GeocodeCacheEntry>> GeocodeCache = new(StringComparer.Ordinal);
     private static readonly LinkedList<GeocodeCacheEntry> GeocodeLru = new();
@@ -61,7 +61,7 @@ public sealed class CrimeDataSyncClient(
                     continue;
                 }
                 var incidentDate = TimeZoneInfo.ConvertTimeToUtc(
-                    DateTime.SpecifyKind(localDate, DateTimeKind.Unspecified), CentralTimeZone);
+                    DateTime.SpecifyKind(localDate, DateTimeKind.Unspecified), SchedulerScheduleClock.CentralTimeZone);
                 if (incidentDate < cutoff) continue;
 
                 var geocoded = await GeocodeAsync(location, cancellationToken);
@@ -251,7 +251,7 @@ public sealed class CrimeDataSyncClient(
     {
         if (value is null) return "Unknown";
         var utc = DateTime.SpecifyKind(value.Value, DateTimeKind.Utc);
-        return TimeZoneInfo.ConvertTimeFromUtc(utc, CentralTimeZone)
+        return TimeZoneInfo.ConvertTimeFromUtc(utc, SchedulerScheduleClock.CentralTimeZone)
             .ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
     }
 

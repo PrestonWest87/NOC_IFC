@@ -1,3 +1,4 @@
+using NocIfc.Application.Features.Settings;
 using NocIfc.Application.Abstractions.Dashboard;
 using NocIfc.Domain.Dashboard;
 using NocIfc.Domain.Threat;
@@ -358,7 +359,7 @@ public sealed class ExecutiveIntelQueries(IExecutiveIntelStore intel)
 
     private static string FormatCentralTime(DateTime utc)
     {
-        var zone = TimeZoneInfo.FindSystemTimeZoneById("America/Chicago");
+        var zone = SchedulerScheduleClock.CentralTimeZone;
         var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), zone);
         return $"{local:HH:mm:ss} {(zone.IsDaylightSavingTime(local) ? "CDT" : "CST")}";
     }

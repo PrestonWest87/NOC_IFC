@@ -1,3 +1,4 @@
+using NocIfc.Application.Features.Settings;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
@@ -184,7 +185,7 @@ public sealed class ThreatHuntingQueries(IThreatHuntingStore hunting)
         {
             return "Unknown";
         }
-        var zone = TimeZoneInfo.FindSystemTimeZoneById("America/Chicago");
+        var zone = SchedulerScheduleClock.CentralTimeZone;
         var utc = DateTime.SpecifyKind(timestamp.Value, DateTimeKind.Utc);
         return TimeZoneInfo.ConvertTimeFromUtc(utc, zone).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
     }

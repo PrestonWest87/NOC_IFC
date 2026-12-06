@@ -1,3 +1,4 @@
+using NocIfc.Application.Features.Settings;
 using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -55,7 +56,7 @@ public sealed class ReportingBroadcastCommands(IEmailSender emailSender)
 
         var displayTitle = title.Trim();
         if (displayTitle.Length == 0) displayTitle = "NOC Custom Intel Report";
-        var now = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("America/Chicago"));
+        var now = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, SchedulerScheduleClock.CentralTimeZone);
         var zoneName = now.Offset == TimeSpan.FromHours(-5) ? "CDT" : "CST";
         var reportTime = $"{now.ToString("dddd, MMMM dd, yyyy 'at' hh:mm tt", System.Globalization.CultureInfo.InvariantCulture)} {zoneName}";
         var html = FormatCustomEmail(title, reportTime, content);

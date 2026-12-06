@@ -50,7 +50,7 @@ public sealed class OperationalEmailCatalogQueries(
     IOperationalDashboardStore dashboardStore)
 {
     private const string EmailTimezone = "America/Chicago";
-    private static readonly TimeZoneInfo CentralTimeZone = TimeZoneInfo.FindSystemTimeZoneById(EmailTimezone);
+    private static readonly TimeZoneInfo CentralTimeZone = SchedulerScheduleClock.CentralTimeZone;
 
     public async Task<OperationalEmailTemplatesResult> GetTemplatesAsync(CancellationToken cancellationToken)
     {
