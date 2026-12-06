@@ -75,6 +75,7 @@ public static partial class DatabaseSeeder
         if (options.DemoData)
         {
             Stage(context, logger, "demo assets", () => SeedDemoAssets(context, logger));
+            Stage(context, logger, "demo resources", () => SeedDemoResources(context, logger));
         }
     }
 

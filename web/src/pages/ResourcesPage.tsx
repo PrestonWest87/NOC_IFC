@@ -232,7 +232,7 @@ function EquipmentDialog({ item, sites, techs, home, onClose, onSaved }: {
       {form.location_kind === "SITE" && <>
         <SitePicker sites={sites} value={form.site_id} onChange={set("site_id")} />
         <label style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--text-secondary)", fontSize: "0.8rem" }}>
-          <input type="checkbox" checked={permanent} onChange={event => setPermanent(event.target.checked)} />
+          <input type="checkbox" className="searchable-multi-select-checkbox" checked={permanent} onChange={event => setPermanent(event.target.checked)} />
           Permanently installed at this site
         </label>
       </>}
@@ -487,6 +487,8 @@ function AllocationBoard({ sites, equipment, personnel }: { sites: ResourceSite[
   const [equipmentIds, setEquipmentIds] = useState<number[]>([]);
   const [carrier, setCarrier] = useState("");
   const [note, setNote] = useState("");
+  const [techSearch, setTechSearch] = useState("");
+  const [equipmentSearch, setEquipmentSearch] = useState("");
   const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
 
   const siteName = (id: number | null | undefined) => sites.find(site => site.id === id)?.name ?? `Site ${id}`;
@@ -573,7 +575,14 @@ function AllocationBoard({ sites, equipment, personnel }: { sites: ResourceSite[
   };
 
   const toggle = (list: number[], set: (next: number[]) => void, id: number) => set(list.includes(id) ? list.filter(value => value !== id) : [...list, id]);
-  const checkList: React.CSSProperties = { ...inputStyle, height: 150, overflowY: "auto", display: "grid", alignContent: "start", gap: 4 };
+  // Filters only what is shown; selections stay checked while hidden.
+  const matches = (term: string, ...texts: (string | undefined)[]) =>
+    !term.trim() || texts.some(text => text?.toLowerCase().includes(term.trim().toLowerCase()));
+  const shownTechs = onDuty.filter(tech => matches(techSearch, tech.name, PERSONNEL_STATUSES[tech.status]?.label, tech.site_name, tech.contact));
+  const shownEquipment = ready.filter(item => matches(equipmentSearch, item.name, CATEGORIES[item.category], item.location.label));
+  const searchBox = (label: string, value: string, set: (value: string) => void) =>
+    <input type="search" aria-label={label} placeholder="Search…" value={value} onChange={event => set(event.target.value)} style={{ ...inputStyle, marginBottom: 6 }} />;
+  const checkList: React.CSSProperties = { ...inputStyle, height: 340, overflowY: "auto", display: "grid", alignContent: "start", gap: 4 };
 
   return <>
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: "1rem", marginBottom: "1rem" }}>
@@ -627,20 +636,22 @@ function AllocationBoard({ sites, equipment, personnel }: { sites: ResourceSite[
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.7rem" }}>
           <fieldset style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
             <legend style={{ color: "var(--text-secondary)", fontSize: "0.76rem" }}>Techs ({techIds.length})</legend>
+            {searchBox("Search techs", techSearch, setTechSearch)}
             <div style={checkList}>
-              {onDuty.length === 0 && <span style={{ color: "var(--text-muted)" }}>No techs on duty</span>}
-              {onDuty.map(tech => <label key={tech.id} style={{ display: "flex", gap: 6, alignItems: "flex-start", fontSize: "0.76rem" }}>
-                <input type="checkbox" checked={techIds.includes(tech.id)} onChange={() => toggle(techIds, setTechIds, tech.id)} />
+              {shownTechs.length === 0 && <span style={{ color: "var(--text-muted)" }}>{onDuty.length ? "No techs match the search" : "No techs on duty"}</span>}
+              {shownTechs.map(tech => <label key={tech.id} style={{ display: "flex", gap: 8, alignItems: "center", textAlign: "left", fontSize: "0.76rem", padding: "0.3rem 0.2rem", cursor: "pointer" }}>
+                <input type="checkbox" className="searchable-multi-select-checkbox" checked={techIds.includes(tech.id)} onChange={() => toggle(techIds, setTechIds, tech.id)} />
                 <span>{tech.name}<br /><span style={{ color: "var(--text-muted)" }}>{PERSONNEL_STATUSES[tech.status]?.label} · {tech.site_name}</span></span>
               </label>)}
             </div>
           </fieldset>
           <fieldset style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
             <legend style={{ color: "var(--text-secondary)", fontSize: "0.76rem" }}>Ready equipment ({equipmentIds.length})</legend>
+            {searchBox("Search ready equipment", equipmentSearch, setEquipmentSearch)}
             <div style={checkList}>
-              {ready.length === 0 && <span style={{ color: "var(--text-muted)" }}>No equipment ready</span>}
-              {ready.map(item => <label key={item.id} style={{ display: "flex", gap: 6, alignItems: "flex-start", fontSize: "0.76rem" }}>
-                <input type="checkbox" checked={equipmentIds.includes(item.id)} onChange={() => toggle(equipmentIds, setEquipmentIds, item.id)} />
+              {shownEquipment.length === 0 && <span style={{ color: "var(--text-muted)" }}>{ready.length ? "No equipment matches the search" : "No equipment ready"}</span>}
+              {shownEquipment.map(item => <label key={item.id} style={{ display: "flex", gap: 8, alignItems: "center", textAlign: "left", fontSize: "0.76rem", padding: "0.3rem 0.2rem", cursor: "pointer" }}>
+                <input type="checkbox" className="searchable-multi-select-checkbox" checked={equipmentIds.includes(item.id)} onChange={() => toggle(equipmentIds, setEquipmentIds, item.id)} />
                 <span>{item.name}<br /><span style={{ color: "var(--text-muted)" }}>{CATEGORIES[item.category]} · {item.location.label}</span></span>
               </label>)}
             </div>

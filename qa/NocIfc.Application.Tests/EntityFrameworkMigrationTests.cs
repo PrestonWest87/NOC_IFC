@@ -314,6 +314,41 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
     }
 
     [Fact]
+    public void DemoSeedAddsResourceAllocationDataOnlyToAnEmptyDatabase()
+    {
+        var path = NewPath();
+        DatabaseMigrator.Migrate(path);
+        for (var run = 0; run < 2; run++)
+        {
+            using var context = NocIfcDbContext.Create(path);
+            DatabaseSeeder.Seed(context, new SeedOptions("pw", null, DemoData: true), NullLogger.Instance);
+        }
+
+        using (var check = NocIfcDbContext.Create(path))
+        {
+            Assert.Equal(14, check.MonitoredLocations.Count());
+            Assert.Equal(11, check.MonitoredLocations.Count(site => site.LocType!.ToLower().Contains("fiber")));
+            Assert.Equal(6, check.Personnel.Count());
+            Assert.Equal(10, check.Equipment.Count());
+            Assert.Equal(["CAMPUS", "OFFSITE", "SITE", "TECH"], check.Equipment.Select(item => item.LocationKind).Distinct().OrderBy(kind => kind).ToArray());
+            Assert.Empty(check.SolarwindsAlerts);
+        }
+
+        // A database that already has sites never gets demo resources.
+        var existing = NewPath();
+        DatabaseMigrator.Migrate(existing);
+        Execute(existing, "INSERT INTO monitored_locations (name, lat, lon) VALUES ('Real Site', 34, -92)");
+        using (var context = NocIfcDbContext.Create(existing))
+        {
+            DatabaseSeeder.Seed(context, new SeedOptions("pw", null, DemoData: true), NullLogger.Instance);
+        }
+        using var untouched = NocIfcDbContext.Create(existing);
+        Assert.Equal(["Real Site"], untouched.MonitoredLocations.Select(site => site.Name!).ToArray());
+        Assert.Empty(untouched.Personnel);
+        Assert.Empty(untouched.Equipment);
+    }
+
+    [Fact]
     public void SeederVerifiesEmailLessBootstrapAdminAndResolvesPendingRequests()
     {
         var path = NewPath();
