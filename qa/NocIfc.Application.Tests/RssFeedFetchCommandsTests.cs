@@ -68,6 +68,8 @@ public sealed class RssFeedFetchCommandsTests
         public Task<RssSettingsCatalog> GetCatalogAsync(CancellationToken cancellationToken) => Task.FromResult(catalog);
         public Task AddKeywordsAsync(IReadOnlyList<KeywordDirectoryEntry> keywords, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task AddFeedsAsync(IReadOnlyList<FeedSourceEntry> feeds, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task<int> UpsertKeywordsAsync(IReadOnlyList<KeywordDirectoryEntry> keywords, CancellationToken cancellationToken) => Task.FromResult(0);
+        public Task<int> UpsertFeedsAsync(IReadOnlyList<FeedSourceEntry> feeds, CancellationToken cancellationToken) => Task.FromResult(0);
         public Task<KeywordDirectoryEntry?> UpdateKeywordWeightAsync(int keywordId, int weight, CancellationToken cancellationToken) =>
             Task.FromResult<KeywordDirectoryEntry?>(null);
         public Task DeleteKeywordAsync(int keywordId, CancellationToken cancellationToken) => Task.CompletedTask;

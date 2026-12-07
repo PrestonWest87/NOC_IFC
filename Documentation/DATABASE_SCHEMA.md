@@ -1039,7 +1039,7 @@ Table CHECK constraints repeat the [`ResourceCommands`](src/NocIfc.Application/F
 
 ### 2.49 `equipment_categories` — Equipment Types (3 columns)
 
-Administrator-managed Resource Allocation equipment types (Administration → Facilities & sites → Equipment types). `AddEquipmentCategories` seeds `MOBILE_GENERATOR`, `STATIC_GENERATOR`, and `REPLACEMENT_EQUIPMENT`. Written by [`SqliteResourceStore`](src/NocIfc.Infrastructure/Persistence/Sqlite/SqliteResourceStore.md) with `resource_equipment_category_*` audit events.
+Administrator-managed Resource Allocation equipment types (Administration → Resource Allocation → Equipment types). `AddEquipmentCategories` seeds `MOBILE_GENERATOR`, `STATIC_GENERATOR`, and `REPLACEMENT_EQUIPMENT`. Written by [`SqliteResourceStore`](src/NocIfc.Infrastructure/Persistence/Sqlite/SqliteResourceStore.md) with `resource_equipment_category_*` audit events.
 
 | Column | Type | Nullable | Default | Notes |
 |---|---|---|---|---|

@@ -461,6 +461,12 @@ Bulk add keywords (one per line: "word, weight").
 ### POST /admin/feeds/bulk?raw_text=
 Bulk add feeds (one per line: "url, name").
 
+### POST /admin/keywords/import
+Administrator-only. Body: `{csv_text}` with columns `word` (required; `keyword` also accepted) and optional `weight`. Adds new words and updates the weight of existing ones (matched after lower-casing); nothing is deleted. A blank weight is 10; anything else must be a whole number from 1 to 100. Duplicate words, unknown columns, and bad rows return 422 naming the row, and nothing is saved. At most 5,000 rows. Returns `{imported_rows, added, updated}`.
+
+### POST /admin/feeds/import
+Administrator-only. Body: `{csv_text}` with columns `url` (required, HTTP(S), no credentials) and optional `name` (blank is `New Feed`). Adds new URLs and renames existing ones; nothing is deleted. Errors and limits as for keywords. Returns `{imported_rows, added, updated}`.
+
 ### PATCH /admin/keywords/{keyword_id}
 Body: `{weight: N}`. Validates 1-100, force-reloads scorer.
 
@@ -474,11 +480,17 @@ Administrator-only compatibility endpoint for allowlisted editable `SystemConfig
 ### POST /admin/config/test-email
 Body: `{"recipient":"operator@example.com"}`. Sends a short test through the saved active sender profile; requires administrator access and returns HTTP 502 when delivery fails.
 
+### GET /admin/assets/software
+Administrator-only. Returns `[{name}]`, sorted by name.
+
+### GET /admin/assets/hardware
+Administrator-only. Returns every hardware asset as an object of the importable columns (`ip_address` … `last_updated`), sorted by IP address.
+
 ### POST /admin/assets/software
-Body: `{csv_body: "..."}`. Replaces all software assets.
+Body: `{csv_body: "..."}`. Replaces all software assets. A file without a `name` column or rows returns 422 `{detail}` and changes nothing.
 
 ### POST /admin/assets/hardware
-Body: `{csv_body: "..."}`. Replaces all hardware assets.
+Body: `{csv_body: "..."}`. Replaces all hardware assets. A file without an `IP Address` column, without rows, or with a bad number or date returns 422 `{detail}` naming the row and changes nothing.
 
 ### GET /admin/roles
 
@@ -529,7 +541,7 @@ Administrator-only replacement endpoint for Network Orders & Circuits. Body: `{r
 Administrator-only CSV import with JSON body `{csv_text,mode?}` (`merge` by Circuit/Network Order ID by default, or `replace` all rows). Required headers are `a_location,z_location,circuit_network_order_id,company`; optional `Associated Circuit/Network Order IDs` contains semicolon-separated IDs. Merge preserves existing associations when the optional column is omitted. Display headers such as `A location`, `Z location`, and `Circuit/Network Order ID` are accepted. Imports are limited to 1 MB and 250 data rows.
 
 ### POST /admin/location/import?mode=add|upsert|replace
-Body: array of location dicts. Sites are matched by exact name. `add` inserts new names only; `upsert` also updates matching sites. `replace` upserts the file and then deletes only the sites whose names are missing from it: surviving sites keep their IDs, contacts, maintenance state, and Resource Management links, and contacts of removed sites are deleted. Equipment and techs at a removed site return to the Resource Management home base (deployed equipment goes into `MAINTENANCE`), and a removed home-base site resets the home base to LR Campus; each move is audited. Rows without a name or coordinates are skipped (and therefore count as missing in `replace`). Returns `{status, mode, count}`.
+Body: array of location dicts (the Facilities & sites page also builds this array from a CSV with columns `name, loc_type, district, priority, lat, lon`). Sites are matched by exact name. `add` inserts new names only; `upsert` also updates matching sites. `replace` upserts the file and then deletes only the sites whose names are missing from it: surviving sites keep their IDs, contacts, maintenance state, and Resource Management links, and contacts of removed sites are deleted. Equipment and techs at a removed site return to the Resource Management home base (deployed equipment goes into `MAINTENANCE`), and a removed home-base site resets the home base to LR Campus; each move is audited. Rows without a name or coordinates are skipped (and therefore count as missing in `replace`). Returns `{status, mode, count}`.
 
 ### PUT /admin/location
 Body: array of edited location records (`list[dict]`).

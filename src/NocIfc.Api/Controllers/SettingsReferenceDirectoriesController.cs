@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using NocIfc.Api.Authentication;
 using NocIfc.Api.Authorization;
 using NocIfc.Api.Contracts;
+using NocIfc.Application.Features.Resources;
 using NocIfc.Application.Features.Settings;
 using NocIfc.Application.Features.Threat;
 
@@ -58,6 +59,29 @@ public sealed class SettingsReferenceDirectoriesAdminController(
     {
         await rssSettings.AddBulkFeedsAsync(rawText, cancellationToken);
         return Ok(new { status = "ok" });
+    }
+
+    [HttpPost("keywords/import")]
+    [RequireAdministrator]
+    public Task<IActionResult> ImportKeywords([FromBody] SettingsDirectoryCsvImportRequest request, CancellationToken cancellationToken) =>
+        Imported(() => rssSettings.ImportKeywordsCsvAsync(request.CsvText ?? "", cancellationToken));
+
+    [HttpPost("feeds/import")]
+    [RequireAdministrator]
+    public Task<IActionResult> ImportFeeds([FromBody] SettingsDirectoryCsvImportRequest request, CancellationToken cancellationToken) =>
+        Imported(() => rssSettings.ImportFeedsCsvAsync(request.CsvText ?? "", cancellationToken));
+
+    private async Task<IActionResult> Imported(Func<Task<ResourceImportResult>> import)
+    {
+        try
+        {
+            var result = await import();
+            return Ok(new { imported_rows = result.ImportedRows, added = result.Added, updated = result.Updated });
+        }
+        catch (ArgumentException exception)
+        {
+            return UnprocessableEntity(new { detail = exception.Message });
+        }
     }
 
     [HttpPatch("keywords/{keywordId:int}")]

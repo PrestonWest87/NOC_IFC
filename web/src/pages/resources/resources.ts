@@ -153,8 +153,8 @@ export function useAssign() {
 export const techContact = (tech: Personnel) => [tech.email, tech.phone].filter(Boolean).join(" · ");
 
 // Column order matches ResourceCommands.EquipmentCsvColumns / PersonnelCsvColumns, so an export re-imports as updates.
-const EQUIPMENT_CSV = ["id", "name", "category", "status", "status_description", "location_kind", "site", "tech", "offsite_custodian", "is_permanent"];
-const PERSONNEL_CSV = ["id", "name", "email", "phone", "status", "site"];
+export const EQUIPMENT_CSV = ["id", "name", "category", "status", "status_description", "location_kind", "site", "tech", "offsite_custodian", "is_permanent"];
+export const PERSONNEL_CSV = ["id", "name", "email", "phone", "status", "site"];
 
 export function exportEquipmentCsv(items: Equipment[]) {
   downloadCsv("equipment.csv", EQUIPMENT_CSV, items.map(item => [

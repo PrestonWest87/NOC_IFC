@@ -4,7 +4,7 @@
 
 ## Replacement operations
 
-Implements `IAssetInventoryStore` for administrator CSV imports. `ReplaceSoftwareAssetsAsync` deletes all `software_assets` rows and inserts the supplied names with a current UTC `last_updated`, inside one transaction. `ReplaceHardwareAssetsAsync` similarly replaces all `hardware_assets` rows.
+Implements `IAssetInventoryStore` for administrator CSV imports. `ReplaceSoftwareAssetsAsync` deletes all `software_assets` rows and inserts the supplied names with a current UTC `last_updated`, inside one transaction. `ReplaceHardwareAssetsAsync` similarly replaces all `hardware_assets` rows. For CSV export, `GetSoftwareNamesAsync` returns names sorted, and `GetHardwareAssetsAsync` returns each row's `HardwareColumns` values (null for empty) sorted by IP address.
 
 ## Hardware column handling
 

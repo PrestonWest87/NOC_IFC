@@ -13,13 +13,13 @@ public sealed class AssetInventoryCommandsTests
         var commands = new AssetInventoryCommands(store);
 
         var software = await commands.ImportSoftwareCsvAsync(
-            "Name,Version\n\"Router, Edge\",1\nSwitch OS,2\n", CancellationToken.None);
+            "\ufeff\"Name\",\"Version\"\n\"Router, Edge\",1\nSwitch OS,2\n", CancellationToken.None);
         Assert.True(software.Success);
         Assert.Equal("Imported 2 software assets.", software.Message);
         Assert.Equal(new[] { "Router, Edge", "Switch OS" }, store.SoftwareNames);
 
         var hardware = await commands.ImportHardwareCsvAsync(
-            "IP Address,Asset Name,Instances,Risk Score\n192.0.2.10,Core Router,4,72.5\n",
+            "\ufeffIP Address,Asset Name,Instances,Risk Score\n192.0.2.10,Core Router,4,72.5\n",
             CancellationToken.None);
         Assert.True(hardware.Success);
         Assert.Equal("Imported 1 hardware assets.", hardware.Message);
@@ -56,6 +56,11 @@ public sealed class AssetInventoryCommandsTests
     {
         public IReadOnlyList<string> SoftwareNames { get; private set; } = [];
         public IReadOnlyList<HardwareAssetImportRow> HardwareRows { get; private set; } = [];
+
+        public Task<IReadOnlyList<string>> GetSoftwareNamesAsync(CancellationToken cancellationToken) => Task.FromResult(SoftwareNames);
+
+        public Task<IReadOnlyList<IReadOnlyDictionary<string, object?>>> GetHardwareAssetsAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<IReadOnlyDictionary<string, object?>>>([]);
 
         public Task ReplaceSoftwareAssetsAsync(IReadOnlyList<string> names, CancellationToken cancellationToken)
         {

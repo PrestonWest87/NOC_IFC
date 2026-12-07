@@ -103,6 +103,7 @@ function Directories({ data, canManage }: { data: ContactsResponse; canManage: b
         canManage={canManage}
         pending={fiberSave.isPending || fiberImport.isPending}
         onSave={() => fiberSave.mutate(fiber)}
+        csv={{ filename: "fiber-email-contacts", headers: ["name", "company", "email", "phone"] }}
         onExport={() => downloadCsv("fiber-email-contacts.csv", ["name", "company", "email", "phone"], fiber.map(row => [row.name, row.company, row.email, row.phone]))}
         onImport={(csvText, mode) => fiberImport.mutate({ csvText, mode })}
       />
@@ -117,6 +118,7 @@ function Directories({ data, canManage }: { data: ContactsResponse; canManage: b
         canManage={canManage}
         pending={onpageSave.isPending || onpageImport.isPending}
         onSave={() => onpageSave.mutate(onpage)}
+        csv={{ filename: "onpage-email-contacts", headers: ["department", "email"] }}
         onExport={() => downloadCsv("onpage-email-contacts.csv", ["department", "email"], onpage.map(row => [row.department, row.email]))}
         onImport={(csvText, mode) => onpageImport.mutate({ csvText, mode })}
       />
@@ -129,7 +131,7 @@ function importSummary(result: { mode: CsvImportMode; total: number; added: numb
 }
 
 /** Editable contact table; inputs are read-only for viewers. */
-function ContactTable<T extends { id?: number }>({ title, description, emptyMessage, columns, rows, setRows, blank, canManage, pending, onSave, onExport, onImport }: {
+function ContactTable<T extends { id?: number }>({ title, description, emptyMessage, columns, rows, setRows, blank, canManage, pending, onSave, csv, onExport, onImport }: {
   title: string;
   description: string;
   emptyMessage: string;
@@ -140,6 +142,8 @@ function ContactTable<T extends { id?: number }>({ title, description, emptyMess
   canManage: boolean;
   pending: boolean;
   onSave: () => void;
+  /** CSV file name stem and import columns, for the blank template. */
+  csv: { filename: string; headers: string[] };
   onExport: () => void;
   onImport: (csvText: string, mode: CsvImportMode) => void;
 }) {
@@ -154,7 +158,8 @@ function ContactTable<T extends { id?: number }>({ title, description, emptyMess
       action={
         <div className="flex flex-wrap items-center justify-end gap-2">
           <Button size="sm" icon={Download} onClick={onExport} disabled={pending} className="h-9">Export CSV</Button>
-          {canManage && <CsvImportControl label={`${title} contacts`} pending={pending} onImport={onImport} onError={message => toast({ tone: "danger", title: "CSV not imported", message })} />}
+          {canManage && <CsvImportControl label={`${title} contacts`} pending={pending} onImport={onImport}
+            template={{ filename: `${csv.filename}-template.csv`, headers: csv.headers }} onError={message => toast({ tone: "danger", title: "CSV not imported", message })} />}
         </div>
       }
     >

@@ -72,6 +72,13 @@ public sealed class SqliteAssetInventoryStoreTests
                 Assert.Equal(0, reader.GetInt32(3));
                 Assert.Equal(72.5, reader.GetDouble(4));
             }
+
+            // Export reads back what was imported.
+            Assert.Equal(new[] { "Router OS", "Switch OS" }, await store.GetSoftwareNamesAsync(CancellationToken.None));
+            var exported = Assert.Single(await store.GetHardwareAssetsAsync(CancellationToken.None));
+            Assert.Equal("192.0.2.10", exported["ip_address"]);
+            Assert.Equal("Core Router", exported["asset_name"]);
+            Assert.Equal(72.5, exported["risk_score"]);
         }
         finally
         {

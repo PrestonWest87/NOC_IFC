@@ -29,8 +29,47 @@ public sealed class RssSettingsCommandsTests
             commands.UpdateKeywordWeightAsync(404, 10, CancellationToken.None));
     }
 
+    [Fact]
+    public async Task ImportsKeywordAndFeedCsvAsUpsertsAndRejectsBadRows()
+    {
+        var store = new StubStore();
+        var commands = new RssSettingsCommands(store);
+
+        var keywords = await commands.ImportKeywordsCsvAsync("\ufeffWord,Weight\nRouter,50\n\"Zero Day\",\nmalware,90\n", CancellationToken.None);
+        Assert.Equal((3, 1, 2), (keywords.ImportedRows, keywords.Added, keywords.Updated));
+        Assert.Equal(new (string Word, int? Weight)[] { ("router", 50), ("zero day", 10), ("malware", 90) },
+            store.UpsertedKeywords.Select(keyword => (keyword.Word, keyword.Weight)));
+
+        var feeds = await commands.ImportFeedsCsvAsync("url,name\nhttps://feeds.example/rss,\"Example, Inc.\"\nhttps://other.example/rss,\n", CancellationToken.None);
+        Assert.Equal(2, feeds.ImportedRows);
+        Assert.Equal(new (string? Url, string? Name)[] { ("https://feeds.example/rss", "Example, Inc."), ("https://other.example/rss", "New Feed") },
+            store.UpsertedFeeds.Select(feed => (feed.Url, feed.Name)));
+
+        var badWeight = await Assert.ThrowsAsync<ArgumentException>(() => commands.ImportKeywordsCsvAsync("word,weight\nrouter,101\n", CancellationToken.None));
+        Assert.Contains("row 2", badWeight.Message, StringComparison.Ordinal);
+        await Assert.ThrowsAsync<ArgumentException>(() => commands.ImportKeywordsCsvAsync("word\nrouter\nRouter\n", CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => commands.ImportKeywordsCsvAsync("weight\n10\n", CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => commands.ImportFeedsCsvAsync("url\nftp://feeds.example/rss\n", CancellationToken.None));
+        Assert.Equal(3, store.UpsertedKeywords.Count);
+    }
+
     private sealed class StubStore : IRssSettingsStore
     {
+        public List<KeywordDirectoryEntry> UpsertedKeywords { get; } = [];
+        public List<FeedSourceEntry> UpsertedFeeds { get; } = [];
+
+        public Task<int> UpsertKeywordsAsync(IReadOnlyList<KeywordDirectoryEntry> keywords, CancellationToken cancellationToken)
+        {
+            UpsertedKeywords.AddRange(keywords);
+            return Task.FromResult(keywords.Count(keyword => keyword.Word == "zero day"));
+        }
+
+        public Task<int> UpsertFeedsAsync(IReadOnlyList<FeedSourceEntry> feeds, CancellationToken cancellationToken)
+        {
+            UpsertedFeeds.AddRange(feeds);
+            return Task.FromResult(feeds.Count);
+        }
+
         public List<KeywordDirectoryEntry> AddedKeywords { get; } = [];
         public List<FeedSourceEntry> AddedFeeds { get; } = [];
 

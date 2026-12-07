@@ -1,5 +1,7 @@
 using System.Globalization;
 using NocIfc.Application.Abstractions.Threat;
+using NocIfc.Application.Features.Resources;
+using NocIfc.Application.Features.Settings;
 using NocIfc.Domain.Threat;
 
 namespace NocIfc.Application.Features.Threat;
@@ -47,6 +49,61 @@ public sealed class RssSettingsCommands(IRssSettingsStore settings)
                 true));
         }
         return settings.AddFeedsAsync(feeds, cancellationToken);
+    }
+
+    private const int MaxImportRows = 5000;
+
+    /// <summary>
+    /// Adds keywords from a <c>word,weight</c> CSV and updates the weight of words that already exist; nothing is deleted.
+    /// Words are lower-cased like the bulk add; a blank weight is 10, and anything else must be a whole number from 1 to 100.
+    /// </summary>
+    public async Task<ResourceImportResult> ImportKeywordsCsvAsync(string csvText, CancellationToken cancellationToken)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var (rows, _) = CsvRecordParser.ReadTable(csvText, "Keywords",
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["word"] = "word", ["keyword"] = "word", ["weight"] = "weight" },
+            ["word"],
+            row =>
+            {
+                var word = (row.GetValueOrDefault("word") ?? "").Trim().ToLowerInvariant();
+                if (word.Length is 0 or > 128) throw new ArgumentException("word is required and must be at most 128 characters.");
+                if (!seen.Add(word)) throw new ArgumentException($"word '{word}' appears more than once.");
+                var rawWeight = (row.GetValueOrDefault("weight") ?? "").Trim();
+                var weight = rawWeight.Length == 0 ? 10
+                    : int.TryParse(rawWeight, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) && parsed is >= 1 and <= 100 ? parsed
+                    : throw new ArgumentException("weight must be a whole number from 1 to 100.");
+                return new KeywordDirectoryEntry(0, word, weight);
+            },
+            MaxImportRows);
+        var added = await settings.UpsertKeywordsAsync(rows, cancellationToken);
+        return new ResourceImportResult(rows.Count, added, rows.Count - added);
+    }
+
+    /// <summary>Adds feeds from a <c>url,name</c> CSV and renames feeds whose URL already exists; nothing is deleted.</summary>
+    public async Task<ResourceImportResult> ImportFeedsCsvAsync(string csvText, CancellationToken cancellationToken)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var (rows, _) = CsvRecordParser.ReadTable(csvText, "Feeds",
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["url"] = "url", ["name"] = "name" },
+            ["url"],
+            row =>
+            {
+                var url = (row.GetValueOrDefault("url") ?? "").Trim();
+                if (url.Length > 2048
+                    || !Uri.TryCreate(url, UriKind.Absolute, out var parsed)
+                    || parsed.Scheme is not ("http" or "https")
+                    || parsed.UserInfo.Length > 0)
+                {
+                    throw new ArgumentException("url must be an HTTP(S) address without credentials.");
+                }
+                if (!seen.Add(url)) throw new ArgumentException($"url {url} appears more than once.");
+                var name = (row.GetValueOrDefault("name") ?? "").Trim();
+                if (name.Length > 256) throw new ArgumentException("name must be at most 256 characters.");
+                return new FeedSourceEntry(0, url, name.Length == 0 ? "New Feed" : name, true);
+            },
+            MaxImportRows);
+        var added = await settings.UpsertFeedsAsync(rows, cancellationToken);
+        return new ResourceImportResult(rows.Count, added, rows.Count - added);
     }
 
     public async Task<KeywordDirectoryEntry> UpdateKeywordWeightAsync(

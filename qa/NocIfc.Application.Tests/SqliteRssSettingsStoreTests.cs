@@ -47,6 +47,15 @@ public sealed class SqliteRssSettingsStoreTests
             Assert.Single(afterDelete.Keywords);
             Assert.Equal((int?)70, afterDelete.Keywords[0].Weight);
             Assert.Empty(afterDelete.Feeds);
+
+            // CSV import upserts: existing words get the new weight, existing URLs the new name.
+            Assert.Equal(1, await store.UpsertKeywordsAsync([new(0, "router", 15), new(0, "ransomware", 80)], CancellationToken.None));
+            Assert.Equal(1, await store.UpsertFeedsAsync([new(0, "https://feeds.example/rss", "First", true)], CancellationToken.None));
+            Assert.Equal(0, await store.UpsertFeedsAsync([new(0, "https://feeds.example/rss", "Renamed", true)], CancellationToken.None));
+            var upserted = await store.GetCatalogAsync(CancellationToken.None);
+            Assert.Equal(new (string, int?)[] { ("ransomware", 80), ("router", 15) },
+                upserted.Keywords.Select(keyword => (keyword.Word, keyword.Weight)).OrderBy(pair => pair.Item1));
+            Assert.Equal("Renamed", Assert.Single(upserted.Feeds).Name);
         }
         finally
         {

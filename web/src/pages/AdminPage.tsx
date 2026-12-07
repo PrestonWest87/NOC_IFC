@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Bot, HardDrive, Mail, MapPin, Network, Rss, Server, SlidersHorizontal, Skull, Users, ShieldOff } from "lucide-react";
+import { Bot, HardDrive, Mail, MapPin, Network, Rss, Server, SlidersHorizontal, Skull, Truck, Users, ShieldOff } from "lucide-react";
 import { PageShell } from "../components/ui/PageShell";
 import { SectionLayout, type SectionGroup } from "../components/ui/SectionNav";
 import { EmptyState } from "../components/ui/Data";
@@ -8,6 +8,7 @@ import { useTabParam } from "../hooks/useTabParam";
 import { useAuth } from "../utils/AuthContext";
 import { getAllowedTabs, isAdministrator } from "../utils/permissions";
 import { FacilitiesSection } from "./admin/FacilitiesSection";
+import { ResourceAllocationSection } from "./admin/ResourceAllocationSection";
 import { EmailContactsSection } from "./admin/EmailContactsSection";
 import { NetworkOrdersSection } from "./admin/NetworkOrdersSection";
 import { AssetsSection } from "./admin/AssetsSection";
@@ -19,7 +20,7 @@ import { BackupSection } from "./admin/BackupSection";
 import { RESTORE_ID_KEY } from "./admin/restoreId";
 import { DangerSection } from "./admin/DangerSection";
 
-type SectionId = "facilities" | "email-contacts" | "network-orders" | "assets" | "rss" | "ai-smtp" | "application" | "users" | "backup" | "danger";
+type SectionId = "facilities" | "resources" | "email-contacts" | "network-orders" | "assets" | "rss" | "ai-smtp" | "application" | "users" | "backup" | "danger";
 
 /** Section ids match the `Tab: Settings -> ...` grant ids in utils/permissions. */
 const GROUPS: SectionGroup<SectionId>[] = [
@@ -27,6 +28,8 @@ const GROUPS: SectionGroup<SectionId>[] = [
     label: "Operations",
     sections: [
       { id: "facilities", label: "Facilities & sites", icon: MapPin },
+      // No Settings tab grant: Resource Allocation configuration is administrator-only, like its API.
+      { id: "resources", label: "Resource Allocation", icon: Truck },
       { id: "email-contacts", label: "Email contacts", icon: Mail },
       { id: "network-orders", label: "Network orders & circuits", icon: Network },
       { id: "assets", label: "Internal assets", icon: Server },
@@ -85,6 +88,7 @@ function Sections({ groups, isAdmin }: { groups: SectionGroup<SectionId>[]; isAd
   return (
     <SectionLayout label="Administration sections" groups={groups} active={section} onChange={setSection}>
       {section === "facilities" && <FacilitiesSection canEdit={isAdmin} />}
+      {section === "resources" && isAdmin && <ResourceAllocationSection />}
       {section === "email-contacts" && <EmailContactsSection canManage={isAdmin} />}
       {section === "network-orders" && <NetworkOrdersSection canManage={isAdmin} />}
       {section === "assets" && <AssetsSection canManage={isAdmin} />}

@@ -6,7 +6,8 @@
 
 Route base `/api/v1/admin/assets`; the entire controller requires the built-in administrator role.
 
+- `GET /software` returns `[{name}]`; `GET /hardware` returns each asset's importable columns, for CSV export.
 - `POST /software` accepts CSV text and replaces the software asset inventory.
 - `POST /hardware` accepts CSV text and replaces the hardware asset inventory.
 
-`AssetInventoryCommands` parses/validates row fields and delegates atomic replacement to `IAssetInventoryStore`. Response shape preserves legacy `{status,message}` where parse/import failure is represented in the returned result; authorization is enforced before entering the action. This compatibility/admin surface is separate from application-setting edits and does not expose asset rows through these actions.
+`AssetInventoryCommands` parses/validates row fields and delegates atomic replacement to `IAssetInventoryStore`. A successful import returns `{status:"ok", message}`; a rejected file returns 422 `{detail}` (it used to return 200 with `status:"error"`, which the page showed as a success). Authorization is enforced before entering the action.

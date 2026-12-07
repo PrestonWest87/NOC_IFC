@@ -103,6 +103,8 @@ internal static class CsvRecordParser
 
     public static List<List<string>> Read(string text)
     {
+        // Exports and Excel's "CSV UTF-8" start with a byte-order mark; left in, it would make a quoted first cell literal.
+        text = text.TrimStart('\ufeff');
         var rows = new List<List<string>>();
         var row = new List<string>();
         var field = new StringBuilder();

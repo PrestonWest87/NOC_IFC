@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Clock, Gauge, Globe, Save } from "lucide-react";
+import { Clock, Download, Gauge, Globe, Save } from "lucide-react";
+import { CsvImportControl } from "../../components/CsvImportControl";
 import { SectionHeader } from "../../components/ui/SectionNav";
 import { Panel } from "../../components/ui/PageShell";
 import { Button } from "../../components/ui/Button";
@@ -10,6 +11,7 @@ import { Skeleton, Table, Td, Th } from "../../components/ui/Data";
 import api, { getApiErrorMessage } from "../../utils/api";
 import { hasActionPermission, type PermissionUser } from "../../utils/permissions";
 import { toast } from "../../utils/toast";
+import { csvSafe, downloadCsv, parseCsvRecords } from "../../utils/csv";
 import { NotificationSettingsPanel } from "./NotificationSettingsPanel";
 
 type ApplicationSettings = {
@@ -44,6 +46,70 @@ const RISK_FIELDS: { key: string; label: string; min: number; max: number; fallb
 ];
 
 const failed = (title: string) => (error: unknown) => toast({ tone: "danger", title, message: getApiErrorMessage(error) });
+const csvFailed = (message: string) => toast({ tone: "danger", title: "CSV not imported", message });
+const exportCsv = (filename: string, headers: readonly string[], rows: unknown[][]) =>
+  downloadCsv(filename, headers, rows.map(row => row.map(value => csvSafe(String(value ?? "")))));
+
+const RISK_CSV = ["setting", "value"] as const;
+/** Risk settings from a setting,value CSV, merged onto the current ones; the server validates ranges on save. */
+function riskFromCsv(text: string, current: RiskSettings): RiskSettings {
+  const next: RiskSettings = { ...current };
+  parseCsvRecords(text).forEach((row, index) => {
+    const at = `CSV row ${index + 2}`;
+    if (!("setting" in row) || !("value" in row)) throw new Error(`Risk scoring CSV needs the columns ${RISK_CSV.join(", ")}.`);
+    if (row.value === "") return; // A blank value (as in the template) keeps the saved setting.
+    if (row.setting === "scoring_mode") {
+      if (!["auto", "manual", "hybrid"].includes(row.value)) throw new Error(`${at}: scoring_mode must be auto, manual, or hybrid.`);
+      next.scoring_mode = row.value;
+      return;
+    }
+    const field = RISK_FIELDS.find(entry => entry.key === row.setting);
+    if (!field) throw new Error(`${at}: unknown setting "${row.setting}".`);
+    const value = Number(row.value);
+    if (row.value === "" || !Number.isFinite(value) || value < field.min || value > field.max) throw new Error(`${at}: ${field.key} must be a number from ${field.min} to ${field.max}.`);
+    next[field.key] = value;
+  });
+  return next;
+}
+
+const SCHEDULER_CSV = ["key", "label", "schedule_type", "every_value", "unit", "run_at", "weekday", "enabled"] as const;
+/**
+ * Changed schedules from a scheduler CSV: each row names a job by key and overrides the cells it fills (label is
+ * ignored). Unknown keys and malformed values throw; bounds are checked by the server on save.
+ */
+function schedulesFromCsv(text: string, jobs: SchedulerJob[]): { key: string; schedule: Schedule }[] {
+  return parseCsvRecords(text).flatMap((row, index) => {
+    const at = `CSV row ${index + 2}`;
+    const job = jobs.find(entry => entry.key === row.key);
+    if (!job) throw new Error(`${at}: unknown job key "${row.key ?? ""}".`);
+    const schedule: Schedule = { ...job.schedule };
+    if (row.schedule_type) {
+      if (!["interval", "daily", "weekly"].includes(row.schedule_type)) throw new Error(`${at}: schedule_type must be interval, daily, or weekly.`);
+      schedule.schedule_type = row.schedule_type as Schedule["schedule_type"];
+    }
+    if (row.every_value) {
+      const every = Number(row.every_value);
+      if (!Number.isInteger(every)) throw new Error(`${at}: every_value must be a whole number.`);
+      schedule.every_value = every;
+    }
+    if (row.unit) schedule.unit = row.unit;
+    if (row.run_at) {
+      if (!/^\d{2}:\d{2}$/.test(row.run_at)) throw new Error(`${at}: run_at must be HH:MM (24-hour).`);
+      schedule.run_at = row.run_at;
+    }
+    if (row.weekday) {
+      const weekday = row.weekday.toLowerCase();
+      if (!WEEKDAYS.includes(weekday)) throw new Error(`${at}: weekday must be a day name such as monday.`);
+      schedule.weekday = weekday;
+    }
+    if (row.enabled) {
+      const enabled = row.enabled.toLowerCase();
+      if (!["true", "false"].includes(enabled)) throw new Error(`${at}: enabled must be true or false.`);
+      schedule.enabled = enabled === "true";
+    }
+    return JSON.stringify(schedule) === JSON.stringify(job.schedule) ? [] : [{ key: job.key, schedule }];
+  });
+}
 
 /** Operational defaults, notification routing, risk-scoring overrides, and scheduler timing, each gated by its own action grant. */
 export function ApplicationSection({ user }: { user: PermissionUser | null }) {
@@ -130,9 +196,23 @@ function RiskForm({ initial }: { initial: RiskSettings }) {
   const [form, setForm] = useState(initial);
   const save = useSettingsSave("/application-settings/risk-scoring", "risk-scoring-settings", "Risk scoring saved");
   const update = (field: string, value: unknown) => setForm(previous => ({ ...previous, [field]: value }));
+  const importCsv = (text: string) => {
+    try {
+      save.mutate(riskFromCsv(text, initial));
+    } catch (error) {
+      csvFailed((error as Error).message);
+    }
+  };
 
   return (
     <div className="grid gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" icon={Download} className="h-9" onClick={() => exportCsv("risk_scoring.csv", RISK_CSV,
+          [["scoring_mode", initial.scoring_mode || "auto"], ...RISK_FIELDS.map(field => [field.key, initial[field.key] ?? field.fallback])])}>Export CSV</Button>
+        <CsvImportControl label="Risk scoring" mergeOnly pending={save.isPending} onImport={importCsv} onError={csvFailed}
+          template={{ filename: "risk_scoring_template.csv", headers: RISK_CSV, rows: [["scoring_mode", ""], ...RISK_FIELDS.map(field => [field.key, ""])] }} />
+        <span className="text-[11px] text-fg-muted">Columns setting, value. Filled settings are saved at once; blank or unlisted ones keep their saved values.</span>
+      </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
         <Field label="Scoring mode">
           <Select value={form.scoring_mode || "auto"} onChange={e => update("scoring_mode", e.target.value)}>
@@ -174,6 +254,23 @@ function SchedulerPanel() {
     onError: failed("Schedule not saved"),
   });
 
+  // Saves each changed job in turn; a rejected job stops the import and earlier jobs stay saved (the API has no batch save).
+  const importSchedules = useMutation({
+    mutationFn: async (changes: { key: string; schedule: Schedule }[]) => {
+      for (const [index, { key, schedule }] of changes.entries()) {
+        try {
+          await api.patch(`/application-settings/scheduler/jobs/${encodeURIComponent(key)}`, { schedule });
+        } catch (error) {
+          throw new Error(`${key}: ${getApiErrorMessage(error)}${index ? ` (${index} earlier job(s) saved)` : ""}`);
+        }
+      }
+      return changes.length;
+    },
+    onSuccess: count => toast({ tone: "success", title: count ? `${count} schedule(s) saved` : "No schedule changes in the CSV", message: count ? "The worker applies changes within 30 seconds." : undefined }),
+    onError: error => csvFailed((error as Error).message),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["scheduler-settings"] }),
+  });
+
   const edit = (job: SchedulerJob, patch: Partial<Schedule>) =>
     setDrafts(previous => ({ ...previous, [job.key]: { ...(previous[job.key] ?? job.schedule), ...patch } }));
 
@@ -185,6 +282,21 @@ function SchedulerPanel() {
       description="Changes reload in the worker within 30 seconds. Bounds protect escalation SLAs and upstream limits; escalation cannot be disabled."
       action={query.data && <StatusDot tone={current ? "success" : "warning"} pulse={!current}>{current ? "Worker schedule is current" : `Applying revision ${query.data.revision} (worker on ${query.data.applied_revision})`}</StatusDot>}>
       {query.isLoading ? <div className="p-5"><Skeleton className="h-64" /></div> : query.isError ? <div className="p-5"><Notice tone="danger">{getApiErrorMessage(query.error, "Scheduler settings could not be loaded.")}</Notice></div> : (
+        <>
+        <div className="flex flex-wrap items-center gap-2 border-b border-line px-5 py-3">
+          <Button size="sm" icon={Download} className="h-9" disabled={!jobs.length} onClick={() => exportCsv("scheduler.csv", SCHEDULER_CSV, jobs.map(job => [
+            job.key, job.label, job.schedule.schedule_type, job.schedule.every_value, job.schedule.unit, job.schedule.run_at, job.schedule.weekday, job.schedule.enabled,
+          ]))}>Export CSV</Button>
+          <CsvImportControl label="Scheduler timing" mergeOnly pending={importSchedules.isPending} onError={csvFailed}
+            template={{ filename: "scheduler_template.csv", headers: SCHEDULER_CSV, rows: jobs.map(job => [job.key, job.label]) }} onImport={text => {
+            try {
+              importSchedules.mutate(schedulesFromCsv(text, jobs));
+            } catch (error) {
+              csvFailed((error as Error).message);
+            }
+          }} />
+          <span className="text-[11px] text-fg-muted">Rows match jobs by key; blank cells keep the current value and only changed jobs are saved.</span>
+        </div>
         <Table minWidth={900}>
           <thead><tr><Th>Job</Th><Th>Schedule</Th><Th>Bounds</Th><Th>Enabled</Th><Th className="w-24" /></tr></thead>
           <tbody>
@@ -229,6 +341,7 @@ function SchedulerPanel() {
             })}
           </tbody>
         </Table>
+        </>
       )}
     </Panel>
   );

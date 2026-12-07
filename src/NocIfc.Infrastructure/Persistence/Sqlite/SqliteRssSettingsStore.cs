@@ -77,6 +77,48 @@ public sealed class SqliteRssSettingsStore(SqliteConnectionFactory connections) 
         transaction.Commit();
     }
 
+    public Task<int> UpsertKeywordsAsync(IReadOnlyList<KeywordDirectoryEntry> keywords, CancellationToken cancellationToken) =>
+        UpsertAsync(
+            keywords.Select(keyword => ((object)keyword.Word, (object?)keyword.Weight)).ToArray(),
+            "SELECT 1 FROM keywords WHERE word = $key",
+            "INSERT INTO keywords (word, weight) VALUES ($key, $value) ON CONFLICT(word) DO UPDATE SET weight = excluded.weight",
+            cancellationToken);
+
+    public Task<int> UpsertFeedsAsync(IReadOnlyList<FeedSourceEntry> feeds, CancellationToken cancellationToken) =>
+        UpsertAsync(
+            feeds.Select(feed => ((object)feed.Url!, (object?)feed.Name)).ToArray(),
+            "SELECT 1 FROM feed_sources WHERE url = $key",
+            "INSERT INTO feed_sources (url, name, is_active) VALUES ($key, $value, 1) ON CONFLICT(url) DO UPDATE SET name = excluded.name",
+            cancellationToken);
+
+    /// <summary>Runs <paramref name="upsertSql"/> for each row in one transaction; counts rows that did not exist before.</summary>
+    private async Task<int> UpsertAsync(
+        IReadOnlyList<(object Key, object? Value)> rows, string existsSql, string upsertSql, CancellationToken cancellationToken)
+    {
+        await using var connection = connections.Create();
+        await connection.OpenAsync(cancellationToken);
+        using var transaction = connection.BeginTransaction();
+        var added = 0;
+        foreach (var (key, value) in rows)
+        {
+            await using (var exists = connection.CreateCommand())
+            {
+                exists.Transaction = transaction;
+                exists.CommandText = existsSql;
+                exists.Parameters.AddWithValue("$key", key);
+                if (await exists.ExecuteScalarAsync(cancellationToken) is null) added++;
+            }
+            await using var upsert = connection.CreateCommand();
+            upsert.Transaction = transaction;
+            upsert.CommandText = upsertSql;
+            upsert.Parameters.AddWithValue("$key", key);
+            upsert.Parameters.AddWithValue("$value", value ?? DBNull.Value);
+            await upsert.ExecuteNonQueryAsync(cancellationToken);
+        }
+        transaction.Commit();
+        return added;
+    }
+
     public async Task<KeywordDirectoryEntry?> UpdateKeywordWeightAsync(
         int keywordId,
         int weight,

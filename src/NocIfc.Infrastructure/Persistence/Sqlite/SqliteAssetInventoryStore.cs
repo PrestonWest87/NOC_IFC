@@ -88,6 +88,34 @@ public sealed class SqliteAssetInventoryStore(SqliteConnectionFactory connection
         transaction.Commit();
     }
 
+    public async Task<IReadOnlyList<string>> GetSoftwareNamesAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = connections.Create();
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT name FROM software_assets WHERE name IS NOT NULL ORDER BY name";
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var names = new List<string>();
+        while (await reader.ReadAsync(cancellationToken)) names.Add(reader.GetString(0));
+        return names;
+    }
+
+    public async Task<IReadOnlyList<IReadOnlyDictionary<string, object?>>> GetHardwareAssetsAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = connections.Create();
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT {string.Join(", ", HardwareColumns)} FROM hardware_assets ORDER BY ip_address";
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var rows = new List<IReadOnlyDictionary<string, object?>>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            rows.Add(HardwareColumns.Select((column, index) => (column, value: reader.IsDBNull(index) ? null : reader.GetValue(index)))
+                .ToDictionary(pair => pair.column, pair => pair.value, StringComparer.Ordinal));
+        }
+        return rows;
+    }
+
     private static string FormatDate(DateTime value) =>
         value.ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture);
 }

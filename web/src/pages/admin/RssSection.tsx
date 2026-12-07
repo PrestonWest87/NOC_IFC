@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Newspaper, Pin, PinOff, Plus, Rss, Tags, Trash2, TrendingUp } from "lucide-react";
+import { Download, Newspaper, Pin, PinOff, Plus, Rss, Tags, Trash2, TrendingUp } from "lucide-react";
+import { CsvImportControl } from "../../components/CsvImportControl";
 import { SectionHeader } from "../../components/ui/SectionNav";
 import { Panel } from "../../components/ui/PageShell";
 import { Button } from "../../components/ui/Button";
@@ -9,6 +10,7 @@ import { Badge, Notice } from "../../components/ui/Badge";
 import { EmptyState, Skeleton } from "../../components/ui/Data";
 import api, { getApiErrorMessage } from "../../utils/api";
 import { toast } from "../../utils/toast";
+import { csvSafe, downloadCsv } from "../../utils/csv";
 
 type Keyword = { id: number; word: string; weight: number };
 type Feed = { id: number; name: string; url: string };
@@ -37,6 +39,28 @@ export function RssSection({ canManage }: { canManage: boolean }) {
         <FeedsPanel feeds={feeds} loading={listsQuery.isLoading} canManage={canManage} />
       </div>
       {canManage && <RecentArticles />}
+    </div>
+  );
+}
+
+/** Export the list as CSV and import a CSV that adds rows and updates matches (weight by word, name by URL); nothing is deleted. */
+function CsvActions({ label, path, filename, headers, rows }: { label: string; path: string; filename: string; headers: string[]; rows: unknown[][] }) {
+  const queryClient = useQueryClient();
+  const upload = useMutation({
+    mutationFn: (csvText: string) => api.post<{ added: number; updated: number }>(path, { csv_text: csvText }).then(response => response.data),
+    onSuccess: result => {
+      toast({ tone: "success", title: `${label} imported`, message: `${result.added} added, ${result.updated} updated.` });
+      queryClient.invalidateQueries({ queryKey: LISTS_KEY });
+    },
+    onError: failed(`${label} not imported`),
+  });
+  return (
+    <div className="mb-4 flex flex-wrap items-center gap-2">
+      <Button size="sm" icon={Download} className="h-9" disabled={!rows.length}
+        onClick={() => downloadCsv(filename, headers, rows.map(row => row.map(value => csvSafe(String(value ?? "")))))}>Export CSV</Button>
+      <CsvImportControl label={label} mergeOnly pending={upload.isPending} onImport={csvText => upload.mutate(csvText)}
+        template={{ filename: filename.replace(".csv", "-template.csv"), headers }}
+        onError={message => toast({ tone: "danger", title: "CSV not imported", message })} />
     </div>
   );
 }
@@ -70,7 +94,9 @@ function KeywordsPanel({ keywords, loading, canManage }: { keywords: Keyword[]; 
 
   return (
     <Panel title={<span className="inline-flex items-center gap-2"><Tags className="size-4 text-fg-muted" aria-hidden />Keywords</span>}
-      description={canManage ? "Select a weight to edit it." : undefined} action={<Badge>{keywords.length}</Badge>}>
+      description={canManage ? "Select a weight to edit it. CSV import (word, weight) adds words and updates existing weights." : undefined} action={<Badge>{keywords.length}</Badge>}>
+      {canManage && <CsvActions label="Keywords" path="/admin/keywords/import" filename="keywords.csv" headers={["word", "weight"]}
+        rows={keywords.map(keyword => [keyword.word, keyword.weight])} />}
       {canManage && (
         <div className="mb-4 grid gap-2">
           <Field label="Add keywords" hint='One per line: "word, weight" (weight 1–100).'>
@@ -117,7 +143,10 @@ function FeedsPanel({ feeds, loading, canManage }: { feeds: Feed[]; loading: boo
   const remove = useMutation({ mutationFn: (id: number) => api.delete(`/admin/feeds/${id}`), onSuccess: refresh, onError: failed("Feed not deleted") });
 
   return (
-    <Panel title={<span className="inline-flex items-center gap-2"><Rss className="size-4 text-fg-muted" aria-hidden />RSS feeds</span>} action={<Badge>{feeds.length}</Badge>}>
+    <Panel title={<span className="inline-flex items-center gap-2"><Rss className="size-4 text-fg-muted" aria-hidden />RSS feeds</span>} action={<Badge>{feeds.length}</Badge>}
+      description={canManage ? "CSV import (url, name) adds feeds and renames existing URLs." : undefined}>
+      {canManage && <CsvActions label="Feeds" path="/admin/feeds/import" filename="feeds.csv" headers={["url", "name"]}
+        rows={feeds.map(feed => [feed.url, feed.name])} />}
       {canManage && (
         <div className="mb-4 grid gap-2">
           <Field label="Add feeds" hint='One per line: "URL, Name".'>

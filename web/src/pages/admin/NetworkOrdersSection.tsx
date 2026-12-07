@@ -160,7 +160,7 @@ function Records({ initial, canManage }: { initial: NetworkOrderRow[]; canManage
             onClick={() => downloadCsv("network-orders-and-circuits.csv", CSV_HEADERS, records.map(row => [
               row.a_location, row.z_location, row.circuit_network_order_id, row.company, (row.associated_circuit_network_order_ids || []).join("; "),
             ]))}>Export CSV</Button>
-          {canManage && <CsvImportControl label="network orders and circuits" pending={pending} onImport={(csvText, mode) => importCsv.mutate({ csvText, mode })}
+          {canManage && <CsvImportControl label="network orders and circuits" template={{ filename: "network-orders-and-circuits-template.csv", headers: CSV_HEADERS }} pending={pending} onImport={(csvText, mode) => importCsv.mutate({ csvText, mode })}
             onError={message => toast({ tone: "danger", title: "CSV not imported", message })} />}
         </div>
       }

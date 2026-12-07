@@ -27,6 +27,12 @@ public sealed class AssetInventoryCommands(IAssetInventoryStore assets)
 
     private static readonly HashSet<string> DoubleColumns = new(["raw_risk_score", "risk_score"], StringComparer.Ordinal);
 
+    public Task<IReadOnlyList<string>> GetSoftwareNamesAsync(CancellationToken cancellationToken) =>
+        assets.GetSoftwareNamesAsync(cancellationToken);
+
+    public Task<IReadOnlyList<IReadOnlyDictionary<string, object?>>> GetHardwareAssetsAsync(CancellationToken cancellationToken) =>
+        assets.GetHardwareAssetsAsync(cancellationToken);
+
     public async Task<AssetImportResult> ImportSoftwareCsvAsync(string csvText, CancellationToken cancellationToken)
     {
         List<List<string>> rows;
