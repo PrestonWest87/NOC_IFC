@@ -11,13 +11,14 @@ Use cases for the Resource Allocation page: list, create, update, and delete equ
 `NormalizeEquipment` and `NormalizePersonnel` are static and pure. They throw `ArgumentException` (422) with the field name.
 
 - `name` (≤ 128) and `status_description` (≤ 4,000) are required and trimmed. Personnel `email` and `phone` are optional, but at least one is required; each is validated by [`SiteContactRules`](../Settings/SiteContactRules.md) (single address; phone digits/separators/extension) and blank becomes null.
-- Category, status, and kind values are matched case-insensitively and stored upper case: categories `MOBILE_GENERATOR`, `STATIC_GENERATOR`, `REPLACEMENT_EQUIPMENT`; equipment statuses `READY`, `DEPLOYED`, `MAINTENANCE`; personnel statuses `AVAILABLE`, `ON_SITE`, `EN_ROUTE`, `RETURNING`, `OFF_DUTY`.
+- Category, status, and kind values are matched case-insensitively and stored upper case: the category is an equipment-type key (required, at most 32 characters; the store rejects a key not in `equipment_categories`); equipment statuses `READY`, `DEPLOYED`, `MAINTENANCE`; personnel statuses `AVAILABLE`, `ON_SITE`, `EN_ROUTE`, `RETURNING`, `OFF_DUTY`.
 - An equipment location kind defaults to `CAMPUS` (the home base). `SITE` requires `site_id`, `TECH` requires `tech_id`, and `OFFSITE` requires `offsite_custodian` (≤ 255). Fields for other kinds are dropped, so a form can switch kinds without clearing stale values.
 - `is_permanent` (permanently installed) requires `SITE`.
 - `READY` is allowed at any location. `DEPLOYED` requires `SITE` or `TECH`. `MAINTENANCE` requires `CAMPUS` or `OFFSITE`, or equipment permanently installed at its site (serviced in place).
 - A personnel site kind defaults to `CAMPUS`; `SITE` requires `site_id`.
 - `SetHomeBaseAsync` takes a positive site ID, or `null` for LR Campus.
 - `GetSitesAsync` returns the fiber sites from the store, limited to the user's allowed site types unless they are an administrator. `SetSiteStatusAsync` accepts `DOWN`, `GOOD`, or `DEGRADED` (`SiteStatuses`, any case) and throws `KeyNotFoundException` for a site outside that scope. Site status is Resource Allocation's own and never comes from AIOps.
+- Equipment types: `CreateEquipmentCategoryAsync` takes a label (required, at most 64 characters) and derives the key with `CategoryKey`: upper case, every run of characters other than A–Z and 0–9 becomes `_`, trimmed, at most 32 characters. `RenameEquipmentCategoryAsync` changes only the label. `DeleteEquipmentCategoryAsync` throws `KeyNotFoundException` for an unknown key; the store refuses a type in use.
 - `AssignEquipmentAsync` and `AssignPersonnelAsync` change only status and location: they load the current record (404 if missing), keep its name/category/email/phone, and run the normal update validation. `is_permanent` survives only when the equipment stays at the same site.
 
 ## CSV import

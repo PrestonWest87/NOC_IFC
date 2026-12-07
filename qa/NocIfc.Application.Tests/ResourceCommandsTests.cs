@@ -76,13 +76,21 @@ public sealed class ResourceCommandsTests
         Assert.False(ResourceCommands.NormalizeEquipment(Equipment(kind: "SITE", site: 3)).IsPermanent);
     }
 
+    [Theory]
+    [InlineData("Fuel trailer", "FUEL_TRAILER")]
+    [InlineData("  Light tower / 4kW  ", "LIGHT_TOWER_4KW")]
+    [InlineData("Ünïcode Pump", "N_CODE_PUMP")]
+    public void CategoryKeysComeFromTheLabel(string label, string key) => Assert.Equal(key, ResourceCommands.CategoryKey(label));
+
     [Fact]
     public void RejectsMissingAndOversizedFields()
     {
         Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizeEquipment(Equipment() with { Name = " " }));
         Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizeEquipment(Equipment() with { Name = new string('x', 129) }));
         Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizeEquipment(Equipment() with { StatusDescription = null }));
-        Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizeEquipment(Equipment() with { Category = "TRUCK" }));
+        // Unknown types are rejected by the store (see EquipmentTypesAreDataThatEquipmentMustReference); here only blank or oversized.
+        Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizeEquipment(Equipment() with { Category = " " }));
+        Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizeEquipment(Equipment() with { Category = new string('X', 33) }));
         Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizePersonnel(new("Pat", " ", null, "AVAILABLE", null, null)));
         Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizePersonnel(new("Pat", "pat@example.com", null, "BUSY", null, null)));
     }

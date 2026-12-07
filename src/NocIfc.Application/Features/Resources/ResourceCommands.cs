@@ -41,7 +41,6 @@ public sealed class ResourceCommands(IResourceStore store)
     public const string Tech = "TECH";
     public const string Offsite = "OFFSITE";
 
-    public static readonly IReadOnlyList<string> EquipmentCategories = ["MOBILE_GENERATOR", "STATIC_GENERATOR", "REPLACEMENT_EQUIPMENT"];
     public static readonly IReadOnlyList<string> EquipmentStatuses = ["READY", "DEPLOYED", "MAINTENANCE"];
     public static readonly IReadOnlyList<string> EquipmentLocationKinds = [Campus, Site, Tech, Offsite];
     public static readonly IReadOnlyList<string> PersonnelStatuses = ["AVAILABLE", "ON_SITE", "EN_ROUTE", "RETURNING", "OFF_DUTY"];
@@ -129,6 +128,7 @@ public sealed class ResourceCommands(IResourceStore store)
         var sites = await store.GetSiteIdsByNameAsync(cancellationToken);
         var techs = (await store.GetPersonnelAsync(cancellationToken)).Select(tech => (tech.Id, tech.Name)).ToArray();
         var existing = (await store.GetEquipmentAsync(cancellationToken)).Select(item => (item.Id, item.Name)).ToArray();
+        var types = (await store.GetEquipmentCategoriesAsync(cancellationToken)).Select(type => type.Key).ToHashSet(StringComparer.Ordinal);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var (rows, _) = CsvRecordParser.ReadTable(csvText, "Equipment", CsvColumns(EquipmentCsvColumns),
             ["name", "category", "status", "status_description"],
@@ -139,6 +139,10 @@ public sealed class ResourceCommands(IResourceStore store)
                     Cell(row, "status_description"), Cell(row, "location_kind"), SiteId(Cell(row, "site"), sites),
                     string.IsNullOrWhiteSpace(tech) ? null : UniqueId("tech", tech.Trim(), techs) ?? throw new ArgumentException($"Tech '{tech.Trim()}' does not exist."),
                     Cell(row, "offsite_custodian"), Flag(Cell(row, "is_permanent"))));
+                if (!types.Contains(value.Category))
+                {
+                    throw new ArgumentException($"Equipment type {value.Category} does not exist; add it in Administration first.");
+                }
                 return (Id: ImportTarget(Cell(row, "id"), value.Name, existing, seen), Value: value);
             },
             MaxImportRows);
@@ -197,6 +201,36 @@ public sealed class ResourceCommands(IResourceStore store)
             ?? throw new KeyNotFoundException("Fiber site not found.");
     }
 
+    public Task<IReadOnlyList<EquipmentCategoryEntry>> GetEquipmentCategoriesAsync(CancellationToken cancellationToken) =>
+        store.GetEquipmentCategoriesAsync(cancellationToken);
+
+    /// <summary>Adds an equipment type. Its key is the label in upper case with every run of other characters as "_" (at most 32).</summary>
+    public Task<EquipmentCategoryEntry> CreateEquipmentCategoryAsync(string? label, AuthenticatedUser actor, CancellationToken cancellationToken)
+    {
+        var name = Required("label", label, 64);
+        var key = CategoryKey(name);
+        return store.CreateEquipmentCategoryAsync(key, name, actor, cancellationToken);
+    }
+
+    public async Task<EquipmentCategoryEntry> RenameEquipmentCategoryAsync(string key, string? label, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+        await store.RenameEquipmentCategoryAsync(key, Required("label", label, 64), actor, cancellationToken)
+        ?? throw new KeyNotFoundException("Equipment type not found.");
+
+    public async Task DeleteEquipmentCategoryAsync(string key, AuthenticatedUser actor, CancellationToken cancellationToken)
+    {
+        if (!await store.DeleteEquipmentCategoryAsync(key, actor, cancellationToken))
+        {
+            throw new KeyNotFoundException("Equipment type not found.");
+        }
+    }
+
+    public static string CategoryKey(string label)
+    {
+        var key = System.Text.RegularExpressions.Regex.Replace(label.ToUpperInvariant(), "[^A-Z0-9]+", "_").Trim('_');
+        key = key.Length > 32 ? key[..32].TrimEnd('_') : key;
+        return key.Length > 0 ? key : throw new ArgumentException("label must contain a letter or digit.");
+    }
+
     public Task<HomeBase> GetHomeBaseAsync(CancellationToken cancellationToken) => store.GetHomeBaseAsync(cancellationToken);
 
     /// <summary>Sets the home base to a monitored site, or back to LR Campus with <c>null</c>.</summary>
@@ -213,7 +247,8 @@ public sealed class ResourceCommands(IResourceStore store)
     public static EquipmentValue NormalizeEquipment(EquipmentInput input)
     {
         var name = Required("name", input.Name, 128);
-        var category = OneOf("category", input.Category, EquipmentCategories);
+        // The type must exist in equipment_categories; the store checks that inside the write.
+        var category = Required("category", input.Category, 32).ToUpperInvariant();
         var status = OneOf("status", input.Status, EquipmentStatuses);
         var description = Required("status_description", input.StatusDescription, MaxDescriptionLength);
         var kind = string.IsNullOrWhiteSpace(input.LocationKind)

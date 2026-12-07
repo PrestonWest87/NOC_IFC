@@ -70,6 +70,9 @@ public sealed record ResourceSiteEntry(
     DateTime? UpdatedAt,
     string? UpdatedBy);
 
+/// <summary>An equipment type: stable key (stored on equipment), display label, list order, and how many items use it.</summary>
+public sealed record EquipmentCategoryEntry(string Key, string Label, int SortOrder, int ItemCount);
+
 /// <summary>The latest saved readiness brief (Markdown) and when it was generated; both null before the first one.</summary>
 public sealed record ReadinessBrief(string? Content, DateTime? GeneratedAt);
 

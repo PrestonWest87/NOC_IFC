@@ -30,6 +30,7 @@ If the legacy crime-dispatch column is missing, adoption adds it, marks existing
 | `AddResourceSiteStatus` | Creates `resource_site_statuses` (CHECK on the three statuses, `ON DELETE CASCADE` foreign key to `monitored_locations`). | Additive only; every existing fiber site reads as `GOOD` until someone sets it. `Down` drops the table. |
 | `RemoveEquipmentNotReady` | Narrows `ck_equipment_status` to `READY`, `DEPLOYED`, `MAINTENANCE` (EF table rebuild of `equipment`). | Existing `NOT_READY` equipment becomes `MAINTENANCE` at the home base, offsite, or when permanently installed, and `DEPLOYED` at a site or with a tech. Not reversible for those rows: `Down` allows `NOT_READY` again but does not restore it. |
 | `AddReadinessBrief` | Adds nullable `system_config.readiness_brief` and `readiness_brief_time`. | Additive only; there is no brief until one is generated. |
+| `AddEquipmentCategories` | Adds `equipment_categories` and replaces the `equipment.category` CHECK with a foreign key to it (EF table rebuild of `equipment`). | The three former types are seeded first, so every existing item keeps its type. `Down` fails while any item uses an added type; recategorize those items first. |
 
 A test pins the fresh schema to the Alembic baseline plus exactly the changes in this table.
 

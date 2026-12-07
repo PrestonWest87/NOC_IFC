@@ -249,6 +249,7 @@ public sealed class SqliteResourceStoreTests : IDisposable
     [InlineData("name,category,status,status_description,site\nGen,MOBILE_GENERATOR,READY,x,Nowhere", "CSV row 2: Site 'Nowhere' does not exist.")]
     [InlineData("id,name,category,status,status_description\n999,Gen,MOBILE_GENERATOR,READY,x", "CSV row 2: id 999 does not match")]
     [InlineData("name,category,status,status_description\nGen,MOBILE_GENERATOR,READY,x\ngen,MOBILE_GENERATOR,READY,y", "CSV row 3: 'gen' appears more than once")]
+    [InlineData("name,category,status,status_description\nGen,MOBILE_GENERATOR,READY,x\nRaft,HOVERCRAFT,READY,x", "CSV row 3: Equipment type HOVERCRAFT does not exist")]
     [InlineData("name,category,status,status_description\nGen,MOBILE_GENERATOR,DEPLOYED,x", "CSV row 2: DEPLOYED equipment must be")]
     [InlineData("name,status\nGen,READY", "missing required column(s): category, status_description")]
     [InlineData("name,category,status,status_description,colour\nGen,MOBILE_GENERATOR,READY,x,red", "Unsupported Equipment CSV column(s): colour")]
@@ -287,6 +288,31 @@ public sealed class SqliteResourceStoreTests : IDisposable
         var rows = new List<(string, long?, string)>();
         while (reader.Read()) rows.Add((reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetInt64(1), reader.GetString(2)));
         return rows;
+    }
+
+    [Fact]
+    public async Task EquipmentTypesAreDataThatEquipmentMustReference()
+    {
+        Assert.Equal(["MOBILE_GENERATOR", "STATIC_GENERATOR", "REPLACEMENT_EQUIPMENT"],
+            (await _resources.GetEquipmentCategoriesAsync(CancellationToken.None)).Select(category => category.Key).ToArray());
+
+        var trailer = await _resources.CreateEquipmentCategoryAsync("  Fuel trailer (500 gal) ", Admin, CancellationToken.None);
+        Assert.Equal(("FUEL_TRAILER_500_GAL", "Fuel trailer (500 gal)", 3, 0), (trailer.Key, trailer.Label, trailer.SortOrder, trailer.ItemCount));
+        Assert.Contains("already exists", Assert.Throws<ArgumentException>(() =>
+            _resources.CreateEquipmentCategoryAsync("MOBILE generator", Admin, CancellationToken.None).GetAwaiter().GetResult()).Message);
+
+        var item = await _resources.CreateEquipmentAsync(new EquipmentInput("Trailer 1", "fuel_trailer_500_gal", "READY", "Full", null, null, null, null), Admin, CancellationToken.None);
+        Assert.Equal("FUEL_TRAILER_500_GAL", item.Category);
+        Assert.Contains("does not exist", Assert.Throws<ArgumentException>(() =>
+            _resources.CreateEquipmentAsync(new EquipmentInput("Ghost", "HOVERCRAFT", "READY", "x", null, null, null, null), Admin, CancellationToken.None).GetAwaiter().GetResult()).Message);
+
+        // Renaming keeps the key, so the item keeps its type; a type in use cannot be deleted.
+        Assert.Equal("Fuel trailer", (await _resources.RenameEquipmentCategoryAsync(trailer.Key, "Fuel trailer", Admin, CancellationToken.None)).Label);
+        Assert.Contains("used by 1", Assert.Throws<ArgumentException>(() =>
+            _resources.DeleteEquipmentCategoryAsync(trailer.Key, Admin, CancellationToken.None).GetAwaiter().GetResult()).Message);
+        await _resources.DeleteEquipmentAsync(item.Id, Admin, CancellationToken.None);
+        await _resources.DeleteEquipmentCategoryAsync(trailer.Key, Admin, CancellationToken.None);
+        Assert.Throws<KeyNotFoundException>(() => _resources.DeleteEquipmentCategoryAsync(trailer.Key, Admin, CancellationToken.None).GetAwaiter().GetResult());
     }
 
     private void Execute(string sql)

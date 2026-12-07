@@ -665,14 +665,14 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex(new[] { "Category" }, "ix_equipment_category");
+
                     b.HasIndex(new[] { "SiteId" }, "ix_equipment_site_id");
 
                     b.HasIndex(new[] { "TechId" }, "ix_equipment_tech_id");
 
                     b.ToTable("equipment", null, t =>
                         {
-                            t.HasCheckConstraint("ck_equipment_category", "category IN ('MOBILE_GENERATOR', 'STATIC_GENERATOR', 'REPLACEMENT_EQUIPMENT')");
-
                             t.HasCheckConstraint("ck_equipment_deployed_location", "status <> 'DEPLOYED' OR location_kind IN ('SITE', 'TECH')");
 
                             t.HasCheckConstraint("ck_equipment_location_kind", "location_kind IN ('CAMPUS', 'SITE', 'TECH', 'OFFSITE')");
@@ -685,6 +685,26 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
 
                             t.HasCheckConstraint("ck_equipment_status", "status IN ('READY', 'DEPLOYED', 'MAINTENANCE')");
                         });
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.EquipmentCategory", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasColumnType("VARCHAR(32)")
+                        .HasColumnName("key");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(64)")
+                        .HasColumnName("label");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("sort_order");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("equipment_categories", (string)null);
                 });
 
             modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.ExtractedIoc", b =>
@@ -3064,6 +3084,12 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
 
             modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.Equipment", b =>
                 {
+                    b.HasOne("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.EquipmentCategory", "CategoryNavigation")
+                        .WithMany()
+                        .HasForeignKey("Category")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.MonitoredLocation", "Site")
                         .WithMany()
                         .HasForeignKey("SiteId")
@@ -3073,6 +3099,8 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                         .WithMany("Equipment")
                         .HasForeignKey("TechId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("CategoryNavigation");
 
                     b.Navigation("Site");
 

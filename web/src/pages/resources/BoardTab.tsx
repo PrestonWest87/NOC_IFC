@@ -19,7 +19,7 @@ import { cx } from "../../utils/cx";
 import { formatInChicago } from "../../utils/timezone";
 import { toast } from "../../utils/toast";
 import {
-  CATEGORIES, EQUIPMENT_STATUSES, PERSONNEL_STATUSES, SITE_SCORE, SITE_STATUS, byUrgency, percentOf, readiness, readinessTone, equipmentSiteId, equipmentStatus, personnelSiteId, personnelStatus, techContact, useAssign, useSetSiteStatus,
+  EQUIPMENT_STATUSES, PERSONNEL_STATUSES, SITE_SCORE, SITE_STATUS, byUrgency, percentOf, readiness, readinessTone, equipmentSiteId, equipmentStatus, personnelSiteId, personnelStatus, techContact, useAssign, useSetSiteStatus,
   type Assignment, type Equipment, type Personnel, type ReadinessCategory, type ResourceData, type ResourceSite, type SiteStatus,
 } from "./resources";
 
@@ -325,7 +325,7 @@ function AllocateForm({ data, target, setTarget, assign, pending, onAllocated }:
         </Field>
         <Field label={`Ready equipment (${equipmentIds.length})`} hint={ready.length ? "Movable equipment marked Ready." : "No equipment is ready."}>
           <SearchableMultiSelect label="Ready equipment" value={equipmentIds} onChange={setEquipmentIds} disabled={!ready.length} placeholder="Choose equipment"
-            options={ready.map(item => ({ value: String(item.id), label: `${item.name} · ${CATEGORIES[item.category] ?? item.category} · ${item.location.label}` }))} />
+            options={ready.map(item => ({ value: String(item.id), label: `${item.name} · ${data.categoryLabels[item.category] ?? item.category} · ${item.location.label}` }))} />
         </Field>
         </div>
         <div className={cx("grid gap-3", locked ? "sm:grid-cols-2" : "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] lg:items-start")}>
@@ -385,7 +385,7 @@ function RosterPanel({ data }: { data: ResourceData }) {
         })}
       </RosterSection>
       <RosterSection title="Ready equipment" summary={String(ready.length)} empty="No equipment ready">
-        {ready.map(item => <RosterRow key={item.id} icon={Truck} name={item.name} detail={`${CATEGORIES[item.category] ?? item.category} · ${item.location.label}`} />)}
+        {ready.map(item => <RosterRow key={item.id} icon={Truck} name={item.name} detail={`${data.categoryLabels[item.category] ?? item.category} · ${item.location.label}`} />)}
       </RosterSection>
       <RosterSection title="Deployed equipment" summary={String(deployed.length)} empty="No equipment deployed">
         {deployed.map(item => <RosterRow key={item.id} icon={Truck} name={item.name} detail={item.location.label} />)}
@@ -544,7 +544,7 @@ function ReadinessDialog({ data, focus, onClose }: { data: ResourceData; focus: 
             rows={Object.entries(EQUIPMENT_STATUSES).map(([status, { label, tone }]) => ({ label, tone, value: tally(movable, item => item.status === status), score: status === "READY" ? "100%" : "0%" }))}
             extra={<>
               <ul className="grid gap-1 text-[11px] text-fg-secondary sm:grid-cols-3">
-                {Object.entries(CATEGORIES).map(([key, label]) => {
+                {data.categories.map(({ key, label }) => {
                   const items = movable.filter(item => item.category === key);
                   return <li key={key}>{label}: <span className="font-semibold text-fg tabular-nums">{tally(items, item => item.status === "READY")} / {items.length}</span> ready</li>;
                 })}

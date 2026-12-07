@@ -266,6 +266,116 @@ public sealed class SqliteResourceStore(SqliteConnectionFactory connections) : I
         return sites;
     }
 
+    public async Task<IReadOnlyList<EquipmentCategoryEntry>> GetEquipmentCategoriesAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        return await ReadCategoriesAsync(connection, null, null, cancellationToken);
+    }
+
+    public async Task<EquipmentCategoryEntry> CreateEquipmentCategoryAsync(
+        string key, string label, AuthenticatedUser actor, CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        using var transaction = connection.BeginTransaction();
+        var existing = await ReadCategoriesAsync(connection, transaction, null, cancellationToken);
+        if (existing.Any(category => category.Key == key))
+        {
+            throw new ArgumentException($"An equipment type with key {key} already exists.");
+        }
+        EnsureLabelFree(existing, label, null);
+        await using (var insert = connection.CreateCommand())
+        {
+            insert.Transaction = transaction;
+            insert.CommandText = "INSERT INTO equipment_categories (key, label, sort_order) VALUES ($key, $label, $order)";
+            insert.Parameters.AddWithValue("$key", key);
+            insert.Parameters.AddWithValue("$label", label);
+            insert.Parameters.AddWithValue("$order", existing.Count == 0 ? 0 : existing.Max(category => category.SortOrder) + 1);
+            await insert.ExecuteNonQueryAsync(cancellationToken);
+        }
+        var created = (await ReadCategoriesAsync(connection, transaction, key, cancellationToken)).Single();
+        await AuditAsync(connection, transaction, actor, "resource_equipment_category_created", "equipment_category", null, null, created, null, cancellationToken);
+        transaction.Commit();
+        return created;
+    }
+
+    public async Task<EquipmentCategoryEntry?> RenameEquipmentCategoryAsync(
+        string key, string label, AuthenticatedUser actor, CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        using var transaction = connection.BeginTransaction();
+        var existing = await ReadCategoriesAsync(connection, transaction, null, cancellationToken);
+        var before = existing.FirstOrDefault(category => category.Key == key);
+        if (before is null)
+        {
+            return null;
+        }
+        EnsureLabelFree(existing, label, key);
+        await using (var update = connection.CreateCommand())
+        {
+            update.Transaction = transaction;
+            update.CommandText = "UPDATE equipment_categories SET label = $label WHERE key = $key";
+            update.Parameters.AddWithValue("$label", label);
+            update.Parameters.AddWithValue("$key", key);
+            await update.ExecuteNonQueryAsync(cancellationToken);
+        }
+        var after = (await ReadCategoriesAsync(connection, transaction, key, cancellationToken)).Single();
+        await AuditAsync(connection, transaction, actor, "resource_equipment_category_updated", "equipment_category", null, before, after, null, cancellationToken);
+        transaction.Commit();
+        return after;
+    }
+
+    public async Task<bool> DeleteEquipmentCategoryAsync(string key, AuthenticatedUser actor, CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        using var transaction = connection.BeginTransaction();
+        var before = (await ReadCategoriesAsync(connection, transaction, key, cancellationToken)).SingleOrDefault();
+        if (before is null)
+        {
+            return false;
+        }
+        if (before.ItemCount > 0)
+        {
+            throw new ArgumentException($"{before.Label} is used by {before.ItemCount} equipment item(s); change their type first.");
+        }
+        await using (var delete = connection.CreateCommand())
+        {
+            delete.Transaction = transaction;
+            delete.CommandText = "DELETE FROM equipment_categories WHERE key = $key";
+            delete.Parameters.AddWithValue("$key", key);
+            await delete.ExecuteNonQueryAsync(cancellationToken);
+        }
+        await AuditAsync(connection, transaction, actor, "resource_equipment_category_deleted", "equipment_category", null, before, null, null, cancellationToken);
+        transaction.Commit();
+        return true;
+    }
+
+    private static void EnsureLabelFree(IReadOnlyList<EquipmentCategoryEntry> existing, string label, string? exceptKey)
+    {
+        if (existing.Any(category => category.Key != exceptKey && category.Label.Equals(label, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new ArgumentException($"An equipment type named {label} already exists.");
+        }
+    }
+
+    private static async Task<IReadOnlyList<EquipmentCategoryEntry>> ReadCategoriesAsync(
+        SqliteConnection connection, SqliteTransaction? transaction, string? key, CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            SELECT c.key, c.label, c.sort_order, (SELECT count(*) FROM equipment AS e WHERE e.category = c.key)
+            FROM equipment_categories AS c
+            """ + (key is null ? "" : " WHERE c.key = $key") + " ORDER BY c.sort_order, c.label COLLATE NOCASE";
+        if (key is not null) command.Parameters.AddWithValue("$key", key);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var rows = new List<EquipmentCategoryEntry>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            rows.Add(new EquipmentCategoryEntry(reader.GetString(0), reader.GetString(1), reader.GetInt32(2), reader.GetInt32(3)));
+        }
+        return rows;
+    }
+
     public async Task<ReadinessBrief> GetReadinessBriefAsync(CancellationToken cancellationToken)
     {
         await using var connection = await OpenAsync(cancellationToken);
@@ -437,6 +547,16 @@ public sealed class SqliteResourceStore(SqliteConnectionFactory connections) : I
         SqliteConnection connection, SqliteTransaction transaction, EquipmentValue value, CancellationToken cancellationToken)
     {
         await EnsureSiteExistsAsync(connection, transaction, value.SiteId, cancellationToken);
+        await using (var category = connection.CreateCommand())
+        {
+            category.Transaction = transaction;
+            category.CommandText = "SELECT 1 FROM equipment_categories WHERE key = $key";
+            category.Parameters.AddWithValue("$key", value.Category);
+            if (await category.ExecuteScalarAsync(cancellationToken) is null)
+            {
+                throw new ArgumentException($"Equipment type {value.Category} does not exist.");
+            }
+        }
         if (value.TechId is { } techId && !await ExistsAsync(connection, transaction, "personnel", techId, cancellationToken))
         {
             throw new ArgumentException($"Tech {techId} does not exist.");

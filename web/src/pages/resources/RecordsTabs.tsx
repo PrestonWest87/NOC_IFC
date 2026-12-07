@@ -12,7 +12,7 @@ import { formatInChicago } from "../../utils/timezone";
 import { toast } from "../../utils/toast";
 import { EquipmentDialog, PersonnelDialog } from "./RecordDialogs";
 import {
-  CATEGORIES, EQUIPMENT_KEY, EQUIPMENT_STATUSES, PERSONNEL_KEY, PERSONNEL_STATUSES, equipmentStatus,
+  EQUIPMENT_KEY, EQUIPMENT_STATUSES, PERSONNEL_KEY, PERSONNEL_STATUSES, equipmentStatus,
   locationKinds, personnelStatus, techContact, type Equipment, type Personnel, type ResourceData,
 } from "./resources";
 
@@ -105,7 +105,7 @@ export function EquipmentTab({ data, canEdit }: { data: ResourceData; canEdit: b
         onAdd={canEdit ? () => setEditing(null) : undefined}
         filters={<>
           <FilterSelect label="Status" all="All statuses" value={filter.status} options={labels(EQUIPMENT_STATUSES)} onChange={status => setFilter(current => ({ ...current, status }))} />
-          <FilterSelect label="Category" all="All categories" value={filter.category} options={CATEGORIES} onChange={category => setFilter(current => ({ ...current, category }))} />
+          <FilterSelect label="Category" all="All categories" value={filter.category} options={data.categoryLabels} onChange={category => setFilter(current => ({ ...current, category }))} />
           <FilterSelect label="Location" all="All locations" value={filter.location} options={locationKinds(data.home)} onChange={location => setFilter(current => ({ ...current, location }))} />
         </>} />
       <RecordsBody data={data} loading={data.loading} icon={Truck} empty={rows.length ? null : data.equipment.length ? "No equipment matches the filters" : "No equipment yet"}>
@@ -115,7 +115,7 @@ export function EquipmentTab({ data, canEdit }: { data: ResourceData; canEdit: b
             {rows.map(item => (
               <tr key={item.id}>
                 <Td className="font-semibold text-fg">{item.name}{item.is_permanent && <span className="ml-2 text-[11px] font-normal text-fg-muted">installed</span>}</Td>
-                <Td className="whitespace-nowrap">{CATEGORIES[item.category] ?? item.category}</Td>
+                <Td className="whitespace-nowrap">{data.categoryLabels[item.category] ?? item.category}</Td>
                 <Td className="max-w-[320px]">
                   <Badge tone={equipmentStatus(item.status).tone}>{equipmentStatus(item.status).label}</Badge>
                   {item.status_description && <p className="mt-1 text-[11px] whitespace-pre-wrap text-fg-muted">{item.status_description}</p>}
@@ -128,7 +128,7 @@ export function EquipmentTab({ data, canEdit }: { data: ResourceData; canEdit: b
           </tbody>
         </Table>
       </RecordsBody>
-      {editing !== undefined && <EquipmentDialog item={editing} sites={data.sites} techs={data.personnel} home={data.home} onClose={() => setEditing(undefined)} />}
+      {editing !== undefined && <EquipmentDialog item={editing} categories={data.categories} sites={data.sites} techs={data.personnel} home={data.home} onClose={() => setEditing(undefined)} />}
     </div>
   );
 }

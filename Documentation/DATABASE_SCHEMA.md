@@ -4,7 +4,7 @@
 > **Active runtime:** C# API/Worker/Webhook over SQLite through raw-SQL stores in `NocIfc.Infrastructure.Persistence.Sqlite` and the EF Core model `NocIfcDbContext`
 > **Last aligned with dev runtime:** 2026-12-01
 
-The 49-table inventory and column names reflect the shared SQLite schema used by the C# runtime. EF migrations define the persisted schema. The EF entity model mirrors it, and the raw-SQL stores issue explicit SQL against the same tables.
+The 50-table inventory and column names reflect the shared SQLite schema used by the C# runtime. EF migrations define the persisted schema. The EF entity model mirrors it, and the raw-SQL stores issue explicit SQL against the same tables.
 
 ---
 
@@ -22,7 +22,7 @@ The 49-table inventory and column names reflect the shared SQLite schema used by
 
 ## 1. Entity-Relationship Overview
 
-Most operational relationships are logical rather than enforced foreign keys. The account-session, recovery-request/token, account-audit, Operational Email, site-contact, and Resource Management (`equipment`, `personnel`, `resource_site_statuses`) tables declare database foreign keys; `scheduler_job_config` and legacy name-based relationships do not. The bundled SQLite library enforces declared foreign keys on the C# connections (see Section 6); application deletion/import paths still check and clean dependent rows themselves so callers get clear errors.
+Most operational relationships are logical rather than enforced foreign keys. The account-session, recovery-request/token, account-audit, Operational Email, site-contact, and Resource Management (`equipment`, `equipment_categories`, `personnel`, `resource_site_statuses`) tables declare database foreign keys; `scheduler_job_config` and legacy name-based relationships do not. The bundled SQLite library enforces declared foreign keys on the C# connections (see Section 6); application deletion/import paths still check and clean dependent rows themselves so callers get clear errors.
 
 The legacy ER diagram is conceptual: its `(FK→)` labels do not distinguish enforced constraints from logical joins. In particular, `users.role`, `user_weather_prefs.username`, and `extracted_iocs.article_id` are not SQL-enforced foreign keys; Section 6 lists the actual constraints.
 
@@ -216,6 +216,7 @@ The legacy ER diagram is conceptual: its `(FK→)` labels do not distinguish enf
 | `monitored_location_contacts` | `monitored_location_id` | → | `monitored_locations` | `id` | Enforced FK; site reference contacts |
 | `equipment` | `site_id` | → | `monitored_locations` | `id` | Enforced FK (`RESTRICT`); equipment at a site |
 | `equipment` | `tech_id` | → | `personnel` | `id` | Enforced FK (`RESTRICT`); equipment held by a tech |
+| `equipment` | `category` | → | `equipment_categories` | `key` | Enforced FK (`RESTRICT`); the item's equipment type |
 | `personnel` | `site_id` | → | `monitored_locations` | `id` | Enforced FK (`RESTRICT`); tech's current site |
 | `resource_site_statuses` | `site_id` | → | `monitored_locations` | `id` | Enforced FK (`CASCADE`); Resource Allocation status of a fiber site |
 
@@ -1020,7 +1021,7 @@ Resource Management equipment. The location is one of four kinds; equipment held
 |---|---|---|---|---|
 | `id` | Integer | NO | autoincrement (`AUTOINCREMENT`) | Primary key |
 | `name` | String(128) | NO | — | — |
-| `category` | String(32) | NO | — | CHECK: `MOBILE_GENERATOR`, `STATIC_GENERATOR`, `REPLACEMENT_EQUIPMENT` |
+| `category` | String(32) | NO | — | Index; FK to `equipment_categories.key` `ON DELETE RESTRICT` (replaced the old CHECK on three fixed types) |
 | `status` | String(16) | NO | — | CHECK: `READY`, `DEPLOYED`, `MAINTENANCE` (`NOT_READY` was removed by `RemoveEquipmentNotReady`) |
 | `status_description` | Text | NO | — | Reason for the status |
 | `location_kind` | String(16) | NO | `CAMPUS` (app) | CHECK: `CAMPUS` (the home base, see `system_config.resource_home_base_site_id`), `SITE`, `TECH`, `OFFSITE` |
@@ -1033,6 +1034,16 @@ Resource Management equipment. The location is one of four kinds; equipment held
 | `updated_by` | String | YES | NULL | Username of the administrator who made the last change |
 
 Table CHECK constraints repeat the [`ResourceCommands`](src/NocIfc.Application/Features/Resources/ResourceCommands.md) rules: `MAINTENANCE` requires `CAMPUS` or `OFFSITE` or a permanent install, `DEPLOYED` requires `SITE` or `TECH`, and `READY` is allowed anywhere. When a tech or site is deleted, equipment pointing at it returns to `CAMPUS` (deployed items go into `MAINTENANCE`).
+
+### 2.49 `equipment_categories` — Equipment Types (3 columns)
+
+Administrator-managed Resource Allocation equipment types (Administration → Facilities & sites → Equipment types). `AddEquipmentCategories` seeds `MOBILE_GENERATOR`, `STATIC_GENERATOR`, and `REPLACEMENT_EQUIPMENT`. Written by [`SqliteResourceStore`](src/NocIfc.Infrastructure/Persistence/Sqlite/SqliteResourceStore.md) with `resource_equipment_category_*` audit events.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `key` | String(32) | NO | — | PK; derived from the first label, never changes; `equipment.category` references it |
+| `label` | String(64) | NO | — | Display name; unique in any case (enforced by the store) |
+| `sort_order` | Integer | NO | — | List order; new types go last |
 
 ### 2.48 `resource_site_statuses` — Resource Allocation Site Status (4 columns)
 

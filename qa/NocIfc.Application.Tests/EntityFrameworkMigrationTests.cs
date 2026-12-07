@@ -115,12 +115,25 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "column system_config.readiness_brief_time type=DATETIME notnull=0 default=null pk=0",
     ];
 
+    // AddEquipmentCategories: administrator-managed equipment types replace the category CHECK.
+    private static readonly string[] EquipmentCategoryLines =
+    [
+        "column equipment_categories.key type=VARCHAR(32) notnull=1 default=null pk=1",
+        "column equipment_categories.label type=VARCHAR(64) notnull=1 default=null pk=0",
+        "column equipment_categories.sort_order type=INTEGER notnull=1 default=null pk=0",
+        "fk equipment(category) -> equipment_categories(key) on_update=NO ACTION on_delete=RESTRICT",
+        "index equipment(category) unique=0 origin=c",
+        "index equipment_categories(key) unique=1 origin=pk",
+        "table equipment_categories",
+    ];
+
     private static IReadOnlyList<string> LatestSchema() => SchemaSnapshot.AlembicBaseline()
         .Where(line => !RemovedGmailColumns.Any(column => line.StartsWith($"column system_config.{column} ", StringComparison.Ordinal)))
         .Concat(ResourceManagementLines)
         .Concat(DashboardMetricHistoryLines)
         .Concat(ResourceSiteStatusLines)
         .Concat(ReadinessBriefLines)
+        .Concat(EquipmentCategoryLines)
         .Order(StringComparer.Ordinal)
         .ToArray();
 

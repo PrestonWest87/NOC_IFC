@@ -32,7 +32,8 @@ public sealed class ReadinessBriefCommandsTests : IDisposable
             [Item(1, "READY", "CAMPUS"), Item(2, "DEPLOYED", "TECH", tech: 1, techSite: 1), Item(3, "MAINTENANCE", "CAMPUS"), Item(4, "READY", "SITE", site: 3, permanent: true)],
             [Tech(1, "ON_SITE", site: 1), Tech(2, "AVAILABLE"), Tech(3, "OFF_DUTY")],
             [Site(1, "DOWN"), Site(2, "DEGRADED"), Site(3, "GOOD"), Site(4, "GOOD")],
-            new HomeBase(null, null));
+            new HomeBase(null, null),
+            [new("MOBILE_GENERATOR", "Mobile generator", 0, 4), new("FUEL_TRAILER", "Fuel trailer", 1, 0)]);
 
         // 1 of 3 movable ready (the permanent install is left out), 1 of 3 techs available (off duty counts), 2.5 of 4 site points.
         Assert.Equal((1d, 3, 33), (readiness.Equipment.Points, readiness.Equipment.Total, readiness.Equipment.Percent!.Value));
@@ -43,6 +44,10 @@ public sealed class ReadinessBriefCommandsTests : IDisposable
         Assert.Contains("- Site 1 [DOWN]: tech Tech 1 (ON_SITE), Item 2 (DEPLOYED)", readiness.Facts);
         Assert.Contains("- Site 2 [DEGRADED]: NO RESOURCES ASSIGNED", readiness.Facts);
         Assert.Contains("Overall readiness: 45% (4.5 of 10)", readiness.Facts);
+        // Types are listed by label in admin order, including one with no items yet.
+        Assert.Contains("  Mobile generator: 1 of 3 Ready (1 deployed, 1 in maintenance; 1 permanently installed, not counted)", readiness.Facts);
+        Assert.Contains("  Fuel trailer: no movable items", readiness.Facts);
+        Assert.Contains("- Item 3 (Mobile generator) [MAINTENANCE]", readiness.Facts);
     }
 
     [Fact]
@@ -54,6 +59,11 @@ public sealed class ReadinessBriefCommandsTests : IDisposable
             DatabaseSeeder.Seed(context, new SeedOptions("pw", null, DemoData: true), NullLogger.Instance);
         }
         var store = new SqliteResourceStore(new SqliteConnectionFactory($"sqlite:///{_path}"));
+        // An administrator-added type flows into the brief by its label.
+        var admin = new NocIfc.Domain.Identity.AuthenticatedUser(1, "admin", "admin", [], [], []);
+        var resources = new ResourceCommands(store);
+        var trailer = await resources.CreateEquipmentCategoryAsync("Fuel trailer", admin, CancellationToken.None);
+        await resources.CreateEquipmentAsync(new EquipmentInput("Trailer 1", trailer.Key, "READY", "Full", "CAMPUS", null, null, null), admin, CancellationToken.None);
         var llm = new StubLlm(new LlmChatCompletionResult(true, "## Readiness Summary (BLUF)\nAll good.", null), new LlmChatCompletionResult(false, null, "timeout"));
         var commands = new ReadinessBriefCommands(store, new StubSettings(), llm);
         var stages = new List<string>();
@@ -62,6 +72,7 @@ public sealed class ReadinessBriefCommandsTests : IDisposable
         Assert.True(first.Success);
         Assert.Equal("complete", stages[^1]);
         Assert.Contains("Pine Bluff Fiber Hut [DOWN]", llm.Facts[0]);
+        Assert.Contains("  Fuel trailer: 1 of 1 Ready", llm.Facts[0]);
         var saved = await commands.GetLatestAsync(CancellationToken.None);
         Assert.Equal("## Readiness Summary (BLUF)\nAll good.", saved.Content);
         Assert.NotNull(saved.GeneratedAt);

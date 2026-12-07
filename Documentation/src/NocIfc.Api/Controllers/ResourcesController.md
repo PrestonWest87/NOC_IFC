@@ -11,6 +11,7 @@
 - `POST /equipment/import` and `POST /personnel/import` need `Action: Manage Resources`; they take `ResourceCsvImportRequest` and return `ResourceImportResponse`.
 - `PUT /equipment/{id}/assignment` and `PUT /personnel/{id}/assignment` need `Action: Allocate Resources` or `Action: Manage Resources`.
 - `PUT /sites/{id}/status` needs `Action: Allocate Resources` or `Action: Manage Resources`; it takes `ResourceSiteStatusRequest`.
+- `GET /equipment-categories` needs only the page grant; `POST /equipment-categories`, `PUT /equipment-categories/{key}`, and `DELETE /equipment-categories/{key}` need `RequireAdministrator` and take `EquipmentCategoryRequest`.
 - `GET /readiness-brief` and `GET /readiness-brief/status` need only the page grant; `POST /readiness-brief/generate` needs `Action: Allocate Resources` or `Action: Manage Resources`. Generation runs on the shared `DashboardBriefGenerationState` (process-local progress, restore-aware) with [`ReadinessBriefCommands`](../../NocIfc.Application/Features/Resources/ReadinessBriefCommands.md).
 - `PUT /home-base` needs `RequireAdministrator`.
 

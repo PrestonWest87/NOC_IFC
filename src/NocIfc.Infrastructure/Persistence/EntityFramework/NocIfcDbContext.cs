@@ -42,6 +42,8 @@ public partial class NocIfcDbContext : DbContext
 
     public virtual DbSet<Equipment> Equipment { get; set; }
 
+    public virtual DbSet<EquipmentCategory> EquipmentCategories { get; set; }
+
     public virtual DbSet<FiberEmailContact> FiberEmailContacts { get; set; }
 
     public virtual DbSet<GeojsonCache> GeojsonCaches { get; set; }
@@ -603,8 +605,6 @@ public partial class NocIfcDbContext : DbContext
         {
             entity.ToTable("equipment", table =>
             {
-                table.HasCheckConstraint("ck_equipment_category",
-                    "category IN ('MOBILE_GENERATOR', 'STATIC_GENERATOR', 'REPLACEMENT_EQUIPMENT')");
                 table.HasCheckConstraint("ck_equipment_status",
                     "status IN ('READY', 'DEPLOYED', 'MAINTENANCE')");
                 table.HasCheckConstraint("ck_equipment_location_kind",
@@ -621,6 +621,7 @@ public partial class NocIfcDbContext : DbContext
 
             entity.HasIndex(e => e.SiteId, "ix_equipment_site_id");
             entity.HasIndex(e => e.TechId, "ix_equipment_tech_id");
+            entity.HasIndex(e => e.Category, "ix_equipment_category");
 
             entity.Property(e => e.Id).HasColumnName("id");
             entity.Property(e => e.Name).HasColumnType("VARCHAR(128)").HasColumnName("name");
@@ -638,6 +639,17 @@ public partial class NocIfcDbContext : DbContext
 
             entity.HasOne(d => d.Site).WithMany().HasForeignKey(d => d.SiteId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(d => d.Tech).WithMany(p => p.Equipment).HasForeignKey(d => d.TechId).OnDelete(DeleteBehavior.Restrict);
+            // Equipment types are data, not a CHECK: a type in use cannot be deleted.
+            entity.HasOne(d => d.CategoryNavigation).WithMany().HasForeignKey(d => d.Category).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<EquipmentCategory>(entity =>
+        {
+            entity.ToTable("equipment_categories");
+            entity.HasKey(e => e.Key);
+            entity.Property(e => e.Key).HasColumnType("VARCHAR(32)").HasColumnName("key");
+            entity.Property(e => e.Label).HasColumnType("VARCHAR(64)").HasColumnName("label");
+            entity.Property(e => e.SortOrder).HasColumnName("sort_order");
         });
 
         modelBuilder.Entity<Personnel>(entity =>

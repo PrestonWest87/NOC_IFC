@@ -17,7 +17,7 @@
 
 ## Data (`resources/resources.ts`)
 
-`useResourceData()` loads `GET /resources/home-base`, plus `GET /resources/sites`, `GET /resources/equipment`, and `GET /resources/personnel`, which poll every 30 seconds. Only fiber sites (location type containing "fiber") come back from `/resources/sites`, so the map and every site picker list fiber sites only. Each site carries Resource Allocation's own `status` (`DOWN`, `DEGRADED`, or `GOOD`; set by hand, never from AIOps). `SITE_STATUS` gives each its label, map color, and badge tone (red Site down, yellow Site degraded, green Site good), `byUrgency` orders sites down, then degraded, then good, then by name, and `useSetSiteStatus()` sends `PUT /resources/sites/{id}/status`. The file also holds the status and category labels with their badge tones, the status/location rules mirrored from the server, and `useAssign()`, which sends allocation changes to the `/assignment` routes one record at a time and refreshes both lists afterwards. The calls are not atomic; a mid-batch failure is reported as a toast and leaves earlier changes in place.
+`useResourceData()` loads `GET /resources/home-base` and `GET /resources/equipment-categories` (`categories` in list order and `categoryLabels` by key, used by every type picker, filter, label, and breakdown), plus `GET /resources/sites`, `GET /resources/equipment`, and `GET /resources/personnel`, which poll every 30 seconds. Only fiber sites (location type containing "fiber") come back from `/resources/sites`, so the map and every site picker list fiber sites only. Each site carries Resource Allocation's own `status` (`DOWN`, `DEGRADED`, or `GOOD`; set by hand, never from AIOps). `SITE_STATUS` gives each its label, map color, and badge tone (red Site down, yellow Site degraded, green Site good), `byUrgency` orders sites down, then degraded, then good, then by name, and `useSetSiteStatus()` sends `PUT /resources/sites/{id}/status`. The file also holds the status and category labels with their badge tones, the status/location rules mirrored from the server, and `useAssign()`, which sends allocation changes to the `/assignment` routes one record at a time and refreshes both lists afterwards. The calls are not atomic; a mid-batch failure is reported as a toast and leaves earlier changes in place.
 
 ## Allocation board
 
@@ -34,7 +34,7 @@ Movable means not permanently installed; permanent installs belong to their site
 
 `ReadinessDialog` takes the card that opened it. **Overall readiness** shows the overall score and each category's score, points, and share of all items, then every category section. The other cards show only their own section. A section has a progress bar and a table of status counts with what each status scores, plus:
 
-- **Equipment:** ready counts by category, how many sites deployed equipment is at, and how many permanently installed items are left out. Opened from its own card, it also lists every item that is not ready, with its status and location.
+- **Equipment:** ready counts for every equipment type in admin list order (including types with no items), how many sites deployed equipment is at, and how many permanently installed items are left out. Opened from its own card, it also lists every item that is not ready, with its status and location.
 - **Techs:** opened from its own card, every tech with status and site, available first.
 - **Fiber sites:** the down and degraded sites, most urgent first, marking any with no resources assigned.
 

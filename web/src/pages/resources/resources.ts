@@ -62,9 +62,9 @@ export function readiness({ equipment, personnel, sites }: { equipment: Equipmen
 export const percentOf = (points: number, total: number) => total ? Math.round((100 * points) / total) : null;
 export const readinessTone = (percent: number | null): Tone => percent == null ? "neutral" : percent >= 60 ? "success" : percent >= 30 ? "alert" : "danger";
 
-export const CATEGORIES: Record<string, string> = {
-  MOBILE_GENERATOR: "Mobile generator", STATIC_GENERATOR: "Static generator", REPLACEMENT_EQUIPMENT: "Replacement equipment",
-};
+/** An administrator-managed equipment type (Administration → Facilities & sites). Equipment stores the key. */
+export type EquipmentCategory = { key: string; label: string; sort_order: number; item_count: number };
+export const CATEGORIES_KEY = ["resources-equipment-categories"];
 export const EQUIPMENT_STATUSES: Record<string, { label: string; tone: Tone }> = {
   READY: { label: "Ready", tone: "success" },
   DEPLOYED: { label: "Deployed", tone: "info" },
@@ -103,14 +103,18 @@ export function useResourceData() {
   const home = useQuery({ queryKey: ["resources-home-base"], queryFn: () => api.get<HomeBase>("/resources/home-base").then(r => r.data) });
   const sites = useQuery({ queryKey: SITES_KEY, queryFn: () => api.get<ResourceSite[]>("/resources/sites").then(r => r.data), refetchInterval: POLL_MS });
   const equipment = useQuery({ queryKey: EQUIPMENT_KEY, queryFn: () => api.get<Equipment[]>("/resources/equipment").then(r => r.data), refetchInterval: POLL_MS });
+  const categories = useQuery({ queryKey: CATEGORIES_KEY, queryFn: () => api.get<EquipmentCategory[]>("/resources/equipment-categories").then(r => r.data) });
   const personnel = useQuery({ queryKey: PERSONNEL_KEY, queryFn: () => api.get<Personnel[]>("/resources/personnel").then(r => r.data), refetchInterval: POLL_MS });
   return {
     home: home.data?.name ?? "LR Campus",
     sites: sites.data ?? [],
     equipment: equipment.data ?? [],
     personnel: personnel.data ?? [],
+    categories: categories.data ?? [],
+    /** Type label by key, in admin list order; an unknown key falls back to itself where it is read. */
+    categoryLabels: Object.fromEntries((categories.data ?? []).map(category => [category.key, category.label])) as Record<string, string>,
     loading: sites.isPending || equipment.isPending || personnel.isPending,
-    failed: [sites, equipment, personnel].find(query => query.isError),
+    failed: [sites, equipment, personnel, categories].find(query => query.isError),
   };
 }
 export type ResourceData = ReturnType<typeof useResourceData>;

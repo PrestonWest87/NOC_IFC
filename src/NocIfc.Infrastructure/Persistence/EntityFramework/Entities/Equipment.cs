@@ -31,4 +31,6 @@ public partial class Equipment
     public virtual MonitoredLocation? Site { get; set; }
 
     public virtual Personnel? Tech { get; set; }
+
+    public virtual EquipmentCategory CategoryNavigation { get; set; } = null!;
 }

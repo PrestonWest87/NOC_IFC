@@ -34,6 +34,7 @@ public sealed class ResourcesControllerTests : IDisposable
     [InlineData(nameof(ResourcesController.GetHomeBase))]
     [InlineData(nameof(ResourcesController.GetSites))]
     [InlineData(nameof(ResourcesController.GetReadinessBrief))]
+    [InlineData(nameof(ResourcesController.GetEquipmentCategories))]
     [InlineData(nameof(ResourcesController.GetReadinessBriefStatus))]
     public async Task ReadsNeedThePageGrantOnly(string action)
     {
@@ -69,6 +70,16 @@ public sealed class ResourcesControllerTests : IDisposable
         Assert.Null(await AuthorizeAsync(action, Allocator));
         Assert.Null(await AuthorizeAsync(action, Manager));
         Assert.Equal(StatusCodes.Status403Forbidden, (await AuthorizeAsync(action, Viewer))?.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(nameof(ResourcesController.CreateEquipmentCategory))]
+    [InlineData(nameof(ResourcesController.RenameEquipmentCategory))]
+    [InlineData(nameof(ResourcesController.DeleteEquipmentCategory))]
+    public async Task EquipmentTypeChangesNeedAnAdministrator(string action)
+    {
+        Assert.Null(await AuthorizeAsync(action, Admin));
+        Assert.Equal(StatusCodes.Status403Forbidden, (await AuthorizeAsync(action, Manager))?.StatusCode);
     }
 
     [Fact]

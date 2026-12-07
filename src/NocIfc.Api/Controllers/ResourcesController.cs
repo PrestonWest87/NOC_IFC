@@ -144,6 +144,33 @@ public sealed class ResourcesController(ResourceCommands resources) : Controller
     public Task<IActionResult> SetSiteStatus(int id, [FromBody] ResourceSiteStatusRequest request, CancellationToken cancellationToken) =>
         Write(async actor => Ok(ResourceSiteResponse.From(await resources.SetSiteStatusAsync(id, request.Status, actor, cancellationToken))));
 
+    /// <summary>Equipment types in list order with how many items use each; every Resource Allocation picker uses this list.</summary>
+    [HttpGet("equipment-categories")]
+    public async Task<IActionResult> GetEquipmentCategories(CancellationToken cancellationToken) =>
+        Ok((await resources.GetEquipmentCategoriesAsync(cancellationToken)).Select(EquipmentCategoryResponse.From).ToArray());
+
+    [HttpPost("equipment-categories")]
+    [RequireAdministrator]
+    public Task<IActionResult> CreateEquipmentCategory([FromBody] EquipmentCategoryRequest request, CancellationToken cancellationToken) =>
+        Write(async actor => StatusCode(StatusCodes.Status201Created,
+            EquipmentCategoryResponse.From(await resources.CreateEquipmentCategoryAsync(request.Label, actor, cancellationToken))));
+
+    /// <summary>Renames a type; its key, and so every item's stored type, stays the same.</summary>
+    [HttpPut("equipment-categories/{key}")]
+    [RequireAdministrator]
+    public Task<IActionResult> RenameEquipmentCategory(string key, [FromBody] EquipmentCategoryRequest request, CancellationToken cancellationToken) =>
+        Write(async actor => Ok(EquipmentCategoryResponse.From(await resources.RenameEquipmentCategoryAsync(key, request.Label, actor, cancellationToken))));
+
+    /// <summary>Deletes a type no equipment uses (422 while any item still has it).</summary>
+    [HttpDelete("equipment-categories/{key}")]
+    [RequireAdministrator]
+    public Task<IActionResult> DeleteEquipmentCategory(string key, CancellationToken cancellationToken) =>
+        Write(async actor =>
+        {
+            await resources.DeleteEquipmentCategoryAsync(key, actor, cancellationToken);
+            return Ok(new { status = "ok" });
+        });
+
     /// <summary>The latest readiness brief: <c>{content, generated_at}</c>, both null before the first one.</summary>
     [HttpGet("readiness-brief")]
     public async Task<IActionResult> GetReadinessBrief([FromServices] ReadinessBriefCommands briefs, CancellationToken cancellationToken) =>

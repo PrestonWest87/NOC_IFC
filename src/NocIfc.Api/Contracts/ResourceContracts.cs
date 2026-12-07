@@ -87,6 +87,21 @@ public sealed record ResourceSiteResponse(
         site.LocationType, site.Status, site.UpdatedAt, site.UpdatedBy);
 }
 
+public sealed record EquipmentCategoryResponse(
+    [property: JsonPropertyName("key")] string Key,
+    [property: JsonPropertyName("label")] string Label,
+    [property: JsonPropertyName("sort_order")] int SortOrder,
+    [property: JsonPropertyName("item_count")] int ItemCount)
+{
+    public static EquipmentCategoryResponse From(EquipmentCategoryEntry entry) => new(entry.Key, entry.Label, entry.SortOrder, entry.ItemCount);
+}
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed class EquipmentCategoryRequest
+{
+    [JsonPropertyName("label")] public string? Label { get; init; }
+}
+
 public sealed record ReadinessBriefResponse(
     [property: JsonPropertyName("content")] string? Content,
     [property: JsonPropertyName("generated_at")] DateTime? GeneratedAt)

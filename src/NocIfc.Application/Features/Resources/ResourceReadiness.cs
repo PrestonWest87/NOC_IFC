@@ -21,8 +21,11 @@ public sealed record ResourceReadiness(
     private static readonly Dictionary<string, double> SiteScore = new(StringComparer.Ordinal) { ["GOOD"] = 1, ["DEGRADED"] = 0.5, ["DOWN"] = 0 };
 
     public static ResourceReadiness Build(
-        IReadOnlyList<EquipmentEntry> equipment, IReadOnlyList<PersonnelEntry> personnel, IReadOnlyList<ResourceSiteEntry> sites, HomeBase home)
+        IReadOnlyList<EquipmentEntry> equipment, IReadOnlyList<PersonnelEntry> personnel, IReadOnlyList<ResourceSiteEntry> sites, HomeBase home,
+        IReadOnlyList<EquipmentCategoryEntry> categories)
     {
+        var labels = categories.ToDictionary(category => category.Key, category => category.Label, StringComparer.Ordinal);
+        string Label(string key) => labels.GetValueOrDefault(key, key);
         var movable = equipment.Where(item => !item.IsPermanent).ToArray();
         var equipmentScore = new ReadinessScore(movable.Count(item => item.Status == "READY"), movable.Length);
         var personnelScore = new ReadinessScore(personnel.Count(tech => tech.Status == "AVAILABLE"), personnel.Count);
@@ -39,9 +42,15 @@ public sealed record ResourceReadiness(
         text.AppendLine(CultureInfo.InvariantCulture, $"Home base: {home.Name}");
         text.AppendLine(CultureInfo.InvariantCulture, $"Overall readiness: {Describe(overall)}");
         text.AppendLine(CultureInfo.InvariantCulture, $"Equipment readiness: {Describe(equipmentScore)} movable items Ready. {Counts(movable.Select(item => item.Status), ["READY", "DEPLOYED", "MAINTENANCE"])}. {equipment.Count - movable.Length} permanently installed item(s) not counted.");
-        foreach (var category in movable.GroupBy(item => item.Category).OrderBy(group => group.Key, StringComparer.Ordinal))
+        // Every configured type, in admin list order, including types with no items yet; then any unlisted key.
+        foreach (var key in categories.Select(category => category.Key).Concat(movable.Select(item => item.Category)).Distinct(StringComparer.Ordinal))
         {
-            text.AppendLine(CultureInfo.InvariantCulture, $"  {category.Key}: {category.Count(item => item.Status == "READY")} of {category.Count()} Ready");
+            var items = movable.Where(item => item.Category == key).ToArray();
+            var installed = equipment.Count(item => item.IsPermanent && item.Category == key);
+            var note = installed == 0 ? "" : $"; {installed} permanently installed, not counted";
+            text.AppendLine(items.Length == 0
+                ? $"  {Label(key)}: no movable items{note}"
+                : string.Create(CultureInfo.InvariantCulture, $"  {Label(key)}: {items.Count(item => item.Status == "READY")} of {items.Length} Ready ({items.Count(item => item.Status == "DEPLOYED")} deployed, {items.Count(item => item.Status == "MAINTENANCE")} in maintenance{note})"));
         }
         text.AppendLine(CultureInfo.InvariantCulture, $"Tech readiness: {Describe(personnelScore)} techs Available. {Counts(personnel.Select(tech => tech.Status), ["AVAILABLE", "EN_ROUTE", "ON_SITE", "RETURNING", "OFF_DUTY"])}.");
         text.AppendLine(CultureInfo.InvariantCulture, $"Fiber site readiness: {Describe(siteScore)}. {Counts(sites.Select(site => site.Status), ["DOWN", "DEGRADED", "GOOD"])}.");
@@ -69,7 +78,7 @@ public sealed record ResourceReadiness(
         if (notReady.Length == 0) text.AppendLine("- none");
         foreach (var item in notReady)
         {
-            text.AppendLine(CultureInfo.InvariantCulture, $"- {item.Name} ({item.Category}) [{item.Status}] at {Location(item, home)}: {item.StatusDescription}");
+            text.AppendLine(CultureInfo.InvariantCulture, $"- {item.Name} ({Label(item.Category)}) [{item.Status}] at {Location(item, home)}: {item.StatusDescription}");
         }
 
         text.AppendLine().AppendLine("Techs:");

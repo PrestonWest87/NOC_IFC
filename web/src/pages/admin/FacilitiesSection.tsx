@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ScatterplotLayer } from "@deck.gl/layers";
 import type { PickingInfo } from "@deck.gl/core";
-import { Download, MapPin, RefreshCw, Save, Upload, Users } from "lucide-react";
+import { Download, MapPin, Plus, RefreshCw, Save, Trash2, Upload, Users } from "lucide-react";
 import { ConusMap } from "../../components/ConusMap";
 import { SectionHeader } from "../../components/ui/SectionNav";
 import { Panel } from "../../components/ui/PageShell";
@@ -16,7 +16,7 @@ import api, { getApiErrorMessage } from "../../utils/api";
 import { toast } from "../../utils/toast";
 import { SiteContactsDialog } from "./SiteContactsDialog";
 import { CsvImportControl } from "../../components/CsvImportControl";
-import { exportEquipmentCsv, exportPersonnelCsv, useCsvImport, type Equipment, type Personnel } from "../resources/resources";
+import { CATEGORIES_KEY, EQUIPMENT_KEY, exportEquipmentCsv, exportPersonnelCsv, useCsvImport, type Equipment, type EquipmentCategory, type Personnel } from "../resources/resources";
 
 /** Monitored location as returned by `/settings/facilities`; unknown fields are kept and sent back on save. */
 type Location = {
@@ -60,6 +60,7 @@ export function FacilitiesSection({ canEdit }: { canEdit: boolean }) {
         </Notice>
       )}
       {canEdit && <HomeBasePanel locations={locations} />}
+      {canEdit && <EquipmentTypesPanel />}
       {canEdit && <ResourceCsvPanel />}
       <FacilityMap locations={locations} loading={locationsQuery.isLoading} />
       {!canEdit && <Directory locations={locations} />}
@@ -103,6 +104,78 @@ function HomeBasePanel({ locations }: { locations: Location[] }) {
           <Button variant="primary" icon={Save} loading={save.isPending} onClick={() => save.mutate(draft ? Number(draft) : null)}>Save</Button>
         )}
       </div>
+    </Panel>
+  );
+}
+
+/**
+ * Equipment types for Resource Allocation (administrator-only, like the API). A rename keeps the type's key, so items keep
+ * their type; a type still used by equipment cannot be deleted. New types appear in every picker, filter, and breakdown.
+ */
+function EquipmentTypesPanel() {
+  const queryClient = useQueryClient();
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [label, setLabel] = useState("");
+  const types = useQuery({ queryKey: CATEGORIES_KEY, queryFn: () => api.get<EquipmentCategory[]>("/resources/equipment-categories").then(r => r.data) });
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: CATEGORIES_KEY });
+    queryClient.invalidateQueries({ queryKey: EQUIPMENT_KEY });
+  };
+  const failed = (title: string) => (error: unknown) => toast({ tone: "danger", title, message: getApiErrorMessage(error) });
+  const create = useMutation({
+    mutationFn: () => api.post<EquipmentCategory>("/resources/equipment-categories", { label }).then(r => r.data),
+    onSuccess: type => { setLabel(""); refresh(); toast({ tone: "success", title: `${type.label} added` }); },
+    onError: failed("Equipment type not added"),
+  });
+  const rename = useMutation({
+    mutationFn: ({ key, label: next }: { key: string; label: string }) => api.put<EquipmentCategory>(`/resources/equipment-categories/${encodeURIComponent(key)}`, { label: next }).then(r => r.data),
+    onSuccess: type => { setDrafts(({ [type.key]: _saved, ...rest }) => rest); refresh(); toast({ tone: "success", title: `Renamed to ${type.label}` }); },
+    onError: failed("Equipment type not renamed"),
+  });
+  const remove = useMutation({
+    mutationFn: (type: EquipmentCategory) => api.delete(`/resources/equipment-categories/${encodeURIComponent(type.key)}`).then(() => type),
+    onSuccess: type => { refresh(); toast({ tone: "success", title: `${type.label} deleted` }); },
+    onError: failed("Equipment type not deleted"),
+  });
+  const pending = create.isPending || rename.isPending || remove.isPending;
+
+  return (
+    <Panel flush title="Equipment types" description="Types for Resource Allocation equipment. Renaming keeps every item's type; a type in use cannot be deleted.">
+      {types.isPending ? <div className="p-5"><Skeleton className="h-32" /></div>
+        : types.isError ? <div className="p-5"><Notice tone="danger">{getApiErrorMessage(types.error, "Equipment types could not be loaded.")}</Notice></div> : (
+        <Table minWidth={560} compact>
+          <thead><tr><Th>Type</Th><Th className="w-28">Items</Th><Th className="w-40" aria-label="Actions" /></tr></thead>
+          <tbody>
+            {types.data.map(type => {
+              const draft = drafts[type.key] ?? type.label;
+              const changed = draft.trim() !== type.label;
+              return (
+                <tr key={type.key}>
+                  <Td className="py-2">
+                    <Input aria-label={`${type.label} name`} className="h-8" maxLength={64} value={draft} disabled={pending}
+                      onChange={event => setDrafts(current => ({ ...current, [type.key]: event.target.value }))} />
+                  </Td>
+                  <Td className="tabular-nums">{type.item_count}</Td>
+                  <Td className="py-2">
+                    <div className="flex justify-end gap-1">
+                      <Button size="sm" variant={changed ? "primary" : "secondary"} icon={Save} disabled={!changed || !draft.trim() || pending}
+                        onClick={() => rename.mutate({ key: type.key, label: draft.trim() })}>Save</Button>
+                      <ConfirmButton size="icon-sm" variant="ghost" icon={Trash2} className="text-accent-red" aria-label={`Delete ${type.label}`}
+                        tooltip={type.item_count ? `Used by ${type.item_count} item(s)` : "Delete type"} disabled={type.item_count > 0 || pending}
+                        confirmTitle={`Delete ${type.label}?`} confirmDescription="No equipment uses this type. It is removed from every picker." confirmLabel="Delete"
+                        onConfirm={() => remove.mutate(type)} />
+                    </div>
+                  </Td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </Table>
+      )}
+      <form className="flex flex-wrap items-end gap-2 border-t border-line px-5 py-3" onSubmit={event => { event.preventDefault(); if (label.trim()) create.mutate(); }}>
+        <Field label="New type" className="min-w-64 flex-1"><Input maxLength={64} value={label} placeholder="Fuel trailer" onChange={event => setLabel(event.target.value)} /></Field>
+        <Button type="submit" size="sm" icon={Plus} loading={create.isPending} disabled={!label.trim() || pending} className="h-9">Add type</Button>
+      </form>
     </Panel>
   );
 }

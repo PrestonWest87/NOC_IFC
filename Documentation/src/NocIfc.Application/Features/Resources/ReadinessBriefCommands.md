@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Generates the Resource Allocation readiness brief. It reads equipment, techs, fiber sites, and the home base from [`IResourceStore`](../../Abstractions/Resources/IResourceStore.md), builds [`ResourceReadiness`](ResourceReadiness.md), and sends its facts to the configured LLM in one request (no map-reduce; the input is small). The system prompt requires these Markdown sections: Readiness Summary (BLUF), Readiness Scores, Fiber Site Status, Equipment, Field Technicians, Recommended Actions, and an AI-generated-content footer. It tells the model to quote the precomputed scores exactly and use only the named resources. Temperature 0.3, at most 4,096 tokens, 300-second timeout.
+Generates the Resource Allocation readiness brief. It reads equipment, equipment types, techs, fiber sites, and the home base from [`IResourceStore`](../../Abstractions/Resources/IResourceStore.md), builds [`ResourceReadiness`](ResourceReadiness.md), and sends its facts to the configured LLM in one request (no map-reduce; the input is small). The system prompt requires these Markdown sections: Readiness Summary (BLUF), Readiness Scores, Fiber Site Status, Equipment, Field Technicians, Recommended Actions, and an AI-generated-content footer. It tells the model to quote the precomputed scores exactly and use only the named resources. Temperature 0.3, at most 4,096 tokens, 300-second timeout.
 
 ## Behavior
 

@@ -8,8 +8,8 @@ import { Checkbox, Field, Input, Select, Textarea } from "../../components/ui/Fo
 import api, { getApiErrorMessage } from "../../utils/api";
 import { toast } from "../../utils/toast";
 import {
-  CATEGORIES, EQUIPMENT_KEY, EQUIPMENT_STATUSES, PERSONNEL_KEY, PERSONNEL_STATUSES, STATUS_LOCATIONS, locationKinds,
-  type Equipment, type Personnel, type ResourceSite,
+  EQUIPMENT_KEY, EQUIPMENT_STATUSES, PERSONNEL_KEY, PERSONNEL_STATUSES, STATUS_LOCATIONS, locationKinds,
+  type Equipment, type EquipmentCategory, type Personnel, type ResourceSite,
 } from "./resources";
 
 /** Create (no id) or update a record, refresh the given lists, toast, and close. */
@@ -45,13 +45,13 @@ function SaveFooter({ formId, pending, onClose }: { formId: string; pending: boo
   );
 }
 
-export function EquipmentDialog({ item, sites, techs, home, onClose }: {
-  item: Equipment | null; sites: ResourceSite[]; techs: Personnel[]; home: string; onClose: () => void;
+export function EquipmentDialog({ item, categories, sites, techs, home, onClose }: {
+  item: Equipment | null; categories: EquipmentCategory[]; sites: ResourceSite[]; techs: Personnel[]; home: string; onClose: () => void;
 }) {
   const formId = useId();
   const kinds = locationKinds(home);
   const [form, setForm] = useState({
-    name: item?.name ?? "", category: item?.category ?? "MOBILE_GENERATOR", status: item?.status ?? "READY",
+    name: item?.name ?? "", category: item?.category ?? categories[0]?.key ?? "", status: item?.status ?? "READY",
     status_description: item?.status_description ?? "", location_kind: item?.location.kind ?? "CAMPUS",
     site_id: item?.location.kind === "SITE" ? String(item.location.site_id ?? "") : "",
     tech_id: item?.location.tech_id ? String(item.location.tech_id) : "",
@@ -87,7 +87,7 @@ export function EquipmentDialog({ item, sites, techs, home, onClose }: {
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Category">
             <Select value={form.category} onChange={event => set("category")(event.target.value)}>
-              {Object.entries(CATEGORIES).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
+              {categories.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
             </Select>
           </Field>
           <Field label="Status">
