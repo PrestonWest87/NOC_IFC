@@ -27,6 +27,7 @@ export const NAV_GROUPS: { label: string; routes: PageRoute[] }[] = [
       { path: "/", page: "Global Dashboards", icon: LayoutDashboard, load: () => import("../pages/DashboardPage").then(m => ({ default: m.DashboardPage })) },
       { path: "/threat-telemetry", page: "Threat Telemetry", icon: Globe, load: () => import("../pages/ThreatTelemetryPage").then(m => ({ default: m.ThreatTelemetryPage })) },
       { path: "/regional-grid", page: "Regional Grid", icon: Map, load: () => import("../pages/RegionalGridPage").then(m => ({ default: m.RegionalGridPage })) },
+      { path: "/resources", page: "Resource Allocation", icon: Boxes, load: () => import("../pages/ResourcesPage").then(m => ({ default: m.ResourcesPage })) },
     ],
   },
   {
@@ -37,7 +38,6 @@ export const NAV_GROUPS: { label: string; routes: PageRoute[] }[] = [
       { path: "/shift-logbook", page: "Shift Logbook", icon: BookOpen, load: () => import("../pages/ShiftLogbookPage").then(m => ({ default: m.ShiftLogbookPage })) },
       { path: "/reporting", page: "Reporting & Briefings", icon: FileText, load: () => import("../pages/ReportingPage").then(m => ({ default: m.ReportingPage })) },
       { path: "/operational-email", page: "Operational Email", icon: Mail, load: () => import("../pages/OperationalEmailPage").then(m => ({ default: m.OperationalEmailPage })) },
-      { path: "/resources", page: "Resource Allocation", icon: Boxes, load: () => import("../pages/ResourcesPage").then(m => ({ default: m.ResourcesPage })) },
     ],
   },
   {

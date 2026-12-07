@@ -11,12 +11,12 @@ Defines the protected pages: route, backend page-permission key, navigation icon
 | Situational awareness | `/` | `Global Dashboards` | `LayoutDashboard` |
 | | `/threat-telemetry` | `Threat Telemetry` | `Globe` |
 | | `/regional-grid` | `Regional Grid` | `Map` |
+| | `/resources` | `Resource Allocation` | `Boxes` |
 | Operations | `/threat-hunting` | `Threat Hunting & IOCs` | `ShieldCheck` |
 | | `/aiops-rca` | `AIOps RCA` | `Radio` |
 | | `/shift-logbook` | `Shift Logbook` | `BookOpen` |
 | | `/reporting` | `Reporting & Briefings` | `FileText` |
 | | `/operational-email` | `Operational Email` | `Mail` |
-| | `/resources` | `Resource Allocation` | `Boxes` |
 | Analysis & administration | `/keyword-analysis` | `Keyword Analysis` | `ChartLine` |
 | | `/admin` | `Settings & Admin` (label **Administration**; shown only when `canOpenAdmin`) | `Settings` |
 
