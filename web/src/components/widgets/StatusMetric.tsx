@@ -31,7 +31,7 @@ export function StatusMetric({ label, level, value, detail, onClick }: {
     {value && <span className="font-mono text-fg tabular-nums">{value}</span>}
   </>;
   return (
-    <Tooltip wide content={
+    <Tooltip wide interactive content={
       <span className="grid gap-1 py-0.5">
         {detail.map((line, index) => <span key={index} className="flex items-start gap-2"><span className="mt-1"><Dot level={line.level} /></span>{line.text}</span>)}
         {onClick && <span className="mt-0.5 text-fg-muted">Select to open</span>}
