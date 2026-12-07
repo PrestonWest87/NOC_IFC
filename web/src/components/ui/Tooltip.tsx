@@ -10,7 +10,7 @@ const EDGE = 8;
  * never clipped by scrolling containers. It repeats the trigger's accessible name, so it is hidden from
  * assistive technology (`aria-hidden`); the trigger must carry its own `aria-label`.
  */
-export function Tooltip({ content, wide = false, children }: { content: ReactNode; wide?: boolean; children: ReactNode }) {
+export function Tooltip({ content, wide = false, side = "top", children }: { content: ReactNode; wide?: boolean; side?: "top" | "right"; children: ReactNode }) {
   const triggerRef = useRef<HTMLSpanElement>(null);
   const tipRef = useRef<HTMLSpanElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -23,6 +23,11 @@ export function Tooltip({ content, wide = false, children }: { content: ReactNod
     if (!tip.matches(":popover-open")) tip.showPopover();
     const box = trigger.getBoundingClientRect();
     const { width, height } = tip.getBoundingClientRect();
+    if (side === "right") {
+      tip.style.top = `${Math.max(box.top + box.height / 2 - height / 2, EDGE)}px`;
+      tip.style.left = `${box.right + GAP}px`;
+      return;
+    }
     const above = box.top - height - GAP;
     const top = above >= EDGE ? above : box.bottom + GAP;
     const left = Math.min(Math.max(box.left + box.width / 2 - width / 2, EDGE), window.innerWidth - width - EDGE);

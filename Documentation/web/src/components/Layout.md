@@ -18,6 +18,7 @@ Workspace shell rendered once by `ProtectedLayout` in `App.tsx` and kept mounted
 ## Structure
 
 - **Rail:** brand block, navigation grouped by `NAV_GROUPS` (Situational awareness, Operations, Analysis & administration) filtered with `hasPagePermission` and each route's optional `visible` check (Admin requires `canOpenAdmin`); labels use the route `label` when set. Empty groups are omitted. Links are `NavLink`s; hovering or focusing a link preloads that page's lazy chunk. The footer shows the AIOps live-feed state (only for users with the `AIOps RCA` page, since only they open the socket), and the user card: initials and name linking to Account settings (`/account`, preloaded on hover/focus, highlighted while open), beside a log-out button.
+- **Icon rail:** at `lg` and up, the header button beside the page title collapses the navigation to a 64px icon-only rail (and back). The choice is stored in `localStorage` (`noc_nav_collapsed`). Collapsed, group headings, the brand text, and the account name are hidden; each link keeps its label as `aria-label` and shows it in a right-side `Tooltip` on hover or keyboard focus. The small-screen drawer always shows labels.
 - **Header:** menu button (`< lg`), `NOC IFC / <page>` breadcrumb from `ROUTE_TITLES`, Central Time clock (`CentralClock`, isolated so its 15-second tick re-renders nothing else), and `ThemeToggle`, which switches between `standard` and `standard-light` and saves the choice like the Settings selector.
 - **Main:** scrolling content region for the page. The rail and header use the default cursor and no text selection (app chrome); page content stays selectable.
 - Icon-only shell buttons (menu, close, theme, log out) show tooltips through `Button`.
@@ -25,7 +26,7 @@ Workspace shell rendered once by `ProtectedLayout` in `App.tsx` and kept mounted
 
 ## Motion
 
-Icon buttons are `Button` (`ghost`, `icon`/`icon-sm`) and the feed status is a `StatusDot` from `components/ui`. The drawer slides with `ease-snappy` over a fading, lightly blurred backdrop; nav links tint smoothly and nudge their icon on hover; the breadcrumb title fades on page change; the live-feed dot pings softly when connected and pulses while reconnecting. All motion respects `prefers-reduced-motion`.
+Icon buttons are `Button` (`ghost`, `icon`/`icon-sm`) and the feed status is a `StatusDot` from `components/ui`. The drawer slides with `ease-snappy` over a fading, lightly blurred backdrop; nav links tint smoothly on hover; the breadcrumb title fades on page change; the live-feed dot pings softly when connected and pulses while reconnecting. All motion respects `prefers-reduced-motion`.
 
 ## Props
 

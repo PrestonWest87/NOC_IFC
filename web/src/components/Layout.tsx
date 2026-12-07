@@ -1,10 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
-import { LogOut, Map as MapIcon, Menu, X } from "lucide-react";
+import { LogOut, Map as MapIcon, Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { useAuth } from "../utils/AuthContext";
 import { hasActionPermission, hasPagePermission } from "../utils/permissions";
 import { ACCOUNT_PATH, NAV_GROUPS, ROUTE_TITLES } from "../utils/routeConfig";
 import { Button } from "./ui/Button";
+import { Tooltip } from "./ui/Tooltip";
 import { CentralClock, SystemStatusTicks } from "./StatusBar";
 import { SystemMarquee } from "./SystemMarquee";
 import { dismissToast, toast } from "../utils/toast";
@@ -15,6 +16,7 @@ const preloadAccount = () => void import("../pages/AccountSettingsPage");
 
 const RECOVERY_TOAST = "recovery-email-reminder";
 const RECOVERY_DISMISSED_KEY = "noc_recovery_reminder_dismissed";
+const NAV_COLLAPSED_KEY = "noc_nav_collapsed";
 
 /**
  * Account-recovery reminder toast for individual accounts without a verified recovery email.
@@ -53,13 +55,21 @@ function RecoveryEmailReminder({ user }: { user: NonNullable<ReturnType<typeof u
 
 /**
  * Workspace shell: permission-filtered navigation rail, header, and scrolling content region.
- * Below `lg` the rail is an off-canvas drawer; at `3xl`/`4xl` it widens for widescreen displays.
+ * Below `lg` the rail is an off-canvas drawer; at `3xl`/`4xl` it widens for widescreen displays. At `lg` and up it can
+ * collapse to icons only (remembered per browser), with each label shown as a tooltip.
  */
 export function Layout({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
   const { pathname } = useLocation();
   const [navOpen, setNavOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(NAV_COLLAPSED_KEY) === "1");
+  const toggleCollapsed = () => setCollapsed(value => {
+    localStorage.setItem(NAV_COLLAPSED_KEY, value ? "0" : "1");
+    return !value;
+  });
   const closeNav = () => setNavOpen(false);
+  // Collapsed styling applies only at lg+; the small-screen drawer always shows labels.
+  const hideWhenCollapsed = collapsed ? "lg:hidden" : "";
   const pageTitle = ROUTE_TITLES[pathname] ?? "Workspace";
   const displayName = user?.full_name || user?.username || "";
   const initials = displayName.split(/\s+/).map(part => part[0]).join("").slice(0, 2).toUpperCase();
@@ -75,6 +85,23 @@ export function Layout({ children }: { children: ReactNode }) {
     .map(group => ({ ...group, routes: group.routes.filter(route => hasPagePermission(user, route.page) && (route.visible?.(user) ?? true)) }))
     .filter(group => group.routes.length > 0);
 
+  const accountLink = (
+    <NavLink
+      to={ACCOUNT_PATH}
+      aria-label={collapsed ? "Account settings" : undefined}
+      onClick={closeNav}
+      onMouseEnter={preloadAccount}
+      onFocus={preloadAccount}
+      className={({ isActive }) => `flex min-w-0 flex-1 items-center gap-3 rounded-md px-1.5 py-1.5 transition-colors duration-150 hover:bg-surface-raised ${isActive ? "bg-surface-raised" : ""}`}
+    >
+      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-surface-raised text-[11px] font-bold text-fg ring-1 ring-line" aria-hidden>{initials}</span>
+      <span className={`min-w-0 flex-1 ${hideWhenCollapsed}`}>
+        <span className="block truncate text-xs font-semibold text-fg">{displayName}</span>
+        <span className="mt-0.5 block truncate text-[10px] text-fg-muted">Account settings</span>
+      </span>
+    </NavLink>
+  );
+
   return (
     <div className="flex h-dvh bg-canvas font-sans text-fg antialiased">
       <div
@@ -86,13 +113,13 @@ export function Layout({ children }: { children: ReactNode }) {
       <aside
         id="app-nav"
         aria-label="Workspace navigation"
-        className={`fixed inset-y-0 left-0 z-50 flex w-[min(17rem,85vw)] shrink-0 cursor-default flex-col select-none border-r border-line bg-surface px-4 py-5 transition-[translate,visibility] duration-300 ease-snappy lg:static lg:visible lg:w-58 lg:translate-x-0 3xl:w-63 4xl:w-70 ${navOpen ? "translate-x-0" : "invisible -translate-x-full"}`}
+        className={`fixed inset-y-0 left-0 z-50 flex w-[min(17rem,85vw)] shrink-0 cursor-default flex-col select-none border-r border-line bg-surface px-4 py-5 transition-[translate,visibility] duration-300 ease-snappy lg:static lg:visible lg:translate-x-0 ${collapsed ? "lg:w-16 lg:px-2" : "lg:w-58 3xl:w-63 4xl:w-70"} ${navOpen ? "translate-x-0" : "invisible -translate-x-full"}`}
       >
-        <div className="flex items-center gap-3 px-2">
+        <div className={`flex items-center gap-3 px-2 ${collapsed ? "lg:justify-center lg:px-0" : ""}`}>
           <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-accent-cyan/40 text-accent-cyan">
             <MapIcon className="size-5" strokeWidth={1.7} aria-hidden />
           </span>
-          <span className="min-w-0 leading-tight">
+          <span className={`min-w-0 leading-tight ${hideWhenCollapsed}`}>
             <strong className="block text-sm font-bold tracking-[.08em]">NOC INTELLIGENCE</strong>
             <span className="mt-0.5 block text-[10px] tracking-[.13em] text-fg-muted">FUSION CENTER</span>
           </span>
@@ -102,42 +129,35 @@ export function Layout({ children }: { children: ReactNode }) {
         <nav className="-mx-1 mt-6 min-h-0 flex-1 overflow-y-auto px-1">
           {groups.map(group => (
             <div key={group.label} className="mb-4 border-t border-line pt-4">
-              <p className="mb-2 px-3 text-[10px] font-semibold tracking-[.13em] text-fg-muted uppercase">{group.label}</p>
-              {group.routes.map(({ path, page, label: navLabel, icon: Icon, load }) => (
-                <NavLink
-                  key={path}
-                  to={path}
-                  end
-                  onClick={closeNav}
-                  onMouseEnter={() => void load()}
-                  onFocus={() => void load()}
-                  className={({ isActive }) => `group flex h-10 items-center gap-3 rounded-md border-l-2 px-3 text-[13px] transition-[color,background-color,border-color] duration-150 ${isActive
-                    ? "border-accent-cyan bg-surface-raised font-semibold text-fg"
-                    : "border-transparent text-fg-secondary hover:bg-surface-raised hover:text-fg"}`}
-                >
-                  <Icon className="size-[17px] shrink-0 transition-transform duration-200 ease-snappy group-hover:translate-x-0.5" strokeWidth={1.7} aria-hidden />
-                  <span className="truncate">{navLabel ?? page}</span>
-                </NavLink>
-              ))}
+              <p className={`mb-2 px-3 text-[10px] font-semibold tracking-[.13em] text-fg-muted uppercase ${hideWhenCollapsed}`}>{group.label}</p>
+              {group.routes.map(({ path, page, label: navLabel, icon: Icon, load }) => {
+                const name = navLabel ?? page;
+                const link = (
+                  <NavLink
+                    key={path}
+                    to={path}
+                    end
+                    aria-label={collapsed ? name : undefined}
+                    onClick={closeNav}
+                    onMouseEnter={() => void load()}
+                    onFocus={() => void load()}
+                    className={({ isActive }) => `group flex h-10 items-center gap-3 rounded-md border-l-2 px-3 text-[13px] transition-[color,background-color,border-color] duration-150 ${collapsed ? "lg:justify-center lg:px-0" : ""} ${isActive
+                      ? "border-accent-cyan bg-surface-raised font-semibold text-fg"
+                      : "border-transparent text-fg-secondary hover:bg-surface-raised hover:text-fg"}`}
+                  >
+                    <Icon className="size-[17px] shrink-0" strokeWidth={1.7} aria-hidden />
+                    <span className={`truncate ${hideWhenCollapsed}`}>{name}</span>
+                  </NavLink>
+                );
+                return collapsed ? <Tooltip key={path} content={name} side="right">{link}</Tooltip> : link;
+              })}
             </div>
           ))}
         </nav>
 
         <div className="border-t border-line pt-4">
-          <div className="flex items-center gap-1">
-            <NavLink
-              to={ACCOUNT_PATH}
-              onClick={closeNav}
-              onMouseEnter={preloadAccount}
-              onFocus={preloadAccount}
-              className={({ isActive }) => `flex min-w-0 flex-1 items-center gap-3 rounded-md px-1.5 py-1.5 transition-colors duration-150 hover:bg-surface-raised ${isActive ? "bg-surface-raised" : ""}`}
-            >
-              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-surface-raised text-[11px] font-bold text-fg ring-1 ring-line" aria-hidden>{initials}</span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-xs font-semibold text-fg">{displayName}</span>
-                <span className="mt-0.5 block truncate text-[10px] text-fg-muted">Account settings</span>
-              </span>
-            </NavLink>
+          <div className={`flex items-center gap-1 ${collapsed ? "lg:flex-col" : ""}`}>
+            {collapsed ? <Tooltip content={`${displayName} · Account settings`} side="right">{accountLink}</Tooltip> : accountLink}
             <Button variant="ghost" size="icon-sm" icon={LogOut} onClick={logout} aria-label="Log out" />
           </div>
         </div>
@@ -149,6 +169,8 @@ export function Layout({ children }: { children: ReactNode }) {
         <header className="flex h-14 shrink-0 cursor-default items-center gap-3 border-b border-line bg-surface select-none px-4 sm:px-6 3xl:h-16 3xl:px-10 4xl:px-16">
           <Button variant="ghost" size="icon" icon={Menu} onClick={() => setNavOpen(true)} aria-label="Open navigation"
             aria-expanded={navOpen} aria-controls="app-nav" className="-ml-1 lg:hidden" />
+          <Button variant="ghost" size="icon" icon={collapsed ? PanelLeftOpen : PanelLeftClose} onClick={toggleCollapsed}
+            aria-label={collapsed ? "Expand navigation" : "Collapse navigation to icons"} aria-pressed={collapsed} className="-ml-1 hidden lg:inline-flex" />
           <div className="flex min-w-0 items-center gap-2 text-xs">
             <span className="hidden text-fg-muted sm:inline">NOC IFC</span>
             <span className="hidden text-line sm:inline" aria-hidden>/</span>
