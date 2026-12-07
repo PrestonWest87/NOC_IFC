@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { Menu, MenuButton, MenuItem, MenuItems } from "@headlessui/react";
 import { ScatterplotLayer } from "@deck.gl/layers";
 import type { MapViewState, PickingInfo } from "@deck.gl/core";
@@ -16,10 +16,11 @@ import { Field, Input, Select } from "../../components/ui/Form";
 import type { Tone } from "../../components/ui/tones";
 import { getApiErrorMessage } from "../../utils/api";
 import { cx } from "../../utils/cx";
+import { formatInChicago } from "../../utils/timezone";
 import { toast } from "../../utils/toast";
 import {
-  CATEGORIES, PERSONNEL_STATUSES, SITE_STATUS, byUrgency, equipmentSiteId, equipmentStatus, personnelSiteId, personnelStatus, sitePriority, techContact, useAssign,
-  type Assignment, type Equipment, type Personnel, type ResourceData, type ResourceSite,
+  CATEGORIES, PERSONNEL_STATUSES, SITE_STATUS, byUrgency, equipmentSiteId, equipmentStatus, personnelSiteId, personnelStatus, techContact, useAssign, useSetSiteStatus,
+  type Assignment, type Equipment, type Personnel, type ResourceData, type ResourceSite, type SiteStatus,
 } from "./resources";
 
 const ARKANSAS_VIEW: MapViewState = { latitude: 34.85, longitude: -92.4, zoom: 6.7, pitch: 0 };
@@ -37,7 +38,6 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
   const [target, setTarget] = useState("");
   const [managing, setManaging] = useState<number | null>(null);
   const [hover, setHover] = useState<{ x: number; y: number; lines: string[] } | null>(null);
-  const allocateRef = useRef<HTMLDivElement>(null);
   const assign = useAssign();
 
   const siteName = (id: number) => sites.find(site => site.id === id)?.name ?? `Site ${id}`;
@@ -47,7 +47,7 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
     const at = (id: number) => bySite.get(id) ?? bySite.set(id, { techs: [], items: [] }).get(id)!;
     personnel.forEach(tech => { const id = personnelSiteId(tech); if (id != null) at(id).techs.push(tech); });
     equipment.forEach(item => { const id = equipmentSiteId(item); if (id != null && !item.is_permanent) at(id).items.push(item); });
-    const site = (id: number): ResourceSite => sites.find(entry => entry.id === id) ?? { id, name: `Site ${id}`, status: "up", priority: null } as ResourceSite;
+    const site = (id: number): ResourceSite => sites.find(entry => entry.id === id) ?? { id, name: `Site ${id}`, status: "GOOD" } as ResourceSite;
     return [...bySite.entries()].sort(([a], [b]) => byUrgency(site(a), site(b)));
   }, [personnel, equipment, sites]);
   const resourcesAt = (id: number): SiteResources => assignments.find(([siteId]) => siteId === id)?.[1] ?? { techs: [], items: [] };
@@ -58,7 +58,7 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
   });
 
   // Close-out actions. Equipment carried by a tech follows the tech, so moving the tech moves it too.
-  // ponytail: returned equipment comes back READY; whether it should need a check first (NOT_READY) is still open.
+  // ponytail: returned equipment comes back READY; whether it should go to MAINTENANCE for a check first is still open.
   const carriedBy = (tech: Personnel) => equipment.filter(item => item.location.tech_id === tech.id);
   const returnItem = (item: Equipment, from: string): Assignment =>
     ({ type: "equipment", id: item.id, body: { status: "READY", status_description: `Returned to ${home} from ${from}`, location_kind: "CAMPUS" } });
@@ -121,15 +121,14 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
         id: "resource-sites", data: placed, pickable: true, stroked: true,
         getPosition: site => [site.lon!, site.lat!],
         getFillColor: site => SITE_STATUS[site.status].color,
-        getRadius: site => site.status === "up" ? 2000 : 4000, radiusMinPixels: 4, radiusMaxPixels: 15,
-        getLineColor: site => site.under_maintenance ? [59, 130, 246, 255] : [255, 255, 255, 220],
-        getLineWidth: site => site.under_maintenance ? 4 : 1, lineWidthUnits: "pixels",
+        getRadius: site => site.status === "GOOD" ? 2000 : 4000, radiusMinPixels: 4, radiusMaxPixels: 15,
+        getLineColor: [255, 255, 255, 220], getLineWidth: 1, lineWidthUnits: "pixels",
       }),
-      // Orange ring: resources assigned here. Yellow ring: site cleared but resources still there. Cyan ring: the allocation target.
+      // Orange ring: resources assigned here. Cyan ring: the allocation target.
       new ScatterplotLayer<ResourceSite>({
         id: "resource-assigned", data: placed.filter(site => staffed.has(site.id)), stroked: true, filled: false,
         getPosition: site => [site.lon!, site.lat!], getRadius: 6500, radiusMinPixels: 9, radiusMaxPixels: 22,
-        getLineColor: site => site.status === "up" ? [234, 179, 8, 255] : [249, 115, 22, 255], getLineWidth: 3, lineWidthUnits: "pixels",
+        getLineColor: [249, 115, 22, 255], getLineWidth: 3, lineWidthUnits: "pixels",
       }),
       new ScatterplotLayer<ResourceSite>({
         id: "resource-target", data: placed.filter(site => String(site.id) === target), stroked: true, filled: false,
@@ -144,19 +143,11 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
     if (!site || info.layer?.id !== "resource-sites") { setHover(null); return; }
     const here = resourcesAt(site.id);
     setHover({ x: info.x, y: info.y, lines: [
-      site.name, `${SITE_STATUS[site.status].label} · ${site.alert_count} unresolved alert(s)`,
-      priorityText(site.priority),
-      site.under_maintenance ? "Under maintenance" : "",
+      site.name, SITE_STATUS[site.status].label,
       here.techs.length ? `Techs: ${here.techs.map(tech => `${tech.name} (${personnelStatus(tech.status).label})`).join(", ")}` : "",
       here.items.length ? `Equipment: ${here.items.map(item => item.name).join(", ")}` : "",
       "Click to manage this site",
     ].filter(Boolean) });
-  };
-
-  const allocateTo = (id: number) => {
-    setTarget(String(id));
-    setManaging(null);
-    requestAnimationFrame(() => allocateRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }));
   };
 
   return (
@@ -184,8 +175,6 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
                 </span>
               ))}
               <LegendRing color="#f97316" label="Resources assigned" />
-              <LegendRing color="#eab308" label="Cleared, resources still there" />
-              <LegendRing color="#3b82f6" label="Maintenance" />
             </div>
           </MapContainer>
         </div>
@@ -194,7 +183,7 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
       </div>
 
       {canAllocate && (
-        <div ref={allocateRef} className="scroll-mt-5">
+        <div>
           <AllocatePanel data={data} target={target} setTarget={setTarget} assign={run} pending={assign.isPending} />
         </div>
       )}
@@ -210,14 +199,14 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
             <div className="grid items-start gap-4 lg:grid-cols-2 2xl:grid-cols-3">
               {assignments.map(([id, here]) => {
                 const site = sites.find(entry => entry.id === id);
-                const cleared = site?.status === "up";
+                // A good site that still has resources is ready to clear.
+                const cleared = site?.status === "GOOD";
                 const present = here.techs.filter(tech => tech.status !== "RETURNING");
                 return (
-                  <section key={id} aria-label={siteName(id)} className={cx("border bg-card", cleared ? "border-accent-yellow/60" : "border-line")}>
+                  <section key={id} aria-label={siteName(id)} className={cx("border bg-card", cleared ? "border-accent-green/60" : "border-line")}>
                     <header className="flex items-center gap-2 border-b border-line px-4 py-2.5">
                       <button type="button" onClick={() => setManaging(id)} className="min-w-0 truncate text-left text-xs font-semibold text-fg hover:text-accent-cyan">{siteName(id)}</button>
-                      {cleared ? <Badge tone="warning">Cleared</Badge> : site && <Badge tone={SITE_STATUS[site.status].tone}>{SITE_STATUS[site.status].label}</Badge>}
-                      {!cleared && <PriorityBadge priority={site?.priority} />}
+                      {site && <Badge tone={SITE_STATUS[site.status].tone}>{SITE_STATUS[site.status].label}</Badge>}
                       {canAllocate && present.length > 0 && (
                         <Button size="sm" variant="ghost" icon={CheckCircle2} disabled={assign.isPending} onClick={() => clearSite(id, siteName(id), here.techs)} className="ml-auto"
                           title="Every tech here heads back with what they carry; equipment left at the site stays deployed until picked up">Clear site</Button>
@@ -237,21 +226,12 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
         const here = resourcesAt(managing);
         const installed = equipment.filter(item => item.is_permanent && item.location.site_id === managing);
         const present = here.techs.filter(tech => tech.status !== "RETURNING");
-        const cleared = site.status === "up" && (here.techs.length > 0 || here.items.length > 0);
         return (
-          <Dialog open onClose={() => setManaging(null)} title={site.name}
-            description={`${site.alert_count} unresolved alert(s)${site.loc_type ? ` · ${site.loc_type}` : ""}`}
-            footer={canAllocate && <>
-              {present.length > 0 && <Button icon={CheckCircle2} disabled={assign.isPending} onClick={() => clearSite(managing, site.name, here.techs)}>Clear site</Button>}
-              <Button variant="primary" icon={Send} onClick={() => allocateTo(managing)}>Allocate to this site</Button>
-            </>}>
+          <Dialog open onClose={() => setManaging(null)} title={site.name} size={canAllocate ? "lg" : "md"}
+            description={[site.loc_type, site.status_updated_by && `Status set by ${site.status_updated_by}${site.status_updated_at ? ` · ${formatInChicago(site.status_updated_at)}` : ""}`].filter(Boolean).join(" · ")}
+            footer={canAllocate && present.length > 0 && <Button icon={CheckCircle2} disabled={assign.isPending} onClick={() => clearSite(managing, site.name, here.techs)}>Clear site</Button>}>
             <div className="grid gap-4">
-              <div className="flex flex-wrap gap-2">
-                <Badge tone={SITE_STATUS[site.status].tone}>{SITE_STATUS[site.status].label}</Badge>
-                <PriorityBadge priority={site.priority} />
-                {cleared && <Badge tone="warning">Cleared</Badge>}
-                {site.under_maintenance && <Badge tone="info">Under maintenance</Badge>}
-              </div>
+              <SiteStatusPicker site={site} canSet={canAllocate} />
               <div>
                 <h3 className="mb-1 text-[10px] font-semibold tracking-[.1em] text-fg-muted uppercase">Resources here</h3>
                 {here.techs.length + here.items.length === 0
@@ -260,6 +240,12 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
               </div>
               {installed.length > 0 && (
                 <p className="text-[11px] text-fg-muted">Installed: {installed.map(item => `${item.name} (${equipmentStatus(item.status).label})`).join(", ")}</p>
+              )}
+              {canAllocate && (
+                <div className="border-t border-line pt-4">
+                  <h3 className="mb-2 text-[10px] font-semibold tracking-[.1em] text-fg-muted uppercase">Allocate to this site</h3>
+                  <AllocateForm data={data} target={String(managing)} assign={run} pending={assign.isPending} onAllocated={() => setManaging(null)} />
+                </div>
               )}
             </div>
           </Dialog>
@@ -277,11 +263,26 @@ function LegendRing({ color, label }: { color: string; label: string }) {
   );
 }
 
-/** Send selected techs (en route) and ready equipment (deployed, direct or carried by a selected tech) to a fiber site. */
-function AllocatePanel({ data, target, setTarget, assign, pending }: {
-  data: ResourceData; target: string; setTarget: (id: string) => void;
+type AllocateProps = {
+  data: ResourceData; target: string;
+  /** Omit to lock the form to `target` (the site dialog); the site picker is then hidden. */
+  setTarget?: (id: string) => void;
   assign: (changes: Assignment[], text: string, after?: () => void) => void; pending: boolean;
-}) {
+  /** Runs after a successful allocation only (the site dialog closes itself). */
+  onAllocated?: () => void;
+};
+
+function AllocatePanel(props: AllocateProps) {
+  return (
+    <Panel title={<span className="inline-flex items-center gap-2"><Send className="size-4 text-fg-muted" aria-hidden />Allocate</span>}
+      description="Pick a site (most urgent first), or click it on the map; then choose techs and equipment.">
+      <AllocateForm {...props} />
+    </Panel>
+  );
+}
+
+/** Send selected techs (en route) and ready equipment (deployed, direct or carried by a selected tech) to a fiber site. */
+function AllocateForm({ data, target, setTarget, assign, pending, onAllocated }: AllocateProps) {
   const [techIds, setTechIds] = useState<string[]>([]);
   const [equipmentIds, setEquipmentIds] = useState<string[]>([]);
   const [carrierChoice, setCarrierChoice] = useState("");
@@ -302,22 +303,22 @@ function AllocatePanel({ data, target, setTarget, assign, pending }: {
       ...equipmentIds.map(id => ({ type: "equipment" as const, id: Number(id), body: carrier
         ? { status: "DEPLOYED", status_description: description, location_kind: "TECH", tech_id: Number(carrier) }
         : { status: "DEPLOYED", status_description: description, location_kind: "SITE", site_id: site.id } })),
-    ], `Allocated to ${site.name}`, () => { setTechIds([]); setEquipmentIds([]); setCarrierChoice(""); setNote(""); });
+    ], `Allocated to ${site.name}`, () => { setTechIds([]); setEquipmentIds([]); setCarrierChoice(""); setNote(""); onAllocated?.(); });
   };
 
+  // Locked (in the site dialog) the form is narrow, so fields stack.
+  const locked = !setTarget;
   return (
-    <Panel title={<span className="inline-flex items-center gap-2"><Send className="size-4 text-fg-muted" aria-hidden />Allocate</span>}
-      description="Pick a site (most urgent first), or click it on the map; then choose techs and equipment.">
       <form onSubmit={submit} className="grid gap-3">
-        <div className="grid gap-3 lg:grid-cols-3">
-        <Field label="Fiber site" required>
+        <div className={cx("grid gap-3", !locked && "lg:grid-cols-3")}>
+        {setTarget && <Field label="Fiber site" required>
           <Select required value={target} onChange={event => setTarget(event.target.value)}>
             <option value="">Select a site…</option>
             {[...data.sites].sort(byUrgency).map(entry => (
-              <option key={entry.id} value={entry.id}>{entry.name} — {priorityText(entry.priority) || SITE_STATUS[entry.status].label}</option>
+              <option key={entry.id} value={entry.id}>{entry.name} — {SITE_STATUS[entry.status].label}</option>
             ))}
           </Select>
-        </Field>
+        </Field>}
         <Field label={`Techs (${techIds.length})`} hint={onDuty.length ? "On-duty techs; they go en route." : "No techs are on duty."}>
           <SearchableMultiSelect label="Techs" value={techIds} onChange={setTechIds} disabled={!onDuty.length} placeholder="Choose techs"
             options={onDuty.map(tech => ({ value: String(tech.id), label: `${tech.name} · ${personnelStatus(tech.status).label} · ${tech.site_name}` }))} />
@@ -327,7 +328,7 @@ function AllocatePanel({ data, target, setTarget, assign, pending }: {
             options={ready.map(item => ({ value: String(item.id), label: `${item.name} · ${CATEGORIES[item.category] ?? item.category} · ${item.location.label}` }))} />
         </Field>
         </div>
-        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] lg:items-start">
+        <div className={cx("grid gap-3", locked ? "sm:grid-cols-2" : "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] lg:items-start")}>
         {equipmentIds.length > 0 && (
           <Field label="Transport">
             <Select value={carrier} onChange={event => setCarrierChoice(event.target.value)}>
@@ -336,28 +337,33 @@ function AllocatePanel({ data, target, setTarget, assign, pending }: {
             </Select>
           </Field>
         )}
-        <Field label="Note" hint="Saved as the equipment's status description." className={equipmentIds.length > 0 ? "" : "lg:col-span-2"}>
+        <Field label="Note" hint="Saved as the equipment's status description." className={equipmentIds.length > 0 ? "" : locked ? "sm:col-span-2" : "lg:col-span-2"}>
           <Input maxLength={4000} value={note} placeholder={site ? `Allocated to ${site.name}` : "Allocated to …"} onChange={event => setNote(event.target.value)} />
         </Field>
-        <Button type="submit" variant="primary" icon={Send} loading={pending} disabled={!site || (techIds.length === 0 && equipmentIds.length === 0)} className="lg:mt-[22px]">
+        <Button type="submit" variant="primary" icon={Send} loading={pending} disabled={!site || (techIds.length === 0 && equipmentIds.length === 0)}
+          className={locked ? "justify-self-start sm:col-span-2" : "lg:mt-[22px]"}>
           {site ? `Allocate to ${site.name}` : "Allocate"}
         </Button>
         </div>
       </form>
-    </Panel>
   );
 }
 
-/** "P1 Critical · SLA 15 Minutes", or "" when the site has no priority. */
-function priorityText(priority: string | null | undefined) {
-  const parsed = sitePriority(priority);
-  return parsed ? `${parsed.label}${parsed.sla ? ` · SLA ${parsed.sla}` : ""}` : "";
-}
-
-/** The AIOps priority and SLA of a site that is down, as on the AIOps board. */
-function PriorityBadge({ priority }: { priority: string | null | undefined }) {
-  const parsed = sitePriority(priority);
-  return parsed && <Badge tone={parsed.tone}>{priorityText(priority)}</Badge>;
+/** The site's status: three buttons for users who can allocate, otherwise a badge. */
+function SiteStatusPicker({ site, canSet }: { site: ResourceSite; canSet: boolean }) {
+  const setStatus = useSetSiteStatus();
+  const current = SITE_STATUS[site.status];
+  if (!canSet) return <div><Badge tone={current.tone}>{current.label}</Badge></div>;
+  return (
+    <div role="radiogroup" aria-label="Site status" className="flex flex-wrap gap-2">
+      {(Object.entries(SITE_STATUS) as [SiteStatus, typeof current][]).map(([status, { label, swatch }]) => (
+        <Button key={status} size="sm" role="radio" aria-checked={site.status === status} variant={site.status === status ? "primary" : "secondary"}
+          disabled={setStatus.isPending} onClick={() => site.status !== status && setStatus.mutate({ id: site.id, status })}>
+          <span className="size-2.5 rounded-full border border-white/70" style={{ background: swatch }} aria-hidden />{label}
+        </Button>
+      ))}
+    </div>
+  );
 }
 
 /** Who and what is available at a glance, beside the map: techs by status, ready equipment, and deployed equipment. */
@@ -466,7 +472,7 @@ function Preparedness({ data }: { data: ResourceData }) {
   const generators = movable.filter(item => item.category === "MOBILE_GENERATOR");
   const deployed = movable.filter(item => item.status === "DEPLOYED");
   const covered = new Set([...personnel.map(personnelSiteId), ...movable.map(equipmentSiteId)].filter((id): id is number => id != null));
-  const down = sites.filter(site => site.status !== "up");
+  const down = sites.filter(site => site.status === "DOWN");
   const dash = data.loading;
 
   const figures: { label: string; value: string; hint: string; tone: Tone; icon: LucideIcon; title?: string }[] = [
@@ -474,11 +480,11 @@ function Preparedness({ data }: { data: ResourceData }) {
       tone: !pool ? "neutral" : readiness >= 60 ? "success" : readiness >= 30 ? "alert" : "danger",
       title: "Ready movable equipment plus available techs, out of all movable equipment and on-duty techs" },
     { label: "Generators ready", value: `${count(generators, g => g.status === "READY")} / ${generators.length}`, icon: Activity, tone: "neutral",
-      hint: `${count(generators, g => g.status === "DEPLOYED")} deployed · ${count(generators, g => g.status === "MAINTENANCE" || g.status === "NOT_READY")} unavailable` },
+      hint: `${count(generators, g => g.status === "DEPLOYED")} deployed · ${count(generators, g => g.status === "MAINTENANCE")} in maintenance` },
     { label: "Techs available", value: `${availableTechs} / ${onDuty.length}`, icon: HardHat, tone: "neutral",
       hint: `${count(onDuty, t => t.status === "EN_ROUTE")} en route · ${count(onDuty, t => t.status === "ON_SITE")} on site · ${count(onDuty, t => t.status === "RETURNING")} returning` },
     { label: "Fiber sites down", value: `${down.length} / ${sites.length}`, icon: TriangleAlert, tone: down.length ? "danger" : "neutral",
-      hint: `${count(down, site => (sitePriority(site.priority)?.tier ?? 9) <= 2)} P1/P2 · ${count(down, site => !covered.has(site.id))} with no resources` },
+      hint: `${count(sites, site => site.status === "DEGRADED")} degraded · ${count(down, site => !covered.has(site.id))} down with no resources` },
     { label: "Equipment deployed", value: String(deployed.length), icon: Truck, tone: "neutral",
       hint: `Across ${new Set(deployed.map(equipmentSiteId).filter(id => id != null)).size} site(s)` },
   ];

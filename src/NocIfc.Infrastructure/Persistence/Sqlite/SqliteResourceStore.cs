@@ -190,6 +190,68 @@ public sealed class SqliteResourceStore(SqliteConnectionFactory connections) : I
         return true;
     }
 
+    private const string SiteSelect = """
+        SELECT l.id, l.name, l.lat, l.lon, l.loc_type, COALESCE(r.status, 'GOOD'), r.updated_at, r.updated_by
+        FROM monitored_locations AS l
+        LEFT JOIN resource_site_statuses AS r ON r.site_id = l.id
+        WHERE l.name IS NOT NULL AND l.name <> '' AND lower(COALESCE(l.loc_type, '')) LIKE '%fiber%'
+        """;
+
+    public async Task<IReadOnlyList<ResourceSiteEntry>> GetFiberSitesAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        return await ReadSitesAsync(connection, null, null, cancellationToken);
+    }
+
+    public async Task<ResourceSiteEntry?> SetSiteStatusAsync(
+        int siteId, string status, AuthenticatedUser actor, CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        using var transaction = connection.BeginTransaction();
+        var before = (await ReadSitesAsync(connection, transaction, siteId, cancellationToken)).SingleOrDefault();
+        if (before is null)
+        {
+            return null;
+        }
+        await using (var upsert = connection.CreateCommand())
+        {
+            upsert.Transaction = transaction;
+            upsert.CommandText = """
+                INSERT INTO resource_site_statuses (site_id, status, updated_at, updated_by)
+                VALUES ($site_id, $status, $now, $updated_by)
+                ON CONFLICT (site_id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at, updated_by = excluded.updated_by
+                """;
+            upsert.Parameters.AddWithValue("$site_id", siteId);
+            upsert.Parameters.AddWithValue("$status", status);
+            upsert.Parameters.AddWithValue("$now", FormatDate(DateTime.UtcNow));
+            upsert.Parameters.AddWithValue("$updated_by", actor.Username);
+            await upsert.ExecuteNonQueryAsync(cancellationToken);
+        }
+        var after = (await ReadSitesAsync(connection, transaction, siteId, cancellationToken)).Single();
+        await AuditAsync(connection, transaction, actor, "resource_site_status_updated", "site", siteId, before, after, null, cancellationToken);
+        transaction.Commit();
+        return after;
+    }
+
+    private static async Task<IReadOnlyList<ResourceSiteEntry>> ReadSitesAsync(
+        SqliteConnection connection, SqliteTransaction? transaction, int? siteId, CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = SiteSelect + (siteId is null ? "" : " AND l.id = $id") + " ORDER BY l.name COLLATE NOCASE";
+        if (siteId is { } id) command.Parameters.AddWithValue("$id", id);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var rows = new List<ResourceSiteEntry>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            rows.Add(new ResourceSiteEntry(
+                reader.GetInt32(0), reader.GetString(1),
+                reader.IsDBNull(2) ? null : reader.GetDouble(2), reader.IsDBNull(3) ? null : reader.GetDouble(3),
+                ReadString(reader, 4), reader.GetString(5), reader.IsDBNull(6) ? null : ReadDateTime(reader, 6), ReadString(reader, 7)));
+        }
+        return rows;
+    }
+
     public async Task<IReadOnlyDictionary<string, int>> GetSiteIdsByNameAsync(CancellationToken cancellationToken)
     {
         await using var connection = await OpenAsync(cancellationToken);
@@ -271,7 +333,7 @@ public sealed class SqliteResourceStore(SqliteConnectionFactory connections) : I
 
     /// <summary>
     /// Moves equipment to CAMPUS and clears its site, tech, custodian, and permanent flag. DEPLOYED
-    /// equipment cannot be deployed at the home base, so it becomes NOT_READY with an explanatory
+    /// equipment cannot be deployed at the home base, so it goes into MAINTENANCE with an explanatory
     /// status description; other statuses and descriptions are kept.
     /// </summary>
     private static async Task ReturnEquipmentToHomeBaseAsync(
@@ -295,7 +357,7 @@ public sealed class SqliteResourceStore(SqliteConnectionFactory connections) : I
                         updated_at = $now, updated_by = $updated_by
                     WHERE id = $id
                     """;
-                update.Parameters.AddWithValue("$status", deployed ? "NOT_READY" : item.Status);
+                update.Parameters.AddWithValue("$status", deployed ? "MAINTENANCE" : item.Status);
                 update.Parameters.AddWithValue("$description", deployed
                     ? $"Returned to home base automatically because {reason}. Check it before redeploying."
                     : item.StatusDescription);

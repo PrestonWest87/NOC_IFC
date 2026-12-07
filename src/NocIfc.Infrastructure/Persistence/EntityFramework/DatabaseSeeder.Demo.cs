@@ -193,6 +193,11 @@ public static partial class DatabaseSeeder
         };
         context.Personnel.AddRange(techs);
         context.SaveChanges();
+        // One site of each non-good status, where demo techs are already working; every other site reads as GOOD.
+        context.ResourceSiteStatuses.AddRange(
+            new ResourceSiteStatus { SiteId = siteId["Pine Bluff Fiber Hut"], Status = "DOWN", UpdatedAt = DateTime.UtcNow, UpdatedBy = "demo seed" },
+            new ResourceSiteStatus { SiteId = siteId["Fort Smith Fiber Hut"], Status = "DEGRADED", UpdatedAt = DateTime.UtcNow, UpdatedBy = "demo seed" });
+        context.SaveChanges();
 
         Equipment Item(string name, string category, string status, string description, string kind,
             string? site = null, Personnel? tech = null, string? custodian = null, bool permanent = false) => new()
@@ -212,7 +217,7 @@ public static partial class DatabaseSeeder
             Item("Texarkana Standby Generator", "STATIC_GENERATOR", "MAINTENANCE", "Transfer switch service scheduled", "SITE", site: "Texarkana Fiber Hut", permanent: true),
             Item("Replacement Switch Kit A", "REPLACEMENT_EQUIPMENT", "READY", "Spare aggregation switch with optics", "CAMPUS"),
             Item("Replacement ONT Spares", "REPLACEMENT_EQUIPMENT", "DEPLOYED", "Swapping failed ONTs", "SITE", site: "Jonesboro Fiber Cabinet"),
-            Item("Fiber Splice Trailer", "REPLACEMENT_EQUIPMENT", "NOT_READY", "Splicer needs calibration", "CAMPUS"),
+            Item("Fiber Splice Trailer", "REPLACEMENT_EQUIPMENT", "MAINTENANCE", "Splicer needs calibration", "CAMPUS"),
         };
         context.Equipment.AddRange(equipment);
         context.SaveChanges();

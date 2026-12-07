@@ -83,8 +83,8 @@ public sealed class SqliteResourceStoreTests : IDisposable
         Assert.Empty(await _resources.GetPersonnelAsync(CancellationToken.None));
         var items = await _resources.GetEquipmentAsync(CancellationToken.None);
         Assert.All(items, item => Assert.Equal(("CAMPUS", (int?)null), (item.LocationKind, item.TechId)));
-        // DEPLOYED is not allowed at home base, so it becomes NOT_READY with an explanation; READY stays as it was.
-        Assert.Equal("NOT_READY", items[0].Status);
+        // DEPLOYED is not allowed at home base, so it goes into MAINTENANCE with an explanation; READY stays as it was.
+        Assert.Equal("MAINTENANCE", items[0].Status);
         Assert.Contains("Pat Tech was deleted", items[0].StatusDescription, StringComparison.Ordinal);
         Assert.Equal(("READY", "Fueled"), (items[1].Status, items[1].StatusDescription));
         var returned = ReadAudit().Where(item => item.Type == "resource_equipment_returned").ToArray();
@@ -190,7 +190,7 @@ public sealed class SqliteResourceStoreTests : IDisposable
         var movedTech = Assert.Single(await _resources.GetPersonnelAsync(CancellationToken.None));
         Assert.Equal(("CAMPUS", (int?)null), (movedTech.SiteKind, movedTech.SiteId));
         var items = (await _resources.GetEquipmentAsync(CancellationToken.None)).ToDictionary(item => item.Name);
-        Assert.Equal(("CAMPUS", false, "NOT_READY"), (items["Static 1"].LocationKind, items["Static 1"].IsPermanent, items["Static 1"].Status));
+        Assert.Equal(("CAMPUS", false, "MAINTENANCE"), (items["Static 1"].LocationKind, items["Static 1"].IsPermanent, items["Static 1"].Status));
         Assert.Contains("Site B", items["Static 1"].StatusDescription, StringComparison.Ordinal);
         Assert.Equal(("TECH", "CAMPUS"), (items["Gen 2"].LocationKind, items["Gen 2"].TechSiteKind!));
         Assert.Equal(installed.Id, items["Static 1"].Id);

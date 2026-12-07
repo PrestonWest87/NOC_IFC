@@ -2,7 +2,6 @@ using Microsoft.AspNetCore.Mvc;
 using NocIfc.Api.Authentication;
 using NocIfc.Api.Authorization;
 using NocIfc.Api.Contracts;
-using NocIfc.Application.Features.AIOps;
 using NocIfc.Application.Features.Resources;
 using NocIfc.Domain.Identity;
 
@@ -124,27 +123,25 @@ public sealed class ResourcesController(ResourceCommands resources) : Controller
         });
 
     /// <summary>
-    /// Monitored fiber sites (scoped to the user's site types) with AIOps health, and, for sites that are down, the
-    /// AIOps priority and SLA, for the allocation map and site pickers. The page grant is enough: the priority does not
-    /// need AIOps RCA access.
+    /// Monitored fiber sites (scoped to the user's site types) with their Resource Allocation status, for the
+    /// allocation map and site pickers. Resource Allocation keeps its own status; it never reads AIOps alerts.
     /// </summary>
     [HttpGet("sites")]
-    public async Task<IActionResult> GetSites(
-        [FromServices] AiopsDashboardQueries dashboard,
-        [FromServices] AiopsRcaAnalysisQueries analysis,
-        CancellationToken cancellationToken)
+    public async Task<IActionResult> GetSites(CancellationToken cancellationToken)
     {
         var user = AuthenticatedUserContext.GetUser(HttpContext);
         if (user is null)
         {
             return Unauthorized(new { detail = new { code = "unauthenticated", message = "Not authenticated" } });
         }
-        var board = await dashboard.GetBoardAsync(user, cancellationToken);
-        // ponytail: the analysis reads the board inputs again; it runs only while some site has active issues, so idle polls stay one read.
-        var anyDown = board.ActiveIssueCounts.Values.Any(count => count > 0) || board.Alerts.Any(alert => alert.MappedLocation is not null);
-        var rootCauses = anyDown ? (await analysis.AnalyzeAsync(user, cancellationToken)).RootCause : null;
-        return Ok(ResourceSiteResponse.From(board, rootCauses));
+        return Ok((await resources.GetSitesAsync(user, cancellationToken)).Select(ResourceSiteResponse.From).ToArray());
     }
+
+    /// <summary>Sets a fiber site's Resource Allocation status: DOWN (red), GOOD (green), or DEGRADED (yellow).</summary>
+    [HttpPut("sites/{id:int}/status")]
+    [RequireAnyAction(AllocateResources, ManageResources)]
+    public Task<IActionResult> SetSiteStatus(int id, [FromBody] ResourceSiteStatusRequest request, CancellationToken cancellationToken) =>
+        Write(async actor => Ok(ResourceSiteResponse.From(await resources.SetSiteStatusAsync(id, request.Status, actor, cancellationToken))));
 
     [HttpGet("home-base")]
     public async Task<IActionResult> GetHomeBase(CancellationToken cancellationToken) =>

@@ -80,6 +80,8 @@ public partial class NocIfcDbContext : DbContext
 
     public virtual DbSet<Personnel> Personnel { get; set; }
 
+    public virtual DbSet<ResourceSiteStatus> ResourceSiteStatuses { get; set; }
+
     public virtual DbSet<RegionalHazard> RegionalHazards { get; set; }
 
     public virtual DbSet<RegionalOutage> RegionalOutages { get; set; }
@@ -604,7 +606,7 @@ public partial class NocIfcDbContext : DbContext
                 table.HasCheckConstraint("ck_equipment_category",
                     "category IN ('MOBILE_GENERATOR', 'STATIC_GENERATOR', 'REPLACEMENT_EQUIPMENT')");
                 table.HasCheckConstraint("ck_equipment_status",
-                    "status IN ('READY', 'NOT_READY', 'DEPLOYED', 'MAINTENANCE')");
+                    "status IN ('READY', 'DEPLOYED', 'MAINTENANCE')");
                 table.HasCheckConstraint("ck_equipment_location_kind",
                     "location_kind IN ('CAMPUS', 'SITE', 'TECH', 'OFFSITE')");
                 table.HasCheckConstraint("ck_equipment_location_target",
@@ -662,6 +664,22 @@ public partial class NocIfcDbContext : DbContext
             entity.Property(e => e.UpdatedBy).HasColumnType("VARCHAR").HasColumnName("updated_by");
 
             entity.HasOne(d => d.Site).WithMany().HasForeignKey(d => d.SiteId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // Resource Allocation site status, kept apart from AIOps site health. Deleting a site deletes its status.
+        modelBuilder.Entity<ResourceSiteStatus>(entity =>
+        {
+            entity.ToTable("resource_site_statuses", table =>
+                table.HasCheckConstraint("ck_resource_site_statuses_status", "status IN ('DOWN', 'GOOD', 'DEGRADED')"));
+
+            entity.HasKey(e => e.SiteId);
+
+            entity.Property(e => e.SiteId).ValueGeneratedNever().HasColumnName("site_id");
+            entity.Property(e => e.Status).HasColumnType("VARCHAR(16)").HasColumnName("status");
+            entity.Property(e => e.UpdatedAt).HasColumnType("DATETIME").HasColumnName("updated_at");
+            entity.Property(e => e.UpdatedBy).HasColumnType("VARCHAR").HasColumnName("updated_by");
+
+            entity.HasOne(d => d.Site).WithOne().HasForeignKey<ResourceSiteStatus>(d => d.SiteId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<FiberEmailContact>(entity =>

@@ -683,7 +683,7 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
 
                             t.HasCheckConstraint("ck_equipment_permanent_site", "is_permanent = 0 OR location_kind = 'SITE'");
 
-                            t.HasCheckConstraint("ck_equipment_status", "status IN ('READY', 'NOT_READY', 'DEPLOYED', 'MAINTENANCE')");
+                            t.HasCheckConstraint("ck_equipment_status", "status IN ('READY', 'DEPLOYED', 'MAINTENANCE')");
                         });
                 });
 
@@ -2176,6 +2176,35 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                     b.ToTable("registration_invites", (string)null);
                 });
 
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.ResourceSiteStatus", b =>
+                {
+                    b.Property<int>("SiteId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("site_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(16)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("VARCHAR")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("SiteId");
+
+                    b.ToTable("resource_site_statuses", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_resource_site_statuses_status", "status IN ('DOWN', 'GOOD', 'DEGRADED')");
+                        });
+                });
+
             modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.Role", b =>
                 {
                     b.Property<int>("Id")
@@ -3164,6 +3193,17 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                         .WithMany()
                         .HasForeignKey("SiteId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Site");
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.ResourceSiteStatus", b =>
+                {
+                    b.HasOne("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.MonitoredLocation", "Site")
+                        .WithOne()
+                        .HasForeignKey("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.ResourceSiteStatus", "SiteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
 
                     b.Navigation("Site");
                 });

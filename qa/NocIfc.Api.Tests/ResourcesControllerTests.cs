@@ -149,7 +149,7 @@ public sealed class ResourcesControllerTests : IDisposable
         Assert.IsType<OkObjectResult>(await controller.DeletePersonnel(tech.Id, CancellationToken.None));
         var returned = Assert.Single(Assert.IsType<EquipmentResponse[]>(Assert.IsType<OkObjectResult>(
             await controller.GetEquipment(CancellationToken.None)).Value));
-        Assert.Equal(("CAMPUS", "North Yard", (int?)7, "NOT_READY"),
+        Assert.Equal(("CAMPUS", "North Yard", (int?)7, "MAINTENANCE"),
             (returned.Location.Kind, returned.Location.Label, returned.Location.SiteId, returned.Status));
         Assert.IsType<NotFoundObjectResult>(await controller.DeleteEquipment(9999, CancellationToken.None));
         Assert.IsType<NotFoundObjectResult>(await controller.UpdatePersonnel(9999,
@@ -161,24 +161,36 @@ public sealed class ResourcesControllerTests : IDisposable
     }
 
     [Fact]
-    public void SitesAreFiberOnlyWithAiopsStatus()
+    public async Task SitesAreFiberOnlyAndKeepTheirOwnStatus()
     {
-        static NocIfc.Domain.Settings.MonitoredLocationEntry Site(int id, string name, string? type) =>
-            new(id, name, 34, -92, type, null, null, null, null, false, null, null, null, null, null, null, null, null);
-        static NocIfc.Domain.AIOps.AiopsAlertEntry Alert(string site, bool ticketed, bool needs) =>
-            new(1, null, null, null, null, null, null, null, null, null, site, null, null, ticketed, false, false, needs,
-                null, null, null, null, null, null, null, null);
-        var board = new NocIfc.Domain.AIOps.AiopsBoardSnapshot(
-            [Alert("Hut B", true, false), Alert("Cab C", false, true), Alert("Hut D", false, false)], [], [],
-            new Dictionary<string, int> { ["Hut B"] = 1, ["Cab C"] = 1, ["Hut D"] = 2 },
-            [Site(1, "Hut A", "Fiber Hut"), Site(2, "Hut B", "FIBER HUT"), Site(3, "Cab C", "fiber cabinet"),
-             Site(4, "Hut D", "Fiber Hut"), Site(5, "Office", "Field Office"), Site(6, "Untyped", null)],
-            [], true);
+        DatabaseMigrator.Migrate(_databasePath);
+        using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_databasePath};Pooling=False"))
+        {
+            connection.Open();
+            using var seed = connection.CreateCommand();
+            seed.CommandText = """
+                INSERT INTO users (id, username, account_type, is_active, created_at) VALUES (1, 'admin', 'individual', 1, '2026-12-01 00:00:00.000000');
+                INSERT INTO monitored_locations (id, name, lat, lon, loc_type) VALUES
+                    (1, 'Hut A', 34, -92, 'Fiber Hut'), (2, 'Cab B', 34, -92, 'fiber cabinet'), (3, 'Office', 34, -92, 'Field Office');
+                INSERT INTO solarwinds_alerts (node_name, mapped_location, status) VALUES ('rtr-a', 'Hut A', 'Down');
+                """;
+            seed.ExecuteNonQuery();
+        }
+        var controller = await ControllerAsync(Admin);
+        async Task<string[]> Sites() => Assert.IsType<ResourceSiteResponse[]>(Assert.IsType<OkObjectResult>(
+            await controller.GetSites(CancellationToken.None)).Value).Select(site => $"{site.Name}:{site.Status}").ToArray();
 
-        var sites = ResourceSiteResponse.From(board);
+        // An AIOps alert at Hut A does not touch its Resource Allocation status.
+        Assert.Equal(["Cab B:GOOD", "Hut A:GOOD"], await Sites());
+        var set = Assert.IsType<ResourceSiteResponse>(Assert.IsType<OkObjectResult>(await controller.SetSiteStatus(
+            2, new ResourceSiteStatusRequest { Status = "degraded" }, CancellationToken.None)).Value);
+        Assert.Equal(("DEGRADED", "admin"), (set.Status, set.StatusUpdatedBy));
+        Assert.Equal(["Cab B:DEGRADED", "Hut A:GOOD"], await Sites());
 
-        Assert.Equal(["Cab C:needs_response", "Hut A:up", "Hut B:ticketed", "Hut D:down"],
-            sites.Select(site => $"{site.Name}:{site.Status}").ToArray());
+        Assert.IsType<UnprocessableEntityObjectResult>(await controller.SetSiteStatus(1, new ResourceSiteStatusRequest { Status = "ticketed" }, CancellationToken.None));
+        Assert.IsType<NotFoundObjectResult>(await controller.SetSiteStatus(3, new ResourceSiteStatusRequest { Status = "DOWN" }, CancellationToken.None));
+        Assert.Null(await AuthorizeAsync(nameof(ResourcesController.SetSiteStatus), Allocator));
+        Assert.Equal(StatusCodes.Status403Forbidden, (await AuthorizeAsync(nameof(ResourcesController.SetSiteStatus), Viewer))?.StatusCode);
     }
 
         /// <summary>Runs the controller- and action-level authorization attributes the framework would run.</summary>

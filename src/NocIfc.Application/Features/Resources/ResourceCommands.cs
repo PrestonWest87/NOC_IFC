@@ -29,8 +29,8 @@ public sealed record EquipmentAssignment(
 public sealed record PersonnelAssignment(string? Status, string? SiteKind, int? SiteId);
 
 /// <summary>
-/// Resource Management use cases. Validation and the status/location rules live here (READY and
-/// NOT_READY are allowed anywhere); deletes that strand equipment return it to CAMPUS in the store. The SQLite
+/// Resource Management use cases. Validation and the status/location rules live here (READY is
+/// allowed anywhere); deletes that strand equipment return it to CAMPUS in the store. The SQLite
 /// CHECK constraints on <c>equipment</c> and <c>personnel</c> repeat them as a backstop. Callers
 /// authorize first (reads need the page grant; record edits need Manage Resources; assignments need Allocate or Manage Resources).
 /// </summary>
@@ -42,10 +42,12 @@ public sealed class ResourceCommands(IResourceStore store)
     public const string Offsite = "OFFSITE";
 
     public static readonly IReadOnlyList<string> EquipmentCategories = ["MOBILE_GENERATOR", "STATIC_GENERATOR", "REPLACEMENT_EQUIPMENT"];
-    public static readonly IReadOnlyList<string> EquipmentStatuses = ["READY", "NOT_READY", "DEPLOYED", "MAINTENANCE"];
+    public static readonly IReadOnlyList<string> EquipmentStatuses = ["READY", "DEPLOYED", "MAINTENANCE"];
     public static readonly IReadOnlyList<string> EquipmentLocationKinds = [Campus, Site, Tech, Offsite];
     public static readonly IReadOnlyList<string> PersonnelStatuses = ["AVAILABLE", "ON_SITE", "EN_ROUTE", "RETURNING", "OFF_DUTY"];
     public static readonly IReadOnlyList<string> PersonnelSiteKinds = [Campus, Site];
+    /// <summary>Resource Allocation site statuses: red, green, and yellow on the board. Set by hand, never from AIOps.</summary>
+    public static readonly IReadOnlyList<string> SiteStatuses = ["DOWN", "GOOD", "DEGRADED"];
 
     private const int MaxDescriptionLength = 4000;
     private const int MaxImportRows = 1000;
@@ -172,6 +174,27 @@ public sealed class ResourceCommands(IResourceStore store)
                 : await store.CreatePersonnelAsync(value, actor, cancellationToken);
         }
         return Counted(rows.Select(row => row.Id));
+    }
+
+    /// <summary>Fiber sites the user may see (administrators see all; others only their allowed site types).</summary>
+    public async Task<IReadOnlyList<ResourceSiteEntry>> GetSitesAsync(AuthenticatedUser user, CancellationToken cancellationToken)
+    {
+        var sites = await store.GetFiberSitesAsync(cancellationToken);
+        return user.IsAdministrator
+            ? sites
+            : sites.Where(site => user.AllowedSiteTypes.Contains(site.LocationType, StringComparer.Ordinal)).ToArray();
+    }
+
+    /// <summary>Sets a visible fiber site's status; a site outside the user's scope is reported as not found.</summary>
+    public async Task<ResourceSiteEntry> SetSiteStatusAsync(int siteId, string? status, AuthenticatedUser actor, CancellationToken cancellationToken)
+    {
+        var value = OneOf("status", status, SiteStatuses);
+        if ((await GetSitesAsync(actor, cancellationToken)).All(site => site.Id != siteId))
+        {
+            throw new KeyNotFoundException("Fiber site not found.");
+        }
+        return await store.SetSiteStatusAsync(siteId, value, actor, cancellationToken)
+            ?? throw new KeyNotFoundException("Fiber site not found.");
     }
 
     public Task<HomeBase> GetHomeBaseAsync(CancellationToken cancellationToken) => store.GetHomeBaseAsync(cancellationToken);

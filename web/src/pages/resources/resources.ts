@@ -16,46 +16,34 @@ export type Personnel = {
   id: number; name: string; email: string | null; phone: string | null; status: string; site_kind: string;
   site_id: number | null; site_name: string; updated_at: string; updated_by: string | null;
 };
-/** A fiber site from /resources/sites with its AIOps health. */
+/** A fiber site from /resources/sites with Resource Allocation's own status, set by hand (never from AIOps). */
 export type ResourceSite = {
   id: number; name: string; lat: number | null; lon: number | null; loc_type: string | null;
-  status: "up" | "down" | "needs_response" | "ticketed"; alert_count: number; under_maintenance: boolean;
-  /** AIOps priority with its SLA, e.g. "P1 - CRITICAL (SLA: 15 Minutes)"; null while the site is up. */
-  priority: string | null;
+  status: SiteStatus; status_updated_at: string | null; status_updated_by: string | null;
 };
+export type SiteStatus = "DOWN" | "DEGRADED" | "GOOD";
 type HomeBase = { site_id: number | null; name: string };
 
 export const ALLOCATE = "Action: Allocate Resources";
 export const MANAGE = "Action: Manage Resources";
 
 type Color = [number, number, number, number];
-// Same palette as the AIOps Active Board map.
-export const SITE_STATUS: Record<ResourceSite["status"], { label: string; color: Color; swatch: string; tone: Tone }> = {
-  up: { label: "Up / clear", color: [34, 197, 94, 220], swatch: "#22c55e", tone: "success" },
-  down: { label: "Down / action required", color: [239, 68, 68, 220], swatch: "#ef4444", tone: "danger" },
-  needs_response: { label: "Needs field response", color: [248, 250, 252, 235], swatch: "#f8fafc", tone: "neutral" },
-  ticketed: { label: "Ticket sent", color: [168, 85, 247, 230], swatch: "#a855f7", tone: "violet" },
+/** The three site statuses, most urgent first: red, yellow, green. */
+export const SITE_STATUS: Record<SiteStatus, { label: string; color: Color; swatch: string; tone: Tone }> = {
+  DOWN: { label: "Site down", color: [239, 68, 68, 230], swatch: "#ef4444", tone: "danger" },
+  DEGRADED: { label: "Site degraded", color: [234, 179, 8, 230], swatch: "#eab308", tone: "warning" },
+  GOOD: { label: "Site good", color: [34, 197, 94, 220], swatch: "#22c55e", tone: "success" },
 };
-
-const PRIORITY_TONE: Record<number, Tone> = { 1: "danger", 2: "alert", 3: "warning", 4: "info", 5: "neutral" };
-/** Split an AIOps priority into tier (1 most urgent; 9 when unknown), short label ("P1 Critical"), SLA, and badge tone. */
-export function sitePriority(priority: string | null | undefined) {
-  if (!priority) return null;
-  const match = /P(\d)\s*-\s*([A-Z]+)/i.exec(priority);
-  const tier = match ? Number(match[1]) : 9;
-  const name = match ? match[2].charAt(0) + match[2].slice(1).toLowerCase() : priority;
-  return { tier, label: match ? `P${tier} ${name}` : priority, sla: /SLA:\s*([^)]+)/i.exec(priority)?.[1]?.trim() ?? null, tone: PRIORITY_TONE[tier] ?? "warning" as Tone };
-}
-/** Most urgent first: by priority tier, then down before up, then name. */
+const STATUS_ORDER = Object.keys(SITE_STATUS) as SiteStatus[];
+/** Most urgent first: down, then degraded, then good; then by name. */
 export const byUrgency = (a: ResourceSite, b: ResourceSite) =>
-  (sitePriority(a.priority)?.tier ?? 10) - (sitePriority(b.priority)?.tier ?? 10) || Number(a.status === "up") - Number(b.status === "up") || a.name.localeCompare(b.name);
+  STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) || a.name.localeCompare(b.name);
 
 export const CATEGORIES: Record<string, string> = {
   MOBILE_GENERATOR: "Mobile generator", STATIC_GENERATOR: "Static generator", REPLACEMENT_EQUIPMENT: "Replacement equipment",
 };
 export const EQUIPMENT_STATUSES: Record<string, { label: string; tone: Tone }> = {
   READY: { label: "Ready", tone: "success" },
-  NOT_READY: { label: "Not ready", tone: "danger" },
   DEPLOYED: { label: "Deployed", tone: "info" },
   MAINTENANCE: { label: "Maintenance", tone: "alert" },
 };
@@ -72,9 +60,9 @@ export const personnelStatus = (status: string) => PERSONNEL_STATUSES[status] ??
 /** CAMPUS is the configured home base (a monitored site, or LR Campus when none is set). */
 export const locationKinds = (home: string): Record<string, string> =>
   ({ CAMPUS: `Home base (${home})`, SITE: "Monitored site", TECH: "With a tech", OFFSITE: "Offsite" });
-/** Mirrors the server rules in ResourceCommands; the server stays authoritative. READY and NOT_READY go anywhere. */
+/** Mirrors the server rules in ResourceCommands; the server stays authoritative. READY goes anywhere. */
 export const STATUS_LOCATIONS: Record<string, string[]> = {
-  READY: ["CAMPUS", "SITE", "TECH", "OFFSITE"], NOT_READY: ["CAMPUS", "SITE", "TECH", "OFFSITE"],
+  READY: ["CAMPUS", "SITE", "TECH", "OFFSITE"],
   DEPLOYED: ["SITE", "TECH"], MAINTENANCE: ["CAMPUS", "OFFSITE"],
 };
 
@@ -84,12 +72,13 @@ export const personnelSiteId = (tech: Personnel) => tech.site_kind === "SITE" ? 
 
 export const EQUIPMENT_KEY = ["resources-equipment"];
 export const PERSONNEL_KEY = ["resources-personnel"];
+export const SITES_KEY = ["resources-sites"];
 const POLL_MS = 30_000;
 
 /** Home base, fiber sites, equipment, and techs; polled so the board follows other users' changes. */
 export function useResourceData() {
   const home = useQuery({ queryKey: ["resources-home-base"], queryFn: () => api.get<HomeBase>("/resources/home-base").then(r => r.data) });
-  const sites = useQuery({ queryKey: ["resources-sites"], queryFn: () => api.get<ResourceSite[]>("/resources/sites").then(r => r.data), refetchInterval: POLL_MS });
+  const sites = useQuery({ queryKey: SITES_KEY, queryFn: () => api.get<ResourceSite[]>("/resources/sites").then(r => r.data), refetchInterval: POLL_MS });
   const equipment = useQuery({ queryKey: EQUIPMENT_KEY, queryFn: () => api.get<Equipment[]>("/resources/equipment").then(r => r.data), refetchInterval: POLL_MS });
   const personnel = useQuery({ queryKey: PERSONNEL_KEY, queryFn: () => api.get<Personnel[]>("/resources/personnel").then(r => r.data), refetchInterval: POLL_MS });
   return {
@@ -102,6 +91,17 @@ export function useResourceData() {
   };
 }
 export type ResourceData = ReturnType<typeof useResourceData>;
+
+/** Set a site's Resource Allocation status; the site list refreshes afterwards. */
+export function useSetSiteStatus() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, status }: { id: number; status: SiteStatus }) => api.put<ResourceSite>(`/resources/sites/${id}/status`, { status }).then(r => r.data),
+    onSuccess: site => toast({ tone: "success", title: `${site.name}: ${SITE_STATUS[site.status].label}` }),
+    onError: error => toast({ tone: "danger", title: "Status not saved", message: getApiErrorMessage(error, "The site status could not be saved.") }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: SITES_KEY }),
+  });
+}
 
 export type Assignment =
   | { type: "equipment"; id: number; body: { status: string; status_description: string; location_kind: string; site_id?: number | null; tech_id?: number | null } }

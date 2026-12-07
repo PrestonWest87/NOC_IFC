@@ -4,7 +4,7 @@
 
 ## Reads
 
-Implements [`IResourceStore`](../../../NocIfc.Application/Abstractions/Resources/IResourceStore.md) with raw SQLite against `equipment`, `personnel`, and `system_config.resource_home_base_site_id`. Equipment reads left-join `monitored_locations` for a `SITE` location, and `personnel` plus that tech's `monitored_locations` row for a `TECH` location. Equipment held by a tech therefore always reports the tech's current site, with no copy to keep in sync. Lists are ordered by name (case-insensitive), then ID. `GetSiteIdsByNameAsync` returns every monitored site's ID by name (case-insensitive) for CSV import. The home base reads as LR Campus when unset, or when the stored ID no longer matches a site.
+Implements [`IResourceStore`](../../../NocIfc.Application/Abstractions/Resources/IResourceStore.md) with raw SQLite against `equipment`, `personnel`, and `system_config.resource_home_base_site_id`. Equipment reads left-join `monitored_locations` for a `SITE` location, and `personnel` plus that tech's `monitored_locations` row for a `TECH` location. Equipment held by a tech therefore always reports the tech's current site, with no copy to keep in sync. Lists are ordered by name (case-insensitive), then ID. `GetFiberSitesAsync` returns named monitored sites whose `loc_type` contains "fiber" (any case), left-joined to `resource_site_statuses` so a site with no row reads as `GOOD`; it reads nothing from the AIOps tables. `SetSiteStatusAsync` upserts the status row with the acting user and audits `resource_site_status_updated` (before/after), returning null for an unknown site. `GetSiteIdsByNameAsync` returns every monitored site's ID by name (case-insensitive) for CSV import. The home base reads as LR Campus when unset, or when the stored ID no longer matches a site.
 
 ## Writes
 
@@ -22,7 +22,7 @@ Deletes never fail because of references; whatever pointed at the deleted record
 - `DeletePersonnelAsync` returns the tech's equipment, then deletes the tech.
 - `ReturnSiteReferencesToHomeBaseAsync` runs inside the site-deleting transaction of the [facility replace import](SqliteFacilityDirectoryStore.md) and [Danger Zone clear](SqliteDangerZoneStore.md). It clears the home-base setting if it is that site, moves techs at the site to `CAMPUS` (their equipment follows them), and returns equipment located at the site.
 
-Returned equipment loses its site, tech, custodian, and permanent flag. `DEPLOYED` equipment cannot be at the home base, so it becomes `NOT_READY` and its status description says why ("Returned to home base automatically because … Check it before redeploying."). Other statuses and descriptions are kept. Each move writes a `*_returned` audit event with the reason.
+Returned equipment loses its site, tech, custodian, and permanent flag. `DEPLOYED` equipment cannot be at the home base, so it goes into `MAINTENANCE` and its status description says why ("Returned to home base automatically because … Check it before redeploying."). Other statuses and descriptions are kept. Each move writes a `*_returned` audit event with the reason.
 
 The `ON DELETE RESTRICT` foreign keys and table CHECK constraints are enforced by SQLite as a backstop.
 

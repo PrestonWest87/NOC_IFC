@@ -57,6 +57,20 @@ public sealed record PersonnelEntry(
 public sealed record PersonnelValue(string Name, string? Email, string? Phone, string Status, string SiteKind, int? SiteId);
 
 /// <summary>
+/// A fiber site as Resource Allocation sees it: the shared site record plus Resource Allocation's own status
+/// (DOWN, GOOD, or DEGRADED; GOOD until someone sets it). Nothing here comes from AIOps.
+/// </summary>
+public sealed record ResourceSiteEntry(
+    int Id,
+    string Name,
+    double? Latitude,
+    double? Longitude,
+    string? LocationType,
+    string Status,
+    DateTime? UpdatedAt,
+    string? UpdatedBy);
+
+/// <summary>
 /// The configured home base: the monitored site that the CAMPUS location kind stands for. When no
 /// site is set, CAMPUS means LR Campus.
 /// </summary>

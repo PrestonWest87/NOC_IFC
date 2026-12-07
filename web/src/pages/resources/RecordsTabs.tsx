@@ -173,7 +173,7 @@ export function PersonnelTab({ data, canEdit }: { data: ResourceData; canEdit: b
                   {canEdit && (
                     <Td>
                       <RowActions name={tech.name} onEdit={() => setEditing(tech)} onDelete={() => remove.mutate(tech.id)} deleting={remove.isPending && remove.variables === tech.id}
-                        deleteNote={carrying.length ? `The ${carrying.length} item(s) they carry return to the home base (${data.home}); deployed items become Not ready.` : undefined} />
+                        deleteNote={carrying.length ? `The ${carrying.length} item(s) they carry return to the home base (${data.home}); deployed items go into Maintenance.` : undefined} />
                     </Td>
                   )}
                 </tr>

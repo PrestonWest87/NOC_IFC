@@ -50,10 +50,8 @@ public sealed class ResourceCommandsTests
     [InlineData("READY", "SITE", true)]
     [InlineData("READY", "TECH", true)]
     [InlineData("READY", "OFFSITE", true)]
-    [InlineData("NOT_READY", "CAMPUS", true)]
-    [InlineData("NOT_READY", "SITE", true)]
-    [InlineData("NOT_READY", "TECH", true)]
-    [InlineData("NOT_READY", "OFFSITE", true)]
+    [InlineData("NOT_READY", "CAMPUS", false)]
+    [InlineData("NOT_READY", "SITE", false)]
     public void StatusMustMatchLocation(string status, string kind, bool allowed)
     {
         var input = Equipment(status, kind, site: 1, tech: 2, custodian: "Vendor");

@@ -56,6 +56,8 @@ public sealed class SqliteDangerZoneStore(SqliteConnectionFactory connections) :
             }
             await ExecuteAsync(connection, transaction,
                 "DELETE FROM monitored_location_contacts", cancellationToken);
+            await ExecuteAsync(connection, transaction,
+                "DELETE FROM resource_site_statuses", cancellationToken);
         }
         foreach (var table in tables)
         {

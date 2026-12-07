@@ -42,6 +42,7 @@ public sealed class SqliteFacilityDirectoryStoreTests
                     CREATE TABLE personnel (id INTEGER PRIMARY KEY, name TEXT, email TEXT, phone TEXT, status TEXT, site_kind TEXT,
                         site_id INTEGER, created_at DATETIME, updated_at DATETIME, updated_by TEXT);
                     CREATE TABLE system_config (id INTEGER PRIMARY KEY, resource_home_base_site_id INTEGER);
+                    CREATE TABLE resource_site_statuses (site_id INTEGER PRIMARY KEY, status TEXT, updated_at DATETIME, updated_by TEXT);
                     CREATE TABLE account_audit_events (id INTEGER PRIMARY KEY, actor_user_id INTEGER, subject_user_id INTEGER,
                         event_type TEXT, event_detail TEXT, created_at DATETIME);
                     INSERT INTO monitored_locations (

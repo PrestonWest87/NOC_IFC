@@ -1,6 +1,5 @@
 using System.Text.Json.Serialization;
 using NocIfc.Application.Features.Resources;
-using NocIfc.Domain.AIOps;
 using NocIfc.Domain.Resources;
 
 namespace NocIfc.Api.Contracts;
@@ -73,11 +72,7 @@ public sealed class PersonnelAssignmentRequest
     public PersonnelAssignment ToInput() => new(Status, SiteKind, SiteId);
 }
 
-/// <summary>
-/// A fiber site (location type contains "fiber", any case) with its AIOps health for the allocation map;
-/// Resource Allocation covers fiber sites only. <c>status</c> is <c>up</c> (no unresolved
-/// issues), <c>ticketed</c> (every open alert has a field ticket sent), <c>needs_response</c> (an alert is flagged for field response), or <c>down</c>.
-/// </summary>
+/// <summary>A fiber site with its Resource Allocation status (DOWN, GOOD, or DEGRADED). No AIOps data.</summary>
 public sealed record ResourceSiteResponse(
     [property: JsonPropertyName("id")] int Id,
     [property: JsonPropertyName("name")] string Name,
@@ -85,35 +80,17 @@ public sealed record ResourceSiteResponse(
     [property: JsonPropertyName("lon")] double? Longitude,
     [property: JsonPropertyName("loc_type")] string? LocationType,
     [property: JsonPropertyName("status")] string Status,
-    [property: JsonPropertyName("alert_count")] int AlertCount,
-    [property: JsonPropertyName("under_maintenance")] bool UnderMaintenance,
-    [property: JsonPropertyName("priority")] string? Priority)
+    [property: JsonPropertyName("status_updated_at")] DateTime? StatusUpdatedAt,
+    [property: JsonPropertyName("status_updated_by")] string? StatusUpdatedBy)
 {
-    /// <summary>
-    /// Mirrors the AIOps Active Board map: alert counts come from active issues, falling back to mapped alerts.
-    /// <paramref name="rootCauses"/> (the AIOps RCA analysis, keyed by site name) supplies the priority with its SLA,
-    /// for example "P1 - CRITICAL (SLA: 15 Minutes)"; sites that are up carry none.
-    /// </summary>
-    public static IReadOnlyList<ResourceSiteResponse> From(
-        AiopsBoardSnapshot board, IReadOnlyDictionary<string, AiopsRootCause>? rootCauses = null) => board.Locations
-        .Where(location => !string.IsNullOrWhiteSpace(location.Name) && IsFiberSite(location.LocationType))
-        .Select(location =>
-        {
-            var alerts = board.Alerts.Where(alert => alert.MappedLocation == location.Name).ToArray();
-            var count = board.ActiveIssueCounts.TryGetValue(location.Name!, out var issues) ? issues : alerts.Length;
-            var status = count == 0 ? "up"
-                : alerts.Length > 0 && alerts.All(alert => alert.IsDispatched) ? "ticketed"
-                : alerts.Any(alert => alert.NeedsDispatch) ? "needs_response"
-                : "down";
-            var priority = count > 0 && rootCauses?.TryGetValue(location.Name!, out var rootCause) == true ? rootCause!.Priority : null;
-            return new ResourceSiteResponse(location.Id, location.Name!, location.Latitude, location.Longitude,
-                location.LocationType, status, count, location.UnderMaintenance == true, priority);
-        })
-        .OrderBy(site => site.Name, StringComparer.OrdinalIgnoreCase)
-        .ToArray();
+    public static ResourceSiteResponse From(ResourceSiteEntry site) => new(site.Id, site.Name, site.Latitude, site.Longitude,
+        site.LocationType, site.Status, site.UpdatedAt, site.UpdatedBy);
+}
 
-    public static bool IsFiberSite(string? locationType) =>
-        locationType?.Contains("fiber", StringComparison.OrdinalIgnoreCase) == true;
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed class ResourceSiteStatusRequest
+{
+    [JsonPropertyName("status")] public string? Status { get; init; }
 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

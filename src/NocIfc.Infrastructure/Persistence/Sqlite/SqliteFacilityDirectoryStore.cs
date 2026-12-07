@@ -181,6 +181,7 @@ public sealed class SqliteFacilityDirectoryStore(SqliteConnectionFactory connect
             delete.Transaction = transaction;
             delete.CommandText = """
                 DELETE FROM monitored_location_contacts WHERE monitored_location_id = $id;
+                DELETE FROM resource_site_statuses WHERE site_id = $id;
                 DELETE FROM monitored_locations WHERE id = $id;
                 """;
             delete.Parameters.AddWithValue("$id", id);

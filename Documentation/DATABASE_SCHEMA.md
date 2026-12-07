@@ -4,7 +4,7 @@
 > **Active runtime:** C# API/Worker/Webhook over SQLite through raw-SQL stores in `NocIfc.Infrastructure.Persistence.Sqlite` and the EF Core model `NocIfcDbContext`
 > **Last aligned with dev runtime:** 2026-12-01
 
-The 48-table inventory and column names reflect the shared SQLite schema used by the C# runtime. EF migrations define the persisted schema. The EF entity model mirrors it, and the raw-SQL stores issue explicit SQL against the same tables.
+The 49-table inventory and column names reflect the shared SQLite schema used by the C# runtime. EF migrations define the persisted schema. The EF entity model mirrors it, and the raw-SQL stores issue explicit SQL against the same tables.
 
 ---
 
@@ -22,7 +22,7 @@ The 48-table inventory and column names reflect the shared SQLite schema used by
 
 ## 1. Entity-Relationship Overview
 
-Most operational relationships are logical rather than enforced foreign keys. The account-session, recovery-request/token, account-audit, Operational Email, site-contact, and Resource Management (`equipment`, `personnel`) tables declare database foreign keys; `scheduler_job_config` and legacy name-based relationships do not. The bundled SQLite library enforces declared foreign keys on the C# connections (see Section 6); application deletion/import paths still check and clean dependent rows themselves so callers get clear errors.
+Most operational relationships are logical rather than enforced foreign keys. The account-session, recovery-request/token, account-audit, Operational Email, site-contact, and Resource Management (`equipment`, `personnel`, `resource_site_statuses`) tables declare database foreign keys; `scheduler_job_config` and legacy name-based relationships do not. The bundled SQLite library enforces declared foreign keys on the C# connections (see Section 6); application deletion/import paths still check and clean dependent rows themselves so callers get clear errors.
 
 The legacy ER diagram is conceptual: its `(FK→)` labels do not distinguish enforced constraints from logical joins. In particular, `users.role`, `user_weather_prefs.username`, and `extracted_iocs.article_id` are not SQL-enforced foreign keys; Section 6 lists the actual constraints.
 
@@ -217,6 +217,7 @@ The legacy ER diagram is conceptual: its `(FK→)` labels do not distinguish enf
 | `equipment` | `site_id` | → | `monitored_locations` | `id` | Enforced FK (`RESTRICT`); equipment at a site |
 | `equipment` | `tech_id` | → | `personnel` | `id` | Enforced FK (`RESTRICT`); equipment held by a tech |
 | `personnel` | `site_id` | → | `monitored_locations` | `id` | Enforced FK (`RESTRICT`); tech's current site |
+| `resource_site_statuses` | `site_id` | → | `monitored_locations` | `id` | Enforced FK (`CASCADE`); Resource Allocation status of a fiber site |
 
 > `monitored_location_contacts.monitored_location_id` declares `ON DELETE CASCADE`; services also remove child rows explicitly. Site replace imports keep site IDs stable by name. Removing a site that `equipment` or `personnel` reference (by import or Danger Zone) first returns those rows to the Resource Management home base. Orphaned `extracted_iocs` are cleaned up by the hourly DB maintenance job.
 
@@ -1018,7 +1019,7 @@ Resource Management equipment. The location is one of four kinds; equipment held
 | `id` | Integer | NO | autoincrement (`AUTOINCREMENT`) | Primary key |
 | `name` | String(128) | NO | — | — |
 | `category` | String(32) | NO | — | CHECK: `MOBILE_GENERATOR`, `STATIC_GENERATOR`, `REPLACEMENT_EQUIPMENT` |
-| `status` | String(16) | NO | — | CHECK: `READY`, `NOT_READY`, `DEPLOYED`, `MAINTENANCE` |
+| `status` | String(16) | NO | — | CHECK: `READY`, `DEPLOYED`, `MAINTENANCE` (`NOT_READY` was removed by `RemoveEquipmentNotReady`) |
 | `status_description` | Text | NO | — | Reason for the status |
 | `location_kind` | String(16) | NO | `CAMPUS` (app) | CHECK: `CAMPUS` (the home base, see `system_config.resource_home_base_site_id`), `SITE`, `TECH`, `OFFSITE` |
 | `site_id` | Integer | YES | NULL | Index; FK to `monitored_locations.id` `ON DELETE RESTRICT`; set exactly when `location_kind = 'SITE'` |
@@ -1029,7 +1030,18 @@ Resource Management equipment. The location is one of four kinds; equipment held
 | `updated_at` | DateTime | NO | `utcnow` (app, also on update) | — |
 | `updated_by` | String | YES | NULL | Username of the administrator who made the last change |
 
-Table CHECK constraints repeat the [`ResourceCommands`](src/NocIfc.Application/Features/Resources/ResourceCommands.md) rules: `MAINTENANCE` requires `CAMPUS` or `OFFSITE` or a permanent install, `DEPLOYED` requires `SITE` or `TECH`, and `READY`/`NOT_READY` are allowed anywhere. When a tech or site is deleted, equipment pointing at it returns to `CAMPUS` (deployed items become `NOT_READY`).
+Table CHECK constraints repeat the [`ResourceCommands`](src/NocIfc.Application/Features/Resources/ResourceCommands.md) rules: `MAINTENANCE` requires `CAMPUS` or `OFFSITE` or a permanent install, `DEPLOYED` requires `SITE` or `TECH`, and `READY` is allowed anywhere. When a tech or site is deleted, equipment pointing at it returns to `CAMPUS` (deployed items go into `MAINTENANCE`).
+
+### 2.48 `resource_site_statuses` — Resource Allocation Site Status (4 columns)
+
+Resource Allocation's own status for a fiber site, set by hand by allocators. It is deliberately separate from AIOps: AIOps alerts, priorities, and maintenance never write or read it, and Resource Allocation never reads AIOps health. A site with no row is `GOOD`. Written by [`SqliteResourceStore`](src/NocIfc.Infrastructure/Persistence/Sqlite/SqliteResourceStore.md) with a `resource_site_status_updated` audit event.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `site_id` | Integer | NO | — | PK; FK to `monitored_locations.id` `ON DELETE CASCADE` (site imports and Danger Zone clears also delete it explicitly) |
+| `status` | String(16) | NO | — | CHECK: `DOWN` (red), `GOOD` (green), `DEGRADED` (yellow, site degraded) |
+| `updated_at` | DateTime | NO | — | Last change (UTC) |
+| `updated_by` | String | YES | NULL | Username of the user who set it |
 
 ---
 

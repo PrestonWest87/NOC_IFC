@@ -97,10 +97,22 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "table dashboard_metric_history",
     ];
 
+    // AddResourceSiteStatus: Resource Allocation's own per-site status, deleted with its site.
+    private static readonly string[] ResourceSiteStatusLines =
+    [
+        "column resource_site_statuses.site_id type=INTEGER notnull=1 default=null pk=1",
+        "column resource_site_statuses.status type=VARCHAR(16) notnull=1 default=null pk=0",
+        "column resource_site_statuses.updated_at type=DATETIME notnull=1 default=null pk=0",
+        "column resource_site_statuses.updated_by type=VARCHAR notnull=0 default=null pk=0",
+        "fk resource_site_statuses(site_id) -> monitored_locations(id) on_update=NO ACTION on_delete=CASCADE",
+        "table resource_site_statuses",
+    ];
+
     private static IReadOnlyList<string> LatestSchema() => SchemaSnapshot.AlembicBaseline()
         .Where(line => !RemovedGmailColumns.Any(column => line.StartsWith($"column system_config.{column} ", StringComparison.Ordinal)))
         .Concat(ResourceManagementLines)
         .Concat(DashboardMetricHistoryLines)
+        .Concat(ResourceSiteStatusLines)
         .Order(StringComparer.Ordinal)
         .ToArray();
 
@@ -472,6 +484,31 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         Assert.Equal("""["Resource Allocation"]""", Scalar(path, "SELECT allowed_pages FROM roles WHERE name = 'both'"));
         Assert.Equal("""["Regional Grid","Threat Hunting \u0026 IOCs"]""", Scalar(path, "SELECT allowed_pages FROM roles WHERE name = 'none'"));
         Assert.Equal(DBNull.Value, Scalar(path, "SELECT allowed_pages FROM roles WHERE name = 'empty'"));
+    }
+
+    [Fact]
+    public void RemoveEquipmentNotReadyConvertsByLocation()
+    {
+        var path = NewPath();
+        using (var context = NocIfcDbContext.Create(path))
+        {
+            context.GetService<IMigrator>().Migrate("20261207185107_AddResourceSiteStatus");
+        }
+        Execute(path, """
+            INSERT INTO monitored_locations (id, name, lat, lon) VALUES (1, 'Hut', 34, -92);
+            INSERT INTO personnel (id, name, phone, status, site_kind, created_at, updated_at) VALUES (1, 'Pat', '501-555-0101', 'AVAILABLE', 'CAMPUS', '2026-12-01', '2026-12-01');
+            INSERT INTO equipment (name, category, status, status_description, location_kind, site_id, tech_id, offsite_custodian, is_permanent, created_at, updated_at) VALUES
+                ('campus', 'MOBILE_GENERATOR', 'NOT_READY', 'x', 'CAMPUS', NULL, NULL, NULL, 0, '2026-12-01', '2026-12-01'),
+                ('offsite', 'MOBILE_GENERATOR', 'NOT_READY', 'x', 'OFFSITE', NULL, NULL, 'Vendor', 0, '2026-12-01', '2026-12-01'),
+                ('site', 'MOBILE_GENERATOR', 'NOT_READY', 'x', 'SITE', 1, NULL, NULL, 0, '2026-12-01', '2026-12-01'),
+                ('installed', 'STATIC_GENERATOR', 'NOT_READY', 'x', 'SITE', 1, NULL, NULL, 1, '2026-12-01', '2026-12-01'),
+                ('tech', 'MOBILE_GENERATOR', 'NOT_READY', 'x', 'TECH', NULL, 1, NULL, 0, '2026-12-01', '2026-12-01'),
+                ('ready', 'MOBILE_GENERATOR', 'READY', 'x', 'CAMPUS', NULL, NULL, NULL, 0, '2026-12-01', '2026-12-01');
+            """);
+        DatabaseMigrator.Migrate(path);
+        Assert.Equal("campus:MAINTENANCE,installed:MAINTENANCE,offsite:MAINTENANCE,ready:READY,site:DEPLOYED,tech:DEPLOYED",
+            Scalar(path, "SELECT group_concat(name || ':' || status, ',') FROM (SELECT name, status FROM equipment ORDER BY name)"));
+        Assert.Throws<SqliteException>(() => Execute(path, "UPDATE equipment SET status = 'NOT_READY' WHERE name = 'ready'"));
     }
 
     // A database shaped like one Alembic left at 20261125_0025: the baseline schema plus
