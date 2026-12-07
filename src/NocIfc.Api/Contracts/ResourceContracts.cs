@@ -87,6 +87,13 @@ public sealed record ResourceSiteResponse(
         site.LocationType, site.Status, site.UpdatedAt, site.UpdatedBy);
 }
 
+public sealed record ReadinessBriefResponse(
+    [property: JsonPropertyName("content")] string? Content,
+    [property: JsonPropertyName("generated_at")] DateTime? GeneratedAt)
+{
+    public static ReadinessBriefResponse From(ReadinessBrief brief) => new(brief.Content, brief.GeneratedAt);
+}
+
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed class ResourceSiteStatusRequest
 {

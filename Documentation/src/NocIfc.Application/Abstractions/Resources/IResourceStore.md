@@ -10,5 +10,6 @@ The persistence port for Resource Management, implemented by [`SqliteResourceSto
 - `Create*Async` and `Update*Async` take already-validated values and the acting `AuthenticatedUser`. They stamp `updated_at`/`updated_by` and return the stored entry. `Update*Async` returns `null` for an unknown ID.
 - `Delete*Async` returns `false` for an unknown ID. `DeletePersonnelAsync` first returns the tech's equipment to the home base.
 - `GetFiberSitesAsync` returns fiber sites with Resource Allocation's own status (`GOOD` when unset). `SetSiteStatusAsync` sets it and returns the site, or `null` for an unknown site.
+- `GetReadinessBriefAsync`/`SaveReadinessBriefAsync` read and replace the latest readiness brief.
 - `GetHomeBaseAsync`/`SetHomeBaseAsync` read and set the home base (the monitored site that the `CAMPUS` kind stands for; `null` means LR Campus).
 - Every write records an audit event with before/after values in the same transaction. Writes throw `ArgumentException` when a referenced site or tech does not exist.

@@ -11,6 +11,7 @@
 | Tab id | Label | Component |
 |---|---|---|
 | `board` | Allocation board | `resources/BoardTab.tsx` |
+| `brief` | Readiness brief | `resources/BriefTab.tsx` |
 | `equipment` | Equipment | `resources/RecordsTabs.tsx` (`EquipmentTab`) |
 | `personnel` | Personnel | `resources/RecordsTabs.tsx` (`PersonnelTab`) |
 
@@ -20,17 +21,22 @@
 
 ## Allocation board
 
-**Preparedness.** Five figures computed client-side:
+**Preparedness.** Four figures computed client-side. Each card is a button that opens its breakdown:
 
 | Figure | Value | Detail |
 |---|---|---|
-| Readiness | (Ready movable equipment + Available techs) ÷ (movable equipment + techs not `OFF_DUTY`), as a percentage; green ≥ 60%, orange ≥ 30%, red below | ready-or-available count out of the pool |
-| Generators ready | Ready / all mobile generators (movable) | deployed, and in maintenance |
-| Techs available | `AVAILABLE` / techs not `OFF_DUTY` | en route, on site, returning |
+| Overall readiness | `readiness()`: points ÷ items, pooled over movable equipment (1 when `READY`), every tech including `OFF_DUTY` (1 when `AVAILABLE`), and fiber sites (`GOOD` 1, `DEGRADED` 0.5, `DOWN` 0); green ≥ 60%, orange ≥ 30%, red below | each category's own percentage |
+| Equipment ready | `READY` / movable equipment | deployed, and in maintenance |
+| Tech readiness | `AVAILABLE` ÷ every tech (off duty included), with the same color thresholds | available of total, and off duty |
 | Fiber sites down | `DOWN` sites / all fiber sites (red when any) | degraded sites, and down sites with no tech or movable equipment at them |
-| Equipment deployed | `DEPLOYED` movable items | number of sites they are at |
 
 Movable means not permanently installed; permanent installs belong to their site and are left out of every count.
+
+`ReadinessDialog` takes the card that opened it. **Overall readiness** shows the overall score and each category's score, points, and share of all items, then every category section. The other cards show only their own section. A section has a progress bar and a table of status counts with what each status scores, plus:
+
+- **Equipment:** ready counts by category, how many sites deployed equipment is at, and how many permanently installed items are left out. Opened from its own card, it also lists every item that is not ready, with its status and location.
+- **Techs:** opened from its own card, every tech with status and site, available first.
+- **Fiber sites:** the down and degraded sites, most urgent first, marking any with no resources assigned.
 
 **Map.** `ConusMap` opens on Arkansas (zoom 6.7) beside the roster. The `resource-sites` layer colors each fiber site by its status (red, yellow, or green; down and on-generator sites draw larger). `resource-assigned` adds an orange ring at sites with assignments, and `resource-target` a cyan ring at the selected allocation target. Hovering shows the status and the techs and equipment there; clicking a site opens the site dialog. A legend sits in the lower left.
 
@@ -54,6 +60,10 @@ Movable means not permanently installed; permanent installs belong to their site
 Returned equipment comes back `READY`; whether it should go to `MAINTENANCE` for a check is an open decision. Results show as toasts.
 
 **Site dialog.** Shows the location type and who last set the status and when; the status as three buttons (Site down, Site degraded, Site good) for allocators, or a badge for viewers; the resources there as the same rows and menus as the cards; and any permanently installed equipment. Allocators also get **Clear site** (when techs are present) and an **Allocate to this site** section: the same Allocate form (`AllocateForm`) locked to this site, without the site picker, with its fields stacked. A successful allocation there closes the dialog; a failed one leaves it open with the error toast. The dialog widens to `lg` for allocators. Both forms share `AllocateForm`; `AllocatePanel` is the board version inside a `Panel`.
+
+## Readiness brief
+
+`resources/BriefTab.tsx` loads `GET /resources/readiness-brief` (query key `resources-readiness-brief`) and renders the shared dashboard `BriefPanel` with kind `readiness`. Allocators (`Action: Allocate Resources` or `Action: Manage Resources`) get **Regenerate**, which starts `POST /resources/readiness-brief/generate` and polls the status every 2 seconds with a progress bar. The generation ID is kept in sessionStorage (`readiness_brief_gen_id`), so polling resumes after navigating away. On completion the brief query is refetched; a failure shows the error and keeps the previous brief. The brief renders as Markdown with its generation time in Central. There is no broadcast.
 
 ## Equipment and Personnel
 

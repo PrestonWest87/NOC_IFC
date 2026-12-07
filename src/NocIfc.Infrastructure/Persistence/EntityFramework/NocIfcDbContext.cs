@@ -1860,6 +1860,10 @@ public partial class NocIfcDbContext : DbContext
             entity.Property(e => e.FailedLoginAlertWindowMinutes).HasColumnName("failed_login_alert_window_minutes");
             // Logical reference to monitored_locations.id (no FK: adding one would rebuild system_config).
             entity.Property(e => e.ResourceHomeBaseSiteId).HasColumnName("resource_home_base_site_id");
+            entity.Property(e => e.ReadinessBrief).HasColumnName("readiness_brief");
+            entity.Property(e => e.ReadinessBriefTime)
+                .HasColumnType("DATETIME")
+                .HasColumnName("readiness_brief_time");
             entity.Property(e => e.GlobalBrief).HasColumnName("global_brief");
             entity.Property(e => e.GlobalBriefTime)
                 .HasColumnType("DATETIME")

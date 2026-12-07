@@ -1,0 +1,16 @@
+# `NocIfc.Application/Features/Resources/ReadinessBriefCommands.cs`
+
+**Source:** [`src/NocIfc.Application/Features/Resources/ReadinessBriefCommands.cs`](../../../../../src/NocIfc.Application/Features/Resources/ReadinessBriefCommands.cs)
+
+## Purpose
+
+Generates the Resource Allocation readiness brief. It reads equipment, techs, fiber sites, and the home base from [`IResourceStore`](../../Abstractions/Resources/IResourceStore.md), builds [`ResourceReadiness`](ResourceReadiness.md), and sends its facts to the configured LLM in one request (no map-reduce; the input is small). The system prompt requires these Markdown sections: Readiness Summary (BLUF), Readiness Scores, Fiber Site Status, Equipment, Field Technicians, Recommended Actions, and an AI-generated-content footer. It tells the model to quote the precomputed scores exactly and use only the named resources. Temperature 0.3, at most 4,096 tokens, 300-second timeout.
+
+## Behavior
+
+- Progress stages: `gathering`, `synthesizing`, `complete`, or `error` (the shared `BriefGenerationProgress`).
+- Fails without calling the LLM when AI is disabled or there is nothing to count.
+- A failed or empty completion returns an error and keeps the previous brief; only a successful brief is saved, with the current UTC time.
+- `GetLatestAsync` returns the saved brief.
+
+Started from [`ResourcesController`](../../../NocIfc.Api/Controllers/ResourcesController.md) through `DashboardBriefGenerationState`. There is no schedule and no email; generation is on demand.

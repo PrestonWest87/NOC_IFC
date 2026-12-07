@@ -33,6 +33,8 @@ public sealed class ResourcesControllerTests : IDisposable
     [InlineData(nameof(ResourcesController.GetPersonnel))]
     [InlineData(nameof(ResourcesController.GetHomeBase))]
     [InlineData(nameof(ResourcesController.GetSites))]
+    [InlineData(nameof(ResourcesController.GetReadinessBrief))]
+    [InlineData(nameof(ResourcesController.GetReadinessBriefStatus))]
     public async Task ReadsNeedThePageGrantOnly(string action)
     {
         Assert.Null(await AuthorizeAsync(action, Viewer));
@@ -59,6 +61,8 @@ public sealed class ResourcesControllerTests : IDisposable
     [Theory]
     [InlineData(nameof(ResourcesController.AssignEquipment))]
     [InlineData(nameof(ResourcesController.AssignPersonnel))]
+    [InlineData(nameof(ResourcesController.SetSiteStatus))]
+    [InlineData(nameof(ResourcesController.GenerateReadinessBrief))]
     public async Task AssignmentsNeedAllocateOrManageResources(string action)
     {
         Assert.Null(await AuthorizeAsync(action, Admin));

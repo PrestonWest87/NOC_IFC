@@ -29,6 +29,7 @@ If the legacy crime-dispatch column is missing, adoption adds it, marks existing
 | `RenameResourceManagementGrant` | Data only: no schema change. | In each role's `allowed_pages` JSON array, renames `Resource Management` to `Resource Allocation`, keeping array order and dropping the old entry when the role already has the new one. Rows that are not JSON arrays are left alone. `Down` renames it back. |
 | `AddResourceSiteStatus` | Creates `resource_site_statuses` (CHECK on the three statuses, `ON DELETE CASCADE` foreign key to `monitored_locations`). | Additive only; every existing fiber site reads as `GOOD` until someone sets it. `Down` drops the table. |
 | `RemoveEquipmentNotReady` | Narrows `ck_equipment_status` to `READY`, `DEPLOYED`, `MAINTENANCE` (EF table rebuild of `equipment`). | Existing `NOT_READY` equipment becomes `MAINTENANCE` at the home base, offsite, or when permanently installed, and `DEPLOYED` at a site or with a tech. Not reversible for those rows: `Down` allows `NOT_READY` again but does not restore it. |
+| `AddReadinessBrief` | Adds nullable `system_config.readiness_brief` and `readiness_brief_time`. | Additive only; there is no brief until one is generated. |
 
 A test pins the fresh schema to the Alembic baseline plus exactly the changes in this table.
 

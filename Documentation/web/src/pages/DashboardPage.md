@@ -42,6 +42,8 @@ Global Dashboards page at `#/` (page permission `Global Dashboards`).
 
 ## BriefPanel
 
+
+`BriefPanel` is shared: Resource Allocation's Readiness brief tab uses `kind="readiness"`. Each kind names its start and status endpoints, its sessionStorage key, and the query to refetch on completion (`refresh`); the broadcast form appears only when a `broadcastEndpoint` is given.
 Shared by the global, internal, and unified briefs.
 
 - **Regenerate** (`Action: Generate Reports`) posts the kind's `generate-*-brief` endpoint and stores the returned `generation_id` in `sessionStorage` (`global_brief_gen_id`, `internal_brief_gen_id`, `brief_gen_id`). The panel polls the matching `*-generation-status` endpoint every 2 seconds, shows message/percent and item counts during map stages, and resumes polling after SPA navigation. On `complete` it refreshes the briefs query; on `error` it shows the failure; `status: "unknown"` or a request error stops polling.

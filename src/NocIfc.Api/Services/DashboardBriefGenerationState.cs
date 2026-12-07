@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Microsoft.Extensions.DependencyInjection;
 using NocIfc.Application.Abstractions.BackupRestore;
 using NocIfc.Application.Features.Dashboard;
+using NocIfc.Application.Features.Resources;
 
 namespace NocIfc.Api.Services;
 
@@ -17,6 +18,8 @@ public sealed class DashboardBriefGenerationState(
     public Guid StartGlobal() => Start(BriefKind.Global);
 
     public Guid StartInternal() => Start(BriefKind.Internal);
+
+    public Guid StartReadiness() => Start(BriefKind.Readiness);
 
     public BriefGenerationProgress? GetProgress(Guid id) =>
         _progress.TryGetValue(id, out var progress) ? progress : null;
@@ -49,6 +52,8 @@ public sealed class DashboardBriefGenerationState(
                     .GenerateAsync(progress => _progress[id] = progress, CancellationToken.None),
                 BriefKind.Internal => await commands.GetRequiredService<InternalBriefGenerationCommands>()
                     .GenerateAsync(progress => _progress[id] = progress, CancellationToken.None),
+                BriefKind.Readiness => await commands.GetRequiredService<ReadinessBriefCommands>()
+                    .GenerateAsync(progress => _progress[id] = progress, CancellationToken.None),
                 _ => throw new InvalidOperationException("Unsupported dashboard brief kind."),
             };
             if (!result.Success)
@@ -75,5 +80,6 @@ public sealed class DashboardBriefGenerationState(
         Unified,
         Global,
         Internal,
+        Readiness,
     }
 }

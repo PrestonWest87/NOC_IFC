@@ -9,6 +9,7 @@
 - `PersonnelEntry` is one field technician with `SiteName` resolved. Techs are records, not user accounts.
 - `PersonnelValue` is validated personnel input; `SiteId` is set only when `SiteKind` is `SITE`.
 - `ResourceSiteEntry` is a fiber site with Resource Allocation's own status (`DOWN`, `GOOD`, or `DEGRADED`) and who set it when; it carries no AIOps data.
+- `ReadinessBrief` is the latest readiness brief (Markdown) and its generation time; both are null before the first one.
 - `HomeBase` is the monitored site the `CAMPUS` kind stands for. `Name` falls back to `LR Campus` (`DefaultName`) when no site is set.
 
 Timestamps are UTC. See [Database Schema §2.46–2.47](../../../DATABASE_SCHEMA.md).

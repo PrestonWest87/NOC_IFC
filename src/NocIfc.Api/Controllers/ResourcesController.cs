@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using NocIfc.Api.Authentication;
 using NocIfc.Api.Authorization;
 using NocIfc.Api.Contracts;
+using NocIfc.Api.Services;
 using NocIfc.Application.Features.Resources;
 using NocIfc.Domain.Identity;
 
@@ -142,6 +143,30 @@ public sealed class ResourcesController(ResourceCommands resources) : Controller
     [RequireAnyAction(AllocateResources, ManageResources)]
     public Task<IActionResult> SetSiteStatus(int id, [FromBody] ResourceSiteStatusRequest request, CancellationToken cancellationToken) =>
         Write(async actor => Ok(ResourceSiteResponse.From(await resources.SetSiteStatusAsync(id, request.Status, actor, cancellationToken))));
+
+    /// <summary>The latest readiness brief: <c>{content, generated_at}</c>, both null before the first one.</summary>
+    [HttpGet("readiness-brief")]
+    public async Task<IActionResult> GetReadinessBrief([FromServices] ReadinessBriefCommands briefs, CancellationToken cancellationToken) =>
+        Ok(ReadinessBriefResponse.From(await briefs.GetLatestAsync(cancellationToken)));
+
+    /// <summary>Starts an LLM readiness brief in the background; poll <c>readiness-brief/status</c> with the returned ID.</summary>
+    [HttpPost("readiness-brief/generate")]
+    [RequireAnyAction(AllocateResources, ManageResources)]
+    public IActionResult GenerateReadinessBrief([FromServices] DashboardBriefGenerationState generation) =>
+        Ok(new { status = "started", generation_id = generation.StartReadiness().ToString() });
+
+    [HttpGet("readiness-brief/status")]
+    public IActionResult GetReadinessBriefStatus(
+        [FromServices] DashboardBriefGenerationState generation, [FromQuery(Name = "generation_id")] string? generationId)
+    {
+        if (string.IsNullOrWhiteSpace(generationId))
+        {
+            return UnprocessableEntity(new { detail = "generation_id is required." });
+        }
+        return Guid.TryParse(generationId, out var id) && generation.GetProgress(id) is { } progress
+            ? Ok(progress)
+            : Ok(new { status = "unknown" });
+    }
 
     [HttpGet("home-base")]
     public async Task<IActionResult> GetHomeBase(CancellationToken cancellationToken) =>

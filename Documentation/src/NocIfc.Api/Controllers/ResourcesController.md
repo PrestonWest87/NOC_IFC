@@ -11,6 +11,7 @@
 - `POST /equipment/import` and `POST /personnel/import` need `Action: Manage Resources`; they take `ResourceCsvImportRequest` and return `ResourceImportResponse`.
 - `PUT /equipment/{id}/assignment` and `PUT /personnel/{id}/assignment` need `Action: Allocate Resources` or `Action: Manage Resources`.
 - `PUT /sites/{id}/status` needs `Action: Allocate Resources` or `Action: Manage Resources`; it takes `ResourceSiteStatusRequest`.
+- `GET /readiness-brief` and `GET /readiness-brief/status` need only the page grant; `POST /readiness-brief/generate` needs `Action: Allocate Resources` or `Action: Manage Resources`. Generation runs on the shared `DashboardBriefGenerationState` (process-local progress, restore-aware) with [`ReadinessBriefCommands`](../../NocIfc.Application/Features/Resources/ReadinessBriefCommands.md).
 - `PUT /home-base` needs `RequireAdministrator`.
 
 Every response is built with the current home base. Writes resolve the acting user from the session (401 if absent) and map errors: `KeyNotFoundException` → 404, `ArgumentException` → 422 (invalid input or an unknown site/tech). Deleting a tech returns their equipment to the home base. Business rules live in [`ResourceCommands`](../../NocIfc.Application/Features/Resources/ResourceCommands.md); response shapes are in [`ResourceContracts`](../Contracts/ResourceContracts.md). See the [Resource Allocation API](../../../API.md).

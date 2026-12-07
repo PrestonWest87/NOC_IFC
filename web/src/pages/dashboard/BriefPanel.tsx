@@ -13,12 +13,15 @@ import { toast } from "../../utils/toast";
 import { BRIEFS_KEY } from "./briefs";
 
 type Progress = { stage?: string; status?: string; message?: string; percent?: number; processed_items?: number; total_items?: number };
-type Kind = "unified" | "global" | "internal";
+type Kind = "unified" | "global" | "internal" | "readiness";
+export const READINESS_BRIEF_KEY = ["resources-readiness-brief"];
 
-const GENERATION: Record<Kind, { start: string; status: string; storageKey: string; label: string; mapStages: string[]; unit: string }> = {
-  unified: { start: "/dashboard/generate-unified-brief", status: "/dashboard/brief-generation-status", storageKey: "brief_gen_id", label: "Unified risk brief", mapStages: ["cyber_map", "phys_map"], unit: "items" },
-  global: { start: "/dashboard/generate-global-brief", status: "/dashboard/global-brief-generation-status", storageKey: "global_brief_gen_id", label: "Global threat brief", mapStages: ["cyber_map"], unit: "items" },
-  internal: { start: "/dashboard/generate-internal-brief", status: "/dashboard/internal-brief-generation-status", storageKey: "internal_brief_gen_id", label: "Internal asset risk brief", mapStages: ["map"], unit: "assets" },
+/** `refresh` is the query that holds the saved brief, refetched when generation completes. */
+const GENERATION: Record<Kind, { start: string; status: string; storageKey: string; label: string; mapStages: string[]; unit: string; refresh: readonly string[] }> = {
+  unified: { start: "/dashboard/generate-unified-brief", status: "/dashboard/brief-generation-status", storageKey: "brief_gen_id", label: "Unified risk brief", mapStages: ["cyber_map", "phys_map"], unit: "items", refresh: BRIEFS_KEY },
+  global: { start: "/dashboard/generate-global-brief", status: "/dashboard/global-brief-generation-status", storageKey: "global_brief_gen_id", label: "Global threat brief", mapStages: ["cyber_map"], unit: "items", refresh: BRIEFS_KEY },
+  internal: { start: "/dashboard/generate-internal-brief", status: "/dashboard/internal-brief-generation-status", storageKey: "internal_brief_gen_id", label: "Internal asset risk brief", mapStages: ["map"], unit: "assets", refresh: BRIEFS_KEY },
+  readiness: { start: "/resources/readiness-brief/generate", status: "/resources/readiness-brief/status", storageKey: "readiness_brief_gen_id", label: "Readiness brief", mapStages: [], unit: "items", refresh: READINESS_BRIEF_KEY },
 };
 const FINISHED = ["complete", "error"];
 
@@ -48,7 +51,7 @@ function useBriefGeneration(kind: Kind) {
         if (data.status === "unknown" || FINISHED.includes(data.stage ?? "")) {
           finish();
           if (data.stage === "complete") {
-            queryClient.invalidateQueries({ queryKey: BRIEFS_KEY });
+            queryClient.invalidateQueries({ queryKey: config.refresh });
             toast({ tone: "success", title: `${config.label} generated` });
           } else if (data.stage === "error") {
             setFailure(data.message || "Unknown error");
@@ -89,7 +92,7 @@ export function BriefPanel({ kind, title, description, eyebrow, content, generat
   generatedAt?: string | null;
   canGenerate: boolean;
   canBroadcast: boolean;
-  broadcastEndpoint: string;
+  broadcastEndpoint?: string;
   emptyMessage: string;
 }) {
   const generation = useBriefGeneration(kind);
@@ -129,7 +132,7 @@ export function BriefPanel({ kind, title, description, eyebrow, content, generat
           </>
         ) : !generation.running && <EmptyState title="No brief yet" description={emptyMessage} />}
       </Panel>
-      {canBroadcast && content && <BroadcastForm endpoint={broadcastEndpoint} label={generation.config.label} />}
+      {canBroadcast && broadcastEndpoint && content && <BroadcastForm endpoint={broadcastEndpoint} label={generation.config.label} />}
     </div>
   );
 }

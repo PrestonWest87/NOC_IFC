@@ -2735,6 +2735,14 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                         .HasColumnType("VARCHAR")
                         .HasColumnName("public_app_url");
 
+                    b.Property<string>("ReadinessBrief")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("readiness_brief");
+
+                    b.Property<string>("ReadinessBriefTime")
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("readiness_brief_time");
+
                     b.Property<string>("RemedyforceTicketEmail")
                         .HasColumnType("TEXT")
                         .HasColumnName("remedyforce_ticket_email");

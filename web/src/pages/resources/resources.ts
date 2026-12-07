@@ -39,6 +39,29 @@ const STATUS_ORDER = Object.keys(SITE_STATUS) as SiteStatus[];
 export const byUrgency = (a: ResourceSite, b: ResourceSite) =>
   STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) || a.name.localeCompare(b.name);
 
+/** Readiness points a fiber site contributes: green 100%, yellow 50%, red 0%. */
+export const SITE_SCORE: Record<SiteStatus, number> = { DOWN: 0, DEGRADED: 0.5, GOOD: 1 };
+
+export type ReadinessCategory = { key: "equipment" | "personnel" | "sites"; label: string; points: number; total: number };
+/**
+ * Overall readiness, pooled ("cumulative") over every item: movable equipment scores 1 when Ready, every tech (off duty
+ * included) 1 when Available, and each fiber site 1 / 0.5 / 0 for good / degraded / down. Percent = points ÷ items, or
+ * null with nothing to count. Permanently installed equipment belongs to its site and is left out.
+ */
+export function readiness({ equipment, personnel, sites }: { equipment: Equipment[]; personnel: Personnel[]; sites: ResourceSite[] }) {
+  const movable = equipment.filter(item => !item.is_permanent);
+  const categories: ReadinessCategory[] = [
+    { key: "equipment", label: "Ready equipment", points: movable.filter(item => item.status === "READY").length, total: movable.length },
+    { key: "personnel", label: "Personnel", points: personnel.filter(tech => tech.status === "AVAILABLE").length, total: personnel.length },
+    { key: "sites", label: "Fiber site status", points: sites.reduce((sum, site) => sum + SITE_SCORE[site.status], 0), total: sites.length },
+  ];
+  const points = categories.reduce((sum, category) => sum + category.points, 0);
+  const total = categories.reduce((sum, category) => sum + category.total, 0);
+  return { categories, points, total, percent: total ? Math.round((100 * points) / total) : null };
+}
+export const percentOf = (points: number, total: number) => total ? Math.round((100 * points) / total) : null;
+export const readinessTone = (percent: number | null): Tone => percent == null ? "neutral" : percent >= 60 ? "success" : percent >= 30 ? "alert" : "danger";
+
 export const CATEGORIES: Record<string, string> = {
   MOBILE_GENERATOR: "Mobile generator", STATIC_GENERATOR: "Static generator", REPLACEMENT_EQUIPMENT: "Replacement equipment",
 };

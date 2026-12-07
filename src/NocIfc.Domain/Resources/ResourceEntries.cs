@@ -70,6 +70,9 @@ public sealed record ResourceSiteEntry(
     DateTime? UpdatedAt,
     string? UpdatedBy);
 
+/// <summary>The latest saved readiness brief (Markdown) and when it was generated; both null before the first one.</summary>
+public sealed record ReadinessBrief(string? Content, DateTime? GeneratedAt);
+
 /// <summary>
 /// The configured home base: the monitored site that the CAMPUS location kind stands for. When no
 /// site is set, CAMPUS means LR Campus.

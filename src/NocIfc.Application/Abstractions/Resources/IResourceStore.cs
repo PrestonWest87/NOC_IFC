@@ -30,6 +30,9 @@ public interface IResourceStore
     /// <summary>Every monitored site's ID by name (names are unique; lookups ignore case).</summary>
     Task<IReadOnlyDictionary<string, int>> GetSiteIdsByNameAsync(CancellationToken cancellationToken);
 
+    Task<ReadinessBrief> GetReadinessBriefAsync(CancellationToken cancellationToken);
+    Task SaveReadinessBriefAsync(string content, DateTime generatedAtUtc, CancellationToken cancellationToken);
+
     Task<HomeBase> GetHomeBaseAsync(CancellationToken cancellationToken);
     Task<HomeBase> SetHomeBaseAsync(int? siteId, AuthenticatedUser actor, CancellationToken cancellationToken);
 }

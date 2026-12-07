@@ -361,6 +361,8 @@ The schema EF adopted is Alembic head `20261125_0025`; revisions `20261111_0012`
 | `scheduler_revision` | Integer | NO | `0` | — | Incremented when a scheduler setting changes |
 | `scheduler_applied_revision` | Integer | NO | `0` | — | Latest revision loaded by the scheduler worker |
 | `resource_home_base_site_id` | Integer | YES | NULL | — | Resource Management home base (`monitored_locations.id`, logical reference with no FK); NULL means LR Campus. Reset to NULL when that site is removed. |
+| `readiness_brief` | Text | YES | NULL | — | Latest Resource Allocation readiness brief (Markdown), written only by a successful generation |
+| `readiness_brief_time` | DateTime | YES | NULL | — | When that brief was generated (UTC) |
 
 > **Application convention:** Bootstrap inserts one `SystemConfig` row when the table is empty and application code normally reads the first row. The schema does not enforce singleton cardinality.
 

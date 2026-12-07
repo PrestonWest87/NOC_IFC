@@ -266,6 +266,30 @@ public sealed class SqliteResourceStore(SqliteConnectionFactory connections) : I
         return sites;
     }
 
+    public async Task<ReadinessBrief> GetReadinessBriefAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT readiness_brief, readiness_brief_time FROM system_config ORDER BY id LIMIT 1";
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        return await reader.ReadAsync(cancellationToken)
+            ? new ReadinessBrief(ReadString(reader, 0), reader.IsDBNull(1) ? null : ReadDateTime(reader, 1))
+            : new ReadinessBrief(null, null);
+    }
+
+    public async Task SaveReadinessBriefAsync(string content, DateTime generatedAtUtc, CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE system_config SET readiness_brief = $brief, readiness_brief_time = $at WHERE id = (SELECT id FROM system_config ORDER BY id LIMIT 1)";
+        command.Parameters.AddWithValue("$brief", content);
+        command.Parameters.AddWithValue("$at", FormatDate(generatedAtUtc));
+        if (await command.ExecuteNonQueryAsync(cancellationToken) == 0)
+        {
+            throw new InvalidOperationException("system_config has no row; run the migrate service to seed it.");
+        }
+    }
+
     public async Task<HomeBase> GetHomeBaseAsync(CancellationToken cancellationToken)
     {
         await using var connection = await OpenAsync(cancellationToken);

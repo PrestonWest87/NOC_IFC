@@ -108,11 +108,19 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "table resource_site_statuses",
     ];
 
+    // AddReadinessBrief: the latest Resource Allocation readiness brief and its time.
+    private static readonly string[] ReadinessBriefLines =
+    [
+        "column system_config.readiness_brief type=TEXT notnull=0 default=null pk=0",
+        "column system_config.readiness_brief_time type=DATETIME notnull=0 default=null pk=0",
+    ];
+
     private static IReadOnlyList<string> LatestSchema() => SchemaSnapshot.AlembicBaseline()
         .Where(line => !RemovedGmailColumns.Any(column => line.StartsWith($"column system_config.{column} ", StringComparison.Ordinal)))
         .Concat(ResourceManagementLines)
         .Concat(DashboardMetricHistoryLines)
         .Concat(ResourceSiteStatusLines)
+        .Concat(ReadinessBriefLines)
         .Order(StringComparer.Ordinal)
         .ToArray();
 

@@ -703,6 +703,12 @@ Fiber sites for the allocation map and site pickers: monitored sites whose `loc_
 ### PUT /resources/sites/{id}/status
 `Action: Allocate Resources` or `Action: Manage Resources`. Body `{status}`: `DOWN`, `GOOD`, or `DEGRADED` (any case). Returns the site row above. 404 when the site is not a fiber site the caller can see; 422 for any other status. Each change is audited (`resource_site_status_updated`).
 
+### GET /resources/readiness-brief
+Page grant. Returns `{content, generated_at}`: the latest readiness brief as Markdown and when it was generated, both `null` before the first one.
+
+### POST /resources/readiness-brief/generate and GET /resources/readiness-brief/status
+`POST` needs `Action: Allocate Resources` or `Action: Manage Resources`. It starts an LLM readiness brief in the background ([`ReadinessBriefCommands`](src/NocIfc.Application/Features/Resources/ReadinessBriefCommands.md)) and returns `{status: "started", generation_id}`. `GET .../status?generation_id=` (page grant) returns the progress record `{stage, message, total_items, processed_items, percent, error}` (stages `gathering`, `synthesizing`, then `complete` or `error`), or `{status: "unknown"}`. The brief covers all equipment, all techs, and every fiber site. Generation fails when AI is disabled, when there is nothing to report, or when the model returns an error or nothing; a failure keeps the previous brief. A database restore in progress also refuses to start one.
+
 ### PUT /resources/equipment/{id}/assignment and PUT /resources/personnel/{id}/assignment
 Allocation changes; `Action: Allocate Resources` or `Action: Manage Resources`. Equipment body: `{status, status_description, location_kind?, site_id?, tech_id?, offsite_custodian?}`; personnel body: `{status, site_kind?, site_id?}`. Name, category, email, and phone stay as recorded, and the same validation as the full update applies. Equipment keeps `is_permanent` only while it stays at the same site; moving it elsewhere clears the flag. Returns the updated record.
 

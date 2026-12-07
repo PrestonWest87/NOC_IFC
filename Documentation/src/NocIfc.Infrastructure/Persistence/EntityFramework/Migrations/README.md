@@ -15,6 +15,7 @@ EF Core migrations are the only schema history on `dev` and `dev-c`; Alembic and
 | `*_RenameResourceManagementGrant.cs` | Data-only SQL: renames the `Resource Management` page grant to `Resource Allocation` inside `roles.allowed_pages` with `json_each`/`json_group_array`, keeping order and avoiding a duplicate; `Down` reverses it. |
 | `*_AddResourceSiteStatus.cs` | Creates `resource_site_statuses` (Resource Allocation's own per-site status) with a CHECK on `DOWN`/`GOOD`/`DEGRADED` and an `ON DELETE CASCADE` foreign key to `monitored_locations`. Generated unedited. `Down` drops the table. |
 | `*_RemoveEquipmentNotReady.cs` | Drops `NOT_READY` from `ck_equipment_status`. Raw SQL first converts existing `NOT_READY` rows: at `CAMPUS`/`OFFSITE` or permanently installed → `MAINTENANCE`, at a `SITE` or with a `TECH` → `DEPLOYED`. EF then rebuilds `equipment` for the new CHECK (nothing references `equipment`, so the rebuild is safe). `Down` restores the wider CHECK; converted rows keep their new status. |
+| `*_AddReadinessBrief.cs` | Adds nullable `system_config.readiness_brief` (TEXT) and `readiness_brief_time` (DATETIME) with plain `ADD COLUMN`. Generated unedited. `Down` drops both columns. |
 | `*.Designer.cs`, `NocIfcDbContextModelSnapshot.cs` | EF-generated model snapshots used to compute the next migration. |
 | `alembic_20261125_0025.schema` | Embedded normalized snapshot of the Alembic schema; see [`SchemaSnapshot`](../SchemaSnapshot.md). |
 

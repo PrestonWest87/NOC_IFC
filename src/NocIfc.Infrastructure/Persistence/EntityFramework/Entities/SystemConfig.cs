@@ -104,6 +104,10 @@ public partial class SystemConfig
     /// <summary>Resource Management home base (a monitored site); null means LR Campus.</summary>
     public int? ResourceHomeBaseSiteId { get; set; }
 
+    public string? ReadinessBrief { get; set; }
+
+    public DateTime? ReadinessBriefTime { get; set; }
+
     public int PermissionCatalogVersion { get; set; }
 
     public int SchedulerRevision { get; set; }

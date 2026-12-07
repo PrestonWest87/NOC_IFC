@@ -155,9 +155,9 @@ The page is not part of the default analyst role. Ask an administrator to grant 
 
 ## Resource Allocation (`#/resources`)
 
-Allocates equipment (mobile generators, static generators, replacement equipment) and field technicians to **fiber sites**: monitored sites whose location type contains "fiber" (any case). Other sites do not appear on this page. Anyone with the `Resource Allocation` page grant can view all three tabs: **Allocation board**, **Equipment**, and **Personnel**. The page refreshes every 30 seconds.
+Allocates equipment (mobile generators, static generators, replacement equipment) and field technicians to **fiber sites**: monitored sites whose location type contains "fiber" (any case). Other sites do not appear on this page. Anyone with the `Resource Allocation` page grant can view all four tabs: **Allocation board**, **Readiness brief**, **Equipment**, and **Personnel**. The page refreshes every 30 seconds.
 
-A **preparedness strip** at the top of the Allocation board shows overall Readiness (ready equipment and available techs as a share of all movable equipment and on-duty techs), generators ready, techs available, fiber sites down (with how many are degraded and how many down sites have nothing assigned), and equipment deployed. Permanently installed equipment is not counted.
+A **preparedness strip** at the top of the Allocation board shows **Overall readiness**: every movable equipment item, tech (off duty included), and fiber site counts once; Ready equipment and Available techs score 100%, and a fiber site scores 100% when good, 50% when degraded, and 0% when down. The strip also shows **Equipment ready** (ready of all movable equipment), **Tech readiness** (available techs as a share of all techs, off duty included), and **Fiber sites down** (with how many are degraded and how many down sites have nothing assigned). Select any card for its breakdown: status counts and what each scores, plus the items behind them, such as equipment that is not ready, each tech's status and site, and the down and degraded sites. Permanently installed equipment is not counted anywhere.
 
 ### Allocation board
 
@@ -173,6 +173,10 @@ A **preparedness strip** at the top of the Allocation board shows overall Readin
   - **Leave at site** drops carried equipment at the site.
   - A site marked **Site good** while resources are still there gets a green border, as a reminder to bring them back. Nothing moves automatically.
   Returned equipment currently comes back as Ready.
+
+### Readiness brief
+
+The **Readiness brief** tab shows an AI-written summary of current readiness: the overall, equipment, tech, and fiber site scores; down and degraded sites and what is at each (calling out sites with nothing assigned); equipment and tech status; and a prioritized list of recommended allocation moves using the people and equipment on record. Users with `Action: Allocate Resources` or `Action: Manage Resources` select **Regenerate** to write a new one from the current records; it takes as long as the AI model needs, and a progress bar shows while it runs. If generation fails, the previous brief stays. AI must be enabled in Administration → AI & integrations. Review the recommendations before dispatching.
 
 ### Equipment and Personnel
 
