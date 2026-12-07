@@ -25,12 +25,14 @@ type EditableField = "a_location" | "z_location" | "circuit_network_order_id" | 
 type ImportResult = { rows: NetworkOrderRow[]; mode: CsvImportMode; total: number; added: number; updated: number };
 
 const EMPTY_ROW: NetworkOrderRow = { a_location: "", z_location: "", circuit_network_order_id: "", company: "", associated_circuit_network_order_ids: [] };
+// Circuit ID comes first and is pinned, so it stays fully visible while the table scrolls sideways.
 const COLUMNS: { key: EditableField; label: string; maxLength: number }[] = [
-  { key: "a_location", label: "A location", maxLength: 250 },
-  { key: "z_location", label: "Z location", maxLength: 250 },
   { key: "circuit_network_order_id", label: "Circuit / network order ID", maxLength: 200 },
   { key: "company", label: "Company", maxLength: 200 },
+  { key: "a_location", label: "A location", maxLength: 250 },
+  { key: "z_location", label: "Z location", maxLength: 250 },
 ];
+const PINNED = "sticky left-0 z-10 bg-card";
 const CSV_HEADERS = ["a_location", "z_location", "circuit_network_order_id", "company", "associated_circuit_network_order_ids"];
 
 const key = (id: string) => id.trim().toLocaleLowerCase();
@@ -144,6 +146,9 @@ function Records({ initial, canManage }: { initial: NetworkOrderRow[]; canManage
     return [{ value: circuitId, label: `${circuitId} · ${record.company} · ${record.a_location} → ${record.z_location}` }];
   });
 
+  // Size the ID input to the longest ID so no value is ever clipped.
+  const idWidth = `${Math.max(18, ...records.map(record => record.circuit_network_order_id.length)) + 4}ch`;
+
   return (
     <Panel
       flush
@@ -163,7 +168,7 @@ function Records({ initial, canManage }: { initial: NetworkOrderRow[]; canManage
       <Table minWidth={1100} compact>
         <thead>
           <tr>
-            {COLUMNS.map(column => <Th key={column.key}>{column.label}</Th>)}
+            {COLUMNS.map(column => <Th key={column.key} className={column.key === "circuit_network_order_id" ? PINNED : undefined}>{column.label}</Th>)}
             <Th>Associated circuit / network order IDs</Th>
             {canManage && <Th aria-label="Row actions" className="w-12" />}
           </tr>
@@ -172,9 +177,12 @@ function Records({ initial, canManage }: { initial: NetworkOrderRow[]; canManage
           {records.map((row, index) => (
             <tr key={row.id ?? `new-${index}`} className="align-top">
               {COLUMNS.map(column => (
-                <Td key={column.key} className="py-2">
+                <Td key={column.key} className={column.key === "circuit_network_order_id" ? `${PINNED} py-2` : "py-2"}>
                   <Input aria-label={`${column.label} ${index + 1}`} value={row[column.key]} maxLength={column.maxLength} readOnly={!canManage} disabled={pending}
-                    onChange={event => changeField(index, column.key, event.target.value)} className="h-8" />
+                    onChange={event => changeField(index, column.key, event.target.value)}
+                    {...(column.key === "circuit_network_order_id"
+                      ? { className: "h-8 font-mono", style: { width: idWidth }, title: row.circuit_network_order_id }
+                      : { className: "h-8 min-w-40" })} />
                 </Td>
               ))}
               <Td className="min-w-72 py-2">

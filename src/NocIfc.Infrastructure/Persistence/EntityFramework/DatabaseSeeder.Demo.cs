@@ -83,6 +83,37 @@ public static partial class DatabaseSeeder
         ("Mountain Home Substation", 36.3354, -92.3852, "Substation", "North"),
     ];
 
+    // (circuit/network order ID, company, A location, Z location, associated IDs). Associations are reciprocal.
+    private static readonly (string Id, string Company, string A, string Z, string[] Associated)[] DemoNetworkOrders =
+    [
+        ("ACMF/LRCK-CNWY/10GE/000123/ACME", "Acme Fiber", "Little Rock Fiber Hut", "Conway Fiber Hut", ["NO-2026-104882"]),
+        ("NO-2026-104882", "Acme Fiber", "Little Rock Fiber Hut", "Conway Fiber Hut", ["ACMF/LRCK-CNWY/10GE/000123/ACME"]),
+        ("ACMF/CNWY-RSVL/10GE/000187/ACME", "Acme Fiber", "Conway Fiber Hut", "Russellville Fiber Hut", []),
+        ("DLTA.WAVE.100G.LTRKARXA-PNBFARXA.0042", "Delta Telecom", "Little Rock Fiber Hut", "Pine Bluff Fiber Hut", ["DLTA.WAVE.100G.LTRKARXA-PNBFARXA.0043"]),
+        ("DLTA.WAVE.100G.LTRKARXA-PNBFARXA.0043", "Delta Telecom", "Little Rock Fiber Hut", "Pine Bluff Fiber Hut", ["DLTA.WAVE.100G.LTRKARXA-PNBFARXA.0042"]),
+        ("DT-DF-55190", "Delta Telecom", "Pine Bluff Fiber Hut", "El Dorado Fiber Cabinet", []),
+        ("OZRK/FYVL-FTSM/DF/2214", "Ozark Networks", "Fayetteville Fiber Hut", "Fort Smith Fiber Hut", ["OZ-ORD-778301"]),
+        ("OZ-ORD-778301", "Ozark Networks", "Fayetteville Fiber Hut", "Fort Smith Fiber Hut", ["OZRK/FYVL-FTSM/DF/2214"]),
+        ("RVR-ETH-1G-HSPR-TXKN-000917", "River Valley Telecom", "Hot Springs Fiber Cabinet", "Texarkana Fiber Hut", []),
+        ("RVR-ETH-1G-JNBO-SRCY-000944", "River Valley Telecom", "Jonesboro Fiber Cabinet", "Searcy Substation", []),
+    ];
+
+    /// <summary>Demo A/Z circuit and network-order references, seeded only when the table is empty.</summary>
+    private static void SeedDemoNetworkOrders(NocIfcDbContext context, ILogger logger)
+    {
+        if (context.NetworkOrderCircuits.Any())
+        {
+            return;
+        }
+        context.NetworkOrderCircuits.AddRange(DemoNetworkOrders.Select((row, index) => new NetworkOrderCircuit
+        {
+            CircuitNetworkOrderId = row.Id, Company = row.Company, ALocation = row.A, ZLocation = row.Z, SortOrder = index,
+            AssociatedCircuitNetworkOrderIds = System.Text.Json.JsonSerializer.Serialize(row.Associated),
+        }));
+        context.SaveChanges();
+        logger.LogInformation("Seeded {Count} demo network orders and circuits.", DemoNetworkOrders.Length);
+    }
+
     /// <summary>
     /// Demo sites, field techs, and equipment covering every status and location kind. Runs only when
     /// sites, equipment, and personnel are all empty, so it never mixes with real data. No alerts are

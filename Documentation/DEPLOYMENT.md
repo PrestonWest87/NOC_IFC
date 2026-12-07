@@ -83,7 +83,7 @@ cp .env.example .env
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `DATABASE_URL` | No | `sqlite:////app/data/noc_fusion.db` | Optional path override for the shared SQLite database file; non-SQLite URLs are rejected |
-| `DEMO_SEED_DATA` | No | `false` | Seed synthetic assets, resources, and dashboard trend history into empty tables; use only in disposable environments |
+| `DEMO_SEED_DATA` | No | `false` | Seed synthetic assets, resources, network orders, and dashboard trend history into empty tables; use only in disposable environments |
 | `DEFAULT_ADMIN_PASSWORD` | First boot | `.env.example` contains a change-me placeholder; runtime default is empty | Creates the initial admin only when no users exist and the value is non-empty; replace the placeholder before startup |
 | `DEFAULT_ADMIN_EMAIL` | Optional | (empty) | Trusted verified mailbox applied to the initial admin by the `migrate` service |
 | `RISK_ALERT_RECIPIENTS` | For alerts | (empty) | Comma-separated email addresses for risk alerts |

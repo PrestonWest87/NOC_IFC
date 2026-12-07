@@ -18,6 +18,6 @@ Each stage runs independently: a failure is logged, tracked changes are discarde
 2. **`DEFAULT_ADMIN_EMAIL`.** A valid address initializes the new admin as verified. It also verifies an existing email-less, unverified `admin`, unless the address belongs to another account or admin has a different unverified address. Pending email-change requests are then completed or denied, and an audit event is recorded.
 3. **Feeds and keywords.** The seven default RSS feeds and 70 keyword weights are inserted when missing. Existing rows and operator-edited weights are never changed.
 4. **System configuration.** One `system_config` row is created if none exists.
-5. **Demo data** (`DatabaseSeeder.Demo.cs`). Only with `DEMO_SEED_DATA` true, each only when its tables are empty: 15 synthetic hardware and 30 software assets, demo Resource Allocation sites/techs/equipment, and seven days of hourly dashboard metric history.
+5. **Demo data** (`DatabaseSeeder.Demo.cs`). Only with `DEMO_SEED_DATA` true, each only when its tables are empty: 15 synthetic hardware and 30 software assets, demo Resource Allocation sites/techs/equipment, 10 demo network orders/circuits with reciprocal associations, and seven days of hourly dashboard metric history.
 
 Tests: `SeederCreatesDefaultsOnceAndKeepsOperatorEdits` and `SeederVerifiesEmailLessBootstrapAdminAndResolvesPendingRequests`.
