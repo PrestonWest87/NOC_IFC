@@ -10,8 +10,6 @@ public sealed class DangerZoneCommands(IDangerZoneStore store)
         {
             ["Keyword"] = "keywords",
             ["FeedSource"] = "feed_sources",
-            ["User"] = "users",
-            ["Role"] = "roles",
             ["SavedReport"] = "saved_reports",
         };
 

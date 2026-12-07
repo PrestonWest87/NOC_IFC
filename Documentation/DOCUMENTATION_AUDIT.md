@@ -9,7 +9,7 @@
 - Active backend: .NET 10 Domain, Application, Infrastructure, API, Worker, Webhook, and Migrator projects; React/Vite/Nginx frontend.
 - Database: SQLite schema owned by EF Core migrations (baseline reproduces Alembic `20261125_0025`; Alembic databases are adopted). The one-shot `migrate` service applies migrations and seeds; the other hosts require the latest migration and never migrate.
 - API: 214 current C# HTTP operations; five operations from the 219-operation historical Python contract were intentionally retired with classifier/feedback.
-- Worker: 21 registry-managed jobs with handlers validated at startup.
+- Worker: 22 registry-managed jobs with handlers validated at startup.
 - Shared schema: 47 application tables.
 - Python: none. The former `src/core/`, `src/models/`, `migrations/`, `tools/offline-python/`, and `alembic.ini` were removed.
 

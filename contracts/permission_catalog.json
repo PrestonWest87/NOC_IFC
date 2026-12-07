@@ -41,9 +41,9 @@
       "description": "Compose, send, schedule, and review operational email."
     },
     {
-      "key": "Resource Management",
+      "key": "Resource Allocation",
       "route": "/resources",
-      "description": "Equipment and field technician tracking."
+      "description": "Allocation board and equipment/field technician tracking."
     },
     {
       "key": "Settings & Admin",
@@ -126,6 +126,16 @@
       "key": "Action: Manage Site Maintenance",
       "group": "AIOps RCA",
       "description": "Change site maintenance status and ETR."
+    },
+    {
+      "key": "Action: Allocate Resources",
+      "group": "Resource Allocation",
+      "description": "Assign equipment and technicians to sites and change their status."
+    },
+    {
+      "key": "Action: Manage Resources",
+      "group": "Resource Allocation",
+      "description": "Add, edit, and delete equipment and technician records."
     },
     {
       "key": "Action: Adjust Risk Scoring Overrides",

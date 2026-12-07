@@ -1,5 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Logging.Abstractions;
 using NocIfc.Infrastructure.Persistence.EntityFramework;
 using NocIfc.Infrastructure.Persistence.EntityFramework.Entities;
@@ -42,6 +44,7 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
 
     // AddResourceManagement: equipment and personnel with RESTRICT foreign keys to sites and techs.
     // ResourcePermanentInstallAndHomeBase: equipment.is_permanent and system_config.resource_home_base_site_id.
+    // SplitPersonnelContact: personnel.contact became optional personnel.email and personnel.phone.
     private static readonly string[] ResourceManagementLines =
     [
         "autoincrement equipment",
@@ -59,7 +62,8 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "column equipment.tech_id type=INTEGER notnull=0 default=null pk=0",
         "column equipment.updated_at type=DATETIME notnull=1 default=null pk=0",
         "column equipment.updated_by type=VARCHAR notnull=0 default=null pk=0",
-        "column personnel.contact type=VARCHAR(255) notnull=1 default=null pk=0",
+        "column personnel.email type=VARCHAR(254) notnull=0 default=null pk=0",
+        "column personnel.phone type=VARCHAR(64) notnull=0 default=null pk=0",
         "column personnel.created_at type=DATETIME notnull=1 default=null pk=0",
         "column personnel.id type=INTEGER notnull=1 default=null pk=1",
         "column personnel.name type=VARCHAR(128) notnull=1 default=null pk=0",
@@ -79,9 +83,24 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "column system_config.resource_home_base_site_id type=INTEGER notnull=0 default=null pk=0",
     ];
 
+    // AddDashboardMetricHistory: hourly peaks of the Operational dashboard metrics.
+    private static readonly string[] DashboardMetricHistoryLines =
+    [
+        "autoincrement dashboard_metric_history",
+        "column dashboard_metric_history.cloud_count type=INTEGER notnull=1 default=0 pk=0",
+        "column dashboard_metric_history.cve_count type=INTEGER notnull=1 default=0 pk=0",
+        "column dashboard_metric_history.hazard_count type=INTEGER notnull=1 default=0 pk=0",
+        "column dashboard_metric_history.id type=INTEGER notnull=1 default=null pk=1",
+        "column dashboard_metric_history.recorded_hour type=DATETIME notnull=1 default=null pk=0",
+        "column dashboard_metric_history.rss_count type=INTEGER notnull=1 default=0 pk=0",
+        "index dashboard_metric_history(recorded_hour) unique=1 origin=c",
+        "table dashboard_metric_history",
+    ];
+
     private static IReadOnlyList<string> LatestSchema() => SchemaSnapshot.AlembicBaseline()
         .Where(line => !RemovedGmailColumns.Any(column => line.StartsWith($"column system_config.{column} ", StringComparison.Ordinal)))
         .Concat(ResourceManagementLines)
+        .Concat(DashboardMetricHistoryLines)
         .Order(StringComparer.Ordinal)
         .ToArray();
 
@@ -314,6 +333,78 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
     }
 
     [Fact]
+    public void DemoSeedAddsResourceAllocationDataOnlyToAnEmptyDatabase()
+    {
+        var path = NewPath();
+        DatabaseMigrator.Migrate(path);
+        for (var run = 0; run < 2; run++)
+        {
+            using var context = NocIfcDbContext.Create(path);
+            DatabaseSeeder.Seed(context, new SeedOptions("pw", null, DemoData: true), NullLogger.Instance);
+        }
+
+        using (var check = NocIfcDbContext.Create(path))
+        {
+            Assert.Equal(14, check.MonitoredLocations.Count());
+            Assert.Equal(11, check.MonitoredLocations.Count(site => site.LocType!.ToLower().Contains("fiber")));
+            Assert.Equal(6, check.Personnel.Count());
+            Assert.Equal(10, check.Equipment.Count());
+            Assert.Equal(["CAMPUS", "OFFSITE", "SITE", "TECH"], check.Equipment.Select(item => item.LocationKind).Distinct().OrderBy(kind => kind).ToArray());
+            Assert.Empty(check.SolarwindsAlerts);
+        }
+
+        // A database that already has sites never gets demo resources.
+        var existing = NewPath();
+        DatabaseMigrator.Migrate(existing);
+        Execute(existing, "INSERT INTO monitored_locations (name, lat, lon) VALUES ('Real Site', 34, -92)");
+        using (var context = NocIfcDbContext.Create(existing))
+        {
+            DatabaseSeeder.Seed(context, new SeedOptions("pw", null, DemoData: true), NullLogger.Instance);
+        }
+        using var untouched = NocIfcDbContext.Create(existing);
+        Assert.Equal(["Real Site"], untouched.MonitoredLocations.Select(site => site.Name!).ToArray());
+        Assert.Empty(untouched.Personnel);
+        Assert.Empty(untouched.Equipment);
+    }
+
+    [Fact]
+    public void DemoSeedAddsSevenDaysOfHourlyMetricHistoryOnlyWhenEmpty()
+    {
+        var path = NewPath();
+        DatabaseMigrator.Migrate(path);
+        var before = DateTime.UtcNow;
+        for (var run = 0; run < 2; run++)
+        {
+            using var context = NocIfcDbContext.Create(path);
+            DatabaseSeeder.Seed(context, new SeedOptions("pw", null, DemoData: true), NullLogger.Instance);
+        }
+        var after = DateTime.UtcNow;
+
+        using (var check = NocIfcDbContext.Create(path))
+        {
+            var hours = check.DashboardMetricHistory.OrderBy(row => row.RecordedHour).Select(row => row.RecordedHour).ToArray();
+            Assert.Equal(168, hours.Length);
+            // Ends at the last full hour, one row per hour with no gaps.
+            Assert.InRange(hours[^1], TruncateToHour(before).AddHours(-1), TruncateToHour(after).AddHours(-1));
+            Assert.All(hours.Zip(hours.Skip(1)), pair => Assert.Equal(TimeSpan.FromHours(1), pair.Second - pair.First));
+            Assert.All(check.DashboardMetricHistory, row => Assert.True(row.RssCount >= 0 && row.CveCount >= 0 && row.HazardCount >= 0 && row.CloudCount >= 0));
+        }
+
+        // Real history is never padded with demo rows.
+        var existing = NewPath();
+        DatabaseMigrator.Migrate(existing);
+        Execute(existing, "INSERT INTO dashboard_metric_history (recorded_hour, rss_count) VALUES ('2026-12-01 10:00:00.000000', 3)");
+        using (var context = NocIfcDbContext.Create(existing))
+        {
+            DatabaseSeeder.Seed(context, new SeedOptions("pw", null, DemoData: true), NullLogger.Instance);
+        }
+        using var untouched = NocIfcDbContext.Create(existing);
+        Assert.Equal(1, untouched.DashboardMetricHistory.Count());
+
+        static DateTime TruncateToHour(DateTime value) => new(value.Year, value.Month, value.Day, value.Hour, 0, 0, value.Kind);
+    }
+
+    [Fact]
     public void SeederVerifiesEmailLessBootstrapAdminAndResolvesPendingRequests()
     {
         var path = NewPath();
@@ -337,6 +428,46 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         Assert.Equal("completed", check.EmailChangeRequests.Single(r => r.RequestedEmail == "noc@example.com").Status);
         Assert.Equal("denied", check.EmailChangeRequests.Single(r => r.RequestedEmail == "old@example.com").Status);
         Assert.Equal("bootstrap_recovery_email_configured", check.AccountAuditEvents.Single().EventType);
+    }
+
+    [Fact]
+    public void SplitPersonnelContactMovesEmailsAndPhones()
+    {
+        var path = NewPath();
+        using (var context = NocIfcDbContext.Create(path))
+        {
+            context.GetService<IMigrator>().Migrate("20261204205248_ResourcePermanentInstallAndHomeBase");
+        }
+        Execute(path, """
+            INSERT INTO personnel (name, contact, status, site_kind, created_at, updated_at) VALUES
+                ('Mail', ' pat@example.com ', 'AVAILABLE', 'CAMPUS', '2026-12-01', '2026-12-01'),
+                ('Phone', '501-555-0101', 'AVAILABLE', 'CAMPUS', '2026-12-01', '2026-12-01');
+            """);
+        DatabaseMigrator.Migrate(path);
+        Assert.Equal("pat@example.com|", Scalar(path, "SELECT coalesce(email, '') || '|' || coalesce(phone, '') FROM personnel WHERE name = 'Mail'"));
+        Assert.Equal("|501-555-0101", Scalar(path, "SELECT coalesce(email, '') || '|' || coalesce(phone, '') FROM personnel WHERE name = 'Phone'"));
+    }
+
+    [Fact]
+    public void RenameResourceManagementGrantKeepsRolePageAccess()
+    {
+        var path = NewPath();
+        using (var context = NocIfcDbContext.Create(path))
+        {
+            context.GetService<IMigrator>().Migrate("20261206213407_SplitPersonnelContact");
+        }
+        Execute(path, """
+            INSERT INTO roles (name, allowed_pages) VALUES
+                ('ops', '["Global Dashboards","Resource Management","Shift Logbook"]'),
+                ('both', '["Resource Allocation","Resource Management"]'),
+                ('none', '["Regional Grid","Threat Hunting \u0026 IOCs"]'),
+                ('empty', NULL);
+            """);
+        DatabaseMigrator.Migrate(path);
+        Assert.Equal("""["Global Dashboards","Resource Allocation","Shift Logbook"]""", Scalar(path, "SELECT allowed_pages FROM roles WHERE name = 'ops'"));
+        Assert.Equal("""["Resource Allocation"]""", Scalar(path, "SELECT allowed_pages FROM roles WHERE name = 'both'"));
+        Assert.Equal("""["Regional Grid","Threat Hunting \u0026 IOCs"]""", Scalar(path, "SELECT allowed_pages FROM roles WHERE name = 'none'"));
+        Assert.Equal(DBNull.Value, Scalar(path, "SELECT allowed_pages FROM roles WHERE name = 'empty'"));
     }
 
     // A database shaped like one Alembic left at 20261125_0025: the baseline schema plus

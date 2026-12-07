@@ -50,7 +50,7 @@ The current route comparison reports 214 C# operations against 219 historical Py
 
 ## Worker scheduling
 
-`SchedulerSettingsCommands.Registry` defines 21 jobs, their defaults, bounds, Central-time schedules, startup-run behavior, and whether they can be disabled. `SchedulerWorker` reloads persisted revisions every 30 seconds, submits jobs through `ScheduledJobExecutor`, prevents same-job overlap, staggers startup groups, and pauses scheduling during restore maintenance.
+`SchedulerSettingsCommands.Registry` defines 22 jobs, their defaults, bounds, Central-time schedules, startup-run behavior, and whether they can be disabled. `SchedulerWorker` reloads persisted revisions every 30 seconds, submits jobs through `ScheduledJobExecutor`, prevents same-job overlap, staggers startup groups, and pauses scheduling during restore maintenance.
 
 See [Scheduler](SCHEDULER.md) for the registry table and execution details, and [Escalation](ESCALATION.md) for tiered ticket/page policy.
 

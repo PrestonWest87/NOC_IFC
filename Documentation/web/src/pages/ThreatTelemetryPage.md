@@ -1,253 +1,45 @@
 # ThreatTelemetryPage.tsx
 
-Unified Threat Telemetry page. Provides four tabs: RSS Triage, CISA KEV, Cloud Services, and Perimeter Crime. Integrates article scoring, pagination, pinning, CVE browsing, cloud outage monitoring, and crime incident geo-mapping.
+**Source:** [`web/src/pages/ThreatTelemetryPage.tsx`](../../../../web/src/pages/ThreatTelemetryPage.tsx) and [`web/src/pages/threat-telemetry/`](../../../../web/src/pages/threat-telemetry/)
 
----
+Threat Telemetry page at `#/threat-telemetry` (page permission `Threat Telemetry`).
 
-## Constants
+## Frame
 
-### `CATEGORIES`
-- Purpose: Article category filter options.
-- Values: `"All"`, `"Cyber: Exploits & Vulns"`, `"Cyber: Malware & Threats"`, `"ICS/OT & SCADA"`, `"Cloud & IT Infrastructure"`, `"Physical Security & Crime"`, `"Severe Weather & Natural Hazards"`, `"Geopolitics & Policy"`, `"AI & Emerging Tech"`, `"Data Breach & Privacy"`, `"General"`
+`PageShell` with URL-backed tabs (`?tab=<id>`, via `useTabParam`). Each tab needs its `Tab: Threat Telemetry -> ...` grant (grant ids `0`–`3` in `utils/permissions.ts`); administrators see every tab. With no granted tabs, an empty state asks the user to request access. Only the active tab mounts, so only its queries run.
 
-### `CATEGORY_ICONS`
-- Purpose: Maps category strings to icon components.
-- Type: `Record<string, React.ReactNode>`
+| Tab id | Label | Component | Grant |
+|---|---|---|---|
+| `rss` | RSS triage | `threat-telemetry/RssTab.tsx` | `Tab: Threat Telemetry -> RSS Triage` |
+| `kev` | CISA KEV | `threat-telemetry/KevTab.tsx` | `Tab: Threat Telemetry -> CISA KEV` |
+| `cloud` | Cloud services | `threat-telemetry/CloudTab.tsx` | `Tab: Threat Telemetry -> Cloud Services` |
+| `crime` | Perimeter crime | `threat-telemetry/CrimeTab.tsx` | `Tab: Threat Telemetry -> Perimeter Crime` |
 
-### `SUB_TABS`
-- Purpose: Sub-tab labels for RSS Triage.
-- Values: `["Pinned", "Live", "Low", "Search"]`
+## Manual sync
 
-### `THREAT_TABS`
-- Purpose: Main tab labels.
-- Values: `["RSS Triage", "CISA KEV", "Cloud Services", "Perimeter Crime"]`
+Every tab's sync button needs `Action: Manually Sync Data` and uses `useSourceSync` (`threat-telemetry/sync.ts`). The endpoints (`/threat/fetch-feeds`, `/threat/sync-cisa-kev`, `/threat/sync-cloud-status`, `/threat/fetch-crime-data`) answer HTTP 200 with `status: "error"` on failure, so the response body decides success. Success refreshes the tab's queries, shows a toast, and disables the button for 60 seconds; failure shows the server message.
 
-### Style Object `s`
-- Purpose: Complete style dictionary with keys `page`, `tabBar`, `tab`, `tabActive`, `card`, `btn`, `btnDanger`, `btnPrimary`, `input`, `select`, `badge`, `articleTitle`, `caption`, `divider`.
+## RSS triage
 
----
+- Filters: search (debounced 350 ms; a non-empty term switches to the `search` feed and shows a minimum-score field), category, and the Live / Pinned / Low score feed. `GET /threat/articles` with `category`, `page`, `page_size` (20 live and search, 10 pinned and low), `cat_filter`, `search_term`, `min_score`; refreshed every minute, keeping the previous page visible while the next loads. The page number belongs to the current filter combination, so a filter change returns to page 1.
+- Selecting an article opens `ArticleDetail` (`GET /threat/articles/{id}`): BLUF, score bar, matched keyword weights, IOC table, and up to 2,000 characters of full content or summary. At `xl` it sits in a sticky panel beside the list; below `xl` it opens inline under the article.
+- Actions: Pin/Unpin (`Action: Pin Articles`), Boost +15 (`Action: Boost Threat Score`), Generate BLUF (`Action: Trigger AI Functions`, only when the article has none). These endpoints live on the dashboard API, so each also requires `Global Dashboards` page access and `Tab: Dashboards -> Operational`; the buttons are hidden without them. Actions refresh this page's lists and the dashboard's live and pinned lists.
 
-## `getScoreColor(score)`
+## CISA KEV
 
-### Purpose
-Returns a color hex string based on score threshold.
+- `GET /threat/cves?limit=200&days_back=30` (5 min).
+- Summary counts: added in 30 days, added in 7 days, due within 7 days, and past due (federal due dates compared with today in Central Time).
+- Table with a local CVE / vendor / product / name filter. A row expands to the description, required action, and an NVD link. Due dates show days remaining (warning within 7 days) or days overdue (danger).
+- **New KEVs by week**: additions in five 7-day buckets ending today, from the loaded list.
 
-### Parameters
-| Param | Type | Description |
-|-------|------|-------------|
-| `score` | `number` | Numeric score |
+## Cloud services
 
-### Returns
-- `#ef4444` (>= 80)
-- `#f97316` (>= 60)
-- `#eab308` (>= 40)
-- `#6b7280` (< 40)
+- **Microsoft 365 service health** (`GET /threat/microsoft-365-status`, 2 min): per-service status with active incident links, feed status, last successful poll, latest poll error, and a note that public notices do not verify tenant connectivity.
+- **Active provider incidents** (`GET /threat/cloud-outages?active_only=true`, 2 min) with a provider filter. Scheduled-maintenance notices that are neither in progress nor dated today are hidden; Microsoft 365 items always count as active.
+- **Resolved incidents** (collapsed): `GET /threat/cloud-outages?active_only=false&days_back=3`, filtered to resolved items, matching the "last 72 hours" label.
 
----
+## Perimeter crime
 
-## `formatDate(d)`
-
-### Purpose
-Formats an optional date string to a human-readable US locale string.
-
-### Parameters
-| Param | Type | Description |
-|-------|------|-------------|
-| `d` | `string \| null \| undefined` | ISO date string |
-
-### Returns
-Formatted date like "May 29, 2026, 02:30 PM" or "Unknown" on failure.
-
----
-
-## `truncate(s, len)`
-
-### Purpose
-Truncates a string with ellipsis if it exceeds the given length.
-
-### Parameters
-| Param | Type | Description |
-|-------|------|-------------|
-| `s` | `string \| null \| undefined` | Input string |
-| `len` | `number` | Maximum characters |
-
----
-
-## `TabButton({ active, label, onClick })`
-
-### Purpose
-Renders a tab button with active underline style.
-
-### Props
-| Prop | Type | Description |
-|------|------|-------------|
-| `active` | `boolean` | Active state |
-| `label` | `string` | Tab label |
-| `onClick` | `() => void` | Click handler |
-
----
-
-## `SubTabButton({ active, label, onClick })`
-
-### Purpose
-Renders a subtab button with filled/outlined styling.
-
-### Props
-| Prop | Type | Description |
-|------|------|-------------|
-| `active` | `boolean` | Active state |
-| `label` | `string` | Button label |
-| `onClick` | `() => void` | Click handler |
-
----
-
-## `ScoreBadge({ score })`
-
-### Purpose
-Renders a colored score badge.
-
-### Props
-| Prop | Type | Description |
-|------|------|-------------|
-| `score` | `number` | Score value |
-
-### Returns
-A `<span>` with color from `getScoreColor` showing `Math.round(score)`.
-
----
-
-## `Pagination({ page, totalPages, total, onPrev, onNext })`
-
-### Purpose
-Renders a pagination control with Previous/Next buttons and page counter.
-
-### Props
-| Prop | Type | Description |
-|------|------|-------------|
-| `page` | `number` | Current page number |
-| `totalPages` | `number` | Total pages |
-| `total` | `number` | Total items |
-| `onPrev` | `() => void` | Previous page handler |
-| `onNext` | `() => void` | Next page handler |
-
-### Returns
-Null if `totalPages <= 1`, otherwise a centered control bar.
-
----
-
-## `ThreatTelemetryPage` (named export)
-
-### Purpose
-Main threat telemetry page with four tabs, article management, and geo-mapped crime data.
-
-### Props
-None (uses `useAuth` for user context).
-
-### Returns
-- Title "Unified Threat Telemetry"
-- Tab navigation (filtered by permissions)
-- Conditional rendering of tab content
-
-### Flow
-
-#### State Management
-| State | Type | Default | Description |
-|-------|------|---------|-------------|
-| `activeTab` | `number` | `0` | Active threat tab |
-| `subTab` | `number` | `0` | Active RSS sub-tab |
-| `categoryFilter` | `string` | `"All"` | Article category filter |
-| `pagePinned` | `number` | `1` | Pinned articles page |
-| `pageLive` | `number` | `1` | Live articles page |
-| `pageLow` | `number` | `1` | Low-score articles page |
-| `pageSearch` | `number` | `1` | Search results page |
-| `searchTerm` | `string` | `""` | Search query |
-| `searchMinScore` | `number` | `0` | Minimum score filter |
-| `searchPageSize` | `number` | `20` | Items per page in search |
-| `selectedProvider` | `string \| null` | `null` | Cloud provider filter |
-| `cooldownRss` | `boolean` | `false` | RSS sync cooldown (60s) |
-| `cooldownKev` | `boolean` | `false` | KEV sync cooldown (60s) |
-| `cooldownCloud` | `boolean` | `false` | Cloud sync cooldown (60s) |
-| `radiusFilter` | `number` | `1` | Crime geofence radius in miles |
-| `selectedCrimeId` | `number \| null` | `null` | Selected crime incident |
-
-#### Data Queries
-| Query Key | Endpoint | Interval | Description |
-|-----------|----------|----------|-------------|
-| `articles` | `GET /threat/articles` | 60s | Paginated articles |
-| `cves` | `GET /threat/cves?limit=50&days_back=30` | 5min | CISA KEV list |
-| `outages` | `GET /threat/cloud-outages?active_only=true` | 2min | Active cloud outages |
-| `resolved-outages` | `GET /threat/cloud-outages?active_only=false` | - | All outages for resolved view |
-| `microsoft-365-status` | `GET /threat/microsoft-365-status` | 2min | Public-feed freshness and per-application incident notices |
-| `crimes` | `GET /threat/crime-incidents` | 3min | Crime incidents |
-
-#### Mutations
-| Mutation | Endpoint | Cooldown |
-|----------|----------|----------|
-| `togglePinMut` | `POST /dashboard/articles/toggle-pin` | None |
-| `boostScoreMut` | `POST /dashboard/articles/boost-score?amount=15` | None |
-| `blufMut` | `POST /dashboard/articles/generate-bluf` | None |
-| `syncFeedsMut` | `POST /threat/fetch-feeds` | 60s |
-| `syncKevMut` | `POST /threat/sync-cisa-kev` | 60s |
-| `syncCloudMut` | `POST /threat/sync-cloud-status` | 60s |
-| `fetchCrimeMut` | `POST /threat/fetch-crime-data` | None |
-
-#### Tab Content
-
-**Tab 0 — RSS Triage:**
-- Category filter dropdown + Force Fetch Feeds button
-- Four sub-tabs: Pinned, Live, Low, Search
-- Search sub-tab has additional search term, min score, and page size controls
-- Pagination above and below article list
-- Each article card shows: ScoreBadge, title link, date/source/category, AI BLUF, summary, action buttons (Pin/Unpin, +15 Score, Keep, Dismiss, BLUF)
-
-**Tab 1 — CISA KEV:**
-- Sync CISA KEV button (60s cooldown)
-- Collapsible `<details>` elements for each CVE showing CVE ID, vendor, product, vulnerability name, description, and date added
-
-**Tab 2 — Cloud Services:**
-- Sync Cloud Status button (60s cooldown)
-- Microsoft 365 status panel with source freshness and incident state for Outlook/Exchange Online, Teams, SharePoint, OneDrive, and related services; this is a public incident feed, not tenant health
-- Active incidents warning banner with affected provider count
-- Provider filter tabs
-- Outage details as collapsible elements with service, title, description, link, and update timestamp
-- Historical / Resolved incidents collapsible section
-
-**Tab 3 — Perimeter Crime:**
-- Geofence radius selector (1/3/5/10 miles) + Force Fetch LRPD button
-- deck.gl crime map with:
-  - Crime scatter points (color-coded by category)
-  - Selected crime highlight
-  - HQ marker with campus boundary polygon
-  - Radius circle overlay
-- Raw incident log table (Timestamp, Distance, Category, Severity, Title) with row selection for map highlight
-
-#### Derived Data
-- `articles`, `totalArticles`, `totalPages`, `currentPage`: Destructured from articles query.
-- `activeOutages`: Filters out maintenance/scheduled entries for other cloud providers unless they include today's date or active keywords; Microsoft 365 incident notices retain their structured source status.
-- `filteredOutages`: Provider-filtered subset of active outages.
-- `affectedProviders`: Unique sorted provider names.
-- `resolvedOutages`: Outages where `is_resolved` is true.
-- `selectedCrime`: Full crime object for selected ID.
-
-#### Handlers
-- `handlePrev` / `handleNext`: Delegate to page-specific setters based on `feedType`.
-- `crimeTooltip`: Returns HTML tooltip for crime scatter layer.
-- `crimeLayers`: Memoized deck.gl layer array including crime scatter, highlight, HQ marker, campus polygon, and radius circle.
-- `renderArticles(items)`: Renders a list of article cards with all action buttons.
-
-#### Permission Enforcement
-- `getAllowedTabs(user?.allowed_actions, "threatTelemetry")` filters main tabs.
-- `useEffect` enforces tab permissions on changes.
-
-### Dependencies
-- `useState`, `useMemo`, `useCallback`, `useEffect` from `react`
-- `useQuery`, `useMutation`, `useQueryClient` from `@tanstack/react-query`
-- `MapContainer` from `../components/MapContainer`
-- `ConusMap` from `../components/ConusMap` (MapLibre base map with a deck.gl overlay control)
-- `ScatterplotLayer`, `PolygonLayer` from `@deck.gl/layers`
-- `MapViewState` type from `@deck.gl/core`
-- `maplibre-gl/dist/maplibre-gl.css`
-- `lucide-react` icons (15+ icons)
-- `api` from `../utils/api`
-- `useAuth` from `../utils/AuthContext`
-- `getAllowedTabs` from `../utils/permissions`
+- `GET /threat/crime-incidents?hours_back=168&max_distance=<radius>` (3 min) for a 1, 3, 5, or 10 mile radius around the Little Rock headquarters point.
+- Map (`ConusMap` in `MapContainer`): geofence circle, campus boundary, HQ marker, and incidents colored by category group (violent, property, disorder, other; legend below). The camera zooms to fit the geofence, and selecting an incident (map click or list) flies to it through `ConusMap`'s `focus` prop.
+- Incident list sorted by distance, with category, severity, time, and a note when an incident has no coordinates.

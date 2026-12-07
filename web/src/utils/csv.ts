@@ -17,3 +17,8 @@ export function downloadCsv(
   link.click();
   URL.revokeObjectURL(url);
 }
+
+/** Neutralize a cell that a spreadsheet would run as a formula (leading =, +, -, @, tab, or CR). */
+export function csvSafe(value: string) {
+  return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+}

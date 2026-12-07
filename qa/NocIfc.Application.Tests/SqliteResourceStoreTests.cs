@@ -35,13 +35,13 @@ public sealed class SqliteResourceStoreTests : IDisposable
     public async Task EquipmentHeldByATechFollowsTheTechsSite()
     {
         var siteA = await AddSiteAsync("Site A");
-        var tech = await _resources.CreatePersonnelAsync(new("Pat Tech", "501-555-0101", "AVAILABLE", null, null), Admin, CancellationToken.None);
+        var tech = await _resources.CreatePersonnelAsync(new("Pat Tech", null, "501-555-0101", "AVAILABLE", null, null), Admin, CancellationToken.None);
         var equipment = await _resources.CreateEquipmentAsync(
             new("Gen 1", "MOBILE_GENERATOR", "DEPLOYED", "With Pat", "TECH", null, tech.Id, null), Admin, CancellationToken.None);
         Assert.Equal(("CAMPUS", (int?)null), (equipment.TechSiteKind, equipment.TechSiteId));
         Assert.Equal("admin", equipment.UpdatedBy);
 
-        await _resources.UpdatePersonnelAsync(tech.Id, new("Pat Tech", "501-555-0101", "EN_ROUTE", "SITE", siteA), Admin, CancellationToken.None);
+        await _resources.UpdatePersonnelAsync(tech.Id, new("Pat Tech", null, "501-555-0101", "EN_ROUTE", "SITE", siteA), Admin, CancellationToken.None);
 
         var moved = Assert.Single(await _resources.GetEquipmentAsync(CancellationToken.None));
         Assert.Equal(("SITE", siteA, "Site A"), (moved.TechSiteKind, moved.TechSiteId!.Value, moved.TechSiteName));
@@ -72,7 +72,7 @@ public sealed class SqliteResourceStoreTests : IDisposable
     [Fact]
     public async Task DeletingATechReturnsTheirEquipmentToHomeBase()
     {
-        var tech = await _resources.CreatePersonnelAsync(new("Pat Tech", "x", "AVAILABLE", null, null), Admin, CancellationToken.None);
+        var tech = await _resources.CreatePersonnelAsync(new("Pat Tech", null, "501-555-0101", "AVAILABLE", null, null), Admin, CancellationToken.None);
         await _resources.CreateEquipmentAsync(
             new("Gen 1", "MOBILE_GENERATOR", "DEPLOYED", "Running at a site", "TECH", null, tech.Id, null), Admin, CancellationToken.None);
         await _resources.CreateEquipmentAsync(
@@ -166,7 +166,7 @@ public sealed class SqliteResourceStoreTests : IDisposable
         await _resources.SetHomeBaseAsync(siteB, Admin, CancellationToken.None);
         var installed = await _resources.CreateEquipmentAsync(
             new("Static 1", "STATIC_GENERATOR", "DEPLOYED", "Running", "SITE", siteB, null, null, true), Admin, CancellationToken.None);
-        var tech = await _resources.CreatePersonnelAsync(new("Pat", "x", "ON_SITE", "SITE", siteB), Admin, CancellationToken.None);
+        var tech = await _resources.CreatePersonnelAsync(new("Pat", "pat@example.com", null, "ON_SITE", "SITE", siteB), Admin, CancellationToken.None);
         await _resources.CreateEquipmentAsync(
             new("Gen 2", "MOBILE_GENERATOR", "DEPLOYED", "With Pat", "TECH", null, tech.Id, null), Admin, CancellationToken.None);
 
@@ -201,7 +201,7 @@ public sealed class SqliteResourceStoreTests : IDisposable
     public async Task DangerZoneSiteClearReturnsReferencesToHomeBase()
     {
         var site = await AddSiteAsync("Site A");
-        await _resources.CreatePersonnelAsync(new("Pat", "x", "ON_SITE", "SITE", site), Admin, CancellationToken.None);
+        await _resources.CreatePersonnelAsync(new("Pat", "pat@example.com", null, "ON_SITE", "SITE", site), Admin, CancellationToken.None);
         await _resources.CreateEquipmentAsync(new("Gen", "MOBILE_GENERATOR", "READY", "x", "SITE", site, null, null), Admin, CancellationToken.None);
 
         await new SqliteDangerZoneStore(_connections).ClearTablesAsync(["monitored_locations"], Admin, CancellationToken.None);
@@ -212,11 +212,60 @@ public sealed class SqliteResourceStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task CsvImportAddsAndUpdatesByIdOrNameAndResolvesSitesAndTechs()
+    {
+        var site = await AddSiteAsync("North Yard");
+        var pat = await _resources.CreatePersonnelAsync(new("Pat", "pat@example.com", null, "AVAILABLE", null, null), Admin, CancellationToken.None);
+
+        var techs = await _resources.ImportPersonnelAsync("""
+            id,name,email,phone,status,site
+            ,PAT,,501-555-0101,on_site,north yard
+            ,Sam,sam@example.com,'+1 501-555-0102,AVAILABLE,CAMPUS
+
+            """, Admin, CancellationToken.None);
+        Assert.Equal((2, 1, 1), (techs.ImportedRows, techs.Added, techs.Updated));
+        var updated = (await _resources.GetPersonnelAsync(CancellationToken.None)).Single(tech => tech.Id == pat.Id);
+        Assert.Equal(("PAT", (string?)null, "501-555-0101", "SITE", site), (updated.Name, updated.Email, updated.Phone, updated.SiteKind, updated.SiteId!.Value));
+        Assert.Equal("+1 501-555-0102", (await _resources.GetPersonnelAsync(CancellationToken.None)).Single(tech => tech.Name == "Sam").Phone);
+
+        var equipment = await _resources.ImportEquipmentAsync("""
+            name,category,status,status_description,location_kind,site,tech,offsite_custodian,is_permanent
+            Gen 1,MOBILE_GENERATOR,DEPLOYED,"With Pat, fueled",TECH,,Pat,,
+            Static 1,STATIC_GENERATOR,MAINTENANCE,Oil change,SITE,North Yard,,,yes
+            """, Admin, CancellationToken.None);
+        Assert.Equal((2, 2, 0), (equipment.ImportedRows, equipment.Added, equipment.Updated));
+        var items = (await _resources.GetEquipmentAsync(CancellationToken.None)).ToDictionary(item => item.Name);
+        Assert.Equal((pat.Id, "With Pat, fueled"), (items["Gen 1"].TechId!.Value, items["Gen 1"].StatusDescription));
+        Assert.True(items["Static 1"].IsPermanent);
+
+        // The id column wins over the name, so a rename is an update.
+        var renamed = await _resources.ImportEquipmentAsync(
+            $"id,name,category,status,status_description\n{items["Gen 1"].Id},Gen 1A,MOBILE_GENERATOR,READY,Back\n", Admin, CancellationToken.None);
+        Assert.Equal((1, 0, 1), (renamed.ImportedRows, renamed.Added, renamed.Updated));
+        Assert.Contains(await _resources.GetEquipmentAsync(CancellationToken.None), item => item.Name == "Gen 1A" && item.LocationKind == "CAMPUS");
+    }
+
+    [Theory]
+    [InlineData("name,category,status,status_description,site\nGen,MOBILE_GENERATOR,READY,x,Nowhere", "CSV row 2: Site 'Nowhere' does not exist.")]
+    [InlineData("id,name,category,status,status_description\n999,Gen,MOBILE_GENERATOR,READY,x", "CSV row 2: id 999 does not match")]
+    [InlineData("name,category,status,status_description\nGen,MOBILE_GENERATOR,READY,x\ngen,MOBILE_GENERATOR,READY,y", "CSV row 3: 'gen' appears more than once")]
+    [InlineData("name,category,status,status_description\nGen,MOBILE_GENERATOR,DEPLOYED,x", "CSV row 2: DEPLOYED equipment must be")]
+    [InlineData("name,status\nGen,READY", "missing required column(s): category, status_description")]
+    [InlineData("name,category,status,status_description,colour\nGen,MOBILE_GENERATOR,READY,x,red", "Unsupported Equipment CSV column(s): colour")]
+    public async Task CsvImportRejectsTheWholeFileOnAnyBadRow(string csv, string message)
+    {
+        var error = await Assert.ThrowsAsync<ArgumentException>(() =>
+            _resources.ImportEquipmentAsync(csv, Admin, CancellationToken.None));
+        Assert.Contains(message, error.Message, StringComparison.Ordinal);
+        Assert.Empty(await _resources.GetEquipmentAsync(CancellationToken.None));
+    }
+
+    [Fact]
     public async Task ForeignKeysAreEnforcedOnRawConnections()
     {
         await AddSiteAsync("Site A");
         var error = Assert.Throws<SqliteException>(() => Execute("""
-            INSERT INTO personnel (name, contact, status, site_kind, site_id, created_at, updated_at)
+            INSERT INTO personnel (name, phone, status, site_kind, site_id, created_at, updated_at)
             VALUES ('x', 'y', 'AVAILABLE', 'SITE', 4242, '2026-12-01', '2026-12-01')
             """));
         Assert.Contains("FOREIGN KEY constraint failed", error.Message, StringComparison.Ordinal);

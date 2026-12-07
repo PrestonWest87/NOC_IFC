@@ -62,4 +62,130 @@ public static partial class DatabaseSeeder
             logger.LogInformation("Seeded {Count} demo software assets.", DemoSoftware.Length);
         }
     }
+
+    // Arkansas sites for Resource Allocation: fiber sites (loc_type contains "fiber") plus a few non-fiber
+    // sites that the allocation map must leave out. Coordinates are town centers, not real facilities.
+    private static readonly (string Name, double Lat, double Lon, string Type, string District)[] DemoSites =
+    [
+        ("Little Rock Fiber Hut", 34.7465, -92.2896, "Fiber Hut", "Central"),
+        ("North Little Rock Fiber Cabinet", 34.7695, -92.2671, "Fiber Cabinet", "Central"),
+        ("Conway Fiber Hut", 35.0887, -92.4421, "Fiber Hut", "Central"),
+        ("Pine Bluff Fiber Hut", 34.2284, -92.0032, "Fiber Hut", "Southeast"),
+        ("Hot Springs Fiber Cabinet", 34.5037, -93.0552, "Fiber Cabinet", "Southwest"),
+        ("Fayetteville Fiber Hut", 36.0626, -94.1574, "Fiber Hut", "Northwest"),
+        ("Fort Smith Fiber Hut", 35.3859, -94.3985, "Fiber Hut", "Northwest"),
+        ("Jonesboro Fiber Cabinet", 35.8423, -90.7043, "Fiber Cabinet", "Northeast"),
+        ("Texarkana Fiber Hut", 33.4418, -94.0377, "Fiber Hut", "Southwest"),
+        ("El Dorado Fiber Cabinet", 33.2076, -92.6663, "Fiber Cabinet", "South"),
+        ("Russellville Fiber Hut", 35.2784, -93.1338, "Fiber Hut", "Central"),
+        ("Searcy Substation", 35.2468, -91.7337, "Substation", "Northeast"),
+        ("Batesville Field Office", 35.7698, -91.6410, "Field Office", "Northeast"),
+        ("Mountain Home Substation", 36.3354, -92.3852, "Substation", "North"),
+    ];
+
+    /// <summary>
+    /// Demo sites, field techs, and equipment covering every status and location kind. Runs only when
+    /// sites, equipment, and personnel are all empty, so it never mixes with real data. No alerts are
+    /// seeded, because escalation would email or page them on a host with mail configured.
+    /// </summary>
+    /// <summary>
+    /// Seven days of hourly Operational metric history ending at the last full hour before <paramref name="nowUtc"/>,
+    /// so the dashboard trendlines have something to show. Runs only while the history table is empty. Deterministic:
+    /// a daily RSS rhythm with a news spike, stepped active-KEV counts, a storm system, and two short cloud incidents.
+    /// </summary>
+    internal static void SeedDemoMetricHistory(NocIfcDbContext context, DateTime nowUtc, ILogger logger)
+    {
+        if (context.DashboardMetricHistory.Any())
+        {
+            return;
+        }
+        const int hours = 7 * 24;
+        var lastHour = new DateTime(nowUtc.Year, nowUtc.Month, nowUtc.Day, nowUtc.Hour, 0, 0, DateTimeKind.Utc).AddHours(-1);
+        var random = new Random(20261206);
+        var rows = Enumerable.Range(0, hours).Select(index =>
+        {
+            var age = hours - 1 - index; // hours before the last full hour
+            var hour = lastHour.AddHours(-age);
+            var centralHour = (hour.Hour + 18) % 24; // approximate Central time for the daily rhythm
+            // Rolling-24h high-threat articles: busier during the US workday, plus a news spike about 3.5 days ago.
+            var rss = 14 + 5 * Math.Sin((centralHour - 9) / 24.0 * 2 * Math.PI) + Bump(age, 84, 14, 22) + random.Next(-2, 3);
+            // Active KEVs step up as catalog additions land and down as remediation due dates pass.
+            var kev = 9 + (age < 130 ? 3 : 0) + (age < 70 ? 2 : 0) - (age < 40 ? 4 : 0) + (age < 12 ? 1 : 0);
+            // Regional hazards: a few routine alerts and a storm system peaking about two days ago.
+            var hazards = 1 + (centralHour is >= 13 and <= 20 ? 1 : 0) + Bump(age, 48, 7, 8) + random.Next(0, 2);
+            // Cloud outages: two short provider incidents.
+            var cloud = (age is >= 100 and <= 104 ? 1 : 0) + (age is >= 20 and <= 22 ? 2 : 0);
+            return new DashboardMetricHistory
+            {
+                RecordedHour = hour,
+                RssCount = (int)Math.Max(0, Math.Round(rss)),
+                CveCount = kev,
+                HazardCount = (int)Math.Max(0, Math.Round(hazards)),
+                CloudCount = cloud,
+            };
+        }).ToArray();
+        context.DashboardMetricHistory.AddRange(rows);
+        context.SaveChanges();
+        logger.LogInformation("Seeded {Count} hours of demo dashboard metric history.", rows.Length);
+
+        // A smooth rise and fall of <paramref name="height"/> centered <paramref name="center"/> hours ago.
+        static double Bump(int age, int center, double width, double height) =>
+            height * Math.Exp(-Math.Pow((age - center) / width, 2));
+    }
+
+    private static void SeedDemoResources(NocIfcDbContext context, ILogger logger)
+    {
+        if (context.MonitoredLocations.Any() || context.Equipment.Any() || context.Personnel.Any())
+        {
+            return;
+        }
+        context.MonitoredLocations.AddRange(DemoSites.Select(site => new MonitoredLocation
+        {
+            Name = site.Name, Lat = site.Lat, Lon = site.Lon, LocType = site.Type, District = site.District, Priority = "P3",
+        }));
+        context.SaveChanges();
+        var siteId = context.MonitoredLocations.ToDictionary(site => site.Name!, site => site.Id);
+
+        Personnel Tech(string name, string phone, string status, string? site = null) => new()
+        {
+            Name = name, Phone = phone, Status = status,
+            SiteKind = site is null ? "CAMPUS" : "SITE", SiteId = site is null ? null : siteId[site], UpdatedBy = "demo seed",
+        };
+        var techs = new[]
+        {
+            Tech("Avery Brooks", "501-555-0101", "AVAILABLE"),
+            Tech("Jordan Ellis", "501-555-0102", "ON_SITE", "Pine Bluff Fiber Hut"),
+            Tech("Morgan Reyes", "501-555-0103", "EN_ROUTE", "Fort Smith Fiber Hut"),
+            Tech("Casey Nguyen", "501-555-0104", "RETURNING", "Conway Fiber Hut"),
+            Tech("Riley Patel", "501-555-0105", "OFF_DUTY"),
+            Tech("Taylor Kim", "501-555-0106", "AVAILABLE"),
+        };
+        context.Personnel.AddRange(techs);
+        context.SaveChanges();
+
+        Equipment Item(string name, string category, string status, string description, string kind,
+            string? site = null, Personnel? tech = null, string? custodian = null, bool permanent = false) => new()
+        {
+            Name = name, Category = category, Status = status, StatusDescription = description, LocationKind = kind,
+            SiteId = site is null ? null : siteId[site], TechId = tech?.Id, OffsiteCustodian = custodian,
+            IsPermanent = permanent, UpdatedBy = "demo seed",
+        };
+        var equipment = new[]
+        {
+            Item("Mobile Generator 1 (45 kW)", "MOBILE_GENERATOR", "READY", "Fueled and load-tested", "CAMPUS"),
+            Item("Mobile Generator 2 (45 kW)", "MOBILE_GENERATOR", "READY", "Fueled and load-tested", "CAMPUS"),
+            Item("Mobile Generator 3 (60 kW)", "MOBILE_GENERATOR", "DEPLOYED", "Powering the hut during the commercial outage", "SITE", site: "Pine Bluff Fiber Hut"),
+            Item("Mobile Generator 4 (30 kW)", "MOBILE_GENERATOR", "DEPLOYED", "Riding with Morgan to Fort Smith", "TECH", tech: techs[2]),
+            Item("Mobile Generator 5 (30 kW)", "MOBILE_GENERATOR", "MAINTENANCE", "Fuel pump replacement", "OFFSITE", custodian: "Arkansas Power Rental"),
+            Item("Fayetteville Standby Generator", "STATIC_GENERATOR", "READY", "Weekly exercise passed", "SITE", site: "Fayetteville Fiber Hut", permanent: true),
+            Item("Texarkana Standby Generator", "STATIC_GENERATOR", "MAINTENANCE", "Transfer switch service scheduled", "SITE", site: "Texarkana Fiber Hut", permanent: true),
+            Item("Replacement Switch Kit A", "REPLACEMENT_EQUIPMENT", "READY", "Spare aggregation switch with optics", "CAMPUS"),
+            Item("Replacement ONT Spares", "REPLACEMENT_EQUIPMENT", "DEPLOYED", "Swapping failed ONTs", "SITE", site: "Jonesboro Fiber Cabinet"),
+            Item("Fiber Splice Trailer", "REPLACEMENT_EQUIPMENT", "NOT_READY", "Splicer needs calibration", "CAMPUS"),
+        };
+        context.Equipment.AddRange(equipment);
+        context.SaveChanges();
+        logger.LogInformation("Seeded {Sites} demo sites, {Techs} demo techs, and {Equipment} demo equipment items.",
+            DemoSites.Length, techs.Length, equipment.Length);
+    }
 }

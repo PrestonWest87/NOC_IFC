@@ -1,3 +1,4 @@
+using NocIfc.Application.Features.Settings;
 using System.Globalization;
 
 namespace NocIfc.Application.Features.OperationalEmail;
@@ -20,7 +21,7 @@ public sealed record OperationalEmailScheduleDefinition(
 public static class OperationalEmailScheduleRules
 {
     public const string EmailTimezone = "America/Chicago";
-    private static readonly TimeZoneInfo CentralTimeZone = TimeZoneInfo.FindSystemTimeZoneById(EmailTimezone);
+    private static readonly TimeZoneInfo CentralTimeZone = SchedulerScheduleClock.CentralTimeZone;
 
     public static OperationalEmailScheduleDefinition Validate(
         OperationalEmailScheduleInput schedule,

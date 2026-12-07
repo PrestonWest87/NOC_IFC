@@ -39,7 +39,7 @@ public sealed class SqliteFacilityDirectoryStoreTests
                     CREATE TABLE equipment (id INTEGER PRIMARY KEY, name TEXT, category TEXT, status TEXT, status_description TEXT,
                         location_kind TEXT, site_id INTEGER, tech_id INTEGER, offsite_custodian TEXT, is_permanent INTEGER DEFAULT 0,
                         created_at DATETIME, updated_at DATETIME, updated_by TEXT);
-                    CREATE TABLE personnel (id INTEGER PRIMARY KEY, name TEXT, contact TEXT, status TEXT, site_kind TEXT,
+                    CREATE TABLE personnel (id INTEGER PRIMARY KEY, name TEXT, email TEXT, phone TEXT, status TEXT, site_kind TEXT,
                         site_id INTEGER, created_at DATETIME, updated_at DATETIME, updated_by TEXT);
                     CREATE TABLE system_config (id INTEGER PRIMARY KEY, resource_home_base_site_id INTEGER);
                     CREATE TABLE account_audit_events (id INTEGER PRIMARY KEY, actor_user_id INTEGER, subject_user_id INTEGER,

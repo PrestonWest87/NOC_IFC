@@ -25,7 +25,7 @@ public sealed class SqliteResourceStore(SqliteConnectionFactory connections) : I
         """;
 
     private const string PersonnelSelect = """
-        SELECT p.id, p.name, p.contact, p.status, p.site_kind, p.site_id, s.name,
+        SELECT p.id, p.name, p.email, p.phone, p.status, p.site_kind, p.site_id, s.name,
                p.created_at, p.updated_at, p.updated_by
         FROM personnel AS p
         LEFT JOIN monitored_locations AS s ON s.id = p.site_id
@@ -129,8 +129,8 @@ public sealed class SqliteResourceStore(SqliteConnectionFactory connections) : I
         {
             insert.Transaction = transaction;
             insert.CommandText = """
-                INSERT INTO personnel (name, contact, status, site_kind, site_id, created_at, updated_at, updated_by)
-                VALUES ($name, $contact, $status, $kind, $site_id, $now, $now, $updated_by)
+                INSERT INTO personnel (name, email, phone, status, site_kind, site_id, created_at, updated_at, updated_by)
+                VALUES ($name, $email, $phone, $status, $kind, $site_id, $now, $now, $updated_by)
                 """;
             AddPersonnelParameters(insert, value, now, actor.Username);
             await insert.ExecuteNonQueryAsync(cancellationToken);
@@ -158,7 +158,7 @@ public sealed class SqliteResourceStore(SqliteConnectionFactory connections) : I
             update.Transaction = transaction;
             update.CommandText = """
                 UPDATE personnel
-                SET name = $name, contact = $contact, status = $status, site_kind = $kind,
+                SET name = $name, email = $email, phone = $phone, status = $status, site_kind = $kind,
                     site_id = $site_id, updated_at = $now, updated_by = $updated_by
                 WHERE id = $id
                 """;
@@ -188,6 +188,20 @@ public sealed class SqliteResourceStore(SqliteConnectionFactory connections) : I
         await AuditAsync(connection, transaction, actor, "resource_personnel_deleted", "personnel", id, before, null, null, cancellationToken);
         transaction.Commit();
         return true;
+    }
+
+    public async Task<IReadOnlyDictionary<string, int>> GetSiteIdsByNameAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT name, id FROM monitored_locations WHERE name IS NOT NULL";
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var sites = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            sites.TryAdd(reader.GetString(0), reader.GetInt32(1));
+        }
+        return sites;
     }
 
     public async Task<HomeBase> GetHomeBaseAsync(CancellationToken cancellationToken)
@@ -399,7 +413,8 @@ public sealed class SqliteResourceStore(SqliteConnectionFactory connections) : I
     private static void AddPersonnelParameters(SqliteCommand command, PersonnelValue value, string now, string username)
     {
         command.Parameters.AddWithValue("$name", value.Name);
-        command.Parameters.AddWithValue("$contact", value.Contact);
+        command.Parameters.AddWithValue("$email", (object?)value.Email ?? DBNull.Value);
+        command.Parameters.AddWithValue("$phone", (object?)value.Phone ?? DBNull.Value);
         command.Parameters.AddWithValue("$status", value.Status);
         command.Parameters.AddWithValue("$kind", value.SiteKind);
         command.Parameters.AddWithValue("$site_id", (object?)value.SiteId ?? DBNull.Value);
@@ -478,9 +493,9 @@ public sealed class SqliteResourceStore(SqliteConnectionFactory connections) : I
         while (await reader.ReadAsync(cancellationToken))
         {
             rows.Add(new PersonnelEntry(
-                reader.GetInt32(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
-                reader.GetString(4), ReadInt(reader, 5), ReadString(reader, 6), ReadDateTime(reader, 7),
-                ReadDateTime(reader, 8), ReadString(reader, 9)));
+                reader.GetInt32(0), reader.GetString(1), ReadString(reader, 2), ReadString(reader, 3),
+                reader.GetString(4), reader.GetString(5), ReadInt(reader, 6), ReadString(reader, 7),
+                ReadDateTime(reader, 8), ReadDateTime(reader, 9), ReadString(reader, 10)));
         }
         return rows;
     }

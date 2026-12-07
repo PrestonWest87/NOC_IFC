@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using NocIfc.Api.Authentication;
 using NocIfc.Api.Contracts;
 using NocIfc.Api.Services;
@@ -62,6 +63,7 @@ public sealed class AuthenticationController(
     }
 
     [HttpPost("login")]
+    [EnableRateLimiting("login")]
     public async Task<IActionResult> Login(
         [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] LoginRequest? request,
         CancellationToken cancellationToken)
@@ -92,7 +94,8 @@ public sealed class AuthenticationController(
             var alert = await failedLoginAlerts.RecordAsync(username, sourceIp, cancellationToken);
             if (alert is not null)
             {
-                QueueAlert(alert);
+                var (subject, body) = FailedLoginAlertText.Format(alert);
+                Response.SendPlainTextAfterResponse(emailSender, logger, "Failed-login alert", alert.Recipients, subject, body);
             }
         }
         catch (Exception exception)
@@ -214,33 +217,6 @@ public sealed class AuthenticationController(
         {
             return BadRequest(new { detail = exception.Message });
         }
-    }
-
-    private void QueueAlert(FailedLoginAlert alert)
-    {
-        var (subject, body) = FailedLoginAlertText.Format(alert);
-        Response.OnCompleted(async () =>
-        {
-            try
-            {
-                var result = await emailSender.SendPlainTextAsync(
-                    alert.Recipients,
-                    subject,
-                    body,
-                    CancellationToken.None);
-                if (!result.Success)
-                {
-                    logger.LogError(
-                        "Failed-login alert email delivery failed attempts={AttemptCount} reason={Reason}",
-                        alert.Attempts.Count,
-                        result.Message);
-                }
-            }
-            catch (Exception exception)
-            {
-                logger.LogError(exception, "Failed-login alert delivery raised unexpectedly.");
-            }
-        });
     }
 
     private void QueueEmail(string recipients, string subject, string body) =>

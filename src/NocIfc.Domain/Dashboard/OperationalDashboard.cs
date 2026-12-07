@@ -4,6 +4,9 @@ namespace NocIfc.Domain.Dashboard;
 
 public sealed record DashboardMetrics(int RssCount, int CveCount, int HazardCount, int CloudCount);
 
+/// <summary>The highest value each Operational metric reached during one UTC hour.</summary>
+public sealed record DashboardMetricSample(DateTime HourUtc, DashboardMetrics Metrics);
+
 public sealed record DashboardRegionalHazard(
     int Id,
     string? HazardId,

@@ -7,6 +7,7 @@
 Implements `IOperationalDashboardStore` for dashboard metrics, active regional hazards, threat trends, and saved brief snapshots.
 
 - `GetMetricsAsync` counts score>=50 articles and CISA rows since a supplied cutoff, active/effective/unexpired hazards updated since that cutoff, and unresolved cloud incidents updated since then.
+- `RecordMetricSampleAsync` upserts one `dashboard_metric_history` row per UTC hour, raising each count to the new value when higher (`MAX`), so the row keeps the hour's peak. `GetMetricHistoryAsync` returns the rows since a cutoff, oldest first, with the hour read as UTC.
 - `GetHazardsAsync` returns active hazards that are not expired and already effective, newest updates first, with a caller-provided limit. It includes CAP timestamps/references and Arkansas/border coverage scope/precision.
 - `GetThreatTrendsAsync` returns daily cyber/physical points since the requested date in ascending order.
 - `GetBriefsAsync` projects saved rolling, global, internal, and unified briefs/timestamps plus last global/internal risk from the first configuration row; no row returns `null`.

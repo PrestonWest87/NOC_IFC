@@ -14,17 +14,19 @@ This guide explains the current browser workspace. Available pages, tabs, site t
 
 The sidebar contains up to ten pages: Global Dashboards, Threat Telemetry, Regional Grid, Threat Hunting & IOCs, AIOps RCA, Shift Logbook, Reporting & Briefings, Operational Email, Keyword Analysis, and Settings & Admin. The sidebar hides pages not granted to your account. Pages can also contain tabs that are separately permissioned.
 
+The status bar at the top shows two health metrics. **Cloud** (if you can see Threat Telemetry's Cloud services tab) counts active cloud provider incidents; hover it for the list, or select it to open Cloud services. **Services** shows how many platform services are healthy (API, database, worker, webhook, and the AIOps live feed if you have AIOps); hover it for each one's status. Its dot takes the worst state: red down, yellow degraded, gray unknown, green OK.
+
 ## Global Dashboards (`#/`)
 
-### Operational Dashboard
+### Operational
 
-Shows 24-hour high-score article and weather-hazard counts, active CISA KEVs (remediation due date today or later), and unresolved cloud outages. The Threat Triage panel separates pinned from live articles; Infrastructure Status shows KEVs, cloud status, and hazards; AI Analysis shows the rolling shift handoff and authorized security-audit action. The subpanels rotate every ten seconds while Auto-Rotate is enabled.
+Shows 24-hour high-threat article, regional-hazard, and cloud-outage counts and active CISA KEVs (remediation due date today or later), then the NOC IFS brief (the rolling shift handoff). **Refresh brief** regenerates it with `Action: Generate Reports`; **Audit stack vs 30-day KEVs** (`Action: Run RCA Analysis`) opens the security-audit report in a dialog. Below are the Live feed and Pinned intel article lists, followed by CISA KEVs, Cloud outages (both need the matching Threat Telemetry tab grants), and Regional hazards.
 
-Article actions include Pin/Unpin, +15 Score, and BLUF where the matching action grants are present. Pin and score actions require their corresponding grants. Article scoring is keyword-weight based; Keep/Dismiss feedback and classifier training have been retired.
+Article actions are Pin/Unpin (`Action: Pin Articles`) and Boost score +15 (`Action: Boost Threat Score`). Article scoring is keyword-weight based; Keep/Dismiss feedback and classifier training have been retired.
 
 ### Global Risk
 
-Displays the current external cyber/physical CIS posture, a 14-day score trend, scoring evidence, and the Global Threat Brief. The brief is generated daily at 02:00 Central by default and can be regenerated on demand with `Action: Generate Reports`. It combines OSINT, CISA KEVs, cloud/hazard context, and nearby headquarters-relative crime data. A brief is external-intelligence correlation, not evidence of an internal compromise.
+Displays the current external cyber/physical CIS posture (the **CIS levels** button explains each level), a 14-day score trend, signals by domain, physical and cyber evidence, and the Global Threat Brief. The brief is generated daily at 02:00 Central by default and can be regenerated on demand with `Action: Generate Reports`. It combines OSINT, CISA KEVs, cloud/hazard context, and nearby headquarters-relative crime data. A brief is external-intelligence correlation, not evidence of an internal compromise.
 
 ### Internal Risk
 
@@ -32,31 +34,31 @@ Displays the latest asset-risk snapshot, hardware/software OSINT matches, score 
 
 ### Unified Brief
 
-Generates a combined cyber, physical, cloud, weather, crime, and internal-asset brief. Generation is asynchronous; its progress bar polls by generation ID, which is kept in the current browser session across SPA navigation. Broadcasting any saved dashboard brief requires `Action: Dispatch Exec Report` and a ready active sender profile.
+Shows the combined cyber, physical, cloud, weather, crime, and internal-asset brief. Every dashboard brief renders as formatted Markdown and is visible to anyone with its tab. Generation is asynchronous; its progress bar polls by generation ID, which is kept in the current browser session across SPA navigation. Broadcasting any saved dashboard brief requires `Action: Dispatch Exec Report` and a ready active sender profile.
 
-Risk-scoring controls are in **Settings > Application Settings**, not on the dashboard. See [Operations Reference](OPERATIONS_REFERENCE.md) for the current automatic schedule.
+Risk-scoring controls are in **Administration > Application settings**, not on the dashboard. See [Operations Reference](OPERATIONS_REFERENCE.md) for the current automatic schedule.
 
 ## Threat Telemetry (`#/threat-telemetry`)
 
 ### RSS Triage
 
-Pinned, Live, Low, and Search sub-tabs provide article pagination and category/search filters. Opening an article can show full-content enrichment, matched keyword weights, and extracted IOCs. Pin and score-boost controls require their own action grants. Manual feed fetch requires `Action: Manually Sync Data`.
+Choose the Live, Pinned, or Low score feed, filter by category, or type in the search box to search all articles (with an optional minimum score). Select an article to see its BLUF, score breakdown, matched keyword weights, extracted IOCs, and content; on wide screens this opens beside the list. Pin, Boost +15, and Generate BLUF need their own action grants plus Global Dashboards Operational access. **Fetch feeds** requires `Action: Manually Sync Data`.
 
 The category dropdown uses the same labels as the backend categorizer, including `Cloud & IT Infrastructure`, `Physical Security & Crime`, `Severe Weather & Natural Hazards`, and `Data Breach & Privacy`.
 
 ### CISA KEV
 
-Browse the locally synchronized CISA Known Exploited Vulnerabilities records. Manual refresh requires the tab grant plus `Action: Manually Sync Data`.
+Shows Known Exploited Vulnerabilities added in the last 30 days: counts of new, due-soon, and past-due entries, a weekly additions chart, and a filterable table. Select a row for the description, required action, and an NVD link. Manual refresh requires the tab grant plus `Action: Manually Sync Data`.
 
 ### Cloud Services
 
-Review active and resolved status-feed items. Provider status is polled from configured RSS/Atom feeds; scheduled sync runs every eight minutes by default. Manual sync requires the same manual-sync action.
+Review active provider incidents (filter by provider) and incidents resolved in the last 72 hours. Provider status is polled from configured RSS/Atom feeds; scheduled sync runs every eight minutes by default. Manual sync requires the same manual-sync action.
 
 The Cloud Services tab also shows Microsoft-published incident notices for Outlook/Exchange Online, Teams, SharePoint, OneDrive, and related Microsoft 365 applications. The source is Microsoft's public status feed; a service with no matching notice is labeled “No active incident reported,” not verified operational. Tenant-specific service health requires Microsoft Graph permissions and is not represented here.
 
 ### Perimeter Crime
 
-Displays incidents from the Little Rock police CAD feed. Addresses are geocoded when possible and fallback locations are marked approximate. Incident distance and the perimeter notification threshold are measured from the Little Rock headquarters point, not from each monitored facility. The page offers a display radius filter and an authorized manual fetch.
+Displays incidents from the Little Rock police CAD feed. Addresses are geocoded when possible and fallback locations are marked approximate. Incident distance and the perimeter notification threshold are measured from the Little Rock headquarters point, not from each monitored facility. The page offers a 1–10 mile radius filter, a map with the geofence and campus boundary, a distance-sorted incident list (select an incident to locate it on the map), and an authorized manual fetch.
 
 ## Regional Grid (`#/regional-grid`)
 
@@ -64,30 +66,34 @@ Six tabs provide a geospatial overlay, executive dashboard, deep hazard analytic
 
 Active NWS messages automatically leave active views at their CAP `Expires` time or when NWS updates/cancels them. The expected event-ending time is shown separately and does not clear an alert before its CAP expiry.
 
-- Site markers are intersected with currently selected hazard geometry; filters control which data is shown.
+- On the Geospatial overlay, switch layers on in the left rail; the **Impacted sites** list shows each monitored site the visible layers intersect. Hover the map for alert and feature details. Filter chips narrow hazard types, facility types, and priorities.
+- The Executive dashboard summarizes exposure, can generate an AI weather briefing (`Action: Generate Reports`), and emails an executive SitRep (`Action: Send Email`). Hazard analytics lists every site and hazard pair and can email a priority SitRep.
+- The Weather alerts log lists current NWS alerts; select one for its full description and instructions.
 - WFCA reported perimeters are distinct from FIRMS-derived estimated satellite footprints. Fires at or below one acre are not shown on the map; proximity alerts for those small fires are still sent to sites within one mile. Larger-fire proximity alerts use five miles.
-- Atmos Weather can show a selected site's NWS forecast and save the signed-in user's weather-alert preferences.
-- Manual hazard sync requires an eligible regional tab and `Action: Manually Sync Data`.
+- Atmos Weather keeps a personal watch list of NWS event types (saved when you click **Save watch list**), shows matching active alerts, a selected site's 7-day forecast, SPC Day 1–3 outlooks, and live radar.
+- **Sync hazards** appears on the Geospatial, Executive, and Hazard tabs and requires `Action: Manually Sync Data`.
 
 The map compiler returns a six-position response consumed by index. See [Architecture](ARCHITECTURE.md) before changing map integrations.
 
 ## Threat Hunting & IOCs (`#/threat-hunting`)
 
-### Live Global IOC Matrix
+### Global IOC matrix
 
-Shows extracted IPs, domains, URLs, hashes, CVEs, MITRE ATT&CK IDs, and other supported rules from recent articles. Filter by type, expand source articles, export CSV, or open supported external pivots.
+Shows extracted IPs, domains, URLs, hashes, CVEs, MITRE ATT&CK IDs, and other supported indicators from recent articles. Choose a time window, search, or click a type in **Indicator mix** to hide or show it. Select an indicator to see its source articles and open a supported external lookup. **Export CSV** saves the visible rows.
 
-### Deep Hunt & Detection Builder
+### Deep hunt
 
-Enter a search target and lookback range to search up to 30 stored articles. The UI displays up to 15 matches and builds a template detection package containing article excerpts, CVE-shaped strings, generic Splunk/Elastic query patterns, and a YARA stub. This package is generated in frontend code; it is not an LLM-authored or validated production detection rule. Review and test any query/rule in the target SIEM before operational use.
+Enter a search target and lookback range to search up to 30 stored articles. The page lists the matches and builds a template detection package containing article excerpts, CVE-shaped strings, generic Splunk/Elastic query patterns, and a YARA stub. This package is generated in frontend code; it is not an LLM-authored or validated production detection rule. Review and test any query/rule in the target SIEM before operational use.
 
-### Elastic SIEM Report
+### Elastic SIEM
 
-Displays locally cached high-severity Elasticsearch events. Manual cache sync requires `Action: Manually Sync Data`; AI triage requires the legacy `Action: Trigger AI Functions` grant and sends at most 50 bounded event records.
+Displays locally cached high-severity Elasticsearch events. The AI triage summary appears above the event table. Manual cache sync requires `Action: Manually Sync Data`; AI triage requires the legacy `Action: Trigger AI Functions` grant and sends at most 50 bounded event records.
 
 ## AIOps RCA (`#/aiops-rca`)
 
-The page has Active Board, Patterns, and Global tabs. Dashboard refresh defaults to ten seconds; root-cause analysis refresh defaults to sixty seconds. Both page and tab grants are needed, and server-side site-type scope filters locations, alerts, timeline events, and permitted mutations.
+The page has **Active board**, **Predictive analytics**, and **Global correlation** tabs, each with its own grant; server-side site-type scope filters locations, alerts, timeline events, and permitted changes. While **Live** is on (header), the board refreshes every ten seconds and root-cause analysis every sixty; switch to **Paused** to hold the view.
+
+The Active board shows carrier fleet events, a summary strip (sites down, unresolved alerts, needs dispatch, investigating, tickets dispatched, under maintenance), the site map with the event log, and the incidents, highest priority first. Hover a site for its status; select it (or **Manage site** on an incident) to open the site dialog, where you can mark the site up, set its workflow status, or set and clear maintenance. On an incident, **Draft ticket** loads an editable ticket from the same generator automatic tickets use, and **Send ticket** emails it to the configured Remedyforce address and marks the alerts dispatched. **Acknowledge** asks for confirmation first. Predictive analytics runs the 60-day chronic-degradation analysis on demand; Global correlation generates the multi-domain situation report (it needs access to every site type).
 
 ### Site health versus workflow
 
@@ -102,21 +108,21 @@ The page has Active Board, Patterns, and Global tabs. Dashboard refresh defaults
 
 Acknowledgement marks alerts correlated and removes them from the uncorrelated alert list, but it does not resolve their underlying status; the site remains operationally down while unresolved alerts exist. **Mark Site Up** resolves every unresolved alert for the site and clears stale Needs Dispatch/investigating state. It does not clear a maintenance window. Maintenance can be cleared from the site dialog even when no incident is active; expiry clears it after the ETR date ends in Central time.
 
-Available controls are separately permissioned: RCA analysis, acknowledgement/Mark Site Up, dispatch/ticket email, investigation, and maintenance. An acknowledged alert is not the same as a resolved alert. The current map offsets co-located sites with connector spokes and does not use the earlier red alert pulse.
+Available controls are separately permissioned: RCA analysis, acknowledgement/Mark Site Up, dispatch/ticket email, investigation, and maintenance. An acknowledged alert is not the same as a resolved alert. Root-cause analysis needs `Action: Run RCA Analysis`; without it, incidents show their alerts and status but no root cause. The map offsets co-located sites with connector spokes.
 
 ## Shift Logbook (`#/shift-logbook`)
 
-Create notes with Morning, Afternoon, Evening, or No Shift; No Shift can take a custom date. Identity comes from the signed-in user and non-administrators cannot assign another role. Recent Entries is separate from History; History grants unlock the searchable/date-filtered explorer with day/week views. Administrators can export filtered, non-deleted records as CSV.
+**Active shift** shows today's log. Add notes with Morning, Afternoon, Evening, or No shift (which takes a date); Ctrl+Enter adds the entry. Identity comes from the signed-in user and non-administrators cannot assign another role. **Draft from AIOps** appends a line for each active correlated outage. **History** (separate grant) searches a date range, grouped by day; administrators can filter by role and export the visible entries as CSV.
 
-Entries are soft-deleted/restored through `is_deleted`; the API does not store a deletion reason. Cross-user changes require `Action: Manage Shift Logs`. Summary generation supports current shift/day and trailing-week scopes; end-of-day/week reports include all shifts and skip earlier generated rollups. The UI appends the report and labels source-only fallback output when LLM batches fail or exceed 30 seconds.
+Select an entry to read it in full. Deleting asks for confirmation and soft-deletes it through `is_deleted`; deleted entries no longer appear on the page and the API does not store a deletion reason. Cross-user changes require `Action: Manage Shift Logs`. Summary generation supports current shift/day and trailing-week scopes; end-of-day/week reports include all shifts and skip earlier generated rollups. The **Handoff report** panel adds the report to the log and labels source-only fallback output when LLM batches fail or exceed 30 seconds.
 
 Auto-Draft reads scoped AIOps data and requires both AIOps page access and `Action: Run RCA Analysis`.
 
 ## Reporting & Briefings (`#/reporting`)
 
-- **Daily Fusion Briefing:** generate/archive the previous local calendar day's report and optionally broadcast supplied content.
-- **Custom Report Builder:** search article title/summary/full content, select matches or article IDs, provide an objective, then poll asynchronous generation. You can save or email the resulting report.
-- **Shared Library:** list, open, and delete saved reports.
+- **Daily Fusion:** pick a date in the archive to read that day's report, generate yesterday's report, or email the selected report.
+- **Report builder:** search article titles and summaries, choose which matches to use, describe the objective, and generate. Progress continues if you leave the page, and the finished report stays until you start a new one. Save it to the library or email it.
+- **Shared library:** search saved reports, open one to read it, and delete it.
 
 Generation requires `Action: Generate Reports`; report broadcasts, saving through the current report-builder route, and library deletion require `Action: Dispatch Exec Report`. Email recipient lists accept comma/semicolon-separated addresses, reject line breaks, and are limited to 20 addresses.
 
@@ -143,28 +149,54 @@ For company-grouped sends and schedules, circuit-free copies are consolidated so
 - **Maintenance Start** selects a successfully sent Maintenance Notification or Fiber Maintenance group and carries forward its operational details and recipients. A single source creates one start notice; a group source appears once and fans out one company-scoped start notice to each successfully notified company.
 - **Maintenance Complete** links the close-out to a sent Maintenance Notification or Fiber Maintenance group, includes Fiber maintenance details when applicable, retains source BCC recipients, and uses its administrator-configurable, sender-editable default Cc. For Fiber Maintenance sources, the composer carries over Network Orders/Circuit IDs and paired A/Z locations. Selecting one group sends a separate close-out to each successfully notified company.
 
-Every message is sent through the SMTP relay configured in Settings > AI & SMTP. Structured Network Orders/Circuit IDs are bold in the HTML alternative; the plain-text message remains available. Fiber Maintenance and selected-circuit Fiber Outage use company-specific To recipients and always include Global From in Cc. Fiber Outage and its linked updates/resolutions scope circuit details per BCC recipient company and preserve the remaining message for mismatched contacts. ONPAGE contacts appear in To only for After-Hours ONPAGE and Fiber Outage ONPAGE. Fiber contact name/phone details are not autofilled into message text. Contact directories load from Settings reference data. Administrators can edit shared template wording/recipient defaults and manage reusable signatures, including an optional default. Senders can choose that default, another active signature, or no signature. Signature content is snapshotted with sent and scheduled emails. Scheduled messages preserve their content and attachments; Morning Report alone refreshes its shift-analysis source at delivery. Delivery status and message details, including sender profile and hidden BCC recipients, are available in Sent / History.
+Every message is sent through the SMTP relay configured in Settings > AI & SMTP. Structured Network Orders/Circuit IDs are bold in the HTML alternative; the plain-text message remains available. Fiber Maintenance and selected-circuit Fiber Outage use company-specific To recipients and always include Global From in Cc. Fiber Outage and its linked updates/resolutions scope circuit details per BCC recipient company and preserve the remaining message for mismatched contacts. ONPAGE contacts appear in To only for After-Hours ONPAGE and Fiber Outage ONPAGE. Fiber contact name/phone details are not autofilled into message text. Contact directories load from Settings reference data. Administrators can edit shared template wording/recipient defaults and manage reusable signatures, including an optional default. Senders can choose that default, another active signature, or no signature. Signature content is snapshotted with sent and scheduled emails. Scheduled messages preserve their content and attachments; Morning Report alone refreshes its shift-analysis source at delivery. Delivery status and message details, including sender profile and hidden BCC recipients, are available in History (select a subject to open the full message). Switching to Scheduled or History keeps your unsent draft; changing the template starts a new one.
 
 The page is not part of the default analyst role. Ask an administrator to grant the `Operational Email` page permission if you need access.
 
-## Resource Management (`#/resources`)
+## Resource Allocation (`#/resources`)
 
-Tracks equipment (mobile generators, static generators, replacement equipment) and field technicians. Anyone with the `Resource Management` page grant can view both tabs; only administrators see the add, edit, and delete controls. Each tab has a search box and filters (equipment by status, category, and location; techs by status and location), status badges, and the time and administrator of the last change. Every change is also recorded in the audit history.
+Allocates equipment (mobile generators, static generators, replacement equipment) and field technicians to **fiber sites**: monitored sites whose location type contains "fiber" (any case). Other sites do not appear on this page. Anyone with the `Resource Allocation` page grant can view all three tabs: **Allocation board**, **Equipment**, and **Personnel**. The page refreshes every 30 seconds.
 
-The **home base** is shown in the page header. It is LR Campus by default; administrators can choose any monitored site in **Settings & Admin → Facilities → Resource Home Base**. Everything listed at the home base then shows that site's name.
+A **preparedness strip** at the top of the Allocation board shows overall Readiness (ready equipment and available techs as a share of all movable equipment and on-duty techs), generators ready, techs available, fiber sites down (with how many are P1/P2 and how many have nothing assigned), and equipment deployed. Permanently installed equipment is not counted.
+
+### Allocation board
+
+- **Map:** a zoomed Arkansas map of fiber sites, colored like the AIOps Active Board (green Up / Clear, red Down / Action Required, white Needs Field Response, purple Ticket Sent; blue outline under maintenance). An orange ring marks sites with techs or equipment assigned; a cyan ring marks the selected allocation target. Sites that are down carry their AIOps priority and SLA (for example P1 Critical · SLA 15 Minutes), shown in the hover, the site dialog, the assignment cards, and the site picker. Hover a site for its status, priority, and the resources there; click it to open **Manage site**, which lists the resources there with the same actions as Active Assignments, any permanently installed equipment, and (for allocators) **Clear site** and **Allocate to this site**.
+- **Roster** (beside the map): every tech with their status and site (available first), ready equipment, and deployed equipment, so you can see who and what is free at a glance.
+- **Allocate** (below the map; needs `Action: Allocate Resources` or `Action: Manage Resources`): pick a fiber site (listed most urgent first), choose techs (anyone not Off duty) and Ready equipment, and choose whether the equipment is delivered directly to the site or carried by one of the selected techs (it then follows that tech). Techs become En route to the site; equipment becomes Deployed, with the allocation note (default "Allocated to <site>") as its status description.
+- **Active assignments** (below Allocate, most urgent site first) groups techs and equipment by fiber site, one row each, with a **⋯** menu of actions per row. With `Action: Allocate Resources` or `Action: Manage Resources`:
+  - **Arrived** marks an en-route tech On site.
+  - **Heading back** marks the tech Returning. If they carry equipment, choose **leave equipment** (it stays Deployed at the site) or **take equipment** (it travels with them).
+  - **Back at base** makes the tech Available at the home base; equipment they carry returns as Ready.
+  - **Clear site** sends every tech there back with what they carry. Equipment left at the site stays Deployed and shows "awaiting pickup" until someone **picks it up** with a tech at the site or **returns it to base**.
+  - **Leave at site** drops carried equipment at the site.
+  - A site that AIOps shows as back up while resources are still there is marked **Cleared** (yellow border, and a yellow ring on the map). Nothing moves automatically.
+  Returned equipment currently comes back as Ready.
+
+### Equipment and Personnel
+
+The **Equipment** and **Personnel** tabs list the records. Only users with `Action: Manage Resources` see the add, edit, and delete controls; site pickers list fiber sites. Each has a search box and filters (equipment by status, category, and location; techs by status and location), status badges, and the time and user of the last change. Every change is also recorded in the audit history.
+
+The **home base** is shown at the right of the tab row. It is LR Campus by default; administrators can choose any monitored site in **Administration → Facilities & sites → Resource home base**. Everything listed at the home base then shows that site's name.
 
 - **Equipment** shows each item's status, the reason for it, and where it is: at the home base, at a monitored site, with a tech, or offsite with a named custodian. Equipment at a site can be marked **permanently installed**, which shows in its location. Equipment with a tech shows the tech's current site, so moving a tech moves their equipment too. `Ready` and `Not ready` equipment can be anywhere; `Deployed` equipment must be at a site or with a tech; `Maintenance` equipment must be at the home base, offsite, or permanently installed at its site. The editor flags a mismatch before saving.
-- **Personnel** shows each tech's contact details, status (Available, On site, En route, Returning, Off duty), where they are working or heading to or from (the home base or a monitored site), and how many items they hold. Techs are records, not user accounts.
+- **Personnel** shows each tech's email and phone (separate fields; at least one is required), status (Available, On site, En route, Returning, Off duty), where they are working or heading to or from (the home base or a monitored site), and how many items they hold. Techs are records, not user accounts.
+
+**CSV import and export.** Administrators load and download equipment and techs in **Administration → Facilities & sites → Resource Allocation data**. **Export CSV** downloads every record; **Import CSV** adds new records and updates existing ones, and never deletes. Rows are matched by the `id` column, or by name when `id` is blank, so you can export, edit in a spreadsheet, and import the file back. Sites and techs are given by name; a blank site or `CAMPUS` means the home base. Equipment columns: `id, name, category, status, status_description, location_kind, site, tech, offsite_custodian, is_permanent`. Personnel columns: `id, name, email, phone, status, site`. If any row is invalid, nothing is imported and the message names the row. Import techs before equipment assigned to them.
 
 Deleting asks for confirmation. Deleting a tech returns their equipment to the home base. Removing a site through a Facility Locations replace import or Danger Zone does the same for equipment and techs at that site, and resets the home base to LR Campus if it was that site. Returned equipment that was `Deployed` becomes `Not ready`, with a note in its status description to check it before redeploying.
 
 ## Keyword Analysis (`#/keyword-analysis`)
 
-Overview, keyword ranking, category breakdown, timeline, score distribution, and category/keyword cross-reference views explain persisted scoring data. This page requires the `Keyword Analysis` page permission. Corpus-wide recategorization requires the legacy `Action: Trigger AI Functions` grant and commits changed records in batches.
+Five tabs explain persisted scoring data. **Overview** shows keyword coverage, the article score histogram, the leading categories, and the most-matched keywords. **Keywords** lists every keyword with its weight, matches, and contribution (weight × matches); select one to see its 30-day trend and latest matching articles. **Categories** ranks categories and shows the selected one's top keywords, sources, and recent articles. **Timeline** charts article volume, match rate, and average score per day or week, optionally for one keyword. **Cross-reference** is a heatmap of keyword matches per category. The date range at the top right applies to Overview, Categories, and Timeline; keyword matches and the cross-reference cover all stored articles (articles scoring under 50 are kept 3 days, others 30 days, pinned longer). This page requires the `Keyword Analysis` page permission. Corpus-wide recategorization requires the legacy `Action: Trigger AI Functions` grant and commits changed records in batches.
 
-## Settings & Admin (`#/settings`)
+## Account settings (`#/account`)
 
-The UI contains Profile, Theme, Facilities, Email Contacts, Network Orders & Circuits, Internal Assets, RSS Sources, AI & SMTP, Application Settings, Users & Roles, Backup & Restore, and Danger Zone. Profile and Theme are self-service views once the Settings page is granted. The other sections use independent tab permissions; data changes require additional action permissions or the built-in administrator role.
+Select your name at the bottom of the sidebar. Profile edits your display name, job title, contact info, and default shift and shows your last sign-in. Password changes your password (at least 12 characters; your current password is required). Recovery email (individual accounts) requests an address change for user-administrator approval and resends the verification link. Appearance picks a theme, saved to your account. No page permission is needed.
+
+## Administration (`#/admin`)
+
+Shown in the sidebar to administrators and to roles with the `Settings & Admin` page and at least one admin section. Sections are grouped under **Operations** (Facilities & sites, Email contacts, Network orders & circuits, Internal assets, RSS sources) and **Platform & access** (AI & integrations, Application settings, Users & roles, Backup & restore, Danger zone); the selected section is part of the page link. The sections use independent tab permissions; data changes require additional action permissions or the built-in administrator role. Results appear as notifications in the corner. Destructive actions ask for confirmation: restoring a backup requires typing the staged package id, and Danger zone actions require typing `CLEAR`. In Danger zone, **Clear tables** deletes only the tables you tick.
 
 ### Email Contacts
 

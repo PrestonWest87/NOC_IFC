@@ -2,7 +2,7 @@
 
 ## Overview
 
-Root-level CSS custom properties defining the default "Standard" dark theme for the NOC Fusion application. Also provides global element resets, scrollbar styling, form input theming, link styles, a spin animation, and table styling.
+Root-level CSS custom properties defining the default "Standard" dark theme. The file holds variables only: global element styles were removed with the frontend redesign, and components style themselves with Tailwind utilities (see [components/ui](../components/ui/README.md)). It is imported into the Tailwind `base` layer by [index.css](index.md).
 
 ---
 
@@ -12,40 +12,40 @@ Root-level CSS custom properties defining the default "Standard" dark theme for 
 
 | Variable | Value | Description |
 |----------|-------|-------------|
-| `--bg-primary` | `#0a0e1a` | Deep navy; primary page background |
-| `--bg-secondary` | `#111827` | Dark slate; sidebar background |
-| `--bg-tertiary` | `#1e293b` | Medium slate; hover/active states |
-| `--bg-card` | `#1a2332` | Muted navy; card and panel backgrounds |
-| `--bg-card-hover` | `#1e293b` | Card hover state |
-| `--bg-input` | `#0f172a` | Very dark slate; form input backgrounds |
+| `--bg-primary` | `#10161d` | Deep slate; primary page background |
+| `--bg-secondary` | `#151c24` | Dark slate; sidebar background |
+| `--bg-tertiary` | `#202a34` | Medium slate; hover/active states |
+| `--bg-card` | `#181f27` | Muted navy; card and panel backgrounds |
+| `--bg-card-hover` | `#202a34` | Card hover state |
+| `--bg-input` | `#131a21` | Very dark slate; form input backgrounds |
 
 ### Border Colors
 
 | Variable | Value | Description |
 |----------|-------|-------------|
-| `--border-primary` | `#2d3a50` | Primary border color |
-| `--border-secondary` | `#1e293b` | Secondary/subtle border color |
+| `--border-primary` | `#303b46` | Primary border color |
+| `--border-secondary` | `#242e38` | Secondary/subtle border color |
 
 ### Text Colors
 
 | Variable | Value | Description |
 |----------|-------|-------------|
-| `--text-primary` | `#e2e8f0` | Light gray; primary text |
-| `--text-secondary` | `#94a3b8` | Medium gray; secondary/meta text |
-| `--text-muted` | `#64748b` | Darker gray; muted/hint text |
+| `--text-primary` | `#e8edf0` | Light gray; primary text |
+| `--text-secondary` | `#aab4bc` | Medium gray; secondary/meta text |
+| `--text-muted` | `#788692` | Darker gray; muted/hint text |
 
 ### Accent Colors
 
 | Variable | Value | Description |
 |----------|-------|-------------|
-| `--accent-blue` | `#3b82f6` | Primary action and link blue |
-| `--accent-cyan` | `#06b6d4` | Cyan for branding and highlights |
-| `--accent-green` | `#01a46d` | Success/operational green |
-| `--accent-yellow` | `#eab308` | Warning yellow |
-| `--accent-orange` | `#f97316` | Severe/orange alert |
-| `--accent-red` | `#ef4444` | Error/critical red |
-| `--accent-purple` | `#a855f7` | Purple accent |
-| `--accent-pink` | `#ec4899` | Pink accent |
+| `--accent-blue` | `#83a9ca` | Primary action and link blue |
+| `--accent-cyan` | `#73bdb3` | Cyan for branding and highlights |
+| `--accent-green` | `#84b994` | Success/operational green |
+| `--accent-yellow` | `#d7a866` | Warning yellow |
+| `--accent-orange` | `#e08f5f` | Severe/orange alert |
+| `--accent-red` | `#df7478` | Error/critical red |
+| `--accent-purple` | `#aa99c3` | Purple accent |
+| `--accent-pink` | `#d68fb0` | Pink accent |
 
 ### Risk Level Colors
 
@@ -71,8 +71,8 @@ Root-level CSS custom properties defining the default "Standard" dark theme for 
 
 | Variable | Value | Description |
 |----------|-------|-------------|
-| `--font-mono` | `'Courier New', Courier, monospace` | Monospace font stack |
-| `--font-sans` | `system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif` | Sans-serif font stack |
+| `--font-mono` | `'JetBrains Mono Variable', ui-monospace, 'Cascadia Mono', Consolas, monospace` | Monospace font stack |
+| `--font-sans` | `'Inter Variable', 'Segoe UI', system-ui, -apple-system, sans-serif` | Sans-serif font stack |
 
 ### Border Radius
 
@@ -89,53 +89,6 @@ Root-level CSS custom properties defining the default "Standard" dark theme for 
 | `--shadow-sm` | `0 1px 2px rgba(0, 0, 0, 0.3)` | Subtle card shadow |
 | `--shadow-md` | `0 4px 6px rgba(0, 0, 0, 0.4)` | Medium elevation shadow |
 | `--shadow-lg` | `0 10px 25px rgba(0, 0, 0, 0.5)` | High elevation shadow (modals) |
-
----
-
-## Global Styles
-
-### `*` (Universal Selector)
-- `box-sizing: border-box` — applied to all elements.
-
-### `body`
-- **margin**: `0`
-- **font-family**: `var(--font-sans)`
-- **background**: `var(--bg-primary)`
-- **color**: `var(--text-primary)`
-- **-webkit-font-smoothing**: `antialiased`
-
-### Custom Scrollbar (WebKit)
-- **Width**: 6px (both vertical and horizontal)
-- **Track**: `var(--bg-secondary)`
-- **Thumb**: `var(--border-primary)`, rounded 3px
-- **Thumb hover**: `var(--text-muted)`
-
-### Form Elements (`input`, `textarea`, `select`)
-- **background**: `var(--bg-input)` with `!important`
-- **border**: 1px solid `var(--border-primary)` with `!important`
-- **color**: `var(--text-primary)` with `!important`
-- **border-radius**: `var(--radius-sm)` with `!important`
-- **padding**: `0.5rem 0.75rem` with `!important`
-- **focus state**: border becomes `var(--accent-blue)` with a blue glow box-shadow
-- All form elements use `!important` to ensure consistency across theme overrides.
-
-### `button`
-- Inherits `font-family` from root.
-
-### `a` (Links)
-- **color**: `var(--accent-cyan)`
-- **text-decoration**: `none`
-- **hover**: underline
-
-### Spin Animation (`@keyframes spin`)
-- Full 360-degree rotation over 1 second, linear timing.
-- Applied via class `.spin`.
-
-### Table Styling
-- Full width, collapsed borders.
-- `th`: left-aligned, `0.5rem` padding, `var(--text-muted)` color, 600 weight, `0.8rem` font, 2px bottom border.
-- `td`: `0.5rem` padding, `var(--text-secondary)` color, `0.85rem` font, 1px bottom border.
-- `tr:hover td`: subtle blue tint background (`rgba(59, 130, 246, 0.05)`).
 
 ---
 

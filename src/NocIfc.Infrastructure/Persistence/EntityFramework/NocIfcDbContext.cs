@@ -28,6 +28,8 @@ public partial class NocIfcDbContext : DbContext
 
     public virtual DbSet<DailyThreatScore> DailyThreatScores { get; set; }
 
+    public virtual DbSet<DashboardMetricHistory> DashboardMetricHistory { get; set; }
+
     public virtual DbSet<ElasticEvent> ElasticEvents { get; set; }
 
     public virtual DbSet<EmailChangeRequest> EmailChangeRequests { get; set; }
@@ -390,6 +392,20 @@ public partial class NocIfcDbContext : DbContext
                 .HasColumnName("report_date");
         });
 
+        modelBuilder.Entity<DashboardMetricHistory>(entity =>
+        {
+            entity.ToTable("dashboard_metric_history");
+
+            entity.HasIndex(e => e.RecordedHour, "ix_dashboard_metric_history_recorded_hour").IsUnique();
+
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.RecordedHour).HasColumnType("DATETIME").HasColumnName("recorded_hour");
+            entity.Property(e => e.RssCount).HasColumnName("rss_count").HasDefaultValueSql("0");
+            entity.Property(e => e.CveCount).HasColumnName("cve_count").HasDefaultValueSql("0");
+            entity.Property(e => e.HazardCount).HasColumnName("hazard_count").HasDefaultValueSql("0");
+            entity.Property(e => e.CloudCount).HasColumnName("cloud_count").HasDefaultValueSql("0");
+        });
+
         modelBuilder.Entity<DailyThreatScore>(entity =>
         {
             entity.ToTable("daily_threat_scores");
@@ -636,7 +652,8 @@ public partial class NocIfcDbContext : DbContext
 
             entity.Property(e => e.Id).HasColumnName("id");
             entity.Property(e => e.Name).HasColumnType("VARCHAR(128)").HasColumnName("name");
-            entity.Property(e => e.Contact).HasColumnType("VARCHAR(255)").HasColumnName("contact");
+            entity.Property(e => e.Email).HasColumnType("VARCHAR(254)").HasColumnName("email");
+            entity.Property(e => e.Phone).HasColumnType("VARCHAR(64)").HasColumnName("phone");
             entity.Property(e => e.Status).HasColumnType("VARCHAR(16)").HasColumnName("status");
             entity.Property(e => e.SiteKind).HasColumnType("VARCHAR(16)").HasColumnName("site_kind");
             entity.Property(e => e.SiteId).HasColumnName("site_id");

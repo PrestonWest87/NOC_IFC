@@ -1,26 +1,33 @@
 # Module: `web/src/utils/routeConfig.ts`
 
-Defines the frontend page-permission contract.
+Defines the protected pages: route, backend page-permission key, navigation icon, navigation group, and lazy module loader.
 
-## `PAGE_PERMISSION_MAP`
+## `NAV_GROUPS` / `PAGE_ROUTES`
 
-Maps route paths to exact backend `allowed_pages` values:
+`NAV_GROUPS` lists the pages in navigation order under three groups; `PAGE_ROUTES` is the flattened list. `App.tsx` builds its lazy routes from `PAGE_ROUTES`, and `Layout` calls a route's `load()` on link hover/focus to preload its chunk.
 
-| Route | Permission |
-|---|---|
-| `/` | `Global Dashboards` |
-| `/threat-telemetry` | `Threat Telemetry` |
-| `/regional-grid` | `Regional Grid` |
-| `/threat-hunting` | `Threat Hunting & IOCs` |
-| `/aiops-rca` | `AIOps RCA` |
-| `/shift-logbook` | `Shift Logbook` |
-| `/reporting` | `Reporting & Briefings` |
-| `/resources` | `Resource Management` |
-| `/settings` | `Settings & Admin` |
-| `/keyword-analysis` | `Keyword Analysis` |
+| Group | Route | Permission | Icon |
+|---|---|---|---|
+| Situational awareness | `/` | `Global Dashboards` | `LayoutDashboard` |
+| | `/threat-telemetry` | `Threat Telemetry` | `Globe` |
+| | `/regional-grid` | `Regional Grid` | `Map` |
+| Operations | `/threat-hunting` | `Threat Hunting & IOCs` | `ShieldCheck` |
+| | `/aiops-rca` | `AIOps RCA` | `Radio` |
+| | `/shift-logbook` | `Shift Logbook` | `BookOpen` |
+| | `/reporting` | `Reporting & Briefings` | `FileText` |
+| | `/operational-email` | `Operational Email` | `Mail` |
+| | `/resources` | `Resource Allocation` | `Boxes` |
+| Analysis & administration | `/keyword-analysis` | `Keyword Analysis` | `ChartLine` |
+| | `/admin` | `Settings & Admin` (label **Administration**; shown only when `canOpenAdmin`) | `Settings` |
 
-## `PAGE_ROUTE_MAP`
+A route may set `label` (navigation and header text, when it differs from the permission key) and `visible(user)` (an extra navigation condition beyond the page grant).
 
-Constructed with `Object.fromEntries` by reversing `PAGE_PERMISSION_MAP`. `ProtectedRoute` uses it to send a user without access to the first page they are allowed to view.
+## `ACCOUNT_PATH` / `ROUTE_TITLES`
 
-Permission spelling is an integration contract. Change the backend role seed, frontend map, and Settings role controls together.
+`ACCOUNT_PATH` is `/account`, the personal Account settings page; it is not a permission-gated page and is reached from the sidebar user card. `ROUTE_TITLES` maps each route (including `/account` and the dev-only `/ui-kit`) to its header title.
+
+## `PAGE_PERMISSION_MAP` / `PAGE_ROUTE_MAP`
+
+Path → permission and permission → path lookups derived from `PAGE_ROUTES`. `homePath(user)` returns the route of the user's first granted page, or `/`; sign-in and the status pages' **Go to …** button use it.
+
+Permission spelling is an integration contract. Change the backend role seed, this module, and Settings role controls together.

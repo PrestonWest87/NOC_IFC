@@ -8,7 +8,7 @@ Implements `IAuthenticationStore` over `users`, `roles`, `user_sessions`, `regis
 
 - `FindCredentialsAsync` returns user ID/name/hash/active state for a username; it does not verify the password.
 - `CreateSessionAsync` transactionally updates sign-in/activity timestamps only when the user remains active and the previously read password hash still matches, inserts the opaque supplied session token, loads the sanitized login profile/role grants, and commits. A concurrent disable/hash change returns `null` without issuing a session.
-- `GetCurrentUserAsync` uses the common active-user reader; `RevokeSessionAsync` deletes the user-scoped token and clears a matching legacy `users.session_token` in one transaction.
+- `GetCurrentUserAsync` uses the common active-user reader; `RevokeSessionAsync` deletes the user-scoped session row. Session methods receive and store only the token hash; registration no longer writes `users.session_token`.
 - `UpdateThemeAsync`, `GetPasswordHashAsync`, and `UpdateProfileAsync` operate only on active accounts. A password change includes `expectedPasswordHash` in the update predicate so a concurrent password change cannot be overwritten.
 - `GetRegistrationInviteAsync` validates a token hash against unused, unrevoked, unexpired invitations.
 - `CompleteRegistrationAsync` rechecks and consumes the invitation inside one transaction, creates an individual account with its email already verified, inserts the first session, and returns the resolved current-user payload. A duplicate username consumes the invite and commits before returning a registration error; competing consumption returns `null`.

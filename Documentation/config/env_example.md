@@ -7,7 +7,7 @@ This is the environment template for the active C# API, Worker, and Webhook. Cop
 | Variable | Default in template | Read by | Purpose |
 |---|---|---|---|
 | `DATABASE_URL` | SQLite container path `/app/data/noc_fusion.db` | C# hosts | Shared SQLite file; Compose maps `/app/data` to isolated `./data-dev` |
-| `DEMO_SEED_DATA` | `false` | C# `DatabaseSeeder` | Enable synthetic asset seed data only for disposable databases |
+| `DEMO_SEED_DATA` | `false` | C# `DatabaseSeeder` | Enable synthetic assets, resources, and dashboard trend history only for disposable databases |
 | `DEFAULT_ADMIN_PASSWORD` | change-me placeholder | C# `DatabaseSeeder` | Initial admin password when preparing a fresh database |
 | `DEFAULT_ADMIN_EMAIL` | empty | C# `DatabaseSeeder` | Trusted verified mailbox for the initial administrator |
 | `RISK_ALERT_RECIPIENTS` | empty | C# runtime settings | Fallback for risk and daily brief recipients; database override takes precedence |

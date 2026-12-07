@@ -12,7 +12,7 @@ This is the Worker composition root. It builds a generic host, requires `DATABAS
 - Database stores and application commands are scoped so each scheduled execution gets an isolated async DI scope through `SchedulerWorker`.
 - `SqliteEmailSender` is exposed as both `IEmailSender` and `IOperationalEmailSender`; the worker's scheduled email and alert paths use the same persisted SMTP relay settings.
 - Typed HTTP clients set explicit timeouts. LLM, wildfire, regional hazard, and telemetry handlers disable automatic redirects; article-content fetching also has its own public-URL safety boundary.
-- All 21 registry jobs must have a C# handler in `ScheduledJobExecutor`; the Worker fails startup when the settings registry and executor disagree.
+- All 22 registry jobs must have a C# handler in `ScheduledJobExecutor`; the Worker fails startup when the settings registry and executor disagree.
 
 ## Configuration parsing
 

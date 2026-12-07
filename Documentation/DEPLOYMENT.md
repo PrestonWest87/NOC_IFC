@@ -83,7 +83,7 @@ cp .env.example .env
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `DATABASE_URL` | No | `sqlite:////app/data/noc_fusion.db` | Optional path override for the shared SQLite database file; non-SQLite URLs are rejected |
-| `DEMO_SEED_DATA` | No | `false` | Seed synthetic hardware/software assets; use only in disposable environments |
+| `DEMO_SEED_DATA` | No | `false` | Seed synthetic assets, resources, and dashboard trend history into empty tables; use only in disposable environments |
 | `DEFAULT_ADMIN_PASSWORD` | First boot | `.env.example` contains a change-me placeholder; runtime default is empty | Creates the initial admin only when no users exist and the value is non-empty; replace the placeholder before startup |
 | `DEFAULT_ADMIN_EMAIL` | Optional | (empty) | Trusted verified mailbox applied to the initial admin by the `migrate` service |
 | `RISK_ALERT_RECIPIENTS` | For alerts | (empty) | Comma-separated email addresses for risk alerts |
@@ -315,7 +315,7 @@ All C# containers attach to Docker's built-in bridge network without allocating 
 
 | Area | Current behavior | Production consideration |
 |------|------------------|--------------------------|
-| REST authentication | C# session middleware protects `/api/v1/*` except explicit login, registration/recovery, health, and readiness routes. Bearer tokens are preferred; query tokens remain for compatibility. | Configure the reverse proxy and access logs so session tokens are not recorded from legacy query-string clients. |
+| REST authentication | C# session middleware protects `/api/v1/*` except explicit login, registration/recovery, health, and readiness routes. Bearer tokens only; sessions expire after 24 hours and are stored as SHA-256 hashes. | Only `/ws` carries a token in its URL, and `web/nginx.conf` logs `/ws` by default; turn its access log off if logs are shared. |
 | Authorization | Backend authorization enforces page, tab, action, administrator, and site-type grants. The shared catalog is `contracts/permission_catalog.json`, consumed by the C# API. | Keep role grants least-privilege and verify any custom roles after upgrades. |
 | Administrative routes | Administrator aliases require the administrator role; user and application settings routes use their specific permissions. | Do not expose backend ports directly to untrusted networks. |
 | CORS | `CORS_ORIGINS` is an explicit origin list; the default allows the local production and development frontends. | Set only the deployed frontend origin(s). |

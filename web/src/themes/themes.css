@@ -1,6 +1,43 @@
 /* Standard theme — default :root values in theme.css */
 /* No [data-theme="standard"] needed; that's the base */
 
+/* ---- Standard Light — light counterpart of the default palette ---- */
+[data-theme="standard-light"] {
+  color-scheme: light;
+  --bg-primary: #f0f2f2;
+  --bg-secondary: #e8ebeb;
+  --bg-tertiary: #e1e6e5;
+  --bg-card: #f8f9f8;
+  --bg-card-hover: #eef1f0;
+  --bg-input: #ffffff;
+  --border-primary: #d1d9d8;
+  --border-secondary: #dfe5e4;
+  --text-primary: #202a2d;
+  --text-secondary: #556267;
+  --text-muted: #6b777c;
+  --accent-blue: #416d95;
+  --accent-cyan: #23796f;
+  --accent-green: #34784d;
+  --accent-yellow: #96621c;
+  --accent-orange: #a8521f;
+  --accent-red: #b54148;
+  --accent-purple: #6f5c89;
+  --accent-pink: #a3486f;
+  --risk-green: #13804f;
+  --risk-blue: #2c6aa8;
+  --risk-yellow: #9a7400;
+  --risk-orange: #c2560c;
+  --risk-red: #c42b2b;
+  --shade-green: rgba(19, 128, 79, 0.12);
+  --shade-blue: rgba(44, 106, 168, 0.12);
+  --shade-yellow: rgba(154, 116, 0, 0.12);
+  --shade-orange: rgba(194, 86, 12, 0.12);
+  --shade-red: rgba(196, 43, 43, 0.12);
+  --shadow-sm: 0 1px 2px rgba(32, 42, 45, 0.08);
+  --shadow-md: 0 4px 8px rgba(32, 42, 45, 0.1);
+  --shadow-lg: 0 10px 25px rgba(32, 42, 45, 0.14);
+}
+
 /* ---- NOC Terminal (green monospace on black) ---- */
 [data-theme="noc-terminal"] {
   --bg-primary: #000000;
@@ -32,8 +69,6 @@
   --shade-yellow: rgba(0, 255, 0, 0.15);
   --shade-orange: rgba(0, 255, 0, 0.15);
   --shade-red: rgba(0, 255, 0, 0.15);
-  --font-mono: 'Courier New', Courier, monospace;
-  --font-sans: 'Courier New', Courier, monospace;
   --shadow-sm: 0 1px 2px rgba(0, 255, 0, 0.15);
   --shadow-md: 0 4px 6px rgba(0, 255, 0, 0.2);
   --shadow-lg: 0 10px 25px rgba(0, 255, 0, 0.25);
@@ -70,8 +105,6 @@
   --shade-yellow: rgba(255, 255, 0, 0.2);
   --shade-orange: rgba(255, 255, 0, 0.2);
   --shade-red: rgba(255, 255, 0, 0.2);
-  --font-mono: 'Courier New', Courier, monospace;
-  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
 /* ---- Cyberpunk (pink/cyan on dark purple) ---- */
@@ -105,8 +138,6 @@
   --shade-yellow: rgba(255, 215, 0, 0.12);
   --shade-orange: rgba(255, 102, 0, 0.12);
   --shade-red: rgba(255, 0, 127, 0.15);
-  --font-mono: 'Courier New', Courier, monospace;
-  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --shadow-sm: 0 1px 2px rgba(255, 0, 127, 0.15);
   --shadow-md: 0 4px 6px rgba(255, 0, 127, 0.2);
   --shadow-lg: 0 10px 25px rgba(255, 0, 127, 0.25);
@@ -143,8 +174,6 @@
   --shade-yellow: rgba(181, 137, 0, 0.15);
   --shade-orange: rgba(203, 75, 22, 0.15);
   --shade-red: rgba(220, 50, 47, 0.15);
-  --font-mono: 'Courier New', Courier, monospace;
-  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
 /* ---- Midnight Ocean (blue on navy) ---- */
@@ -178,8 +207,6 @@
   --shade-yellow: rgba(234, 179, 8, 0.15);
   --shade-orange: rgba(249, 115, 22, 0.15);
   --shade-red: rgba(239, 68, 68, 0.15);
-  --font-mono: 'Courier New', Courier, monospace;
-  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
 /* Additional operational palettes. Each keeps the shared risk variables readable. */
@@ -188,7 +215,7 @@
 [data-theme="forest-ops"] { --bg-primary:#09120d; --bg-secondary:#112219; --bg-tertiary:#1d3827; --bg-card:#173022; --bg-input:#0b1a11; --border-primary:#3d7650; --text-primary:#e4f5e7; --text-secondary:#a9cdb0; --text-muted:#6d9776; --accent-blue:#76b5c5; --accent-cyan:#8fe3cf; --accent-green:#8bd450; }
 [data-theme="amethyst-grid"] { --bg-primary:#100b1c; --bg-secondary:#1c1230; --bg-tertiary:#302052; --bg-card:#25183f; --bg-input:#140e24; --border-primary:#7654a6; --text-primary:#f3ecff; --text-secondary:#c8b9e4; --text-muted:#8d78ad; --accent-blue:#9d7cff; --accent-cyan:#d2a8ff; --accent-green:#7de2b2; }
 [data-theme="slate-steel"] { --bg-primary:#111519; --bg-secondary:#1b2229; --bg-tertiary:#29343d; --bg-card:#222c34; --bg-input:#151b20; --border-primary:#52636f; --text-primary:#edf2f4; --text-secondary:#bac7cc; --text-muted:#7f929b; --accent-blue:#79b8d1; --accent-cyan:#9fd7d5; --accent-green:#8fd694; }
-[data-theme="paper-light"] { --bg-primary:#f4f1ea; --bg-secondary:#e8e3d8; --bg-tertiary:#d9d2c4; --bg-card:#fffdf8; --bg-input:#fffdf8; --border-primary:#b8afa0; --border-secondary:#d2c9bb; --text-primary:#252321; --text-secondary:#5d5851; --text-muted:#81796d; --accent-blue:#245c9c; --accent-cyan:#147b83; --accent-green:#2d7d46; --accent-yellow:#a66b00; --accent-orange:#b44919; --accent-red:#b42318; --accent-purple:#7046a1; --accent-pink:#a83d72; }
+[data-theme="paper-light"] { color-scheme:light; --bg-primary:#f4f1ea; --bg-secondary:#e8e3d8; --bg-tertiary:#d9d2c4; --bg-card:#fffdf8; --bg-input:#fffdf8; --border-primary:#b8afa0; --border-secondary:#d2c9bb; --text-primary:#252321; --text-secondary:#5d5851; --text-muted:#81796d; --accent-blue:#245c9c; --accent-cyan:#147b83; --accent-green:#2d7d46; --accent-yellow:#a66b00; --accent-orange:#b44919; --accent-red:#b42318; --accent-purple:#7046a1; --accent-pink:#a83d72; }
 [data-theme="nordic-frost"] { --bg-primary:#2e3440; --bg-secondary:#3b4252; --bg-tertiary:#434c5e; --bg-card:#3b4252; --bg-input:#2e3440; --border-primary:#616e83; --text-primary:#eceff4; --text-secondary:#d8dee9; --text-muted:#9aa7ba; --accent-blue:#88c0d0; --accent-cyan:#8fbcbb; --accent-green:#a3be8c; --accent-yellow:#ebcb8b; --accent-orange:#d08770; --accent-red:#bf616a; --accent-purple:#b48ead; }
 [data-theme="dracula-console"] { --bg-primary:#191a21; --bg-secondary:#21222c; --bg-tertiary:#343746; --bg-card:#282a36; --bg-input:#191a21; --border-primary:#6272a4; --text-primary:#f8f8f2; --text-secondary:#c7c9d1; --text-muted:#8589a3; --accent-blue:#8be9fd; --accent-cyan:#8be9fd; --accent-green:#50fa7b; --accent-yellow:#f1fa8c; --accent-orange:#ffb86c; --accent-red:#ff5555; --accent-purple:#bd93f9; --accent-pink:#ff79c6; }
 [data-theme="synthwave"] { --bg-primary:#120b24; --bg-secondary:#21113d; --bg-tertiary:#35165a; --bg-card:#2a1448; --bg-input:#160c2b; --border-primary:#873bb5; --text-primary:#fff4ff; --text-secondary:#e0a9ed; --text-muted:#9b68ae; --accent-blue:#4deeea; --accent-cyan:#4deeea; --accent-green:#72f1b8; --accent-yellow:#f6f740; --accent-orange:#ff9f1c; --accent-red:#ff4ecd; --accent-purple:#c77dff; --accent-pink:#ff4ecd; }

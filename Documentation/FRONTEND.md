@@ -4,7 +4,7 @@ The frontend is a TypeScript/React single-page application in `web/`. It uses Vi
 
 ## Application setup
 
-`web/src/main.tsx` imports the base theme, component styles, and theme overrides; calls `initTheme()` before rendering; and mounts `<App />` in `React.StrictMode`.
+`web/src/main.tsx` imports the self-hosted fonts and `styles/index.css`; calls `initTheme()` (from `utils/theme.ts`) before rendering; and mounts `<App />` in `React.StrictMode`.
 
 `App.tsx` wraps the application with `QueryClientProvider`, `HashRouter`, `AuthProvider`, `ThemeSync`, `RealtimeBridge`, and a page-level error boundary. The shared query defaults are 30-second stale time, no refetch-on-window-focus, refetch-on-reconnect, and one retry. Protected page modules are lazy-loaded under `Suspense`.
 
@@ -16,7 +16,7 @@ Routes are hash-based (for example `/#/regional-grid`). Permission keys come fro
 |---|---|---|
 | `#/login` | Login | Public |
 | `#/register` | Registration invitation | Public |
-| `#/forgot-password` | Password reset request | Public |
+| `#/forgot-password` | Password reset request (the sign-in page's reset view) | Public |
 | `#/reset-password` | Password reset completion | Public token flow |
 | `#/verify-email` | Recovery-email verification | Public token flow |
 | `#/` | Global Dashboards | `Global Dashboards` |
@@ -27,13 +27,15 @@ Routes are hash-based (for example `/#/regional-grid`). Permission keys come fro
 | `#/shift-logbook` | Shift Logbook | `Shift Logbook` |
 | `#/reporting` | Reporting & Briefings | `Reporting & Briefings` |
 | `#/operational-email` | Operational Email | `Operational Email` |
-| `#/resources` | Resource Management | `Resource Management` |
-| `#/settings` | Settings & Admin | `Settings & Admin` |
+| `#/resources` | Resource Allocation | `Resource Allocation` |
+| `#/admin` | Administration | `Settings & Admin` (navigation also requires an admin section grant) |
+| `#/account` | Account settings | None (any signed-in user) |
 | `#/keyword-analysis` | Keyword Analysis | `Keyword Analysis` |
+| any other `#/` path | Not found (404) | Signed in; signed-out users go to `#/login` |
 
-After successful login, the browser navigates to the first page in `user.allowed_pages` that maps to a frontend route. `ProtectedRoute` checks the exact page grant. A logged-in user lacking a page grant sees an access-denied message inside the normal layout; the guard does not silently log the user out or redirect to another page.
+After successful login, the browser navigates to the first page in `user.allowed_pages` that maps to a frontend route. `ProtectedLayout` keeps the app shell mounted and `PageGuard` checks the exact page grant. A logged-in user lacking a page grant sees the access-denied page inside the normal layout; the guard does not silently log the user out or redirect to another page. Unknown paths, page render failures, and stale page code after a deploy also have status pages ([StatusPages](web/src/pages/StatusPages.md)).
 
-Tabs are filtered by `web/src/utils/permissions.ts`. Some Settings views are self-service: Profile and Theme appear to any authenticated user who can enter Settings. Other Settings tabs require their exact `Tab: Settings -> ...` grant. Individual controls may need a distinct action grant. Server dependencies remain authoritative for all reads/writes. See [`PERMISSIONS.md`](PERMISSIONS.md) and [`API.md`](API.md).
+Tabs are filtered by `web/src/utils/permissions.ts`. Personal settings (profile, password, recovery email, theme) are on Account settings (`#/account`), open to any signed-in user. Admin tabs require their exact `Tab: Settings -> ...` grant. Individual controls may need a distinct action grant. Server dependencies remain authoritative for all reads/writes. See [`PERMISSIONS.md`](PERMISSIONS.md) and [`API.md`](API.md).
 
 Fiber Outage ONPAGE includes optional text inputs for Rcount, Maps URL, and Closest Hand Hole. Follow-up and resolution composers omit their unused status inputs.
 
@@ -52,7 +54,7 @@ Settings & Admin includes Email Contacts and Network Orders & Circuits tabs. The
 `web/src/utils/api.ts` creates an Axios client with relative base URL `/api/v1`. Its request interceptor attaches `Authorization: Bearer ...` from session storage. Its response interceptor:
 
 - On 401, clears credentials, emits `noc:unauthorized`, redirects to `#/login`, and rejects the original request.
-- On 403, emits `noc:permission-denied`, preserves the session, and exposes the structured permission message to the UI.
+- On 403, shows a **Permission required** warning toast (key `permission-denied`, so repeated denials replace rather than stack), preserves the session, and exposes the structured permission message to the caller.
 
 Production nginx proxies `/api/` and `/ws` to the API. The Vite dev server proxies the same paths to `VITE_API_URL` (default `http://localhost:8102` on `dev`; Compose uses the `noc-ifc-dev-api` host-gateway alias).
 
@@ -60,33 +62,33 @@ Production nginx proxies `/api/` and `/ws` to the API. The Vite dev server proxi
 
 ### Global Dashboards
 
-Four tabs: Operational Dashboard, Global Risk, Internal Risk, and Unified Brief. Operational Dashboard has Threat Triage, Infrastructure Status, and AI Analysis panels; its subpanel auto-rotates every ten seconds when enabled. Dashboard metrics/article queries poll at 15–300 second intervals according to their data source.
+Four URL-backed tabs (`?tab=operational|global|internal|brief`): Operational, Global risk, Internal risk, and Unified brief, split into `pages/dashboard/`. Operational shows 24-hour counts, the NOC IFS handoff brief and security audit, live and pinned articles, and KEV/cloud/hazard lists. Dashboard queries poll at 15–300 second intervals according to their data source. See [DashboardPage](web/src/pages/DashboardPage.md).
 
-Global Risk displays the executive CIS score, 14-day score trend, evidence, and Global Threat Brief. Internal Risk displays the latest snapshot, history, hardware/software correlations, and Internal Asset Risk Brief. Risk overrides and scheduler forms are in Settings > Application Settings, not on Dashboard. Unified, global, and internal brief generation returns a generation ID; the page polls every two seconds and keeps the ID in `sessionStorage` across SPA navigation. Brief broadcasts require `Action: Dispatch Exec Report`.
+Global Risk displays the executive CIS score, 14-day score trend, evidence, and Global Threat Brief. Internal Risk displays the latest snapshot, history, hardware/software correlations, and Internal Asset Risk Brief. Risk overrides and scheduler forms are in Administration > Application settings, not on Dashboard. All briefs render as Markdown through the shared `BriefPanel`. Unified, global, and internal brief generation returns a generation ID; the page polls every two seconds and keeps the ID in `sessionStorage` across SPA navigation. Brief broadcasts require `Action: Dispatch Exec Report`.
 
 ### Threat Telemetry
 
-Four tabs: RSS Triage, CISA KEV, Cloud Services, and Perimeter Crime. RSS triage has Pinned, Live, Low, and Search sub-tabs; the page supports pagination, category/search filters, and permission-gated pin/boost/BLUF actions. KEV, cloud, and crime sync actions require `Action: Manually Sync Data` plus their tab grant. The crime feed is Little Rock CAD data geocoded and measured from the Little Rock headquarters point.
+Four URL-backed tabs (`?tab=rss|kev|cloud|crime`): RSS triage, CISA KEV, Cloud services, and Perimeter crime, split into `pages/threat-telemetry/`. RSS triage has Live, Pinned, and Low score feeds, a debounced search, category filter, pagination, and an article detail panel with permission-gated pin/boost/BLUF actions (which also need dashboard Operational access). Every sync action requires `Action: Manually Sync Data` plus its tab grant. See [ThreatTelemetryPage](web/src/pages/ThreatTelemetryPage.md). The crime feed is Little Rock CAD data geocoded and measured from the Little Rock headquarters point.
 
 The Threat Telemetry filter uses the current categorizer labels, including all nine non-General categories. `KeywordAnalysisPage` retains color mappings for the legacy `Physical Security` and `Severe Weather` labels so older stored articles remain recognizable.
 
 ### Regional Grid
 
-Six tabs: Geospatial Overlay, Executive Dashboard, Deep Hazard Analytics, Location Matrix, Weather Alerts Log, and Atmos Weather. All operational maps use a precompiled local contiguous-US MapLibre style built from Census-derived state boundaries plus county boundaries for Arkansas and its six neighbors; no world tiles or remote basemap style are required. Deck.gl overlays remain live and are requested only when enabled; GeoJSON requests and map compilation are scoped to the current viewport. Site markers render before optional overlays. The API retains its positional six-item response; the frontend reads positions 0, 2, 4, and 5 for processed geometry, diagnostics, all affected sites, and analytics, and derives the visible affected-site list locally so CAP expiry is applied immediately. The route's response order is documented in [`ARCHITECTURE.md`](ARCHITECTURE.md).
+Six URL-backed tabs (`?tab=geospatial|executive|hazard|matrix|alerts|atmos`): Geospatial overlay, Executive dashboard, Hazard analytics, Location matrix, Weather alerts log, and Atmos weather, split into `pages/regional-grid/` with shared data in `useRegionalData`. See [RegionalGridPage](web/src/pages/RegionalGridPage.md). All operational maps use a precompiled local contiguous-US MapLibre style built from Census-derived state boundaries plus county boundaries for Arkansas and its six neighbors; no world tiles or remote basemap style are required. Deck.gl overlays remain live and are requested only when enabled; GeoJSON requests and map compilation are scoped to the current viewport. Site markers render before optional overlays. The API retains its positional six-item response; the frontend reads positions 0, 2, 4, and 5 for processed geometry, diagnostics, all affected sites, and analytics, and derives the visible affected-site list locally so CAP expiry is applied immediately. The route's response order is documented in [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 Weather preferences are per authenticated user. Atmos Weather includes site forecast, NWS alert preferences, SPC outlooks, and an embedded radar view. NWS alert data refreshes from the backend every 15 seconds for display while a single worker request is made at most once per 60 seconds. Active alert views enforce CAP `expires`; expected event-ending time is displayed separately. Feed freshness/error and any state-level geometry fallback are visible to operators. Wildfire footprints are estimated detection geometry and are distinct from reported fire perimeters.
 
 ### Threat Hunting & IOCs
 
-Three tabs: Live Global IOC Matrix, Deep Hunt & Detection Builder, and Elastic SIEM Report. The IOC matrix reads extracted indicators for the last three days by default, offers type filtering/CSV export, and includes external pivots for supported hash/IP/domain/CVE/MITRE indicators.
+Three URL-backed tabs (`?tab=ioc|hunt|siem`): Global IOC matrix, Deep hunt, and Elastic SIEM, split into `pages/threat-hunting/`. The IOC matrix reads extracted indicators for a 3, 7, 14, or 30 day window (72 hours by default), with search, type filtering via the indicator mix, formula-safe CSV export, and a detail panel with source articles and external pivots. See [ThreatHuntingPage](web/src/pages/ThreatHuntingPage.md).
 
-Deep Hunt searches article title, summary, and full content by an OR combination of parsed terms over 1–30 days (the UI offers 7–30 days) and displays up to 15 of at most 30 matches. `buildDetectionPackage()` is a frontend template generator: it excerpts results, extracts CVE-shaped strings, and creates generic Splunk/Elastic query and YARA stub text. It does **not** call an LLM or validate generated detection rules.
+Deep Hunt searches article title, summary, and full content by an OR combination of parsed terms over 1–30 days (the UI offers 7–30 days) and displays all of at most 30 matches. `buildDetectionPackage()` is a frontend template generator: it excerpts results, extracts CVE-shaped strings, and creates generic Splunk/Elastic query and YARA stub text. It does **not** call an LLM or validate generated detection rules.
 
 Elastic SIEM displays a local cache of high-severity events. Manual synchronization requires the SIEM tab and `Action: Manually Sync Data`; AI triage requires the legacy `Action: Trigger AI Functions` grant and sends at most 50 bounded events.
 
 ### AIOps RCA
 
-Visible tabs are Active Board, Patterns, and Global; their catalog grants are `Tab: AIOps RCA -> Active Board`, `... -> Predictive Analytics`, and `... -> Global Correlation`. Dashboard polling is ten seconds when enabled; analysis polling is sixty seconds. AIOps sockets additionally require Active Board access.
+Rebuilt in `pages/aiops-rca/` (see [AiopsRcaPage](web/src/pages/AiopsRcaPage.md)). URL-backed tabs Active board (`?tab=board`), Predictive analytics (`patterns`), and Global correlation (`global`) follow the catalog grants `Tab: AIOps RCA -> Active Board`, `... -> Predictive Analytics`, and `... -> Global Correlation`. While Live is on, board polling is ten seconds and analysis polling sixty; analysis runs only with `Action: Run RCA Analysis`. AIOps sockets additionally require Active Board access.
 
 The map distinguishes:
 
@@ -99,29 +101,32 @@ Acknowledgment hides alerts from the uncorrelated alert list but does not resolv
 
 ### Shift Logbook
 
-The Active Shift view includes note entry, recent-day navigation, and report generation. History access enables the independent explorer with search, role/date filters, day/week views, and administrator CSV export. Soft delete/restore stores `is_deleted`; the current API does not collect a deletion reason. A summary uses the selected shift/day/week scope, appends the generated result when requested by the UI, and displays a status notice when a deterministic source-only fallback is used after LLM failure or the 30-second deadline.
+Two URL-backed tabs. **Active shift** shows today's counts, the entry composer (with an AIOps draft for users who can run RCA analysis), today's timeline, and the Shift / End of day / Week handoff report, which is added to the log; a source-only fallback after LLM failure or the 30-second deadline shows a warning notice. **History** searches a date range (default 7 days), groups entries by day, and offers administrators a role filter and CSV export. Deleting asks for confirmation and stores `is_deleted`; the API does not return deleted entries, so there is no restore control.
 
 Auto-Draft requires both `AIOps RCA` page access and `Action: Run RCA Analysis`; it fetches the scoped board and analysis and appends the generated incident-duration lines to the unsaved form.
 
 ### Reporting & Briefings
 
-Three tabs: Daily Fusion Briefing, Custom Report Builder, Shared Library. Daily Fusion can generate the previous local calendar day's report and broadcast supplied content. The custom builder searches using space/comma/semicolon-separated terms and quoted phrases, selects matching articles or explicit IDs, then starts an asynchronous report generation. The user may save or broadcast the final report. Broadcast recipient lists allow up to 20 comma/semicolon-separated email addresses and reject newlines.
+Three URL-backed tabs: Daily Fusion (`daily`), Report builder (`builder`), and Shared library (`library`); see [ReportingPage](web/src/pages/ReportingPage.md). Daily Fusion lists archived reports by Central date, generates the previous day's report, and emails the selected one. The builder searches articles (up to 30 matches), selects sources, and polls asynchronous generation; the finished report survives navigation for the session and can be saved or emailed. The library lists saved reports with a search and opens each in a dialog. Recipient lists are validated by the server (up to 20 comma/semicolon-separated addresses, no line breaks).
 
 ### Keyword Analysis
 
-Five tabs: Overview, Keyword Analysis, Category Breakdown, Timeline, and Cross-Reference. The page reads persisted analytics from `/keyword-analysis/*`; it does not re-run scoring in the browser. Recategorization processes stored articles in server batches and requires the legacy `Action: Trigger AI Functions` grant.
+Five URL-backed tabs: Overview, Keywords, Categories, Timeline, and Cross-reference; see [KeywordAnalysisPage](web/src/pages/KeywordAnalysisPage.md). The page reads persisted analytics from `/keyword-analysis/*` and does not re-run scoring in the browser. Ranked figures use one-hue bar lists, the timeline splits counts, match rate, and average score into separate charts (no second y-axis), and the cross-reference is a one-hue heatmap; keywords open a dialog with their 30-day trend and latest articles. Recategorization processes stored articles in server batches and requires the legacy `Action: Trigger AI Functions` grant.
 
-### Settings & Admin
+### Account settings and Admin
 
-Twelve UI sections: Profile, Theme, Facilities, Email Contacts, Network Orders & Circuits, Internal Assets, RSS Sources, AI & SMTP, Application Settings, Users & Roles, Backup & Restore, and Danger Zone. The ten operational Settings sections use tab grants; Profile/Theme are self-service views. Tab visibility does not imply mutation permission.
+Account settings (`#/account`, from the sidebar user card) has Profile, Password, Recovery email (individual accounts), and Appearance; see [AccountSettingsPage](web/src/pages/AccountSettingsPage.md). The old `#/settings` link redirects to Admin or Account settings.
 
-`UsersRolesTab` handles searchable user directories, invitations, display accounts, roles, account status, session revocation, and reviewed recovery requests. `ApplicationSettingsTab` separates global defaults/failed-login alerting, notification destinations and Elastic configuration, risk scoring, and scheduler settings by action grant. `OperationalIntegrationSettings` shows whether values come from the environment or database, masks the Elastic key, and supports resetting overrides. The AI & SMTP panel selects OpenAI-compatible, Ollama OpenAI-compatible, Ollama native, or vLLM for connection testing; its SMTP Broadcast card configures the SMTP relay and can send a test email. Backup and destructive controls are shown only for built-in administrators; the legacy JSON and `.db` migration tools are labeled as partial operations. Backup & Restore persists its active restore ID in `localStorage`, automatically reselects its tab on return to Settings, resumes `/restore-status` polling after navigation/reload, and renders the server's phase message and percentage in an accessible progress bar. Staging shows browser-side upload progress and the migrator worker's queued/preparing/ready/error state. A separate global host checks the public active-restore endpoint on load, on window focus, and when an API call returns `restore_in_progress`, polls it only while a restore is active, and displays the maintenance notice on every route, including login.
+Admin has ten sections: Facilities, Email Contacts, Network Orders & Circuits, Internal Assets, RSS Sources, AI & SMTP, Application Settings, Users & Roles, Backup & Restore, and Danger Zone. The sections use `Tab: Settings -> ...` grants. Tab visibility does not imply mutation permission.
+
+Each section is a file under `web/src/pages/admin/`, documented in [pages/admin](web/src/pages/admin/README.md). Results show as toasts, destructive actions confirm in a dialog (the most destructive by typing a word), and Backup & restore persists its active restore id in `localStorage`, reopens on return to Administration, and resumes `/restore-status` polling after navigation or reload. A separate global host checks the public active-restore endpoint on load, on window focus, and when an API call returns `restore_in_progress`, polls it only while a restore is active, and shows a persistent maintenance toast on every route, including login.
 
 ## Shared components and state
 
-- `Layout` filters sidebar links by page permission and displays the individual-account recovery prompt. Display accounts are exempt.
+- `Layout` filters sidebar links by page permission and shows the individual-account recovery reminder as a toast. Display accounts are exempt.
+- Notifications use toasts (`utils/toast.ts`, `components/ui/Toaster.tsx`): permission denials, restore maintenance, the recovery reminder, critical AIOps alerts, and form results on redesigned pages. Pages awaiting the redesign still use browser `alert()` for results.
 - `MapContainer` waits for a non-zero size using `ResizeObserver` and implements **window-fill CSS positioning**, not the browser Fullscreen API.
-- `ThemeSelector` offers 21 themes, stores the choice in localStorage, and posts it to the signed-in account. `ThemeSync` applies the saved account theme after user refresh.
+- The Appearance section of Account settings offers 22 themes, stores the choice in localStorage, and posts it to the signed-in account. Themes change colors only (never fonts), so switching does not shift layout. `ThemeSync` applies the saved account theme after user refresh.
 - `MarkdownContent` renders report, brief, and detection-package Markdown (headings, paragraphs, lists, quotes, tables, fenced code, emphasis, inline code, and safe links) without rendering raw HTML. Its parser also renders the Regional Grid SitRep brief for email.
 - Zustand's `useAppStore` holds the latest dashboard push payload, socket state, investigating-site list, and outbound message callback. TanStack Query holds endpoint data and is invalidated/merged by the WebSocket hook.
 
@@ -129,7 +134,7 @@ Twelve UI sections: Profile, Theme, Facilities, Email Contacts, Network Orders &
 
 ## Timezone and themes
 
-`web/src/utils/timezone.ts` treats server date strings without an explicit offset as UTC and formats in `America/Chicago`. Theme variables are layered across `styles/theme.css`, `themes/themes.css`, and `styles/components.css`; `standard` uses the base palette.
+`web/src/utils/timezone.ts` treats server date strings without an explicit offset as UTC and formats in `America/Chicago`. Theme variables live in `styles/theme.css` and `themes/themes.css`; `standard` uses the base palette. Styling uses Tailwind CSS v4 through `@tailwindcss/vite`: [`styles/index.css`](web/src/styles/index.md) enables Tailwind's reset and maps the theme variables to Tailwind colors (`bg-card`, `text-fg-muted`, `border-line`, `text-accent-blue`, ...) so utilities follow the theme selector. There are no global element styles. Redesigned pages use `PageShell` and the shared components in [`components/ui/`](web/src/components/ui/README.md); in development, `#/ui-kit` renders all of them.
 
 ## Development and production build
 
@@ -137,7 +142,10 @@ Twelve UI sections: Profile, Theme, Facilities, Email Contacts, Network Orders &
 cd web
 npm ci
 npm run dev
+npm run lint
 npm run build
 ```
+
+`npm run lint` runs Oxlint (`web/.oxlintrc.json`): JavaScript correctness rules, the `typescript-eslint` recommended rules Oxlint implements, its native React rules (rules of hooks, exhaustive deps, and React Compiler checks such as set-state-in-effect, purity, and preserve-manual-memoization), and Fast Refresh `only-export-components`. Oxlint does not depend on the TypeScript package, so the project uses a single TypeScript 7; existing `eslint-disable` comments are honored. Pages awaiting the redesign, and components only they use, are listed in the config with untyped-data and effect/memo/purity findings lowered to warnings; remove a file from that list when its page is rewritten. New code must lint without errors.
 
 The Vite development server listens on container port 5173 and uses polling for Docker file mounts; the `dev` profile publishes HMR on host port 5174. Production `web/Dockerfile` compiles to `dist/` and serves the static bundle through nginx on container port 5173 (host port 8503). Production frontend changes require rebuilding/recreating `web`.

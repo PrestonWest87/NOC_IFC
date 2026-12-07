@@ -1,3 +1,4 @@
+using NocIfc.Application.Features.Settings;
 using System.Globalization;
 using System.Text;
 
@@ -21,7 +22,6 @@ public sealed record AiopsTicketTextInput(
 
 public static class AiopsRcaTicketTextGenerator
 {
-    private static readonly TimeZoneInfo CentralTime = TimeZoneInfo.FindSystemTimeZoneById("America/Chicago");
 
     public static string Generate(AiopsTicketTextInput input)
     {
@@ -51,7 +51,7 @@ public static class AiopsRcaTicketTextGenerator
     {
         if (string.IsNullOrEmpty(timestamp)) return "Unknown Time";
         if (!TryParseTimestamp(timestamp, out var parsed)) return "Unknown Time";
-        var local = TimeZoneInfo.ConvertTime(parsed, CentralTime);
+        var local = TimeZoneInfo.ConvertTime(parsed, SchedulerScheduleClock.CentralTimeZone);
         var abbreviation = local.Offset == TimeSpan.FromHours(-5) ? "CDT" : "CST";
         return $"{local.ToString("MM/dd/yyyy hh:mm tt", CultureInfo.InvariantCulture)} {abbreviation}";
     }
@@ -60,7 +60,7 @@ public static class AiopsRcaTicketTextGenerator
     {
         if (string.IsNullOrEmpty(timestamp)) return "Unknown";
         if (!TryParseTimestamp(timestamp, out var parsed)) return timestamp;
-        return TimeZoneInfo.ConvertTime(parsed, CentralTime).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+        return TimeZoneInfo.ConvertTime(parsed, SchedulerScheduleClock.CentralTimeZone).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
     }
 
     private static bool TryParseTimestamp(string value, out DateTimeOffset timestamp) =>

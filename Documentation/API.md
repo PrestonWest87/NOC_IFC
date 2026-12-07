@@ -8,7 +8,7 @@ The active C# OpenAPI schema contains 214 HTTP operations. It was compared with 
 
 ## Authentication
 
-The API installs `authentication_middleware` for `/api/v1/*`. Login, invitation validation/registration, password-reset request/completion, and recovery-email verification are public. Protected routes accept `Authorization: Bearer <session-token>` and retain `token`/`session_token` query parameters for compatibility. Route dependencies enforce page, tab, action, role, and site-type permissions.
+The API installs `authentication_middleware` for `/api/v1/*`. Login, invitation validation/registration, password-reset request/completion, and recovery-email verification are public. Protected routes require `Authorization: Bearer <session-token>`; query-string tokens are rejected. Sessions expire 24 hours after sign-in. Route dependencies enforce page, tab, action, role, and site-type permissions.
 
 401 responses mean the session is missing, invalid, revoked, or belongs to an inactive account; 403 responses preserve the session and return a structured permission error, for example `detail.code = "permission_denied"` with the missing `permission`. Site-scope denials use `detail.code = "site_scope_denied"`. Request binding/validation failures return HTTP 422 with a FastAPI-style `detail` error list.
 
@@ -26,10 +26,10 @@ Request body:
 ```
 Response (200):
 ```json
-{"user": {"id": 1, "username": "admin", ...}, "token": "uuid-string"}
+{"user": {"id": 1, "username": "admin", ...}, "token": "<43-character random token>"}
 ```
 
-When failed-login alerts are enabled in Settings > Application Settings, validly configured failed credentials are counted across users. Reaching the configured threshold in its 1–60 minute window claims one alert and queues a background email. Login failures return the generic `401` body `{detail:{code:"invalid_credentials",message:"Invalid credentials"}}`.
+When failed-login alerts are enabled in Settings > Application Settings, validly configured failed credentials are counted across users. Reaching the configured threshold in its 1–60 minute window claims one alert and queues a background email. Login failures return the generic `401` body `{detail:{code:"invalid_credentials",message:"Invalid credentials"}}`. More than 10 login requests per minute from one client IP return `429` with `{detail:{code:"rate_limited",message}}`.
 
 ### GET /auth/register/validate?token=
 
@@ -41,7 +41,7 @@ Public body: `{token, password, full_name, job_title, contact_info, default_shif
 
 ### GET /auth/me
 
-Returns the authenticated user object with permissions attached. Send `Authorization: Bearer <session-token>`; the legacy `token` or `session_token` query parameter remains accepted for compatibility.
+Returns the authenticated user object with permissions attached. Send `Authorization: Bearer <session-token>`.
 
 ### POST /auth/logout
 
@@ -109,6 +109,9 @@ Non-administrator role editors cannot grant pages, actions, or site types that t
 
 ### GET /dashboard/metrics
 Returns counts: high-score articles (24h), active CISA KEVs (remediation due date today or later), active hazards, unresolved cloud outages.
+
+### GET /dashboard/metric-history
+Hourly history of the four `/dashboard/metrics` values for the Operational trendlines, oldest first: `[{hour, rss_count, cve_count, hazard_count, cloud_count}]`, where `hour` is the UTC hour start (ISO 8601 with `Z`) and each count is the highest value recorded in that hour. `hours` (query, default 168, 1–720) sets the window; out of range returns 422. Needs `Tab: Dashboards -> Operational`. Hours the Worker did not sample are absent; rows are kept for 30 days.
 
 ### GET /dashboard/pinned-articles
 All pinned articles, newest first.
@@ -685,14 +688,20 @@ Lists successfully sent Maintenance and Fiber Maintenance notifications availabl
 
 Lists successfully sent Fiber Outage records available as sources for linked progress updates and resolution notices; each grouped Fiber Outage batch appears once.
 
-## Resource Management Endpoints (/resources)
+## Resource Allocation Endpoints (/resources)
 
-Equipment (mobile generators, static generators, replacement equipment), field technicians, and the home base. Every route requires the `Resource Management` page grant; create, update, delete, and setting the home base also require the built-in administrator role. Every write is time-stamped (`updated_at`, `updated_by`) and recorded in `account_audit_events` with the before and after values (`resource_equipment_created|updated|deleted|returned`, `resource_personnel_created|updated|deleted|returned`, `resource_home_base_updated`). Errors: **404** unknown ID, **422** invalid body or unknown `site_id`/`tech_id`. Request bodies reject unknown fields. Enum values are case-insensitive and returned upper case. Timestamps are UTC ISO-8601.
+Equipment (mobile generators, static generators, replacement equipment), field technicians, fiber sites, and the home base. Every route requires the `Resource Allocation` page grant. Create, update, and delete require `Action: Manage Resources`; the `/assignment` routes require `Action: Allocate Resources` or `Action: Manage Resources`; setting the home base requires the built-in administrator role. Every write is time-stamped (`updated_at`, `updated_by`) and recorded in `account_audit_events` with the before and after values (`resource_equipment_created|updated|deleted|returned`, `resource_personnel_created|updated|deleted|returned`, `resource_home_base_updated`). Errors: **404** unknown ID, **422** invalid body or unknown `site_id`/`tech_id`. Request bodies reject unknown fields. Enum values are case-insensitive and returned upper case. Timestamps are UTC ISO-8601.
 
 The `CAMPUS` location kind means the **home base**: the monitored site an administrator selects, or LR Campus when none is set. Responses resolve it to the current home base name.
 
 ### GET /resources/home-base and PUT /resources/home-base
 GET returns `{site_id, name}` (`site_id` null and `name` `LR Campus` when unset). PUT (administrator) takes `{site_id}`, a monitored site ID or `null` to reset to LR Campus, and returns the same shape. If the home-base site is later removed by a site import or Danger Zone clear, the setting resets to LR Campus.
+
+### GET /resources/sites
+Fiber sites for the allocation map and site pickers: monitored sites whose `loc_type` contains `fiber` (case-insensitive), limited to the caller's allowed site types and ordered by name. Each row is `{id, name, lat, lon, loc_type, status, alert_count, under_maintenance, priority}`. `status` follows the AIOps Active Board map: `up` (no unresolved issues), `ticketed` (every open alert at the site has a field ticket sent), `needs_response` (an alert is flagged for field response), or `down`. `alert_count` is the site's active-issue count, falling back to its mapped unresolved alerts. `priority` is the AIOps RCA priority with its SLA (for example `P1 - CRITICAL (SLA: 15 Minutes)`, the same text as the AIOps board) for sites with active issues, and `null` for sites that are up; the page grant is enough, without AIOps RCA grants. The RCA analysis runs only while some site in scope has active issues.
+
+### PUT /resources/equipment/{id}/assignment and PUT /resources/personnel/{id}/assignment
+Allocation changes; `Action: Allocate Resources` or `Action: Manage Resources`. Equipment body: `{status, status_description, location_kind?, site_id?, tech_id?, offsite_custodian?}`; personnel body: `{status, site_kind?, site_id?}`. Name, category, email, and phone stay as recorded, and the same validation as the full update applies. Equipment keeps `is_permanent` only while it stays at the same site; moving it elsewhere clears the flag. Returns the updated record.
 
 ### GET /resources/equipment
 Returns every equipment item ordered by name: `{id, name, category, status, status_description, is_permanent, location, created_at, updated_at, updated_by}`. `location` is `{kind, label, site_kind, site_id, site_name, tech_id, tech_name, offsite_custodian}`:
@@ -707,19 +716,22 @@ Returns every equipment item ordered by name: `{id, name, category, status, stat
 `label` is display text such as `LR Campus`, `Pine Bluff Sub`, `Pine Bluff Sub (permanently installed)`, `With Pat Tech (LR Campus)`, or `Offsite: Acme Rental`.
 
 ### POST /resources/equipment and PUT /resources/equipment/{id}
-Administrator only. Body: `{name, category, status, status_description, location_kind?, site_id?, tech_id?, offsite_custodian?, is_permanent?}`. `location_kind` defaults to `CAMPUS`. Only the field for the chosen kind is kept (`site_id` for `SITE`, `tech_id` for `TECH`, `offsite_custodian` for `OFFSITE`) and it is required. `is_permanent` marks equipment permanently installed at its site and requires `SITE`. `READY` and `NOT_READY` are allowed anywhere; `DEPLOYED` requires `SITE` or `TECH`; `MAINTENANCE` requires `CAMPUS` or `OFFSITE`, or a permanent install (serviced in place). `name` ≤ 128, `status_description` ≤ 4,000, `offsite_custodian` ≤ 255 characters. POST returns **201** with the equipment item; PUT returns 200.
+`Action: Manage Resources`. Body: `{name, category, status, status_description, location_kind?, site_id?, tech_id?, offsite_custodian?, is_permanent?}`. `location_kind` defaults to `CAMPUS`. Only the field for the chosen kind is kept (`site_id` for `SITE`, `tech_id` for `TECH`, `offsite_custodian` for `OFFSITE`) and it is required. `is_permanent` marks equipment permanently installed at its site and requires `SITE`. `READY` and `NOT_READY` are allowed anywhere; `DEPLOYED` requires `SITE` or `TECH`; `MAINTENANCE` requires `CAMPUS` or `OFFSITE`, or a permanent install (serviced in place). `name` ≤ 128, `status_description` ≤ 4,000, `offsite_custodian` ≤ 255 characters. POST returns **201** with the equipment item; PUT returns 200.
 
 ### DELETE /resources/equipment/{id}
-Administrator only. Returns `{status: "ok"}`.
+`Action: Manage Resources`. Returns `{status: "ok"}`.
 
 ### GET /resources/personnel
-Returns every tech ordered by name: `{id, name, contact, status, site_kind, site_id, site_name, created_at, updated_at, updated_by}`. For `CAMPUS`, `site_name` is the home base name and `site_id` the home-base site (null for LR Campus).
+Returns every tech ordered by name: `{id, name, email, phone, status, site_kind, site_id, site_name, created_at, updated_at, updated_by}`. For `CAMPUS`, `site_name` is the home base name and `site_id` the home-base site (null for LR Campus).
 
 ### POST /resources/personnel and PUT /resources/personnel/{id}
-Administrator only. Body: `{name, contact, status, site_kind?, site_id?}`. `status` is `AVAILABLE`, `ON_SITE`, `EN_ROUTE`, `RETURNING`, or `OFF_DUTY`. `site_kind` (`CAMPUS`, the home base, by default; or `SITE`) is where the tech is working, or heading to or back from; `site_id` is required for `SITE` and dropped otherwise. `name` ≤ 128 and `contact` ≤ 255 characters. Moving a tech moves the reported location of all equipment they hold.
+`Action: Manage Resources`. Body: `{name, email?, phone?, status, site_kind?, site_id?}`. `status` is `AVAILABLE`, `ON_SITE`, `EN_ROUTE`, `RETURNING`, or `OFF_DUTY`. `site_kind` (`CAMPUS`, the home base, by default; or `SITE`) is where the tech is working, or heading to or back from; `site_id` is required for `SITE` and dropped otherwise. `name` ≤ 128 characters. At least one of `email` (a single address, ≤ 254) and `phone` (digits, optional leading `+`, common separators, 7–15 digits, optional extension, ≤ 64) is required; blank values are stored as null. Moving a tech moves the reported location of all equipment they hold.
+
+### POST /resources/equipment/import and POST /resources/personnel/import
+`Action: Manage Resources`. Body: `{csv_text}` (≤ 1,000,000 characters, ≤ 1,000 data rows, with a header row). Adds and updates records; nothing is deleted. Equipment columns: `id, name, category, status, status_description, location_kind, site, tech, offsite_custodian, is_permanent` (`name`, `category`, `status`, `status_description` required). Personnel columns: `id, name, email, phone, status, site` (`name`, `status` required). Columns may appear in any order; headers ignore case and fold punctuation to `_`; unknown or duplicate columns are refused. `site` and `tech` are names (any case); a blank or `CAMPUS` site is the home base. `is_permanent` takes `true/false`, `yes/no`, or `1/0`. A row with an `id` updates that record; otherwise a unique name match (any case) updates it and no match adds one. A record may appear once per file. A leading apostrophe before `=`, `+`, `-`, or `@` (added by the Admin export) is removed. Every row is validated, with the same rules as the create/update routes, and its site and tech resolved before anything is written; the first bad row rejects the file with **422** `CSV row N: …`. Returns `{imported_rows, added, updated}`. Administration → Facilities & sites → **Resource Allocation data** exports these columns, so an exported file re-imports as updates.
 
 ### DELETE /resources/personnel/{id}
-Administrator only. Equipment the tech holds returns to the home base first: deployed items become `NOT_READY` with an explanatory status description, other statuses are kept, and each move is audited as `resource_equipment_returned`.
+`Action: Manage Resources`. Equipment the tech holds returns to the home base first: deployed items become `NOT_READY` with an explanatory status description, other statuses are kept, and each move is audited as `resource_equipment_returned`.
 
 ## Email Endpoints (/email)
 
@@ -747,3 +759,8 @@ Connect to `ws://localhost:8102/ws?token=<session-token>` (or `wss` through HTTP
 Receives JSON messages with type `dashboard_update` every 10 seconds containing alerts, timeline events, grid outages, per-site unresolved-alert counts, and alert count.
 
 Send only authorized JSON object commands. `INVESTIGATING_UPDATE` and `RCA_UPDATE` both require `Action: Dispatch RCA Tickets`; investigating-site commands are additionally checked against sender and recipient site scope. The server treats `RCA_UPDATE` as a resynchronization request, not a database action.
+
+
+## `GET /api/v1/system/status`
+
+Signed-in session required. Returns `checked_at`, `maintenance`, `database` (`ok`/`unavailable`), `worker` and `webhook` (`{ status: ok|paused|stale|unknown, state, updated_at }` from the heartbeats those processes publish; stale after 30 s), `websocket_clients`, and `backup`: `null`, or `{ kind: manual|scheduled|pre-restore, started_at }` while any process writes a full backup. Used by the frontend status bar and backup marquee.

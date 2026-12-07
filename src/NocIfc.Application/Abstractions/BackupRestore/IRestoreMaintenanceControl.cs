@@ -47,4 +47,6 @@ public interface IRestoreMaintenanceControl
     void PublishWorkerStatus(string state, int active, IReadOnlyList<string>? jobs = null);
     void PublishProcessStatus(string process, string state, int active, IReadOnlyList<string>? jobs = null);
     RestoreProcessStatus? GetProcessStatus(string process, string restoreId);
+    /// <summary>Latest heartbeat a process published, regardless of restore state; null if it never published.</summary>
+    RestoreProcessStatus? GetLatestProcessStatus(string process);
 }

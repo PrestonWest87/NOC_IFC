@@ -1,3 +1,4 @@
+using NocIfc.Application.Features.Settings;
 using System.Diagnostics;
 using System.Globalization;
 using System.Net.Http.Headers;
@@ -29,7 +30,6 @@ public sealed class RegionalHazardSyncClient(
     private const string NwsFeedName = "nws_region";
     private const int MaxResponseBytes = 32 * 1024 * 1024;
     private static readonly string[] BorderStateCodes = ["LA", "TX", "MS", "MO", "OK", "TN"];
-    private static readonly TimeZoneInfo CentralTimeZone = TimeZoneInfo.FindSystemTimeZoneById("America/Chicago");
     private static readonly HashSet<string> BorderStateFips = ["22", "48", "28", "29", "40", "47"];
     private static readonly Dictionary<string, string> StateFipsByCode = new(StringComparer.Ordinal)
     {
@@ -638,7 +638,7 @@ public sealed class RegionalHazardSyncClient(
             if (DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var local))
             {
                 var localCentral = DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
-                return FormatCentral(new DateTimeOffset(localCentral, CentralTimeZone.GetUtcOffset(localCentral)));
+                return FormatCentral(new DateTimeOffset(localCentral, SchedulerScheduleClock.CentralTimeZone.GetUtcOffset(localCentral)));
             }
             return text;
         }
@@ -647,8 +647,8 @@ public sealed class RegionalHazardSyncClient(
 
     private static string FormatCentral(DateTimeOffset value)
     {
-        var local = TimeZoneInfo.ConvertTime(value, CentralTimeZone);
-        return $"{local:yyyy-MM-dd HH:mm} {(CentralTimeZone.IsDaylightSavingTime(local) ? "CDT" : "CST")}";
+        var local = TimeZoneInfo.ConvertTime(value, SchedulerScheduleClock.CentralTimeZone);
+        return $"{local:yyyy-MM-dd HH:mm} {(SchedulerScheduleClock.CentralTimeZone.IsDaylightSavingTime(local) ? "CDT" : "CST")}";
     }
 
     private static string FormatCoordinate(double value) => value.ToString("R", CultureInfo.InvariantCulture);

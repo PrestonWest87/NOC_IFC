@@ -1,44 +1,26 @@
 # LoginPage.tsx
 
-Authentication page — renders a login form with username/password fields and error handling.
+**Source:** [`web/src/pages/LoginPage.tsx`](../../../../web/src/pages/LoginPage.tsx)
 
----
+Sign-in page at `#/login`, outside the app shell. `#/forgot-password` renders the same page with the password-reset request in the form panel. Uses the browser's saved theme, so it follows the operator's last light/dark choice.
 
-## `LoginPage` (named export)
+## Layout
 
-### Purpose
-Renders the NOC Fusion Center login form, handles credential submission, and navigates to the dashboard on success.
+The page renders inside [`AuthLayout`](../components/AuthLayout.md), the shared signed-out frame (brand, form panel, and the restricted-system notice over a decorative backdrop). The form panel holds the "Sign in to your workspace" heading, username and password fields (`Field`/`Input`), a **Forgot password?** link that swaps the panel to the reset request (below), and a full-width **Sign in** button with a loading state.
 
-### Props
-None (uses `useAuth` for authentication context).
+## Sign-in flow
 
-### Returns
-A full-viewport centered form with:
-- Title "NOC Fusion Center" and subtitle "Intelligence Fusion Gateway"
-- Error message banner (conditionally rendered)
-- Username input field (default: "admin")
-- Password input field (blank until the operator enters the configured password)
-- "Sign In" submit button with loading state
+1. The username field is focused on load; fields use `autocomplete="username"` and `current-password` for password managers.
+2. Submitting calls `login(username, password)` from `AuthContext`.
+3. On success, navigates to `homePath(user)`: the first page in `user.allowed_pages`, or `/`.
+4. On failure, shows an inline danger `Notice`: "Invalid credentials" for a 401, otherwise `getApiErrorMessage`. A form error stays inline next to the fields rather than as a toast.
 
-### Flow
+## Password-reset request
 
-#### State Management
-| State | Type | Default | Description |
-|-------|------|---------|-------------|
-| `username` | `string` | `"admin"` | Username input value |
-| `password` | `string` | `""` | Password input value |
-| `error` | `string` | `""` | Error message on failed login |
-| `loading` | `boolean` | `false` | Loading indicator during authentication |
+**Forgot password?** navigates to `#/forgot-password`, passing the username typed so far in router state; the form panel fades to the reset view while the brand and notice panel stay put. The URL keeps the view addressable and the browser Back button returns to sign-in.
 
-#### `handleSubmit(e)`
-1. Prevents default form submission.
-2. Clears any previous error.
-3. Sets `loading` to true.
-4. Calls `login(username, password)` from `AuthContext`.
-5. On success, sets `window.location.hash` to `#/`.
-6. On failure, sets error message to "Invalid credentials".
-7. Sets `loading` to false in the `finally` block.
+1. **Back to sign in**, the "Reset your password" heading, and one **Username or recovery email** field (prefilled, at most 254 characters), with a note that accounts without an approved recovery email, including display accounts, are reset by an administrator.
+2. **Request reset** posts `{ identifier }` to `POST /auth/request-password-reset`. Errors show as an inline danger `Notice`.
+3. On success the form is replaced by a **Request received** confirmation (`role="status"`): the server's generic message, which never reveals whether the account exists, and the next steps: administrator review, a single-use emailed link valid for 60 minutes if approved, and assisted recovery otherwise.
 
-### Dependencies
-- `useState` from `react`
-- `useAuth` from `../utils/AuthContext`
+Sets `document.title` to "IFC · Sign in", or "IFC · Reset password" in the reset view.

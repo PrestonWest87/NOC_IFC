@@ -1,98 +1,38 @@
 # ShiftLogbookPage.tsx
 
-NOC Running Shift Log & Calendar page. Provides incident log entry creation, AI-powered auto-drafting, end-of-shift report generation, log browsing with search/filter, day/week calendar views, and CSV export.
+**Source:** [`web/src/pages/ShiftLogbookPage.tsx`](../../../../web/src/pages/ShiftLogbookPage.tsx) and [`web/src/pages/shift-logbook/`](../../../../web/src/pages/shift-logbook/)
 
----
+Shift Logbook page at `#/shift-logbook` (page permission `Shift Logbook`).
 
-## Constants
+## Frame
 
-### Style Constants
-- `card`, `inputBase`, `btnBase`, `label`, `modalOverlay`, `modalContent` — shared CSS property objects for consistent styling.
+`PageShell` with URL-backed tabs (`?tab=<id>`, via `useTabParam`). Tab ids are the grant ids in `utils/permissions.ts`; administrators see every tab. With no granted tabs, an empty state asks the user to request access.
 
----
+| Tab id | Label | Component | Grant |
+|---|---|---|---|
+| `active` | Active shift | `shift-logbook/ActiveShiftTab.tsx` | `Tab: Shift Log -> Active Shift` |
+| `history` | History | `shift-logbook/HistoryTab.tsx` | `Tab: Shift Log -> History` |
 
-## `ShiftLogbookPage` (named export)
+## Data (`shift-logbook/logbook.ts`)
 
-### Purpose
-Full shift logbook page with entry form, log browser, calendar explorer, and admin export.
+- `useLogEntries(role, from, to)`: `GET /logbook/entries?role_filter=&start_date=&end_date=` (inclusive Central dates, 30 s; the previous result stays visible while the next loads). The API returns entries that are not soft-deleted, newest first. `role_filter` applies to administrators only; the server pins other users to their own role, and to today without the History grant.
+- `useLogRoles()`: `GET /logbook/roles` (5 min stale), for the administrator role pickers.
+- Writes invalidate every `["logbook", …]` query.
 
-### Props
-None (uses `useAuth` for user context).
+## Active shift
 
-### Returns
-A two-column layout:
-- **Left Column**: Log entry form + End-of-Shift Report card
-- **Right Column**: Recent entries list + Shift Log Explorer (Day/Week views) + Admin Export Utility
+- **Summary strip**: entries today, distinct analysts, and the last entry's time and author.
+- **New entry** (`Action: Submit Shift Log`; otherwise an info notice): shift (Morning, Afternoon, Evening, or No shift with a date up to today), **Log as role** for administrators, and notes (20,000-character limit, enforced by the server; a counter appears near the limit). Ctrl/⌘+Enter or **Add to log** sends `POST /logbook/entries` with query parameters `role`, `shift_period`, `content`, and `custom_date` (No shift only). The shift defaults to the user's profile default shift.
+- **Draft from AIOps** (`AIOps RCA` page and `Action: Run RCA Analysis`): `POST /rca/analyze`, then appends one line per correlated site with priority, origin node, time down (alert times are parsed as UTC with `ensureUtcDate`), and the likely root cause. With no clusters it appends "No active AIOps infrastructure incidents."
+- **Today's log**: today's entries as a timeline (`EntryList`); selecting one opens `EntryDialog`.
+- **Handoff report** (`Action: Generate Reports`): scope Shift, End of day, or Week. `POST /logbook/generate-summary` with `role_filter`, `shift_period`, `timeframe` (`shift`/`fullday`/`week`), `timeframe_label`, and `auto_append: true`, so the report is also added to the log. Administrators pick the roles for Shift and Week; End of day uses the caller's role. The result renders as Markdown; a source-only fallback (`used_fallback`) shows a warning notice with the server's message. Errors show toasts.
 
-### Flow
+## History
 
-#### State Management
-| State | Type | Default | Description |
-|-------|------|---------|-------------|
-| `analyst` | `string` | `user.full_name ?? user.username` | Analyst name for entries |
-| `shiftPeriod` | `string` | `"Morning"` | Shift period selection |
-| `customDate` | `string` | today ISO date | Custom date for "No Shift" period |
-| `role` | `string` | `user.role` | Role selector |
-| `content` | `string` | `""` | Entry content textarea |
-| `selectedEntry` | `any` | `null` | Currently selected entry for detail modal |
-| `searchQuery` | `string` | `""` | Search filter text |
-| `dateFrom` | `string` | today ISO | Date range start |
-| `dateTo` | `string` | `""` | Date range end |
-| `roleFilter` | `string` | `"All"` or user role | Role filter for entries list |
-| `logViewMode` | `"day" \| "week"` | `"day"` | Calendar view mode |
-| `weekOffset` | `number` | `0` | Week offset for week view |
-| `selectedLogDate` | `string` | today ISO | Selected date for day view |
-| `summaryRole` | `string` | `"All"` or user role | Role filter for summary generation |
-| `summaryShiftPeriod` | `string` | `"Morning"` | Shift period for summary |
-| `summaryResult` | `string \| null` | `null` | Generated summary text |
-| `summaryNotice` | `string \| null` | `null` | Explains when a source-only fallback was used |
+- Toolbar: text search (analyst, notes, shift, role), from/to dates (default the last 7 days) with Today / 7 / 30 / 90-day shortcuts, a role filter for administrators, refresh, and **Export CSV** for administrators.
+- Entries are grouped under sticky Central-day headings.
+- CSV columns: `Local_Time,Analyst,Role,Shift_Period,Content`, for the visible (searched) rows; free-text cells pass through `csvSafe`. File name `NOC_ShiftLogs_<ROLE>_<from>_to_<to>.csv`.
 
-#### Data Queries
-| Query Key | Endpoint | Interval | Description |
-|-----------|----------|----------|-------------|
-| `logbook-roles` | `GET /admin/roles` | 5min stale | Available roles |
-| `logbook` | `GET /logbook/entries` | 30s | Log entries with filters |
+## Entry dialog (`shift-logbook/EntryList.tsx`)
 
-#### Mutations
-| Mutation | Endpoint | On Success |
-|----------|----------|------------|
-| `autoDraftMutation` | `GET /rca/dashboard` + `POST /rca/analyze` | Prepends auto-draft to `content` |
-| `saveMutation` | `POST /logbook/entries` | Invalidates logbook, clears content |
-| `deleteMutation` | `PATCH /logbook/entries/{id}` (is_deleted=true) | Invalidates logbook |
-| `restoreMutation` | `PATCH /logbook/entries/{id}` (is_deleted=false) | Invalidates logbook |
-| `generateSummaryMut` | `POST /logbook/generate-summary` | Sets summaryResult and fallback notice, invalidates logbook |
-
-#### Key Handlers
-
-**`handleSubmit(e)`**: Prevents default, builds params with analyst, role, shift_period, content, and optional custom_date, then calls `saveMutation.mutate(params)`.
-
-**`autoDraftMutation`**: Fetches `GET /rca/dashboard` and `POST /rca/analyze`, parses clustered incidents, calculates downtime durations, and appends formatted lines to the content textarea.
-
-**`generateSummaryMut`**: Posts to `/logbook/generate-summary` with role filter, shift period, timeframe, and auto_append flag. If AI generation times out or returns incomplete output, it shows an accessible notice that a deterministic source-only fallback was appended.
-
-#### Derived Data
-- `filteredEntries`: Memoized filter of entries by search query, date range, and reverse chronological order.
-- `weekStart`: Calculated start of the week (Monday) with `weekOffset`.
-- `weekDays`: Array of 7 Date objects for the week.
-- `dayLogs`: Entries filtered to the selected date.
-- `logsForDay(date)`: Function that filters entries for a specific date.
-- `selectedEntryLocal`: Enriches selectedEntry with localized `created_at_local` string.
-
-#### Admin Export Utility
-- Only rendered when `isAdmin` is true.
-- Exports filtered entries as CSV with headers: `Local_Time,Analyst,Role,Shift_Period,Content`.
-- CSV encoding handles quotes and commas properly.
-- Filename format: `NOC_ShiftLogs_{ROLE}_{date}.csv`.
-
-#### Detail Modal
-- Displays full entry details: analyst, role, date/time, shift period, content.
-- Soft-deleted entries show a warning banner.
-- Delete button (soft delete) or Restore button for admin on deleted entries.
-- Modal closes on overlay click or X button.
-
-### Dependencies
-- `useState`, `useMemo` from `react`
-- `useQuery`, `useMutation`, `useQueryClient` from `@tanstack/react-query`
-- `api` from `../utils/api`
-- `useAuth` from `../utils/AuthContext`
-- `lucide-react` icons (15+ icons)
+Shows the author, time, shift, role, and the content as Markdown (single line breaks are kept). **Delete** asks for confirmation, then sends `PATCH /logbook/entries/{id}` with `{ "is_deleted": true }`. It is offered with `Action: Submit Shift Log` to the entry's author, to `Action: Manage Shift Logs`, and to administrators, matching the server check. Deleted entries leave the log and later handoff reports; the API does not return them, so there is no restore control.

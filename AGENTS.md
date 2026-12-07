@@ -285,12 +285,12 @@ On `dev` and `dev-c`, canonical C# runtime documentation is in [`Documentation/`
 | [User Guide](Documentation/USER_GUIDE.md) | Operator workflows in the current React/C# runtime |
 | [API](Documentation/API.md) | C# MVC/OpenAPI REST and WebSocket contracts, permissions, and status behavior |
 | [Permissions](Documentation/PERMISSIONS.md) | Shared exact page/tab/action/site-type permission contract and enforcement |
-| [Database Schema](Documentation/DATABASE_SCHEMA.md) | Shared 47-table SQLite schema, indexes, relationships, and retention |
+| [Database Schema](Documentation/DATABASE_SCHEMA.md) | Shared 48-table SQLite schema, indexes, relationships, and retention |
 | [Migration Compatibility](Documentation/MIGRATION_COMPATIBILITY.md) | EF migration ownership, Alembic `20261125_0025` adoption, rollback boundary, and retired revision history |
 | [Data Flows](Documentation/DATA_FLOWS.md) | C# ingestion, AIOps, reporting, email, regional, and restore paths |
 | [Trigger and Action Flows](Documentation/TRIGGER_ACTION_FLOWS.md) | Webhook, scheduler, HTTP, and WebSocket caller-to-effect paths |
 | [Services](Documentation/SERVICES.md) | Modular C# application features, ports, adapters, and composition roots |
-| [Scheduler](Documentation/SCHEDULER.md) | All 21 C# Worker jobs, timing, startup, reload, and restore behavior |
+| [Scheduler](Documentation/SCHEDULER.md) | All 22 C# Worker jobs, timing, startup, reload, and restore behavior |
 | [Escalation](Documentation/ESCALATION.md) | AIOps ticket/page policy and persistence boundaries |
 | [Webhook](Documentation/WEBHOOK.md) | C# SolarWinds signatures, bounds, queue, persistence, and readiness |
 | [Frontend](Documentation/FRONTEND.md) | React routes, state, permissions, WebSocket, and feature pages |
@@ -383,7 +383,8 @@ The complete environment template and source mapping are maintained in [`.env.ex
 | `/reporting` | ReportingPage | `web/src/pages/ReportingPage.tsx` |
 | `/operational-email` | OperationalEmailPage | `web/src/pages/OperationalEmailPage.tsx` |
 | `/resources` | ResourcesPage | `web/src/pages/ResourcesPage.tsx` |
-| `/settings` | SettingsPage | `web/src/pages/SettingsPage.tsx` |
+| `/admin` | AdminPage | `web/src/pages/AdminPage.tsx` |
+| `/account` | AccountSettingsPage | `web/src/pages/AccountSettingsPage.tsx` |
 | `/#/keyword-analysis` | KeywordAnalysisPage | `web/src/pages/KeywordAnalysisPage.tsx` |
 
 ## Key Files
@@ -402,7 +403,7 @@ On `dev` and `dev-c`, the active backend source is the C# modular monolith; the 
 | `src/NocIfc.Migrator/Program.cs` | One-shot migrate/seed host and offline `restore` command (Compose `migrate` service) |
 | `src/NocIfc.Infrastructure/Integrations/` | LLM, email, Elastic, RSS/CISA/cloud/crime, regional weather and telemetry providers |
 | `src/NocIfc.Worker/SchedulerWorker.cs` | Persisted scheduler reload, startup groups, non-overlap, restore coordination |
-| `src/NocIfc.Worker/ScheduledJobExecutor.cs` | Mapping of 21 registry job keys to application operations |
+| `src/NocIfc.Worker/ScheduledJobExecutor.cs` | Mapping of 22 registry job keys to application operations |
 | `src/NocIfc.Webhook/Program.cs` | HMAC/body-bounded SolarWinds ingress and queue host |
 | `web/src/` | Retained React/Vite user interface |
 | `contracts/permission_catalog.json` | Shared page/tab/action permission contract |
@@ -440,8 +441,8 @@ On `dev` and `dev-c`, the active backend source is the C# modular monolith; the 
 | `src/NocIfc.Api/Controllers/` | C# MVC API controllers; keep them thin and call application use cases |
 | `src/core/site_contact_validation.py` | Shared server-side validation for optional site contact fields |
 | `src/api/routes/settings.py` | Settings reads, including tab-authorized Email Contacts and Network Orders directories |
-| `web/src/components/EmailContactsSettingsTab.tsx` | Fiber and ONPAGE email-contact directory editor/read view |
-| `web/src/components/NetworkOrdersCircuitsTab.tsx` | A/Z circuit and network-order directory editor/read view |
+| `web/src/pages/admin/EmailContactsSection.tsx` | Fiber and ONPAGE email-contact directory editor/read view |
+| `web/src/pages/admin/NetworkOrdersSection.tsx` | A/Z circuit and network-order directory editor/read view |
 | `web/src/components/SearchableMultiSelect.tsx` | Searchable checkbox multi-select with removable selected chips |
 | `src/core/arkansas_coverage.py` | Projected 50-mile Arkansas-border buffer, NWS geocode matching, and CAP active-time filtering |
 | `src/core/scheduler_registry.py` | Scheduler defaults, bounds, timezone, and startup policy |
@@ -452,17 +453,17 @@ On `dev` and `dev-c`, the active backend source is the C# modular monolith; the 
 | `src/utils/markdown.py` | Safe Markdown subset rendering for report/email content |
 | `src/api/routes/operational_email.py` | Operational Email page API with blanket page authorization |
 | `src/utils/risk_alert.py` | Risk level change detection + alerting |
-| `web/src/components/UsersRolesTab.tsx` | User directory, invitation, display-account, and role management |
-| `web/src/components/SiteContactsDialog.tsx` | Administrator editor and client-side validation for site contacts |
-| `web/src/components/ApplicationSettingsTab.tsx` | Risk scoring, scheduler, and global application settings |
-| `web/src/components/OperationalIntegrationSettings.tsx` | Notification destinations and Elastic settings editor |
+| `web/src/pages/admin/UsersSection.tsx` | User directory, invitation, display-account, and recovery-review management (role grants in `RoleEditor.tsx`) |
+| `web/src/pages/admin/SiteContactsDialog.tsx` | Administrator editor and client-side validation for site contacts |
+| `web/src/pages/admin/ApplicationSection.tsx` | Risk scoring, scheduler, and global application settings |
+| `web/src/pages/admin/NotificationSettingsPanel.tsx` | Notification destinations and Elastic settings editor |
 | `web/src/components/ConusMap.tsx` | Local contiguous-US MapLibre basemap shared by operational map views |
 | `web/src/pages/DashboardPage.tsx` | Dashboard with brief generation progress polling |
 | `web/src/pages/OperationalEmailPage.tsx` | Operational email templates, composition, attachments, schedule manager, and history |
 
 ## Scheduler Jobs
 
-`dev` and `dev-c` use the C# registry documented in [`Documentation/SCHEDULER.md`](Documentation/SCHEDULER.md). It contains 21 jobs, and the registry/executor mapping is verified at Worker startup. The former Python scheduler is not present on these branches; do not use the historical `src/scheduler.py` list above to change C# timing.
+`dev` and `dev-c` use the C# registry documented in [`Documentation/SCHEDULER.md`](Documentation/SCHEDULER.md). It contains 22 jobs, and the registry/executor mapping is verified at Worker startup. The former Python scheduler is not present on these branches; do not use the historical `src/scheduler.py` list above to change C# timing.
 
 ## Critical Context
 

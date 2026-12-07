@@ -50,6 +50,54 @@ public sealed class SqliteBackupManager(
 
     public BackupStatus GetStatus() => new(TryGetEncryptionKeys(out _), GetMaxBytes(), ScheduledPolicy);
 
+    public ActiveBackup? GetActiveBackup()
+    {
+        var root = BackupDirectory();
+        var path = Path.Combine(root, ActiveBackupMarker.FileName);
+        if (!File.Exists(path)) return null;
+        try
+        {
+            // A free lock means the marker's process died mid-backup: clear it rather than report a phantom backup.
+            using (var probe = new FileStream(Path.Combine(root, ".backup.lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                File.Delete(path);
+                return null;
+            }
+        }
+        catch (FileNotFoundException) { File.Delete(path); return null; }
+        catch (IOException) { /* Lock held: the backup is running. */ }
+        try
+        {
+            using var marker = JsonDocument.Parse(File.ReadAllText(path));
+            var kind = marker.RootElement.GetProperty("kind").GetString() ?? "backup";
+            var startedAt = marker.RootElement.TryGetProperty("started_at", out var started) && started.TryGetDateTimeOffset(out var value) ? value : (DateTimeOffset?)null;
+            return new ActiveBackup(kind, startedAt);
+        }
+        catch (Exception exception) when (exception is IOException or JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+            // Finished (deleted) or still being written between the checks.
+            return File.Exists(path) ? new ActiveBackup("backup", null) : null;
+        }
+    }
+
+    /// <summary>Cross-process "backup running" marker in the backup directory, removed when disposed.</summary>
+    private sealed class ActiveBackupMarker(string path) : IDisposable
+    {
+        public const string FileName = ".backup-active.json";
+
+        public static ActiveBackupMarker Write(string root, string kind)
+        {
+            var path = Path.Combine(root, FileName);
+            File.WriteAllText(path, JsonSerializer.Serialize(new { kind, started_at = DateTimeOffset.UtcNow }));
+            return new ActiveBackupMarker(path);
+        }
+
+        public void Dispose()
+        {
+            try { File.Delete(path); } catch (IOException) { /* A stale marker is cleared by the next status read. */ }
+        }
+    }
+
     public BackupEntry CreateBackup(string kind, string? reason = null, string? createdBy = null) =>
         CreateBackupInternal(kind, reason, createdBy, reportProgress: null);
 
@@ -69,6 +117,9 @@ public sealed class SqliteBackupManager(
         var timer = Stopwatch.StartNew();
         var root = EnsureDirectory(BackupDirectory());
         using var backupLock = AcquireLock(root);
+        var category = reason == "pre-restore safety snapshot" ? "pre-restore" : kind;
+        // Disposed before the lock, so a marker without a held lock can only be left by a crashed process.
+        using var activeMarker = ActiveBackupMarker.Write(root, category);
         using var workspace = TemporaryWorkspace.Create("noc-ifc-backup-");
         var snapshotPath = Path.Combine(workspace.Path, "database.sqlite");
         logger.LogInformation(
@@ -106,7 +157,6 @@ public sealed class SqliteBackupManager(
             backupId, database.SizeBytes, database.TableCount);
         reportProgress?.Invoke("Pre-restore safety backup: snapshot verified; compressing and hashing it.", 60);
         var createdAt = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
-        var category = reason == "pre-restore safety snapshot" ? "pre-restore" : kind;
         var manifest = new BackupManifest(
             ManifestFormatVersion,
             createdAt,

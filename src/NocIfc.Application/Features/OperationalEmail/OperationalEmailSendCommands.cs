@@ -74,7 +74,7 @@ public sealed class OperationalEmailSendCommands(
     private const int MaxAttachments = 5;
     private const int MaxAttachmentBytes = 5 * 1024 * 1024;
     private const int MaxTotalAttachmentBytes = 20 * 1024 * 1024;
-    private static readonly TimeZoneInfo CentralTimeZone = TimeZoneInfo.FindSystemTimeZoneById(EmailTimezone);
+    private static readonly TimeZoneInfo CentralTimeZone = SchedulerScheduleClock.CentralTimeZone;
     private static readonly Regex TokenPattern = new(@"\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
     private static readonly Regex ContentTypePattern = new("^[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+$",

@@ -75,6 +75,8 @@ public static partial class DatabaseSeeder
         if (options.DemoData)
         {
             Stage(context, logger, "demo assets", () => SeedDemoAssets(context, logger));
+            Stage(context, logger, "demo resources", () => SeedDemoResources(context, logger));
+            Stage(context, logger, "demo metric history", () => SeedDemoMetricHistory(context, DateTime.UtcNow, logger));
         }
     }
 
@@ -108,7 +110,7 @@ public static partial class DatabaseSeeder
             "Action: Pin Articles", "Action: Boost Threat Score", "Action: Manually Sync Data",
             "Action: Submit Shift Log", "Action: Dispatch RCA Tickets",
             "Action: Acknowledge RCA Alerts", "Action: Manage Site Maintenance",
-            "Action: Generate Risk Snapshot", "Action: Run RCA Analysis",
+            "Action: Generate Risk Snapshot", "Action: Run RCA Analysis", "Action: Allocate Resources",
         };
         analystActions.AddRange(nonSettingsTabs);
 

@@ -35,6 +35,14 @@ export function MapContainer({ height, children }: MapContainerProps) {
     setExpanded((p) => !p);
   }, []);
 
+  // Escape leaves window-fill, like native fullscreen.
+  useEffect(() => {
+    if (!expanded) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setExpanded(false); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [expanded]);
+
   return (
     <div ref={ref} style={{
       background: "var(--bg-card)",
@@ -58,7 +66,9 @@ export function MapContainer({ height, children }: MapContainerProps) {
       )}
       <button
         onClick={toggleFs}
-        title={expanded ? "Exit Fullscreen" : "Fullscreen"}
+        type="button"
+        aria-pressed={expanded}
+        title={expanded ? "Exit fullscreen (Esc)" : "Fullscreen"}
         style={{
           position: "absolute", top: 8, right: 8, zIndex: 20,
           background: "var(--bg-card, #1e293b)", border: "1px solid var(--border-primary, #334155)",

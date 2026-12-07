@@ -1,252 +1,34 @@
 # ThreatHuntingPage.tsx
 
-Active Threat Hunting & Detection Engineering page. Provides three tabs: Live Global IOC Matrix, Deep Hunt & Detection Builder, and Elastic SIEM Report.
+**Source:** [`web/src/pages/ThreatHuntingPage.tsx`](../../../../web/src/pages/ThreatHuntingPage.tsx) and [`web/src/pages/threat-hunting/`](../../../../web/src/pages/threat-hunting/)
 
----
+Threat Hunting & IOCs page at `#/threat-hunting` (page permission `Threat Hunting & IOCs`).
 
-## Constants
+## Frame
 
-### `ALL_HUNT_TABS`
-- Purpose: Tab configuration with key, label, and icon.
-- Values: `ioc` (Live Global IOC Matrix), `hunt` (Deep Hunt & Detection Builder), `siem` (Elastic SIEM Report)
+`PageShell` with URL-backed tabs (`?tab=<id>`, via `useTabParam`). Tab ids are the grant ids in `utils/permissions.ts`; administrators see every tab. With no granted tabs, an empty state asks the user to request access.
 
-### `IOC_TYPE_OPTIONS`
-- Purpose: Available IOC type filter options.
-- Values: `IPv4`, `SHA256`, `Domain`, `CVE`, `MITRE ATT&CK`, `URL`, `MD5`, `Email`, `SHA1`
+| Tab id | Label | Component | Grant |
+|---|---|---|---|
+| `ioc` | Global IOC matrix | `threat-hunting/IocTab.tsx` | `Tab: Threat Hunting -> Global IOC Matrix` |
+| `hunt` | Deep hunt | `threat-hunting/HuntTab.tsx` | `Tab: Threat Hunting -> Deep Hunt Builder` |
+| `siem` | Elastic SIEM | `threat-hunting/SiemTab.tsx` | `Tab: Reporting -> Elastic SIEM Report` |
 
-### `IOC_TYPE_COLORS`
-- Purpose: Maps IOC type to background color, text color, and icon component.
-- Type: `Record<string, { bg: string; text: string; icon: any }>`
+## Global IOC matrix
 
-### Style Constants
-- `CARD`, `CARD_HEADER`, `BTN_PRIMARY`, `BTN_SECONDARY`, `INPUT_STYLE`, `LABEL`, `TH`, `TD` — reusable CSS property objects.
+- `GET /hunting/iocs?days_back=<3|7|14|30>` (2 min; the previous window stays visible while the next loads). CVE rows arrive grouped with their source articles (`sources`, `article_count`).
+- Toolbar: text search across indicator, context, and source titles; time window; refresh; CSV export of the visible rows. Exported cells starting with `=`, `+`, `-`, `@`, tab, or CR get a leading `'` (`csvSafe` from `utils/csv.ts`), because indicator text comes from external articles.
+- **Indicator mix** counts indicators per type; clicking a type shows or hides it. Every type starts visible.
+- Selecting a row opens the detail panel: indicator, detection time, context, source article links (http/https only, `safeUrl`), and an external pivot (VirusTotal for hashes and domains, Shodan for IPv4, NVD for CVEs, MITRE ATT&CK for techniques).
+- `Context` arrives as plain text: the API normalizes stored HTML snippets with `IocContextText`, and React renders it as text.
+- `Detected` is already Central wall-clock time from the API (`yyyy-MM-dd HH:mm:ss`); `formatDetected` displays it without another time-zone conversion.
 
----
+## Deep hunt
 
-## `osintPivotLink(iocType, value)`
+`GET /hunting/search-articles?target=&days_back=<7–30>` searches stored article titles, summaries, and full content (quoted phrases are exact; other terms are OR'ed) and returns at most 30 matches. `buildDetectionPackage` (`threat-hunting/detectionPackage.ts`) then assembles a Markdown template in the browser from the matches: report excerpts, CVE-shaped strings, sources, starter SPL and KQL queries, and a YARA stub. It does not call a model or validate the rules; the panel says so and offers **Copy Markdown**.
 
-### Purpose
-Generates an external OSINT pivot URL for a given IOC type and value.
+## Elastic SIEM
 
-### Parameters
-| Param | Type | Description |
-|-------|------|-------------|
-| `iocType` | `string` | IOC type (e.g. "SHA256", "IPv4") |
-| `value` | `string` | IOC value |
-
-### Returns
-- VirusTotal file URL for SHA256/MD5/SHA1
-- Shodan URL for IPv4
-- VirusTotal domain URL for Domain
-- NVD URL for CVE
-- MITRE ATT&CK URL for MITRE ATT&CK
-- `null` for unsupported types
-
----
-
-## `formatDt(s)`
-
-### Purpose
-Formats a date string to a human-readable format.
-
-### Parameters
-| Param | Type | Description |
-|-------|------|-------------|
-| `s` | `string \| null \| undefined` | ISO date string |
-
-### Returns
-Formatted string like "May 29, 2026, 02:30 PM" or em-dash on failure.
-
----
-
-## `csvEscape(v)`
-
-### Purpose
-Escapes a string for CSV output.
-
-### Parameters
-| Param | Type | Description |
-|-------|------|-------------|
-| `v` | `string` | Value to escape |
-
-### Returns
-Quoted string if it contains commas, quotes, newlines; raw string otherwise.
-
----
-
-## `downloadCsv(filename, headers, rows, mapFn)`
-
-### Purpose
-Triggers a CSV file download in the browser with BOM for UTF-8 encoding.
-
-### Parameters
-| Param | Type | Description |
-|-------|------|-------------|
-| `filename` | `string` | Download filename |
-| `headers` | `string[]` | CSV header row |
-| `rows` | `any[]` | Data rows |
-| `mapFn` | `(r: any) => string[]` | Maps each row to string array |
-
----
-
-## `InfoBox({ type, children })`
-
-### Purpose
-Renders a colored information box with left border accent.
-
-### Props
-| Prop | Type | Description |
-|------|------|-------------|
-| `type` | `"info" \| "success" \| "warning" \| "error"` | Box style variant |
-| `children` | `React.ReactNode` | Content |
-
-### Color Mapping
-Same as RegionalGridPage's `InfoBox`.
-
----
-
-## `Badge({ label })`
-
-### Purpose
-Renders an IOC type badge with type-specific coloring and icon.
-
-### Props
-| Prop | Type | Description |
-|------|------|-------------|
-| `label` | `string` | IOC type string |
-
-### Returns
-A `<span>` with background, text color, and icon from `IOC_TYPE_COLORS`.
-
----
-
-## `ThreatHuntingPage` (named export)
-
-### Purpose
-Main threat hunting page with tab navigation and permission filtering.
-
-### Props
-None (uses `useAuth` for user context).
-
-### Returns
-- Title header "Active Threat Hunting & Detection Engineering"
-- Tab navigation bar (filtered by permissions)
-- Conditional rendering of `IocMatrixTab`, `DeepHuntTab`, or `ElasticSiemTab`
-
-### Flow
-1. Reads `user` from `useAuth()`.
-2. Calls `getAllowedTabs(user?.allowed_actions, "threatHunting")` for permission filtering.
-3. Filters `ALL_HUNT_TABS` and sets active tab to first allowed tab.
-4. `useEffect` enforces tab permissions on changes.
-
-### Dependencies
-- `useState`, `useMemo`, `useCallback`, `useEffect` from `react`
-- `useQuery`, `useMutation` from `@tanstack/react-query`
-- `api` from `../utils/api`
-- `useAuth` from `../utils/AuthContext`
-- `getAllowedTabs` from `../utils/permissions`
-- `lucide-react` icons
-
----
-
-## `IocMatrixTab()`
-
-### Purpose
-Live Global IOC Matrix — displays extracted IOCs from the last 72 hours with type filtering and CSV export.
-
-### Returns
-- Filter bar with expandable type filter chips
-- IOC table with columns: Type, Indicator, Context, Detected, Source Intel, Investigate
-- OSINT pivot links in the Investigate column
-- CSV Export button via `downloadCsv`
-
-### Flow
-1. Fetches IOCs via `GET /hunting/iocs?days_back=3` (2min refetch).
-2. Filters by selected type filter (default: IPv4, SHA256, Domain, CVE, MITRE ATT&CK).
-3. Extract all unique types from data for available filter options.
-4. Each IOC row renders a type badge, monospace indicator value, truncated context, formatted detection date, source article link, and OSINT pivot link.
-
-### Dependencies
-- `osintPivotLink`, `downloadCsv`, `formatDt`, `Badge`, `InfoBox` (local)
-- `lucide-react` icons
-
----
-
-## `DeepHuntTab()`
-
-### Purpose
-Targeted LLM Deep Hunt & Detection Engine — searches articles for a target entity and generates a structured detection package.
-
-### Returns
-- Target Entity input (with icon, Enter key to submit)
-- Historical Depth slider (7-30 days)
-- Compile Detection Package button
-- Search results list (up to 15 articles)
-- Auto-generated Markdown detection package; fenced SIEM/YARA examples render as monospace code blocks
-
-### Flow
-1. User enters a target entity (e.g. "Volt Typhoon", "LockBit 3.0").
-2. `compileHunt` mutation posts to `GET /hunting/search-articles` with target and days_back.
-3. On success, calls `buildDetectionPackage` to generate a structured report.
-4. Detection package includes:
-   - Threat Overview & MITRE TTPs (from top 8 articles)
-   - Known Vulnerabilities & Infrastructure (extracted CVEs)
-   - SIEM Hunt Queries (Splunk/Elastic patterns)
-   - YARA Detection Stub (auto-generated rule)
-
-### Dependencies
-- `useState` from `react`
-- `useMutation` from `@tanstack/react-query`
-- `buildDetectionPackage` (local)
-- `InfoBox` (local)
-- `lucide-react` icons
-
----
-
-## `buildDetectionPackage(target, articles)`
-
-### Purpose
-Generates a structured detection package string from search result articles.
-
-### Parameters
-| Param | Type | Description |
-|-------|------|-------------|
-| `target` | `string` | Entity being hunted |
-| `articles` | `any[]` | Search result articles |
-
-### Returns
-A formatted string with five sections:
-1. Threat Overview & MITRE TTPs
-2. Known Vulnerabilities & Infrastructure (CVEs extracted via regex)
-3. SIEM Hunt Queries (Splunk/Elastic templates)
-4. YARA Detection Stub (auto-generated rule from keywords)
-5. End marker
-
----
-
-## `ElasticSiemTab()`
-
-### Purpose
-Advanced SIEM Fusion & Hunt — displays cached Elastic events with AI triage.
-
-### Returns
-- Summary metric cards (Local Events, Unique Threat IPs, Critical Density %)
-- Sync Local Cache button (triggers `POST /hunting/sync-elastic-cache?hours_back=24`)
-- Events table (Timestamp, Severity, Category, Source IP, Message) — up to 100 rows
-- AI Triage & Summarize Results button (triggers `POST /hunting/generate-siem-triage`)
-- Triage summary display area
-
-### Flow
-1. Fetches events via `GET /hunting/elastic-events?hours_back=24&page=1&page_size=100` (2min refetch).
-2. `handleSync` syncs cache via `POST /hunting/sync-elastic-cache` then refetches.
-3. `handleTriage` posts up to 50 events to `POST /hunting/generate-siem-triage`.
-4. API, sync, and triage failures are shown to the operator rather than presented as empty or successful results.
-5. Severity color function maps severity strings to colors (CRITICAL=red, HIGH=orange, etc.).
-6. Memoized calculations for `uniqueIps` and `criticalCount`.
-
-### Dependencies
-- `useState` from `react`
-- `useQuery` from `@tanstack/react-query`
-- `formatDt` (local)
-- `InfoBox` (local)
-- `lucide-react` icons
+- `GET /hunting/elastic-events?hours_back=24&page=1&page_size=100` (2 min): locally cached high-severity events, with total count, unique source IPs, and critical/high share.
+- **Sync from Elastic** (`Action: Manually Sync Data`): `POST /hunting/sync-elastic-cache?hours_back=24`; failures arrive as HTTP 502/503 and show as error toasts.
+- **AI triage** (`Action: Trigger AI Functions`): `POST /hunting/generate-siem-triage` with the 50 most recent events; the summary renders as Markdown.

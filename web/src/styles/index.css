@@ -1,0 +1,145 @@
+/*
+ * Stylesheet entry: Tailwind CSS v4 (theme, preflight reset, utilities) plus the app theme variables.
+ * There are no global element styles beyond the small base layer below; components style themselves
+ * with utilities (see components/ui/).
+ */
+@layer theme, base, utilities;
+
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+@import "./theme.css" layer(base);
+@import "../themes/themes.css" layer(base);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+/*
+ * App theme variables as Tailwind tokens, so utilities follow the theme selector:
+ *   bg-canvas / bg-surface / bg-surface-raised / bg-card / bg-card-hover / bg-field
+ *   border-line / border-line-subtle
+ *   text-fg / text-fg-secondary / text-fg-muted
+ *   text-accent-{blue,cyan,green,yellow,orange,red,purple,pink}
+ *   text-risk-{green,blue,yellow,orange,red} and bg-shade-{green,blue,yellow,orange,red}
+ * 3xl (1600px) and 4xl (2200px) extend the default breakpoints for widescreen displays.
+ * font-sans (Inter) and font-mono (JetBrains Mono), rounded-sm/md/lg, and shadow-sm/md/lg already resolve to the app's values,
+ * because theme.css defines those same variable names in a later layer.
+ */
+@theme inline {
+  /* Widescreen operations displays (16:10 at 1680x1050, 1920x1200, 2560x1600) add two breakpoints above 2xl. */
+  --breakpoint-3xl: 100rem;
+  --breakpoint-4xl: 137.5rem;
+
+  --color-canvas: var(--bg-primary);
+  --color-surface: var(--bg-secondary);
+  --color-surface-raised: var(--bg-tertiary);
+  --color-card: var(--bg-card);
+  --color-card-hover: var(--bg-card-hover);
+  --color-field: var(--bg-input);
+  --color-line: var(--border-primary);
+  --color-line-subtle: var(--border-secondary);
+  --color-fg: var(--text-primary);
+  --color-fg-secondary: var(--text-secondary);
+  --color-fg-muted: var(--text-muted);
+  --color-accent-blue: var(--accent-blue);
+  --color-accent-cyan: var(--accent-cyan);
+  --color-accent-green: var(--accent-green);
+  --color-accent-yellow: var(--accent-yellow);
+  --color-accent-orange: var(--accent-orange);
+  --color-accent-red: var(--accent-red);
+  --color-accent-purple: var(--accent-purple);
+  --color-accent-pink: var(--accent-pink);
+  --color-risk-green: var(--risk-green);
+  --color-risk-blue: var(--risk-blue);
+  --color-risk-yellow: var(--risk-yellow);
+  --color-risk-orange: var(--risk-orange);
+  --color-risk-red: var(--risk-red);
+  --color-shade-green: var(--shade-green);
+  --color-shade-blue: var(--shade-blue);
+  --color-shade-yellow: var(--shade-yellow);
+  --color-shade-orange: var(--shade-orange);
+  --color-shade-red: var(--shade-red);
+}
+
+/*
+ * Motion tokens: animate-page-in (route content), animate-fade-in,
+ * animate-progress (page-loading bar), animate-toast-in (toasts), animate-marquee / animate-marquee-in /
+ * animate-stripes (backup marquee), and ease-snappy for slide/hover movement.
+ * page-in and fade-in fill backwards only: an animation that stays in effect on transform or opacity makes its element
+ * the containing block and stacking context for fixed descendants, which traps window-fill maps inside the page.
+ */
+@theme {
+  --ease-snappy: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-page-in: page-in 0.22s var(--ease-snappy) backwards;
+  --animate-fade-in: fade-in 0.18s ease-out backwards;
+  --animate-progress: progress 1.1s ease-in-out infinite;
+  --animate-toast-in: toast-in 0.24s var(--ease-snappy) both;
+  --animate-marquee: marquee 80s linear infinite;
+  --animate-marquee-in: marquee-in 0.32s var(--ease-snappy) both;
+  --animate-stripes: stripes 1.2s linear infinite;
+
+  @keyframes page-in {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes fade-in {
+    from { opacity: 0; }
+  }
+  @keyframes toast-in {
+    from { opacity: 0; transform: translateY(8px) scale(0.98); }
+    to { opacity: 1; transform: none; }
+  }
+  /* The track repeats the message an even number of times, so shifting by half loops seamlessly. */
+  @keyframes marquee {
+    to { transform: translateX(-50%); }
+  }
+  @keyframes marquee-in {
+    from { height: 0; opacity: 0; }
+  }
+  @keyframes stripes {
+    to { background-position: 28.28px 0; }
+  }
+  @keyframes progress {
+    from { left: -33%; }
+    to { left: 100%; }
+  }
+}
+
+@layer base {
+  body {
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-primary) transparent;
+  }
+  /* Tailwind v4's reset gives buttons the default arrow; interactive controls get a pointer instead. */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  select:not(:disabled),
+  summary,
+  input:is([type="checkbox"], [type="radio"], [type="file"], [type="color"], [type="range"]):not(:disabled) {
+    cursor: pointer;
+  }
+  :disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent-cyan);
+    outline-offset: 2px;
+  }
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.28s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after, ::view-transition-group(*) {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

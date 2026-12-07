@@ -4,7 +4,7 @@
 
 ## Reads
 
-Implements [`IResourceStore`](../../../NocIfc.Application/Abstractions/Resources/IResourceStore.md) with raw SQLite against `equipment`, `personnel`, and `system_config.resource_home_base_site_id`. Equipment reads left-join `monitored_locations` for a `SITE` location, and `personnel` plus that tech's `monitored_locations` row for a `TECH` location. Equipment held by a tech therefore always reports the tech's current site, with no copy to keep in sync. Lists are ordered by name (case-insensitive), then ID. The home base reads as LR Campus when unset, or when the stored ID no longer matches a site.
+Implements [`IResourceStore`](../../../NocIfc.Application/Abstractions/Resources/IResourceStore.md) with raw SQLite against `equipment`, `personnel`, and `system_config.resource_home_base_site_id`. Equipment reads left-join `monitored_locations` for a `SITE` location, and `personnel` plus that tech's `monitored_locations` row for a `TECH` location. Equipment held by a tech therefore always reports the tech's current site, with no copy to keep in sync. Lists are ordered by name (case-insensitive), then ID. `GetSiteIdsByNameAsync` returns every monitored site's ID by name (case-insensitive) for CSV import. The home base reads as LR Campus when unset, or when the stored ID no longer matches a site.
 
 ## Writes
 
@@ -13,7 +13,7 @@ Each create, update, and delete runs in one transaction:
 1. For update/delete, read the current row (missing → `null`/`false`).
 2. Check that a referenced site (`monitored_locations`) or tech (`personnel`) exists; otherwise throw `ArgumentException`.
 3. Write the row with `updated_at` = now (`yyyy-MM-dd HH:mm:ss.ffffff` UTC, the shared storage format; `created_at` on insert) and `updated_by` = the actor's username.
-4. Insert an `account_audit_events` row: `actor_user_id` = the actor, event type `resource_equipment_created|updated|deleted|returned`, `resource_personnel_created|updated|deleted|returned`, or `resource_home_base_updated`. `event_detail` is `{resource, id, reason, before, after}` with the resolved entries in snake_case (`before` is null on create, `after` is null on delete, and `reason` is set only for automatic returns). Personnel contact values are included, as the proposal requires before/after values.
+4. Insert an `account_audit_events` row: `actor_user_id` = the actor, event type `resource_equipment_created|updated|deleted|returned`, `resource_personnel_created|updated|deleted|returned`, or `resource_home_base_updated`. `event_detail` is `{resource, id, reason, before, after}` with the resolved entries in snake_case (`before` is null on create, `after` is null on delete, and `reason` is set only for automatic returns). Personnel email and phone values are included, as the proposal requires before/after values.
 
 ## Returning to the home base
 

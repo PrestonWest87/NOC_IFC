@@ -12,6 +12,14 @@ Alternative theme definitions applied via the `data-theme` attribute on `documen
 
 - **Selector**: `:root` (defined in `theme.css`)
 - No `[data-theme="standard"]` block is required; the base variables serve as the standard theme.
+- Calm slate/teal dark palette from the frontend redesign concept, with Inter and JetBrains Mono. `color-scheme: dark`.
+
+---
+
+## Theme: Standard Light
+
+- **Selector**: `[data-theme="standard-light"]`
+- Light counterpart of Standard (`color-scheme: light`), with darker accent and risk colors for contrast on light surfaces. The header theme toggle switches between Standard and Standard Light.
 
 ---
 
@@ -24,7 +32,6 @@ Alternative theme definitions applied via the `data-theme` attribute on `documen
   - Text: `#00ff00` (primary), `#00cc00` (secondary), `#007700` (muted)
   - Borders: `#00ff00` (primary), `#003300` (secondary)
   - All accent/risk colors: `#00ff00`
-  - Fonts: `'Courier New', Courier, monospace` for both mono and sans
   - Shadows: green-tinted rgba
 
 ---
@@ -38,7 +45,6 @@ Alternative theme definitions applied via the `data-theme` attribute on `documen
   - Text: `#FFFF00` (primary), `#DDDD00` (secondary), `#888800` (muted)
   - Borders: `#FFFF00` (primary), `#444400` (secondary)
   - All accent/risk colors: `#FFFF00`
-  - Font-mono: `'Courier New', Courier, monospace`
   - No shadows defined (all remain as inherited)
 
 ---
@@ -103,8 +109,8 @@ Every theme block overrides the following variables to ensure full coverage:
 ### Shade Colors (5)
 `--shade-green`, `--shade-blue`, `--shade-yellow`, `--shade-orange`, `--shade-red`
 
-### Typography (2)
-`--font-mono`, `--font-sans`
+### Typography
+Themes do not override `--font-sans` or `--font-mono`. A theme changes colors (and optionally shadows) only, so switching themes never reflows text or shifts layout.
 
 ### Shadows (3 — optional)
 `--shadow-sm`, `--shadow-md`, `--shadow-lg`

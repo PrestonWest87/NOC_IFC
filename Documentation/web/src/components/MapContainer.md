@@ -1,64 +1,18 @@
 # MapContainer
 
-## Overview
+**Source:** [`web/src/components/MapContainer.tsx`](../../../../web/src/components/MapContainer.tsx)
 
-Generic map wrapper component that detects when its children are ready to render (after layout measurement) and provides fullscreen toggle capability. Used as a container for shared MapLibre/deck.gl maps or other visualization canvases.
+Map wrapper that waits for a non-zero layout size before rendering its children (so MapLibre/WebGL does not initialize in a hidden tab) and offers a window-fill fullscreen toggle. Used by the AIOps, Resource Allocation, Regional Grid, and Perimeter Crime maps.
 
----
-
-## Interface: `MapContainerProps`
+## Props
 
 | Prop | Type | Description |
 |------|------|-------------|
-| `height` | `string` | CSS height of the container (e.g. `"500px"`, `"100%"`) |
-| `children` | `ReactNode` | Map or visualization content rendered inside |
+| `height` | `string` | CSS height while not expanded (for example `"560px"` or a `clamp(...)`). |
+| `children` | `ReactNode` | The map and any overlays (tooltip, legend). Overlays placed inside stay visible when expanded. |
 
----
+## Behavior
 
-## Functions
-
-### `MapContainer` (component)
-
-- **Purpose**: Delays rendering of its children until the container has a non-zero layout size, preventing MapLibre/WebGL initialization failures in hidden tabs. Also provides a fullscreen toggle button.
-- **Flow**:
-  1. On mount, checks if `ref.current` has non-zero `offsetHeight` / `offsetWidth`.
-  2. If already measured, sets `ready = true` immediately.
-  3. If not yet measured, creates a `ResizeObserver` that sets `ready = true` on the first non-zero content rect, then disconnects.
-  4. Listens for `fullscreenchange` events to sync the fullscreen button label.
-  5. Only renders `children` when `ready === true`.
-  6. Fullscreen toggle calls `requestFullscreen()` / `exitFullscreen()` on the container element.
-- **Returns**: A `<div>` wrapper with card styling containing a fullscreen button and conditionally rendered children.
-
----
-
-## Internal Functions
-
-### `toggleFs()`
-
-- **Returns**: `void`
-- **Flow**: Toggles fullscreen state on the container `ref` element.
-
----
-
-## State
-
-| Variable | Type | Default | Description |
-|----------|------|---------|-------------|
-| `ready` | `boolean` | `false` | Whether the container has a non-zero layout size |
-| `fs` | `boolean` | `false` | Whether the container is currently in fullscreen mode |
-
----
-
-## Ref
-
-| Ref | Type | Description |
-|-----|------|-------------|
-| `ref` | `RefObject<HTMLDivElement>` | Reference to the root container element |
-
----
-
-## Dependencies
-
-| Dependency | Purpose |
-|-----------|---------|
-| `react` (useState, useCallback, useEffect, useRef) | React lifecycle, state, refs |
+- A `ResizeObserver` renders the children once the container has a non-zero width and height.
+- **Fullscreen** (top right) expands the container to fill the browser window with CSS `position: fixed` (`100vw` × `100vh`, z-index 1000); it is not the browser Fullscreen API. **Exit**, the Escape key, or a click on the backdrop restores it. The button reports its state with `aria-pressed`.
+- Window-fill depends on no ancestor being a containing block for fixed elements. The shared `animate-page-in` and `animate-fade-in` tokens fill `backwards` only for this reason (an animation that stays in effect on `transform` or `opacity` would trap the expanded map inside the page and push its Exit button off-screen).

@@ -1,10 +1,26 @@
 # Page: Operational Email
 
-**Source:** `web/src/pages/OperationalEmailPage.tsx`
+**Source:** [`web/src/pages/OperationalEmailPage.tsx`](../../../../web/src/pages/OperationalEmailPage.tsx) and [`web/src/pages/operational-email/`](../../../../web/src/pages/operational-email/)
 **Route:** `#/operational-email`
 **Permission:** `Operational Email`
 
-The page provides Compose, Scheduled, Sent / History, and administrator-only Template Defaults and Signatures panels. The page grant authorizes all ordinary page functions; shared defaults and signature administration are additionally restricted to administrators. Per-message recipients, subject, and body remain editable for page users except the live Morning Report and the company-grouped Fiber Maintenance subject/message previews.
+## Frame
+
+`PageShell` with URL-backed tabs (`?tab=<id>`, via `useTabParam`) and the Global From address (plus an SMTP-disabled marker) at the right of the tab row. The page grant covers Compose, Scheduled, and History; Template defaults and Signatures are shown to administrators only, and the server enforces the same.
+
+| Tab id | Label | Component | Notes |
+|---|---|---|---|
+| `compose` | Compose | `operational-email/ComposeTab.tsx` | Stays mounted (hidden) on other tabs (`PageShell keepMounted`), so an unsent draft survives looking at schedules or history. |
+| `scheduled` | Scheduled | `operational-email/ScheduledTab.tsx` | `GET /scheduled` (30 s) in a table; **Cancel** confirms, then `DELETE /scheduled/{id}` (not offered while processing). |
+| `history` | History | `operational-email/HistoryTab.tsx` | `GET /history` with a text search; selecting a subject opens the delivery snapshot (`GET /history/{id}`) in a dialog. |
+| `templates` | Template defaults | `operational-email/TemplatesTab.tsx` | Administrator. Template list beside the editor; `PUT /templates/{key}` omits routing-managed recipients. |
+| `signatures` | Signatures | `operational-email/SignaturesTab.tsx` | Administrator. Create/edit form beside the list; make default, deactivate (confirmed), or reactivate. |
+
+`operational-email/email.ts` holds the response types, the shared template and signature queries, and the pure helpers (template rendering, picker timestamp conversion, Central schedule time conversion, attachment encoding, address merging, and one-hop circuit association).
+
+## Compose
+
+The main column holds, as the template needs them: **Source notice** (linked follow-ups), **Circuits**, **Details** (template fields), **Recipients**, and **Message** (subject, body, signature preview). The side column holds the **Template** picker and **Delivery**: Send now or Schedule (one-time Central date/time, or daily/weekly at a Central time), signature, attachments, and the send button. Delivery settings persist across template changes; everything else resets, because the composer remounts per template. Subject and message follow the template and fields until edited; choosing a source notice or circuits re-renders them. ONPAGE and Fiber Bcc contacts use the searchable multi-select; Fiber contacts already in To are not offered. Results and validation errors show as toasts. Per-message recipients, subject, and body remain editable except the live Morning Report and the company-grouped previews. Saved template defaults apply to new drafts of that template.
 
 Fiber Outage ONPAGE provides optional free-text Rcount, Maps URL, and Closest Hand Hole inputs and includes supplied values in its message. Fiber Outage Follow-up and Resolution do not show Current status or Current service status fields.
 
@@ -18,4 +34,4 @@ Maintenance Start selects a successfully sent Maintenance Notification or Fiber 
 
 Morning Report displays the latest Global Dashboard shift analysis and refreshes it before delivery; it omits report date/window/title and executive-summary wrapping. The optional selected signature is appended to the message and snapshotted with sent or scheduled content. One-time sends accept a Central date/time; daily and weekly schedules use `America/Chicago`. Message snapshots, recipient lists, signatures, and attachment bytes are persisted in SQLite and delivered by the worker. The sender is displayed from the SMTP relay's sender and cannot be overridden by the page; delivery history labels older deliveries sent through the retired Gmail sender.
 
-Recipient-field behavior (read-only Global From To, ONPAGE and company-routed To, the circuit-scoped BCC note) follows each template's server `routing` and `circuit_scoped_bcc` values rather than a client copy of the template-key rules. React Query loads templates, signatures, and conditionally loads maintenance/fiber source records, schedule, and history data. 401/403 messages come from the shared API client; send, schedule, cancellation, template-save, and signature-management results use accessible status/alert announcements.
+Recipient-field behavior (read-only Global From To, ONPAGE and company-routed To, the circuit-scoped BCC note) follows each template's server `routing` and `circuit_scoped_bcc` values rather than a client copy of the template-key rules. 401/403 messages come from the shared API client.

@@ -1,49 +1,30 @@
 # Module: `web/src/App.tsx`
 
-Application root for the React SPA. It provides React Query, hash routing, authentication, theme synchronization, a page error boundary, and the realtime AIOps bridge.
+Application root for the React SPA. It provides React Query, hash routing, authentication, theme synchronization, error boundaries with status pages, and the realtime AIOps bridge.
 
-## `ProtectedRoute({ children, path })`
+## `ProtectedLayout()`
 
-Reads `user` from `useAuth()`.
+Layout route for every protected page. Redirects to `/login` without a user; otherwise renders `Layout` once, with an `ErrorBoundary` showing `PageErrorPage` (keyed by path, so an error clears on navigation) and a `Suspense` fallback (`PageLoading`, a thin indeterminate bar) around the `Outlet`, which is wrapped in `animate-page-in` so each page fades up on entry. The shell stays mounted while a lazy page loads or fails.
 
-- No user: redirects to `/login`.
-- Authenticated user with an empty `allowed_pages` array: renders an access-denied message.
-- Missing page permission: redirects to the first allowed page through `PAGE_ROUTE_MAP`, falling back to `/`.
-- Authorized route: renders `<Layout>{children}</Layout>`.
+## `PageGuard({ page, children })`
 
-Page maps are imported from `web/src/utils/routeConfig.ts`; they are not declared in this module.
+Renders the page when `hasPagePermission(user, page)` passes; otherwise shows `AccessDeniedPage` inside the shell. The session is kept.
 
 ## `AppRoutes()`
 
-Uses `Suspense` around lazy page imports. The fallback is `Loading NOC workspace...`. Routes:
+Public routes: `/login`, `/register`, `/forgot-password`, `/reset-password` (single-use token), `/verify-email` (approved verification token). `/account` renders Account settings for every signed-in user (inside the shell, no page guard). The former `/settings` route redirects to `/admin` when `canOpenAdmin(user)` and otherwise to `/account`. Protected routes are generated from `PAGE_ROUTES` in `web/src/utils/routeConfig.ts` (see that module for the path/permission table); each page is a `React.lazy` component created once at module load and wrapped in `PageGuard`. Any other path inside the protected layout renders `NotFoundPage` (a signed-out user is sent to `/login` first).
 
-| Path | Component | Access |
-|---|---|---|
-| `/login` | `LoginPage` | Public |
-| `/register` | `RegistrationPage` | Public invitation flow |
-| `/forgot-password` | `ForgotPasswordPage` | Public, generic recovery request |
-| `/reset-password` | `ResetPasswordPage` | Public, single-use reset token required |
-| `/verify-email` | `VerifyRecoveryEmailPage` | Public, approved verification token required |
-| `/` | `DashboardPage` | `Global Dashboards` |
-| `/threat-telemetry` | `ThreatTelemetryPage` | `Threat Telemetry` |
-| `/regional-grid` | `RegionalGridPage` | `Regional Grid` |
-| `/threat-hunting` | `ThreatHuntingPage` | `Threat Hunting & IOCs` |
-| `/aiops-rca` | `AiopsRcaPage` | `AIOps RCA` |
-| `/shift-logbook` | `ShiftLogbookPage` | `Shift Logbook` |
-| `/reporting` | `ReportingPage` | `Reporting & Briefings` |
-| `/resources` | `ResourcesPage` | `Resource Management` |
-| `/settings` | `SettingsPage` | `Settings & Admin` |
-| `/keyword-analysis` | `KeywordAnalysisPage` | `Keyword Analysis` |
+## `ErrorBoundary({ fallback })`
 
-All protected pages are lazy-loaded with `React.lazy`. A page import/render error is handled by `PageErrorBoundary`, which logs the component stack and offers a full-page reload.
-
-## `PageErrorBoundary`
-
-Class error boundary around `AppRoutes`. `getDerivedStateFromError` stores the error; `componentDidCatch` logs it; the fallback shows the error message and a reload button.
+Class error boundary: `getDerivedStateFromError` stores the error, `componentDidCatch` logs it, and `fallback(error)` renders in place of the children. Around each protected page it renders `PageErrorPage` inside the shell; around `AppRoutes` it renders the full-screen `AppCrashScreen`. See [StatusPages](pages/StatusPages.md).
 
 ## `RealtimeBridge()`
 
 Calls `useAIOpsWebSocket()` once inside the authenticated provider tree and renders no visible markup. The hook publishes dashboard state and command behavior to the Zustand store and React Query cache.
+
+## `RestoreMaintenanceNoticeHost()`
+
+Reads the active restore from `useRestoreNotice` (`hooks/useRestoreNotice.ts`). That hook checks `GET /restore-status/active` on load, on window focus, and when an API call returns `restore_in_progress` (`noc:restore-in-progress`), and polls every 1.5 s only while a restore is active. It keeps the last active status in `localStorage` (`noc_restore_notice`) so the warning survives brief API downtime. On public routes (login, registration, password reset, recovery-email verification) a running restore shows a persistent, non-dismissible warning toast (key `restore-maintenance`) with the server's phase message and percent, removed when the restore ends. Pages inside the app layout show the restore in the system marquee instead (see [Layout](components/Layout.md)). Renders nothing itself.
 
 ## `queryClient`
 
@@ -58,10 +39,10 @@ Global `QueryClient` defaults:
 
 Provider hierarchy, from outermost to innermost:
 
-1. `QueryClientProvider`.
+1. `QueryClientProvider`, with `Toaster` beside the router so toasts also cover the login and recovery pages.
 2. `HashRouter`.
 3. `AuthProvider`.
-4. `ThemeSync`.
+4. `ThemeSync` (from `components/ThemeSync.tsx`) and `RestoreMaintenanceNoticeHost` (inside the router, because it reads the route).
 5. `RealtimeBridge`.
 6. `PageErrorBoundary` around `AppRoutes`.
 

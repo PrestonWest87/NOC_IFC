@@ -98,6 +98,7 @@ The C# Worker registry runs `database_maintenance` every 60 minutes. `DangerZone
 | Timeline events | Deletes records older than 90 days |
 | Elastic events | Deletes records older than 72 hours |
 | Failed-login attempts | Deletes records older than 24 hours |
+| User sessions | Deletes sessions older than the 24-hour session lifetime |
 | Orphaned IOCs | Deletes IOC rows whose article no longer exists |
 | Password-reset tokens | Deletes expired or used tokens older than 30 days |
 | Password-reset requests | Marks pending requests older than 30 days expired; deletes terminal/unmatched requests older than 90 days |
@@ -114,6 +115,8 @@ Configure `BACKUP_ENCRYPTION_ACTIVE_KEY_ID` and `BACKUP_ENCRYPTION_KEYS` in the 
 After adding or rotating keys in `.env`, recreate the API and worker containers so the admin endpoints and scheduled job load the updated key map.
 
 Administrators can create/download manual snapshots under Settings > Backup & Restore. The worker also creates a scheduled snapshot every Sunday at 00:00 `America/Chicago`; that registry-managed job cannot be disabled. The latest three scheduled packages are retained; manual and pre-restore safety packages are retained until explicitly deleted. The `dev` project's files are stored under `./data-dev/backups`. Download or copy verified packages to protected off-host storage for host-loss recovery.
+
+While a backup is being written, the creating process keeps `.backup-active.json` (kind and start time) next to `.backup.lock` in the backups directory and removes it before releasing the lock. `GET /api/v1/system/status` reports it as `backup`, and every signed-in user sees a marquee above the status bar. If a process dies mid-backup, the next status read finds the marker without a held lock and deletes it.
 
 Packages use versioned manifests, per-file SHA-256 checksums, and chunked authenticated AES-256-GCM encryption. New manifest-v2 packages use fast Deflate compression; the current code also reads legacy uncompressed v1 packages. Older releases read only v1, so retain a pre-upgrade package for rollback. The admin staging endpoint streams an uploaded encrypted package into `./data-dev/backups/staged` and queues it for the dedicated `restore-preparer` migrator container. Preparation state and failures are visible in Settings; an unprepared or failed package cannot be restored. `BACKUP_MAX_BYTES` bounds backup and upload size (default 10 GiB; maximum 100 GiB). Do not put plaintext database exports or encryption keys in the repository or expose the backup directory through the web container.
 

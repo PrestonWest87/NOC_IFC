@@ -1,4 +1,6 @@
+using System.Globalization;
 using NocIfc.Application.Abstractions.Resources;
+using NocIfc.Application.Features.Settings;
 using NocIfc.Domain.Identity;
 using NocIfc.Domain.Resources;
 
@@ -15,13 +17,22 @@ public sealed record EquipmentInput(
     string? OffsiteCustodian,
     bool? IsPermanent = null);
 
-public sealed record PersonnelInput(string? Name, string? Contact, string? Status, string? SiteKind, int? SiteId);
+public sealed record PersonnelInput(string? Name, string? Email, string? Phone, string? Status, string? SiteKind, int? SiteId);
+
+/// <summary>Rows read from an import CSV, and how many of them created or updated a record.</summary>
+public sealed record ResourceImportResult(int ImportedRows, int Added, int Updated);
+
+/// <summary>An allocation change: status and location only. Name, category, and contact stay as recorded.</summary>
+public sealed record EquipmentAssignment(
+    string? Status, string? StatusDescription, string? LocationKind, int? SiteId, int? TechId, string? OffsiteCustodian);
+
+public sealed record PersonnelAssignment(string? Status, string? SiteKind, int? SiteId);
 
 /// <summary>
 /// Resource Management use cases. Validation and the status/location rules live here (READY and
 /// NOT_READY are allowed anywhere); deletes that strand equipment return it to CAMPUS in the store. The SQLite
 /// CHECK constraints on <c>equipment</c> and <c>personnel</c> repeat them as a backstop. Callers
-/// authorize first (reads need the page grant, writes need an administrator).
+/// authorize first (reads need the page grant; record edits need Manage Resources; assignments need Allocate or Manage Resources).
 /// </summary>
 public sealed class ResourceCommands(IResourceStore store)
 {
@@ -37,6 +48,12 @@ public sealed class ResourceCommands(IResourceStore store)
     public static readonly IReadOnlyList<string> PersonnelSiteKinds = [Campus, Site];
 
     private const int MaxDescriptionLength = 4000;
+    private const int MaxImportRows = 1000;
+
+    /// <summary>CSV columns, which match the Admin CSV export. <c>site</c> and <c>tech</c> are names; a blank or CAMPUS site is the home base.</summary>
+    public static readonly IReadOnlyList<string> EquipmentCsvColumns =
+        ["id", "name", "category", "status", "status_description", "location_kind", "site", "tech", "offsite_custodian", "is_permanent"];
+    public static readonly IReadOnlyList<string> PersonnelCsvColumns = ["id", "name", "email", "phone", "status", "site"];
 
     public Task<IReadOnlyList<EquipmentEntry>> GetEquipmentAsync(CancellationToken cancellationToken) =>
         store.GetEquipmentAsync(cancellationToken);
@@ -74,6 +91,87 @@ public sealed class ResourceCommands(IResourceStore store)
         {
             throw new KeyNotFoundException("Personnel record not found.");
         }
+    }
+
+    /// <summary>
+    /// Changes where equipment is and its status. Permanent installation survives only while the item
+    /// stays at the same site; moving it anywhere else clears the flag.
+    /// </summary>
+    // ponytail: loads the full list to find one row; add a by-id store read if the tables grow large.
+    public async Task<EquipmentEntry> AssignEquipmentAsync(
+        int id, EquipmentAssignment input, AuthenticatedUser actor, CancellationToken cancellationToken)
+    {
+        var current = (await store.GetEquipmentAsync(cancellationToken)).FirstOrDefault(entry => entry.Id == id)
+            ?? throw new KeyNotFoundException("Equipment not found.");
+        var stays = current.IsPermanent && input.LocationKind?.Trim().ToUpperInvariant() == Site && input.SiteId == current.SiteId;
+        return await UpdateEquipmentAsync(id, new EquipmentInput(current.Name, current.Category, input.Status, input.StatusDescription,
+            input.LocationKind, input.SiteId, input.TechId, input.OffsiteCustodian, stays), actor, cancellationToken);
+    }
+
+    public async Task<PersonnelEntry> AssignPersonnelAsync(
+        int id, PersonnelAssignment input, AuthenticatedUser actor, CancellationToken cancellationToken)
+    {
+        var current = (await store.GetPersonnelAsync(cancellationToken)).FirstOrDefault(entry => entry.Id == id)
+            ?? throw new KeyNotFoundException("Personnel record not found.");
+        return await UpdatePersonnelAsync(id, new PersonnelInput(current.Name, current.Email, current.Phone, input.Status, input.SiteKind, input.SiteId),
+            actor, cancellationToken);
+    }
+
+    /// <summary>
+    /// Adds or updates equipment from CSV (<see cref="EquipmentCsvColumns"/>); nothing is deleted. A row with an
+    /// <c>id</c> updates that item; otherwise a unique name match (any case) updates it and no match adds one. Every row is
+    /// validated and its site and tech resolved before anything is written.
+    /// </summary>
+    public async Task<ResourceImportResult> ImportEquipmentAsync(string csvText, AuthenticatedUser actor, CancellationToken cancellationToken)
+    {
+        var sites = await store.GetSiteIdsByNameAsync(cancellationToken);
+        var techs = (await store.GetPersonnelAsync(cancellationToken)).Select(tech => (tech.Id, tech.Name)).ToArray();
+        var existing = (await store.GetEquipmentAsync(cancellationToken)).Select(item => (item.Id, item.Name)).ToArray();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var (rows, _) = CsvRecordParser.ReadTable(csvText, "Equipment", CsvColumns(EquipmentCsvColumns),
+            ["name", "category", "status", "status_description"],
+            row =>
+            {
+                var tech = Cell(row, "tech");
+                var value = NormalizeEquipment(new EquipmentInput(Cell(row, "name"), Cell(row, "category"), Cell(row, "status"),
+                    Cell(row, "status_description"), Cell(row, "location_kind"), SiteId(Cell(row, "site"), sites),
+                    string.IsNullOrWhiteSpace(tech) ? null : UniqueId("tech", tech.Trim(), techs) ?? throw new ArgumentException($"Tech '{tech.Trim()}' does not exist."),
+                    Cell(row, "offsite_custodian"), Flag(Cell(row, "is_permanent"))));
+                return (Id: ImportTarget(Cell(row, "id"), value.Name, existing, seen), Value: value);
+            },
+            MaxImportRows);
+        foreach (var (id, value) in rows)
+        {
+            // shortcut: one transaction per row, so a write failing after validation (a concurrent delete) leaves earlier rows saved; add a batch store write if that matters.
+            _ = id is { } target
+                ? await store.UpdateEquipmentAsync(target, value, actor, cancellationToken) ?? throw new KeyNotFoundException("Equipment not found.")
+                : await store.CreateEquipmentAsync(value, actor, cancellationToken);
+        }
+        return Counted(rows.Select(row => row.Id));
+    }
+
+    /// <summary>Adds or updates techs from CSV (<see cref="PersonnelCsvColumns"/>), matched like <see cref="ImportEquipmentAsync"/>.</summary>
+    public async Task<ResourceImportResult> ImportPersonnelAsync(string csvText, AuthenticatedUser actor, CancellationToken cancellationToken)
+    {
+        var sites = await store.GetSiteIdsByNameAsync(cancellationToken);
+        var existing = (await store.GetPersonnelAsync(cancellationToken)).Select(tech => (tech.Id, tech.Name)).ToArray();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var (rows, _) = CsvRecordParser.ReadTable(csvText, "Personnel", CsvColumns(PersonnelCsvColumns), ["name", "status"],
+            row =>
+            {
+                var siteId = SiteId(Cell(row, "site"), sites);
+                var value = NormalizePersonnel(new PersonnelInput(Cell(row, "name"), Cell(row, "email"), Cell(row, "phone"),
+                    Cell(row, "status"), siteId is null ? Campus : Site, siteId));
+                return (Id: ImportTarget(Cell(row, "id"), value.Name, existing, seen), Value: value);
+            },
+            MaxImportRows);
+        foreach (var (id, value) in rows)
+        {
+            _ = id is { } target
+                ? await store.UpdatePersonnelAsync(target, value, actor, cancellationToken) ?? throw new KeyNotFoundException("Personnel record not found.")
+                : await store.CreatePersonnelAsync(value, actor, cancellationToken);
+        }
+        return Counted(rows.Select(row => row.Id));
     }
 
     public Task<HomeBase> GetHomeBaseAsync(CancellationToken cancellationToken) => store.GetHomeBaseAsync(cancellationToken);
@@ -124,13 +222,86 @@ public sealed class ResourceCommands(IResourceStore store)
     public static PersonnelValue NormalizePersonnel(PersonnelInput input)
     {
         var name = Required("name", input.Name, 128);
-        var contact = Required("contact", input.Contact, 255);
+        var email = SiteContactRules.NormalizeOptional("email", input.Email);
+        var phone = SiteContactRules.NormalizeOptional("phone", input.Phone);
+        if (email is null && phone is null)
+        {
+            throw new ArgumentException("email or phone is required.");
+        }
         var status = OneOf("status", input.Status, PersonnelStatuses);
         var kind = string.IsNullOrWhiteSpace(input.SiteKind)
             ? Campus
             : OneOf("site_kind", input.SiteKind, PersonnelSiteKinds);
         int? siteId = kind == Site ? PositiveId("site_id", input.SiteId, "a SITE location") : null;
-        return new PersonnelValue(name, contact, status, kind, siteId);
+        return new PersonnelValue(name, email, phone, status, kind, siteId);
+    }
+
+    private static Dictionary<string, string> CsvColumns(IReadOnlyList<string> columns) =>
+        columns.ToDictionary(column => column, column => column, StringComparer.Ordinal);
+
+    /// <summary>A cell's text, without the apostrophe the Admin export puts before a leading =, +, -, or @ (such as "+1 501…").</summary>
+    private static string? Cell(IReadOnlyDictionary<string, string?> row, string column) =>
+        row.TryGetValue(column, out var value) && value is { Length: > 1 } && value[0] == '\'' && "=+-@".Contains(value[1]) ? value[1..]
+        : value;
+
+    /// <summary>A blank or CAMPUS site is the home base (null); anything else must name a monitored site.</summary>
+    private static int? SiteId(string? name, IReadOnlyDictionary<string, int> sites)
+    {
+        var trimmed = name?.Trim();
+        if (string.IsNullOrEmpty(trimmed) || trimmed.Equals(Campus, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+        return sites.TryGetValue(trimmed, out var id) ? id : throw new ArgumentException($"Site '{trimmed}' does not exist.");
+    }
+
+    private static int? UniqueId(string noun, string name, IReadOnlyList<(int Id, string Name)> records)
+    {
+        var matches = records.Where(record => record.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
+        return matches.Length switch
+        {
+            0 => null,
+            1 => matches[0].Id,
+            _ => throw new ArgumentException($"More than one {noun} is named '{name}'; use the id column or rename one."),
+        };
+    }
+
+    /// <summary>The record a CSV row updates (null adds one): its <c>id</c>, else a unique name match. Each record may appear once per file.</summary>
+    private static int? ImportTarget(string? idText, string name, IReadOnlyList<(int Id, string Name)> existing, HashSet<string> seen)
+    {
+        int? id;
+        if (string.IsNullOrWhiteSpace(idText))
+        {
+            id = UniqueId("record", name, existing);
+        }
+        else if (int.TryParse(idText.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) && existing.Any(record => record.Id == parsed))
+        {
+            id = parsed;
+        }
+        else
+        {
+            throw new ArgumentException($"id {idText.Trim()} does not match an existing record; leave it blank to add one.");
+        }
+        if (!seen.Add(id?.ToString(CultureInfo.InvariantCulture) ?? $"new:{name}"))
+        {
+            throw new ArgumentException($"'{name}' appears more than once in the file.");
+        }
+        return id;
+    }
+
+    private static bool? Flag(string? value) => value?.Trim().ToLowerInvariant() switch
+    {
+        null or "" => null,
+        "true" or "yes" or "y" or "1" => true,
+        "false" or "no" or "n" or "0" => false,
+        _ => throw new ArgumentException("is_permanent must be true or false."),
+    };
+
+    private static ResourceImportResult Counted(IEnumerable<int?> targets)
+    {
+        var list = targets.ToArray();
+        var updated = list.Count(id => id is not null);
+        return new ResourceImportResult(list.Length, list.Length - updated, updated);
     }
 
     private static string Required(string field, string? value, int maxLength)

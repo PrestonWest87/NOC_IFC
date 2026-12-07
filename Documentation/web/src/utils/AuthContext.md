@@ -1,6 +1,6 @@
-# Module: `web/src/utils/AuthContext.tsx`
+# Modules: `web/src/utils/AuthContext.ts` and `web/src/utils/AuthProvider.tsx`
 
-React authentication context for database-backed session tokens, user permissions, login persistence, profile refresh, and logout.
+`AuthContext.ts` holds the context object, `User`/`AuthContextType`, `useAuth`, and `signalAuthUserRefresh`; `AuthProvider.tsx` holds the provider component (kept apart so Fast Refresh can reload it). Together they implement the React authentication context for database-backed session tokens, user permissions, login persistence, profile refresh, and logout.
 
 ## `User`
 

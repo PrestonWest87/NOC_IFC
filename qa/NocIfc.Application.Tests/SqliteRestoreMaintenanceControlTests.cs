@@ -29,6 +29,8 @@ public sealed class SqliteRestoreMaintenanceControlTests
             Assert.Equal("paused", control.GetProcessStatus("worker", request.RestoreId)?.State);
             control.PublishProcessStatus("webhook", "draining", 2, ["solarwinds_webhook"]);
             Assert.Equal(2, control.GetProcessStatus("webhook", request.RestoreId)?.Active);
+            Assert.Equal("paused", control.GetLatestProcessStatus("worker")?.State);
+            Assert.Null(control.GetLatestProcessStatus("api"));
             control.UpdateRestore(request.RestoreId, "restoring", "Installing database.", percent: 50);
             Assert.Equal("restoring", control.GetRestoreStatus(request.RestoreId)?.State);
             control.FinishRestore(request.RestoreId, "complete", "Restored.");

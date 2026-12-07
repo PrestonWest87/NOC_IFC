@@ -1,0 +1,157 @@
+import { useState, type FormEvent, type ReactNode } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Clock, RefreshCw, Send } from "lucide-react";
+import { Panel } from "../../components/ui/PageShell";
+import { Button } from "../../components/ui/Button";
+import { Field, Input } from "../../components/ui/Form";
+import { Notice } from "../../components/ui/Badge";
+import { EmptyState } from "../../components/ui/Data";
+import { MarkdownContent } from "../../components/MarkdownContent";
+import api, { getApiErrorMessage } from "../../utils/api";
+import { formatInChicago } from "../../utils/timezone";
+import { toast } from "../../utils/toast";
+import { BRIEFS_KEY } from "./briefs";
+
+type Progress = { stage?: string; status?: string; message?: string; percent?: number; processed_items?: number; total_items?: number };
+type Kind = "unified" | "global" | "internal";
+
+const GENERATION: Record<Kind, { start: string; status: string; storageKey: string; label: string; mapStages: string[]; unit: string }> = {
+  unified: { start: "/dashboard/generate-unified-brief", status: "/dashboard/brief-generation-status", storageKey: "brief_gen_id", label: "Unified risk brief", mapStages: ["cyber_map", "phys_map"], unit: "items" },
+  global: { start: "/dashboard/generate-global-brief", status: "/dashboard/global-brief-generation-status", storageKey: "global_brief_gen_id", label: "Global threat brief", mapStages: ["cyber_map"], unit: "items" },
+  internal: { start: "/dashboard/generate-internal-brief", status: "/dashboard/internal-brief-generation-status", storageKey: "internal_brief_gen_id", label: "Internal asset risk brief", mapStages: ["map"], unit: "assets" },
+};
+const FINISHED = ["complete", "error"];
+
+/**
+ * Start a background brief generation and poll its progress every 2 seconds. The generation id is kept in
+ * sessionStorage so polling resumes after navigating away and back.
+ */
+function useBriefGeneration(kind: Kind) {
+  const config = GENERATION[kind];
+  const queryClient = useQueryClient();
+  const [generationId, setGenerationId] = useState<string | null>(() => sessionStorage.getItem(config.storageKey));
+  const [failure, setFailure] = useState<string | null>(null);
+
+  const finish = () => {
+    sessionStorage.removeItem(config.storageKey);
+    setGenerationId(null);
+  };
+
+  const progress = useQuery({
+    queryKey: ["brief-generation", kind, generationId],
+    enabled: generationId !== null,
+    refetchInterval: 2000,
+    retry: false,
+    queryFn: async () => {
+      try {
+        const { data } = await api.get<Progress>(config.status, { params: { generation_id: generationId } });
+        if (data.status === "unknown" || FINISHED.includes(data.stage ?? "")) {
+          finish();
+          if (data.stage === "complete") {
+            queryClient.invalidateQueries({ queryKey: BRIEFS_KEY });
+            toast({ tone: "success", title: `${config.label} generated` });
+          } else if (data.stage === "error") {
+            setFailure(data.message || "Unknown error");
+            toast({ tone: "danger", title: `${config.label} failed`, message: data.message });
+          }
+        }
+        return data;
+      } catch (error) {
+        finish();
+        throw error;
+      }
+    },
+  });
+
+  const start = useMutation({
+    mutationFn: () => api.post<{ generation_id?: string }>(config.start).then(r => r.data),
+    onSuccess: data => {
+      setFailure(null);
+      if (!data.generation_id) return;
+      sessionStorage.setItem(config.storageKey, data.generation_id);
+      setGenerationId(data.generation_id);
+    },
+    onError: error => toast({ tone: "danger", title: `${config.label} did not start`, message: getApiErrorMessage(error) }),
+  });
+
+  const running = generationId !== null || start.isPending;
+  const current = running ? progress.data : undefined;
+  return { running, progress: current, failure, start: () => start.mutate(), config };
+}
+
+/** One AI brief: generation control with live progress, the Markdown content, and (with the dispatch grant) a broadcast form. */
+export function BriefPanel({ kind, title, description, eyebrow, content, generatedAt, canGenerate, canBroadcast, broadcastEndpoint, emptyMessage }: {
+  kind: Kind;
+  title: string;
+  description: ReactNode;
+  eyebrow?: string;
+  content?: string | null;
+  generatedAt?: string | null;
+  canGenerate: boolean;
+  canBroadcast: boolean;
+  broadcastEndpoint: string;
+  emptyMessage: string;
+}) {
+  const generation = useBriefGeneration(kind);
+  const { progress } = generation;
+  const percent = Math.max(0, Math.min(100, progress?.percent ?? 0));
+  const counted = progress && generation.config.mapStages.includes(progress.stage ?? "");
+
+  return (
+    <div className="grid gap-5">
+      <Panel
+        title={<>{eyebrow && <span className="mb-1.5 block text-[10px] font-semibold tracking-[.14em] text-accent-cyan uppercase">{eyebrow}</span>}{title}</>}
+        description={description}
+        action={canGenerate && <Button size="sm" icon={RefreshCw} loading={generation.running} onClick={generation.start}>{generation.running ? "Generating" : "Regenerate"}</Button>}
+      >
+        {generation.running && (
+          <div className="mb-4 grid gap-1.5 rounded-sm border border-line bg-canvas/50 p-3">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-fg">{progress?.message || "Starting generation…"}</span>
+              <span className="font-mono text-fg-secondary">{percent}%</span>
+            </div>
+            <div role="progressbar" aria-label={`${generation.config.label} progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}
+              className="h-1.5 overflow-hidden rounded-full bg-surface-raised">
+              <div className="h-full bg-accent-cyan transition-[width] duration-500" style={{ width: `${percent}%` }} />
+            </div>
+            {counted && <p className="text-[11px] text-fg-muted">Processed {progress?.processed_items ?? 0} of {progress?.total_items ?? 0} {generation.config.unit}</p>}
+          </div>
+        )}
+        {generation.failure && !generation.running && <Notice tone="danger" className="mb-4">Generation failed: {generation.failure}</Notice>}
+        {content ? (
+          <>
+            <p className="mb-3 inline-flex items-center gap-1.5 text-[11px] text-fg-muted">
+              <Clock className="size-3.5" aria-hidden />Generated {generatedAt ? formatInChicago(generatedAt) : "at an unknown time"}
+            </p>
+            <div className="max-w-[900px] text-[13px] leading-6 text-fg-secondary [&_h2]:text-fg [&_h3]:text-fg [&_h4]:text-fg [&_strong]:text-fg">
+              <MarkdownContent content={content} />
+            </div>
+          </>
+        ) : !generation.running && <EmptyState title="No brief yet" description={emptyMessage} />}
+      </Panel>
+      {canBroadcast && content && <BroadcastForm endpoint={broadcastEndpoint} label={generation.config.label} />}
+    </div>
+  );
+}
+
+/** Email the current brief to one or more recipients (server-side formatting). */
+function BroadcastForm({ endpoint, label }: { endpoint: string; label: string }) {
+  const [email, setEmail] = useState("");
+  const send = useMutation({
+    mutationFn: () => api.post<{ status?: string; message?: string }>(endpoint, { email }).then(r => r.data),
+    onSuccess: data => data.status === "ok"
+      ? toast({ tone: "success", title: `${label} sent`, message: `Sent to ${email}` })
+      : toast({ tone: "danger", title: "Broadcast failed", message: data.message || "Unknown error" }),
+    onError: error => toast({ tone: "danger", title: "Broadcast failed", message: getApiErrorMessage(error) }),
+  });
+  return (
+    <Panel title={<span className="inline-flex items-center gap-2"><Send className="size-4 text-fg-muted" aria-hidden />Broadcast</span>} description={`Email the current ${label.toLowerCase()}.`}>
+      <form className="flex max-w-2xl flex-col gap-3 sm:flex-row sm:items-end" onSubmit={(event: FormEvent) => { event.preventDefault(); send.mutate(); }}>
+        <Field label="Recipients" hint="Separate multiple addresses with commas." className="flex-1">
+          <Input value={email} onChange={e => setEmail(e.target.value)} placeholder="noc@example.com" autoComplete="email" required />
+        </Field>
+        <Button type="submit" variant="primary" icon={Send} loading={send.isPending} disabled={!email.trim()} className="sm:mb-[22px]">Send</Button>
+      </form>
+    </Panel>
+  );
+}

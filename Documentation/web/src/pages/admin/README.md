@@ -1,0 +1,73 @@
+# Administration sections (`web/src/pages/admin/`)
+
+One file per Administration section, built from the shared UI kit ([components/ui](../../components/ui/README.md)). Each section loads its own data with React Query when opened. Results of saves, imports, and actions are shown as toasts; state that belongs to a section (read-only notices, warnings, test results) is shown inline. Destructive or hard-to-undo actions confirm in a dialog (`ConfirmButton`); the most destructive require typing a word.
+
+## `FacilitiesSection.tsx`
+
+- Administrators see a **Resource home base** panel (`HomeBasePanel`): a site picker with "LR Campus (default)" that saves through `PUT /resources/home-base` and refreshes the Resource Allocation equipment/personnel queries, whose labels use the home base name.
+- Administrators also see **Resource Allocation data** (`ResourceCsvPanel`): for Techs and Equipment, **Export CSV** fetches every record and downloads it with the import columns (`exportPersonnelCsv`/`exportEquipmentCsv` in `pages/resources/resources.ts`), and **Import CSV** ([`CsvImportControl`](../../components/CsvImportControl.md), merge only) posts to `/resources/{personnel|equipment}/import` through `useCsvImport`, refreshes the Resource Allocation lists, and toasts the added/updated counts or the server's row error. See the [Resource Allocation import API](../../../../API.md).
+- `GET /settings/facilities` (retried twice, refetched on mount). Map of sites with coordinates on `ConusMap` (deck.gl scatterplot); selecting a marker opens a details dialog.
+- Viewers see a read-only directory (name, site type, district).
+- Administrators: JSON import (`POST /admin/location/import?mode=add|upsert|replace`; **Replace all** confirms first, since sites not in the file are removed with their contacts), and an editable table (name, site type, district, priority, latitude, longitude) saved with `PUT /admin/location`. Unknown fields returned by the API are kept and sent back.
+- **Manage** opens `SiteContactsDialog.tsx`: reference contacts shown in automatic ONPAGE email bodies (IFC never emails them). `GET`/`PUT /admin/location/{id}/contacts`. Name, phone, and email are optional; empty rows are dropped on save; at most 50 contacts. Client validation mirrors the API: one email address up to 254 characters; phone with an optional leading `+`, common separators, balanced digit-only parentheses, 7–15 digits, and an optional extension (`ext`, `x`, `#`); no control characters. Errors show on the field.
+
+## `EmailContactsSection.tsx`
+
+Two ordered tables: **Fiber** (name, company, email, optional phone) and **ONPAGE** (department, email), from `GET /settings/email-contacts`. Everyone with the tab can export CSV (import-compatible headers, display order). Administrators add, edit, remove, and save each list (`PUT /admin/email-contacts/fiber|onpage`) and import CSV (`POST .../import`, merge/update matches or replace all; ≤1 MB). Fiber CSV merges by email and keeps phones when the phone column is omitted; ONPAGE merges by department. Saving or importing one list leaves unsaved edits in the other. The server validates fields, caps each list at 250 rows, and audits counts only.
+
+## `NetworkOrdersSection.tsx`
+
+A/Z circuit references (A location, Z location, circuit/network order ID, company) with reciprocal associations chosen in a `SearchableMultiSelect` (only IDs that are unique in the table can be associated). Renaming or removing an ID updates every other row's associations. `GET /settings/network-orders`; administrators save with `PUT /admin/network-orders` or import CSV (`POST /admin/network-orders/import`, merge by ID or replace; the optional associated-IDs column is semicolon-separated). Export CSV is available to everyone with the tab. Operational Email adds only the immediate associations of explicitly selected circuits. The server caps the list at 250 records.
+
+## `AssetsSection.tsx`
+
+Administrator-only CSV uploads used by the Internal Risk brief: software (`POST /admin/assets/software`, requires a `name` column) and hardware (`POST /admin/assets/hardware`, requires an `IP Address` column). The header row is checked in the browser before upload.
+
+## `RssSection.tsx`
+
+Keywords and RSS feeds from `GET /settings/rss`; read-only for non-administrators. Administrators bulk-add keywords (`word, weight` per line; `POST /admin/keywords/bulk`) and feeds (`URL, Name` per line; `POST /admin/feeds/bulk`), delete either, and edit a keyword's weight inline (1–100; Enter saves, Escape cancels; `PATCH /admin/keywords/{id}`). Recent live articles (`GET /threat/articles?category=live`, refreshed every minute) can be pinned (`POST /dashboard/articles/toggle-pin`) or boosted by 15 (`POST /dashboard/articles/boost-score`).
+
+## `IntegrationsSection.tsx`
+
+AI and SMTP configuration from `GET /settings/config` (refreshed every minute; the form is filled once so the refresh does not discard edits). Read-only for non-administrators.
+
+- **Language model:** provider (OpenAI-compatible, Ollama OpenAI-compatible, Ollama native, vLLM), base endpoint, model, API key (write-only; a blank key keeps the saved one; **Clear saved API key** confirms), context window, and **Enable AI**. **Test connection** posts the current form to `POST /llm/test-connection` and shows the result inline.
+- **SMTP relay:** server, port, username, password (blank keeps the saved one), sender, fallback recipient, **Enable SMTP**, and a test email to the saved settings (`POST /admin/config/test-email`).
+- **Save configuration** posts `POST /admin/config`, omitting a blank API key or SMTP password.
+
+## `ApplicationSection.tsx` and `NotificationSettingsPanel.tsx`
+
+Each panel checks its own action grant; without any of them the section is view-only.
+
+- **Application defaults and sign-in alerts** (`Action: Manage Application Settings`): public app URL, technology stack, monitored ASNs, failed-login alerts (recipients, threshold 2–100, window 1–60 minutes). `GET`/`PUT /application-settings`.
+- **Notification destinations and Elastic** (same action): risk/daily-brief recipients, Remedyforce, NOC notify/on-page, IT/network on-page, crime alert SMS/email, Elastic URL, API key (write-only), CA path, timeout, maximum results, certificate verification. Each field shows whether its value comes from the environment or the database. Only edited fields are saved (`PUT /application-settings/integrations`). **Reset to environment** (confirmed) clears every override including a stored key; **Clear stored key** and **Use environment key** affect only the key.
+- **Risk-scoring overrides** (`Action: Adjust Risk Scoring Overrides`): scoring mode, baselines, criticality/lethality overrides, offsets, countermeasures. `GET`/`PUT /application-settings/risk-scoring`.
+- **Scheduler timing** (`Action: Manage Scheduler Settings`): every registry job with its interval, daily, or weekly schedule, bounds, and enabled state; refreshed every 30 seconds. Edited jobs are marked **Unsaved** and saved one at a time (`PATCH /application-settings/scheduler/jobs/{key}`); unedited jobs keep following the server. A status dot shows whether the worker has applied the latest revision. Escalation cannot be disabled.
+
+Saving application or risk settings also refreshes the dashboard queries that read them.
+
+## `UsersSection.tsx` and `RoleEditor.tsx`
+
+Capabilities are checked separately: `Action: Manage Users`, `Action: Manage Roles`, `Action: Review Account Recovery Requests`, `Action: Approve Recovery Email Changes`; each query runs only with its grant.
+
+- **Invite an individual** (email required, link expires in 24 h, 72 h, or 7 days; the registration link is shown for manual sharing) and **Create a display account** (email optional, 12+ character initial password). Only administrators can assign administrator roles.
+- **Account directory:** search and filter by account type and status (including recovery email missing). Account type and role change from their selects; non-administrators cannot change administrator accounts. Row actions: edit details (dialog), disable (confirmed) or reactivate, revoke sessions (confirmed), and administrator password reset (dialog; display accounts, or any account for administrators; revokes sessions).
+- **Pending invitations:** resend or revoke (confirmed).
+- **Account security requests:** password-reset and recovery-email change reviews. Approving a reset needs a verified email on an individual account; denying needs a reason; nobody can review their own request.
+- **Role & permission editor** (`RoleEditor`): create a role or edit an existing non-administrator role. Page, tab, action, and site-type grants are chosen per category with counts and a filter, from `/permissions/catalog` and `/user-admin/site-types`. Site types no longer in the catalog stay listed so they can be removed. The backend rejects permission escalation.
+
+## `BackupSection.tsx`
+
+Administrator-only.
+
+- **Encrypted full backups:** list (`GET /admin/backups`), create (`POST /admin/backups`), download via a short-lived link, and delete manual or pre-restore backups (confirmed). A warning appears until backup encryption keys are configured (`GET /admin/backups/status`).
+- **Restore:** upload a `.nocbackup` to stage it (`POST /admin/backups/staged`, with upload progress and console diagnostics); staged packages refresh every 1.5 s while the migrator prepares them. **Restore now** requires typing the stage id, then `POST /admin/backups/staged/{id}/restore` returns a restore id that is stored in `localStorage` so progress (`POST /restore-status`, every 1.5 s until complete or error) resumes after navigation or reload. A 404 means no saved status and clears the stored id. The outcome is announced once with a persistent toast; the panel shows the restored table count and safety backup, and can be dismissed.
+- **Legacy partial data migration tools** (collapsed): legacy JSON downloads and three imports (4-collection restore, model export import, `.db` row import), each confirmed.
+
+## `DangerSection.tsx`
+
+Administrator-only; every action confirms in a dialog.
+
+- **Clear tables:** choose any of Articles, Extracted IOCs, Cloud outages, RSS feeds, Scoring keywords, Monitored locations (also deletes site contacts); type `CLEAR`; `POST /admin/nuke` with the selected model names. (The previous UI sent no table list, so the server cleared nothing.)
+- **Clear operational data:** crime incidents, weather data (hazards, cached hazard layers, site SPC risk reset), all SolarWinds alerts, all timeline events — each requires typing `CLEAR` — and **Run retention cleanup** (the scheduled retention job, run now).
+- **Delete a single record:** Keyword, RSS feed, or Saved report by ID (`DELETE /admin/record`).

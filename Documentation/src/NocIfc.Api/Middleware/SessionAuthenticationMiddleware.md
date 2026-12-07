@@ -10,6 +10,6 @@ Once the maintenance marker is active, all `/api/v1` requests except `/api/v1/re
 
 ## Token precedence and 401 behavior
 
-Token resolution precedence is Bearer `Authorization`, the `noc_backup_download` cookie for backup download paths, query `token`, then compatibility query `session_token`. Invalid/missing session returns HTTP 401 with `detail.code=unauthenticated`; valid users/tokens are stored in [`AuthenticatedUserContext`](../Authentication/AuthenticatedUserContext.md) before the next middleware/controller.
+Token resolution precedence is Bearer `Authorization`, then the `noc_backup_download` cookie for backup download paths. Query-string tokens are not accepted for `/api/v1` (they leak into access logs, history, and `Referer`); only `/ws` reads `?token=` in its own handler. Invalid/missing session returns HTTP 401 with `detail.code=unauthenticated`; valid users/tokens are stored in [`AuthenticatedUserContext`](../Authentication/AuthenticatedUserContext.md) before the next middleware/controller.
 
 The middleware does not authorize page/action/site scope; MVC filters and feature commands do that. Public recovery endpoints deliberately receive no authenticated user context unless a separate controller dependency resolves identity. Header/query compatibility and restore gate behavior are part of the API contract; update both API docs and frontend clients when changing them.

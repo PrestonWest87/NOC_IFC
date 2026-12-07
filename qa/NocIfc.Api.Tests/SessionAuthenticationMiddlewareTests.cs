@@ -50,6 +50,25 @@ public sealed class SessionAuthenticationMiddlewareTests
         Assert.Equal("unauthenticated", body.RootElement.GetProperty("detail").GetProperty("code").GetString());
     }
 
+    [Theory]
+    [InlineData("?token=leaked")]
+    [InlineData("?session_token=leaked")]
+    public async Task IgnoresQueryStringTokens(string query)
+    {
+        var resolver = new StubSessionResolver(null);
+        var context = CreateContext("/api/v1/permissions/catalog");
+        context.Request.QueryString = new QueryString(query);
+        context.Response.Body = new MemoryStream();
+        var middleware = new SessionAuthenticationMiddleware(
+            _ => Task.CompletedTask,
+            NullLogger<SessionAuthenticationMiddleware>.Instance);
+
+        await middleware.InvokeAsync(context, resolver);
+
+        Assert.Equal("", resolver.LastToken);
+        Assert.Equal(StatusCodes.Status401Unauthorized, context.Response.StatusCode);
+    }
+
     [Fact]
     public async Task PublicLoginBypassesSessionResolution()
     {

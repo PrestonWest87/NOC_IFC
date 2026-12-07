@@ -1,3 +1,4 @@
+using NocIfc.Application.Features.Settings;
 using System.Globalization;
 using System.Text.Json.Nodes;
 using NocIfc.Application.Abstractions.Regional;
@@ -309,7 +310,7 @@ public sealed class RegionalDataQueries(IRegionalDataStore regionalData)
         try
         {
             var local = TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeMilliseconds((long)milliseconds),
-                TimeZoneInfo.FindSystemTimeZoneById("America/Chicago"));
+                SchedulerScheduleClock.CentralTimeZone);
             return local.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
         }
         catch (ArgumentOutOfRangeException)

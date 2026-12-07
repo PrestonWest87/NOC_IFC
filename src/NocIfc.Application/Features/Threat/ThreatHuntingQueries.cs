@@ -1,3 +1,4 @@
+using NocIfc.Application.Features.Settings;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
@@ -55,7 +56,7 @@ public sealed class ThreatHuntingQueries(IThreatHuntingStore hunting)
                 var key = row.IndicatorValue ?? "\0";
                 if (!cveGroups.TryGetValue(key, out var group))
                 {
-                    group = (row.IndicatorValue, row.Context ?? "Context unavailable.", detected, sourceLink, []);
+                    group = (row.IndicatorValue, IocContextText.Normalize(row.Context) ?? "Context unavailable.", detected, sourceLink, []);
                 }
                 group.Sources.Add(new ThreatHuntingSource(sourceLink, sourceTitle));
                 cveGroups[key] = group;
@@ -65,7 +66,7 @@ public sealed class ThreatHuntingQueries(IThreatHuntingStore hunting)
                 nonCve.Add(new ThreatHuntingIoc(
                     row.IndicatorType ?? "",
                     row.IndicatorValue,
-                    row.Context,
+                    IocContextText.Normalize(row.Context),
                     detected,
                     sourceLink,
                     [new ThreatHuntingSource(sourceLink, sourceTitle)],
@@ -184,7 +185,7 @@ public sealed class ThreatHuntingQueries(IThreatHuntingStore hunting)
         {
             return "Unknown";
         }
-        var zone = TimeZoneInfo.FindSystemTimeZoneById("America/Chicago");
+        var zone = SchedulerScheduleClock.CentralTimeZone;
         var utc = DateTime.SpecifyKind(timestamp.Value, DateTimeKind.Utc);
         return TimeZoneInfo.ConvertTimeFromUtc(utc, zone).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
     }

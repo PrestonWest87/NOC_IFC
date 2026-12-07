@@ -23,7 +23,7 @@ public sealed class AuthenticationService(
 {
     private static readonly HashSet<string> ValidThemes = new(StringComparer.Ordinal)
     {
-        "standard", "noc-terminal", "high-contrast", "cyberpunk", "solarized-dark", "midnight-ocean",
+        "standard", "standard-light", "noc-terminal", "high-contrast", "cyberpunk", "solarized-dark", "midnight-ocean",
         "arctic-command", "ember-watch", "forest-ops", "amethyst-grid", "slate-steel", "paper-light",
         "nordic-frost", "dracula-console", "synthwave", "desert-signal", "olive-command", "mono-ops",
         "rose-pine", "oceanic-teal", "copper-wire",
@@ -45,10 +45,10 @@ public sealed class AuthenticationService(
             return null;
         }
 
-        var token = Guid.NewGuid().ToString();
+        var token = CapabilityTokenHash.CreateToken();
         var user = await authentication.CreateSessionAsync(
             credential,
-            token,
+            CapabilityTokenHash.Sha256(token),
             DateTime.UtcNow,
             cancellationToken);
         if (user is null)
@@ -66,7 +66,7 @@ public sealed class AuthenticationService(
     }
 
     public Task RevokeSessionAsync(int userId, string token, CancellationToken cancellationToken) =>
-        authentication.RevokeSessionAsync(userId, token, cancellationToken);
+        authentication.RevokeSessionAsync(userId, CapabilityTokenHash.Sha256(token), cancellationToken);
 
     public async Task UpdateThemeAsync(int userId, string theme, CancellationToken cancellationToken)
     {
@@ -154,7 +154,7 @@ public sealed class AuthenticationService(
             throw new RegistrationException("This registration link is invalid, expired, or already used.");
         }
 
-        var token = Guid.NewGuid().ToString();
+        var token = CapabilityTokenHash.CreateToken();
         var now = DateTime.UtcNow;
         var user = await authentication.CompleteRegistrationAsync(
             tokenHash,
@@ -164,7 +164,7 @@ public sealed class AuthenticationService(
             (input.ContactInfo ?? "").Trim(),
             string.IsNullOrEmpty(input.DefaultShift) ? "No Shift" : input.DefaultShift.Trim(),
             theme,
-            token,
+            CapabilityTokenHash.Sha256(token),
             now,
             cancellationToken);
         if (user is null)

@@ -27,6 +27,21 @@ public sealed class DashboardController(
     public async Task<IActionResult> GetMetrics(CancellationToken cancellationToken) =>
         Ok(DashboardMetricsResponse.From(await dashboard.GetMetricsAsync(cancellationToken)));
 
+    /// <summary>Hourly history of the four Operational metrics (each hour's highest value), oldest first; 422 outside 1-720 hours.</summary>
+    [HttpGet("metric-history")]
+    [RequireAction("Tab: Dashboards -> Operational")]
+    public async Task<IActionResult> GetMetricHistory([FromQuery] int hours = 168, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return Ok((await dashboard.GetMetricHistoryAsync(hours, cancellationToken)).Select(DashboardMetricSampleResponse.From).ToArray());
+        }
+        catch (ArgumentOutOfRangeException exception)
+        {
+            return UnprocessableEntity(new { detail = exception.Message.Split(" (Parameter")[0] });
+        }
+    }
+
     [HttpGet("pinned-articles")]
     [RequireAction("Tab: Dashboards -> Operational")]
     public async Task<IActionResult> GetPinnedArticles(CancellationToken cancellationToken) =>

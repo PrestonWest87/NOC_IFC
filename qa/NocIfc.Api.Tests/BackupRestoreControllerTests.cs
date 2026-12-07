@@ -76,6 +76,7 @@ public sealed class BackupRestoreControllerTests
         public Task WaitForBackupOperationsIdleAsync(string operationId, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public BackupStatus GetStatus() => throw new NotSupportedException();
+        public ActiveBackup? GetActiveBackup() => null;
         public BackupEntry CreateBackup(string kind, string? reason = null, string? createdBy = null) => throw new NotSupportedException();
         public IReadOnlyList<BackupEntry> ListBackups() => throw new NotSupportedException();
         public FileStream OpenBackupRead(string backupId) => throw new NotSupportedException();

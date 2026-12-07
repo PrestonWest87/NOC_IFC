@@ -442,6 +442,50 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                     b.ToTable("daily_threat_scores", (string)null);
                 });
 
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.DashboardMetricHistory", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<int>("CloudCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("cloud_count")
+                        .HasDefaultValueSql("0");
+
+                    b.Property<int>("CveCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("cve_count")
+                        .HasDefaultValueSql("0");
+
+                    b.Property<int>("HazardCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("hazard_count")
+                        .HasDefaultValueSql("0");
+
+                    b.Property<string>("RecordedHour")
+                        .IsRequired()
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("recorded_hour");
+
+                    b.Property<int>("RssCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("rss_count")
+                        .HasDefaultValueSql("0");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "RecordedHour" }, "ix_dashboard_metric_history_recorded_hour")
+                        .IsUnique();
+
+                    b.ToTable("dashboard_metric_history", (string)null);
+                });
+
             modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.ElasticEvent", b =>
                 {
                     b.Property<string>("Id")
@@ -1845,20 +1889,23 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("id");
 
-                    b.Property<string>("Contact")
-                        .IsRequired()
-                        .HasColumnType("VARCHAR(255)")
-                        .HasColumnName("contact");
-
                     b.Property<string>("CreatedAt")
                         .IsRequired()
                         .HasColumnType("DATETIME")
                         .HasColumnName("created_at");
 
+                    b.Property<string>("Email")
+                        .HasColumnType("VARCHAR(254)")
+                        .HasColumnName("email");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("VARCHAR(128)")
                         .HasColumnName("name");
+
+                    b.Property<string>("Phone")
+                        .HasColumnType("VARCHAR(64)")
+                        .HasColumnName("phone");
 
                     b.Property<int?>("SiteId")
                         .HasColumnType("INTEGER")

@@ -8,7 +8,9 @@ This is the ASP.NET Core API composition root. It registers MVC controllers, Ope
 
 ## HTTP pipeline
 
-Controller model-validation failures are mapped through [`FastApiValidationResponseFactory`](Validation/FastApiValidationResponseFactory.md) to a compatibility-shaped 422. CORS origins come from `CORS_ORIGINS` or default to localhost production/dev UI origins; credentials, methods, and headers are allowed for those explicit origins. Pipeline order is WebSockets, routing, CORS, [`SessionAuthenticationMiddleware`](Middleware/SessionAuthenticationMiddleware.md), controllers, `/ws`, and `/openapi/v1.json`.
+Controller model-validation failures are mapped through [`FastApiValidationResponseFactory`](Validation/FastApiValidationResponseFactory.md) to a compatibility-shaped 422. CORS origins come from `CORS_ORIGINS` or default to localhost production/dev UI origins; credentials, methods, and headers are allowed for those explicit origins. Pipeline order is forwarded headers, WebSockets, routing, rate limiter, CORS, [`SessionAuthenticationMiddleware`](Middleware/SessionAuthenticationMiddleware.md), controllers, `/ws`, and `/openapi/v1.json`.
+
+`UseForwardedHeaders` applies `X-Forwarded-For` only from `172.16.0.0/12` (nginx reaches the API through the Docker bridge gateway) and loopback, so `RemoteIpAddress` is the real client for failed-login evidence, reset rate limiting, and the login limiter. `X-Forwarded-Proto` is left unprocessed because `BackupRestoreController` reads it directly. The `login` rate-limit policy is a fixed window of 10 requests per minute per client IP; rejections return `429` with `{detail:{code:"rate_limited",message}}`.
 
 ## Service registration
 

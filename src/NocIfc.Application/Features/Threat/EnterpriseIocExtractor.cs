@@ -139,8 +139,7 @@ public static class EnterpriseIocExtractor
     {
         var start = Math.Max(0, match.Index - ContextWindow);
         var end = Math.Min(text.Length, match.Index + match.Length + ContextWindow);
-        var context = text[start..end].Replace('\n', ' ').Replace("\r", "", StringComparison.Ordinal);
-        return $"...{context}...";
+        return IocContextText.Normalize($"...{text[start..end]}...")!;
     }
 
     private static bool IsPublicIp(string value)

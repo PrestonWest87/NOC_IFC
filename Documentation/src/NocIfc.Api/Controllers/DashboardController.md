@@ -8,7 +8,7 @@ Base route `/api/v1/dashboard`; all actions require Global Dashboards page. Endp
 
 ## Read and update surfaces
 
-Reads: operational metrics/pinned/live articles/hazards; daily threat trends and executive intel; latest internal-risk snapshot/history; and saved briefs filtered by the current user's available pages. `GET /briefs` explicitly resolves the authenticated context before calling `DashboardQueries`.
+Reads: operational metrics and their hourly history (`GET /metric-history`, 1-720 hours, 422 outside)/pinned/live articles/hazards; daily threat trends and executive intel; latest internal-risk snapshot/history; and saved briefs filtered by the current user's available pages. `GET /briefs` explicitly resolves the authenticated context before calling `DashboardQueries`.
 
 Writes/generation: internal risk snapshot, Unified/Global/Internal asynchronous briefs with process-local generation ID/status routes, pin/score article changes, BLUF generation, rolling SITREP summary, and scoring rationale. Generation endpoints return structured status/error bodies for compatibility; the `DashboardBriefGenerationState` performs long-running work outside the request and its progress routes separately check the relevant tab.
 

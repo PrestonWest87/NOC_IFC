@@ -1,4 +1,5 @@
 import axios from "axios";
+import { toast } from "./toast";
 
 /** Same-origin `/api/v1` client with Bearer attachment and 401/403 UI events. */
 const api = axios.create({
@@ -29,7 +30,12 @@ api.interceptors.response.use(
       window.dispatchEvent(new Event("noc:restore-in-progress"));
     } else if (err.response?.status === 403) {
       const detail = err.response?.data?.detail;
-      window.dispatchEvent(new CustomEvent("noc:permission-denied", { detail }));
+      toast({
+        key: "permission-denied",
+        tone: "warning",
+        title: "Permission required",
+        message: typeof detail === "string" ? detail : detail?.message || "You do not have permission to perform this action.",
+      });
       if (detail && typeof detail === "object" && typeof detail.message === "string") {
         err.response.data.detail = detail.message;
       }
@@ -39,9 +45,10 @@ api.interceptors.response.use(
 );
 
 /** Convert structured auth, permission, and network failures into operator-facing text. */
-export function getApiErrorMessage(error: any, fallback = "The request could not be completed."): string {
-  const status = error?.response?.status;
-  const detail = error?.response?.data?.detail;
+export function getApiErrorMessage(error: unknown, fallback = "The request could not be completed."): string {
+  const response = axios.isAxiosError(error) ? error.response : undefined;
+  const status = response?.status;
+  const detail = (response?.data as { detail?: string | { message?: string; permission?: string } } | undefined)?.detail;
   if (status === 401) return "Your session has expired. Sign in again.";
   if (status === 403) {
     if (detail && typeof detail === "object") {
@@ -55,8 +62,13 @@ export function getApiErrorMessage(error: any, fallback = "The request could not
   }
   if (typeof detail === "string" && detail) return detail;
   if (detail && typeof detail === "object" && detail.message) return detail.message;
-  if (!error?.response) return "Unable to reach the server. Check your connection and try again.";
-  return error?.message || fallback;
+  if (!response) {
+    // Only an Axios error without a response is a network failure; other errors happened in the browser (e.g. invalid JSON).
+    if (axios.isAxiosError(error)) return "Unable to reach the server. Check your connection and try again.";
+    if (error instanceof SyntaxError) return "The file is not valid JSON.";
+    return (error as Error)?.message || fallback;
+  }
+  return (error as Error).message || fallback;
 }
 
 /** Shared Axios instance used by pages, hooks, and components. */

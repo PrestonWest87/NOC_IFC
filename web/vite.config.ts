@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import type { Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
 
 const apiUrl = process.env.VITE_API_URL || "http://localhost:8102";
 const maplibreDist = fileURLToPath(new URL("./node_modules/maplibre-gl/dist/", import.meta.url));
@@ -37,19 +38,15 @@ function patchLumaRendererInfo(source: string): string {
     .replace(lumaExtensionRead, "const ext = isFirefox ? undefined : extensions.WEBGL_debug_renderer_info;");
 }
 
-/** Apply the dependency-optimizer patch to MapLibre and luma.gl source modules. */
+/** Apply the browser-compatibility patches while Vite pre-bundles dependencies with Rolldown. */
 function browserCompatibilityOptimizer() {
   return {
     name: "browser-compatibility-optimizer",
-    setup(build) {
-      build.onLoad({ filter: /\/maplibre-gl\/dist\/maplibre-gl\.mjs$/ }, ({ path }) => ({
-        contents: patchMaplibreUserSelect(readFileSync(path, "utf8")),
-        loader: "js",
-      }));
-      build.onLoad({ filter: /\/@luma\.gl\/webgl\/dist\/adapter\/device-helpers\/webgl-device-info\.js$/ }, ({ path }) => ({
-        contents: patchLumaRendererInfo(readFileSync(path, "utf8")),
-        loader: "js",
-      }));
+    load(id: string) {
+      const path = id.split("?", 1)[0].replaceAll("\\", "/");
+      if (path.endsWith("/maplibre-gl/dist/maplibre-gl.mjs")) return patchMaplibreUserSelect(readFileSync(path, "utf8"));
+      if (path.endsWith("/@luma.gl/webgl/dist/adapter/device-helpers/webgl-device-info.js")) return patchLumaRendererInfo(readFileSync(path, "utf8"));
+      return null;
     },
   };
 }
@@ -119,9 +116,9 @@ function maplibreAssets(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), maplibreAssets(), lumaFirefoxRendererInfo()],
+  plugins: [react(), tailwindcss(), maplibreAssets(), lumaFirefoxRendererInfo()],
   optimizeDeps: {
-    esbuildOptions: {
+    rolldownOptions: {
       plugins: [browserCompatibilityOptimizer()],
     },
   },

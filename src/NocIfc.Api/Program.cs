@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
 using NocIfc.Api.Validation;
 using NocIfc.Application.Abstractions.Elastic;
@@ -43,6 +45,26 @@ builder.Services.AddControllers();
 builder.Services.Configure<ApiBehaviorOptions>(options =>
     options.InvalidModelStateResponseFactory = FastApiValidationResponseFactory.Create);
 builder.Services.AddOpenApi();
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    // Proto stays unprocessed: BackupRestoreController reads the raw X-Forwarded-Proto header.
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor;
+    // nginx reaches the API through the Docker bridge gateway (host-gateway); only trust that range.
+    options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("172.16.0.0/12"));
+});
+builder.Services.AddRateLimiter(options =>
+{
+    options.AddPolicy("login", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+    options.OnRejected = (rejected, cancellationToken) =>
+    {
+        rejected.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        return new ValueTask(rejected.HttpContext.Response.WriteAsJsonAsync(
+            new { detail = new { code = "rate_limited", message = "Too many sign-in attempts. Wait a minute and try again." } },
+            cancellationToken));
+    };
+});
 var corsOrigins = (builder.Configuration["CORS_ORIGINS"]
     ?? "http://localhost:8501,http://localhost:5173")
     .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -237,8 +259,10 @@ builder.Services.AddScoped<ISiteTypeDirectory, SqliteSiteTypeDirectory>();
 builder.Services.AddScoped<SiteTypeQueries>();
 
 var app = builder.Build();
+app.UseForwardedHeaders();
 app.UseWebSockets();
 app.UseRouting();
+app.UseRateLimiter();
 app.UseCors();
 app.UseMiddleware<SessionAuthenticationMiddleware>();
 app.MapControllers();

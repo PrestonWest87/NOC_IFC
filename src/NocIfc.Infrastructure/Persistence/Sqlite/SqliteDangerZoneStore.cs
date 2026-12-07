@@ -115,6 +115,8 @@ public sealed class SqliteDangerZoneStore(SqliteConnectionFactory connections) :
             cancellationToken, ("$cutoff", hours12));
         await ExecuteAsync(connection, transaction, "DELETE FROM bgp_anomalies WHERE detected_at < $cutoff",
             cancellationToken, ("$cutoff", hours12));
+        await ExecuteAsync(connection, transaction, "DELETE FROM dashboard_metric_history WHERE recorded_hour < $cutoff",
+            cancellationToken, ("$cutoff", days30));
         await ExecuteAsync(connection, transaction, "DELETE FROM cve_items WHERE date_added < $cutoff",
             cancellationToken, ("$cutoff", days7));
         await ExecuteAsync(connection, transaction,
@@ -131,6 +133,9 @@ public sealed class SqliteDangerZoneStore(SqliteConnectionFactory connections) :
             cancellationToken, ("$cutoff", days90));
         await ExecuteAsync(connection, transaction, "DELETE FROM elastic_events WHERE timestamp < $cutoff",
             cancellationToken, ("$cutoff", hours72));
+        await ExecuteAsync(connection, transaction,
+            "DELETE FROM user_sessions WHERE created_at IS NULL OR created_at < $cutoff",
+            cancellationToken, ("$cutoff", FormatDate(nowUtc - SqliteUserSessionResolver.SessionLifetime)));
         await ExecuteAsync(connection, transaction, "DELETE FROM failed_login_attempts WHERE attempted_at < $cutoff",
             cancellationToken, ("$cutoff", hours24));
         await ExecuteAsync(connection, transaction,

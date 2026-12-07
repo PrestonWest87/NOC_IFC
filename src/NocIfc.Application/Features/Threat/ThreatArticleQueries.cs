@@ -48,8 +48,14 @@ public sealed class ThreatArticleQueries(IThreatArticleStore articles)
             category, categoryFilter, page, pageSize, searchTerm, minimumScore, cancellationToken);
     }
 
-    public Task<ThreatArticleDetail?> GetDetailAsync(int articleId, CancellationToken cancellationToken) =>
-        articles.GetDetailAsync(articleId, cancellationToken);
+    public async Task<ThreatArticleDetail?> GetDetailAsync(int articleId, CancellationToken cancellationToken)
+    {
+        var detail = await articles.GetDetailAsync(articleId, cancellationToken);
+        return detail is null ? null : detail with
+        {
+            Iocs = detail.Iocs.Select(ioc => ioc with { Context = IocContextText.Normalize(ioc.Context) }).ToArray(),
+        };
+    }
 
     public Task<IReadOnlyList<ThreatArticle>> GetByIdsAsync(
         IReadOnlyList<int> articleIds,

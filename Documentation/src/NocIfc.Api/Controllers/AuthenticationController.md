@@ -10,7 +10,7 @@
 |---|---|
 | `GET register/validate` | Resolves the invite token; returns a sanitized invite or 400 for invalid/expired/used. |
 | `POST register` | Maps `RegistrationRequest` to the application command; returns user/token or 400 on `RegistrationException`. |
-| `POST login` | Allows an empty body to preserve FastAPI-style per-field 422 errors, authenticates, returns a sanitized profile/token, or generic 401. Failed credentials are recorded for optional threshold alerting. |
+| `POST login` | Rate-limited by the `login` policy (10 per minute per client IP, `429` when exceeded). Allows an empty body to preserve FastAPI-style per-field 422 errors, authenticates, returns a sanitized profile/token, or generic 401. Failed credentials are recorded for optional threshold alerting. |
 | `POST request-password-reset` | Submits identifier plus remote IP; always returns generic accepted text and asynchronously notifies eligible reviewers after the response. |
 | `POST reset-password` | Completes a capability reset; returns 200 or safe invalid-token/validation response. |
 

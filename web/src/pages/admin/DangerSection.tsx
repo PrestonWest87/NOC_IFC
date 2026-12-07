@@ -1,0 +1,149 @@
+import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { BellOff, CloudOff, Database, Eraser, ShieldAlert, Trash2, Wrench, type LucideIcon } from "lucide-react";
+import { SectionHeader } from "../../components/ui/SectionNav";
+import { Panel } from "../../components/ui/PageShell";
+import { ConfirmButton } from "../../components/ui/ConfirmButton";
+import { Checkbox, Field, Input, Select } from "../../components/ui/Form";
+import { Notice } from "../../components/ui/Badge";
+import api, { getApiErrorMessage } from "../../utils/api";
+import { toast } from "../../utils/toast";
+
+type Action = {
+  key: string;
+  label: string;
+  /** What the server actually deletes (see DangerZoneCommands / SqliteDangerZoneStore). */
+  description: string;
+  endpoint: string;
+  icon: LucideIcon;
+  success: string;
+  /** Word the operator must type to confirm. */
+  confirmWord?: string;
+};
+
+const ACTIONS: Action[] = [
+  { key: "crime", label: "Clear crime data", description: "Deletes every perimeter crime incident.", endpoint: "/admin/nuke/crime", icon: ShieldAlert, success: "Crime data cleared", confirmWord: "CLEAR" },
+  { key: "weather", label: "Clear weather data", description: "Deletes regional hazards and the cached hazard map layers, and resets every site's SPC risk to None.", endpoint: "/admin/nuke/weather", icon: CloudOff, success: "Weather data cleared", confirmWord: "CLEAR" },
+  { key: "alerts", label: "Clear SolarWinds alerts", description: "Deletes every stored SolarWinds alert, active and historical, from the AIOps board.", endpoint: "/rca/nuke-alerts", icon: BellOff, success: "Alerts cleared", confirmWord: "CLEAR" },
+  { key: "events", label: "Clear timeline events", description: "Deletes every RCA timeline event.", endpoint: "/rca/clear-events", icon: Eraser, success: "Timeline events cleared", confirmWord: "CLEAR" },
+  { key: "maintenance", label: "Run retention cleanup", description: "Runs the scheduled retention cleanup now: deletes articles, alerts, hazards, outages, and other records older than their retention windows. Pinned articles are kept.", endpoint: "/admin/maintenance", icon: Wrench, success: "Retention cleanup finished" },
+];
+
+/** Tables the server allows clearing in bulk, by model name. */
+const CLEARABLE_MODELS: { model: string; label: string; note?: string }[] = [
+  { model: "Article", label: "Articles" },
+  { model: "ExtractedIOC", label: "Extracted IOCs" },
+  { model: "CloudOutage", label: "Cloud outages" },
+  { model: "FeedSource", label: "RSS feeds" },
+  { model: "Keyword", label: "Scoring keywords" },
+  { model: "MonitoredLocation", label: "Monitored locations", note: "also deletes every site contact" },
+];
+
+/** Models the server allows deleting by ID. */
+const DELETABLE_MODELS = [
+  { model: "Keyword", label: "Keyword" },
+  { model: "FeedSource", label: "RSS feed" },
+  { model: "SavedReport", label: "Saved report" },
+];
+
+/** Irreversible data actions. Administrator-only; every action is confirmed in a dialog, destructive ones by typing a word. */
+export function DangerSection({ isAdmin }: { isAdmin: boolean }) {
+  return (
+    <div className="grid gap-5">
+      <SectionHeader title="Danger zone" description="Irreversible data operations." />
+      {!isAdmin ? <Notice>Destructive database and alert actions are reserved for administrators.</Notice> : (
+        <>
+          <Notice tone="danger">These actions cannot be undone. Take an encrypted full backup in Backup & restore first.</Notice>
+          <ClearTables />
+          <Panel flush title="Clear operational data">
+            <ul className="divide-y divide-line">
+              {ACTIONS.map(action => <ActionRow key={action.key} action={action} />)}
+            </ul>
+          </Panel>
+          <DeleteRecord />
+        </>
+      )}
+    </div>
+  );
+}
+
+function useDangerMutation<T>(mutationFn: (value: T) => Promise<unknown>, success: string, failure: string, onDone?: () => void) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: () => {
+      toast({ tone: "success", title: success });
+      queryClient.invalidateQueries();
+      onDone?.();
+    },
+    onError: error => toast({ tone: "danger", title: failure, message: getApiErrorMessage(error) }),
+  });
+}
+
+function ClearTables() {
+  const [selected, setSelected] = useState<string[]>([]);
+  const clear = useDangerMutation((models: string[]) => api.post("/admin/nuke", models), "Tables cleared", "Tables not cleared", () => setSelected([]));
+  const toggle = (model: string) => setSelected(current => current.includes(model) ? current.filter(item => item !== model) : [...current, model]);
+  const names = CLEARABLE_MODELS.filter(item => selected.includes(item.model)).map(item => item.label);
+
+  return (
+    <Panel title={<span className="inline-flex items-center gap-2"><Database className="size-4 text-accent-red" aria-hidden />Clear tables</span>}
+      description="Delete every row in the selected tables.">
+      <div className="grid gap-x-6 gap-y-2 sm:grid-cols-2 xl:grid-cols-3">
+        {CLEARABLE_MODELS.map(item => (
+          <Checkbox key={item.model} checked={selected.includes(item.model)} onChange={() => toggle(item.model)}
+            label={<span>{item.label}{item.note && <span className="text-fg-muted"> — {item.note}</span>}</span>} />
+        ))}
+      </div>
+      <div className="mt-4 border-t border-line pt-4">
+        <ConfirmButton size="sm" icon={Trash2} disabled={selected.length === 0} loading={clear.isPending} requireText="CLEAR"
+          confirmTitle={`Clear ${selected.length} table${selected.length === 1 ? "" : "s"}?`} confirmDescription={`Every row is deleted from: ${names.join(", ")}.`}
+          confirmLabel="Clear tables" onConfirm={() => clear.mutate(selected)}>Clear selected tables</ConfirmButton>
+      </div>
+    </Panel>
+  );
+}
+
+function ActionRow({ action }: { action: Action }) {
+  const run = useDangerMutation(() => api.post(action.endpoint), action.success, `${action.label} failed`);
+  const Icon = action.icon;
+  return (
+    <li className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex items-start gap-3">
+        <Icon className="mt-0.5 size-4 shrink-0 text-accent-red" aria-hidden />
+        <div>
+          <p className="text-[13px] font-semibold text-fg">{action.label}</p>
+          <p className="mt-0.5 max-w-prose text-xs text-fg-muted">{action.description}</p>
+        </div>
+      </div>
+      <ConfirmButton size="sm" variant={action.confirmWord ? "danger" : "secondary"} loading={run.isPending} className="shrink-0"
+        confirmTitle={`${action.label}?`} confirmDescription={action.description} confirmLabel={action.label} requireText={action.confirmWord}
+        onConfirm={() => run.mutate(undefined)}>{action.label}</ConfirmButton>
+    </li>
+  );
+}
+
+function DeleteRecord() {
+  const [record, setRecord] = useState({ model_name: DELETABLE_MODELS[0].model, record_id: "" });
+  const remove = useDangerMutation(
+    ({ model_name, record_id }: typeof record) => api.delete("/admin/record", { params: { model_name, record_id: Number(record_id) } }),
+    "Record deleted", "Record not deleted", () => setRecord(current => ({ ...current, record_id: "" })),
+  );
+  const label = DELETABLE_MODELS.find(item => item.model === record.model_name)?.label ?? record.model_name;
+
+  return (
+    <Panel title={<span className="inline-flex items-center gap-2"><Trash2 className="size-4 text-accent-red" aria-hidden />Delete a single record</span>} description="Remove one row by type and ID.">
+      <div className="grid items-end gap-3 sm:grid-cols-[220px_160px_auto]">
+        <Field label="Record type">
+          <Select value={record.model_name} onChange={e => setRecord({ ...record, model_name: e.target.value })}>
+            {DELETABLE_MODELS.map(item => <option key={item.model} value={item.model}>{item.label}</option>)}
+          </Select>
+        </Field>
+        <Field label="Record ID"><Input type="number" min={1} placeholder="123" value={record.record_id} onChange={e => setRecord({ ...record, record_id: e.target.value })} /></Field>
+        <ConfirmButton icon={Trash2} loading={remove.isPending} disabled={!(Number(record.record_id) > 0)} className="justify-self-start"
+          confirmTitle={`Delete ${label.toLowerCase()} #${record.record_id}?`} confirmDescription="The record is permanently removed." confirmLabel="Delete record"
+          onConfirm={() => remove.mutate(record)}>Delete</ConfirmButton>
+      </div>
+    </Panel>
+  );
+}

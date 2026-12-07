@@ -37,6 +37,51 @@ public sealed class SqliteOperationalDashboardStore(SqliteConnectionFactory conn
             reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2), reader.GetInt32(3));
     }
 
+    public async Task RecordMetricSampleAsync(DateTime hourUtc, DashboardMetrics metrics, CancellationToken cancellationToken)
+    {
+        await using var connection = connections.Create();
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO dashboard_metric_history (recorded_hour, rss_count, cve_count, hazard_count, cloud_count)
+            VALUES ($hour, $rss, $cve, $hazard, $cloud)
+            ON CONFLICT(recorded_hour) DO UPDATE SET
+                rss_count = MAX(dashboard_metric_history.rss_count, excluded.rss_count),
+                cve_count = MAX(dashboard_metric_history.cve_count, excluded.cve_count),
+                hazard_count = MAX(dashboard_metric_history.hazard_count, excluded.hazard_count),
+                cloud_count = MAX(dashboard_metric_history.cloud_count, excluded.cloud_count)
+            """;
+        command.Parameters.AddWithValue("$hour", FormatDate(hourUtc));
+        command.Parameters.AddWithValue("$rss", metrics.RssCount);
+        command.Parameters.AddWithValue("$cve", metrics.CveCount);
+        command.Parameters.AddWithValue("$hazard", metrics.HazardCount);
+        command.Parameters.AddWithValue("$cloud", metrics.CloudCount);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<DashboardMetricSample>> GetMetricHistoryAsync(DateTime sinceUtc, CancellationToken cancellationToken)
+    {
+        await using var connection = connections.Create();
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT recorded_hour, rss_count, cve_count, hazard_count, cloud_count
+            FROM dashboard_metric_history
+            WHERE recorded_hour >= $since
+            ORDER BY recorded_hour ASC
+            """;
+        command.Parameters.AddWithValue("$since", FormatDate(sinceUtc));
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var samples = new List<DashboardMetricSample>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            samples.Add(new DashboardMetricSample(
+                DateTime.SpecifyKind(reader.GetDateTime(0), DateTimeKind.Utc),
+                new DashboardMetrics(reader.GetInt32(1), reader.GetInt32(2), reader.GetInt32(3), reader.GetInt32(4))));
+        }
+        return samples;
+    }
+
     public async Task<IReadOnlyList<DashboardRegionalHazard>> GetHazardsAsync(
         DateTime nowUtc,
         int limit,
