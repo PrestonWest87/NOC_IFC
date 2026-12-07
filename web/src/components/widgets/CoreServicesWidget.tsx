@@ -1,5 +1,8 @@
 import axios from "axios";
+import { useQuery } from "@tanstack/react-query";
 import { Wrench } from "lucide-react";
+import api from "../../utils/api";
+import { activeIncidents, useActiveCloudOutages } from "../../pages/threat-telemetry/cloud";
 import { useSystemStatus, type ProcessHealth, type SystemStatus } from "../../hooks/useSystemStatus";
 import { useAppStore } from "../../store/useAppStore";
 import { StatusMetric, type Level } from "./StatusMetric";
@@ -26,14 +29,24 @@ function processTick(key: string, label: string, status: SystemStatus | undefine
   return { key, label, level, detail: `${label}: ${process.state ?? process.status} · heartbeat ${age}s ago` };
 }
 
+/** Business cloud platforms the NOC depends on, tracked through Cloud services. */
+const CORE_PROVIDERS = ["SAP", "AWS", "Azure"] as const;
+
 /**
- * Core services: one metric that rolls up API reachability, database readiness, worker and webhook heartbeats, and
- * (for AIOps users) the live WebSocket feed, each listed on hover, plus a Maintenance chip during restores.
- * Polls `/system/status` every 15 seconds.
+ * Core services: one metric that rolls up API reachability, database readiness, worker and webhook heartbeats,
+ * (for AIOps users) the live WebSocket feed, and (for Cloud services users) SAP, AWS, and Azure incidents, each
+ * listed on hover, plus a Maintenance chip during restores. Polls `/system/status` every 15 seconds.
  */
-export function CoreServicesWidget({ showLiveFeed }: { showLiveFeed: boolean }) {
+export function CoreServicesWidget({ showLiveFeed, showCloud }: { showLiveFeed: boolean; showCloud: boolean }) {
   const connected = useAppStore(state => state.connected);
   const query = useSystemStatus();
+  const cloud = useActiveCloudOutages(showCloud);
+  const providerConfig = useQuery({
+    queryKey: ["cloud-provider-config"],
+    queryFn: () => api.get<{ sap_configured: boolean }>("/threat/cloud-provider-config").then(response => response.data),
+    staleTime: 300000,
+    enabled: showCloud,
+  });
 
   // An HTTP response other than a 5xx means the API answered; a network error or 5xx means it did not.
   // During a database restore the API answers 503 `restore_in_progress`: that is maintenance, not an outage.
@@ -62,6 +75,20 @@ export function CoreServicesWidget({ showLiveFeed }: { showLiveFeed: boolean }) 
   ];
   if (showLiveFeed) {
     ticks.push({ key: "feed", label: "Live feed", level: connected ? "ok" : "warn", detail: connected ? "Live feed: connected" : "Live feed: reconnecting" });
+  }
+  if (showCloud) {
+    const active = activeIncidents(cloud.data);
+    for (const provider of CORE_PROVIDERS) {
+      const incidents = active.filter(outage => outage.provider === provider);
+      const tick = (level: Level, detail: string): Tick => ({ key: provider, label: provider, level, detail: `${provider}: ${detail}` });
+      ticks.push(
+        cloud.isPending ? tick("unknown", "checking provider status")
+        : cloud.isError ? tick("unknown", "provider status unavailable")
+        : provider === "SAP" && providerConfig.data?.sap_configured === false ? tick("unknown", "no tenant status feed configured (Administration → Application settings)")
+        : incidents.length ? tick("warn", `${incidents.length} active incident${incidents.length === 1 ? "" : "s"} · ${incidents[0].title || incidents[0].service || "incident"}`)
+        : tick("ok", "no active incidents"),
+      );
+    }
   }
 
   return (

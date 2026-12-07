@@ -1858,6 +1858,7 @@ public partial class NocIfcDbContext : DbContext
                 .HasColumnType("FLOAT")
                 .HasColumnName("elastic_request_timeout");
             entity.Property(e => e.ElasticUrl).HasColumnName("elastic_url");
+            entity.Property(e => e.SapStatusFeedUrl).HasColumnName("sap_status_feed_url");
             entity.Property(e => e.ElasticVerifyCerts)
                 .HasColumnType("BOOLEAN")
                 .HasColumnName("elastic_verify_certs");

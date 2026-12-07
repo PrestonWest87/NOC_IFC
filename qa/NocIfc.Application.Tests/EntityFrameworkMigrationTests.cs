@@ -133,6 +133,12 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "column users.clock_24h type=BOOLEAN notnull=1 default=0 pk=0",
     ];
 
+    // AddSapStatusFeedUrl: administrator override for the SAP tenant status feed.
+    private static readonly string[] SapStatusFeedLines =
+    [
+        "column system_config.sap_status_feed_url type=TEXT notnull=0 default=null pk=0",
+    ];
+
     private static IReadOnlyList<string> LatestSchema() => SchemaSnapshot.AlembicBaseline()
         .Where(line => !RemovedGmailColumns.Any(column => line.StartsWith($"column system_config.{column} ", StringComparison.Ordinal)))
         .Concat(ResourceManagementLines)
@@ -141,6 +147,7 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         .Concat(ReadinessBriefLines)
         .Concat(EquipmentCategoryLines)
         .Concat(UserClockLines)
+        .Concat(SapStatusFeedLines)
         .Order(StringComparer.Ordinal)
         .ToArray();
 

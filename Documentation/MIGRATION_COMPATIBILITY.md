@@ -32,6 +32,7 @@ If the legacy crime-dispatch column is missing, adoption adds it, marks existing
 | `AddReadinessBrief` | Adds nullable `system_config.readiness_brief` and `readiness_brief_time`. | Additive only; there is no brief until one is generated. |
 | `AddEquipmentCategories` | Adds `equipment_categories` and replaces the `equipment.category` CHECK with a foreign key to it (EF table rebuild of `equipment`). | The three former types are seeded first, so every existing item keeps its type. `Down` fails while any item uses an added type; recategorize those items first. |
 | `AddUserClock24h` | Adds `users.clock_24h` (BOOLEAN NOT NULL DEFAULT 0). | Additive only; every existing user starts with the 12-hour clock. `Down` drops the column. |
+| `AddSapStatusFeedUrl` | Adds nullable `system_config.sap_status_feed_url`. | Additive only; NULL falls back to `SAP_STATUS_FEED_URL`. `Down` drops the column. |
 
 A test pins the fresh schema to the Alembic baseline plus exactly the changes in this table.
 

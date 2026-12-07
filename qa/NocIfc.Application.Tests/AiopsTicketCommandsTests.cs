@@ -82,7 +82,7 @@ public sealed class AiopsTicketCommandsTests
     {
         public Task<OperationalIntegrationSettings> GetAsync(CancellationToken cancellationToken) =>
             Task.FromResult(new OperationalIntegrationSettings(
-                "", ticketEmail, "", "", "", "", false, true, "", 15, 500, "", "",
+                "", ticketEmail, "", "", "", "", false, true, "", 15, 500, "", "", "",
                 new Dictionary<string, string>()));
 
         public Task<ElasticClientSettings> GetElasticClientSettingsAsync(CancellationToken cancellationToken) =>

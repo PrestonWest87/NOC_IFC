@@ -125,6 +125,7 @@ The checked-in `.env.example` is the complete environment template, and [the env
 | `BACKUP_MAX_BYTES` | `10737418240` | Maximum encrypted full-backup and restore-upload size in bytes |
 | `CRIME_ALERT_SMS` | SMS gateway address | Crime notifications |
 | `CRIME_ALERT_EMAIL` | Email address | Crime notifications |
+| `SAP_STATUS_FEED_URL` | RSS/Atom URL | SAP tenant status in Cloud services and Core Services |
 | `WEBHOOK_HMAC_SECRET` | Shared signing secret | Signed SolarWinds webhooks |
 | `WEBHOOK_SIGNATURE_HEADER` | `X-SolarWinds-Signature` | Webhook signature header name |
 | `WEBHOOK_TIMESTAMP_HEADER` | `X-SolarWinds-Timestamp` | Webhook timestamp header name |

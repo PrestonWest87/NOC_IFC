@@ -51,7 +51,7 @@ public sealed class TieredAlertEscalationDeliveryTests
         public Task<OperationalIntegrationSettings> GetAsync(CancellationToken cancellationToken) =>
             Task.FromResult(new OperationalIntegrationSettings(
                 "", "tickets@example.test", "notify@example.test", "noc@example.test", "itnetwork@example.test",
-                "", false, true, "", 15, 500, "", "", new Dictionary<string, string>()));
+                "", false, true, "", 15, 500, "", "", "", new Dictionary<string, string>()));
 
         public Task<ElasticClientSettings> GetElasticClientSettingsAsync(CancellationToken cancellationToken) =>
             Task.FromResult(new ElasticClientSettings("", "", true, "", 15, 500));

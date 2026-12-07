@@ -22,6 +22,7 @@ public sealed class OperationalIntegrationSettingsCommandsTests
             1000,
             null,
             null,
+            null,
             new HashSet<string>(["risk_alert_recipients", "elastic_url", "elastic_api_key", "elastic_verify_certs", "elastic_ca_certs", "elastic_request_timeout", "elastic_max_results"], StringComparer.Ordinal));
 
         await commands.SaveAsync(update, 7, CancellationToken.None);
@@ -40,7 +41,7 @@ public sealed class OperationalIntegrationSettingsCommandsTests
         var store = new StubStore();
         var commands = new OperationalIntegrationSettingsCommands(store);
         var reset = new OperationalIntegrationSettingsUpdate(
-            null, null, null, null, null, null, null, null, null, null, null, null, null,
+            null, null, null, null, null, null, null, null, null, null, null, null, null, null,
             new HashSet<string>(["elastic_url"], StringComparer.Ordinal));
         await commands.SaveAsync(reset, 7, CancellationToken.None);
         Assert.Contains("elastic_url", store.Saved!.ProvidedFields);
@@ -59,6 +60,18 @@ public sealed class OperationalIntegrationSettingsCommandsTests
             ProvidedFields = new HashSet<string>(["elastic_url"], StringComparer.Ordinal),
         };
         await Assert.ThrowsAsync<ArgumentException>(() => commands.SaveAsync(credentialUrl, 7, CancellationToken.None));
+
+        var sapFeed = reset with
+        {
+            SapStatusFeedUrl = " https://tenant.example.com/status/rss?token=abc ",
+            ProvidedFields = new HashSet<string>(["sap_status_feed_url"], StringComparer.Ordinal),
+        };
+        await commands.SaveAsync(sapFeed, 7, CancellationToken.None);
+        Assert.Equal("https://tenant.example.com/status/rss?token=abc", store.Saved!.SapStatusFeedUrl);
+        await Assert.ThrowsAsync<ArgumentException>(() => commands.SaveAsync(
+            sapFeed with { SapStatusFeedUrl = "https://user:secret@tenant.example.com/rss" }, 7, CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => commands.SaveAsync(
+            sapFeed with { SapStatusFeedUrl = "file:///etc/passwd" }, 7, CancellationToken.None));
 
         var invalidTimeout = reset with
         {
@@ -82,7 +95,7 @@ public sealed class OperationalIntegrationSettingsCommandsTests
 
         public Task<OperationalIntegrationSettings> GetAsync(CancellationToken cancellationToken) =>
             Task.FromResult(new OperationalIntegrationSettings(
-                "", "", "", "", "", "", false, true, "", 15, 500, "", "",
+                "", "", "", "", "", "", false, true, "", 15, 500, "", "", "",
                 new Dictionary<string, string>()));
 
         public Task<ElasticClientSettings> GetElasticClientSettingsAsync(CancellationToken cancellationToken) =>

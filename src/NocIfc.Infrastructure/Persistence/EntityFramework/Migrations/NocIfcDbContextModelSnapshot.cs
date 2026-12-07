@@ -2783,6 +2783,10 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                         .HasColumnType("DATETIME")
                         .HasColumnName("rolling_summary_time");
 
+                    b.Property<string>("SapStatusFeedUrl")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("sap_status_feed_url");
+
                     b.Property<int>("SchedulerAppliedRevision")
                         .HasColumnType("INTEGER")
                         .HasColumnName("scheduler_applied_revision");

@@ -354,6 +354,7 @@ The schema EF adopted is Alembic head `20261125_0025`; revisions `20261111_0012`
 | `elastic_max_results` | Integer | YES | NULL | — | Database override; NULL uses `ELASTIC_MAX_RESULTS` |
 | `crime_alert_sms` | Text | YES | NULL | — | Database override; NULL uses `CRIME_ALERT_SMS` |
 | `crime_alert_email` | Text | YES | NULL | — | Database override; NULL uses `CRIME_ALERT_EMAIL` |
+| `sap_status_feed_url` | Text | YES | NULL | — | Database override; NULL uses `SAP_STATUS_FEED_URL`. SAP tenant RSS/Atom status feed |
 | `failed_login_alert_enabled` | Boolean | NO | `False` | — |
 | `failed_login_alert_recipients` | Text | NO | `""` | — |
 | `failed_login_alert_threshold` | Integer | NO | `5` | — |

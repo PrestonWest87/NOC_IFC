@@ -179,6 +179,10 @@ Generates an AI BLUF summary for an article.
 
 Requires `Tab: Threat Telemetry -> Cloud Services`. Returns public-feed freshness plus incident status for Outlook/Exchange Online, Teams, SharePoint, OneDrive, Microsoft 365 Apps, Admin Center, Entra ID, Defender, and Power Platform. A service without a matching active notice is labeled “No active incident reported”; this is not a tenant-specific connectivity check.
 
+### GET /threat/cloud-provider-config
+
+Requires `Tab: Threat Telemetry -> Cloud Services`. Returns `{"sap_configured": bool}`: whether an SAP tenant status feed is configured. The URL itself is returned only by the integration settings endpoint.
+
 ### GET /threat/crime-incidents?hours_back=24&max_distance=1.0
 
 ### GET /threat/articles?category=live&cat_filter=All&page=1&page_size=20&search_term=&min_score=0
@@ -440,8 +444,8 @@ Associated circuit IDs must reference one existing Network Orders & Circuits row
 ## Application Settings (`/application-settings`)
 
 - `GET /application-settings` and `PUT /application-settings` — global application defaults and failed-login alert settings.
-- `GET /application-settings/integrations` — requires `Action: Manage Application Settings`; returns effective notification and Elastic settings plus environment/database source markers. The Elastic API key value is never returned.
-- `PUT /application-settings/integrations` — saves alert destinations and Elastic settings; writes require `Action: Manage Application Settings`. Explicit `null` resets a field to its environment value, while blank optional values disable that override.
+- `GET /application-settings/integrations` — requires `Action: Manage Application Settings`; returns effective notification, Elastic, and SAP status feed (`sap_status_feed_url`) settings plus environment/database source markers. The Elastic API key value is never returned.
+- `PUT /application-settings/integrations` — saves alert destinations, Elastic settings, and the SAP status feed URL (HTTP(S), no credentials or fragment; a query string such as a tenant token is kept); writes require `Action: Manage Application Settings`. Explicit `null` resets a field to its environment value, while blank optional values disable that override.
 - `GET /application-settings/risk-scoring` and `PUT /application-settings/risk-scoring` — writes require `Action: Adjust Risk Scoring Overrides`.
 - `GET /application-settings/scheduler` — registered jobs, defaults, bounds, and current schedules.
 - `PATCH /application-settings/scheduler/jobs/{job_key}` — writes require `Action: Manage Scheduler Settings`; settings are bounded and reloaded by the worker without restart.

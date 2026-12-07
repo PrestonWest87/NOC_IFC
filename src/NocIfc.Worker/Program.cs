@@ -48,7 +48,8 @@ var integrationEnvironment = new IntegrationEnvironmentSettings(
     ReadDouble(builder.Configuration["elastic_request_timeout"], 15, "ELASTIC_REQUEST_TIMEOUT"),
     ReadInteger(builder.Configuration["elastic_max_results"], 500, "ELASTIC_MAX_RESULTS"),
     builder.Configuration["crime_alert_sms"],
-    builder.Configuration["crime_alert_email"]);
+    builder.Configuration["crime_alert_email"],
+    builder.Configuration["sap_status_feed_url"] ?? "");
 var arkansasFireCoverage = ArkansasFireCoverage.LoadBundled();
 
 builder.Services.AddSingleton(new SqliteConnectionFactory(databaseUrl));

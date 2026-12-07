@@ -16,7 +16,8 @@ public sealed record IntegrationEnvironmentSettings(
     double ElasticRequestTimeout,
     int ElasticMaxResults,
     string? CrimeAlertSms,
-    string? CrimeAlertEmail);
+    string? CrimeAlertEmail,
+    string SapStatusFeedUrl);
 
 public sealed record OperationalIntegrationSettings(
     string RiskAlertRecipients,
@@ -32,6 +33,7 @@ public sealed record OperationalIntegrationSettings(
     int ElasticMaxResults,
     string CrimeAlertSms,
     string CrimeAlertEmail,
+    string SapStatusFeedUrl,
     IReadOnlyDictionary<string, string> Sources);
 
 public sealed record ElasticClientSettings(
@@ -56,6 +58,7 @@ public sealed record OperationalIntegrationSettingsUpdate(
     int? ElasticMaxResults,
     string? CrimeAlertSms,
     string? CrimeAlertEmail,
+    string? SapStatusFeedUrl,
     IReadOnlySet<string> ProvidedFields);
 
 public sealed class OperationalIntegrationSettingsCommands(IOperationalIntegrationSettingsStore settings)
@@ -64,7 +67,7 @@ public sealed class OperationalIntegrationSettingsCommands(IOperationalIntegrati
     [
         "risk_alert_recipients:5000", "remedyforce_ticket_email:2000", "noc_notify_email:2000",
         "noc_onpage_email:2000", "itnetwork_onpage_email:2000", "elastic_url:2048",
-        "elastic_api_key:4096", "elastic_ca_certs:2048", "crime_alert_sms:2000", "crime_alert_email:2000",
+        "elastic_api_key:4096", "elastic_ca_certs:2048", "crime_alert_sms:2000", "crime_alert_email:2000", "sap_status_feed_url:2048",
     ];
 
     public Task<OperationalIntegrationSettings> GetAsync(CancellationToken cancellationToken) =>
@@ -100,6 +103,7 @@ public sealed class OperationalIntegrationSettingsCommands(IOperationalIntegrati
             CrimeAlertSms = NormalizeRecipients(update.CrimeAlertSms, "crime_alert_sms"),
             CrimeAlertEmail = NormalizeRecipients(update.CrimeAlertEmail, "crime_alert_email"),
             ElasticUrl = NormalizeElasticUrl(update.ElasticUrl),
+            SapStatusFeedUrl = NormalizeFeedUrl(update.SapStatusFeedUrl),
             ElasticApiKey = TrimBounded(update.ElasticApiKey, "elastic_api_key", 4096),
             ElasticCaCerts = TrimBounded(update.ElasticCaCerts, "elastic_ca_certs", 2048),
         };
@@ -111,6 +115,7 @@ public sealed class OperationalIntegrationSettingsCommands(IOperationalIntegrati
         CheckLength(normalized.ElasticUrl, "elastic_url", 2048);
         CheckLength(normalized.CrimeAlertSms, "crime_alert_sms", 2000);
         CheckLength(normalized.CrimeAlertEmail, "crime_alert_email", 2000);
+        CheckLength(normalized.SapStatusFeedUrl, "sap_status_feed_url", 2048);
         if (normalized.ElasticRequestTimeout is { } timeout && (!double.IsFinite(timeout) || timeout <= 0 || timeout > 120))
         {
             throw new ArgumentException("elastic_request_timeout must be greater than 0 and at most 120 seconds.");
@@ -178,6 +183,29 @@ public sealed class OperationalIntegrationSettingsCommands(IOperationalIntegrati
             || parsed.Fragment.Length > 0)
         {
             throw new ArgumentException("elastic_url must be an HTTP(S) URL without credentials, query, or fragment.");
+        }
+        return url;
+    }
+
+    // A tenant feed URL may carry its access token in the query, so only credentials and fragments are rejected.
+    private static string? NormalizeFeedUrl(string? value)
+    {
+        if (value is null)
+        {
+            return null;
+        }
+        var url = value.Trim();
+        if (url.Length == 0)
+        {
+            return "";
+        }
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var parsed)
+            || parsed.Scheme is not ("http" or "https")
+            || string.IsNullOrEmpty(parsed.Host)
+            || parsed.UserInfo.Length > 0
+            || parsed.Fragment.Length > 0)
+        {
+            throw new ArgumentException("sap_status_feed_url must be an HTTP(S) RSS or Atom URL without credentials or fragment.");
         }
         return url;
     }

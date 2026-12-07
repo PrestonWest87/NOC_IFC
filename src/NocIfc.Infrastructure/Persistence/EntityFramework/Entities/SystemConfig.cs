@@ -128,6 +128,8 @@ public partial class SystemConfig
 
     public string? ElasticUrl { get; set; }
 
+    public string? SapStatusFeedUrl { get; set; }
+
     public string? ElasticApiKey { get; set; }
 
     public bool? ElasticVerifyCerts { get; set; }

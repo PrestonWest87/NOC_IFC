@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using NocIfc.Api.Authorization;
 using NocIfc.Api.Contracts;
+using NocIfc.Application.Features.Settings;
 using NocIfc.Application.Features.Threat;
 
 namespace NocIfc.Api.Controllers;
@@ -17,6 +18,7 @@ public sealed class ThreatController(
     ThreatArticleQueries articles,
     ThreatStatusQueries threatStatus,
     ThreatHuntingCommands huntingCommands,
+    OperationalIntegrationSettingsCommands integrationSettings,
     ILogger<ThreatController> logger) : ControllerBase
 {
     [HttpGet("cloud-outages")]
@@ -41,6 +43,12 @@ public sealed class ThreatController(
     [RequireAction("Tab: Threat Telemetry -> Cloud Services")]
     public async Task<IActionResult> GetMicrosoft365Status(CancellationToken cancellationToken) =>
         Ok(Microsoft365StatusResponse.From(await threatStatus.GetMicrosoft365StatusAsync(cancellationToken)));
+
+    /// <summary>Whether an administrator configured the SAP tenant status feed, without exposing the URL.</summary>
+    [HttpGet("cloud-provider-config")]
+    [RequireAction("Tab: Threat Telemetry -> Cloud Services")]
+    public async Task<IActionResult> GetCloudProviderConfig(CancellationToken cancellationToken) =>
+        Ok(new { sap_configured = !string.IsNullOrWhiteSpace((await integrationSettings.GetAsync(cancellationToken)).SapStatusFeedUrl) });
 
     [HttpGet("crime-incidents")]
     [RequireAction("Tab: Threat Telemetry -> Perimeter Crime")]

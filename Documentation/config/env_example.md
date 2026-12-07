@@ -22,6 +22,7 @@ This is the environment template for the active C# API, Worker, and Webhook. Cop
 | `ELASTIC_REQUEST_TIMEOUT` | `15` | C# runtime settings | Fallback Elasticsearch request timeout in seconds |
 | `ELASTIC_MAX_RESULTS` | `500` | C# runtime settings | Fallback maximum results per Elastic query page |
 | `CRIME_ALERT_SMS`, `CRIME_ALERT_EMAIL` | empty | C# runtime settings | Fallback crime alert destinations |
+| `SAP_STATUS_FEED_URL` | empty | C# runtime settings | SAP tenant RSS/Atom status feed polled by Cloud services; blank shows SAP as not configured |
 | `WEBHOOK_HMAC_SECRET` | empty | C# Webhook | Shared SolarWinds signing secret |
 | `WEBHOOK_SIGNATURE_HEADER` | `X-SolarWinds-Signature` | C# Webhook | Signature header name |
 | `WEBHOOK_TIMESTAMP_HEADER` | `X-SolarWinds-Timestamp` | C# Webhook | Replay timestamp header name |

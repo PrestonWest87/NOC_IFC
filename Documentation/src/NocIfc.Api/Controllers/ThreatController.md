@@ -9,6 +9,7 @@ Base route `/api/v1/threat`; class requires the Threat Telemetry page. Each read
 ## Endpoints
 
 - `GET cloud-outages`, `GET microsoft-365-status`, `GET crime-incidents`: bounded threat-status queries and response DTOs.
+- `GET cloud-provider-config`: `{sap_configured}` from `OperationalIntegrationSettingsCommands`, without the feed URL.
 - `GET articles`, `GET articles/{articleId}`: paged RSS triage and article detail with keyword/IOC context. Legacy not-found behavior is HTTP 200 `{error:"Article not found"}`.
 - `GET cves`: limit 1–200 and days_back 1–365 are checked at the boundary.
 - `POST sync-cisa-kev`, `sync-cloud-status`, `fetch-crime-data`, `fetch-feeds`: invoke provider commands and return legacy `{status,message}` bodies. Cancellation propagates; operational exceptions are logged and represented by status `error` in HTTP 200 for compatibility.

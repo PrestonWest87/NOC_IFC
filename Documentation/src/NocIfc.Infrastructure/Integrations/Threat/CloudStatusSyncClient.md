@@ -4,9 +4,9 @@
 
 ## Provider synchronization
 
-The client polls a fixed feed catalog for AWS, Google Cloud, Azure, Microsoft 365, and configured SaaS providers. Up to five feeds run concurrently. Each request uses a NOC IFC User-Agent, accepts RSS/Atom/XML, and reads at most 4 MiB. A provider failure is isolated and reported rather than preventing parsing of successful feeds.
+The client polls a fixed feed catalog for AWS, Google Cloud, Azure, Microsoft 365, and configured SaaS providers, plus provider `SAP` when `sap_status_feed_url` is set (SAP has no public feed; the effective value is read from `IOperationalIntegrationSettingsStore` on every sync). Up to five feeds run concurrently. Each request uses a NOC IFC User-Agent, accepts RSS/Atom/XML, and reads at most 4 MiB. A provider failure is isolated and reported rather than preventing parsing of successful feeds.
 
-Feeds are parsed with `XmlReader` configured to prohibit DTDs and external resolution and to cap document characters. The adapter handles RSS `item` and Atom `entry` shapes, links, summary/description/content, timestamps, status, and ID/GUID. It considers entries updated in the previous seven days and at most 15 entries per provider. Future scheduled maintenance and clearly foreign-region events are filtered, except for the Microsoft 365 feed whose status is tracked separately.
+Feeds are parsed with `XmlReader` configured to prohibit DTDs and external resolution and to cap document characters. The adapter handles RSS `item` and Atom `entry` shapes, links, summary/description/content, timestamps, status, and ID/GUID. It considers entries updated in the previous seven days and at most 15 entries per provider. Future scheduled maintenance and clearly foreign-region events are filtered, except for the Microsoft 365 feed whose status is tracked separately. The SAP tenant feed skips the foreign-region filter because it is already scoped to the tenant.
 
 ## Status and reconciliation
 

@@ -59,6 +59,7 @@ The rows below are a selected operations quick reference, not a complete variabl
 | `NOC_ONPAGE_EMAIL` | empty | After-hours NOC paging |
 | `ITNETWORK_ONPAGE_EMAIL` | empty | After-hours IT/network paging |
 | `CRIME_ALERT_SMS`, `CRIME_ALERT_EMAIL` | empty | Enabling perimeter alert destinations |
+| `SAP_STATUS_FEED_URL` | empty | Tracking SAP tenant status (SAP has no public feed) |
 | `ELASTIC_URL`, `ELASTIC_API_KEY` | empty / empty | Enabling Elastic telemetry from an endpoint reachable by the containers |
 | `WEBHOOK_HMAC_SECRET` | empty | Enabling SolarWinds signature validation |
 | `WEBHOOK_SIGNATURE_HEADER` | `X-SolarWinds-Signature` | Matching sender header name |

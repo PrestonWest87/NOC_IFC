@@ -85,7 +85,8 @@ var integrationEnvironment = new IntegrationEnvironmentSettings(
     ReadEnvironmentDouble(builder.Configuration["elastic_request_timeout"], 15, "ELASTIC_REQUEST_TIMEOUT"),
     ReadEnvironmentInteger(builder.Configuration["elastic_max_results"], 500, "ELASTIC_MAX_RESULTS"),
     builder.Configuration["crime_alert_sms"],
-    builder.Configuration["crime_alert_email"]);
+    builder.Configuration["crime_alert_email"],
+    builder.Configuration["sap_status_feed_url"] ?? "");
 builder.Services.AddSingleton(integrationEnvironment);
 builder.Services.AddSingleton(new LlmEndpointPolicy(
     ReadEnvironmentBoolean(builder.Configuration["allow_private_llm_endpoints"], false, "ALLOW_PRIVATE_LLM_ENDPOINTS")));

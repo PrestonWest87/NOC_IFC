@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
+using NocIfc.Application.Abstractions.Settings;
 using NocIfc.Application.Abstractions.Threat;
 using NocIfc.Domain.Threat;
 using NocIfc.Infrastructure.Persistence.Sqlite;
@@ -12,7 +13,8 @@ namespace NocIfc.Infrastructure.Integrations.Threat;
 
 public sealed class CloudStatusSyncClient(
     HttpClient httpClient,
-    SqliteCloudStatusSyncStore store) : ICloudStatusSyncProvider
+    SqliteCloudStatusSyncStore store,
+    IOperationalIntegrationSettingsStore settings) : ICloudStatusSyncProvider
 {
     private const int MaxResponseBytes = 4 * 1024 * 1024;
     private static readonly ProviderFeed[] Feeds =
@@ -73,8 +75,11 @@ public sealed class CloudStatusSyncClient(
     {
         var startedAt = DateTime.UtcNow;
         var recentCutoff = startedAt.AddDays(-7);
+        // SAP has no public status feed; administrators configure their tenant's feed in integration settings.
+        var sapFeedUrl = (await settings.GetAsync(cancellationToken)).SapStatusFeedUrl;
+        ProviderFeed[] feeds = string.IsNullOrWhiteSpace(sapFeedUrl) ? Feeds : [.. Feeds, new("SAP", sapFeedUrl)];
         using var concurrency = new SemaphoreSlim(5);
-        var fetched = await Task.WhenAll(Feeds.Select(async feed =>
+        var fetched = await Task.WhenAll(feeds.Select(async feed =>
         {
             await concurrency.WaitAsync(cancellationToken);
             try
@@ -144,8 +149,9 @@ public sealed class CloudStatusSyncClient(
                 {
                     description = PlainFeedText(description);
                 }
+                // A tenant feed (SAP) is already scoped to the tenant's own region.
                 else if (IsFutureMaintenance(title, description, startedAt)
-                         || IsForeignRegion(title + " " + description))
+                         || (result.Feed.Provider != "SAP" && IsForeignRegion(title + " " + description)))
                 {
                     filteredCount++;
                     continue;
@@ -316,6 +322,7 @@ public sealed class CloudStatusSyncClient(
             "Google Cloud" => "Google Cloud Platform",
             "Azure" => "Microsoft Azure",
             "Microsoft 365" => "Microsoft 365 Service Health",
+            "SAP" => "SAP Cloud Services",
             _ => "General/Multiple Services",
         };
     }

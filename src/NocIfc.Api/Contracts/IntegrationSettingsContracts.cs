@@ -16,7 +16,7 @@ public sealed class IntegrationSettingsUpdateRequest
                 "risk_alert_recipients", "remedyforce_ticket_email", "noc_notify_email",
                 "noc_onpage_email", "itnetwork_onpage_email", "elastic_url", "elastic_api_key",
                 "elastic_verify_certs", "elastic_ca_certs", "elastic_request_timeout",
-                "elastic_max_results", "crime_alert_sms", "crime_alert_email",
+                "elastic_max_results", "crime_alert_sms", "crime_alert_email", "sap_status_feed_url",
             ],
             StringComparer.Ordinal);
         var unknown = Values.Keys.FirstOrDefault(key => !allowed.Contains(key));
@@ -39,6 +39,7 @@ public sealed class IntegrationSettingsUpdateRequest
             ReadInt("elastic_max_results"),
             ReadString("crime_alert_sms"),
             ReadString("crime_alert_email"),
+            ReadString("sap_status_feed_url"),
             Values.Keys.ToHashSet(StringComparer.Ordinal));
     }
 
@@ -109,6 +110,7 @@ public sealed record IntegrationSettingsResponse(
     [property: JsonPropertyName("elastic_max_results")] int ElasticMaxResults,
     [property: JsonPropertyName("crime_alert_sms")] string CrimeAlertSms,
     [property: JsonPropertyName("crime_alert_email")] string CrimeAlertEmail,
+    [property: JsonPropertyName("sap_status_feed_url")] string SapStatusFeedUrl,
     [property: JsonPropertyName("sources")] IReadOnlyDictionary<string, string> Sources)
 {
     public static IntegrationSettingsResponse From(OperationalIntegrationSettings settings) => new(
@@ -125,5 +127,6 @@ public sealed record IntegrationSettingsResponse(
         settings.ElasticMaxResults,
         settings.CrimeAlertSms,
         settings.CrimeAlertEmail,
+        settings.SapStatusFeedUrl,
         settings.Sources);
 }

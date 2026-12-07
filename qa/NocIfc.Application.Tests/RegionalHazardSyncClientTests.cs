@@ -311,7 +311,7 @@ public sealed class RegionalHazardSyncClientTests
     {
         public Task<OperationalIntegrationSettings> GetAsync(CancellationToken cancellationToken) => Task.FromResult(
             new OperationalIntegrationSettings(
-                riskAlertRecipients, "", nocNotifyEmail, "", "", "", false, true, "", 15, 500, "", "",
+                riskAlertRecipients, "", nocNotifyEmail, "", "", "", false, true, "", 15, 500, "", "", "",
                 new Dictionary<string, string>(StringComparer.Ordinal)));
         public Task<ElasticClientSettings> GetElasticClientSettingsAsync(CancellationToken cancellationToken) => throw new NotImplementedException();
         public Task SaveAsync(OperationalIntegrationSettingsUpdate update, int actorUserId, CancellationToken cancellationToken) => throw new NotImplementedException();

@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Net;
 using System.Text;
+using NocIfc.Application.Abstractions.Settings;
+using NocIfc.Application.Features.Settings;
 using NocIfc.Infrastructure.Integrations.Threat;
 using NocIfc.Infrastructure.Persistence.Sqlite;
 using Xunit;
@@ -11,6 +13,7 @@ public sealed class CloudStatusSyncClientTests
 {
     private const string AwsUrl = "https://status.aws.amazon.com/rss/all.rss";
     private const string MicrosoftUrl = "https://status.cloud.microsoft/api/feed/mac";
+    private const string SapUrl = "https://sap.example.test/feed?token=tenant";
 
     [Fact]
     public async Task FetchesFiltersAndReconcilesProviderIncidentsAndMicrosoftFreshness()
@@ -51,13 +54,19 @@ public sealed class CloudStatusSyncClientTests
                   <item><title>Exchange Online service degradation</title><link>https://m365.example.test/1</link><description>&lt;p&gt;Service is degraded&lt;/p&gt;</description><pubDate>{published}</pubDate><guid>m365-incident-1</guid><status>Investigating</status></item>
                 </channel></rss>
                 """;
-            var handler = new FeedHandler(awsFeed, microsoftFeed);
+            // The SAP tenant feed is polled only when configured, and is not dropped for naming a non-US data center.
+            var sapFeed = $"""
+                <rss><channel>
+                  <item><title>SAP S/4HANA Cloud - Degraded performance</title><description>Frankfurt data center</description><pubDate>{published}</pubDate></item>
+                </channel></rss>
+                """;
+            var handler = new FeedHandler(awsFeed, microsoftFeed, sapFeed);
             using var httpClient = new HttpClient(handler);
-            var client = new CloudStatusSyncClient(httpClient, new SqliteCloudStatusSyncStore(connections));
+            var client = new CloudStatusSyncClient(httpClient, new SqliteCloudStatusSyncStore(connections), new SapSettings(SapUrl));
 
             var first = await client.SyncAsync(CancellationToken.None);
 
-            Assert.Equal(2, first.AddedCount);
+            Assert.Equal(3, first.AddedCount);
             Assert.Equal(0, first.ResolvedCount);
             Assert.Equal(2, first.FilteredCount);
             Assert.Empty(first.FailedProviders);
@@ -79,6 +88,10 @@ public sealed class CloudStatusSyncClientTests
                 Assert.False(reader.GetBoolean(3));
                 Assert.Equal("m365-incident-1", reader.GetString(4));
                 Assert.Equal("investigating", reader.GetString(5));
+                Assert.True(await reader.ReadAsync());
+                Assert.Equal("SAP", reader.GetString(0));
+                Assert.Equal("SAP S/4HANA Cloud", reader.GetString(1));
+                Assert.False(reader.GetBoolean(3));
                 Assert.False(await reader.ReadAsync());
             }
 
@@ -120,7 +133,20 @@ public sealed class CloudStatusSyncClientTests
         }
     }
 
-    private sealed class FeedHandler(string awsFeed, string microsoftFeed) : HttpMessageHandler
+    private sealed class SapSettings(string sapFeedUrl) : IOperationalIntegrationSettingsStore
+    {
+        public Task<OperationalIntegrationSettings> GetAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(new OperationalIntegrationSettings(
+                "", "", "", "", "", "", false, true, "", 15, 500, "", "", sapFeedUrl, new Dictionary<string, string>()));
+
+        public Task<ElasticClientSettings> GetElasticClientSettingsAsync(CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task SaveAsync(OperationalIntegrationSettingsUpdate update, int actorUserId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+    }
+
+    private sealed class FeedHandler(string awsFeed, string microsoftFeed, string sapFeed) : HttpMessageHandler
     {
         public string MicrosoftFeed { get; set; } = microsoftFeed;
 
@@ -131,6 +157,7 @@ public sealed class CloudStatusSyncClientTests
             {
                 AwsUrl => awsFeed,
                 MicrosoftUrl => MicrosoftFeed,
+                SapUrl => sapFeed,
                 _ => "<rss><channel /></rss>",
             };
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)

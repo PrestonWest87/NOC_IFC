@@ -14,7 +14,7 @@ The one-shot `migrate` service applies EF Core migrations (adopting a Python-era
 ## CISA, cloud, crime, and telemetry
 
 - CISA sync fetches the bounded Known Exploited Vulnerabilities JSON catalog, validates required fields, inserts missing CVEs, and leaves query lookbacks to `CisaKevQueries`.
-- Cloud sync polls configured provider feeds, reconciles outage/resolution state, and records Microsoft 365 feed freshness used by service status queries.
+- Cloud sync polls configured provider feeds (including the administrator-configured SAP tenant feed), reconciles outage/resolution state, and records Microsoft 365 feed freshness used by service status queries.
 - Crime sync retrieves bounded Little Rock CAD data, normalizes Central-time timestamps, geocodes/cache-lookups, prunes old incidents, and marks proximity alerts only after successful sender delivery.
 - Telemetry sync updates power/BGP/IODA data through the configured provider and stores synchronization results in SQLite.
 

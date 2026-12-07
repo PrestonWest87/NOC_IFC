@@ -52,7 +52,7 @@ public sealed class SqliteOperationalIntegrationSettingsStoreTests
         {
             var store = new SqliteOperationalIntegrationSettingsStore(connections, EnvironmentSettings());
             var update = new OperationalIntegrationSettingsUpdate(
-                null, null, null, null, null, null, "sensitive-elastic-key", null, null, null, null, null, null,
+                null, null, null, null, null, null, "sensitive-elastic-key", null, null, null, null, null, null, null,
                 new HashSet<string>(["elastic_api_key", "elastic_url"], StringComparer.Ordinal));
             await store.SaveAsync(update, 17, CancellationToken.None);
 
@@ -96,7 +96,8 @@ public sealed class SqliteOperationalIntegrationSettingsStoreTests
         15,
         500,
         "environment-sms@example.com",
-        "environment-crime@example.com");
+        "environment-crime@example.com",
+        "");
 
     private static async Task<(string DatabasePath, SqliteConnectionFactory Connections)> CreateDatabaseAsync()
     {
@@ -132,7 +133,8 @@ public sealed class SqliteOperationalIntegrationSettingsStoreTests
                 elastic_request_timeout REAL,
                 elastic_max_results INTEGER,
                 crime_alert_sms TEXT,
-                crime_alert_email TEXT
+                crime_alert_email TEXT,
+                sap_status_feed_url TEXT
             );
             INSERT INTO system_config (
                 llm_provider,

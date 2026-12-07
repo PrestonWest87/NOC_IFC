@@ -107,7 +107,7 @@ public sealed class ThreatHuntingCommandsTests
             Task.FromResult(new OperationalIntegrationSettings(
                 "", "", "", "", "", Elastic.Endpoint, !string.IsNullOrEmpty(Elastic.ApiKey),
                 Elastic.VerifyCertificates, Elastic.CaCertificates, Elastic.RequestTimeoutSeconds,
-                Elastic.MaxResults, "", "", new Dictionary<string, string>()));
+                Elastic.MaxResults, "", "", "", new Dictionary<string, string>()));
 
         public Task<ElasticClientSettings> GetElasticClientSettingsAsync(CancellationToken cancellationToken) =>
             Task.FromResult(Elastic);

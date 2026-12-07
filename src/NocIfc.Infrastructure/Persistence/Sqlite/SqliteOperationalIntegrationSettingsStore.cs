@@ -19,7 +19,7 @@ public sealed class SqliteOperationalIntegrationSettingsStore(
             SELECT risk_alert_recipients, remedyforce_ticket_email, noc_notify_email,
                    noc_onpage_email, itnetwork_onpage_email, elastic_url, elastic_api_key,
                    elastic_verify_certs, elastic_ca_certs, elastic_request_timeout,
-                   elastic_max_results, crime_alert_sms, crime_alert_email
+                   elastic_max_results, crime_alert_sms, crime_alert_email, sap_status_feed_url
             FROM system_config
             ORDER BY id
             LIMIT 1
@@ -38,6 +38,7 @@ public sealed class SqliteOperationalIntegrationSettingsStore(
         int? maxResults = null;
         string? crimeSms = null;
         string? crimeEmail = null;
+        string? sapFeedUrl = null;
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
         {
             if (await reader.ReadAsync(cancellationToken))
@@ -55,6 +56,7 @@ public sealed class SqliteOperationalIntegrationSettingsStore(
                 maxResults = reader.IsDBNull(10) ? null : reader.GetInt32(10);
                 crimeSms = ReadString(reader, 11);
                 crimeEmail = ReadString(reader, 12);
+                sapFeedUrl = ReadString(reader, 13);
             }
         }
 
@@ -97,6 +99,7 @@ public sealed class SqliteOperationalIntegrationSettingsStore(
             ResolveInteger("elastic_max_results", maxResults, environment.ElasticMaxResults),
             ResolveString("crime_alert_sms", crimeSms, environment.CrimeAlertSms),
             ResolveString("crime_alert_email", crimeEmail, environment.CrimeAlertEmail),
+            ResolveString("sap_status_feed_url", sapFeedUrl, environment.SapStatusFeedUrl),
             sources);
     }
 
@@ -232,6 +235,7 @@ public sealed class SqliteOperationalIntegrationSettingsStore(
         yield return ("elastic_max_results", update.ElasticMaxResults);
         yield return ("crime_alert_sms", update.CrimeAlertSms);
         yield return ("crime_alert_email", update.CrimeAlertEmail);
+        yield return ("sap_status_feed_url", update.SapStatusFeedUrl);
     }
 
     private static string? ReadString(SqliteDataReader reader, int ordinal) =>

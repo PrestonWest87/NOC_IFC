@@ -62,6 +62,7 @@ function RecoveryEmailReminder({ user }: { user: NonNullable<ReturnType<typeof u
  */
 export function Layout({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
+  const showCloud = hasPagePermission(user, "Threat Telemetry") && hasActionPermission(user, "Tab: Threat Telemetry -> Cloud Services");
   const { pathname } = useLocation();
   const [navOpen, setNavOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(NAV_COLLAPSED_KEY) === "1");
@@ -180,8 +181,8 @@ export function Layout({ children }: { children: ReactNode }) {
           </div>
           <div className="ml-auto flex items-center gap-2 sm:gap-4">
             <div role="group" aria-label="System status" className="flex items-center gap-1 sm:gap-3">
-              {hasPagePermission(user, "Threat Telemetry") && hasActionPermission(user, "Tab: Threat Telemetry -> Cloud Services") && <CloudWidget />}
-              <CoreServicesWidget showLiveFeed={hasPagePermission(user, "AIOps RCA")} />
+              {showCloud && <CloudWidget />}
+              <CoreServicesWidget showLiveFeed={hasPagePermission(user, "AIOps RCA")} showCloud={showCloud} />
             </div>
             <span className="h-7 w-px bg-line" aria-hidden />
             <ClockWidget />

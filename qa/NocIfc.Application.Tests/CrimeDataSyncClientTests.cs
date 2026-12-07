@@ -54,7 +54,7 @@ public sealed class CrimeDataSyncClientTests
             var sender = new StubEmailSender();
             var settings = new StubIntegrationSettingsStore(new OperationalIntegrationSettings(
                 "", "", "", "", "", "", false, true, "", 15, 500,
-                "sms@example.test", "email@example.test", new Dictionary<string, string>()));
+                "sms@example.test", "email@example.test", "", new Dictionary<string, string>()));
             var client = new CrimeDataSyncClient(
                 httpClient, new SqliteCrimeDataSyncStore(connections), settings, sender);
 

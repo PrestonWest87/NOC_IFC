@@ -14,7 +14,7 @@ import { toast } from "../../utils/toast";
 const FIELDS = [
   "risk_alert_recipients", "remedyforce_ticket_email", "noc_notify_email", "noc_onpage_email", "itnetwork_onpage_email",
   "elastic_url", "elastic_verify_certs", "elastic_ca_certs", "elastic_request_timeout", "elastic_max_results",
-  "crime_alert_sms", "crime_alert_email",
+  "crime_alert_sms", "crime_alert_email", "sap_status_feed_url",
 ] as const;
 type FieldKey = typeof FIELDS[number];
 type Settings = Partial<Record<FieldKey, string | number | boolean | null>> & {
@@ -39,7 +39,7 @@ export function NotificationSettingsPanel() {
   });
 
   return (
-    <Panel title={<span className="inline-flex items-center gap-2"><BellRing className="size-4 text-fg-muted" aria-hidden />Notification destinations and Elastic</span>}
+    <Panel title={<span className="inline-flex items-center gap-2"><BellRing className="size-4 text-fg-muted" aria-hidden />Notification destinations, Elastic, and cloud status</span>}
       description="Saved values apply to the API and worker without a restart. Blank destinations disable them; resetting restores the environment values.">
       {query.isLoading ? <Skeleton className="h-64" /> : query.isError ? <Notice tone="danger">{getApiErrorMessage(query.error, "Notification and integration settings could not be loaded.")}</Notice>
         : query.data && <SettingsForm key={query.dataUpdatedAt} initial={query.data} />}
@@ -123,10 +123,18 @@ function SettingsForm({ initial }: { initial: Settings }) {
         </div>
       </div>
 
+      <div className="grid gap-4 border-t border-line pt-4">
+        <h3 className="text-xs font-semibold tracking-[.1em] text-fg-muted uppercase">Cloud status</h3>
+        <Field label={<span className="inline-flex items-center gap-2">SAP tenant status feed URL {source("sap_status_feed_url")}</span>}
+          hint="RSS or Atom feed for your SAP tenant, polled with the other Cloud services providers. SAP has no public feed; blank shows SAP as not configured.">
+          <Input type="url" value={text("sap_status_feed_url")} onChange={e => update("sap_status_feed_url", e.target.value)} placeholder="https://tenant.example.com/status/rss" />
+        </Field>
+      </div>
+
       <div className="flex flex-wrap gap-2 border-t border-line pt-4">
-        <Button size="sm" variant="primary" icon={Save} loading={save.isPending} onClick={saveChanges}>Save destinations and Elastic</Button>
+        <Button size="sm" variant="primary" icon={Save} loading={save.isPending} onClick={saveChanges}>Save destinations, Elastic, and cloud status</Button>
         <ConfirmButton size="sm" variant="secondary" icon={RotateCcw} disabled={save.isPending} confirmTitle="Reset to environment values?"
-          confirmDescription="All saved destination and Elastic overrides, including a stored API key, are removed. The environment values apply again."
+          confirmDescription="All saved destination, Elastic, and cloud status overrides, including a stored API key, are removed. The environment values apply again."
           confirmLabel="Reset" onConfirm={() => save.mutate({ ...Object.fromEntries(FIELDS.map(field => [field, null])), elastic_api_key: null })}>Reset to environment</ConfirmButton>
         <Button size="sm" variant="ghost" disabled={save.isPending} onClick={() => save.mutate({ elastic_api_key: "" })}>Clear stored key</Button>
         <Button size="sm" variant="ghost" disabled={save.isPending} onClick={() => save.mutate({ elastic_api_key: null })}>Use environment key</Button>
