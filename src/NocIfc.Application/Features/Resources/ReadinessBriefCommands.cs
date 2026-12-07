@@ -19,17 +19,18 @@ public sealed class ReadinessBriefCommands(IResourceStore store, IAiSmtpSettings
         types listed, which administrators define), field technicians, and fiber site status. Readiness scores are already calculated:
         quote them exactly and never recalculate or invent figures, sites, people, or equipment.
 
-        Scoring, for context: movable equipment scores 100% when Ready; every tech (off duty included) scores 100% when
-        Available; a fiber site scores 100% Good, 50% Degraded, 0% Down. Overall readiness pools every item.
+        Scoring, for context: Deployable readiness pools movable equipment (100% when Ready) and every tech (off duty
+        included; 100% when Available). Site readiness pools fiber sites (100% Good, 50% Degraded, 0% Down) and permanent
+        installs (100% when Ready or Deployed; in maintenance or failed scores 0%). There is no single overall score.
 
         REQUIRED STRUCTURE (Markdown):
         ## Readiness Summary (BLUF)
-        3-4 sentences: overall readiness, the biggest risk to response capacity, and whether we can absorb another site going down.
+        3-4 sentences: deployable and site readiness, the biggest risk to response capacity, and whether we can absorb another site going down.
         ## Readiness Scores
-        A short bullet list of the overall, equipment, tech, and fiber site scores with their counts.
+        A short bullet list of the deployable, site, equipment, tech, fiber site, and permanent install scores with their counts.
         ## Fiber Site Status
         Down sites first, then degraded. For each: what is there, and call out any site with NO RESOURCES ASSIGNED.
-        Mention good sites that still hold resources (candidates to recall).
+        Mention good sites that still hold resources (candidates to recall), and permanent installs that are not working.
         ## Equipment
         Ready capacity for each equipment type listed (use the type names exactly; note types with nothing ready), what is
         deployed, and what is in maintenance and why.
@@ -56,7 +57,7 @@ public sealed class ReadinessBriefCommands(IResourceStore store, IAiSmtpSettings
             await store.GetFiberSitesAsync(cancellationToken),
             await store.GetHomeBaseAsync(cancellationToken),
             await store.GetEquipmentCategoriesAsync(cancellationToken));
-        if (readiness.Overall.Total == 0) return Fail("There is no equipment, tech, or fiber site to report on yet.");
+        if (readiness.Deployable.Total + readiness.Site.Total == 0) return Fail("There is no equipment, tech, or fiber site to report on yet.");
 
         var provider = string.IsNullOrWhiteSpace(config.LlmProvider) ? "openai_compatible" : config.LlmProvider.Trim().ToLowerInvariant();
         var key = await aiSettings.GetSavedLlmApiKeyForProviderAsync(provider, cancellationToken);

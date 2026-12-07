@@ -12,15 +12,20 @@ public sealed record ReadinessScore(double Points, int Total)
 
 /// <summary>
 /// The Allocation board's readiness, computed on the server for the readiness brief. Matches <c>readiness()</c> in
-/// web/src/pages/resources/resources.ts: pooled over movable equipment (1 when READY), every tech including off duty
-/// (1 when AVAILABLE), and fiber sites (GOOD 1, DEGRADED 0.5, DOWN 0). Permanently installed, FAILED, and UNAVAILABLE
-/// equipment is left out and reported as separate counts.
+/// web/src/pages/resources/resources.ts. Two pooled scores: Deployable readiness over movable equipment (1 when READY)
+/// and every tech including off duty (1 when AVAILABLE); Site readiness over fiber sites (GOOD 1, DEGRADED 0.5, DOWN 0)
+/// and permanent installs (1 when READY or DEPLOYED, so MAINTENANCE and FAILED installs lower it). Movable FAILED and
+/// UNAVAILABLE equipment is left out and reported as separate counts.
 /// </summary>
 public sealed record ResourceReadiness(
-    ReadinessScore Overall, ReadinessScore Equipment, ReadinessScore Personnel, ReadinessScore Sites, string Facts)
+    ReadinessScore Deployable, ReadinessScore Site, ReadinessScore Equipment, ReadinessScore Personnel, ReadinessScore Sites,
+    ReadinessScore Installed, string Facts)
 {
-    /// <summary>Statuses outside the readiness pool: past recovery, or held by an outside custodian.</summary>
+    /// <summary>Movable statuses outside the deployable pool: past recovery, or held by an outside custodian.</summary>
     public static readonly IReadOnlyList<string> UncountedStatuses = ["FAILED", "UNAVAILABLE"];
+
+    /// <summary>A permanent install is working, and scores 1, when READY or DEPLOYED.</summary>
+    public static bool InstallWorking(string status) => status is "READY" or "DEPLOYED";
 
     private static readonly Dictionary<string, double> SiteScore = new(StringComparer.Ordinal) { ["GOOD"] = 1, ["DEGRADED"] = 0.5, ["DOWN"] = 0 };
 
@@ -32,12 +37,14 @@ public sealed record ResourceReadiness(
         string Label(string key) => labels.GetValueOrDefault(key, key);
         var allMovable = equipment.Where(item => !item.IsPermanent).ToArray();
         var movable = allMovable.Where(item => !UncountedStatuses.Contains(item.Status)).ToArray();
-        int Tally(string status) => equipment.Count(item => item.Status == status);
+        var permanent = equipment.Where(item => item.IsPermanent).ToArray();
+        int Tally(string status) => allMovable.Count(item => item.Status == status);
         var equipmentScore = new ReadinessScore(movable.Count(item => item.Status == "READY"), movable.Length);
         var personnelScore = new ReadinessScore(personnel.Count(tech => tech.Status == "AVAILABLE"), personnel.Count);
         var siteScore = new ReadinessScore(sites.Sum(site => SiteScore.GetValueOrDefault(site.Status)), sites.Count);
-        var overall = new ReadinessScore(equipmentScore.Points + personnelScore.Points + siteScore.Points,
-            equipmentScore.Total + personnelScore.Total + siteScore.Total);
+        var installedScore = new ReadinessScore(permanent.Count(item => InstallWorking(item.Status)), permanent.Length);
+        var deployable = new ReadinessScore(equipmentScore.Points + personnelScore.Points, equipmentScore.Total + personnelScore.Total);
+        var siteReadiness = new ReadinessScore(siteScore.Points + installedScore.Points, siteScore.Total + installedScore.Total);
 
         // Where each resource is now, by fiber site (a tech's equipment counts at the tech's site).
         var techsAt = personnel.Where(tech => tech.SiteKind == "SITE" && tech.SiteId is not null).ToLookup(tech => tech.SiteId!.Value);
@@ -46,18 +53,21 @@ public sealed record ResourceReadiness(
 
         var text = new StringBuilder();
         text.AppendLine(CultureInfo.InvariantCulture, $"Home base: {home.Name}");
-        text.AppendLine(CultureInfo.InvariantCulture, $"Overall readiness: {Describe(overall)}");
+        text.AppendLine(CultureInfo.InvariantCulture, $"Deployable readiness (movable equipment and techs): {Describe(deployable)}");
+        text.AppendLine(CultureInfo.InvariantCulture, $"Site readiness (fiber sites and permanent installs): {Describe(siteReadiness)}");
         text.AppendLine(CultureInfo.InvariantCulture, $"Equipment readiness: {Describe(equipmentScore)} movable items Ready. {Counts(movable.Select(item => item.Status), ["READY", "DEPLOYED", "MAINTENANCE"])}.");
-        text.AppendLine(CultureInfo.InvariantCulture, $"Equipment not counted: {equipment.Count - allMovable.Length} permanently installed, {Tally("FAILED")} FAILED (past recovery), {Tally("UNAVAILABLE")} UNAVAILABLE (with an outside custodian); a FAILED permanent install counts in both.");
+        text.AppendLine(CultureInfo.InvariantCulture, $"Movable equipment not counted: {Tally("FAILED")} FAILED (past recovery), {Tally("UNAVAILABLE")} UNAVAILABLE (with an outside custodian).");
+        text.AppendLine(CultureInfo.InvariantCulture, $"Permanent install readiness: {Describe(installedScore)} installs working (READY or DEPLOYED). {Counts(permanent.Select(item => item.Status), ["READY", "DEPLOYED", "MAINTENANCE", "FAILED"])}.");
         // Every configured type, in admin list order, including types with no items yet; then any unlisted key.
         foreach (var key in categories.Select(category => category.Key).Concat(equipment.Select(item => item.Category)).Distinct(StringComparer.Ordinal))
         {
             var items = movable.Where(item => item.Category == key).ToArray();
-            var installed = equipment.Count(item => item.IsPermanent && item.Category == key);
-            var failed = equipment.Count(item => item.Category == key && item.Status == "FAILED");
-            var unavailable = equipment.Count(item => item.Category == key && item.Status == "UNAVAILABLE");
-            var note = string.Concat(installed == 0 ? "" : $"; {installed} permanently installed", failed == 0 ? "" : $"; {failed} failed",
-                unavailable == 0 ? "" : $"; {unavailable} unavailable", installed + failed + unavailable == 0 ? "" : ", not counted");
+            var installed = permanent.Where(item => item.Category == key).ToArray();
+            var failed = allMovable.Count(item => item.Category == key && item.Status == "FAILED");
+            var unavailable = allMovable.Count(item => item.Category == key && item.Status == "UNAVAILABLE");
+            var note = string.Concat(failed == 0 ? "" : $"; {failed} failed", unavailable == 0 ? "" : $"; {unavailable} unavailable",
+                failed + unavailable == 0 ? "" : ", not counted",
+                installed.Length == 0 ? "" : $"; {installed.Count(item => InstallWorking(item.Status))} of {installed.Length} permanent installs working");
             text.AppendLine(items.Length == 0
                 ? $"  {Label(key)}: no movable items{note}"
                 : string.Create(CultureInfo.InvariantCulture, $"  {Label(key)}: {items.Count(item => item.Status == "READY")} of {items.Length} Ready ({items.Count(item => item.Status == "DEPLOYED")} deployed, {items.Count(item => item.Status == "MAINTENANCE")} in maintenance{note})"));
@@ -91,13 +101,21 @@ public sealed record ResourceReadiness(
             text.AppendLine(CultureInfo.InvariantCulture, $"- {item.Name} ({Label(item.Category)}) [{item.Status}] at {Location(item, home)}: {item.StatusDescription}");
         }
 
+        text.AppendLine().AppendLine("Permanent installs that are not working:");
+        var broken = permanent.Where(item => !InstallWorking(item.Status)).ToArray();
+        if (broken.Length == 0) text.AppendLine("- none");
+        foreach (var item in broken)
+        {
+            text.AppendLine(CultureInfo.InvariantCulture, $"- {item.Name} ({Label(item.Category)}) [{item.Status}] at {item.SiteName}: {item.StatusDescription}");
+        }
+
         text.AppendLine().AppendLine("Techs:");
         if (personnel.Count == 0) text.AppendLine("- none");
         foreach (var tech in personnel)
         {
             text.AppendLine(CultureInfo.InvariantCulture, $"- {tech.Name} [{tech.Status}] at {(tech.SiteKind == "SITE" ? tech.SiteName : home.Name)}");
         }
-        return new ResourceReadiness(overall, equipmentScore, personnelScore, siteScore, text.ToString());
+        return new ResourceReadiness(deployable, siteReadiness, equipmentScore, personnelScore, siteScore, installedScore, text.ToString());
     }
 
     private static string Describe(ReadinessScore score) => score.Percent is { } percent

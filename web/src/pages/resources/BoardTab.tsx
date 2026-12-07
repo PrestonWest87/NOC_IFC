@@ -19,8 +19,8 @@ import { cx } from "../../utils/cx";
 import { formatInChicago } from "../../utils/timezone";
 import { toast } from "../../utils/toast";
 import {
-  EQUIPMENT_STATUSES, PERSONNEL_STATUSES, UNCOUNTED, counted, SITE_SCORE, SITE_STATUS, byUrgency, percentOf, readiness, readinessTone, equipmentSiteId, equipmentStatus, personnelSiteId, personnelStatus, techContact, useAssign, useSetSiteStatus,
-  type Assignment, type Equipment, type Personnel, type ReadinessCategory, type ResourceData, type ResourceSite, type SiteStatus,
+  EQUIPMENT_STATUSES, PERSONNEL_STATUSES, UNCOUNTED, counted, installWorking, SITE_SCORE, SITE_STATUS, byUrgency, percentOf, readiness, readinessTone, equipmentSiteId, equipmentStatus, personnelSiteId, personnelStatus, techContact, useAssign, useSetSiteStatus,
+  type Assignment, type Equipment, type Personnel, type ReadinessCategory, type ReadinessGroup, type ResourceData, type ResourceSite, type SiteStatus,
 } from "./resources";
 
 const ARKANSAS_VIEW: MapViewState = { latitude: 34.85, longitude: -92.4, zoom: 6.7, pitch: 0 };
@@ -493,43 +493,48 @@ function RowMenu({ label, actions, disabled }: { label: string; actions: Action[
   );
 }
 
-type Breakdown = "overall" | ReadinessCategory["key"];
+type Breakdown = ReadinessGroup["key"] | ReadinessCategory["key"];
 
 /** Preparedness at a glance. Every card opens a breakdown; see `readiness()` for the scoring. */
 function Preparedness({ data }: { data: ResourceData }) {
   const { sites, equipment, personnel } = data;
   const [breakdown, setBreakdown] = useState<Breakdown | null>(null);
   const movable = equipment.filter(counted);
+  const installs = equipment.filter(item => item.is_permanent);
   const count = <T,>(list: T[], test: (item: T) => boolean) => list.filter(test).length;
-  const installed = count(equipment, item => item.is_permanent);
-  const failed = count(equipment, item => item.status === "FAILED");
+  const failed = count(equipment, item => !item.is_permanent && item.status === "FAILED");
   const unavailable = count(equipment, item => item.status === "UNAVAILABLE");
-  const overall = readiness(data);
-  const techs = overall.categories.find(category => category.key === "personnel")!;
+  const failedInstalls = count(installs, item => item.status === "FAILED");
+  const scores = readiness(data);
+  const techs = scores.categories.find(category => category.key === "personnel")!;
   const techPercent = percentOf(techs.points, techs.total);
   const covered = coveredSites(data);
   const down = sites.filter(site => site.status === "DOWN");
   const dash = data.loading;
+  const groupHint = (group: ReadinessGroup) => group.categories.map(category => `${category.label.split(" ")[0]} ${percentOf(category.points, category.total) ?? "—"}%`).join(" · ");
 
-  const figures: { key: string; opens: Breakdown; label: string; value: string; hint: string; tone: Tone; icon: LucideIcon }[] = [
-    { key: "overall", opens: "overall", label: "Overall readiness", value: overall.percent == null ? "—" : `${overall.percent}%`, icon: Gauge, tone: readinessTone(overall.percent),
-      hint: overall.categories.map(category => `${category.label.split(" ")[0]} ${percentOf(category.points, category.total) ?? "—"}%`).join(" · ") },
-    { key: "equipment", opens: "equipment", label: "Equipment ready", value: `${count(movable, item => item.status === "READY")} / ${movable.length}`, icon: Activity, tone: "neutral",
-      hint: `${count(movable, item => item.status === "DEPLOYED")} deployed · ${count(movable, item => item.status === "MAINTENANCE")} in maintenance` },
-    { key: "personnel", opens: "personnel", label: "Tech readiness", value: techPercent == null ? "—" : `${techPercent}%`, icon: HardHat, tone: readinessTone(techPercent),
+  const figures: { key: Breakdown; label: string; value: string; hint: string; tone: Tone; icon: LucideIcon }[] = [
+    { key: "deployable", label: "Deployable readiness", value: scores.deployable.percent == null ? "—" : `${scores.deployable.percent}%`, icon: Gauge,
+      tone: readinessTone(scores.deployable.percent), hint: groupHint(scores.deployable) },
+    { key: "site", label: "Site readiness", value: scores.site.percent == null ? "—" : `${scores.site.percent}%`, icon: MapPin,
+      tone: readinessTone(scores.site.percent), hint: groupHint(scores.site) },
+    { key: "equipment", label: "Equipment ready", value: `${count(movable, item => item.status === "READY")} / ${movable.length}`, icon: Activity, tone: "neutral",
+      hint: `${count(movable, item => item.status === "DEPLOYED")} deployed · ${count(movable, item => item.status === "MAINTENANCE")} maint.`
+        + (failed + unavailable ? ` · ${failed} failed · ${unavailable} unavail. not counted` : "") },
+    { key: "personnel", label: "Tech readiness", value: techPercent == null ? "—" : `${techPercent}%`, icon: HardHat, tone: readinessTone(techPercent),
       hint: `${techs.points} of ${techs.total} available · ${count(personnel, t => t.status === "OFF_DUTY")} off duty` },
-    { key: "sites", opens: "sites", label: "Fiber sites down", value: `${down.length} / ${sites.length}`, icon: TriangleAlert, tone: down.length ? "danger" : "neutral",
+    { key: "sites", label: "Fiber sites down", value: `${down.length} / ${sites.length}`, icon: TriangleAlert, tone: down.length ? "danger" : "neutral",
       hint: `${count(sites, site => site.status === "DEGRADED")} degraded · ${count(down, site => !covered.has(site.id))} down with no resources` },
-    { key: "uncounted", opens: "equipment", label: "Not counted", value: `${installed} · ${failed} · ${unavailable}`, icon: Archive, tone: failed ? "danger" : "neutral",
-      hint: "Permanent installs · failed · unavailable" },
+    { key: "installed", label: "Installs working", value: `${count(installs, item => installWorking(item.status))} / ${installs.length}`, icon: Archive,
+      tone: failedInstalls ? "danger" : "neutral", hint: `${count(installs, item => item.status === "MAINTENANCE")} in maintenance · ${failedInstalls} failed` },
   ];
 
   return (
     <>
-      <section aria-label="Preparedness" className="grid grid-cols-2 gap-px border border-line bg-line xl:grid-cols-5">
+      <section aria-label="Preparedness" className="grid grid-cols-2 gap-px border border-line bg-line md:grid-cols-3 xl:grid-cols-6">
         {figures.map(figure => (
-          <button key={figure.key} type="button" title="Select for the breakdown" onClick={() => setBreakdown(figure.opens)} disabled={dash}
-            className="flex items-start last:col-span-2 xl:last:col-span-1 justify-between gap-3 bg-card px-5 py-4 text-left transition-colors hover:bg-surface-raised focus-visible:-outline-offset-2">
+          <button key={figure.key} type="button" title="Select for the breakdown" onClick={() => setBreakdown(figure.key)} disabled={dash}
+            className="flex items-start justify-between gap-3 bg-card px-5 py-4 text-left transition-colors hover:bg-surface-raised focus-visible:-outline-offset-2">
             <Stat label={figure.label} value={dash ? "—" : figure.value} hint={dash ? undefined : figure.hint} tone={figure.tone} />
             <figure.icon className="size-5 shrink-0 text-fg-muted" strokeWidth={1.6} aria-hidden />
           </button>
@@ -545,25 +550,29 @@ const coveredSites = ({ personnel, equipment }: ResourceData) => new Set(
   [...personnel.map(personnelSiteId), ...equipment.filter(counted).map(equipmentSiteId)].filter((id): id is number => id != null));
 
 const BREAKDOWN_TITLES: Record<Breakdown, string> = {
-  overall: "Overall readiness", equipment: "Equipment readiness", personnel: "Tech readiness", sites: "Fiber site status",
+  deployable: "Deployable readiness", site: "Site readiness", equipment: "Equipment readiness", personnel: "Tech readiness",
+  sites: "Fiber site status", installed: "Permanent installs",
 };
 
-/** A readiness breakdown: Overall shows the combined score and every category; the other cards show their own category. */
+/** A readiness breakdown: Deployable and Site show their combined score and categories; the other cards show their own category. */
 function ReadinessDialog({ data, focus, onClose }: { data: ResourceData; focus: Breakdown; onClose: () => void }) {
-  const overall = readiness(data);
+  const scores = readiness(data);
+  const group = focus === "deployable" || focus === "site" ? scores[focus] : null;
   const movable = data.equipment.filter(item => !item.is_permanent);
   const pool = movable.filter(counted);
-  const installed = data.equipment.length - movable.length;
+  const installs = data.equipment.filter(item => item.is_permanent);
   const tally = <T,>(list: T[], test: (item: T) => boolean) => list.filter(test).length;
-  const byKey = Object.fromEntries(overall.categories.map(category => [category.key, category])) as Record<ReadinessCategory["key"], ReadinessCategory>;
+  const byKey = Object.fromEntries(scores.categories.map(category => [category.key, category])) as Record<ReadinessCategory["key"], ReadinessCategory>;
   const pts = (value: number) => Number.isInteger(value) ? String(value) : value.toFixed(1);
-  const show = (key: ReadinessCategory["key"]) => focus === "overall" || focus === key;
+  const show = (key: ReadinessCategory["key"]) => focus === key || !!group?.categories.some(category => category.key === key);
   const covered = coveredSites(data);
   const notGood = data.sites.filter(site => site.status !== "GOOD").sort(byUrgency);
   const deployed = movable.filter(item => item.status === "DEPLOYED");
   const techOrder = [...data.personnel].sort((a, b) => TECH_ORDER.indexOf(a.status) - TECH_ORDER.indexOf(b.status) || a.name.localeCompare(b.name));
-  const description = focus === "overall"
-    ? "Every movable equipment item (except failed and unavailable), tech (off duty included), and fiber site counts once. Ready equipment and available techs score 100%; a fiber site scores 100% good, 50% degraded, 0% down. Overall = points ÷ items."
+  const description = focus === "deployable"
+    ? "Every movable equipment item (except failed and unavailable) and every tech (off duty included) counts once. Ready equipment and available techs score 100%. Deployable = points ÷ items."
+    : focus === "site" ? "Every fiber site and permanent install counts once. A fiber site scores 100% good, 50% degraded, 0% down; a permanent install scores 100% when ready or deployed. Site = points ÷ items."
+    : focus === "installed" ? "Each permanently installed item scores 100% when ready or deployed; in maintenance and failed score 0%."
     : focus === "equipment" ? "Movable equipment scores 100% when Ready; deployed and in-maintenance items score 0%. Failed (past recovery) and Unavailable (with an outside custodian) items are not counted."
     : focus === "personnel" ? "Every tech counts, off duty included, and scores 100% when Available."
     : "A fiber site scores 100% when good, 50% when degraded, and 0% when down.";
@@ -571,19 +580,19 @@ function ReadinessDialog({ data, focus, onClose }: { data: ResourceData; focus: 
   return (
     <Dialog open onClose={onClose} size="lg" title={BREAKDOWN_TITLES[focus]} description={description}>
       <div className="grid gap-5">
-        {focus === "overall" && (
+        {group && (
           <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
-            <Stat label="Overall readiness" value={overall.percent == null ? "—" : `${overall.percent}%`} tone={readinessTone(overall.percent)}
-              hint={`${pts(overall.points)} of ${overall.total} points`} />
-            {overall.categories.map(category => (
+            <Stat label={group.label} value={group.percent == null ? "—" : `${group.percent}%`} tone={readinessTone(group.percent)}
+              hint={`${pts(group.points)} of ${group.total} points`} />
+            {group.categories.map(category => (
               <Stat key={category.key} label={category.label} value={`${percentOf(category.points, category.total) ?? "—"}%`} tone={readinessTone(percentOf(category.points, category.total))}
-                hint={`${pts(category.points)} / ${category.total} · ${overall.total ? Math.round((100 * category.total) / overall.total) : 0}% of items`} />
+                hint={`${pts(category.points)} / ${category.total} · ${group.total ? Math.round((100 * category.total) / group.total) : 0}% of items`} />
             ))}
           </div>
         )}
 
         {show("equipment") && (
-          <BreakdownSection category={byKey.equipment} note={`Not counted: ${installed} permanently installed (they belong to their site), ${tally(data.equipment, item => item.status === "FAILED")} failed, ${tally(data.equipment, item => item.status === "UNAVAILABLE")} unavailable. Rows show movable items; a failed permanent install counts in both.`}
+          <BreakdownSection category={byKey.equipment} note={`Movable items only; ${installs.length} permanent install(s) count toward site readiness. Failed and unavailable items are not counted.`}
             rows={Object.entries(EQUIPMENT_STATUSES).map(([status, { label, tone }]) => ({ label, tone, value: tally(movable, item => item.status === status),
               score: UNCOUNTED.includes(status) ? "Not counted" : status === "READY" ? "100%" : "0%" }))}
             extra={<>
@@ -612,6 +621,14 @@ function ReadinessDialog({ data, focus, onClose }: { data: ResourceData; focus: 
             extra={<BreakdownList title="Down and degraded" empty="Every fiber site is good."
               items={notGood.map(site => ({ key: site.id, name: site.name, swatch: SITE_STATUS[site.status].swatch,
                 detail: `${SITE_STATUS[site.status].label}${covered.has(site.id) ? "" : " · no resources assigned"}` }))} />} />
+        )}
+
+        {show("installed") && (
+          <BreakdownSection category={byKey.installed}
+            rows={Object.entries(EQUIPMENT_STATUSES).filter(([status]) => status !== "UNAVAILABLE")
+              .map(([status, { label, tone }]) => ({ label, tone, value: tally(installs, item => item.status === status), score: installWorking(status) ? "100%" : "0%" }))}
+            extra={<BreakdownList title="Not working" empty="Every permanent install is working."
+              items={installs.filter(item => !installWorking(item.status)).map(item => ({ key: item.id, name: item.name, detail: `${equipmentStatus(item.status).label} · ${item.location.site_name ?? item.location.label}` }))} />} />
         )}
       </div>
     </Dialog>

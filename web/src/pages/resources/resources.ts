@@ -42,23 +42,33 @@ export const byUrgency = (a: ResourceSite, b: ResourceSite) =>
 /** Readiness points a fiber site contributes: green 100%, yellow 50%, red 0%. */
 export const SITE_SCORE: Record<SiteStatus, number> = { DOWN: 0, DEGRADED: 0.5, GOOD: 1 };
 
-export type ReadinessCategory = { key: "equipment" | "personnel" | "sites"; label: string; points: number; total: number };
+export type ReadinessCategory = { key: "equipment" | "personnel" | "sites" | "installed"; label: string; points: number; total: number };
+export type ReadinessGroup = { key: "deployable" | "site"; label: string; categories: ReadinessCategory[]; points: number; total: number; percent: number | null };
+/** A permanent install is working, and scores 100%, when Ready or Deployed. */
+export const installWorking = (status: string) => status === "READY" || status === "DEPLOYED";
 /**
- * Overall readiness, pooled ("cumulative") over every item: movable equipment scores 1 when Ready, every tech (off duty
- * included) 1 when Available, and each fiber site 1 / 0.5 / 0 for good / degraded / down. Percent = points ÷ items, or
- * null with nothing to count. Permanently installed equipment belongs to its site and, with Failed and Unavailable
- * equipment, is left out (see `UNCOUNTED`); the board reports those as separate counts.
+ * Two pooled ("cumulative") readiness scores, matching ResourceReadiness on the server. Deployable: movable equipment
+ * (1 when Ready; Failed and Unavailable left out, see `UNCOUNTED`) and every tech, off duty included (1 when Available).
+ * Site: fiber sites (1 / 0.5 / 0 for good / degraded / down) and permanent installs (1 when Ready or Deployed).
+ * Percent = points ÷ items, or null with nothing to count.
  */
 export function readiness({ equipment, personnel, sites }: { equipment: Equipment[]; personnel: Personnel[]; sites: ResourceSite[] }) {
   const movable = equipment.filter(counted);
-  const categories: ReadinessCategory[] = [
-    { key: "equipment", label: "Ready equipment", points: movable.filter(item => item.status === "READY").length, total: movable.length },
-    { key: "personnel", label: "Personnel", points: personnel.filter(tech => tech.status === "AVAILABLE").length, total: personnel.length },
-    { key: "sites", label: "Fiber site status", points: sites.reduce((sum, site) => sum + SITE_SCORE[site.status], 0), total: sites.length },
-  ];
-  const points = categories.reduce((sum, category) => sum + category.points, 0);
-  const total = categories.reduce((sum, category) => sum + category.total, 0);
-  return { categories, points, total, percent: total ? Math.round((100 * points) / total) : null };
+  const installs = equipment.filter(item => item.is_permanent);
+  const equipmentScore: ReadinessCategory = { key: "equipment", label: "Ready equipment", points: movable.filter(item => item.status === "READY").length, total: movable.length };
+  const personnelScore: ReadinessCategory = { key: "personnel", label: "Personnel", points: personnel.filter(tech => tech.status === "AVAILABLE").length, total: personnel.length };
+  const siteScore: ReadinessCategory = { key: "sites", label: "Fiber site status", points: sites.reduce((sum, site) => sum + SITE_SCORE[site.status], 0), total: sites.length };
+  const installedScore: ReadinessCategory = { key: "installed", label: "Permanent installs", points: installs.filter(item => installWorking(item.status)).length, total: installs.length };
+  const group = (key: ReadinessGroup["key"], label: string, categories: ReadinessCategory[]): ReadinessGroup => {
+    const points = categories.reduce((sum, category) => sum + category.points, 0);
+    const total = categories.reduce((sum, category) => sum + category.total, 0);
+    return { key, label, categories, points, total, percent: percentOf(points, total) };
+  };
+  return {
+    deployable: group("deployable", "Deployable readiness", [equipmentScore, personnelScore]),
+    site: group("site", "Site readiness", [siteScore, installedScore]),
+    categories: [equipmentScore, personnelScore, siteScore, installedScore],
+  };
 }
 export const percentOf = (points: number, total: number) => total ? Math.round((100 * points) / total) : null;
 export const readinessTone = (percent: number | null): Tone => percent == null ? "neutral" : percent >= 60 ? "success" : percent >= 30 ? "alert" : "danger";
@@ -73,9 +83,9 @@ export const EQUIPMENT_STATUSES: Record<string, { label: string; tone: Tone }> =
   FAILED: { label: "Failed", tone: "danger" },
   UNAVAILABLE: { label: "Unavailable", tone: "neutral" },
 };
-/** Failed is past recovery; Unavailable is held by an outside custodian. Neither counts toward readiness. */
+/** Failed is past recovery; Unavailable is held by an outside custodian. Neither counts toward deployable readiness. */
 export const UNCOUNTED = ["FAILED", "UNAVAILABLE"];
-/** Equipment in the readiness pool: movable, and neither Failed nor Unavailable. Matches ResourceReadiness on the server. */
+/** Equipment in the deployable pool: movable, and neither Failed nor Unavailable. Matches ResourceReadiness on the server. */
 export const counted = (item: Equipment) => !item.is_permanent && !UNCOUNTED.includes(item.status);
 export const PERSONNEL_STATUSES: Record<string, { label: string; tone: Tone }> = {
   AVAILABLE: { label: "Available", tone: "success" },

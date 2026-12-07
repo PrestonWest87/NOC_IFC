@@ -29,25 +29,30 @@ public sealed class ReadinessBriefCommandsTests : IDisposable
         ResourceSiteEntry Site(int id, string status) => new(id, $"Site {id}", 34, -92, "Fiber Hut", status, null, null);
 
         var readiness = ResourceReadiness.Build(
-            [Item(1, "READY", "CAMPUS"), Item(2, "DEPLOYED", "TECH", tech: 1, techSite: 1), Item(3, "MAINTENANCE", "CAMPUS"), Item(4, "READY", "SITE", site: 3, permanent: true),
+            [Item(1, "READY", "CAMPUS"), Item(2, "DEPLOYED", "TECH", tech: 1, techSite: 1), Item(3, "MAINTENANCE", "CAMPUS"), Item(4, "READY", "SITE", site: 3, permanent: true), Item(7, "FAILED", "SITE", site: 4, permanent: true),
              Item(5, "FAILED", "CAMPUS"), Item(6, "UNAVAILABLE", "OFFSITE")],
             [Tech(1, "ON_SITE", site: 1), Tech(2, "AVAILABLE"), Tech(3, "OFF_DUTY")],
             [Site(1, "DOWN"), Site(2, "DEGRADED"), Site(3, "GOOD"), Site(4, "GOOD")],
             new HomeBase(null, null),
-            [new("MOBILE_GENERATOR", "Mobile generator", 0, 6), new("FUEL_TRAILER", "Fuel trailer", 1, 0)]);
+            [new("MOBILE_GENERATOR", "Mobile generator", 0, 7), new("FUEL_TRAILER", "Fuel trailer", 1, 0)]);
 
-        // 1 of 3 movable ready (the permanent install, FAILED, and UNAVAILABLE items are left out), 1 of 3 techs available (off duty counts), 2.5 of 4 site points.
+        // 1 of 3 movable ready (movable FAILED and UNAVAILABLE are left out), 1 of 3 techs available (off duty counts), 2.5 of 4 site points,
+        // and 1 of 2 permanent installs working (the FAILED one scores 0).
         Assert.Equal((1d, 3, 33), (readiness.Equipment.Points, readiness.Equipment.Total, readiness.Equipment.Percent!.Value));
         Assert.Equal((1d, 3), (readiness.Personnel.Points, readiness.Personnel.Total));
         Assert.Equal((2.5, 4, 63), (readiness.Sites.Points, readiness.Sites.Total, readiness.Sites.Percent!.Value));
-        Assert.Equal((4.5, 10, 45), (readiness.Overall.Points, readiness.Overall.Total, readiness.Overall.Percent!.Value));
+        Assert.Equal((1d, 2), (readiness.Installed.Points, readiness.Installed.Total));
+        Assert.Equal((2d, 6, 33), (readiness.Deployable.Points, readiness.Deployable.Total, readiness.Deployable.Percent!.Value));
+        Assert.Equal((3.5, 6, 58), (readiness.Site.Points, readiness.Site.Total, readiness.Site.Percent!.Value));
         // Equipment a tech carries counts at the tech's site; a down or degraded site with nothing there is flagged.
         Assert.Contains("- Site 1 [DOWN]: tech Tech 1 (ON_SITE), Item 2 (DEPLOYED)", readiness.Facts);
         Assert.Contains("- Site 2 [DEGRADED]: NO RESOURCES ASSIGNED", readiness.Facts);
-        Assert.Contains("Overall readiness: 45% (4.5 of 10)", readiness.Facts);
+        Assert.Contains("Deployable readiness (movable equipment and techs): 33% (2 of 6)", readiness.Facts);
+        Assert.Contains("Site readiness (fiber sites and permanent installs): 58% (3.5 of 6)", readiness.Facts);
+        Assert.Contains("- Item 7 (Mobile generator) [FAILED] at Site 4", readiness.Facts);
         // Types are listed by label in admin order, including one with no items yet.
-        Assert.Contains("  Mobile generator: 1 of 3 Ready (1 deployed, 1 in maintenance; 1 permanently installed; 1 failed; 1 unavailable, not counted)", readiness.Facts);
-        Assert.Contains("Equipment not counted: 1 permanently installed, 1 FAILED (past recovery), 1 UNAVAILABLE", readiness.Facts);
+        Assert.Contains("  Mobile generator: 1 of 3 Ready (1 deployed, 1 in maintenance; 1 failed; 1 unavailable, not counted; 1 of 2 permanent installs working)", readiness.Facts);
+        Assert.Contains("Movable equipment not counted: 1 FAILED (past recovery), 1 UNAVAILABLE", readiness.Facts);
         Assert.Contains("- Item 5 (Mobile generator) [FAILED]", readiness.Facts);
         Assert.Contains("  Fuel trailer: no movable items", readiness.Facts);
         Assert.Contains("- Item 3 (Mobile generator) [MAINTENANCE]", readiness.Facts);

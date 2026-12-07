@@ -21,21 +21,23 @@
 
 ## Allocation board
 
-**Preparedness.** Four figures computed client-side. Each card is a button that opens its breakdown:
+**Preparedness.** Six figures computed client-side. Each card is a button that opens its breakdown:
 
 | Figure | Value | Detail |
 |---|---|---|
-| Overall readiness | `readiness()`: points ÷ items, pooled over movable equipment except `FAILED` and `UNAVAILABLE` (1 when `READY`), every tech including `OFF_DUTY` (1 when `AVAILABLE`), and fiber sites (`GOOD` 1, `DEGRADED` 0.5, `DOWN` 0); green ≥ 60%, orange ≥ 30%, red below | each category's own percentage |
-| Equipment ready | `READY` / movable equipment, excluding `FAILED` and `UNAVAILABLE` | deployed, and in maintenance |
+| Deployable readiness | `readiness().deployable`: points ÷ items over movable equipment except `FAILED` and `UNAVAILABLE` (1 when `READY`) and every tech including `OFF_DUTY` (1 when `AVAILABLE`); green ≥ 60%, orange ≥ 30%, red below | equipment and tech percentages |
+| Site readiness | `readiness().site`: points ÷ items over fiber sites (`GOOD` 1, `DEGRADED` 0.5, `DOWN` 0) and permanent installs (1 when `READY` or `DEPLOYED`, `installWorking()`); same thresholds | site and install percentages |
+| Equipment ready | `READY` / movable equipment, excluding `FAILED` and `UNAVAILABLE` | deployed, in maintenance, and (when any) failed and unavailable items not counted |
 | Tech readiness | `AVAILABLE` ÷ every tech (off duty included), with the same color thresholds | available of total, and off duty |
 | Fiber sites down | `DOWN` sites / all fiber sites (red when any) | degraded sites, and down sites with no tech or movable equipment at them |
-| Not counted | permanent installs · `FAILED` · `UNAVAILABLE` (all equipment) | — |
+| Installs working | `READY` or `DEPLOYED` permanent installs / all permanent installs (red when any failed) | in maintenance, and failed |
 
-Movable means not permanently installed; permanent installs belong to their site and are left out of every score, as are `FAILED` and `UNAVAILABLE` items (`counted()` / `UNCOUNTED`). A fifth card, **Not counted**, shows permanent installs · failed · unavailable across all equipment (a failed permanent install counts in both) and opens the equipment breakdown, whose status rows mark those two statuses "Not counted".
+There is no single overall score. Movable `FAILED` and `UNAVAILABLE` items stay out of deployable readiness (`counted()` / `UNCOUNTED`); permanent installs count only toward site readiness, so an install in maintenance or failed lowers it.
 
-`ReadinessDialog` takes the card that opened it. **Overall readiness** shows the overall score and each category's score, points, and share of all items, then every category section. The other cards show only their own section. A section has a progress bar and a table of status counts with what each status scores, plus:
+`ReadinessDialog` takes the card that opened it. **Deployable** and **Site readiness** show their score and each category's score, points, and share of the group's items, then those category sections. The other cards show only their own section. A section has a progress bar and a table of status counts with what each status scores, plus:
 
-- **Equipment:** ready counts for every equipment type in admin list order (including types with no items), how many sites deployed equipment is at, and how many permanently installed items are left out. Opened from its own card, it also lists every item that is not ready, with its status and location.
+- **Equipment:** movable items only, with `FAILED` and `UNAVAILABLE` rows marked "Not counted"; ready counts for every equipment type in admin list order (including types with no items) and how many sites deployed equipment is at. Opened from its own card, it also lists every movable item that is not ready, with its status and location.
+- **Permanent installs:** the installs that are not working, with status and site.
 - **Techs:** opened from its own card, every tech with status and site, available first.
 - **Fiber sites:** the down and degraded sites, most urgent first, marking any with no resources assigned.
 
