@@ -57,6 +57,10 @@ Returns `{"status": "ok", "message": "..."}`
 
 Authenticated body: `{"theme":"<supported theme name>"}`. Updates the current user's theme; invalid theme names return `400`.
 
+### POST /auth/update-clock-format
+
+Authenticated body: `{"clock_24h": true}`. Saves the current user's starting status-bar clock format (`false` is 12-hour, the default). `GET /auth/me` and login return it as `clock_24h`.
+
 ### POST /auth/request-recovery-email
 
 Authenticated users submit `{ "email": "person@example.com" }`. The address remains pending until a user administrator approves the request and the user verifies mailbox ownership.

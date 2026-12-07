@@ -199,7 +199,7 @@ Five tabs explain persisted scoring data. **Overview** shows keyword coverage, t
 
 ## Account settings (`#/account`)
 
-Select your name at the bottom of the sidebar. Profile edits your display name, job title, contact info, and default shift and shows your last sign-in. Password changes your password (at least 12 characters; your current password is required). Recovery email (individual accounts) requests an address change for user-administrator approval and resends the verification link. Appearance picks a theme, saved to your account. No page permission is needed.
+Select your name at the bottom of the sidebar. Profile edits your display name, job title, contact info, and default shift and shows your last sign-in. Password changes your password (at least 12 characters; your current password is required). Recovery email (individual accounts) requests an address change for user-administrator approval and resends the verification link. Appearance picks a theme and the clock format (12- or 24-hour), both saved to your account. Select the clock in the top bar to switch formats for the current session; it always shows Central, Eastern, and UTC time. No page permission is needed.
 
 ## Administration (`#/admin`)
 

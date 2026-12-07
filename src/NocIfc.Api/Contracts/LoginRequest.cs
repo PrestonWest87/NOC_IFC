@@ -11,6 +11,12 @@ public sealed class LoginRequest
     public string? Password { get; init; }
 }
 
+public sealed class ClockFormatRequest
+{
+    [JsonPropertyName("clock_24h")]
+    public bool Clock24h { get; init; }
+}
+
 public sealed class ThemeRequest
 {
     [JsonPropertyName("theme")]

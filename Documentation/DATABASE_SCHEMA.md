@@ -244,6 +244,7 @@ The schema EF adopted is Alembic head `20261125_0025`; revisions `20261111_0012`
 | `contact_info` | String | YES | NULL | — | Email/phone |
 | `default_shift` | String | YES | `"No Shift"` | — | Shift assignment |
 | `theme` | String | YES | `"standard"` | — | User-selected UI theme |
+| `clock_24h` | Boolean | NO | `0` | — | Starting status-bar clock format: 24-hour when true, 12-hour otherwise |
 | `account_type` | String(20) | NO | `individual` | YES | `individual` or `display` |
 | `email` | String(254) | YES | NULL | — | Optional; required for invitation-created individual accounts |
 | `email_normalized` | String(254) | YES | NULL | Unique | Case-folded address; unique when present |

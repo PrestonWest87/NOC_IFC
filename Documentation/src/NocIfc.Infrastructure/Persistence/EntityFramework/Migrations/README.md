@@ -17,6 +17,7 @@ EF Core migrations are the only schema history on `dev` and `dev-c`; Alembic and
 | `*_RemoveEquipmentNotReady.cs` | Drops `NOT_READY` from `ck_equipment_status`. Raw SQL first converts existing `NOT_READY` rows: at `CAMPUS`/`OFFSITE` or permanently installed → `MAINTENANCE`, at a `SITE` or with a `TECH` → `DEPLOYED`. EF then rebuilds `equipment` for the new CHECK (nothing references `equipment`, so the rebuild is safe). `Down` restores the wider CHECK; converted rows keep their new status. |
 | `*_AddReadinessBrief.cs` | Adds nullable `system_config.readiness_brief` (TEXT) and `readiness_brief_time` (DATETIME) with plain `ADD COLUMN`. Generated unedited. `Down` drops both columns. |
 | `*_AddEquipmentCategories.cs` | Creates `equipment_categories`, seeds the three former fixed types with raw SQL, then drops `ck_equipment_category` and adds `ix_equipment_category` and an `ON DELETE RESTRICT` foreign key from `equipment.category` (EF rebuilds `equipment`; nothing references it). `Down` restores the CHECK, which fails while any item uses an added type. |
+| `*_AddUserClock24h.cs` | Adds `users.clock_24h` (BOOLEAN NOT NULL, default `false`) with plain `ADD COLUMN`. Generated unedited. `Down` drops the column. |
 | `*.Designer.cs`, `NocIfcDbContextModelSnapshot.cs` | EF-generated model snapshots used to compute the next migration. |
 | `alembic_20261125_0025.schema` | Embedded normalized snapshot of the Alembic schema; see [`SchemaSnapshot`](../SchemaSnapshot.md). |
 

@@ -10,6 +10,6 @@ Persistence boundary for login, session lifecycle, profile updates, and single-u
 
 - Credential lookup returns the stored hash and active flag; password verification is done by `IPasswordVerifier`.
 - `CreateSessionAsync` conditionally records login/activity time and inserts the supplied opaque token only if the account is still active and its hash has not changed.
-- Current-user lookup, per-token revocation, theme updates, and password-hash reads are isolated operations.
+- Current-user lookup, per-token revocation, theme and clock-format updates, and password-hash reads are isolated operations.
 - `UpdateProfileAsync` uses the expected old hash when a password change is requested, preventing an overwrite after a concurrent password change.
 - Invite lookup accepts a token hash and time. `CompleteRegistrationAsync` consumes the invite and creates the user/session atomically.

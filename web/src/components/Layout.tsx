@@ -6,7 +6,9 @@ import { hasActionPermission, hasPagePermission } from "../utils/permissions";
 import { ACCOUNT_PATH, NAV_GROUPS, ROUTE_TITLES } from "../utils/routeConfig";
 import { Button } from "./ui/Button";
 import { Tooltip } from "./ui/Tooltip";
-import { CentralClock, SystemStatusTicks } from "./StatusBar";
+import { ClockWidget } from "./widgets/ClockWidget";
+import { CloudWidget } from "./widgets/CloudWidget";
+import { CoreServicesWidget } from "./widgets/CoreServicesWidget";
 import { SystemMarquee } from "./SystemMarquee";
 import { dismissToast, toast } from "../utils/toast";
 
@@ -165,7 +167,7 @@ export function Layout({ children }: { children: ReactNode }) {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <SystemMarquee />
-        {/* Status bar: where you are, platform health, and Central Time. */}
+        {/* Status bar: where you are, platform health, and the clock. */}
         <header className="flex h-14 shrink-0 cursor-default items-center gap-3 border-b border-line bg-surface select-none px-4 sm:px-6 3xl:h-16 3xl:px-10 4xl:px-16">
           <Button variant="ghost" size="icon" icon={Menu} onClick={() => setNavOpen(true)} aria-label="Open navigation"
             aria-expanded={navOpen} aria-controls="app-nav" className="-ml-1 lg:hidden" />
@@ -177,10 +179,12 @@ export function Layout({ children }: { children: ReactNode }) {
             <strong key={pageTitle} className="animate-fade-in truncate font-semibold text-fg">{pageTitle}</strong>
           </div>
           <div className="ml-auto flex items-center gap-2 sm:gap-4">
-            <SystemStatusTicks showLiveFeed={hasPagePermission(user, "AIOps RCA")}
-              showCloud={hasPagePermission(user, "Threat Telemetry") && hasActionPermission(user, "Tab: Threat Telemetry -> Cloud Services")} />
+            <div role="group" aria-label="System status" className="flex items-center gap-1 sm:gap-3">
+              {hasPagePermission(user, "Threat Telemetry") && hasActionPermission(user, "Tab: Threat Telemetry -> Cloud Services") && <CloudWidget />}
+              <CoreServicesWidget showLiveFeed={hasPagePermission(user, "AIOps RCA")} />
+            </div>
             <span className="h-7 w-px bg-line" aria-hidden />
-            <CentralClock />
+            <ClockWidget />
           </div>
         </header>
 

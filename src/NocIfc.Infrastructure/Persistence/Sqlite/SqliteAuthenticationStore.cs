@@ -103,6 +103,17 @@ public sealed class SqliteAuthenticationStore(SqliteConnectionFactory connection
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
     }
 
+    public async Task<bool> UpdateClockFormatAsync(int userId, bool clock24h, CancellationToken cancellationToken)
+    {
+        await using var connection = connections.Create();
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE users SET clock_24h = $clock_24h WHERE id = $user_id AND is_active = 1";
+        command.Parameters.AddWithValue("$clock_24h", clock24h);
+        command.Parameters.AddWithValue("$user_id", userId);
+        return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
+    }
+
     public async Task<string?> GetPasswordHashAsync(int userId, CancellationToken cancellationToken)
     {
         await using var connection = connections.Create();
@@ -325,7 +336,7 @@ public sealed class SqliteAuthenticationStore(SqliteConnectionFactory connection
                    u.email, u.email_normalized, u.email_verified_at, u.is_active,
                    u.created_at, u.last_login_at, u.last_activity_at,
                    ecr.status, ecr.requested_email,
-                   r.allowed_pages, r.allowed_actions, r.allowed_site_types
+                   r.allowed_pages, r.allowed_actions, r.allowed_site_types, u.clock_24h
             FROM users AS u
             LEFT JOIN roles AS r ON lower(r.name) = lower(COALESCE(NULLIF(u.role, ''), 'analyst'))
             LEFT JOIN email_change_requests AS ecr ON ecr.id = (
@@ -370,6 +381,7 @@ public sealed class SqliteAuthenticationStore(SqliteConnectionFactory connection
             NullableString(reader, 5),
             NullableString(reader, 6),
             NullableString(reader, 7),
+            !reader.IsDBNull(21) && reader.GetBoolean(21),
             accountType,
             email,
             NullableString(reader, 10),

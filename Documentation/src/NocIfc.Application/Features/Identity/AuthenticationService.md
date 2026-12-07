@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Coordinates credential verification, session issuance/revocation, profile/theme updates, invitation validation, and registration.
+Coordinates credential verification, session issuance/revocation, profile/theme/clock-format updates, invitation validation, and registration.
 
 ## Authentication and registration flow
 

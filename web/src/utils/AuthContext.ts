@@ -9,6 +9,7 @@ export interface User {
   contact_info?: string;
   default_shift?: string;
   theme?: string;
+  clock_24h?: boolean;
   role?: string;
   account_type?: "individual" | "display" | string;
   email?: string | null;

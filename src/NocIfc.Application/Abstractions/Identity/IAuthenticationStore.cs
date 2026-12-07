@@ -13,6 +13,7 @@ public interface IAuthenticationStore
     Task<LoginUser?> GetCurrentUserAsync(int userId, CancellationToken cancellationToken);
     Task RevokeSessionAsync(int userId, string sessionTokenHash, CancellationToken cancellationToken);
     Task<bool> UpdateThemeAsync(int userId, string theme, CancellationToken cancellationToken);
+    Task<bool> UpdateClockFormatAsync(int userId, bool clock24h, CancellationToken cancellationToken);
     Task<string?> GetPasswordHashAsync(int userId, CancellationToken cancellationToken);
     Task<bool> UpdateProfileAsync(
         int userId,

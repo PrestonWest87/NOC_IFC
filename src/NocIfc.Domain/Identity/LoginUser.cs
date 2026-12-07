@@ -9,6 +9,7 @@ public sealed record LoginUser(
     string? ContactInfo,
     string? DefaultShift,
     string? Theme,
+    bool Clock24h,
     string AccountType,
     string? Email,
     string? EmailNormalized,

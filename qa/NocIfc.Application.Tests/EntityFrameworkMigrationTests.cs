@@ -127,6 +127,12 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "table equipment_categories",
     ];
 
+    // AddUserClock24h: each user's starting status-bar clock format.
+    private static readonly string[] UserClockLines =
+    [
+        "column users.clock_24h type=BOOLEAN notnull=1 default=0 pk=0",
+    ];
+
     private static IReadOnlyList<string> LatestSchema() => SchemaSnapshot.AlembicBaseline()
         .Where(line => !RemovedGmailColumns.Any(column => line.StartsWith($"column system_config.{column} ", StringComparison.Ordinal)))
         .Concat(ResourceManagementLines)
@@ -134,6 +140,7 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         .Concat(ResourceSiteStatusLines)
         .Concat(ReadinessBriefLines)
         .Concat(EquipmentCategoryLines)
+        .Concat(UserClockLines)
         .Order(StringComparer.Ordinal)
         .ToArray();
 

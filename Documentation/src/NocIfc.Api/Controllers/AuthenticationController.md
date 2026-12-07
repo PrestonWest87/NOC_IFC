@@ -16,7 +16,7 @@
 
 ## Authenticated actions
 
-`GET me` re-reads the current user profile/grants. `POST logout` uses the request-scoped user and exact token from [`AuthenticatedUserContext`](../Authentication/AuthenticatedUserContext.md) and revokes that session. `POST update-profile` delegates profile/password validation and returns Bad Request for application argument errors. `POST update-theme` validates supported themes in the application layer.
+`GET me` re-reads the current user profile/grants. `POST logout` uses the request-scoped user and exact token from [`AuthenticatedUserContext`](../Authentication/AuthenticatedUserContext.md) and revokes that session. `POST update-profile` delegates profile/password validation and returns Bad Request for application argument errors. `POST update-theme` validates supported themes in the application layer. `POST update-clock-format` saves the boolean `clock_24h` preference.
 
 The middleware authenticates these actions before controller execution; the controller still checks context defensively and emits structured 401 if absent. Page/action authorization for these self-service routes is not required beyond a valid session.
 

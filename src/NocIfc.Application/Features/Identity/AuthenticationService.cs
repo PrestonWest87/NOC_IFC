@@ -80,6 +80,14 @@ public sealed class AuthenticationService(
         }
     }
 
+    public async Task UpdateClockFormatAsync(int userId, bool clock24h, CancellationToken cancellationToken)
+    {
+        if (!await authentication.UpdateClockFormatAsync(userId, clock24h, cancellationToken))
+        {
+            throw new ArgumentException("User not found.");
+        }
+    }
+
     public async Task UpdateProfileAsync(
         int userId,
         string? fullName,

@@ -25,6 +25,8 @@ public partial class User
 
     public string? Theme { get; set; }
 
+    public bool Clock24h { get; set; }
+
     public string AccountType { get; set; } = null!;
 
     public string? Email { get; set; }

@@ -6,6 +6,7 @@ import { SectionHeader, SectionLayout, type SectionGroup } from "../components/u
 import { Button } from "../components/ui/Button";
 import { Field, Input, Select } from "../components/ui/Form";
 import { Badge, Notice } from "../components/ui/Badge";
+import { SegmentedControl } from "../components/ui/Data";
 import type { Tone } from "../components/ui/tones";
 import { useTabParam } from "../hooks/useTabParam";
 import { useAuth, type User } from "../utils/AuthContext";
@@ -68,6 +69,7 @@ export function AccountSettingsPage() {
           {section === "password" && <PasswordSection user={user} />}
           {section === "recovery" && <RecoverySection user={user} onChanged={refreshUser} />}
           {section === "appearance" && <AppearanceSection signedIn={Boolean(user)} />}
+          {section === "appearance" && user && <ClockFormatSection user={user} onSaved={refreshUser} />}
         </div>
       </SectionLayout>
     </PageShell>
@@ -281,6 +283,26 @@ function AppearanceSection({ signedIn }: { signedIn: boolean }) {
             </button>
           );
         })}
+      </div>
+    </div>
+  );
+}
+
+const CLOCK_FORMATS = [{ id: "12h", label: "12-hour" }, { id: "24h", label: "24-hour" }] as const;
+
+/** Starting format for the status-bar clock; selecting the clock still switches it for the session. */
+function ClockFormatSection({ user, onSaved }: { user: User; onSaved: () => Promise<void> }) {
+  const save = useMutation({
+    mutationFn: (clock24h: boolean) => api.post("/auth/update-clock-format", { clock_24h: clock24h }),
+    onSuccess: () => onSaved(),
+    onError: error => toast({ tone: "danger", title: "Clock format not saved", message: getApiErrorMessage(error, "Your clock format could not be saved.") }),
+  });
+  return (
+    <div className="mt-6">
+      <SectionHeader title="Clock format" description="How the status-bar clock shows Central, Eastern, and UTC time when you sign in. Select the clock to switch formats for the current session." />
+      <div className="py-4">
+        <SegmentedControl label="Clock format" options={CLOCK_FORMATS} value={user.clock_24h ? "24h" : "12h"}
+          onChange={id => save.mutate(id === "24h")} />
       </div>
     </div>
   );

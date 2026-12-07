@@ -219,6 +219,26 @@ public sealed class AuthenticationController(
         }
     }
 
+    [HttpPost("update-clock-format")]
+    public async Task<IActionResult> UpdateClockFormat([FromBody] ClockFormatRequest request, CancellationToken cancellationToken)
+    {
+        var user = AuthenticatedUserContext.GetUser(HttpContext);
+        if (user is null)
+        {
+            return Unauthorized(new { detail = new { code = "unauthenticated", message = "Not authenticated" } });
+        }
+
+        try
+        {
+            await authentication.UpdateClockFormatAsync(user.Id, request.Clock24h, cancellationToken);
+            return Ok(new { status = "ok" });
+        }
+        catch (ArgumentException exception)
+        {
+            return BadRequest(new { detail = exception.Message });
+        }
+    }
+
     private void QueueEmail(string recipients, string subject, string body) =>
         Response.SendPlainTextAfterResponse(emailSender, logger, "Account-recovery notification", recipients, subject, body);
 

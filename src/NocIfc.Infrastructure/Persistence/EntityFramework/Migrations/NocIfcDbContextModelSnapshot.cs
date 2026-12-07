@@ -2904,6 +2904,10 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                         .HasColumnType("VARCHAR(20)")
                         .HasColumnName("account_type");
 
+                    b.Property<bool>("Clock24h")
+                        .HasColumnType("BOOLEAN")
+                        .HasColumnName("clock_24h");
+
                     b.Property<string>("ContactInfo")
                         .HasColumnType("VARCHAR")
                         .HasColumnName("contact_info");
