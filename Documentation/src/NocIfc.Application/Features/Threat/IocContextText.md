@@ -11,9 +11,8 @@ Turns an IOC context snippet into plain text. `EnterpriseIocExtractor` scans raw
 `Normalize(string?)`:
 
 - Keeps leading and trailing `...` markers.
-- Drops `<script>` and `<style>` blocks, an attribute tail cut off at the start (`class="x">`), an unclosed tag at the end, then every remaining tag.
-- Decodes entities after stripping, so encoded markup such as `&lt;b&gt;` stays literal text.
-- Collapses whitespace; a snippet with no text left becomes `Context unavailable.`; `null` stays `null`.
+- Cleans the text between the markers with [`FeedText.ToPlainText`](FeedText.md): drops script/style blocks, cut-off and complete tags, decodes entities after stripping, and collapses whitespace.
+- A snippet with no text left becomes `Context unavailable.`; `null` stays `null`.
 
 ## Callers
 

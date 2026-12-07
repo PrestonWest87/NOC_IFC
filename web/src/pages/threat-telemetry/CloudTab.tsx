@@ -9,6 +9,7 @@ import type { Tone } from "../../components/ui/tones";
 import api, { getApiErrorMessage } from "../../utils/api";
 import { formatInChicago } from "../../utils/timezone";
 import { activeIncidents, useActiveCloudOutages, type Outage } from "./cloud";
+import { safeUrl } from "../threat-hunting/iocs";
 import { useSourceSync } from "./sync";
 
 type M365Service = { id: string; name: string; status: "operational" | "incident" | "unknown" | string; status_label?: string; active_incidents?: { id: string; title?: string; link?: string }[] };
@@ -115,14 +116,15 @@ export function CloudTab({ canSync }: { canSync: boolean }) {
 }
 
 function IncidentRow({ outage, resolved = false }: { outage: Outage; resolved?: boolean }) {
+  const link = safeUrl(outage.link);
   return (
     <li className="px-5 py-3">
       <div className="flex items-baseline justify-between gap-3">
         <p className="text-xs"><span className="font-semibold text-fg">{outage.provider}</span>{outage.service && <span className="text-fg-secondary"> · {outage.service}</span>}</p>
         <time className="shrink-0 text-[11px] text-fg-muted">{formatInChicago(outage.updated_at, undefined, "")}</time>
       </div>
-      {outage.title && (outage.link
-        ? <a href={outage.link} target="_blank" rel="noopener noreferrer" className={`mt-1 block text-xs hover:underline ${resolved ? "text-fg-secondary" : "text-accent-orange"}`}>{outage.title}</a>
+      {outage.title && (link
+        ? <a href={link} target="_blank" rel="noopener noreferrer" className={`mt-1 block text-xs hover:underline ${resolved ? "text-fg-secondary" : "text-accent-orange"}`}>{outage.title}</a>
         : <p className="mt-1 text-xs text-fg-secondary">{outage.title}</p>)}
       {!resolved && outage.description && <p className="mt-1 line-clamp-3 text-[11px] leading-4 text-fg-muted">{outage.description}</p>}
     </li>

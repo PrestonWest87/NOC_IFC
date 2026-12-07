@@ -6,6 +6,7 @@ using System.Xml;
 using System.Xml.Linq;
 using NocIfc.Application.Abstractions.Settings;
 using NocIfc.Application.Abstractions.Threat;
+using NocIfc.Application.Features.Threat;
 using NocIfc.Domain.Threat;
 using NocIfc.Infrastructure.Persistence.Sqlite;
 
@@ -173,7 +174,8 @@ public sealed class CloudStatusSyncClient(
                     result.Feed.Provider,
                     service,
                     title,
-                    description,
+                    // Status checks above read the raw feed text; only the stored description is cleaned.
+                    result.Feed.Provider == "Microsoft 365" ? description : FeedText.ToPlainText(description),
                     entry.Link ?? "",
                     isResolved,
                     entry.UpdatedAt,

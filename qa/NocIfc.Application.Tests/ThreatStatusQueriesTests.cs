@@ -84,8 +84,26 @@ public sealed class ThreatStatusQueriesTests
     private static Task<Microsoft365StatusReport> GetReport(Microsoft365StatusSnapshot snapshot) =>
         new ThreatStatusQueries(new StubStore { Snapshot = snapshot }).GetMicrosoft365StatusAsync(CancellationToken.None);
 
+    [Fact]
+    public async Task CleansFeedHtmlFromStoredCloudIncidentsOnRead()
+    {
+        var store = new StubStore
+        {
+            Outages =
+            [
+                new CloudOutageEntry(1, "Atlassian", "Jira", "Writes &amp; uploads <b>degraded</b>",
+                    " <p> <small>Dec <var data-var='date'> 7</var>, <var data-var='time'>00:00</var> UTC</small><br> <strong>Investigating</strong> - Errors&nbsp;rising &lt;b&gt; </p>",
+                    "https://status.example.test/1", false, DateTime.UtcNow, null, null),
+            ],
+        };
+        var outage = Assert.Single(await new ThreatStatusQueries(store).GetCloudOutagesAsync(true, 7, CancellationToken.None));
+        Assert.Equal("Writes & uploads degraded", outage.Title);
+        Assert.Equal("Dec 7 , 00:00 UTC Investigating - Errors rising <b>", outage.Description);
+    }
+
     private sealed class StubStore : IThreatStatusStore
     {
+        public IReadOnlyList<CloudOutageEntry> Outages { get; init; } = [];
         public int CloudCalls { get; private set; }
         public bool ActiveOnly { get; private set; }
         public int CloudCutoffDays { get; private set; }
@@ -102,7 +120,7 @@ public sealed class ThreatStatusQueriesTests
             CloudCalls++;
             ActiveOnly = activeOnly;
             CloudCutoffDays = (int)Math.Round((DateTime.UtcNow - updatedAfterUtc).TotalDays);
-            return Task.FromResult<IReadOnlyList<CloudOutageEntry>>([]);
+            return Task.FromResult(Outages);
         }
 
         public Task<IReadOnlyList<CrimeIncidentEntry>> GetRecentCrimesAsync(

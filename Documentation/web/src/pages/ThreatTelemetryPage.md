@@ -35,7 +35,7 @@ Every tab's sync button needs `Action: Manually Sync Data` and uses `useSourceSy
 ## Cloud services
 
 - **Microsoft 365 service health** (`GET /threat/microsoft-365-status`, 2 min): per-service status with active incident links, feed status, last successful poll, latest poll error, and a note that public notices do not verify tenant connectivity.
-- **Active provider incidents** (`GET /threat/cloud-outages?active_only=true`, 2 min) with a provider filter. Scheduled-maintenance notices that are neither in progress nor dated today are hidden; Microsoft 365 items always count as active.
+- **Active provider incidents** (`GET /threat/cloud-outages?active_only=true`, 2 min) with a provider filter. Scheduled-maintenance notices that are neither in progress nor dated today are hidden; Microsoft 365 items always count as active. Titles and descriptions arrive as plain text (the API cleans feed HTML with `FeedText`, as Threat Hunting does for IOC contexts) and React renders them as text; incident links are shown only for http(s) URLs (`safeUrl`). The dashboard's Cloud outages list uses the same `safeUrl` check.
 - **Resolved incidents** (collapsed): `GET /threat/cloud-outages?active_only=false&days_back=3`, filtered to resolved items, matching the "last 72 hours" label.
 
 ## Perimeter crime

@@ -14,6 +14,7 @@ import { toast } from "../../utils/toast";
 import { cx } from "../../utils/cx";
 import { scoreTone } from "../../utils/score";
 import { BRIEFS_KEY, type Briefs } from "./briefs";
+import { safeUrl } from "../threat-hunting/iocs";
 import { MetricSparkline } from "./MetricSparkline";
 
 type Metrics = { rss_count?: number; cve_count?: number; hazard_count?: number; cloud_count?: number };
@@ -214,7 +215,7 @@ function OutageList() {
         <li key={outage.id} className="px-5 py-2.5">
           <p className="text-xs font-semibold text-fg">{outage.provider}</p>
           <p className="mt-0.5 text-[11px] text-fg-muted">
-            {outage.title && outage.link ? <a href={outage.link} target="_blank" rel="noopener noreferrer" className="hover:text-fg hover:underline">{outage.title}</a> : outage.title || outage.description}
+            {outage.title && safeUrl(outage.link) ? <a href={safeUrl(outage.link)!} target="_blank" rel="noopener noreferrer" className="hover:text-fg hover:underline">{outage.title}</a> : outage.title || outage.description}
           </p>
         </li>
       )} />

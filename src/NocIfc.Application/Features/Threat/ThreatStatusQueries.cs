@@ -35,7 +35,7 @@ public sealed class ThreatStatusQueries(IThreatStatusStore status)
         new("microsoft_365", "Microsoft 365 overall", ["microsoft 365 services", "microsoft 365 suite", "multiple microsoft 365"]),
     ];
 
-    public Task<IReadOnlyList<CloudOutageEntry>> GetCloudOutagesAsync(
+    public async Task<IReadOnlyList<CloudOutageEntry>> GetCloudOutagesAsync(
         bool activeOnly,
         int daysBack,
         CancellationToken cancellationToken)
@@ -44,7 +44,13 @@ public sealed class ThreatStatusQueries(IThreatStatusStore status)
         {
             throw new ArgumentOutOfRangeException(nameof(daysBack), "days_back must be between 1 and 90.");
         }
-        return status.GetCloudOutagesAsync(activeOnly, DateTime.UtcNow.AddDays(-daysBack), cancellationToken);
+        var outages = await status.GetCloudOutagesAsync(activeOnly, DateTime.UtcNow.AddDays(-daysBack), cancellationToken);
+        // Cleaned again on read for rows stored as raw feed HTML before the sync cleaned them.
+        return outages.Select(outage => outage with
+        {
+            Title = FeedText.ToPlainText(outage.Title),
+            Description = FeedText.ToPlainText(outage.Description),
+        }).ToArray();
     }
 
     public Task<IReadOnlyList<CrimeIncidentEntry>> GetRecentCrimesAsync(
