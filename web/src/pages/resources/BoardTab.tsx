@@ -3,7 +3,7 @@ import { Menu, MenuButton, MenuItem, MenuItems } from "@headlessui/react";
 import { ScatterplotLayer } from "@deck.gl/layers";
 import type { MapViewState, PickingInfo } from "@deck.gl/core";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { Activity, CheckCircle2, Gauge, HardHat, MapPin, MoreHorizontal, Send, TriangleAlert, Truck, type LucideIcon } from "lucide-react";
+import { Activity, Check, CheckCircle2, ChevronDown, Gauge, HardHat, MapPin, MoreHorizontal, Send, TriangleAlert, Truck, type LucideIcon } from "lucide-react";
 import { ConusMap } from "../../components/ConusMap";
 import { MapContainer } from "../../components/MapContainer";
 import { SearchableMultiSelect } from "../../components/SearchableMultiSelect";
@@ -179,7 +179,7 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
           </MapContainer>
         </div>
 
-        <RosterPanel data={data} />
+        <RosterPanel data={data} canAllocate={canAllocate} />
       </div>
 
       {canAllocate && (
@@ -367,7 +367,7 @@ function SiteStatusPicker({ site, canSet }: { site: ResourceSite; canSet: boolea
 }
 
 /** Who and what is available at a glance, beside the map: techs by status, ready equipment, and deployed equipment. */
-function RosterPanel({ data }: { data: ResourceData }) {
+function RosterPanel({ data, canAllocate }: { data: ResourceData; canAllocate: boolean }) {
   const techs = [...data.personnel].sort((a, b) => TECH_ORDER.indexOf(a.status) - TECH_ORDER.indexOf(b.status) || a.name.localeCompare(b.name));
   const movable = data.equipment.filter(item => !item.is_permanent);
   const ready = movable.filter(item => item.status === "READY");
@@ -381,7 +381,8 @@ function RosterPanel({ data }: { data: ResourceData }) {
       <RosterSection title="Techs" summary={`${available} available · ${onDuty} on duty`} empty="No techs recorded">
         {techs.map(tech => {
           const status = personnelStatus(tech.status);
-          return <RosterRow key={tech.id} icon={HardHat} name={tech.name} detail={tech.site_name} title={techContact(tech)} badge={<Badge tone={status.tone}>{status.label}</Badge>} muted={tech.status === "OFF_DUTY"} />;
+          return <RosterRow key={tech.id} icon={HardHat} name={tech.name} detail={tech.site_name} title={techContact(tech)} muted={tech.status === "OFF_DUTY"}
+            badge={canAllocate ? <TechStatusMenu tech={tech} /> : <Badge tone={status.tone}>{status.label}</Badge>} />;
         })}
       </RosterSection>
       <RosterSection title="Ready equipment" summary={String(ready.length)} empty="No equipment ready">
@@ -420,6 +421,42 @@ function RosterRow({ icon: Icon, name, detail, title, badge, muted = false }: {
       </span>
       {badge}
     </li>
+  );
+}
+
+/**
+ * A tech's status badge that opens a status menu. Only the status changes; the tech stays where they are
+ * (moving between sites and the home base, and carried equipment, stay with the site actions).
+ */
+function TechStatusMenu({ tech }: { tech: Personnel }) {
+  const assign = useAssign();
+  const current = personnelStatus(tech.status);
+  const setStatus = (status: string) => assign.mutate(
+    [{ type: "personnel", id: tech.id, body: { status, site_kind: tech.site_kind, site_id: tech.site_id } }],
+    {
+      onSuccess: () => toast({ tone: "success", title: `${tech.name} is ${personnelStatus(status).label.toLowerCase()}` }),
+      onError: error => toast({ tone: "danger", title: "Status not saved", message: getApiErrorMessage(error, "The tech's status could not be saved.") }),
+    });
+  return (
+    <Menu>
+      <MenuButton disabled={assign.isPending} aria-label={`${tech.name}: ${current.label}. Change status`}
+        className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 rounded-sm outline-offset-2 disabled:cursor-wait disabled:opacity-60">
+        <Badge tone={current.tone}>{current.label}</Badge>
+        <ChevronDown className="size-3 text-fg-muted" aria-hidden />
+      </MenuButton>
+      <MenuItems anchor={{ to: "bottom end", gap: 4 }} transition
+        className="z-[1200] grid min-w-40 border border-line bg-card p-1 shadow-lg transition duration-100 ease-out focus:outline-none data-closed:opacity-0">
+        {TECH_ORDER.map(status => (
+          <MenuItem key={status}>
+            <button type="button" onClick={() => status !== tech.status && setStatus(status)}
+              className="flex items-center justify-between gap-3 rounded-sm px-2.5 py-1.5 text-left text-xs text-fg data-focus:bg-surface-raised">
+              <Badge tone={personnelStatus(status).tone}>{personnelStatus(status).label}</Badge>
+              {status === tech.status && <Check className="size-3.5 text-accent-cyan" aria-hidden />}
+            </button>
+          </MenuItem>
+        ))}
+      </MenuItems>
+    </Menu>
   );
 }
 
