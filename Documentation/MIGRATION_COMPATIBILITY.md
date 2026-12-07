@@ -26,6 +26,7 @@ If the legacy crime-dispatch column is missing, adoption adds it, marks existing
 | `ResourcePermanentInstallAndHomeBase` | Adds `equipment.is_permanent` and its CHECK constraints (EF rebuilds `equipment`, copying every row), and adds nullable `system_config.resource_home_base_site_id` with a plain `ALTER TABLE … ADD COLUMN`. | Existing equipment gets `is_permanent = 0`; the home base starts unset (LR Campus). |
 | `AddDashboardMetricHistory` | Creates `dashboard_metric_history` (one row per UTC hour, a unique index on `recorded_hour`). | Additive only; trendlines start empty and fill as the Worker samples. |
 | `SplitPersonnelContact` | Replaces `personnel.contact` with nullable `personnel.email` and `personnel.phone`, using plain `ALTER TABLE … ADD/DROP COLUMN` so the table is not rebuilt. | A contact containing `@` moves to `email`; any other contact moves to `phone`. Values that are not a valid email or phone (for example a radio channel) are kept, and the tech editor asks for a valid value at the next save. `Down` copies `email`, else `phone`, back into `contact`. |
+| `RenameResourceManagementGrant` | Data only: no schema change. | In each role's `allowed_pages` JSON array, renames `Resource Management` to `Resource Allocation`, keeping array order and dropping the old entry when the role already has the new one. Rows that are not JSON arrays are left alone. `Down` renames it back. |
 
 A test pins the fresh schema to the Alembic baseline plus exactly the changes in this table.
 

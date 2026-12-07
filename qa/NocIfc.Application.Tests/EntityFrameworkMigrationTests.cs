@@ -448,6 +448,28 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         Assert.Equal("|501-555-0101", Scalar(path, "SELECT coalesce(email, '') || '|' || coalesce(phone, '') FROM personnel WHERE name = 'Phone'"));
     }
 
+    [Fact]
+    public void RenameResourceManagementGrantKeepsRolePageAccess()
+    {
+        var path = NewPath();
+        using (var context = NocIfcDbContext.Create(path))
+        {
+            context.GetService<IMigrator>().Migrate("20261206213407_SplitPersonnelContact");
+        }
+        Execute(path, """
+            INSERT INTO roles (name, allowed_pages) VALUES
+                ('ops', '["Global Dashboards","Resource Management","Shift Logbook"]'),
+                ('both', '["Resource Allocation","Resource Management"]'),
+                ('none', '["Regional Grid","Threat Hunting \u0026 IOCs"]'),
+                ('empty', NULL);
+            """);
+        DatabaseMigrator.Migrate(path);
+        Assert.Equal("""["Global Dashboards","Resource Allocation","Shift Logbook"]""", Scalar(path, "SELECT allowed_pages FROM roles WHERE name = 'ops'"));
+        Assert.Equal("""["Resource Allocation"]""", Scalar(path, "SELECT allowed_pages FROM roles WHERE name = 'both'"));
+        Assert.Equal("""["Regional Grid","Threat Hunting \u0026 IOCs"]""", Scalar(path, "SELECT allowed_pages FROM roles WHERE name = 'none'"));
+        Assert.Equal(DBNull.Value, Scalar(path, "SELECT allowed_pages FROM roles WHERE name = 'empty'"));
+    }
+
     // A database shaped like one Alembic left at 20261125_0025: the baseline schema plus
     // alembic_version, without EF history.
     private string AlembicDatabase()

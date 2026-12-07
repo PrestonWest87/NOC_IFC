@@ -12,6 +12,7 @@ EF Core migrations are the only schema history on `dev` and `dev-c`; Alembic and
 | `*_ResourcePermanentInstallAndHomeBase.cs` | Adds `equipment.is_permanent` (server default `0`), replaces the maintenance-location CHECK so permanent installs may be in `MAINTENANCE`, adds the permanent-requires-`SITE` CHECK, and adds nullable `system_config.resource_home_base_site_id`. Generated unedited; SQLite applies the CHECK changes by rebuilding `equipment` with its rows, while `system_config` only gets `ADD COLUMN`. |
 | `*_AddDashboardMetricHistory.cs` | Creates `dashboard_metric_history` (four integer counts with server default `0`) and its unique `recorded_hour` index. Generated unedited; the table uses `AUTOINCREMENT`. `Down` drops it. |
 | `*_SplitPersonnelContact.cs` | Replaces `personnel.contact` with nullable `email` and `phone` through raw `ALTER TABLE … ADD/DROP COLUMN` (EF's `DropColumn` would rebuild `personnel`), moving each contact to `email` when it contains `@`, otherwise to `phone`. `Down` restores `contact` from `email`, else `phone`. |
+| `*_RenameResourceManagementGrant.cs` | Data-only SQL: renames the `Resource Management` page grant to `Resource Allocation` inside `roles.allowed_pages` with `json_each`/`json_group_array`, keeping order and avoiding a duplicate; `Down` reverses it. |
 | `*.Designer.cs`, `NocIfcDbContextModelSnapshot.cs` | EF-generated model snapshots used to compute the next migration. |
 | `alembic_20261125_0025.schema` | Embedded normalized snapshot of the Alembic schema; see [`SchemaSnapshot`](../SchemaSnapshot.md). |
 
