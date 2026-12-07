@@ -1962,7 +1962,7 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
 
                             t.HasCheckConstraint("ck_personnel_site_target", "(site_kind = 'SITE') = (site_id IS NOT NULL)");
 
-                            t.HasCheckConstraint("ck_personnel_status", "status IN ('AVAILABLE', 'ON_SITE', 'EN_ROUTE', 'RETURNING', 'OFF_DUTY')");
+                            t.HasCheckConstraint("ck_personnel_status", "status IN ('AVAILABLE', 'EN_ROUTE', 'COMMITTED', 'OFF_DUTY')");
                         });
                 });
 

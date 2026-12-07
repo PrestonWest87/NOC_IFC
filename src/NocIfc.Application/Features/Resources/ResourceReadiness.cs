@@ -13,7 +13,7 @@ public sealed record ReadinessScore(double Points, int Total)
 /// <summary>
 /// The Allocation board's readiness, computed on the server for the readiness brief. Matches <c>readiness()</c> in
 /// web/src/pages/resources/resources.ts. Two pooled scores: Deployable readiness over movable equipment (1 when READY)
-/// and every tech including off duty (1 when AVAILABLE); Site readiness over fiber sites (GOOD 1, DEGRADED 0.5, DOWN 0)
+/// and every tech including off duty (AVAILABLE 1, EN_ROUTE 0.5, otherwise 0); Site readiness over fiber sites (GOOD 1, DEGRADED 0.5, DOWN 0)
 /// and permanent installs (1 when READY or DEPLOYED, so MAINTENANCE and FAILED installs lower it). Movable FAILED and
 /// UNAVAILABLE equipment is left out and reported as separate counts.
 /// </summary>
@@ -40,7 +40,12 @@ public sealed record ResourceReadiness(
         var permanent = equipment.Where(item => item.IsPermanent).ToArray();
         int Tally(string status) => allMovable.Count(item => item.Status == status);
         var equipmentScore = new ReadinessScore(movable.Count(item => item.Status == "READY"), movable.Length);
-        var personnelScore = new ReadinessScore(personnel.Count(tech => tech.Status == "AVAILABLE"), personnel.Count);
+        var personnelScore = new ReadinessScore(personnel.Sum(tech => tech.Status switch
+        {
+            "AVAILABLE" => 1d,
+            "EN_ROUTE" => 0.5d,
+            _ => 0d,
+        }), personnel.Count);
         var siteScore = new ReadinessScore(sites.Sum(site => SiteScore.GetValueOrDefault(site.Status)), sites.Count);
         var installedScore = new ReadinessScore(permanent.Count(item => InstallWorking(item.Status)), permanent.Length);
         var deployable = new ReadinessScore(equipmentScore.Points + personnelScore.Points, equipmentScore.Total + personnelScore.Total);
@@ -53,7 +58,7 @@ public sealed record ResourceReadiness(
 
         var text = new StringBuilder();
         text.AppendLine(CultureInfo.InvariantCulture, $"Home base: {home.Name}");
-        text.AppendLine(CultureInfo.InvariantCulture, $"Deployable readiness (movable equipment and techs): {Describe(deployable)}");
+        text.AppendLine(CultureInfo.InvariantCulture, $"Deployable readiness (movable equipment and weighted techs): {Describe(deployable)}");
         text.AppendLine(CultureInfo.InvariantCulture, $"Site readiness (fiber sites and permanent installs): {Describe(siteReadiness)}");
         text.AppendLine(CultureInfo.InvariantCulture, $"Equipment readiness: {Describe(equipmentScore)} movable items Ready. {Counts(movable.Select(item => item.Status), ["READY", "DEPLOYED", "MAINTENANCE"])}.");
         text.AppendLine(CultureInfo.InvariantCulture, $"Movable equipment not counted: {Tally("FAILED")} FAILED (past recovery), {Tally("UNAVAILABLE")} UNAVAILABLE (with an outside custodian).");
@@ -72,7 +77,7 @@ public sealed record ResourceReadiness(
                 ? $"  {Label(key)}: no movable items{note}"
                 : string.Create(CultureInfo.InvariantCulture, $"  {Label(key)}: {items.Count(item => item.Status == "READY")} of {items.Length} Ready ({items.Count(item => item.Status == "DEPLOYED")} deployed, {items.Count(item => item.Status == "MAINTENANCE")} in maintenance{note})"));
         }
-        text.AppendLine(CultureInfo.InvariantCulture, $"Tech readiness: {Describe(personnelScore)} techs Available. {Counts(personnel.Select(tech => tech.Status), ["AVAILABLE", "EN_ROUTE", "ON_SITE", "RETURNING", "OFF_DUTY"])}.");
+        text.AppendLine(CultureInfo.InvariantCulture, $"Tech readiness: {Describe(personnelScore)} weighted points (AVAILABLE=1, EN_ROUTE=0.5, COMMITTED=0, OFF_DUTY=0). Status counts: {Counts(personnel.Select(tech => tech.Status), ["AVAILABLE", "EN_ROUTE", "COMMITTED", "OFF_DUTY"])}.");
         text.AppendLine(CultureInfo.InvariantCulture, $"Fiber site readiness: {Describe(siteScore)}. {Counts(sites.Select(site => site.Status), ["DOWN", "DEGRADED", "GOOD"])}.");
 
         text.AppendLine().AppendLine("Fiber sites that are DOWN or DEGRADED (and the resources at each):");

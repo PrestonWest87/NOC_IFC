@@ -43,7 +43,7 @@ public sealed class ResourceCommands(IResourceStore store)
 
     public static readonly IReadOnlyList<string> EquipmentStatuses = ["READY", "DEPLOYED", "MAINTENANCE", "FAILED", "UNAVAILABLE"];
     public static readonly IReadOnlyList<string> EquipmentLocationKinds = [Campus, Site, Tech, Offsite];
-    public static readonly IReadOnlyList<string> PersonnelStatuses = ["AVAILABLE", "ON_SITE", "EN_ROUTE", "RETURNING", "OFF_DUTY"];
+    public static readonly IReadOnlyList<string> PersonnelStatuses = ["AVAILABLE", "EN_ROUTE", "COMMITTED", "OFF_DUTY"];
     public static readonly IReadOnlyList<string> PersonnelSiteKinds = [Campus, Site];
     /// <summary>Resource Allocation site statuses: red, green, and yellow on the board. Set by hand, never from AIOps.</summary>
     public static readonly IReadOnlyList<string> SiteStatuses = ["DOWN", "GOOD", "DEGRADED"];

@@ -48,7 +48,7 @@ export type ReadinessGroup = { key: "deployable" | "site"; label: string; catego
 export const installWorking = (status: string) => status === "READY" || status === "DEPLOYED";
 /**
  * Two pooled ("cumulative") readiness scores, matching ResourceReadiness on the server. Deployable: movable equipment
- * (1 when Ready; Failed and Unavailable left out, see `UNCOUNTED`) and every tech, off duty included (1 when Available).
+ * (1 when Ready; Failed and Unavailable left out, see `UNCOUNTED`) and every tech (Available 1, En route 0.5, otherwise 0).
  * Overall site readiness: fiber sites (1 / 0.5 / 0 for good / degraded / down) and permanent installs (1 when Ready or Deployed).
  * Percent = points ÷ items, or null with nothing to count.
  */
@@ -56,7 +56,7 @@ export function readiness({ equipment, personnel, sites }: { equipment: Equipmen
   const movable = equipment.filter(counted);
   const installs = equipment.filter(item => item.is_permanent);
   const equipmentScore: ReadinessCategory = { key: "equipment", label: "Ready equipment", points: movable.filter(item => item.status === "READY").length, total: movable.length };
-  const personnelScore: ReadinessCategory = { key: "personnel", label: "Personnel", points: personnel.filter(tech => tech.status === "AVAILABLE").length, total: personnel.length };
+  const personnelScore: ReadinessCategory = { key: "personnel", label: "Personnel", points: personnel.reduce((sum, tech) => sum + (tech.status === "AVAILABLE" ? 1 : tech.status === "EN_ROUTE" ? 0.5 : 0), 0), total: personnel.length };
   const siteScore: ReadinessCategory = { key: "sites", label: "Site status", points: sites.reduce((sum, site) => sum + SITE_SCORE[site.status], 0), total: sites.length };
   const installedScore: ReadinessCategory = { key: "installed", label: "Equipment status", points: installs.filter(item => installWorking(item.status)).length, total: installs.length };
   const group = (key: ReadinessGroup["key"], label: string, categories: ReadinessCategory[]): ReadinessGroup => {
@@ -89,9 +89,8 @@ export const UNCOUNTED = ["FAILED", "UNAVAILABLE"];
 export const counted = (item: Equipment) => !item.is_permanent && !UNCOUNTED.includes(item.status);
 export const PERSONNEL_STATUSES: Record<string, { label: string; tone: Tone }> = {
   AVAILABLE: { label: "Available", tone: "success" },
-  ON_SITE: { label: "On site", tone: "info" },
   EN_ROUTE: { label: "En route", tone: "accent" },
-  RETURNING: { label: "Returning", tone: "alert" },
+  COMMITTED: { label: "Committed", tone: "info" },
   OFF_DUTY: { label: "Off duty", tone: "neutral" },
 };
 export const equipmentStatus = (status: string) => EQUIPMENT_STATUSES[status] ?? { label: status, tone: "neutral" as Tone };

@@ -34,6 +34,8 @@ If the legacy crime-dispatch column is missing, adoption adds it, marks existing
 | `AddUserClock24h` | Adds `users.clock_24h` (BOOLEAN NOT NULL DEFAULT 0). | Additive only; every existing user starts with the 12-hour clock. `Down` drops the column. |
 | `AddSapStatusFeedUrl` | Adds nullable `system_config.sap_status_feed_url`. | Additive only; NULL falls back to `SAP_STATUS_FEED_URL`. `Down` drops the column. |
 | `AddEquipmentFailedUnavailable` | Widens `ck_equipment_status` with `FAILED` and `UNAVAILABLE` and adds `ck_equipment_unavailable_location` (`UNAVAILABLE` requires `OFFSITE`); EF rebuilds `equipment`, copying every row. | Additive for existing rows. `Down` converts `FAILED`/`UNAVAILABLE` rows to `MAINTENANCE` (home base, offsite, or permanent install) or `DEPLOYED` (site or tech) before narrowing; that conversion is not reversible. |
+| `ExpandPersonnelStatusConstraint` | Temporarily allows both the old and new personnel statuses. | No row changes. `Down` maps `COMMITTED` to `ON_SITE` before restoring the old CHECK. |
+| `ReplacePersonnelStatuses` | Maps `ON_SITE` to `COMMITTED`, `RETURNING` to `AVAILABLE`, then narrows the personnel CHECK to `AVAILABLE`, `EN_ROUTE`, `COMMITTED`, and `OFF_DUTY`. | Site associations and equipment links are preserved. `Down` widens the CHECK; the preceding migration maps `COMMITTED` back to `ON_SITE`. The old `RETURNING` distinction is not recoverable. |
 
 A test pins the fresh schema to the Alembic baseline plus exactly the changes in this table.
 

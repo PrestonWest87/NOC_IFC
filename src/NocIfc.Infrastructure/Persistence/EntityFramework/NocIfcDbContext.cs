@@ -659,7 +659,7 @@ public partial class NocIfcDbContext : DbContext
             entity.ToTable("personnel", table =>
             {
                 table.HasCheckConstraint("ck_personnel_status",
-                    "status IN ('AVAILABLE', 'ON_SITE', 'EN_ROUTE', 'RETURNING', 'OFF_DUTY')");
+                    "status IN ('AVAILABLE', 'EN_ROUTE', 'COMMITTED', 'OFF_DUTY')");
                 table.HasCheckConstraint("ck_personnel_site_kind", "site_kind IN ('CAMPUS', 'SITE')");
                 table.HasCheckConstraint("ck_personnel_site_target", "(site_kind = 'SITE') = (site_id IS NOT NULL)");
             });

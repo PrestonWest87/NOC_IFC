@@ -3,7 +3,7 @@ import { Menu, MenuButton, MenuItem, MenuItems } from "@headlessui/react";
 import { ScatterplotLayer } from "@deck.gl/layers";
 import type { MapViewState, PickingInfo } from "@deck.gl/core";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { Activity, Archive, Check, CheckCircle2, ChevronDown, Gauge, HardHat, MapPin, MoreHorizontal, Send, TriangleAlert, Truck, type LucideIcon } from "lucide-react";
+import { Activity, Check, CheckCircle2, ChevronDown, Gauge, HardHat, MapPin, MoreHorizontal, Send, Truck, type LucideIcon } from "lucide-react";
 import { ConusMap } from "../../components/ConusMap";
 import { MapContainer } from "../../components/MapContainer";
 import { SearchableMultiSelect } from "../../components/SearchableMultiSelect";
@@ -66,31 +66,31 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
     ({ type: "equipment", id: item.id, body: { status: "DEPLOYED", status_description: text, location_kind: "SITE", site_id: siteId } });
   const techTo = (tech: Personnel, status: string, siteId: number): Assignment =>
     ({ type: "personnel", id: tech.id, body: { status, site_kind: "SITE", site_id: siteId } });
-  const arrived = (tech: Personnel, siteId: number) => run([techTo(tech, "ON_SITE", siteId)], `${tech.name} is on site`);
+  const arrived = (tech: Personnel, siteId: number) => run([techTo(tech, "COMMITTED", siteId)], `${tech.name} is committed at ${siteName(siteId)}`);
   const headingBack = (tech: Personnel, siteId: number, name: string, leaveEquipment: boolean) => run([
     ...(leaveEquipment ? carriedBy(tech).map(item => leaveItem(item, siteId, `Left at ${name} by ${tech.name}`)) : []),
-    techTo(tech, "RETURNING", siteId),
+    techTo(tech, "AVAILABLE", siteId),
   ], `${tech.name} is heading back${leaveEquipment && carriedBy(tech).length ? "; equipment left at site" : ""}`);
   const backAtBase = (tech: Personnel, from: string) => run([
     ...carriedBy(tech).map(item => returnItem(item, from)),
     { type: "personnel", id: tech.id, body: { status: "AVAILABLE", site_kind: "CAMPUS" } },
   ], `${tech.name} is back at ${home}`);
   const clearSite = (siteId: number, name: string, techs: Personnel[]) => run(
-    techs.filter(tech => tech.status !== "RETURNING").map(tech => techTo(tech, "RETURNING", siteId)),
-    `${name} cleared: techs heading back; equipment left there stays deployed until picked up`);
+    techs.filter(tech => tech.status !== "AVAILABLE").map(tech => techTo(tech, "AVAILABLE", siteId)),
+    `${name} cleared: techs marked available; equipment left there stays deployed until picked up`);
   const pickUp = (item: Equipment, tech: Personnel) => run([{ type: "equipment", id: item.id,
     body: { status: "DEPLOYED", status_description: `Picked up by ${tech.name}`, location_kind: "TECH", tech_id: tech.id } }], `${tech.name} picked up ${item.name}`);
 
   /** Rows for the techs and equipment at one site, with their action menus; shared by the cards and the site dialog. */
   const siteRows = (id: number, { techs, items }: SiteResources) => {
     const name = siteName(id);
-    const present = techs.filter(tech => tech.status !== "RETURNING");
+    const present = techs;
     return [
       ...techs.map(tech => {
         const carrying = carriedBy(tech);
         const actions: Action[] = [
           ...(tech.status === "EN_ROUTE" ? [["Arrived", () => arrived(tech, id)] as Action] : []),
-          ...(tech.status === "RETURNING" ? [] : carrying.length
+          ...(tech.status === "AVAILABLE" ? [] : carrying.length
             ? [["Heading back, leave equipment", () => headingBack(tech, id, name, true)], ["Heading back, take equipment", () => headingBack(tech, id, name, false)]] as Action[]
             : [["Heading back", () => headingBack(tech, id, name, false)]] as Action[]),
           ["Back at base", () => backAtBase(tech, name)],
@@ -201,15 +201,15 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
                 const site = sites.find(entry => entry.id === id);
                 // A good site that still has resources is ready to clear.
                 const cleared = site?.status === "GOOD";
-                const present = here.techs.filter(tech => tech.status !== "RETURNING");
+                const needsClear = here.techs.some(tech => tech.status !== "AVAILABLE");
                 return (
                   <section key={id} aria-label={siteName(id)} className={cx("border bg-card", cleared ? "border-accent-green/60" : "border-line")}>
                     <header className="flex items-center gap-2 border-b border-line px-4 py-2.5">
                       <button type="button" onClick={() => setManaging(id)} className="min-w-0 truncate text-left text-xs font-semibold text-fg hover:text-accent-cyan">{siteName(id)}</button>
                       {site && <Badge tone={SITE_STATUS[site.status].tone}>{SITE_STATUS[site.status].label}</Badge>}
-                      {canAllocate && present.length > 0 && (
+                      {canAllocate && needsClear && (
                         <Button size="sm" variant="ghost" icon={CheckCircle2} disabled={assign.isPending} onClick={() => clearSite(id, siteName(id), here.techs)} className="ml-auto"
-                          title="Every tech here heads back with what they carry; equipment left at the site stays deployed until picked up">Clear site</Button>
+                          title="Mark every tech here available; equipment left at the site stays deployed until picked up">Clear site</Button>
                       )}
                     </header>
                     <div className="divide-y divide-line">{siteRows(id, here)}</div>
@@ -225,11 +225,11 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
         if (!site) return null;
         const here = resourcesAt(managing);
         const installed = equipment.filter(item => item.is_permanent && item.location.site_id === managing);
-        const present = here.techs.filter(tech => tech.status !== "RETURNING");
+        const needsClear = here.techs.some(tech => tech.status !== "AVAILABLE");
         return (
           <Dialog open onClose={() => setManaging(null)} title={site.name} size={canAllocate ? "lg" : "md"}
             description={[site.loc_type, site.status_updated_by && `Status set by ${site.status_updated_by}${site.status_updated_at ? ` · ${formatInChicago(site.status_updated_at)}` : ""}`].filter(Boolean).join(" · ")}
-            footer={canAllocate && present.length > 0 && <Button icon={CheckCircle2} disabled={assign.isPending} onClick={() => clearSite(managing, site.name, here.techs)}>Clear site</Button>}>
+            footer={canAllocate && needsClear && <Button icon={CheckCircle2} disabled={assign.isPending} onClick={() => clearSite(managing, site.name, here.techs)}>Clear site</Button>}>
             <div className="grid gap-4">
               <SiteStatusPicker site={site} canSet={canAllocate} />
               <div>
@@ -493,23 +493,19 @@ function RowMenu({ label, actions, disabled }: { label: string; actions: Action[
   );
 }
 
-type Breakdown = ReadinessGroup["key"] | ReadinessCategory["key"];
+type Breakdown = ReadinessGroup["key"] | "equipment" | "personnel";
 
 /** Preparedness at a glance. Every card opens a breakdown; see `readiness()` for the scoring. */
 function Preparedness({ data }: { data: ResourceData }) {
-  const { sites, equipment, personnel } = data;
+  const { equipment, personnel } = data;
   const [breakdown, setBreakdown] = useState<Breakdown | null>(null);
   const movable = equipment.filter(counted);
-  const installs = equipment.filter(item => item.is_permanent);
   const count = <T,>(list: T[], test: (item: T) => boolean) => list.filter(test).length;
   const failed = count(equipment, item => !item.is_permanent && item.status === "FAILED");
   const unavailable = count(equipment, item => item.status === "UNAVAILABLE");
-  const failedInstalls = count(installs, item => item.status === "FAILED");
   const scores = readiness(data);
   const techs = scores.categories.find(category => category.key === "personnel")!;
   const techPercent = percentOf(techs.points, techs.total);
-  const covered = coveredSites(data);
-  const down = sites.filter(site => site.status === "DOWN");
   const dash = data.loading;
   const groupHint = (group: ReadinessGroup) => group.categories.map(category => `${category.label.split(" ")[0]} ${percentOf(category.points, category.total) ?? "—"}%`).join(" · ");
 
@@ -522,16 +518,12 @@ function Preparedness({ data }: { data: ResourceData }) {
       hint: `${count(movable, item => item.status === "DEPLOYED")} deployed · ${count(movable, item => item.status === "MAINTENANCE")} maint.`
         + (failed + unavailable ? ` · ${failed} failed · ${unavailable} unavail. not counted` : "") },
     { key: "personnel", label: "Tech readiness", value: techPercent == null ? "—" : `${techPercent}%`, icon: HardHat, tone: readinessTone(techPercent),
-      hint: `${techs.points} of ${techs.total} available · ${count(personnel, t => t.status === "OFF_DUTY")} off duty` },
-    { key: "sites", label: "Fiber sites down", value: `${down.length} / ${sites.length}`, icon: TriangleAlert, tone: down.length ? "danger" : "neutral",
-      hint: `${count(sites, site => site.status === "DEGRADED")} degraded · ${count(down, site => !covered.has(site.id))} down with no resources` },
-    { key: "installed", label: "Installs working", value: `${count(installs, item => installWorking(item.status))} / ${installs.length}`, icon: Archive,
-      tone: failedInstalls ? "danger" : "neutral", hint: `${count(installs, item => item.status === "MAINTENANCE")} in maintenance · ${failedInstalls} failed` },
+      hint: `${techs.points} of ${techs.total} weighted points · ${count(personnel, t => t.status === "AVAILABLE")} available · ${count(personnel, t => t.status === "EN_ROUTE")} en route · ${count(personnel, t => t.status === "COMMITTED")} committed · ${count(personnel, t => t.status === "OFF_DUTY")} off duty` },
   ];
 
   return (
     <>
-      <section aria-label="Preparedness" className="grid grid-cols-2 gap-px border border-line bg-line md:grid-cols-3 xl:grid-cols-6">
+      <section aria-label="Preparedness" className="grid grid-cols-2 gap-px border border-line bg-line md:grid-cols-3 xl:grid-cols-4">
         {figures.map(figure => (
           <button key={figure.key} type="button" title="Select for the breakdown" onClick={() => setBreakdown(figure.key)} disabled={dash}
             className="flex items-start justify-between gap-3 bg-card px-5 py-4 text-left transition-colors hover:bg-surface-raised focus-visible:-outline-offset-2">
@@ -551,7 +543,6 @@ const coveredSites = ({ personnel, equipment }: ResourceData) => new Set(
 
 const BREAKDOWN_TITLES: Record<Breakdown, string> = {
   deployable: "Deployable readiness", site: "Overall site readiness", equipment: "Equipment readiness", personnel: "Tech readiness",
-  sites: "Site status", installed: "Equipment status",
 };
 
 /** A readiness breakdown: Deployable and Site show their combined score and categories; the other cards show their own category. */
@@ -570,12 +561,10 @@ function ReadinessDialog({ data, focus, onClose }: { data: ResourceData; focus: 
   const deployed = movable.filter(item => item.status === "DEPLOYED");
   const techOrder = [...data.personnel].sort((a, b) => TECH_ORDER.indexOf(a.status) - TECH_ORDER.indexOf(b.status) || a.name.localeCompare(b.name));
   const description = focus === "deployable"
-    ? "Every movable equipment item (except failed and unavailable) and every tech (off duty included) counts once. Ready equipment and available techs score 100%. Deployable = points ÷ items."
+    ? "Every movable equipment item (except failed and unavailable) and every tech (off duty included) counts once. Ready equipment and available techs score 100%; en-route techs score 50%. Deployable = points ÷ items."
     : focus === "site" ? "Overall site readiness combines site status and permanent installs. A site scores 100% good, 50% degraded, 0% down; a permanent install scores 100% when ready or deployed. Overall site readiness = points ÷ items."
-    : focus === "installed" ? "Permanent installs only. Each scores 100% when ready or deployed; in maintenance and failed score 0%. Movable equipment is tracked under Deployable readiness."
     : focus === "equipment" ? "Movable equipment scores 100% when Ready; deployed and in-maintenance items score 0%. Failed (past recovery) and Unavailable (with an outside custodian) items are not counted."
-    : focus === "personnel" ? "Every tech counts, off duty included, and scores 100% when Available."
-    : "A fiber site scores 100% when good, 50% when degraded, and 0% when down.";
+    : "Every tech counts, off duty included: Available scores 100%, En route 50%, and Committed and Off duty 0%.";
 
   return (
     <Dialog open onClose={onClose} size="lg" title={BREAKDOWN_TITLES[focus]} description={description}>
@@ -610,7 +599,7 @@ function ReadinessDialog({ data, focus, onClose }: { data: ResourceData; focus: 
 
         {show("personnel") && (
           <BreakdownSection category={byKey.personnel}
-            rows={Object.entries(PERSONNEL_STATUSES).map(([status, { label, tone }]) => ({ label, tone, value: tally(data.personnel, tech => tech.status === status), score: status === "AVAILABLE" ? "100%" : "0%" }))}
+            rows={Object.entries(PERSONNEL_STATUSES).map(([status, { label, tone }]) => ({ label, tone, value: tally(data.personnel, tech => tech.status === status), score: status === "AVAILABLE" ? "100%" : status === "EN_ROUTE" ? "50%" : "0%" }))}
             extra={focus === "personnel" && <BreakdownList title="Techs" empty="No techs recorded."
               items={techOrder.map(tech => ({ key: tech.id, name: tech.name, detail: `${personnelStatus(tech.status).label} · ${tech.site_name}` }))} />} />
         )}

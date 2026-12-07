@@ -1008,8 +1008,8 @@ Resource Management technician records. Techs are not user accounts: there is no
 | `name` | String(128) | NO | — | — |
 | `email` | String(254) | YES | NULL | Single email address; the app requires email or phone |
 | `phone` | String(64) | YES | NULL | Phone number with optional extension |
-| `status` | String(16) | NO | — | CHECK: `AVAILABLE`, `ON_SITE`, `EN_ROUTE`, `RETURNING`, `OFF_DUTY` |
-| `site_kind` | String(16) | NO | `CAMPUS` (app) | CHECK: `CAMPUS` or `SITE` — where the tech is working, or heading to or back from |
+| `status` | String(16) | NO | — | CHECK: `AVAILABLE`, `EN_ROUTE`, `COMMITTED`, `OFF_DUTY` |
+| `site_kind` | String(16) | NO | `CAMPUS` (app) | CHECK: `CAMPUS` or `SITE` — the tech's associated location, independent of status |
 | `site_id` | Integer | YES | NULL | Index; FK to `monitored_locations.id` `ON DELETE RESTRICT`; CHECK: set exactly when `site_kind = 'SITE'` |
 | `created_at` | DateTime | NO | `utcnow` (app) | — |
 | `updated_at` | DateTime | NO | `utcnow` (app, also on update) | — |

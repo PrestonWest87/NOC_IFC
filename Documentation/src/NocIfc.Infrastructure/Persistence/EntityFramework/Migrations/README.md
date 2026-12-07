@@ -20,6 +20,8 @@ EF Core migrations are the only schema history on `dev` and `dev-c`; Alembic and
 | `*_AddUserClock24h.cs` | Adds `users.clock_24h` (BOOLEAN NOT NULL, default `false`) with plain `ADD COLUMN`. Generated unedited. `Down` drops the column. |
 | `*_AddEquipmentFailedUnavailable.cs` | Adds `FAILED` and `UNAVAILABLE` to `ck_equipment_status` and adds `ck_equipment_unavailable_location`. Generated, with hand-written `Down` SQL that converts the new statuses (as `RemoveEquipmentNotReady` did) before the narrowing table rebuild. |
 | `*_AddSapStatusFeedUrl.cs` | Adds nullable `system_config.sap_status_feed_url` (TEXT) with plain `ADD COLUMN`. Generated unedited. `Down` drops the column. |
+| `*_ExpandPersonnelStatusConstraint.cs` | Temporarily allows both the old and new personnel statuses; `Down` maps `COMMITTED` back to `ON_SITE` before restoring the old CHECK. |
+| `*_ReplacePersonnelStatuses.cs` | Converts existing `ON_SITE` to `COMMITTED` and `RETURNING` to `AVAILABLE`, preserving site associations, then narrows the personnel CHECK. `Down` widens the CHECK; the preceding migration handles the reverse status mapping. |
 | `*.Designer.cs`, `NocIfcDbContextModelSnapshot.cs` | EF-generated model snapshots used to compute the next migration. |
 | `alembic_20261125_0025.schema` | Embedded normalized snapshot of the Alembic schema; see [`SchemaSnapshot`](../SchemaSnapshot.md). |
 

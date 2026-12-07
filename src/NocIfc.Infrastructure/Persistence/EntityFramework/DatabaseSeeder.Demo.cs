@@ -185,9 +185,9 @@ public static partial class DatabaseSeeder
         var techs = new[]
         {
             Tech("Avery Brooks", "501-555-0101", "AVAILABLE"),
-            Tech("Jordan Ellis", "501-555-0102", "ON_SITE", "Pine Bluff Fiber Hut"),
+            Tech("Jordan Ellis", "501-555-0102", "COMMITTED", "Pine Bluff Fiber Hut"),
             Tech("Morgan Reyes", "501-555-0103", "EN_ROUTE", "Fort Smith Fiber Hut"),
-            Tech("Casey Nguyen", "501-555-0104", "RETURNING", "Conway Fiber Hut"),
+            Tech("Casey Nguyen", "501-555-0104", "AVAILABLE", "Conway Fiber Hut"),
             Tech("Riley Patel", "501-555-0105", "OFF_DUTY"),
             Tech("Taylor Kim", "501-555-0106", "AVAILABLE"),
         };

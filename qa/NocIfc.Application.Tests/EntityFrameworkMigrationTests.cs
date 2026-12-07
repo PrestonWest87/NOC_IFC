@@ -546,6 +546,33 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         Assert.Throws<SqliteException>(() => Execute(path, "UPDATE equipment SET status = 'NOT_READY' WHERE name = 'ready'"));
     }
 
+    [Fact]
+    public void ReplacePersonnelStatusesMigratesRowsAndPreservesEquipmentLinks()
+    {
+        var path = NewPath();
+        using (var context = NocIfcDbContext.Create(path))
+        {
+            context.GetService<IMigrator>().Migrate("20261207220011_AddEquipmentFailedUnavailable");
+        }
+        Execute(path, """
+            INSERT INTO monitored_locations (id, name, lat, lon) VALUES (1, 'Hut', 34, -92);
+            INSERT INTO personnel (id, name, email, status, site_kind, site_id, created_at, updated_at) VALUES
+                (1, 'On site', 'onsite@example.com', 'ON_SITE', 'SITE', 1, '2026-12-01', '2026-12-01'),
+                (2, 'Returning', 'returning@example.com', 'RETURNING', 'SITE', 1, '2026-12-01', '2026-12-01');
+            INSERT INTO equipment (name, category, status, status_description, location_kind, tech_id, created_at, updated_at)
+                VALUES ('Radio', 'MOBILE_GENERATOR', 'DEPLOYED', 'With tech', 'TECH', 1, '2026-12-01', '2026-12-01');
+            """);
+
+        DatabaseMigrator.Migrate(path);
+
+        Assert.Equal("COMMITTED", Scalar(path, "SELECT status FROM personnel WHERE id = 1"));
+        Assert.Equal("AVAILABLE", Scalar(path, "SELECT status FROM personnel WHERE id = 2"));
+        Assert.Equal("SITE|1", Scalar(path, "SELECT site_kind || '|' || site_id FROM personnel WHERE id = 2"));
+        Assert.Equal(1L, Scalar(path, "SELECT count(*) FROM equipment WHERE tech_id = 1"));
+        Assert.Throws<SqliteException>(() => Execute(path, "UPDATE personnel SET status = 'ON_SITE' WHERE id = 1"));
+        Assert.Throws<SqliteException>(() => Execute(path, "UPDATE personnel SET status = 'RETURNING' WHERE id = 2"));
+    }
+
     // A database shaped like one Alembic left at 20261125_0025: the baseline schema plus
     // alembic_version, without EF history.
     private string AlembicDatabase()

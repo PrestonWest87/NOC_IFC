@@ -166,7 +166,7 @@ public sealed class SqliteResourceStoreTests : IDisposable
         await _resources.SetHomeBaseAsync(siteB, Admin, CancellationToken.None);
         var installed = await _resources.CreateEquipmentAsync(
             new("Static 1", "STATIC_GENERATOR", "DEPLOYED", "Running", "SITE", siteB, null, null, true), Admin, CancellationToken.None);
-        var tech = await _resources.CreatePersonnelAsync(new("Pat", "pat@example.com", null, "ON_SITE", "SITE", siteB), Admin, CancellationToken.None);
+        var tech = await _resources.CreatePersonnelAsync(new("Pat", "pat@example.com", null, "COMMITTED", "SITE", siteB), Admin, CancellationToken.None);
         await _resources.CreateEquipmentAsync(
             new("Gen 2", "MOBILE_GENERATOR", "DEPLOYED", "With Pat", "TECH", null, tech.Id, null), Admin, CancellationToken.None);
 
@@ -201,7 +201,7 @@ public sealed class SqliteResourceStoreTests : IDisposable
     public async Task DangerZoneSiteClearReturnsReferencesToHomeBase()
     {
         var site = await AddSiteAsync("Site A");
-        await _resources.CreatePersonnelAsync(new("Pat", "pat@example.com", null, "ON_SITE", "SITE", site), Admin, CancellationToken.None);
+        await _resources.CreatePersonnelAsync(new("Pat", "pat@example.com", null, "COMMITTED", "SITE", site), Admin, CancellationToken.None);
         await _resources.CreateEquipmentAsync(new("Gen", "MOBILE_GENERATOR", "READY", "x", "SITE", site, null, null), Admin, CancellationToken.None);
 
         await new SqliteDangerZoneStore(_connections).ClearTablesAsync(["monitored_locations"], Admin, CancellationToken.None);
@@ -219,7 +219,7 @@ public sealed class SqliteResourceStoreTests : IDisposable
 
         var techs = await _resources.ImportPersonnelAsync("""
             id,name,email,phone,status,site
-            ,PAT,,501-555-0101,on_site,north yard
+            ,PAT,,501-555-0101,committed,north yard
             ,Sam,sam@example.com,'+1 501-555-0102,AVAILABLE,CAMPUS
 
             """, Admin, CancellationToken.None);

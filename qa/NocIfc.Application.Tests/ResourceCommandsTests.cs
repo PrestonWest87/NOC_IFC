@@ -101,13 +101,15 @@ public sealed class ResourceCommandsTests
         Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizeEquipment(Equipment() with { Category = new string('X', 33) }));
         Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizePersonnel(new("Pat", " ", null, "AVAILABLE", null, null)));
         Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizePersonnel(new("Pat", "pat@example.com", null, "BUSY", null, null)));
+        Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizePersonnel(new("Pat", "pat@example.com", null, "ON_SITE", null, null)));
+        Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizePersonnel(new("Pat", "pat@example.com", null, "RETURNING", null, null)));
     }
 
     [Fact]
     public void PersonnelSiteIdOnlyForSiteKind()
     {
-        var campus = ResourceCommands.NormalizePersonnel(new(" Pat ", " pat@example.com ", " ", "on_site", null, 5));
-        Assert.Equal(("Pat", "pat@example.com", (string?)null, "ON_SITE", "CAMPUS", (int?)null),
+        var campus = ResourceCommands.NormalizePersonnel(new(" Pat ", " pat@example.com ", " ", "committed", null, 5));
+        Assert.Equal(("Pat", "pat@example.com", (string?)null, "COMMITTED", "CAMPUS", (int?)null),
             (campus.Name, campus.Email, campus.Phone, campus.Status, campus.SiteKind, campus.SiteId));
         Assert.Equal(5, ResourceCommands.NormalizePersonnel(new("Pat", null, "501-555-0101", "EN_ROUTE", "SITE", 5)).SiteId);
         Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizePersonnel(new("Pat", "pat@example.com", null, "EN_ROUTE", "SITE", null)));
