@@ -26,20 +26,20 @@
 | Figure | Value | Detail |
 |---|---|---|
 | Deployable readiness | `readiness().deployable`: points ÷ items over movable equipment except `FAILED` and `UNAVAILABLE` (1 when `READY`) and every tech including `OFF_DUTY` (1 when `AVAILABLE`); green ≥ 60%, orange ≥ 30%, red below | equipment and tech percentages |
-| Site readiness | `readiness().site`: points ÷ items over fiber sites (`GOOD` 1, `DEGRADED` 0.5, `DOWN` 0) and permanent installs (1 when `READY` or `DEPLOYED`, `installWorking()`); same thresholds | site and install percentages |
+| Overall site readiness | `readiness().site`: points ÷ items over fiber sites (`GOOD` 1, `DEGRADED` 0.5, `DOWN` 0) and permanent installs (1 when `READY` or `DEPLOYED`, `installWorking()`); same thresholds | site and equipment-status percentages |
 | Equipment ready | `READY` / movable equipment, excluding `FAILED` and `UNAVAILABLE` | deployed, in maintenance, and (when any) failed and unavailable items not counted |
 | Tech readiness | `AVAILABLE` ÷ every tech (off duty included), with the same color thresholds | available of total, and off duty |
 | Fiber sites down | `DOWN` sites / all fiber sites (red when any) | degraded sites, and down sites with no tech or movable equipment at them |
 | Installs working | `READY` or `DEPLOYED` permanent installs / all permanent installs (red when any failed) | in maintenance, and failed |
 
-There is no single overall score. Movable `FAILED` and `UNAVAILABLE` items stay out of deployable readiness (`counted()` / `UNCOUNTED`); permanent installs count only toward site readiness, so an install in maintenance or failed lowers it.
+There is no single combined score across Deployable and Overall site readiness. Movable `FAILED` and `UNAVAILABLE` items stay out of deployable readiness (`counted()` / `UNCOUNTED`); permanent installs count only toward Overall site readiness, so an install in maintenance or failed lowers it.
 
-`ReadinessDialog` takes the card that opened it. **Deployable** and **Site readiness** show their score and each category's score, points, and share of the group's items, then those category sections. The other cards show only their own section. A section has a progress bar and a table of status counts with what each status scores, plus:
+`ReadinessDialog` takes the card that opened it. **Deployable** and **Overall site readiness** show their score and each category's score, points, and share of the group's items, then those category sections. The site-readiness breakdown labels its categories **Site status** and **Equipment status**. Equipment status counts permanent installs only; movable equipment remains part of Deployable readiness. The other cards show only their own section. A section has a progress bar and a table of status counts with what each status scores, plus:
 
 - **Equipment:** movable items only, with `FAILED` and `UNAVAILABLE` rows marked "Not counted"; ready counts for every equipment type in admin list order (including types with no items) and how many sites deployed equipment is at. Opened from its own card, it also lists every movable item that is not ready, with its status and location.
-- **Permanent installs:** the installs that are not working, with status and site.
+- **Equipment status:** permanent installs only; lists installs that are not working, with status and site.
 - **Techs:** opened from its own card, every tech with status and site, available first.
-- **Fiber sites:** the down and degraded sites, most urgent first, marking any with no resources assigned.
+- **Site status:** the down and degraded fiber sites, most urgent first, marking any with no resources assigned.
 
 **Map.** `ConusMap` opens on Arkansas (zoom 6.7) beside the roster. The `resource-sites` layer colors each fiber site by its status (red, yellow, or green; down and on-generator sites draw larger). `resource-assigned` adds an orange ring at sites with assignments, and `resource-target` a cyan ring at the selected allocation target. Hovering shows the status and the techs and equipment there; clicking a site opens the site dialog. A legend sits in the lower left.
 

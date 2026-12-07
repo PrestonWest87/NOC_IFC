@@ -49,7 +49,7 @@ export const installWorking = (status: string) => status === "READY" || status =
 /**
  * Two pooled ("cumulative") readiness scores, matching ResourceReadiness on the server. Deployable: movable equipment
  * (1 when Ready; Failed and Unavailable left out, see `UNCOUNTED`) and every tech, off duty included (1 when Available).
- * Site: fiber sites (1 / 0.5 / 0 for good / degraded / down) and permanent installs (1 when Ready or Deployed).
+ * Overall site readiness: fiber sites (1 / 0.5 / 0 for good / degraded / down) and permanent installs (1 when Ready or Deployed).
  * Percent = points ÷ items, or null with nothing to count.
  */
 export function readiness({ equipment, personnel, sites }: { equipment: Equipment[]; personnel: Personnel[]; sites: ResourceSite[] }) {
@@ -57,8 +57,8 @@ export function readiness({ equipment, personnel, sites }: { equipment: Equipmen
   const installs = equipment.filter(item => item.is_permanent);
   const equipmentScore: ReadinessCategory = { key: "equipment", label: "Ready equipment", points: movable.filter(item => item.status === "READY").length, total: movable.length };
   const personnelScore: ReadinessCategory = { key: "personnel", label: "Personnel", points: personnel.filter(tech => tech.status === "AVAILABLE").length, total: personnel.length };
-  const siteScore: ReadinessCategory = { key: "sites", label: "Fiber site status", points: sites.reduce((sum, site) => sum + SITE_SCORE[site.status], 0), total: sites.length };
-  const installedScore: ReadinessCategory = { key: "installed", label: "Permanent installs", points: installs.filter(item => installWorking(item.status)).length, total: installs.length };
+  const siteScore: ReadinessCategory = { key: "sites", label: "Site status", points: sites.reduce((sum, site) => sum + SITE_SCORE[site.status], 0), total: sites.length };
+  const installedScore: ReadinessCategory = { key: "installed", label: "Equipment status", points: installs.filter(item => installWorking(item.status)).length, total: installs.length };
   const group = (key: ReadinessGroup["key"], label: string, categories: ReadinessCategory[]): ReadinessGroup => {
     const points = categories.reduce((sum, category) => sum + category.points, 0);
     const total = categories.reduce((sum, category) => sum + category.total, 0);
@@ -66,7 +66,7 @@ export function readiness({ equipment, personnel, sites }: { equipment: Equipmen
   };
   return {
     deployable: group("deployable", "Deployable readiness", [equipmentScore, personnelScore]),
-    site: group("site", "Site readiness", [siteScore, installedScore]),
+    site: group("site", "Overall site readiness", [siteScore, installedScore]),
     categories: [equipmentScore, personnelScore, siteScore, installedScore],
   };
 }

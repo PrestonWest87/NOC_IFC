@@ -516,7 +516,7 @@ function Preparedness({ data }: { data: ResourceData }) {
   const figures: { key: Breakdown; label: string; value: string; hint: string; tone: Tone; icon: LucideIcon }[] = [
     { key: "deployable", label: "Deployable readiness", value: scores.deployable.percent == null ? "—" : `${scores.deployable.percent}%`, icon: Gauge,
       tone: readinessTone(scores.deployable.percent), hint: groupHint(scores.deployable) },
-    { key: "site", label: "Site readiness", value: scores.site.percent == null ? "—" : `${scores.site.percent}%`, icon: MapPin,
+    { key: "site", label: "Overall site readiness", value: scores.site.percent == null ? "—" : `${scores.site.percent}%`, icon: MapPin,
       tone: readinessTone(scores.site.percent), hint: groupHint(scores.site) },
     { key: "equipment", label: "Equipment ready", value: `${count(movable, item => item.status === "READY")} / ${movable.length}`, icon: Activity, tone: "neutral",
       hint: `${count(movable, item => item.status === "DEPLOYED")} deployed · ${count(movable, item => item.status === "MAINTENANCE")} maint.`
@@ -550,8 +550,8 @@ const coveredSites = ({ personnel, equipment }: ResourceData) => new Set(
   [...personnel.map(personnelSiteId), ...equipment.filter(counted).map(equipmentSiteId)].filter((id): id is number => id != null));
 
 const BREAKDOWN_TITLES: Record<Breakdown, string> = {
-  deployable: "Deployable readiness", site: "Site readiness", equipment: "Equipment readiness", personnel: "Tech readiness",
-  sites: "Fiber site status", installed: "Permanent installs",
+  deployable: "Deployable readiness", site: "Overall site readiness", equipment: "Equipment readiness", personnel: "Tech readiness",
+  sites: "Site status", installed: "Equipment status",
 };
 
 /** A readiness breakdown: Deployable and Site show their combined score and categories; the other cards show their own category. */
@@ -571,8 +571,8 @@ function ReadinessDialog({ data, focus, onClose }: { data: ResourceData; focus: 
   const techOrder = [...data.personnel].sort((a, b) => TECH_ORDER.indexOf(a.status) - TECH_ORDER.indexOf(b.status) || a.name.localeCompare(b.name));
   const description = focus === "deployable"
     ? "Every movable equipment item (except failed and unavailable) and every tech (off duty included) counts once. Ready equipment and available techs score 100%. Deployable = points ÷ items."
-    : focus === "site" ? "Every fiber site and permanent install counts once. A fiber site scores 100% good, 50% degraded, 0% down; a permanent install scores 100% when ready or deployed. Site = points ÷ items."
-    : focus === "installed" ? "Each permanently installed item scores 100% when ready or deployed; in maintenance and failed score 0%."
+    : focus === "site" ? "Overall site readiness combines site status and permanent installs. A site scores 100% good, 50% degraded, 0% down; a permanent install scores 100% when ready or deployed. Overall site readiness = points ÷ items."
+    : focus === "installed" ? "Permanent installs only. Each scores 100% when ready or deployed; in maintenance and failed score 0%. Movable equipment is tracked under Deployable readiness."
     : focus === "equipment" ? "Movable equipment scores 100% when Ready; deployed and in-maintenance items score 0%. Failed (past recovery) and Unavailable (with an outside custodian) items are not counted."
     : focus === "personnel" ? "Every tech counts, off duty included, and scores 100% when Available."
     : "A fiber site scores 100% when good, 50% when degraded, and 0% when down.";
@@ -625,6 +625,7 @@ function ReadinessDialog({ data, focus, onClose }: { data: ResourceData; focus: 
 
         {show("installed") && (
           <BreakdownSection category={byKey.installed}
+            note="Permanent installs only; movable equipment is tracked under Deployable readiness."
             rows={Object.entries(EQUIPMENT_STATUSES).filter(([status]) => status !== "UNAVAILABLE")
               .map(([status, { label, tone }]) => ({ label, tone, value: tally(installs, item => item.status === status), score: installWorking(status) ? "100%" : "0%" }))}
             extra={<BreakdownList title="Not working" empty="Every permanent install is working."
