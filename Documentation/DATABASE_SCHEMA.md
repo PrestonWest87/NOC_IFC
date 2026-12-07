@@ -1024,7 +1024,7 @@ Resource Management equipment. The location is one of four kinds; equipment held
 | `id` | Integer | NO | autoincrement (`AUTOINCREMENT`) | Primary key |
 | `name` | String(128) | NO | — | — |
 | `category` | String(32) | NO | — | Index; FK to `equipment_categories.key` `ON DELETE RESTRICT` (replaced the old CHECK on three fixed types) |
-| `status` | String(16) | NO | — | CHECK: `READY`, `DEPLOYED`, `MAINTENANCE` (`NOT_READY` was removed by `RemoveEquipmentNotReady`) |
+| `status` | String(16) | NO | — | CHECK: `READY`, `DEPLOYED`, `MAINTENANCE`, `FAILED`, `UNAVAILABLE` (`NOT_READY` was removed by `RemoveEquipmentNotReady`; `FAILED`/`UNAVAILABLE` added by `AddEquipmentFailedUnavailable`) |
 | `status_description` | Text | NO | — | Reason for the status |
 | `location_kind` | String(16) | NO | `CAMPUS` (app) | CHECK: `CAMPUS` (the home base, see `system_config.resource_home_base_site_id`), `SITE`, `TECH`, `OFFSITE` |
 | `site_id` | Integer | YES | NULL | Index; FK to `monitored_locations.id` `ON DELETE RESTRICT`; set exactly when `location_kind = 'SITE'` |
@@ -1035,7 +1035,7 @@ Resource Management equipment. The location is one of four kinds; equipment held
 | `updated_at` | DateTime | NO | `utcnow` (app, also on update) | — |
 | `updated_by` | String | YES | NULL | Username of the administrator who made the last change |
 
-Table CHECK constraints repeat the [`ResourceCommands`](src/NocIfc.Application/Features/Resources/ResourceCommands.md) rules: `MAINTENANCE` requires `CAMPUS` or `OFFSITE` or a permanent install, `DEPLOYED` requires `SITE` or `TECH`, and `READY` is allowed anywhere. When a tech or site is deleted, equipment pointing at it returns to `CAMPUS` (deployed items go into `MAINTENANCE`).
+Table CHECK constraints repeat the [`ResourceCommands`](src/NocIfc.Application/Features/Resources/ResourceCommands.md) rules: `MAINTENANCE` requires `CAMPUS` or `OFFSITE` or a permanent install, `DEPLOYED` requires `SITE` or `TECH`, `UNAVAILABLE` requires `OFFSITE` (`ck_equipment_unavailable_location`), and `READY` and `FAILED` are allowed anywhere. When a tech or site is deleted, equipment pointing at it returns to `CAMPUS` (deployed items go into `MAINTENANCE`).
 
 ### 2.49 `equipment_categories` — Equipment Types (3 columns)
 

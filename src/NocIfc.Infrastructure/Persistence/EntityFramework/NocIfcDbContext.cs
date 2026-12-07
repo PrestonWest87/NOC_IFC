@@ -606,7 +606,7 @@ public partial class NocIfcDbContext : DbContext
             entity.ToTable("equipment", table =>
             {
                 table.HasCheckConstraint("ck_equipment_status",
-                    "status IN ('READY', 'DEPLOYED', 'MAINTENANCE')");
+                    "status IN ('READY', 'DEPLOYED', 'MAINTENANCE', 'FAILED', 'UNAVAILABLE')");
                 table.HasCheckConstraint("ck_equipment_location_kind",
                     "location_kind IN ('CAMPUS', 'SITE', 'TECH', 'OFFSITE')");
                 table.HasCheckConstraint("ck_equipment_location_target",
@@ -617,6 +617,8 @@ public partial class NocIfcDbContext : DbContext
                 table.HasCheckConstraint("ck_equipment_permanent_site", "is_permanent = 0 OR location_kind = 'SITE'");
                 table.HasCheckConstraint("ck_equipment_deployed_location",
                     "status <> 'DEPLOYED' OR location_kind IN ('SITE', 'TECH')");
+                table.HasCheckConstraint("ck_equipment_unavailable_location",
+                    "status <> 'UNAVAILABLE' OR location_kind = 'OFFSITE'");
             });
 
             entity.HasIndex(e => e.SiteId, "ix_equipment_site_id");

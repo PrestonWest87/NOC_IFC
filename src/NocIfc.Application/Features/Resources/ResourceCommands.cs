@@ -41,7 +41,7 @@ public sealed class ResourceCommands(IResourceStore store)
     public const string Tech = "TECH";
     public const string Offsite = "OFFSITE";
 
-    public static readonly IReadOnlyList<string> EquipmentStatuses = ["READY", "DEPLOYED", "MAINTENANCE"];
+    public static readonly IReadOnlyList<string> EquipmentStatuses = ["READY", "DEPLOYED", "MAINTENANCE", "FAILED", "UNAVAILABLE"];
     public static readonly IReadOnlyList<string> EquipmentLocationKinds = [Campus, Site, Tech, Offsite];
     public static readonly IReadOnlyList<string> PersonnelStatuses = ["AVAILABLE", "ON_SITE", "EN_ROUTE", "RETURNING", "OFF_DUTY"];
     public static readonly IReadOnlyList<string> PersonnelSiteKinds = [Campus, Site];
@@ -272,6 +272,11 @@ public sealed class ResourceCommands(IResourceStore store)
         if (status == "DEPLOYED" && kind is not (Site or Tech))
         {
             throw new ArgumentException("DEPLOYED equipment must be at a SITE or with a TECH.");
+        }
+        // UNAVAILABLE is held by an outside custodian. FAILED (past recovery) may be anywhere.
+        if (status == "UNAVAILABLE" && kind != Offsite)
+        {
+            throw new ArgumentException("UNAVAILABLE equipment must be OFFSITE with its custodian.");
         }
         return new EquipmentValue(name, category, status, description, kind, siteId, techId, custodian, permanent);
     }

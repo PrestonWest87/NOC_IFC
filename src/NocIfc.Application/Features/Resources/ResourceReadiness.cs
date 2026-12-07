@@ -13,11 +13,15 @@ public sealed record ReadinessScore(double Points, int Total)
 /// <summary>
 /// The Allocation board's readiness, computed on the server for the readiness brief. Matches <c>readiness()</c> in
 /// web/src/pages/resources/resources.ts: pooled over movable equipment (1 when READY), every tech including off duty
-/// (1 when AVAILABLE), and fiber sites (GOOD 1, DEGRADED 0.5, DOWN 0). Permanently installed equipment is left out.
+/// (1 when AVAILABLE), and fiber sites (GOOD 1, DEGRADED 0.5, DOWN 0). Permanently installed, FAILED, and UNAVAILABLE
+/// equipment is left out and reported as separate counts.
 /// </summary>
 public sealed record ResourceReadiness(
     ReadinessScore Overall, ReadinessScore Equipment, ReadinessScore Personnel, ReadinessScore Sites, string Facts)
 {
+    /// <summary>Statuses outside the readiness pool: past recovery, or held by an outside custodian.</summary>
+    public static readonly IReadOnlyList<string> UncountedStatuses = ["FAILED", "UNAVAILABLE"];
+
     private static readonly Dictionary<string, double> SiteScore = new(StringComparer.Ordinal) { ["GOOD"] = 1, ["DEGRADED"] = 0.5, ["DOWN"] = 0 };
 
     public static ResourceReadiness Build(
@@ -26,7 +30,9 @@ public sealed record ResourceReadiness(
     {
         var labels = categories.ToDictionary(category => category.Key, category => category.Label, StringComparer.Ordinal);
         string Label(string key) => labels.GetValueOrDefault(key, key);
-        var movable = equipment.Where(item => !item.IsPermanent).ToArray();
+        var allMovable = equipment.Where(item => !item.IsPermanent).ToArray();
+        var movable = allMovable.Where(item => !UncountedStatuses.Contains(item.Status)).ToArray();
+        int Tally(string status) => equipment.Count(item => item.Status == status);
         var equipmentScore = new ReadinessScore(movable.Count(item => item.Status == "READY"), movable.Length);
         var personnelScore = new ReadinessScore(personnel.Count(tech => tech.Status == "AVAILABLE"), personnel.Count);
         var siteScore = new ReadinessScore(sites.Sum(site => SiteScore.GetValueOrDefault(site.Status)), sites.Count);
@@ -41,13 +47,17 @@ public sealed record ResourceReadiness(
         var text = new StringBuilder();
         text.AppendLine(CultureInfo.InvariantCulture, $"Home base: {home.Name}");
         text.AppendLine(CultureInfo.InvariantCulture, $"Overall readiness: {Describe(overall)}");
-        text.AppendLine(CultureInfo.InvariantCulture, $"Equipment readiness: {Describe(equipmentScore)} movable items Ready. {Counts(movable.Select(item => item.Status), ["READY", "DEPLOYED", "MAINTENANCE"])}. {equipment.Count - movable.Length} permanently installed item(s) not counted.");
+        text.AppendLine(CultureInfo.InvariantCulture, $"Equipment readiness: {Describe(equipmentScore)} movable items Ready. {Counts(movable.Select(item => item.Status), ["READY", "DEPLOYED", "MAINTENANCE"])}.");
+        text.AppendLine(CultureInfo.InvariantCulture, $"Equipment not counted: {equipment.Count - allMovable.Length} permanently installed, {Tally("FAILED")} FAILED (past recovery), {Tally("UNAVAILABLE")} UNAVAILABLE (with an outside custodian); a FAILED permanent install counts in both.");
         // Every configured type, in admin list order, including types with no items yet; then any unlisted key.
-        foreach (var key in categories.Select(category => category.Key).Concat(movable.Select(item => item.Category)).Distinct(StringComparer.Ordinal))
+        foreach (var key in categories.Select(category => category.Key).Concat(equipment.Select(item => item.Category)).Distinct(StringComparer.Ordinal))
         {
             var items = movable.Where(item => item.Category == key).ToArray();
             var installed = equipment.Count(item => item.IsPermanent && item.Category == key);
-            var note = installed == 0 ? "" : $"; {installed} permanently installed, not counted";
+            var failed = equipment.Count(item => item.Category == key && item.Status == "FAILED");
+            var unavailable = equipment.Count(item => item.Category == key && item.Status == "UNAVAILABLE");
+            var note = string.Concat(installed == 0 ? "" : $"; {installed} permanently installed", failed == 0 ? "" : $"; {failed} failed",
+                unavailable == 0 ? "" : $"; {unavailable} unavailable", installed + failed + unavailable == 0 ? "" : ", not counted");
             text.AppendLine(items.Length == 0
                 ? $"  {Label(key)}: no movable items{note}"
                 : string.Create(CultureInfo.InvariantCulture, $"  {Label(key)}: {items.Count(item => item.Status == "READY")} of {items.Length} Ready ({items.Count(item => item.Status == "DEPLOYED")} deployed, {items.Count(item => item.Status == "MAINTENANCE")} in maintenance{note})"));
@@ -73,8 +83,8 @@ public sealed record ResourceReadiness(
             text.AppendLine(CultureInfo.InvariantCulture, $"- {site.Name}: {string.Join(", ", techsAt[site.Id].Select(tech => $"tech {tech.Name} ({tech.Status})").Concat(itemsAt[site.Id].Select(item => $"{item.Name} ({item.Status})")))}");
         }
 
-        text.AppendLine().AppendLine("Movable equipment that is not Ready:");
-        var notReady = movable.Where(item => item.Status != "READY").ToArray();
+        text.AppendLine().AppendLine("Movable equipment that is not Ready (FAILED and UNAVAILABLE included):");
+        var notReady = allMovable.Where(item => item.Status != "READY").ToArray();
         if (notReady.Length == 0) text.AppendLine("- none");
         foreach (var item in notReady)
         {

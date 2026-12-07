@@ -683,7 +683,9 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
 
                             t.HasCheckConstraint("ck_equipment_permanent_site", "is_permanent = 0 OR location_kind = 'SITE'");
 
-                            t.HasCheckConstraint("ck_equipment_status", "status IN ('READY', 'DEPLOYED', 'MAINTENANCE')");
+                            t.HasCheckConstraint("ck_equipment_status", "status IN ('READY', 'DEPLOYED', 'MAINTENANCE', 'FAILED', 'UNAVAILABLE')");
+
+                            t.HasCheckConstraint("ck_equipment_unavailable_location", "status <> 'UNAVAILABLE' OR location_kind = 'OFFSITE'");
                         });
                 });
 

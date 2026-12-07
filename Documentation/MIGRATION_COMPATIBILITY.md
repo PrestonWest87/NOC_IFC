@@ -33,6 +33,7 @@ If the legacy crime-dispatch column is missing, adoption adds it, marks existing
 | `AddEquipmentCategories` | Adds `equipment_categories` and replaces the `equipment.category` CHECK with a foreign key to it (EF table rebuild of `equipment`). | The three former types are seeded first, so every existing item keeps its type. `Down` fails while any item uses an added type; recategorize those items first. |
 | `AddUserClock24h` | Adds `users.clock_24h` (BOOLEAN NOT NULL DEFAULT 0). | Additive only; every existing user starts with the 12-hour clock. `Down` drops the column. |
 | `AddSapStatusFeedUrl` | Adds nullable `system_config.sap_status_feed_url`. | Additive only; NULL falls back to `SAP_STATUS_FEED_URL`. `Down` drops the column. |
+| `AddEquipmentFailedUnavailable` | Widens `ck_equipment_status` with `FAILED` and `UNAVAILABLE` and adds `ck_equipment_unavailable_location` (`UNAVAILABLE` requires `OFFSITE`); EF rebuilds `equipment`, copying every row. | Additive for existing rows. `Down` converts `FAILED`/`UNAVAILABLE` rows to `MAINTENANCE` (home base, offsite, or permanent install) or `DEPLOYED` (site or tech) before narrowing; that conversion is not reversible. |
 
 A test pins the fresh schema to the Alembic baseline plus exactly the changes in this table.
 

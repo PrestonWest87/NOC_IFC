@@ -46,10 +46,11 @@ export type ReadinessCategory = { key: "equipment" | "personnel" | "sites"; labe
 /**
  * Overall readiness, pooled ("cumulative") over every item: movable equipment scores 1 when Ready, every tech (off duty
  * included) 1 when Available, and each fiber site 1 / 0.5 / 0 for good / degraded / down. Percent = points ÷ items, or
- * null with nothing to count. Permanently installed equipment belongs to its site and is left out.
+ * null with nothing to count. Permanently installed equipment belongs to its site and, with Failed and Unavailable
+ * equipment, is left out (see `UNCOUNTED`); the board reports those as separate counts.
  */
 export function readiness({ equipment, personnel, sites }: { equipment: Equipment[]; personnel: Personnel[]; sites: ResourceSite[] }) {
-  const movable = equipment.filter(item => !item.is_permanent);
+  const movable = equipment.filter(counted);
   const categories: ReadinessCategory[] = [
     { key: "equipment", label: "Ready equipment", points: movable.filter(item => item.status === "READY").length, total: movable.length },
     { key: "personnel", label: "Personnel", points: personnel.filter(tech => tech.status === "AVAILABLE").length, total: personnel.length },
@@ -69,7 +70,13 @@ export const EQUIPMENT_STATUSES: Record<string, { label: string; tone: Tone }> =
   READY: { label: "Ready", tone: "success" },
   DEPLOYED: { label: "Deployed", tone: "info" },
   MAINTENANCE: { label: "Maintenance", tone: "alert" },
+  FAILED: { label: "Failed", tone: "danger" },
+  UNAVAILABLE: { label: "Unavailable", tone: "neutral" },
 };
+/** Failed is past recovery; Unavailable is held by an outside custodian. Neither counts toward readiness. */
+export const UNCOUNTED = ["FAILED", "UNAVAILABLE"];
+/** Equipment in the readiness pool: movable, and neither Failed nor Unavailable. Matches ResourceReadiness on the server. */
+export const counted = (item: Equipment) => !item.is_permanent && !UNCOUNTED.includes(item.status);
 export const PERSONNEL_STATUSES: Record<string, { label: string; tone: Tone }> = {
   AVAILABLE: { label: "Available", tone: "success" },
   ON_SITE: { label: "On site", tone: "info" },
@@ -87,6 +94,7 @@ export const locationKinds = (home: string): Record<string, string> =>
 export const STATUS_LOCATIONS: Record<string, string[]> = {
   READY: ["CAMPUS", "SITE", "TECH", "OFFSITE"],
   DEPLOYED: ["SITE", "TECH"], MAINTENANCE: ["CAMPUS", "OFFSITE"],
+  FAILED: ["CAMPUS", "SITE", "TECH", "OFFSITE"], UNAVAILABLE: ["OFFSITE"],
 };
 
 /** Fiber site a tech or equipment item is at (a tech's site for equipment they carry); null when at the home base or offsite. */

@@ -25,12 +25,13 @@
 
 | Figure | Value | Detail |
 |---|---|---|
-| Overall readiness | `readiness()`: points ÷ items, pooled over movable equipment (1 when `READY`), every tech including `OFF_DUTY` (1 when `AVAILABLE`), and fiber sites (`GOOD` 1, `DEGRADED` 0.5, `DOWN` 0); green ≥ 60%, orange ≥ 30%, red below | each category's own percentage |
-| Equipment ready | `READY` / movable equipment | deployed, and in maintenance |
+| Overall readiness | `readiness()`: points ÷ items, pooled over movable equipment except `FAILED` and `UNAVAILABLE` (1 when `READY`), every tech including `OFF_DUTY` (1 when `AVAILABLE`), and fiber sites (`GOOD` 1, `DEGRADED` 0.5, `DOWN` 0); green ≥ 60%, orange ≥ 30%, red below | each category's own percentage |
+| Equipment ready | `READY` / movable equipment, excluding `FAILED` and `UNAVAILABLE` | deployed, and in maintenance |
 | Tech readiness | `AVAILABLE` ÷ every tech (off duty included), with the same color thresholds | available of total, and off duty |
 | Fiber sites down | `DOWN` sites / all fiber sites (red when any) | degraded sites, and down sites with no tech or movable equipment at them |
+| Not counted | permanent installs · `FAILED` · `UNAVAILABLE` (all equipment) | — |
 
-Movable means not permanently installed; permanent installs belong to their site and are left out of every count.
+Movable means not permanently installed; permanent installs belong to their site and are left out of every score, as are `FAILED` and `UNAVAILABLE` items (`counted()` / `UNCOUNTED`). A fifth card, **Not counted**, shows permanent installs · failed · unavailable across all equipment (a failed permanent install counts in both) and opens the equipment breakdown, whose status rows mark those two statuses "Not counted".
 
 `ReadinessDialog` takes the card that opened it. **Overall readiness** shows the overall score and each category's score, points, and share of all items, then every category section. The other cards show only their own section. A section has a progress bar and a table of status counts with what each status scores, plus:
 
@@ -69,7 +70,7 @@ Returned equipment comes back `READY`; whether it should go to `MAINTENANCE` for
 
 Each tab has a search box, filters (equipment by status, category, and location kind; personnel by status and home base or monitored site), a shown/total count and a table. Equipment rows show name (with "installed" for permanent installs), category, a status badge with the status description, the server-resolved `location.label`, and the last change time in America/Chicago with the editor. Personnel rows show name, email (a `mailto:` link), phone (a `tel:` link), status, site, the equipment the tech carries, and the last change.
 
-With `Action: Manage Resources` (administrators always have it), **Add** and per-row edit and delete controls appear. The equipment editor switches its location input with the chosen kind: a site picker (with a "Permanently installed at this site" checkbox), a tech picker (listing each tech's current site), or a custodian field. It mirrors the server's status/location rules (`READY` anywhere; `DEPLOYED` → site or tech; `MAINTENANCE` → home base, offsite, or a permanent install), flags a mismatch on the Location field, and does not submit it; the server's 422 message appears in the dialog. Saving a tech refreshes both lists, because equipment shows its holder's site. The tech editor has separate Email and Phone fields; either one is required.
+With `Action: Manage Resources` (administrators always have it), **Add** and per-row edit and delete controls appear. The equipment editor switches its location input with the chosen kind: a site picker (with a "Permanently installed at this site" checkbox), a tech picker (listing each tech's current site), or a custodian field. It mirrors the server's status/location rules (`READY` anywhere; `DEPLOYED` → site or tech; `MAINTENANCE` → home base, offsite, or a permanent install; `FAILED` anywhere; `UNAVAILABLE` → offsite), flags a mismatch on the Location field, and does not submit it; the server's 422 message appears in the dialog. Saving a tech refreshes both lists, because equipment shows its holder's site. The tech editor has separate Email and Phone fields; either one is required.
 
 CSV import and export live in Administration → Resource Allocation (see [admin sections](admin/README.md)). Delete confirms in a dialog; for a tech carrying equipment it says how many items return to the home base and that deployed items go into Maintenance.
 
