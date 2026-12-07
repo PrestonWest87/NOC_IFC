@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect, useRef, type ReactNode } from "react";
+import { SystemMarquee } from "./SystemMarquee";
 
 /** Layout contract for a map that may expand to fill the browser window. */
 interface MapContainerProps {
@@ -58,12 +59,17 @@ export function MapContainer({ height, children }: MapContainerProps) {
       left: expanded ? 0 : undefined,
       zIndex: expanded ? 1000 : undefined,
       minHeight: 300,
+      display: "flex",
+      flexDirection: "column",
     }}>
       {expanded && (
         <div style={{
           position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", zIndex: -1,
         }} onClick={() => setExpanded(false)} />
       )}
+      {/* The layout's backup/restore band sits under the window-fill overlay, so repeat it here. */}
+      {expanded && <SystemMarquee />}
+      <div style={{ position: "relative", flex: 1, minHeight: 0 }}>
       <button
         onClick={toggleFs}
         type="button"
@@ -80,6 +86,7 @@ export function MapContainer({ height, children }: MapContainerProps) {
         {expanded ? "Exit" : "Fullscreen"}
       </button>
       {ready && children}
+      </div>
     </div>
   );
 }
