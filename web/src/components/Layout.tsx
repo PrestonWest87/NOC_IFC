@@ -162,7 +162,8 @@ export function Layout({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className="min-h-0 flex-1 overflow-auto">
+        {/* relative: absolutely positioned descendants (sr-only labels) stay inside this scroller instead of growing the document. */}
+        <main className="relative min-h-0 flex-1 overflow-auto">
           {user && <RecoveryEmailReminder user={user} />}
           {children}
         </main>
