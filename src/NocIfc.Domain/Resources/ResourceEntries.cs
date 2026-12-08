@@ -57,8 +57,8 @@ public sealed record PersonnelEntry(
 public sealed record PersonnelValue(string Name, string? Email, string? Phone, string Status, string SiteKind, int? SiteId);
 
 /// <summary>
-/// A fiber site as Resource Allocation sees it: the shared site record plus Resource Allocation's own status
-/// (DOWN, GOOD, or DEGRADED; GOOD until someone sets it). Nothing here comes from AIOps.
+/// A fiber site with Resource Allocation's single current status. An operator update records <see cref="UpdatedBy"/>;
+/// an equipment-triggered recomputation clears it. Nothing here comes from AIOps.
 /// </summary>
 public sealed record ResourceSiteEntry(
     int Id,
@@ -68,9 +68,26 @@ public sealed record ResourceSiteEntry(
     string? LocationType,
     string Status,
     DateTime? UpdatedAt,
-    string? UpdatedBy)
+    string? UpdatedBy);
+
+public static class ResourceSiteStatusRules
 {
-    public string EffectiveStatus { get; init; } = Status;
+    /// <summary>A saved operator status is the override; automatic status is derived when no operator is recorded.</summary>
+    public static string Resolve(ResourceSiteEntry site, IReadOnlyList<EquipmentEntry> equipment) =>
+        site.UpdatedBy is not null ? site.Status : Derive(site.Id, equipment);
+
+    public static string Derive(int siteId, IReadOnlyList<EquipmentEntry> equipment) =>
+        equipment.Any(item => EquipmentSiteId(item) == siteId
+            && (item.Status == "FAILED" || item.IsPermanent && item.Status == "DEPLOYED")) ? "DEGRADED" : "GOOD";
+
+    public static int? EquipmentSiteId(EquipmentEntry item) => item.LocationKind switch
+    {
+        "SITE" => item.SiteId,
+        "TECH" when item.TechSiteKind == "SITE" => item.TechSiteId,
+        _ => null,
+    };
+
+    public static int? PersonnelSiteId(PersonnelEntry tech) => tech.SiteKind == "SITE" ? tech.SiteId : null;
 }
 
 /// <summary>An equipment type: stable key (stored on equipment), display label, list order, and how many items use it.</summary>

@@ -26,7 +26,8 @@ public sealed class ReadinessBriefCommandsTests : IDisposable
                 techSite is null ? (tech is null ? null : "CAMPUS") : "SITE", techSite, techSite is null ? null : $"Site {techSite}", null, permanent, now, now, null);
         PersonnelEntry Tech(int id, string status, int? site = null) =>
             new(id, $"Tech {id}", null, "501-555-0100", status, site is null ? "CAMPUS" : "SITE", site, site is null ? null : $"Site {site}", now, now, null);
-        ResourceSiteEntry Site(int id, string status) => new(id, $"Site {id}", 34, -92, "Fiber Hut", status, null, null);
+        ResourceSiteEntry Site(int id, string status) => new(id, $"Site {id}", 34, -92, "Fiber Hut", status,
+            status == "GOOD" ? null : now, status == "GOOD" ? null : "operator");
 
         var readiness = ResourceReadiness.Build(
             [Item(1, "READY", "CAMPUS"), Item(2, "DEPLOYED", "TECH", tech: 1, techSite: 1), Item(3, "MAINTENANCE", "CAMPUS"),
@@ -44,11 +45,11 @@ public sealed class ReadinessBriefCommandsTests : IDisposable
         Assert.Equal((1d, 3, 33), (readiness.Installed.Points, readiness.Installed.Total, readiness.Installed.Percent!.Value));
         Assert.Equal((2.5d, 8, 31), (readiness.Deployable.Points, readiness.Deployable.Total, readiness.Deployable.Percent!.Value));
         Assert.Equal((3.5, 8, 44), (readiness.Site.Points, readiness.Site.Total, readiness.Site.Percent!.Value));
-        // Equipment a tech carries counts at the tech's site; manual down/degraded states remain, while onsite failures and deployed installs derive degradation.
-        Assert.Contains("- Site 1 [DOWN]: tech Tech 1 (COMMITTED), Item 2 (DEPLOYED)", readiness.Facts);
-        Assert.Contains("- Site 2 [DEGRADED]: NO RESOURCES ASSIGNED", readiness.Facts);
-        Assert.Contains("- Site 4 [DEGRADED] (equipment-derived; manual GOOD): Item 5 (FAILED), Item 7 (FAILED)", readiness.Facts);
-        Assert.Contains("- Site 5 [DEGRADED] (equipment-derived; manual GOOD): Item 8 (DEPLOYED)", readiness.Facts);
+        // Equipment a tech carries counts at the tech's site; manually saved site states persist until equipment changes.
+        Assert.Contains("- Site 1 [DOWN] set by operator: tech Tech 1 (COMMITTED), Item 2 (DEPLOYED)", readiness.Facts);
+        Assert.Contains("- Site 2 [DEGRADED] set by operator: NO RESOURCES ASSIGNED", readiness.Facts);
+        Assert.Contains("- Site 4 [DEGRADED]: Item 5 (FAILED), Item 7 (FAILED)", readiness.Facts);
+        Assert.Contains("- Site 5 [DEGRADED]: Item 8 (DEPLOYED)", readiness.Facts);
         Assert.Contains("Deployable readiness (movable equipment and weighted techs): 31% (2.5 of 8)", readiness.Facts);
         Assert.Contains("Tech readiness: 38% (1.5 of 4) weighted points (AVAILABLE=1, EN_ROUTE=0.5, COMMITTED=0, OFF_DUTY=0). Status counts: AVAILABLE 1, EN_ROUTE 1, COMMITTED 1, OFF_DUTY 1.", readiness.Facts);
         Assert.Contains("Site readiness (fiber sites and permanent installs): 44% (3.5 of 8)", readiness.Facts);
@@ -64,24 +65,25 @@ public sealed class ReadinessBriefCommandsTests : IDisposable
         Assert.Contains("- Item 8 (Mobile generator) [DEPLOYED] at Site 5", readiness.Facts);
     }
 
-
     [Fact]
-    public void EquipmentDerivesSiteStatusWithoutReplacingManualStatus()
+    public void EquipmentDerivesOneStatusAndManualStatusOverridesIt()
     {
         var now = DateTime.UtcNow;
         EquipmentEntry Item(int id, string status, string kind, int? site = null, int? tech = null, int? techSite = null, bool permanent = false) =>
             new(id, $"Item {id}", "MOBILE_GENERATOR", status, "note", kind, site, site is null ? null : $"Site {site}", tech, tech is null ? null : $"Tech {tech}",
                 techSite is null ? (tech is null ? null : "CAMPUS") : "SITE", techSite, techSite is null ? null : $"Site {techSite}", null, permanent, now, now, null);
-        ResourceSiteEntry Site(int id, string status) => new(id, $"Site {id}", 34, -92, "Fiber Hut", status, null, null);
+        ResourceSiteEntry Site(int id, string status, bool manual = false) =>
+            new(id, $"Site {id}", 34, -92, "Fiber Hut", status, manual ? now : null, manual ? "operator" : null);
 
-        Assert.Equal("DEGRADED", ResourceReadiness.EffectiveSiteStatus(Site(1, "GOOD"), [Item(1, "FAILED", "SITE", site: 1)]));
-        Assert.Equal("GOOD", ResourceReadiness.EffectiveSiteStatus(Site(1, "GOOD"), []));
-        Assert.Equal("DEGRADED", ResourceReadiness.EffectiveSiteStatus(Site(2, "GOOD"), [Item(2, "FAILED", "TECH", tech: 1, techSite: 2)]));
-        Assert.Equal("DEGRADED", ResourceReadiness.EffectiveSiteStatus(Site(3, "GOOD"), [Item(3, "DEPLOYED", "SITE", site: 3, permanent: true)]));
-        Assert.Equal("GOOD", ResourceReadiness.EffectiveSiteStatus(Site(4, "GOOD"), [Item(4, "DEPLOYED", "SITE", site: 4)]));
-        Assert.Equal("GOOD", ResourceReadiness.EffectiveSiteStatus(Site(5, "GOOD"), [Item(5, "FAILED", "CAMPUS")]));
-        Assert.Equal("DOWN", ResourceReadiness.EffectiveSiteStatus(Site(6, "DOWN"), [Item(6, "FAILED", "SITE", site: 6)]));
-        Assert.Equal("DEGRADED", ResourceReadiness.EffectiveSiteStatus(Site(7, "DEGRADED"), []));
+        Assert.Equal("DEGRADED", ResourceSiteStatusRules.Resolve(Site(1, "GOOD"), [Item(1, "FAILED", "SITE", site: 1)]));
+        Assert.Equal("GOOD", ResourceSiteStatusRules.Resolve(Site(1, "GOOD"), []));
+        Assert.Equal("DEGRADED", ResourceSiteStatusRules.Resolve(Site(2, "GOOD"), [Item(2, "FAILED", "TECH", tech: 1, techSite: 2)]));
+        Assert.Equal("DEGRADED", ResourceSiteStatusRules.Resolve(Site(3, "GOOD"), [Item(3, "DEPLOYED", "SITE", site: 3, permanent: true)]));
+        Assert.Equal("GOOD", ResourceSiteStatusRules.Resolve(Site(4, "GOOD"), [Item(4, "DEPLOYED", "SITE", site: 4)]));
+        Assert.Equal("GOOD", ResourceSiteStatusRules.Resolve(Site(5, "GOOD"), [Item(5, "FAILED", "CAMPUS")]));
+        Assert.Equal("DOWN", ResourceSiteStatusRules.Resolve(Site(6, "DOWN", manual: true), [Item(6, "FAILED", "SITE", site: 6)]));
+        Assert.Equal("DEGRADED", ResourceSiteStatusRules.Resolve(Site(7, "DEGRADED", manual: true), []));
+        Assert.Equal("GOOD", ResourceSiteStatusRules.Resolve(Site(8, "GOOD", manual: true), [Item(8, "FAILED", "SITE", site: 8)]));
     }
 
     [Fact]

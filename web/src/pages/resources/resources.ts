@@ -16,10 +16,10 @@ export type Personnel = {
   id: number; name: string; email: string | null; phone: string | null; status: string; site_kind: string;
   site_id: number | null; site_name: string; updated_at: string; updated_by: string | null;
 };
-/** A fiber site with its saved manual status and the effective status used by the board and readiness scores. */
+/** A fiber site with one Resource Allocation status; manually saved overrides are recalculated after equipment changes. */
 export type ResourceSite = {
   id: number; name: string; lat: number | null; lon: number | null; loc_type: string | null;
-  status: SiteStatus; effective_status: SiteStatus; status_updated_at: string | null; status_updated_by: string | null;
+  status: SiteStatus; status_updated_at: string | null; status_updated_by: string | null;
 };
 export type SiteStatus = "DOWN" | "DEGRADED" | "GOOD";
 type HomeBase = { site_id: number | null; name: string };
@@ -37,7 +37,7 @@ export const SITE_STATUS: Record<SiteStatus, { label: string; color: Color; swat
 const STATUS_ORDER = Object.keys(SITE_STATUS) as SiteStatus[];
 /** Most urgent first: down, then degraded, then good; then by name. */
 export const byUrgency = (a: ResourceSite, b: ResourceSite) =>
-  STATUS_ORDER.indexOf(a.effective_status) - STATUS_ORDER.indexOf(b.effective_status) || a.name.localeCompare(b.name);
+  STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) || a.name.localeCompare(b.name);
 
 /** Readiness points a fiber site contributes: green 100%, yellow 50%, red 0%. */
 export const SITE_SCORE: Record<SiteStatus, number> = { DOWN: 0, DEGRADED: 0.5, GOOD: 1 };
@@ -49,7 +49,7 @@ export const installReady = (status: string) => status === "READY";
 /**
  * Two pooled ("cumulative") readiness scores, matching ResourceReadiness on the server. Deployable: movable equipment
  * (READY 1; DEPLOYED, MAINTENANCE, and FAILED 0; UNAVAILABLE excluded) and every tech (Available 1, En route 0.5, otherwise 0).
- * Overall site readiness: effective site status (GOOD 1, DEGRADED 0.5, DOWN 0) and permanent installs (READY 1; other statuses 0).
+ * Overall site readiness: site status (GOOD 1, DEGRADED 0.5, DOWN 0) and permanent installs (READY 1; other statuses 0).
  * FAILED equipment or a deployed permanent install degrades an otherwise-good site. Percent = points ÷ items, or null with nothing to count.
  */
 export function readiness({ equipment, personnel, sites }: { equipment: Equipment[]; personnel: Personnel[]; sites: ResourceSite[] }) {
@@ -57,7 +57,7 @@ export function readiness({ equipment, personnel, sites }: { equipment: Equipmen
   const installs = equipment.filter(item => item.is_permanent);
   const equipmentScore: ReadinessCategory = { key: "equipment", label: "Ready equipment", points: movable.filter(item => item.status === "READY").length, total: movable.length };
   const personnelScore: ReadinessCategory = { key: "personnel", label: "Personnel", points: personnel.reduce((sum, tech) => sum + (tech.status === "AVAILABLE" ? 1 : tech.status === "EN_ROUTE" ? 0.5 : 0), 0), total: personnel.length };
-  const siteScore: ReadinessCategory = { key: "sites", label: "Site status", points: sites.reduce((sum, site) => sum + SITE_SCORE[site.effective_status], 0), total: sites.length };
+  const siteScore: ReadinessCategory = { key: "sites", label: "Site status", points: sites.reduce((sum, site) => sum + SITE_SCORE[site.status], 0), total: sites.length };
   const installedScore: ReadinessCategory = { key: "installed", label: "Equipment status", points: installs.filter(item => installReady(item.status)).length, total: installs.length };
   const group = (key: ReadinessGroup["key"], label: string, categories: ReadinessCategory[]): ReadinessGroup => {
     const points = categories.reduce((sum, category) => sum + category.points, 0);
@@ -141,7 +141,7 @@ export function useSetSiteStatus() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, status }: { id: number; status: SiteStatus }) => api.put<ResourceSite>(`/resources/sites/${id}/status`, { status }).then(r => r.data),
-    onSuccess: site => toast({ tone: "success", title: `${site.name}: ${SITE_STATUS[site.effective_status].label}` }),
+    onSuccess: site => toast({ tone: "success", title: `${site.name}: ${SITE_STATUS[site.status].label}` }),
     onError: error => toast({ tone: "danger", title: "Status not saved", message: getApiErrorMessage(error, "The site status could not be saved.") }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: SITES_KEY }),
   });
@@ -151,7 +151,7 @@ export type Assignment =
   | { type: "equipment"; id: number; body: { status: string; status_description: string; location_kind: string; site_id?: number | null; tech_id?: number | null } }
   | { type: "personnel"; id: number; body: { status: string; site_kind: string; site_id?: number | null } };
 
-/** Apply allocation or equipment-status changes; equipment, personnel, and effective site statuses refresh afterwards either way. */
+/** Apply allocation or equipment-status changes; equipment, personnel, and site statuses refresh afterwards either way. */
 export function useAssign() {
   const queryClient = useQueryClient();
   return useMutation({

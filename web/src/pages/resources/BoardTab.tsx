@@ -47,7 +47,7 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
     const at = (id: number) => bySite.get(id) ?? bySite.set(id, { techs: [], items: [] }).get(id)!;
     personnel.forEach(tech => { const id = personnelSiteId(tech); if (id != null) at(id).techs.push(tech); });
     equipment.forEach(item => { const id = equipmentSiteId(item); if (id != null && !item.is_permanent) at(id).items.push(item); });
-    const site = (id: number): ResourceSite => sites.find(entry => entry.id === id) ?? { id, name: `Site ${id}`, status: "GOOD", effective_status: "GOOD" } as ResourceSite;
+    const site = (id: number): ResourceSite => sites.find(entry => entry.id === id) ?? { id, name: `Site ${id}`, status: "GOOD" } as ResourceSite;
     return [...bySite.entries()].sort(([a], [b]) => byUrgency(site(a), site(b)));
   }, [personnel, equipment, sites]);
   const resourcesAt = (id: number): SiteResources => assignments.find(([siteId]) => siteId === id)?.[1] ?? { techs: [], items: [] };
@@ -137,8 +137,8 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
       new ScatterplotLayer<ResourceSite>({
         id: "resource-sites", data: placed, pickable: true, stroked: true,
         getPosition: site => [site.lon!, site.lat!],
-        getFillColor: site => SITE_STATUS[site.effective_status].color,
-        getRadius: site => site.effective_status === "GOOD" ? 2000 : 4000, radiusMinPixels: 4, radiusMaxPixels: 15,
+        getFillColor: site => SITE_STATUS[site.status].color,
+        getRadius: site => site.status === "GOOD" ? 2000 : 4000, radiusMinPixels: 4, radiusMaxPixels: 15,
         getLineColor: [255, 255, 255, 220], getLineWidth: 1, lineWidthUnits: "pixels",
       }),
       // Orange ring: resources assigned here. Cyan ring: the allocation target.
@@ -161,8 +161,7 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
     const here = resourcesAt(site.id);
     const installed = equipment.filter(item => item.is_permanent && equipmentSiteId(item) === site.id);
     setHover({ x: info.x, y: info.y, lines: [
-      site.name, SITE_STATUS[site.effective_status].label,
-      site.effective_status !== site.status ? `Manual status: ${SITE_STATUS[site.status].label}` : "",
+      site.name, SITE_STATUS[site.status].label,
       here.techs.length ? `Techs: ${here.techs.map(tech => `${tech.name} (${personnelStatus(tech.status).label})`).join(", ")}` : "",
       installed.length ? `Permanent installs: ${installed.map(item => `${item.name} (${equipmentStatus(item.status).label})`).join(", ")}` : "",
       here.items.length ? `Equipment: ${here.items.map(item => `${item.name} (${equipmentStatus(item.status).label})`).join(", ")}` : "",
@@ -220,13 +219,13 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
               {assignments.map(([id, here]) => {
                 const site = sites.find(entry => entry.id === id);
                 // A good site that still has resources is ready to clear.
-                const cleared = site?.effective_status === "GOOD";
+                const cleared = site?.status === "GOOD";
                 const needsClear = here.techs.some(tech => tech.status !== "AVAILABLE");
                 return (
                   <section key={id} aria-label={siteName(id)} className={cx("border bg-card", cleared ? "border-accent-green/60" : "border-line")}>
                     <header className="flex items-center gap-2 border-b border-line px-4 py-2.5">
                       <button type="button" onClick={() => setManaging(id)} className="min-w-0 truncate text-left text-xs font-semibold text-fg hover:text-accent-cyan">{siteName(id)}</button>
-                      {site && <Badge tone={SITE_STATUS[site.effective_status].tone}>{SITE_STATUS[site.effective_status].label}</Badge>}
+                      {site && <Badge tone={SITE_STATUS[site.status].tone}>{SITE_STATUS[site.status].label}</Badge>}
                       {canAllocate && needsClear && (
                         <Button size="sm" variant="ghost" icon={CheckCircle2} disabled={assign.isPending} onClick={() => clearSite(id, siteName(id), here.techs)} className="ml-auto"
                           title="Mark every tech here available; equipment left at the site stays deployed until picked up">Clear site</Button>
@@ -248,7 +247,7 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
         const needsClear = here.techs.some(tech => tech.status !== "AVAILABLE");
         return (
           <Dialog open onClose={() => setManaging(null)} title={site.name} size={canAllocate ? "lg" : "md"}
-            description={[site.loc_type, site.status_updated_by && `Manual status set by ${site.status_updated_by}${site.status_updated_at ? ` · ${formatInChicago(site.status_updated_at)}` : ""}`].filter(Boolean).join(" · ")}
+            description={[site.loc_type, site.status_updated_by && `Status set by ${site.status_updated_by}${site.status_updated_at ? ` · ${formatInChicago(site.status_updated_at)}` : ""}`].filter(Boolean).join(" · ")}
             footer={canAllocate && needsClear && <Button icon={CheckCircle2} disabled={assign.isPending} onClick={() => clearSite(managing, site.name, here.techs)}>Clear site</Button>}>
             <div className="grid gap-4">
               <SiteStatusPicker site={site} canSet={canAllocate} />
@@ -332,7 +331,7 @@ function AllocateForm({ data, target, setTarget, assign, pending, onAllocated }:
           <Select required value={target} onChange={event => setTarget(event.target.value)}>
             <option value="">Select a site…</option>
             {[...data.sites].sort(byUrgency).map(entry => (
-              <option key={entry.id} value={entry.id}>{entry.name} — {SITE_STATUS[entry.effective_status].label}</option>
+              <option key={entry.id} value={entry.id}>{entry.name} — {SITE_STATUS[entry.status].label}</option>
             ))}
           </Select>
         </Field>}
@@ -366,30 +365,19 @@ function AllocateForm({ data, target, setTarget, assign, pending, onAllocated }:
   );
 }
 
-/** Shows effective site health; allocators can separately set the manual status baseline. */
+/** Displays the site's single status; allocators can change it manually. */
 function SiteStatusPicker({ site, canSet }: { site: ResourceSite; canSet: boolean }) {
   const setStatus = useSetSiteStatus();
-  const manual = SITE_STATUS[site.status];
-  const effective = SITE_STATUS[site.effective_status];
-  if (!canSet) return <div className="flex items-center gap-2"><span className="text-xs text-fg-muted">Effective site status</span><Badge tone={effective.tone}>{effective.label}</Badge></div>;
+  const current = SITE_STATUS[site.status];
+  if (!canSet) return <div><Badge tone={current.tone}>{current.label}</Badge></div>;
   return (
-    <div className="grid gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs text-fg-muted">Effective site status</span>
-        <Badge tone={effective.tone}>{effective.label}</Badge>
-        {site.effective_status !== site.status && <span className="text-[11px] text-fg-muted">Equipment-derived</span>}
-      </div>
-      <div>
-        <p className="mb-1 text-[11px] text-fg-muted">Manual site status</p>
-        <div role="radiogroup" aria-label="Manual site status" className="flex flex-wrap gap-2">
-          {(Object.entries(SITE_STATUS) as [SiteStatus, typeof manual][]).map(([status, { label, swatch }]) => (
-            <Button key={status} size="sm" role="radio" aria-checked={site.status === status} variant={site.status === status ? "primary" : "secondary"}
-              disabled={setStatus.isPending} onClick={() => site.status !== status && setStatus.mutate({ id: site.id, status })}>
-              <span className="size-2.5 rounded-full border border-white/70" style={{ background: swatch }} aria-hidden />{label}
-            </Button>
-          ))}
-        </div>
-      </div>
+    <div role="radiogroup" aria-label="Site status" className="flex flex-wrap gap-2">
+      {(Object.entries(SITE_STATUS) as [SiteStatus, typeof current][]).map(([status, { label, swatch }]) => (
+        <Button key={status} size="sm" role="radio" aria-checked={site.status === status} variant={site.status === status ? "primary" : "secondary"}
+          disabled={setStatus.isPending} onClick={() => site.status !== status && setStatus.mutate({ id: site.id, status })}>
+          <span className="size-2.5 rounded-full border border-white/70" style={{ background: swatch }} aria-hidden />{label}
+        </Button>
+      ))}
     </div>
   );
 }
@@ -585,12 +573,12 @@ function ReadinessDialog({ data, focus, onClose }: { data: ResourceData; focus: 
   const pts = (value: number) => Number.isInteger(value) ? String(value) : value.toFixed(1);
   const show = (key: ReadinessCategory["key"]) => focus === key || !!group?.categories.some(category => category.key === key);
   const covered = coveredSites(data);
-  const notGood = data.sites.filter(site => site.effective_status !== "GOOD").sort(byUrgency);
+  const notGood = data.sites.filter(site => site.status !== "GOOD").sort(byUrgency);
   const deployed = movable.filter(item => item.status === "DEPLOYED");
   const techOrder = [...data.personnel].sort((a, b) => TECH_ORDER.indexOf(a.status) - TECH_ORDER.indexOf(b.status) || a.name.localeCompare(b.name));
   const description = focus === "deployable"
     ? "Every movable equipment item except Unavailable and every tech (off duty included) counts once. Ready equipment and available techs score 100%; deployed, in-maintenance, and failed movable equipment score 0%; en-route techs score 50%."
-    : focus === "site" ? "Overall site readiness combines effective site status and permanent installs. Sites score 100% good, 50% degraded, 0% down; permanent installs score 100% only when Ready. Deployed permanent installs are in use, score 0%, and degrade their site."
+    : focus === "site" ? "Overall site readiness uses each site's status and permanent installs. Sites score 100% good, 50% degraded, 0% down; permanent installs score 100% only when Ready. Deployed permanent installs are in use, score 0%, and degrade their site."
     : focus === "equipment" ? "Movable equipment scores 100% when Ready; deployed, in-maintenance, and failed items score 0%. Unavailable items with an outside custodian are not counted."
     : "Every tech counts, off duty included: Available scores 100%, En route 50%, and Committed and Off duty 0%.";
 
@@ -634,10 +622,10 @@ function ReadinessDialog({ data, focus, onClose }: { data: ResourceData; focus: 
 
         {show("sites") && (
           <BreakdownSection category={byKey.sites}
-            rows={(Object.entries(SITE_STATUS) as [SiteStatus, (typeof SITE_STATUS)[SiteStatus]][]).map(([status, { label, tone }]) => ({ label, tone, value: tally(data.sites, site => site.effective_status === status), score: `${SITE_SCORE[status] * 100}%` }))}
+            rows={(Object.entries(SITE_STATUS) as [SiteStatus, (typeof SITE_STATUS)[SiteStatus]][]).map(([status, { label, tone }]) => ({ label, tone, value: tally(data.sites, site => site.status === status), score: `${SITE_SCORE[status] * 100}%` }))}
             extra={<BreakdownList title="Down and degraded" empty="Every fiber site is good."
-              items={notGood.map(site => ({ key: site.id, name: site.name, swatch: SITE_STATUS[site.effective_status].swatch,
-                detail: `${SITE_STATUS[site.effective_status].label}${covered.has(site.id) ? "" : " · no resources assigned"}` }))} />} />
+              items={notGood.map(site => ({ key: site.id, name: site.name, swatch: SITE_STATUS[site.status].swatch,
+                detail: `${SITE_STATUS[site.status].label}${covered.has(site.id) ? "" : " · no resources assigned"}` }))} />} />
         )}
 
         {show("installed") && (

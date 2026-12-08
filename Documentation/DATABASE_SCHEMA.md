@@ -1050,7 +1050,7 @@ Administrator-managed Resource Allocation equipment types (Administration → Re
 
 ### 2.48 `resource_site_statuses` — Resource Allocation Site Status (4 columns)
 
-Resource Allocation's manually selected status for a fiber site. It is deliberately separate from AIOps: AIOps alerts, priorities, and maintenance never write or read it, and Resource Allocation never reads AIOps health. A site with no row is `GOOD`. The application computes `effective_status` at read time from this value and onsite equipment; that projection is not stored here. Writes go through [`SqliteResourceStore`](src/NocIfc.Infrastructure/Persistence/Sqlite/SqliteResourceStore.md) and create a `resource_site_status_updated` audit event.
+The single current Resource Allocation status for a fiber site. It is deliberately separate from AIOps: AIOps alerts, priorities, and maintenance never write or read it, and Resource Allocation never reads AIOps health. A site with no row and no equipment trigger is `GOOD`. Manual writes set `updated_by`; automatic recomputations after health-relevant equipment changes clear it. Writes go through [`SqliteResourceStore`](src/NocIfc.Infrastructure/Persistence/Sqlite/SqliteResourceStore.md) and create a `resource_site_status_updated` audit event.
 
 | Column | Type | Nullable | Default | Notes |
 |---|---|---|---|---|

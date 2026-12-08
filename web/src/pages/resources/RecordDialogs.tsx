@@ -137,7 +137,7 @@ export function PersonnelDialog({ item, sites, home, onClose }: {
     name: item?.name ?? "", email: item?.email ?? "", phone: item?.phone ?? "", status: item?.status ?? "AVAILABLE",
     site_kind: item?.site_kind ?? "CAMPUS", site_id: item?.site_kind === "SITE" && item.site_id ? String(item.site_id) : "",
   });
-  // Equipment and effective site health depend on a tech's current site.
+  // Equipment and site status depend on a tech's current site.
   const save = useSave("/resources/personnel", "Tech", [PERSONNEL_KEY, EQUIPMENT_KEY, SITES_KEY], onClose);
   const set = (key: keyof typeof form) => (value: string) => setForm(current => ({ ...current, [key]: value }));
 

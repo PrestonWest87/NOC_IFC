@@ -185,13 +185,10 @@ public sealed class ResourceCommands(IResourceStore store)
     {
         var sites = await store.GetFiberSitesAsync(cancellationToken);
         var equipment = await store.GetEquipmentAsync(cancellationToken);
-        var withEffectiveStatus = sites.Select(site => site with
-        {
-            EffectiveStatus = ResourceReadiness.EffectiveSiteStatus(site, equipment),
-        }).ToArray();
+        var withStatus = sites.Select(site => site with { Status = ResourceSiteStatusRules.Resolve(site, equipment) }).ToArray();
         return user.IsAdministrator
-            ? withEffectiveStatus
-            : withEffectiveStatus.Where(site => user.AllowedSiteTypes.Contains(site.LocationType, StringComparer.Ordinal)).ToArray();
+            ? withStatus
+            : withStatus.Where(site => user.AllowedSiteTypes.Contains(site.LocationType, StringComparer.Ordinal)).ToArray();
     }
 
     /// <summary>Sets a visible fiber site's status; a site outside the user's scope is reported as not found.</summary>
@@ -202,10 +199,8 @@ public sealed class ResourceCommands(IResourceStore store)
         {
             throw new KeyNotFoundException("Fiber site not found.");
         }
-        var updated = await store.SetSiteStatusAsync(siteId, value, actor, cancellationToken)
+        return await store.SetSiteStatusAsync(siteId, value, actor, cancellationToken)
             ?? throw new KeyNotFoundException("Fiber site not found.");
-        var equipment = await store.GetEquipmentAsync(cancellationToken);
-        return updated with { EffectiveStatus = ResourceReadiness.EffectiveSiteStatus(updated, equipment) };
     }
 
     public Task<IReadOnlyList<EquipmentCategoryEntry>> GetEquipmentCategoriesAsync(CancellationToken cancellationToken) =>

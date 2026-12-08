@@ -32,20 +32,33 @@ public sealed class SqliteResourceStoreTests : IDisposable
     public void Dispose() => File.Delete(_path);
 
     [Fact]
-    public async Task EquipmentHeldByATechFollowsTheTechsSite()
+    public async Task EquipmentHeldByATechFollowsTheTechsSiteAndRecomputesBothSiteStatuses()
     {
-        var siteA = await AddSiteAsync("Site A");
+        var siteA = await AddSiteAsync("Site A", "Fiber Hut");
+        var siteB = await AddSiteAsync("Site B", "Fiber Hut");
         var tech = await _resources.CreatePersonnelAsync(new("Pat Tech", null, "501-555-0101", "AVAILABLE", null, null), Admin, CancellationToken.None);
         var equipment = await _resources.CreateEquipmentAsync(
             new("Gen 1", "MOBILE_GENERATOR", "DEPLOYED", "With Pat", "TECH", null, tech.Id, null), Admin, CancellationToken.None);
+        var failed = await _resources.CreateEquipmentAsync(
+            new("Failed generator", "MOBILE_GENERATOR", "FAILED", "Failed", "TECH", null, tech.Id, null), Admin, CancellationToken.None);
         Assert.Equal(("CAMPUS", (int?)null), (equipment.TechSiteKind, equipment.TechSiteId));
         Assert.Equal("admin", equipment.UpdatedBy);
 
         await _resources.UpdatePersonnelAsync(tech.Id, new("Pat Tech", null, "501-555-0101", "EN_ROUTE", "SITE", siteA), Admin, CancellationToken.None);
 
-        var moved = Assert.Single(await _resources.GetEquipmentAsync(CancellationToken.None));
+        var moved = (await _resources.GetEquipmentAsync(CancellationToken.None)).Single(item => item.Id == equipment.Id);
         Assert.Equal(("SITE", siteA, "Site A"), (moved.TechSiteKind, moved.TechSiteId!.Value, moved.TechSiteName));
         Assert.Null(moved.SiteId);
+        Assert.Equal("DEGRADED", (await _resources.GetSitesAsync(Admin, CancellationToken.None)).Single(site => site.Id == siteA).Status);
+
+        await _resources.UpdatePersonnelAsync(tech.Id, new("Pat Tech", null, "501-555-0101", "AVAILABLE", "SITE", siteB), Admin, CancellationToken.None);
+
+        var allEquipment = await _resources.GetEquipmentAsync(CancellationToken.None);
+        var failedAtTech = allEquipment.Single(item => item.Id == failed.Id);
+        Assert.Equal(("SITE", siteB), (failedAtTech.TechSiteKind, failedAtTech.TechSiteId!.Value));
+        var sites = await _resources.GetSitesAsync(Admin, CancellationToken.None);
+        Assert.Equal("GOOD", sites.Single(site => site.Id == siteA).Status);
+        Assert.Equal("DEGRADED", sites.Single(site => site.Id == siteB).Status);
     }
 
     [Fact]
@@ -272,9 +285,9 @@ public sealed class SqliteResourceStoreTests : IDisposable
         Assert.Contains("FOREIGN KEY constraint failed", error.Message, StringComparison.Ordinal);
     }
 
-    private async Task<int> AddSiteAsync(string name)
+    private async Task<int> AddSiteAsync(string name, string locationType = "NOC")
     {
-        await _facilities.ImportLocationsAsync([new(name, 34, -92, "NOC", null, null, null)], "add", Admin, CancellationToken.None);
+        await _facilities.ImportLocationsAsync([new(name, 34, -92, locationType, null, null, null)], "add", Admin, CancellationToken.None);
         return (await _facilities.GetLocationsAsync(CancellationToken.None)).Single(site => site.Name == name).Id;
     }
 

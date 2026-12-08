@@ -61,6 +61,7 @@ public sealed class SqliteResourceStore(SqliteConnectionFactory connections) : I
         var id = await LastInsertIdAsync(connection, transaction, cancellationToken);
         var created = await ReadEquipmentByIdAsync(connection, transaction, id, cancellationToken) ?? throw new InvalidOperationException();
         await AuditAsync(connection, transaction, actor, "resource_equipment_created", "equipment", id, null, created, null, cancellationToken);
+        await RefreshSiteStatusesAsync(connection, transaction, [ResourceSiteStatusRules.EquipmentSiteId(created)], actor, cancellationToken);
         transaction.Commit();
         return created;
     }
@@ -93,6 +94,13 @@ public sealed class SqliteResourceStore(SqliteConnectionFactory connections) : I
         }
         var after = await ReadEquipmentByIdAsync(connection, transaction, id, cancellationToken) ?? throw new InvalidOperationException();
         await AuditAsync(connection, transaction, actor, "resource_equipment_updated", "equipment", id, before, after, null, cancellationToken);
+        if (before.Status != after.Status || before.LocationKind != after.LocationKind || before.SiteId != after.SiteId
+            || before.TechId != after.TechId || before.TechSiteKind != after.TechSiteKind || before.TechSiteId != after.TechSiteId
+            || before.IsPermanent != after.IsPermanent)
+        {
+            await RefreshSiteStatusesAsync(connection, transaction,
+                [ResourceSiteStatusRules.EquipmentSiteId(before), ResourceSiteStatusRules.EquipmentSiteId(after)], actor, cancellationToken);
+        }
         transaction.Commit();
         return after;
     }
@@ -108,6 +116,7 @@ public sealed class SqliteResourceStore(SqliteConnectionFactory connections) : I
         }
         await ExecuteByIdAsync(connection, transaction, "DELETE FROM equipment WHERE id = $id", id, cancellationToken);
         await AuditAsync(connection, transaction, actor, "resource_equipment_deleted", "equipment", id, before, null, null, cancellationToken);
+        await RefreshSiteStatusesAsync(connection, transaction, [ResourceSiteStatusRules.EquipmentSiteId(before)], actor, cancellationToken);
         transaction.Commit();
         return true;
     }
@@ -152,6 +161,13 @@ public sealed class SqliteResourceStore(SqliteConnectionFactory connections) : I
         {
             return null;
         }
+        var siteChanged = before.SiteKind != value.SiteKind || before.SiteId != value.SiteId;
+        IReadOnlyList<EquipmentEntry> held = Array.Empty<EquipmentEntry>();
+        if (siteChanged)
+        {
+            held = await ReadEquipmentAsync(connection, transaction, "e.tech_id = $tech_id",
+                command => command.Parameters.AddWithValue("$tech_id", id), cancellationToken);
+        }
         await EnsureSiteExistsAsync(connection, transaction, value.SiteId, cancellationToken);
         await using (var update = connection.CreateCommand())
         {
@@ -168,6 +184,11 @@ public sealed class SqliteResourceStore(SqliteConnectionFactory connections) : I
         }
         var after = await ReadPersonnelByIdAsync(connection, transaction, id, cancellationToken) ?? throw new InvalidOperationException();
         await AuditAsync(connection, transaction, actor, "resource_personnel_updated", "personnel", id, before, after, null, cancellationToken);
+        if (siteChanged && held.Count > 0)
+        {
+            await RefreshSiteStatusesAsync(connection, transaction,
+                [ResourceSiteStatusRules.PersonnelSiteId(before), ResourceSiteStatusRules.PersonnelSiteId(after)], actor, cancellationToken);
+        }
         transaction.Commit();
         return after;
     }
@@ -186,6 +207,10 @@ public sealed class SqliteResourceStore(SqliteConnectionFactory connections) : I
         await ReturnEquipmentToHomeBaseAsync(connection, transaction, held, $"{before.Name} was deleted", actor, cancellationToken);
         await ExecuteByIdAsync(connection, transaction, "DELETE FROM personnel WHERE id = $id", id, cancellationToken);
         await AuditAsync(connection, transaction, actor, "resource_personnel_deleted", "personnel", id, before, null, null, cancellationToken);
+        if (held.Count > 0)
+        {
+            await RefreshSiteStatusesAsync(connection, transaction, [ResourceSiteStatusRules.PersonnelSiteId(before)], actor, cancellationToken);
+        }
         transaction.Commit();
         return true;
     }
@@ -502,6 +527,42 @@ public sealed class SqliteResourceStore(SqliteConnectionFactory connections) : I
             }
             var after = await ReadEquipmentByIdAsync(connection, transaction, item.Id, cancellationToken);
             await AuditAsync(connection, transaction, actor, "resource_equipment_returned", "equipment", item.Id, item, after, reason, cancellationToken);
+        }
+    }
+
+    private static async Task RefreshSiteStatusesAsync(
+        SqliteConnection connection, SqliteTransaction transaction, IEnumerable<int?> siteIds,
+        AuthenticatedUser actor, CancellationToken cancellationToken)
+    {
+        var ids = siteIds.Where(siteId => siteId is not null).Select(siteId => siteId!.Value).Distinct().ToArray();
+        if (ids.Length == 0) return;
+
+        var equipment = await ReadEquipmentAsync(connection, transaction, null, null, cancellationToken);
+        foreach (var siteId in ids)
+        {
+            var before = (await ReadSitesAsync(connection, transaction, siteId, cancellationToken)).SingleOrDefault();
+            if (before is null) continue;
+            var status = ResourceSiteStatusRules.Derive(siteId, equipment);
+            if (before.UpdatedBy is null && before.UpdatedAt is null && status == "GOOD") continue;
+            if (before.UpdatedBy is null && before.UpdatedAt is not null && before.Status == status) continue;
+
+            await using (var update = connection.CreateCommand())
+            {
+                update.Transaction = transaction;
+                update.CommandText = """
+                    INSERT INTO resource_site_statuses (site_id, status, updated_at, updated_by)
+                    VALUES ($site_id, $status, $now, NULL)
+                    ON CONFLICT (site_id) DO UPDATE SET
+                        status = excluded.status, updated_at = excluded.updated_at, updated_by = NULL
+                    """;
+                update.Parameters.AddWithValue("$site_id", siteId);
+                update.Parameters.AddWithValue("$status", status);
+                update.Parameters.AddWithValue("$now", FormatDate(DateTime.UtcNow));
+                await update.ExecuteNonQueryAsync(cancellationToken);
+            }
+            var after = (await ReadSitesAsync(connection, transaction, siteId, cancellationToken)).Single();
+            await AuditAsync(connection, transaction, actor, "resource_site_status_updated", "site", siteId, before, after,
+                "Recomputed after an equipment or carried-equipment location change", cancellationToken);
         }
     }
 

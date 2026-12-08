@@ -80,12 +80,11 @@ public sealed record ResourceSiteResponse(
     [property: JsonPropertyName("lon")] double? Longitude,
     [property: JsonPropertyName("loc_type")] string? LocationType,
     [property: JsonPropertyName("status")] string Status,
-    [property: JsonPropertyName("effective_status")] string EffectiveStatus,
     [property: JsonPropertyName("status_updated_at")] DateTime? StatusUpdatedAt,
     [property: JsonPropertyName("status_updated_by")] string? StatusUpdatedBy)
 {
     public static ResourceSiteResponse From(ResourceSiteEntry site) => new(site.Id, site.Name, site.Latitude, site.Longitude,
-        site.LocationType, site.Status, site.EffectiveStatus, site.UpdatedAt, site.UpdatedBy);
+        site.LocationType, site.Status, site.UpdatedAt, site.UpdatedBy);
 }
 
 public sealed record EquipmentCategoryResponse(
