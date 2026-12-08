@@ -61,7 +61,7 @@ const CONUS_STYLE: StyleSpecification = {
       type: "line",
       source: "arkansas_border_counties",
       minzoom: 4.5,
-      paint: { "line-color": "#35516d", "line-width": 0.65, "line-opacity": 0.8 },
+      paint: { "line-color": "#b19ac9", "line-width": 0.9, "line-opacity": 0.9, "line-dasharray": [3, 2] },
     },
     {
       id: "noc-arkansas-secondary-roads",

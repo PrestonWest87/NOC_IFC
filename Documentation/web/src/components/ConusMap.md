@@ -28,7 +28,7 @@ Shared MapLibre and deck.gl map component for all operational map surfaces. It u
 | `onViewportChange` | `((bounds: [west, south, east, north]) => void) \| undefined` | Reports the current WGS84 map bounds on load and after movement; Regional Grid uses it to scope overlays and map compilation. |
 | `style` | `CSSProperties` | Map container sizing; defaults to full width and height. |
 
-The style paints a dark background, contiguous-US states and boundaries, county lines once zoomed in, and Arkansas roads. Primary highways appear at regional zoom; secondary routes appear closer in. The shared component passes map layers to `MapLibreOverlay` with `interleaved: false`, keeping deck.gl markers and hazard polygons above the basemap. Dynamic hazard data is not baked into the map files. `setWorkerUrl` points MapLibre at Vite's emitted worker asset.
+The style paints a dark background, contiguous-US states and boundaries, muted lavender dashed county lines once zoomed in, and Arkansas roads. The dashed county lines remain distinct from solid steel-blue secondary routes and gold primary highways, which appear at regional and closer zoom levels respectively. The shared component passes map layers to `MapLibreOverlay` with `interleaved: false`, keeping deck.gl markers and hazard polygons above the basemap. Dynamic hazard data is not baked into the map files. `setWorkerUrl` points MapLibre at Vite's emitted worker asset.
 
 ## Dependencies
 
