@@ -12,7 +12,7 @@ public sealed class SqliteUserSessionResolver(SqliteConnectionFactory connection
 
     private const string UserQuery = """
         SELECT u.id, u.username, COALESCE(NULLIF(u.role, ''), 'analyst'), u.is_active,
-               u.last_activity_at, r.allowed_pages, r.allowed_actions, r.allowed_site_types
+               u.last_activity_at, r.allowed_pages, r.allowed_actions, r.allowed_site_types, u.account_type
         FROM users AS u
         LEFT JOIN roles AS r ON r.name = u.role
         WHERE u.is_active = 1
@@ -54,7 +54,8 @@ public sealed class SqliteUserSessionResolver(SqliteConnectionFactory connection
                 reader.GetString(2),
                 SqliteJson.ReadStringList(reader, 5),
                 SqliteJson.ReadStringList(reader, 6),
-                SqliteJson.ReadStringList(reader, 7));
+                SqliteJson.ReadStringList(reader, 7),
+                reader.IsDBNull(8) ? "individual" : reader.GetString(8));
             lastActivity = reader.IsDBNull(4)
                 ? null
                 : Convert.ToString(reader.GetValue(4), CultureInfo.InvariantCulture);

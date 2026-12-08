@@ -48,6 +48,7 @@ export const TAB_PERMISSION_MAP: Record<string, Record<string, string>> = {
     "Tab: Settings -> AI & SMTP": "ai-smtp",
     "Tab: Settings -> Application Settings": "application",
     "Tab: Settings -> Users & Roles": "users",
+    "Tab: Settings -> Audit Log": "audit-log",
     "Tab: Settings -> Backup & Restore": "backup",
     "Tab: Settings -> Danger Zone": "danger",
   },

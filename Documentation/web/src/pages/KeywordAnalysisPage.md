@@ -8,7 +8,7 @@ The page explains how the scoring keywords and article categories perform. It re
 
 ## Frame
 
-`PageShell` with URL-backed tabs (`?tab=<id>`). On Overview, Categories, and Timeline the tab row also carries the date range (7, 14, 30, or 90 days, or all stored articles; default 30), sent as `days`. Keyword match counts and the cross-reference matrix always cover all stored articles (articles scoring under 50 are kept 3 days, others 30 days, pinned longer), so the range is hidden there. Each tab fetches only its own queries (`keyword-analysis/keywordAnalysis.ts`); range changes keep the previous result visible while the next loads.
+`PageShell` with URL-backed tabs (`?tab=<id>`) from `KEYWORD_ANALYSIS_TABS` in `utils/pageTabs.ts`; each route/tab entry is recorded by the shell audit. On Overview, Categories, and Timeline the tab row also carries the date range (7, 14, 30, or 90 days, or all stored articles; default 30), sent as `days`. Keyword match counts and the cross-reference matrix always cover all stored articles (articles scoring under 50 are kept 3 days, others 30 days, pinned longer), so the range is hidden there. Each tab fetches only its own queries (`keyword-analysis/keywordAnalysis.ts`); range changes keep the previous result visible while the next loads.
 
 | Tab id | Label | Component | Endpoints |
 |---|---|---|---|

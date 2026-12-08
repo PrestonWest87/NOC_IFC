@@ -1,0 +1,8 @@
+# `AuditLogController`
+
+**Source:** [`src/NocIfc.Api/Controllers/AuditLogController.cs`](../../../../src/NocIfc.Api/Controllers/AuditLogController.cs)
+
+- `POST /api/v1/audit-log/access` records SPA page/sub-tab access for the current authenticated session. The application validates that the caller may open the requested page/tab; unauthenticated requests receive 401, missing grants receive structured 403, and malformed page/tab data receives 422.
+- `GET /api/v1/audit-log` requires both the Settings & Admin page and `Tab: Settings -> Audit Log`. It returns paged, newest-first audit entries; `before_id` is the event-ID cursor and `limit` is bounded to 1–200. Administrators receive the standard authorization override.
+
+See [API Reference](../../../API.md#audit-log-audit-log) and [Permissions](../../../PERMISSIONS.md).

@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { PageShell, type PageTab } from "../components/ui/PageShell";
+import { PageShell } from "../components/ui/PageShell";
 import { SegmentedControl } from "../components/ui/Data";
 import { useTabParam } from "../hooks/useTabParam";
 import { useAuth } from "../utils/AuthContext";
 import { hasActionPermission } from "../utils/permissions";
+import { KEYWORD_ANALYSIS_TABS, type TabIdOf } from "../utils/pageTabs";
 import { CategoriesTab } from "./keyword-analysis/CategoriesTab";
 import { KeywordDialog } from "./keyword-analysis/KeywordDialog";
 import { KeywordsTab } from "./keyword-analysis/KeywordsTab";
@@ -12,15 +13,8 @@ import { OverviewTab } from "./keyword-analysis/OverviewTab";
 import { TimelineTab } from "./keyword-analysis/TimelineTab";
 import { RANGES, type KeywordStat, type RangeId } from "./keyword-analysis/keywordAnalysis";
 
-type TabId = "overview" | "keywords" | "categories" | "timeline" | "matrix";
-
-const TABS: PageTab<TabId>[] = [
-  { id: "overview", label: "Overview" },
-  { id: "keywords", label: "Keywords" },
-  { id: "categories", label: "Categories" },
-  { id: "timeline", label: "Timeline" },
-  { id: "matrix", label: "Cross-reference" },
-];
+type TabId = TabIdOf<typeof KEYWORD_ANALYSIS_TABS>;
+const TABS = KEYWORD_ANALYSIS_TABS.tabs;
 /** Tabs whose figures follow the date range; keyword matches and the matrix cover all stored articles. */
 const RANGED = new Set<TabId>(["overview", "categories", "timeline"]);
 

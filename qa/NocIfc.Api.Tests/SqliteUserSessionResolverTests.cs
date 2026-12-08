@@ -25,7 +25,8 @@ public sealed class SqliteUserSessionResolverTests
                         role TEXT,
                         is_active INTEGER NOT NULL,
                         session_token TEXT,
-                        last_activity_at TEXT
+                        last_activity_at TEXT,
+                        account_type TEXT NOT NULL DEFAULT 'individual'
                     );
                     CREATE TABLE user_sessions (
                         id INTEGER PRIMARY KEY,
@@ -43,11 +44,11 @@ public sealed class SqliteUserSessionResolverTests
                     INSERT INTO roles VALUES (
                         1, 'analyst', '["Threat Telemetry"]', '["Action: Pin Articles"]', '["NOC"]');
                     INSERT INTO roles VALUES (2, 'admin', '[]', '[]', '[]');
-                    INSERT INTO users VALUES (1, 'operator', 'analyst', 1, 'legacy-token', NULL);
+                    INSERT INTO users VALUES (1, 'operator', 'analyst', 1, 'legacy-token', NULL, 'individual');
                     INSERT INTO user_sessions VALUES (1, 1, '{CapabilityTokenHash.Sha256("active-token")}', strftime('%Y-%m-%d %H:%M:%f', 'now', '-23 hours'));
                     INSERT INTO user_sessions VALUES (3, 1, '{CapabilityTokenHash.Sha256("expired-token")}', strftime('%Y-%m-%d %H:%M:%f', 'now', '-25 hours'));
                     INSERT INTO user_sessions VALUES (4, 1, '{CapabilityTokenHash.Sha256("undated-token")}', NULL);
-                    INSERT INTO users VALUES (2, 'admin', 'admin', 1, NULL, NULL);
+                    INSERT INTO users VALUES (2, 'admin', 'admin', 1, NULL, NULL, 'individual');
                     INSERT INTO user_sessions VALUES (2, 2, '{CapabilityTokenHash.Sha256("admin-token")}', strftime('%Y-%m-%d %H:%M:%f', 'now'));
                     """;
                 await command.ExecuteNonQueryAsync();
@@ -70,6 +71,7 @@ public sealed class SqliteUserSessionResolverTests
             Assert.Equal(new[] { "Threat Telemetry" }, activeUser?.AllowedPages);
             Assert.Equal(new[] { "Action: Pin Articles" }, activeUser?.AllowedActions);
             Assert.Equal(new[] { "NOC" }, activeUser?.AllowedSiteTypes);
+            Assert.Equal("individual", activeUser?.AccountType);
             Assert.Null(legacyUser);
             Assert.Null(expiredUser);
             Assert.Null(undatedUser);

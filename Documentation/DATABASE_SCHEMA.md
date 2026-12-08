@@ -799,7 +799,7 @@ Stores only a hash of the random reset token, its approved request/user, creatio
 
 ### 2.34 `account_audit_events` — Account and Security Audit Trail
 
-Stores actor, affected account, event type, structured details, and timestamp for account creation, review decisions, role/status changes, recovery, and session revocation.
+Stores actor, affected account, event type, structured details, and timestamp for account and resource changes, settings/email operations, recovery decisions, and page/sub-tab views. Page views identify the authorized page, route, and selected tab in `event_detail`; all history is retained and read through the permission-gated Audit Log endpoint.
 
 | Column | Type | Nullable | Default | Index / constraint |
 |---|---|---|---|---|

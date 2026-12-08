@@ -64,6 +64,10 @@ Capabilities are checked separately: `Action: Manage Users`, `Action: Manage Rol
 - **Account security requests:** password-reset and recovery-email change reviews. Approving a reset needs a verified email on an individual account; denying needs a reason; nobody can review their own request.
 - **Role & permission editor** (`RoleEditor`): create a role or edit an existing non-administrator role. Page, tab, action, and site-type grants are chosen per category with counts and a filter, from `/permissions/catalog` and `/user-admin/site-types`. Site types no longer in the catalog stay listed so they can be removed. The backend rejects permission escalation.
 
+## `AuditLogSection.tsx`
+
+Loads the newest `account_audit_events` records from `GET /audit-log` in 100-event cursor pages, with search over actor, page/tab, event type, and details. A disclosure shows each structured detail object without rendering it as HTML. Page/sub-tab visits are recorded by `Layout` through `POST /audit-log/access`; the API validates the authenticated user's page and restricted-tab grants. The section requires the dedicated Audit Log tab grant or the administrator override.
+
 ## `BackupSection.tsx`
 
 Administrator-only.

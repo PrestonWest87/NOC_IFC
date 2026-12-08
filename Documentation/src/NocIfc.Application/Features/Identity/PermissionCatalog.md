@@ -8,4 +8,4 @@ Loads the shared embedded `contracts/permission_catalog.json` and exposes canoni
 
 ## Behavior
 
-The static JSON document is loaded from the Application assembly resource at first type use. `PageKeys` and `AdministratorActionKeys` cache catalog keys; `ContainsPage` and `ContainsGrant` use ordinal equality. Missing embedded catalog data fails fast during startup/use rather than silently accepting unknown grants.
+The static JSON document is loaded from the Application assembly resource at first type use. `PageKeys` and `AdministratorActionKeys` cache catalog keys; `ContainsPage` and `ContainsGrant` use ordinal equality. `RouteForPage`, `HasTabGrants`, `ContainsTabForPage`, and `IsAdministratorOnlyTab` support validated page/sub-tab activity records. Missing embedded catalog data fails fast during startup/use rather than silently accepting unknown grants.

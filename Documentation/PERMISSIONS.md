@@ -25,7 +25,7 @@ The built-in `admin` and `administrator` role names receive the administrator ov
 | `Reporting & Briefings` | `/reporting` | Reports, briefings, and report library |
 | `Operational Email` | `/operational-email` | Operational email templates, sends, schedules, and history |
 | `Resource Allocation` | `/resources` | Allocation board and equipment/field technician tracking |
-| `Settings & Admin` | `/admin` | Admin: reference data, application settings, user administration, backups. Shown in navigation only with at least one `Tab: Settings -> ...` grant (or administrator). Personal settings are at `/account` and need no page grant. |
+| `Settings & Admin` | `/admin` | Admin: reference data, application settings, user administration, audit history, and backups. Shown in navigation only with at least one `Tab: Settings -> ...` grant (or administrator). Personal settings are at `/account` and need no page grant. |
 | `Keyword Analysis` | `/#/keyword-analysis` | Scoring and category analytics |
 
 ## Tab catalog
@@ -65,6 +65,7 @@ The built-in `admin` and `administrator` role names receive the administrator ov
 | | `Tab: Settings -> AI & SMTP` | `ai-smtp` |
 | | `Tab: Settings -> Application Settings` | `application` |
 | | `Tab: Settings -> Users & Roles` | `users` |
+| | `Tab: Settings -> Audit Log` | `audit-log` |
 | | `Tab: Settings -> Backup & Restore` | `backup` |
 | | `Tab: Settings -> Danger Zone` | `danger` |
 
@@ -104,7 +105,7 @@ Bootstrap behavior is defined in `src/core/bootstrap.py`:
 - **`admin`** receives all page, action, and tab keys plus the current default/database site-type catalog. The runtime administrator override also applies to the `administrator` role name.
 - **`analyst`** is seeded with operational pages except Settings & Admin and Operational Email, the non-Settings operational tab grants, a selected operational action set, and the current site-type catalog. The one-time permission-catalog migration resets the built-in analyst role to this baseline and conservatively replaces the legacy AI grant on other roles; later startups do not union grants.
 - **`viewer`** receives Global Dashboards and Regional Grid, with the Operational dashboard and Geospatial Map tabs, and the current site-type catalog.
-- **`user-admin`** receives Settings & Admin, the Users & Roles tab, user management, password-reset review, and recovery-email approval grants; it has no site-type grants.
+- **`user-admin`** receives Settings & Admin, the Users & Roles tab, user management, password-reset review, and recovery-email approval grants; it has no site-type grants or Audit Log access unless an administrator grants that tab.
 
 Custom roles are not broadened on normal startup. Role creation validates grants against the current catalog. Delegated role editors cannot grant permissions or site types they do not hold, cannot assign administrator/elevated user-administration roles, and cannot edit the built-in administrator role. Existing legacy site-type grants can be retained or removed during an edit; new site-type grants must be in the live catalog.
 
@@ -126,5 +127,6 @@ Custom roles are not broadened on normal startup. Role creation validates grants
 | AIOps site scope | Non-administrators' alert, timeline, grid, location, and WebSocket data are filtered to names whose site type is in `allowed_site_types`. Mutations validate the target site or every alert ID. Global RCA reports require all site types. |
 | WebSocket | Requires an active session, `AIOps RCA` page, and `Tab: AIOps RCA -> Active Board`. Sessions/grants are revalidated; client `INVESTIGATING_UPDATE` and `RCA_UPDATE` commands require `Action: Dispatch RCA Tickets`. |
 | Role editor | `/permissions/catalog` is available to any authenticated user; user/role administration writes enforce their separate actions and the delegation limits above. |
+| Audit Log | `GET /audit-log` requires Settings & Admin and `Tab: Settings -> Audit Log`; administrators receive the built-in override. Page/tab access records are accepted only for pages and restricted tabs the authenticated user may open. |
 
 See [API Reference](API.md) for route-by-route requirements and [User Guide](USER_GUIDE.md) for the end-user view.

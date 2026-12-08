@@ -6,7 +6,7 @@ Threat Hunting & IOCs page at `#/threat-hunting` (page permission `Threat Huntin
 
 ## Frame
 
-`PageShell` with URL-backed tabs (`?tab=<id>`, via `useTabParam`). Tab ids are the grant ids in `utils/permissions.ts`; administrators see every tab. With no granted tabs, an empty state asks the user to request access.
+`PageShell` with URL-backed tabs (`?tab=<id>`, via `useTabParam`). Tabs and grants come from `THREAT_HUNTING_TABS` in `utils/pageTabs.ts`; administrators see every tab. With no granted tabs, an empty state asks the user to request access. `Layout` audits each opened tab with its exact permission key.
 
 | Tab id | Label | Component | Grant |
 |---|---|---|---|

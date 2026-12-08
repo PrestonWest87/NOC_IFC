@@ -4,6 +4,17 @@ namespace NocIfc.Application.Features.Identity;
 
 public static class PermissionCatalog
 {
+    private static readonly IReadOnlyDictionary<string, string> TabGroupPages = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["dashboard"] = "Global Dashboards",
+        ["threatTelemetry"] = "Threat Telemetry",
+        ["regionalGrid"] = "Regional Grid",
+        ["threatHunting"] = "Threat Hunting & IOCs",
+        ["aiopsRca"] = "AIOps RCA",
+        ["shiftLogbook"] = "Shift Logbook",
+        ["reporting"] = "Reporting & Briefings",
+        ["settings"] = "Settings & Admin",
+    };
     private static readonly JsonDocument Document = Load();
     private static readonly string[] PageKeysValue = Document.RootElement.GetProperty("pages")
         .EnumerateArray()
@@ -24,6 +35,30 @@ public static class PermissionCatalog
 
     public static bool ContainsPage(string key) =>
         Contains(Document.RootElement.GetProperty("pages"), key);
+
+    public static string? RouteForPage(string key)
+    {
+        foreach (var page in Document.RootElement.GetProperty("pages").EnumerateArray())
+        {
+            if (string.Equals(page.GetProperty("key").GetString(), key, StringComparison.Ordinal))
+            {
+                return page.GetProperty("route").GetString();
+            }
+        }
+        return null;
+    }
+
+    public static bool HasTabGrants(string pageKey) => TabGroupPages
+        .Where(pair => string.Equals(pair.Value, pageKey, StringComparison.Ordinal))
+        .Any(pair => Document.RootElement.GetProperty("tabs").GetProperty(pair.Key).GetArrayLength() > 0);
+
+    public static bool ContainsTabForPage(string pageKey, string grant) => TabGroupPages
+        .Where(pair => string.Equals(pair.Value, pageKey, StringComparison.Ordinal))
+        .Any(pair => Contains(Document.RootElement.GetProperty("tabs").GetProperty(pair.Key), grant));
+
+    public static bool IsAdministratorOnlyTab(string pageKey, string tabId) =>
+        pageKey == "Settings & Admin" && tabId == "resources"
+        || pageKey == "Operational Email" && (tabId == "templates" || tabId == "signatures");
 
     public static bool ContainsGrant(string key)
     {

@@ -20,5 +20,9 @@ public sealed class PermissionCatalogTests
         Assert.Contains("Action: Manage Roles", actions);
         Assert.DoesNotContain("Action: Train ML Model", actions);
         Assert.DoesNotContain("Tab: Settings -> ML Training", settingsTabs);
+        Assert.Contains("Tab: Settings -> Audit Log", settingsTabs);
+        Assert.Equal("/admin", PermissionCatalog.RouteForPage("Settings & Admin"));
+        Assert.True(PermissionCatalog.ContainsTabForPage("Settings & Admin", "Tab: Settings -> Audit Log"));
+        Assert.False(PermissionCatalog.ContainsTabForPage("Global Dashboards", "Tab: Settings -> Audit Log"));
     }
 }

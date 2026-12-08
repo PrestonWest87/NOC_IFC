@@ -4,7 +4,7 @@ Base URL: `http://localhost:8102/api/v1`
 WebSocket: `ws://localhost:8102/ws`
 C# OpenAPI schema: `http://localhost:8102/openapi/v1.json`
 
-The active C# OpenAPI schema contains 214 HTTP operations. It was compared with the historical Python `origin/dev` baseline at `7ccb0eb` (219 operations); the five removed classifier/feedback operations are intentional and no other method/path gaps remain. That comparison was a one-time conversion check; its Python comparator was removed with the rest of the Python tooling. See [`README_DEV_C.md`](../README_DEV_C.md) for conversion history and [`CODE_REFERENCE.md`](CODE_REFERENCE.md) for the source map.
+The active C# OpenAPI schema contains 216 HTTP operations. It was compared with the historical Python `origin/dev` baseline at `7ccb0eb` (219 operations); the five removed classifier/feedback operations are intentional and no other method/path gaps remain. That comparison was a one-time conversion check; its Python comparator was removed with the rest of the Python tooling. See [`README_DEV_C.md`](../README_DEV_C.md) for conversion history and [`CODE_REFERENCE.md`](CODE_REFERENCE.md) for the source map.
 
 ## Authentication
 
@@ -90,6 +90,13 @@ Verifies an administrator-approved pending recovery-email change.
 ### GET /permissions/catalog
 
 Returns the canonical page, tab, action, and description catalog to any authenticated caller. The Users & Roles UI loads it for role editors; role-write endpoints enforce `Action: Manage Roles` separately.
+
+## Audit Log (`/audit-log`)
+
+- `POST /audit-log/access` — authenticated SPA access event. Body: `{page, route, tab_id, tab_label, tab_permission}`; nullable tab fields are omitted for pages without tabs. The server validates that the route matches the catalog page and that the caller may open the page and any separately permissioned tab, then records `page_viewed` with the authenticated actor. Invalid route/tab data returns **422**; missing page/tab permission returns structured **403**.
+- `GET /audit-log?before_id=&limit=100` — requires the `Settings & Admin` page and `Tab: Settings -> Audit Log`; built-in administrators have the normal override. Returns `{events, next_before_id}` newest first, including actor/subject identity and the structured event details. `limit` is 1–200; `before_id` is the event ID cursor returned for loading older records.
+
+The tab displays SPA-reported page/sub-tab navigation events together with existing account, recovery, resource, settings, and Operational Email change events from `account_audit_events`. Navigation telemetry records route/tab changes, not each underlying polling/API read; the actor identity always comes from the authenticated session.
 
 ## User Administration (`/user-admin`)
 

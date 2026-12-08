@@ -46,6 +46,7 @@ Permission mapping and resolution utilities for tab-level access control. Maps a
 | `settings` | `Tab: Settings -> AI & SMTP` | `"ai-smtp"` |
 | `settings` | `Tab: Settings -> Application Settings` | `"application"` |
 | `settings` | `Tab: Settings -> Users & Roles` | `"users"` |
+| `settings` | `Tab: Settings -> Audit Log` | `"audit-log"` |
 | `settings` | `Tab: Settings -> Backup & Restore` | `"backup"` |
 | `settings` | `Tab: Settings -> Danger Zone` | `"danger"` |
 

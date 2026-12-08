@@ -117,7 +117,7 @@ Five URL-backed tabs: Overview, Keywords, Categories, Timeline, and Cross-refere
 
 Account settings (`#/account`, from the sidebar user card) has Profile, Password, Recovery email (individual accounts), and Appearance; see [AccountSettingsPage](web/src/pages/AccountSettingsPage.md). The old `#/settings` link redirects to Admin or Account settings.
 
-Admin has ten sections: Facilities, Email Contacts, Network Orders & Circuits, Internal Assets, RSS Sources, AI & SMTP, Application Settings, Users & Roles, Backup & Restore, and Danger Zone. The sections use `Tab: Settings -> ...` grants. Tab visibility does not imply mutation permission.
+Admin has eleven grant-controlled sections: Facilities, Email Contacts, Network Orders & Circuits, Internal Assets, RSS Sources, AI & SMTP, Application Settings, Users & Roles, Audit Log, Backup & Restore, and Danger Zone. Administrators also see the Resource Allocation section. The sections use `Tab: Settings -> ...` grants where listed; the Audit Log requires its dedicated tab grant or administrator override. Tab visibility does not imply mutation permission.
 
 Each section is a file under `web/src/pages/admin/`, documented in [pages/admin](web/src/pages/admin/README.md). Results show as toasts, destructive actions confirm in a dialog (the most destructive by typing a word), and Backup & restore persists its active restore id in `localStorage`, reopens on return to Administration, and resumes `/restore-status` polling after navigation or reload. A separate global host checks the public active-restore endpoint on load, on window focus, and when an API call returns `restore_in_progress`, polls it only while a restore is active, and shows a persistent maintenance toast on every route, including login.
 

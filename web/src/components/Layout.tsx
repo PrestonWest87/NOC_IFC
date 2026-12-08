@@ -1,16 +1,16 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { Menu as HMenu, MenuButton, MenuItem, MenuItems } from "@headlessui/react";
 import { ChevronDown, GripVertical, LogOut, Map as MapIcon, Menu, PanelLeftClose, PanelLeftOpen, Star, UserRound, X } from "lucide-react";
 import { useAuth } from "../utils/AuthContext";
 import { hasActionPermission, hasPagePermission } from "../utils/permissions";
-import { ACCOUNT_PATH, NAV_GROUPS, PAGE_ROUTES, ROUTE_TITLES, type PageRoute } from "../utils/routeConfig";
+import { ACCOUNT_PATH, NAV_GROUPS, PAGE_PERMISSION_MAP, PAGE_ROUTES, ROUTE_TITLES, type PageRoute } from "../utils/routeConfig";
 import { cx } from "../utils/cx";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import api, { getApiErrorMessage } from "../utils/api";
 import { signalAuthUserRefresh } from "../utils/AuthContext";
 import { addFavorite, moveFavorite, useActiveTab, type Favorite } from "../utils/favorites";
-import { PAGE_TABS, visibleTabs } from "../utils/pageTabs";
+import { PAGE_TABS, tabPermissionFor, visibleTabs } from "../utils/pageTabs";
 import { Button } from "./ui/Button";
 import { Tooltip } from "./ui/Tooltip";
 import { ClockWidget } from "./widgets/ClockWidget";
@@ -71,8 +71,9 @@ function RecoveryEmailReminder({ user }: { user: NonNullable<ReturnType<typeof u
  */
 export function Layout({ children }: { children: ReactNode }) {
   const { user, logout, refreshUser } = useAuth();
+  const queryClient = useQueryClient();
   const showCloud = hasPagePermission(user, "Threat Telemetry") && hasActionPermission(user, "Tab: Threat Telemetry -> Cloud Services");
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const [navOpen, setNavOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(NAV_COLLAPSED_KEY) === "1");
@@ -86,6 +87,25 @@ export function Layout({ children }: { children: ReactNode }) {
   const pageTitle = ROUTE_TITLES[pathname] ?? "Workspace";
   const displayName = user?.full_name || user?.username || "";
   const initials = displayName.split(/\s+/).map(part => part[0]).join("").slice(0, 2).toUpperCase();
+  const auditPage = PAGE_PERMISSION_MAP[pathname] ?? (pathname === ACCOUNT_PATH ? "Account settings" : null);
+  const auditTabs = user && PAGE_TABS[pathname] ? visibleTabs(user, PAGE_TABS[pathname]) : [];
+  const requestedAuditTab = new URLSearchParams(search).get("tab");
+  const auditTab = auditTabs.find(tab => tab.id === requestedAuditTab) ?? auditTabs[0];
+  const auditTabPermission = auditTab ? tabPermissionFor(pathname, auditTab.id) : null;
+  const auditVisitKey = user && auditPage ? `${user.username}:${pathname}:${auditTab?.id ?? ""}` : null;
+  const lastAuditVisit = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!user || !auditPage || !auditVisitKey || lastAuditVisit.current === auditVisitKey) return;
+    lastAuditVisit.current = auditVisitKey;
+    void api.post("/audit-log/access", {
+      page: auditPage,
+      route: pathname,
+      tab_id: auditTab?.id ?? null,
+      tab_label: auditTab?.label ?? null,
+      tab_permission: auditTabPermission,
+    }).then(() => queryClient.invalidateQueries({ queryKey: ["audit-log"] })).catch(() => undefined);
+  }, [auditPage, auditTab?.id, auditTab?.label, auditTabPermission, auditVisitKey, pathname, queryClient, user]);
 
   // Ctrl+K or Cmd+K toggles the quick-open palette on every platform; `code` keeps it working on non-QWERTY layouts.
   useEffect(() => {

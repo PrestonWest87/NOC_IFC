@@ -18,6 +18,7 @@ import { IntegrationsSection } from "./admin/IntegrationsSection";
 import { ApplicationSection } from "./admin/ApplicationSection";
 import { UsersSection } from "./admin/UsersSection";
 import { BackupSection } from "./admin/BackupSection";
+import { AuditLogSection } from "./admin/AuditLogSection";
 import { RESTORE_ID_KEY } from "./admin/restoreId";
 import { DangerSection } from "./admin/DangerSection";
 
@@ -68,6 +69,7 @@ function Sections({ groups, isAdmin }: { groups: SectionGroup<SectionId>[]; isAd
       {section === "ai-smtp" && <IntegrationsSection readOnly={!isAdmin} />}
       {section === "application" && <ApplicationSection user={user} />}
       {section === "users" && <UsersSection user={user} />}
+      {section === "audit-log" && <AuditLogSection />}
       {section === "backup" && <BackupSection isAdmin={isAdmin} />}
       {section === "danger" && <DangerSection isAdmin={isAdmin} />}
     </SectionLayout>

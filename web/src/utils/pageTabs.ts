@@ -1,10 +1,10 @@
 import {
-  Bot, HardDrive, KeyRound, Mail, MapPin, Network, Palette, Rss, Server, Skull, SlidersHorizontal, Truck, UserRound, Users,
+  Bot, ClipboardList, HardDrive, KeyRound, Mail, MapPin, Network, Palette, Rss, Server, Skull, SlidersHorizontal, Truck, UserRound, Users,
   type LucideIcon,
 } from "lucide-react";
 import type { SectionGroup } from "../components/ui/SectionNav";
 import type { User } from "./AuthContext";
-import { getAllowedTabs, isAdministrator, type TAB_PERMISSION_MAP } from "./permissions";
+import { getAllowedTabs, isAdministrator, TAB_PERMISSION_MAP } from "./permissions";
 
 /**
  * Tab (or settings section) metadata for each page, kept out of the lazily loaded page modules so the shell's quick-open
@@ -113,6 +113,25 @@ export const REPORTING_TABS = source({
   ],
 });
 
+export const THREAT_HUNTING_TABS = source({
+  grants: "threatHunting",
+  tabs: [
+    { id: "ioc", label: "Global IOC matrix" },
+    { id: "hunt", label: "Deep hunt" },
+    { id: "siem", label: "Elastic SIEM" },
+  ],
+});
+
+export const KEYWORD_ANALYSIS_TABS = source({
+  tabs: [
+    { id: "overview", label: "Overview" },
+    { id: "keywords", label: "Keywords" },
+    { id: "categories", label: "Categories" },
+    { id: "timeline", label: "Timeline" },
+    { id: "matrix", label: "Cross-reference" },
+  ],
+});
+
 /** Shared template defaults and signatures are administrator-only, like their API. */
 export const OPERATIONAL_EMAIL_TABS = source({
   tabs: [
@@ -137,6 +156,7 @@ export const ADMIN_SECTIONS = source({
     { id: "ai-smtp", label: "AI & integrations", icon: Bot, group: "Platform & access" },
     { id: "application", label: "Application settings", icon: SlidersHorizontal, group: "Platform & access" },
     { id: "users", label: "Users & roles", icon: Users, group: "Platform & access" },
+    { id: "audit-log", label: "Audit Log", icon: ClipboardList, group: "Platform & access" },
     { id: "backup", label: "Backup & restore", icon: HardDrive, group: "Platform & access" },
     { id: "danger", label: "Danger zone", icon: Skull, danger: true, group: "Platform & access" },
   ],
@@ -158,10 +178,22 @@ export const PAGE_TABS: Record<string, TabSource> = {
   "/threat-telemetry": THREAT_TELEMETRY_TABS,
   "/regional-grid": REGIONAL_GRID_TABS,
   "/resources": RESOURCES_TABS,
+  "/threat-hunting": THREAT_HUNTING_TABS,
   "/aiops-rca": AIOPS_RCA_TABS,
   "/shift-logbook": SHIFT_LOGBOOK_TABS,
   "/reporting": REPORTING_TABS,
   "/operational-email": OPERATIONAL_EMAIL_TABS,
   "/admin": ADMIN_SECTIONS,
   "/account": ACCOUNT_SECTIONS,
+  "/keyword-analysis": KEYWORD_ANALYSIS_TABS,
 };
+
+/** Resolve a visible UI tab ID to its exact catalog grant, when it has a separate tab permission. */
+export function tabPermissionFor(path: string, tabId: string): string | null {
+  const source = PAGE_TABS[path];
+  if (!source?.grants) return null;
+  const tab = source.tabs.find(item => item.id === tabId);
+  if (!tab) return null;
+  const internalId = tab.grant ?? tab.id;
+  return Object.entries(TAB_PERMISSION_MAP[source.grants]).find(([, value]) => value === internalId)?.[0] ?? null;
+}

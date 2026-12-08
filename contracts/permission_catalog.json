@@ -47,8 +47,8 @@
     },
     {
       "key": "Settings & Admin",
-      "route": "/settings",
-      "description": "Profile, application settings, and user administration."
+      "route": "/admin",
+      "description": "Application administration, user access, and audit history."
     },
     {
       "key": "Keyword Analysis",
@@ -359,6 +359,11 @@
         "key": "Tab: Settings -> Users & Roles",
         "tab": "users",
         "label": "Users & Roles"
+      },
+      {
+        "key": "Tab: Settings -> Audit Log",
+        "tab": "audit-log",
+        "label": "Audit Log"
       },
       {
         "key": "Tab: Settings -> Backup & Restore",

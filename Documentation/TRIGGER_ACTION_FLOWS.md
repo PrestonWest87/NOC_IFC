@@ -17,6 +17,10 @@ React API client
 
 Controllers bind and map errors/status codes. Application use cases own validation and business decisions; Infrastructure owns SQL and provider protocol details.
 
+## Audit log
+
+`Layout` posts one `page_viewed` event when an authenticated user enters a workspace page or changes its URL-backed sub-tab. The API validates the page route and any restricted tab against the permission catalog and the caller's grants before `SqliteAuditLogStore` writes the event to `account_audit_events`. The Administration → Audit Log tab reads that table through a paged endpoint that requires both the Settings & Admin page and Audit Log tab grants (or the administrator override); existing account, resource, settings, and Operational Email change events appear in the same list.
+
 ## Authentication and account recovery
 
 - Login calls `AuthenticationService.AuthenticateAsync`, verifies the stored BCrypt hash, and creates a database-backed session. `/auth/me` resolves the current session on later requests.

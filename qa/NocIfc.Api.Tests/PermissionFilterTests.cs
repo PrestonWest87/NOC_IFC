@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -7,6 +8,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging.Abstractions;
 using NocIfc.Api.Authentication;
 using NocIfc.Api.Authorization;
+using NocIfc.Api.Controllers;
 using NocIfc.Api.Middleware;
 using NocIfc.Application.Abstractions.Identity;
 using NocIfc.Domain.Identity;
@@ -50,6 +52,37 @@ public sealed class PermissionFilterTests
         Assert.Equal("permission_denied", detail.GetProperty("code").GetString());
         Assert.Equal("action", detail.GetProperty("scope").GetString());
         Assert.Equal("Action: Manage Roles", detail.GetProperty("permission").GetString());
+    }
+
+    [Fact]
+    public async Task AuditLogViewRequiresItsDedicatedTabGrantAndAllowsAdministrators()
+    {
+        var method = typeof(AuditLogController).GetMethod(nameof(AuditLogController.GetPage))!;
+        var filters = method.GetCustomAttributes().OfType<IAuthorizationFilter>().ToArray();
+        var deniedContext = await AuthenticatedContext(new AuthenticatedUser(8, "operator", "analyst", ["Settings & Admin"], [], []));
+        var denied = new AuthorizationFilterContext(
+            new ActionContext(deniedContext, new RouteData(), new ActionDescriptor()), []);
+        foreach (var filter in filters) filter.OnAuthorization(denied);
+
+        var result = Assert.IsType<ObjectResult>(denied.Result);
+        Assert.Equal(StatusCodes.Status403Forbidden, result.StatusCode);
+        using (var body = JsonDocument.Parse(JsonSerializer.Serialize(result.Value)))
+        {
+            Assert.Equal("Tab: Settings -> Audit Log", body.RootElement.GetProperty("detail").GetProperty("permission").GetString());
+        }
+
+        var allowedContext = await AuthenticatedContext(new AuthenticatedUser(
+            9, "auditor", "analyst", ["Settings & Admin"], ["Tab: Settings -> Audit Log"], []));
+        var allowed = new AuthorizationFilterContext(
+            new ActionContext(allowedContext, new RouteData(), new ActionDescriptor()), []);
+        foreach (var filter in filters) filter.OnAuthorization(allowed);
+        Assert.Null(allowed.Result);
+
+        var adminContext = await AuthenticatedContext(new AuthenticatedUser(1, "admin", "administrator", [], [], []));
+        var admin = new AuthorizationFilterContext(
+            new ActionContext(adminContext, new RouteData(), new ActionDescriptor()), []);
+        foreach (var filter in filters) filter.OnAuthorization(admin);
+        Assert.Null(admin.Result);
     }
 
     [Fact]

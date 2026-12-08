@@ -3,25 +3,18 @@ import { PageShell, type PageTab } from "../components/ui/PageShell";
 import { EmptyState } from "../components/ui/Data";
 import { useTabParam } from "../hooks/useTabParam";
 import { useAuth } from "../utils/AuthContext";
-import { getAllowedTabs, hasActionPermission, isAdministrator } from "../utils/permissions";
+import { hasActionPermission } from "../utils/permissions";
+import { THREAT_HUNTING_TABS, visibleTabs, type TabIdOf } from "../utils/pageTabs";
 import { IocTab } from "./threat-hunting/IocTab";
 import { HuntTab } from "./threat-hunting/HuntTab";
 import { SiemTab } from "./threat-hunting/SiemTab";
 
-type TabId = "ioc" | "hunt" | "siem";
-
-/** Tab ids double as grant ids in utils/permissions (the SIEM tab uses `Tab: Reporting -> Elastic SIEM Report`). */
-const TABS: PageTab<TabId>[] = [
-  { id: "ioc", label: "Global IOC matrix" },
-  { id: "hunt", label: "Deep hunt" },
-  { id: "siem", label: "Elastic SIEM" },
-];
+type TabId = TabIdOf<typeof THREAT_HUNTING_TABS>;
 
 /** Threat Hunting & IOCs: extracted indicators, intelligence hunts with detection templates, and Elastic SIEM triage. */
 export function ThreatHuntingPage() {
   const { user } = useAuth();
-  const allowed = new Set(getAllowedTabs(user?.allowed_actions, "threatHunting"));
-  const tabs = TABS.filter(tab => isAdministrator(user) || allowed.has(tab.id));
+  const tabs = visibleTabs(user, THREAT_HUNTING_TABS);
 
   return tabs.length === 0 ? (
     <PageShell title="Threat Hunting & IOCs">

@@ -14,6 +14,8 @@ Controller model-validation failures are mapped through [`FastApiValidationRespo
 
 ## Service registration
 
+The audit feature registers `AuditLogCommands` and `AuditLogQueries` with `IAuditLogStore` backed by `SqliteAuditLogStore`; page/tab access records and the existing feature-change events share `account_audit_events`.
+
 The host registers feature commands/queries as scoped services with their SQLite port implementations, typed external clients with explicit timeouts, shared `SqliteConnectionFactory`, backup encryption settings/manager, and singleton restore control/coordinator. `SqliteEmailSender` is exposed through both normal and Operational Email sender interfaces. `ProviderAwareLlmClient` backs both LLM chat and connection-test ports. `ArkansasFireCoverage` is loaded from its required embedded resource during startup; missing geometry prevents API startup.
 
 `DashboardBriefGenerationState` and `CustomReportGenerationState` hold asynchronous progress in process memory. `AiopsWebSocketHub` is a hosted background service that sends dashboard snapshots and revalidates connected sessions. `RestoreCoordinator` resumes an active marker after API restart and gates API/background writers before restore.

@@ -6,7 +6,8 @@ public sealed record AuthenticatedUser(
     string Role,
     IReadOnlyList<string> AllowedPages,
     IReadOnlyList<string> AllowedActions,
-    IReadOnlyList<string> AllowedSiteTypes)
+    IReadOnlyList<string> AllowedSiteTypes,
+    string AccountType = "individual")
 {
     public bool IsAdministrator =>
         string.Equals(Role, "admin", StringComparison.OrdinalIgnoreCase)

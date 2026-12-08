@@ -9,13 +9,15 @@ Tab and settings-section definitions for every tabbed page, kept outside the laz
 - `visibleTabs(user, source)`: the tabs the user may open. A tab needs its grant (administrators have every grant) and must pass its `when` rule, which also applies to administrators.
 - `groupSections(tabs)`: groups settings sections under their `group` headings in definition order, for `SectionLayout`.
 - `TabIdOf<typeof SOURCE>`: the page's tab-id union.
-- `PAGE_TABS`: sources by route path, used by the palette.
+- `PAGE_TABS`: sources by route path, used by the palette and the shell's page/sub-tab access audit.
+- `tabPermissionFor(path, tabId)`: resolves a route/tab to its exact catalog permission when the tab has a separate grant.
 
 | Source | Page | Rule |
 |---|---|---|
 | `DASHBOARD_TABS`, `THREAT_TELEMETRY_TABS`, `AIOPS_RCA_TABS` | Global Dashboards, Threat Telemetry, AIOps RCA | Numbered tab grants |
-| `REGIONAL_GRID_TABS`, `SHIFT_LOGBOOK_TABS`, `REPORTING_TABS` | Regional Grid, Shift Logbook, Reporting | Tab id is the grant id |
+| `REGIONAL_GRID_TABS`, `SHIFT_LOGBOOK_TABS`, `REPORTING_TABS`, `THREAT_HUNTING_TABS` | Regional Grid, Shift Logbook, Reporting, Threat Hunting | Explicit per-tab grants |
+| `KEYWORD_ANALYSIS_TABS` | Keyword Analysis | No tab grants |
 | `RESOURCES_TABS` | Resource Allocation | No tab grants |
 | `OPERATIONAL_EMAIL_TABS` | Operational Email | Template defaults and Signatures are administrator-only (`when`) |
-| `ADMIN_SECTIONS` | Administration | `Tab: Settings -> ...` grants; Resource Allocation has none, so only administrators see it |
+| `ADMIN_SECTIONS` | Administration | `Tab: Settings -> ...` grants; Resource Allocation has none, so only administrators see it; Audit Log has a dedicated grant |
 | `ACCOUNT_SECTIONS` | Account settings | Recovery email hidden for display accounts (`when`) |
