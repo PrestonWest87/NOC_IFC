@@ -58,7 +58,7 @@ The Cloud Services tab also shows Microsoft-published incident notices for Outlo
 
 ### Perimeter Crime
 
-Displays incidents from the Little Rock police CAD feed. Addresses are geocoded when possible and fallback locations are marked approximate. Incident distance and the perimeter notification threshold are measured from the Little Rock headquarters point, not from each monitored facility. The page offers a 1–10 mile radius filter, a map with the geofence and campus boundary, a distance-sorted incident list (select an incident to locate it on the map), and an authorized manual fetch.
+Displays incidents from the Little Rock police CAD feed. Addresses are geocoded when possible and fallback locations are marked approximate. Incident distance and the perimeter notification threshold are measured from the Little Rock headquarters point, not from each monitored facility. The page offers a 1–10 mile radius filter, a viewport-responsive map with the geofence and campus boundary, a matching-height incident list that scrolls independently and is sorted newest first (select an incident to zoom to it on the map), and an authorized manual fetch.
 
 ## Regional Grid (`#/regional-grid`)
 

@@ -30,9 +30,11 @@ const CAMPUS: [number, number][] = [
   [-92.32589779219425, 34.67833455896807], [-92.325885, 34.678235],
 ];
 const RADII = [1, 3, 5, 10];
-/** Zoom that fits the whole geofence in the ~560 px map. */
+const MAP_HEIGHT = "clamp(520px, calc(100dvh - 320px), 900px)";
+/** Zoom that fits each geofence radius. */
 const ZOOM: Record<number, number> = { 1: 13.5, 3: 12, 5: 11.3, 10: 10.3 };
 const METERS_PER_MILE = 1609.34;
+const timestamp = (crime: Crime) => Date.parse(crime.timestamp ?? "") || 0;
 
 /** Category groups; map colors approximate the theme accents (deck.gl needs RGB values, not CSS variables). */
 const KINDS: Record<Kind, { label: string; tone: Tone; color: RGBA; dot: string }> = {
@@ -50,7 +52,7 @@ function kindOf(category = ""): Kind {
   return "other";
 }
 
-/** LRPD incidents within a geofence of HQ over the last 7 days: map and distance-sorted list. */
+/** LRPD incidents within a geofence of HQ over the last 7 days: map and newest-first list. */
 export function CrimeTab({ canSync }: { canSync: boolean }) {
   const [radius, setRadius] = useState(1);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -61,7 +63,8 @@ export function CrimeTab({ canSync }: { canSync: boolean }) {
   });
   const sync = useSourceSync("/threat/fetch-crime-data", "LRPD fetch", [["crimes"]]);
 
-  const crimes = useMemo(() => [...(query.data ?? [])].sort((a, b) => (a.distance_miles ?? Infinity) - (b.distance_miles ?? Infinity)), [query.data]);
+  const crimes = useMemo(() => [...(query.data ?? [])].sort((a, b) =>
+    timestamp(b) - timestamp(a) || (a.distance_miles ?? Infinity) - (b.distance_miles ?? Infinity)), [query.data]);
   const selected = crimes.find(crime => crime.id === selectedId) ?? null;
   const focus = selected?.lat != null && selected.lon != null
     ? { longitude: selected.lon, latitude: selected.lat, zoom: 14.5 }
@@ -113,7 +116,7 @@ export function CrimeTab({ canSync }: { canSync: boolean }) {
 
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(340px,.75fr)]">
         <div className="grid gap-2">
-          <MapContainer height="560px">
+          <MapContainer height={MAP_HEIGHT}>
             <ConusMap layers={layers} initialViewState={{ ...focus, pitch: 0 }} focus={focus} getTooltip={tooltip}
               onClick={({ object, layer }) => { if (layer?.id === "crime-scatter" && object) setSelectedId((object as Crime).id); }} />
           </MapContainer>
@@ -123,32 +126,34 @@ export function CrimeTab({ canSync }: { canSync: boolean }) {
           </ul>
         </div>
 
-        <Panel flush title="Incidents near HQ" description="Sorted by distance · select to locate">
-          {query.isLoading ? <div className="p-5"><Skeleton className="h-72" /></div>
-            : crimes.length === 0 ? <EmptyState icon={MapPin} title="No incidents" description={`Nothing logged within ${radius} mile${radius > 1 ? "s" : ""} of HQ in the last 7 days.`} />
-            : (
-              <ul className="max-h-[560px] divide-y divide-line overflow-y-auto">
-                {crimes.map(crime => {
-                  const kind = KINDS[kindOf(crime.category)];
-                  const active = crime.id === selectedId;
-                  return (
-                    <li key={crime.id}>
-                      <button type="button" aria-pressed={active} onClick={() => setSelectedId(active ? null : crime.id)}
-                        className={cx("w-full px-5 py-3 text-left transition-colors hover:bg-surface-raised/60", active && "bg-surface-raised")}>
-                        <span className="flex items-center gap-2">
-                          <Badge tone={kind.tone}>{crime.category || kind.label}</Badge>
-                          <span className="font-mono text-[11px] text-fg-secondary">{crime.distance_miles != null ? `${crime.distance_miles.toFixed(1)} mi` : "—"}</span>
-                          {crime.severity && <span className="ml-auto text-[11px] text-fg-muted">{crime.severity}</span>}
-                        </span>
-                        <span className="mt-1.5 line-clamp-2 block text-xs text-fg">{crime.raw_title}</span>
-                        <span className="mt-0.5 block text-[11px] text-fg-muted">{formatInChicago(crime.timestamp)}{crime.lat == null && " · no coordinates"}</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-        </Panel>
+        <div className="min-h-0" style={{ height: MAP_HEIGHT }}>
+          <Panel flush className="flex h-full flex-col [&>div:last-child]:flex [&>div:last-child]:min-h-0 [&>div:last-child]:flex-1 [&>div:last-child]:flex-col" title="Incidents near HQ" description="Newest first · select to locate">
+            {query.isLoading ? <div className="min-h-0 flex-1 p-5"><Skeleton className="h-full" /></div>
+              : crimes.length === 0 ? <div className="grid min-h-0 flex-1 place-content-center"><EmptyState icon={MapPin} title="No incidents" description={`Nothing logged within ${radius} mile${radius > 1 ? "s" : ""} of HQ in the last 7 days.`} /></div>
+              : (
+                <ul className="min-h-0 flex-1 divide-y divide-line overflow-y-auto">
+                  {crimes.map(crime => {
+                    const kind = KINDS[kindOf(crime.category)];
+                    const active = crime.id === selectedId;
+                    return (
+                      <li key={crime.id}>
+                        <button type="button" aria-pressed={active} onClick={() => setSelectedId(active ? null : crime.id)}
+                          className={cx("w-full px-5 py-3 text-left transition-colors hover:bg-surface-raised/60", active && "bg-surface-raised")}>
+                          <span className="flex items-center gap-2">
+                            <Badge tone={kind.tone}>{crime.category || kind.label}</Badge>
+                            <span className="font-mono text-[11px] text-fg-secondary">{crime.distance_miles != null ? `${crime.distance_miles.toFixed(1)} mi` : "—"}</span>
+                            {crime.severity && <span className="ml-auto text-[11px] text-fg-muted">{crime.severity}</span>}
+                          </span>
+                          <span className="mt-1.5 line-clamp-2 block text-xs text-fg">{crime.raw_title}</span>
+                          <span className="mt-0.5 block text-[11px] text-fg-muted">{formatInChicago(crime.timestamp)}{crime.lat == null && " · no coordinates"}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+          </Panel>
+        </div>
       </div>
     </div>
   );

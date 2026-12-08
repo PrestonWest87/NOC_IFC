@@ -41,5 +41,5 @@ Every tab's sync button needs `Action: Manually Sync Data` and uses `useSourceSy
 ## Perimeter crime
 
 - `GET /threat/crime-incidents?hours_back=168&max_distance=<radius>` (3 min) for a 1, 3, 5, or 10 mile radius around the Little Rock headquarters point.
-- Map (`ConusMap` in `MapContainer`): local Arkansas primary/secondary roads, geofence circle, campus boundary, HQ marker, and incidents colored by category group (violent, property, disorder, other; legend below). The camera zooms to fit the geofence, and selecting an incident (map click or list) flies to it through `ConusMap`'s `focus` prop.
-- Incident list sorted by distance, with category, severity, time, and a note when an incident has no coordinates.
+- Map (`ConusMap` in `MapContainer`): local Arkansas primary/secondary roads, geofence circle, campus boundary, HQ marker, and incidents colored by category group (violent, property, disorder, other; legend below). Its height and the incident panel respond to viewport height, with the incident list scrolling independently. The camera zooms to fit the geofence, and selecting an incident (map click or list) flies to it through `ConusMap`'s `focus` prop.
+- Incident list sorted newest first (ties by distance), with category, severity, time, and a note when an incident has no coordinates. Selecting a row continues to fly the map to that incident; hovering a map marker shows its title, category, distance, and time.
