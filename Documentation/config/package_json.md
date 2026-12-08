@@ -19,7 +19,7 @@ NPM package manifest for the React/TypeScript frontend. Declares project metadat
 
 | Script | Command | Description |
 |--------|---------|-------------|
-| `build:basemap` | `node scripts/build-basemap.mjs` | Precompiles the contiguous-US state and Arkansas-border county GeoJSON from the pinned Census-derived `us-atlas` package. |
+| `build:basemap` | `node scripts/build-basemap.mjs` | Precompiles contiguous-US state and Arkansas-border county boundaries from the pinned Census-derived `us-atlas` package and validates the checked-in Arkansas roads GeoJSON. |
 | `predev` | `node scripts/build-basemap.mjs` | Generates local map boundary assets before starting Vite development. |
 | `dev` | `vite` | Starts the Vite development server with hot-module replacement on port 5173 (or as configured in `vite.config.ts`). |
 | `prebuild` | `node scripts/build-basemap.mjs` | Generates the versioned local basemap data before the production build. |
@@ -67,7 +67,7 @@ NPM package manifest for the React/TypeScript frontend. Declares project metadat
 - **Caret ranges** (`^X.Y.Z`): Allow updates to minor and patch versions. The lockfile (`package-lock.json`) captures exact resolved versions.
 - **`npm ci`** (used in Docker build): Installs from `package-lock.json` only — fails if lockfile is missing or out of sync. Guarantees reproducible builds.
 - **Map dependencies**: The `deck.gl` umbrella, reverse-controlled React wrapper, and Mapbox adapter are intentionally omitted. The manifest declares only deck.gl modules used by source and the MapLibre-only React wrapper.
-- **Map boundary data**: `us-atlas`/`topojson-client` are build-time dependencies; dynamic weather/hazard data remains API-served and is not embedded in the static basemap.
+- **Map data**: `us-atlas`/`topojson-client` are build-time boundary dependencies. Arkansas primary/secondary roads are a checked-in TIGER/Line GeoJSON asset; dynamic weather/hazard data remains API-served and is not embedded in the static basemap.
 
 ## Dependencies
 

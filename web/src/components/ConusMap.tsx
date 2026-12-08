@@ -32,6 +32,11 @@ const CONUS_STYLE: StyleSpecification = {
       data: "/maps/arkansas-border-counties-v1.geojson",
       attribution: "U.S. Census Bureau 2017 cartographic boundaries via us-atlas",
     },
+    arkansas_major_roads: {
+      type: "geojson",
+      data: "/maps/arkansas-major-roads-v1.geojson",
+      attribution: "U.S. Census Bureau 2025 TIGER/Line, Arkansas Primary and Secondary Roads",
+    },
   },
   layers: [
     {
@@ -57,6 +62,32 @@ const CONUS_STYLE: StyleSpecification = {
       source: "arkansas_border_counties",
       minzoom: 4.5,
       paint: { "line-color": "#35516d", "line-width": 0.65, "line-opacity": 0.8 },
+    },
+    {
+      id: "noc-arkansas-secondary-roads",
+      type: "line",
+      source: "arkansas_major_roads",
+      minzoom: 6.5,
+      filter: ["==", ["get", "mtfcc"], "S1200"],
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-color": "#6e89a5",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 6.5, 0.55, 9, 1, 13, 1.8],
+        "line-opacity": 0.75,
+      },
+    },
+    {
+      id: "noc-arkansas-primary-roads",
+      type: "line",
+      source: "arkansas_major_roads",
+      minzoom: 3.5,
+      filter: ["==", ["get", "mtfcc"], "S1100"],
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-color": "#d6b77c",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 3.5, 0.65, 8, 1.6, 13, 2.4],
+        "line-opacity": 0.95,
+      },
     },
   ],
 } as const;

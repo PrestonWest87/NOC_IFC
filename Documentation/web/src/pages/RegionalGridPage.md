@@ -41,7 +41,7 @@ One hook owns the shared queries, layer toggles, filters, and derived data. Quer
 ## Geospatial overlay
 
 - Left rail: weather layers (AR warnings, AR watches/advisories, out-of-state strip, SPC Day 1, Iowa Mesonet radar), a RainViewer precipitation-loop panel, fire and geologic layers (WFCA wildfires, USGS earthquakes M2+), and filter chips. All layers start off.
-- Map: `ConusMap` in `MapContainer`. Official fire perimeters and estimated satellite footprints are drawn as areas; fires with neither appear as points. Hovering lists the picked feature plus every visible NWS polygon under the cursor (bounding-box index plus point-in-polygon test).
+- Map: `ConusMap` in `MapContainer`, including the shared local Arkansas road overlay. Official fire perimeters and estimated satellite footprints are drawn as areas; fires with neither appear as points. Hovering lists the picked feature plus every visible NWS polygon under the cursor (bounding-box index plus point-in-polygon test).
 - **Impacted sites**: one row per site for the layers switched on, sorted by priority. On wide (`3xl`) screens it is a third column; on phones the map comes first.
 
 ## Executive dashboard

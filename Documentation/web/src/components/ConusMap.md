@@ -2,16 +2,17 @@
 
 ## Overview
 
-Shared MapLibre and deck.gl map component for all operational map surfaces. It uses an in-repository style with no remote style, sprites, glyphs, or tile requests; `maxBounds` and `renderWorldCopies={false}` keep the map within the contiguous United States. Dynamic deck.gl layers are attached through `MapLibreOverlay` in overlaid mode, which renders on a dedicated canvas above the MapLibre basemap.
+Shared MapLibre and deck.gl map component for all operational map surfaces. It uses an in-repository style with no remote style, sprites, glyphs, or tile requests; `maxBounds` and `renderWorldCopies={false}` keep the map within the contiguous United States. The local basemap includes Arkansas primary highways and secondary routes. Dynamic deck.gl layers are attached through `MapLibreOverlay` in overlaid mode, which renders on a dedicated canvas above the MapLibre basemap.
 
-## Precompiled boundary data
+## Local map data
 
-`web/scripts/build-basemap.mjs` reads pinned Census cartographic-boundary TopoJSON from `us-atlas`, keeps the contiguous 48 states plus DC, and emits the checked-in, versioned GeoJSON under `web/public/maps/`:
+`web/scripts/build-basemap.mjs` reads pinned Census cartographic-boundary TopoJSON from `us-atlas`, keeps the contiguous 48 states plus DC, and emits the two checked-in, versioned boundary GeoJSON files under `web/public/maps/`:
 
 - `conus-states-v1.geojson` — state fills and outlines for the full contiguous US.
 - `arkansas-border-counties-v1.geojson` — county outlines for Arkansas and its six neighboring states.
+- `arkansas-major-roads-v1.geojson` — a checked-in 2025 Census TIGER/Line snapshot of primary (`S1100`) and secondary (`S1200`) roads for Arkansas only; road names and route types are retained as feature properties.
 
-The prebuild runs for both Vite development and production builds. The API/worker Docker build also generates and packages the county artifact so geographic filtering has the same offline-ready source. Nginx gzip-compresses and caches the versioned static data.
+`build-basemap.mjs` prebuilds the state/county boundaries and validates the checked-in roads snapshot. It runs for Vite development and production builds; the API/worker Docker build also generates and packages the county artifact so geographic filtering has the same offline-ready source. Nginx gzip-compresses and caches the versioned static data. Road features load from the local web container, not a remote tile service.
 
 ## Interface
 
@@ -27,7 +28,7 @@ The prebuild runs for both Vite development and production builds. The API/worke
 | `onViewportChange` | `((bounds: [west, south, east, north]) => void) \| undefined` | Reports the current WGS84 map bounds on load and after movement; Regional Grid uses it to scope overlays and map compilation. |
 | `style` | `CSSProperties` | Map container sizing; defaults to full width and height. |
 
-The style paints a dark background, contiguous-US states and boundaries, and county lines once zoomed in. The shared component passes map layers to `MapLibreOverlay` with `interleaved: false`, keeping deck.gl markers and hazard polygons above the basemap. Dynamic hazard data is not baked into the map files. `setWorkerUrl` points MapLibre at Vite's emitted worker asset.
+The style paints a dark background, contiguous-US states and boundaries, county lines once zoomed in, and Arkansas roads. Primary highways appear at regional zoom; secondary routes appear closer in. The shared component passes map layers to `MapLibreOverlay` with `interleaved: false`, keeping deck.gl markers and hazard polygons above the basemap. Dynamic hazard data is not baked into the map files. `setWorkerUrl` points MapLibre at Vite's emitted worker asset.
 
 ## Dependencies
 
