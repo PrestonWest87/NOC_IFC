@@ -79,6 +79,17 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
     `${name} cleared: techs marked available; equipment left there stays deployed until picked up`);
   const assignToTech = (item: Equipment, tech: Personnel) => run([{ type: "equipment", id: item.id,
     body: { status: "DEPLOYED", status_description: `Picked up by ${tech.name}`, location_kind: "TECH", tech_id: tech.id } }], `${item.name} assigned to ${tech.name}`);
+  const unassignFromTech = (item: Equipment) => {
+    const techName = item.location.tech_name ?? "technician";
+    const siteId = item.location.site_kind === "SITE" ? item.location.site_id : null;
+    if (siteId != null) {
+      const name = item.location.site_name ?? siteName(siteId);
+      return run([{ type: "equipment", id: item.id, body: {
+        status: item.status, status_description: `Left at ${name} by ${techName}`, location_kind: "SITE", site_id: siteId,
+      } }], `${item.name} unassigned from ${techName}; left at ${name}`);
+    }
+    return run([returnItem(item, techName)], `${item.name} returned to ${home}`);
+  };
   const setEquipmentStatus = (item: Equipment, status: string) => run([{
     type: "equipment", id: item.id, body: {
       status, status_description: item.status_description, location_kind: item.location.kind,
@@ -192,7 +203,7 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
           </MapContainer>
         </div>
 
-        <RosterPanel data={data} canAllocate={canAllocate} assignEquipment={assignToTech} pending={assign.isPending} />
+        <RosterPanel data={data} canAllocate={canAllocate} assignEquipment={assignToTech} unassignEquipment={unassignFromTech} pending={assign.isPending} />
       </div>
 
       <section aria-labelledby="active-assignments" className="grid gap-3">
@@ -350,8 +361,9 @@ function SiteStatusPicker({ site, canSet }: { site: ResourceSite; canSet: boolea
 }
 
 /** Who and what is available at a glance, beside the map: techs by status, ready equipment, and deployed equipment. */
-function RosterPanel({ data, canAllocate, assignEquipment, pending }: {
-  data: ResourceData; canAllocate: boolean; assignEquipment: (item: Equipment, tech: Personnel) => void; pending: boolean;
+function RosterPanel({ data, canAllocate, assignEquipment, unassignEquipment, pending }: {
+  data: ResourceData; canAllocate: boolean; assignEquipment: (item: Equipment, tech: Personnel) => void;
+  unassignEquipment: (item: Equipment) => void; pending: boolean;
 }) {
   const techs = [...data.personnel].sort((a, b) => TECH_ORDER.indexOf(a.status) - TECH_ORDER.indexOf(b.status) || a.name.localeCompare(b.name));
   const movable = data.equipment.filter(item => !item.is_permanent);
@@ -373,11 +385,11 @@ function RosterPanel({ data, canAllocate, assignEquipment, pending }: {
       </RosterSection>
       <RosterSection title="Ready equipment" summary={String(ready.length)} empty="No equipment ready">
         {ready.map(item => <EquipmentAssignRow key={item.id} item={item} detail={`${data.categoryLabels[item.category] ?? item.category} · ${item.location.label}`}
-          canAssign={canAllocate} techs={onDutyTechs} pending={pending} onAssign={assignEquipment} />)}
+          canAssign={canAllocate} techs={onDutyTechs} pending={pending} home={data.home} onAssign={assignEquipment} onUnassign={unassignEquipment} />)}
       </RosterSection>
       <RosterSection title="Deployed equipment" summary={String(deployed.length)} empty="No equipment deployed">
         {deployed.map(item => <EquipmentAssignRow key={item.id} item={item} detail={item.location.label}
-          canAssign={canAllocate} techs={onDutyTechs} pending={pending} onAssign={assignEquipment} />)}
+          canAssign={canAllocate} techs={onDutyTechs} pending={pending} home={data.home} onAssign={assignEquipment} onUnassign={unassignEquipment} />)}
       </RosterSection>
     </section>
   );
@@ -412,17 +424,21 @@ function RosterRow({ icon: Icon, name, detail, title, badge, muted = false }: {
   );
 }
 
-function EquipmentAssignRow({ item, detail, canAssign, techs, pending, onAssign }: {
-  item: Equipment; detail: string; canAssign: boolean; techs: Personnel[]; pending: boolean;
+function EquipmentAssignRow({ item, detail, canAssign, techs, pending, home, onAssign, onUnassign }: {
+  item: Equipment; detail: string; canAssign: boolean; techs: Personnel[]; pending: boolean; home: string;
   onAssign: (item: Equipment, tech: Personnel) => void;
+  onUnassign: (item: Equipment) => void;
 }) {
   if (!canAssign) return <RosterRow icon={Truck} name={item.name} detail={detail} />;
-  const assignedTechId = item.status === "DEPLOYED" && item.location.kind === "TECH" ? item.location.tech_id : null;
+  const assignedTechId = item.location.kind === "TECH" ? item.location.tech_id : null;
+  const techName = item.location.tech_name ?? "technician";
+  const leaveAtSite = item.location.site_kind === "SITE" && item.location.site_id != null;
   return (
     <li>
       <Menu>
-        <MenuButton disabled={pending || techs.length === 0} title={techs.length ? "Assign to an on-duty tech" : "No techs on duty"}
-          aria-label={`Assign ${item.name} to a technician`}
+        <MenuButton disabled={pending || (!techs.length && item.location.kind !== "TECH")}
+          title={techs.length ? "Assign to an on-duty tech" : item.location.kind === "TECH" ? `Unassign from ${techName}` : "No techs on duty"}
+          aria-label={item.location.kind === "TECH" ? `${item.name}: manage assignment for ${techName}` : `Assign ${item.name} to a technician`}
           className="flex w-full items-center gap-3 px-4 py-2 text-left outline-offset-2 hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-60">
           <Truck className="size-4 shrink-0 text-fg-muted" aria-hidden />
           <span className="min-w-0 flex-1">
@@ -433,6 +449,17 @@ function EquipmentAssignRow({ item, detail, canAssign, techs, pending, onAssign 
         </MenuButton>
         <MenuItems anchor={{ to: "bottom end", gap: 4 }} transition
           className="z-[1200] grid max-h-64 min-w-56 overflow-y-auto border border-line bg-card p-1 shadow-lg transition duration-100 ease-out focus:outline-none data-closed:opacity-0">
+          {item.location.kind === "TECH" && (
+            <MenuItem>
+              <button type="button" disabled={pending} onClick={() => onUnassign(item)}
+                className="flex w-full items-center justify-between gap-3 rounded-sm px-2.5 py-1.5 text-left text-xs text-fg data-focus:bg-surface-raised disabled:opacity-60">
+                <span className="min-w-0">
+                  <span className="block truncate font-medium">Unassign from {techName}</span>
+                  <span className="block truncate text-[10px] text-fg-muted">{leaveAtSite ? `Leave at ${item.location.site_name ?? "current site"}` : `Return to ${home}`}</span>
+                </span>
+              </button>
+            </MenuItem>
+          )}
           {techs.map(tech => {
             const assigned = assignedTechId === tech.id;
             const status = personnelStatus(tech.status);
