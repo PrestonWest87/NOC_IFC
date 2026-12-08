@@ -88,6 +88,36 @@ public sealed class AuthenticationService(
         }
     }
 
+    public const int MaxFavorites = 50;
+
+    /// <summary>Replace the user's starred views. Each link must be an in-app route path, optionally with a query.</summary>
+    public async Task UpdateFavoritesAsync(int userId, IReadOnlyList<FavoriteView> favorites, CancellationToken cancellationToken)
+    {
+        if (favorites.Count > MaxFavorites)
+        {
+            throw new ArgumentException($"At most {MaxFavorites} favorites are allowed.");
+        }
+        foreach (var favorite in favorites)
+        {
+            var validPath = favorite.Path is { Length: > 0 and <= 100 } path && path[0] == '/' && !path.StartsWith("//", StringComparison.Ordinal)
+                && !path.Contains('?') && !path.Contains('#');
+            var validTo = validPath && favorite.To is { Length: <= 300 } to
+                && (to == favorite.Path || to.StartsWith(favorite.Path + "?", StringComparison.Ordinal));
+            if (!validTo || favorite.Tab is { Length: > 100 })
+            {
+                throw new ArgumentException("Invalid favorite.");
+            }
+        }
+        if (favorites.DistinctBy(favorite => favorite.To).Count() != favorites.Count)
+        {
+            throw new ArgumentException("Duplicate favorite.");
+        }
+        if (!await authentication.UpdateFavoritesAsync(userId, favorites, cancellationToken))
+        {
+            throw new ArgumentException("User not found.");
+        }
+    }
+
     public async Task UpdateProfileAsync(
         int userId,
         string? fullName,

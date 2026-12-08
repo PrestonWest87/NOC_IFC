@@ -61,6 +61,10 @@ Authenticated body: `{"theme":"<supported theme name>"}`. Updates the current us
 
 Authenticated body: `{"clock_24h": true}`. Saves the current user's starting status-bar clock format (`false` is 12-hour, the default). `GET /auth/me` and login return it as `clock_24h`.
 
+### POST /auth/update-favorites
+
+Authenticated body: `{"favorites": [{"to": "/regional-grid?tab=hazards", "path": "/regional-grid", "tab": "Hazards"}]}`. Replaces the current user's sidebar **Starred** list, in order. `path` must be an app route (`/…`, not `//…`, no `?` or `#`, at most 100 characters); `to` must equal `path` or be `path?…` (at most 300); `tab` is optional (at most 100). At most 50 entries, no duplicate `to`. Invalid input returns 400 and leaves the saved list unchanged. `GET /auth/me` and login return the list as `favorites` (empty when none are saved).
+
 ### POST /auth/request-recovery-email
 
 Authenticated users submit `{ "email": "person@example.com" }`. The address remains pending until a user administrator approves the request and the user verifies mailbox ownership.

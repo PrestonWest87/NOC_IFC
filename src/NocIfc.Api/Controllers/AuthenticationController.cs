@@ -239,6 +239,29 @@ public sealed class AuthenticationController(
         }
     }
 
+    [HttpPost("update-favorites")]
+    public async Task<IActionResult> UpdateFavorites([FromBody] FavoritesRequest request, CancellationToken cancellationToken)
+    {
+        var user = AuthenticatedUserContext.GetUser(HttpContext);
+        if (user is null)
+        {
+            return Unauthorized(new { detail = new { code = "unauthenticated", message = "Not authenticated" } });
+        }
+
+        try
+        {
+            var favorites = (request.Favorites ?? [])
+                .Select(favorite => new FavoriteView(favorite.To ?? "", favorite.Path ?? "", favorite.Tab))
+                .ToArray();
+            await authentication.UpdateFavoritesAsync(user.Id, favorites, cancellationToken);
+            return Ok(new { status = "ok" });
+        }
+        catch (ArgumentException exception)
+        {
+            return BadRequest(new { detail = exception.Message });
+        }
+    }
+
     private void QueueEmail(string recipients, string subject, string body) =>
         Response.SendPlainTextAfterResponse(emailSender, logger, "Account-recovery notification", recipients, subject, body);
 

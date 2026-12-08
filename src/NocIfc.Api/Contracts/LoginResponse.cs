@@ -25,7 +25,8 @@ public sealed record LoginUserResponse(
     [property: JsonPropertyName("pending_email")] string? PendingEmail,
     [property: JsonPropertyName("allowed_pages")] IReadOnlyList<string> AllowedPages,
     [property: JsonPropertyName("allowed_actions")] IReadOnlyList<string> AllowedActions,
-    [property: JsonPropertyName("allowed_site_types")] IReadOnlyList<string> AllowedSiteTypes)
+    [property: JsonPropertyName("allowed_site_types")] IReadOnlyList<string> AllowedSiteTypes,
+    [property: JsonPropertyName("favorites")] IReadOnlyList<FavoriteViewBody> Favorites)
 {
     public static LoginUserResponse From(LoginUser user) => new(
         user.Id,
@@ -49,7 +50,8 @@ public sealed record LoginUserResponse(
         user.PendingEmail,
         user.AllowedPages,
         user.AllowedActions,
-        user.AllowedSiteTypes);
+        user.AllowedSiteTypes,
+        user.Favorites.Select(favorite => new FavoriteViewBody { To = favorite.To, Path = favorite.Path, Tab = favorite.Tab }).ToArray());
 }
 
 public sealed record LoginResponse(

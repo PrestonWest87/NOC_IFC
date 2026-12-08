@@ -2939,6 +2939,10 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                         .HasColumnType("DATETIME")
                         .HasColumnName("email_verified_at");
 
+                    b.Property<string>("Favorites")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("favorites");
+
                     b.Property<string>("FullName")
                         .HasColumnType("VARCHAR")
                         .HasColumnName("full_name");

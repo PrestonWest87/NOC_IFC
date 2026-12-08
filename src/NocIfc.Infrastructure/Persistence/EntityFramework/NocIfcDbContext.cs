@@ -2079,6 +2079,9 @@ public partial class NocIfcDbContext : DbContext
             entity.Property(e => e.Clock24h)
                 .HasColumnType("BOOLEAN")
                 .HasColumnName("clock_24h");
+            entity.Property(e => e.Favorites)
+                .HasColumnType("TEXT")
+                .HasColumnName("favorites");
             entity.Property(e => e.Username)
                 .HasColumnType("VARCHAR")
                 .HasColumnName("username");

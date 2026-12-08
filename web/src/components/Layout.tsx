@@ -5,7 +5,10 @@ import { useAuth } from "../utils/AuthContext";
 import { hasActionPermission, hasPagePermission } from "../utils/permissions";
 import { ACCOUNT_PATH, NAV_GROUPS, PAGE_ROUTES, ROUTE_TITLES, type PageRoute } from "../utils/routeConfig";
 import { cx } from "../utils/cx";
-import { useFavorites } from "../utils/favorites";
+import { useMutation } from "@tanstack/react-query";
+import api, { getApiErrorMessage } from "../utils/api";
+import { signalAuthUserRefresh } from "../utils/AuthContext";
+import { useActiveTab, type Favorite } from "../utils/favorites";
 import { Button } from "./ui/Button";
 import { Tooltip } from "./ui/Tooltip";
 import { ClockWidget } from "./widgets/ClockWidget";
@@ -63,7 +66,7 @@ function RecoveryEmailReminder({ user }: { user: NonNullable<ReturnType<typeof u
  * collapse to icons only (remembered per browser), with each label shown as a tooltip.
  */
 export function Layout({ children }: { children: ReactNode }) {
-  const { user, logout } = useAuth();
+  const { user, logout, refreshUser } = useAuth();
   const showCloud = hasPagePermission(user, "Threat Telemetry") && hasActionPermission(user, "Tab: Threat Telemetry -> Cloud Services");
   const { pathname } = useLocation();
   const [navOpen, setNavOpen] = useState(false);
@@ -92,13 +95,18 @@ export function Layout({ children }: { children: ReactNode }) {
     .filter(group => group.routes.length > 0);
 
   // Starred views: the current page plus the tab it shows (tabbed pages publish theirs via useTabParam).
-  const username = user?.username ?? "";
-  const { saved, activeTab, toggle } = useFavorites();
+  const activeTab = useActiveTab(state => state.activeTab);
+  const saveFavorites = useMutation({
+    mutationFn: (favorites: Favorite[]) => api.post("/auth/update-favorites", { favorites }),
+    onSuccess: () => { signalAuthUserRefresh(); return refreshUser(); },
+    onError: error => toast({ tone: "danger", title: "Starred not saved", message: getApiErrorMessage(error, "Your starred pages could not be saved.") }),
+  });
   const currentTab = activeTab?.path === pathname ? activeTab : null;
   const currentTo = currentTab ? `${pathname}?tab=${currentTab.id}` : pathname;
   const canStar = pathname in ROUTE_TITLES && pathname !== "/ui-kit";
   // Starred tabs show the parent page's icon and the tab name, grouped under the page's first-starred position.
-  const savedList = saved[username] ?? [];
+  // Show the list being saved until the refreshed user arrives.
+  const savedList = (saveFavorites.isPending ? saveFavorites.variables : user?.favorites) ?? [];
   const favorites = [...new Set(savedList.map(favorite => favorite.path))].flatMap(path => {
     const route = PAGE_ROUTES.find(item => item.path === path);
     const icon = path === ACCOUNT_PATH ? Star : route && canSee(route) ? route.icon : null;
@@ -109,9 +117,9 @@ export function Layout({ children }: { children: ReactNode }) {
     }));
   });
   const starred = favorites.some(favorite => favorite.to === currentTo);
-  const toggleStar = () => toggle(username, {
-    to: currentTo, path: pathname, tab: currentTab?.label,
-  });
+  const toggleStar = () => saveFavorites.mutate(starred
+    ? savedList.filter(favorite => favorite.to !== currentTo)
+    : [...savedList, { to: currentTo, path: pathname, tab: currentTab?.label ?? null }]);
 
   const accountLink = (
     <NavLink

@@ -39,7 +39,7 @@ Horizontal padding matches the `Layout` status bar at each breakpoint so the pag
 
 The tab row uses Headless UI `TabGroup`/`TabList`/`Tab` (`role="tablist"`/`tab`, `aria-selected`, roving focus, and Left/Right/Home/End keys that also select). PageShell renders its own `role="tabpanel"` (labelled by the active tab) instead of Headless UI `TabPanel`s, so `keepMounted` can keep one panel element across tab changes. On narrow screens the row scrolls sideways.
 
-`useTabParam(tabs)` (`web/src/hooks/useTabParam.ts`) stores the active tab in the URL as `?tab=<id>` (replacing the history entry), so a tab survives refresh and can be linked. An unknown or missing value falls back to the first tab. It also publishes the active tab to `useFavorites` (`utils/favorites.ts`) so the shell's star button can save it.
+`useTabParam(tabs)` (`web/src/hooks/useTabParam.ts`) stores the active tab in the URL as `?tab=<id>` (replacing the history entry), so a tab survives refresh and can be linked. An unknown or missing value falls back to the first tab. It also publishes the active tab to `useActiveTab` (`utils/favorites.ts`) so the shell's star button can save it.
 
 ## `Panel`
 

@@ -28,7 +28,7 @@ public sealed class SqliteRegistrationTests
                     CREATE TABLE users (
                         id INTEGER PRIMARY KEY, username TEXT, password_hash TEXT, role TEXT, is_active INTEGER,
                         session_token TEXT, full_name TEXT, job_title TEXT, contact_info TEXT, default_shift TEXT,
-                        theme TEXT, clock_24h BOOLEAN NOT NULL DEFAULT 0, account_type TEXT, email TEXT, email_normalized TEXT, email_verified_at TEXT,
+                        theme TEXT, clock_24h BOOLEAN NOT NULL DEFAULT 0, favorites TEXT, account_type TEXT, email TEXT, email_normalized TEXT, email_verified_at TEXT,
                         created_at TEXT, last_login_at TEXT, last_activity_at TEXT
                     );
                     CREATE TABLE user_sessions (

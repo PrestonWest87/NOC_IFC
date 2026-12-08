@@ -139,6 +139,12 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "column system_config.sap_status_feed_url type=TEXT notnull=0 default=null pk=0",
     ];
 
+    // AddUserFavorites: each user's sidebar-starred pages and tabs.
+    private static readonly string[] UserFavoritesLines =
+    [
+        "column users.favorites type=TEXT notnull=0 default=null pk=0",
+    ];
+
     private static IReadOnlyList<string> LatestSchema() => SchemaSnapshot.AlembicBaseline()
         .Where(line => !RemovedGmailColumns.Any(column => line.StartsWith($"column system_config.{column} ", StringComparison.Ordinal)))
         .Concat(ResourceManagementLines)
@@ -148,6 +154,7 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         .Concat(EquipmentCategoryLines)
         .Concat(UserClockLines)
         .Concat(SapStatusFeedLines)
+        .Concat(UserFavoritesLines)
         .Order(StringComparer.Ordinal)
         .ToArray();
 

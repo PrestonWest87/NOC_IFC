@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Globalization;
 using Microsoft.Data.Sqlite;
 using NocIfc.Application.Abstractions.Identity;
@@ -110,6 +111,17 @@ public sealed class SqliteAuthenticationStore(SqliteConnectionFactory connection
         await using var command = connection.CreateCommand();
         command.CommandText = "UPDATE users SET clock_24h = $clock_24h WHERE id = $user_id AND is_active = 1";
         command.Parameters.AddWithValue("$clock_24h", clock24h);
+        command.Parameters.AddWithValue("$user_id", userId);
+        return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
+    }
+
+    public async Task<bool> UpdateFavoritesAsync(int userId, IReadOnlyList<FavoriteView> favorites, CancellationToken cancellationToken)
+    {
+        await using var connection = connections.Create();
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE users SET favorites = $favorites WHERE id = $user_id AND is_active = 1";
+        command.Parameters.AddWithValue("$favorites", JsonSerializer.Serialize(favorites, SqliteJson.WebOptions));
         command.Parameters.AddWithValue("$user_id", userId);
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
     }
@@ -336,7 +348,7 @@ public sealed class SqliteAuthenticationStore(SqliteConnectionFactory connection
                    u.email, u.email_normalized, u.email_verified_at, u.is_active,
                    u.created_at, u.last_login_at, u.last_activity_at,
                    ecr.status, ecr.requested_email,
-                   r.allowed_pages, r.allowed_actions, r.allowed_site_types, u.clock_24h
+                   r.allowed_pages, r.allowed_actions, r.allowed_site_types, u.clock_24h, u.favorites
             FROM users AS u
             LEFT JOIN roles AS r ON lower(r.name) = lower(COALESCE(NULLIF(u.role, ''), 'analyst'))
             LEFT JOIN email_change_requests AS ecr ON ecr.id = (
@@ -394,7 +406,8 @@ public sealed class SqliteAuthenticationStore(SqliteConnectionFactory connection
             accountType == "display" ? null : NullableString(reader, 17),
             SqliteJson.ReadStringList(reader, 18),
             SqliteJson.ReadStringList(reader, 19),
-            SqliteJson.ReadStringList(reader, 20));
+            SqliteJson.ReadStringList(reader, 20),
+            SqliteJson.ReadList<FavoriteView>(reader, 22));
     }
 
     private static string FormatDatabaseDate(DateTime value) =>

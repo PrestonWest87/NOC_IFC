@@ -27,6 +27,9 @@ public partial class User
 
     public bool Clock24h { get; set; }
 
+    /// <summary>JSON array of sidebar-starred views (<c>to</c>, <c>path</c>, <c>tab</c>).</summary>
+    public string? Favorites { get; set; }
+
     public string AccountType { get; set; } = null!;
 
     public string? Email { get; set; }

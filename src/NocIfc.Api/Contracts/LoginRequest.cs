@@ -17,6 +17,24 @@ public sealed class ClockFormatRequest
     public bool Clock24h { get; init; }
 }
 
+public sealed class FavoriteViewBody
+{
+    [JsonPropertyName("to")]
+    public string? To { get; init; }
+
+    [JsonPropertyName("path")]
+    public string? Path { get; init; }
+
+    [JsonPropertyName("tab")]
+    public string? Tab { get; init; }
+}
+
+public sealed class FavoritesRequest
+{
+    [JsonPropertyName("favorites")]
+    public List<FavoriteViewBody>? Favorites { get; init; }
+}
+
 public sealed class ThemeRequest
 {
     [JsonPropertyName("theme")]

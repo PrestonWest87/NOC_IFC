@@ -29,7 +29,7 @@ public sealed class SqliteAuthenticationStoreTests
                         id INTEGER PRIMARY KEY, username TEXT, password_hash TEXT, role TEXT, is_active INTEGER,
                         session_token TEXT, full_name TEXT, job_title TEXT, contact_info TEXT, default_shift TEXT, theme TEXT,
                         account_type TEXT, email TEXT, email_normalized TEXT, email_verified_at TEXT,
-                        created_at TEXT, last_login_at TEXT, last_activity_at TEXT, clock_24h BOOLEAN NOT NULL DEFAULT 0
+                        created_at TEXT, last_login_at TEXT, last_activity_at TEXT, clock_24h BOOLEAN NOT NULL DEFAULT 0, favorites TEXT
                     );
                     CREATE TABLE user_sessions (
                         id INTEGER PRIMARY KEY, user_id INTEGER, token TEXT, created_at TEXT
@@ -45,12 +45,12 @@ public sealed class SqliteAuthenticationStoreTests
                         1, 'alice', $password_hash,
                         'analyst', 1, 'legacy-token', 'Alice', 'Operator', '555-0100', 'Night', 'standard',
                         'individual', 'alice@example.com', 'alice@example.com', NULL,
-                        '2026-01-01 00:00:00.000000', NULL, NULL, 0
+                        '2026-01-01 00:00:00.000000', NULL, NULL, 0, NULL
                     );
                     INSERT INTO users VALUES (
                         2, 'disabled', $password_hash,
                         'analyst', 0, NULL, NULL, NULL, NULL, 'No Shift', 'standard',
-                        'individual', NULL, NULL, NULL, '2026-01-01 00:00:00.000000', NULL, NULL, 0
+                        'individual', NULL, NULL, NULL, '2026-01-01 00:00:00.000000', NULL, NULL, 0, NULL
                     );
                     INSERT INTO email_change_requests VALUES
                         (1, 1, 'alice.pending@example.com', 'pending_review', '2026-01-02 00:00:00.000000');
@@ -93,6 +93,24 @@ public sealed class SqliteAuthenticationStoreTests
             Assert.Equal("cyberpunk", (await authentication.GetCurrentUserAsync(login.User.Id, CancellationToken.None))?.Theme);
             await Assert.ThrowsAsync<ArgumentException>(() =>
                 authentication.UpdateThemeAsync(login.User.Id, "not-a-theme", CancellationToken.None));
+
+            Assert.Empty(login.User.Favorites);
+            FavoriteView[] favorites = [new("/regional-grid?tab=hazards", "/regional-grid", "Hazards"), new("/aiops-rca", "/aiops-rca", null)];
+            await authentication.UpdateFavoritesAsync(login.User.Id, favorites, CancellationToken.None);
+            Assert.Equal(favorites, (await authentication.GetCurrentUserAsync(login.User.Id, CancellationToken.None))?.Favorites);
+            foreach (var invalid in new FavoriteView[][]
+            {
+                [new("https://example.com", "/regional-grid", null)],
+                [new("//example.com", "//example.com", null)],
+                [new("/admin?tab=users", "/regional-grid", null)],
+                [new("/aiops-rca", "/aiops-rca", null), new("/aiops-rca", "/aiops-rca", null)],
+                Enumerable.Range(0, AuthenticationService.MaxFavorites + 1).Select(i => new FavoriteView($"/a?tab={i}", "/a", null)).ToArray(),
+            })
+            {
+                await Assert.ThrowsAsync<ArgumentException>(() =>
+                    authentication.UpdateFavoritesAsync(login.User.Id, invalid, CancellationToken.None));
+            }
+            Assert.Equal(favorites, (await authentication.GetCurrentUserAsync(login.User.Id, CancellationToken.None))?.Favorites);
 
             await Assert.ThrowsAsync<ArgumentException>(() => authentication.UpdateProfileAsync(
                 login.User.Id, "Changed Name", "Operator", "555-0100", "Night", "incorrect",

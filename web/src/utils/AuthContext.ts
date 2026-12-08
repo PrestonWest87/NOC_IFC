@@ -1,5 +1,7 @@
 import { createContext, useContext } from "react";
 
+import type { Favorite } from "./favorites";
+
 /** Public session user shape returned by `/auth/login` and `/auth/me`. */
 export interface User {
   id?: number;
@@ -23,6 +25,7 @@ export interface User {
   allowed_pages?: string[];
   allowed_actions?: string[];
   allowed_site_types?: string[];
+  favorites?: Favorite[];
 }
 
 /** Authentication operations and current browser-session state shared by the SPA. */

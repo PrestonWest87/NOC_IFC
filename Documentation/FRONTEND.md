@@ -123,7 +123,7 @@ Each section is a file under `web/src/pages/admin/`, documented in [pages/admin]
 
 ## Shared components and state
 
-- `Layout` has a **Starred** sidebar group for pages and tabs the user stars from the header (per browser, `localStorage`).
+- `Layout` has a **Starred** sidebar group for pages and tabs the user stars from the header (saved on the account through `POST /auth/update-favorites`).
 - `Layout` filters sidebar links by page permission and shows the individual-account recovery reminder as a toast. Display accounts are exempt.
 - Notifications use toasts (`utils/toast.ts`, `components/ui/Toaster.tsx`): permission denials, restore maintenance, the recovery reminder, critical AIOps alerts, and form results on redesigned pages. Pages awaiting the redesign still use browser `alert()` for results.
 - `MapContainer` waits for a non-zero size using `ResizeObserver` and implements **window-fill CSS positioning**, not the browser Fullscreen API.

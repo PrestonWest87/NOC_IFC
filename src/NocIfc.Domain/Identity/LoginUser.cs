@@ -22,4 +22,5 @@ public sealed record LoginUser(
     string? PendingEmail,
     IReadOnlyList<string> AllowedPages,
     IReadOnlyList<string> AllowedActions,
-    IReadOnlyList<string> AllowedSiteTypes);
+    IReadOnlyList<string> AllowedSiteTypes,
+    IReadOnlyList<FavoriteView> Favorites);
