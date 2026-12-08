@@ -1,7 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { Menu as HMenu, MenuButton, MenuItem, MenuItems } from "@headlessui/react";
-import { ChevronDown, LogOut, Map as MapIcon, Menu, PanelLeftClose, PanelLeftOpen, Star, X } from "lucide-react";
+import { ChevronDown, LogOut, Map as MapIcon, Menu, PanelLeftClose, PanelLeftOpen, Star, UserRound, X } from "lucide-react";
 import { useAuth } from "../utils/AuthContext";
 import { hasActionPermission, hasPagePermission } from "../utils/permissions";
 import { ACCOUNT_PATH, NAV_GROUPS, PAGE_ROUTES, ROUTE_TITLES, type PageRoute } from "../utils/routeConfig";
@@ -10,6 +10,7 @@ import { useMutation } from "@tanstack/react-query";
 import api, { getApiErrorMessage } from "../utils/api";
 import { signalAuthUserRefresh } from "../utils/AuthContext";
 import { useActiveTab, type Favorite } from "../utils/favorites";
+import { PAGE_TABS, visibleTabs } from "../utils/pageTabs";
 import { Button } from "./ui/Button";
 import { Tooltip } from "./ui/Tooltip";
 import { ClockWidget } from "./widgets/ClockWidget";
@@ -21,6 +22,8 @@ import { dismissToast, toast } from "../utils/toast";
 const RECOVERY_PROMPT_STATES = ["missing", "unverified", "pending_approval", "pending_verification"];
 
 const preloadAccount = () => void import("../pages/AccountSettingsPage");
+// Loaded on first open: its Headless UI Dialog/Combobox code stays out of the main bundle.
+const CommandPalette = lazy(() => import("./CommandPalette").then(module => ({ default: module.CommandPalette })));
 
 const RECOVERY_TOAST = "recovery-email-reminder";
 const RECOVERY_DISMISSED_KEY = "noc_recovery_reminder_dismissed";
@@ -71,6 +74,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const showCloud = hasPagePermission(user, "Threat Telemetry") && hasActionPermission(user, "Tab: Threat Telemetry -> Cloud Services");
   const { pathname } = useLocation();
   const [navOpen, setNavOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(NAV_COLLAPSED_KEY) === "1");
   const toggleCollapsed = () => setCollapsed(value => {
     localStorage.setItem(NAV_COLLAPSED_KEY, value ? "0" : "1");
@@ -82,6 +86,17 @@ export function Layout({ children }: { children: ReactNode }) {
   const pageTitle = ROUTE_TITLES[pathname] ?? "Workspace";
   const displayName = user?.full_name || user?.username || "";
   const initials = displayName.split(/\s+/).map(part => part[0]).join("").slice(0, 2).toUpperCase();
+
+  // Ctrl+K or Cmd+K toggles the quick-open palette on every platform; `code` keeps it working on non-QWERTY layouts.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.code !== "KeyK" || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      event.preventDefault();
+      setPaletteOpen(value => !value);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   useEffect(() => {
     if (!navOpen) return;
@@ -121,6 +136,17 @@ export function Layout({ children }: { children: ReactNode }) {
   const toggleStar = () => saveFavorites.mutate(starred
     ? savedList.filter(favorite => favorite.to !== currentTo)
     : [...savedList, { to: currentTo, path: pathname, tab: currentTab?.label ?? null }]);
+
+  const paletteItems = [
+    ...favorites.map(({ to, fullLabel, icon }) => ({ to, label: fullLabel, hint: "Starred", icon })),
+    ...groups.flatMap(group => group.routes.map(route => ({ to: route.path, label: route.label ?? route.page, hint: group.label, icon: route.icon }))),
+    { to: ACCOUNT_PATH, label: "Account settings", hint: "Account", icon: UserRound },
+    // Child pages: each page's tabs the user may open, hinted with the parent page name.
+    ...[...groups.flatMap(group => group.routes), { path: ACCOUNT_PATH, page: "Account settings", label: undefined, icon: UserRound }]
+      .flatMap(route => PAGE_TABS[route.path] ? visibleTabs(user, PAGE_TABS[route.path]).map(tab => ({
+        to: `${route.path}?tab=${tab.id}`, label: tab.label, hint: route.label ?? route.page, icon: tab.icon ?? route.icon,
+      })) : []),
+  ];
 
   const accountLink = (
     <NavLink
@@ -268,6 +294,7 @@ export function Layout({ children }: { children: ReactNode }) {
         {/* relative: absolutely positioned descendants (sr-only labels) stay inside this scroller instead of growing the document. */}
         <main className="relative min-h-0 flex-1 overflow-auto">
           {user && <RecoveryEmailReminder user={user} />}
+          {paletteOpen && <Suspense fallback={null}><CommandPalette onClose={() => setPaletteOpen(false)} items={paletteItems} /></Suspense>}
           {children}
         </main>
       </div>

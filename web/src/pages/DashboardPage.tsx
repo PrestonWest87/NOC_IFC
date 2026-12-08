@@ -3,22 +3,15 @@ import { PageShell, type PageTab } from "../components/ui/PageShell";
 import { EmptyState } from "../components/ui/Data";
 import { useTabParam } from "../hooks/useTabParam";
 import { useAuth } from "../utils/AuthContext";
-import { getAllowedTabs, hasActionPermission, hasPagePermission, isAdministrator } from "../utils/permissions";
+import { DASHBOARD_TABS, visibleTabs, type TabIdOf } from "../utils/pageTabs";
+import { hasActionPermission, hasPagePermission } from "../utils/permissions";
 import { BriefPanel } from "./dashboard/BriefPanel";
 import { useBriefs } from "./dashboard/briefs";
 import { OperationalTab } from "./dashboard/OperationalTab";
 import { GlobalRiskTab } from "./dashboard/GlobalRiskTab";
 import { InternalRiskTab } from "./dashboard/InternalRiskTab";
 
-type TabId = "operational" | "global" | "internal" | "brief";
-
-/** Tabs with the `Tab: Dashboards -> ...` grant id each needs (see utils/permissions). */
-const TABS: (PageTab<TabId> & { grant: string })[] = [
-  { id: "operational", label: "Operational", grant: "0" },
-  { id: "global", label: "Global risk", grant: "1" },
-  { id: "internal", label: "Internal risk", grant: "2" },
-  { id: "brief", label: "Unified brief", grant: "3" },
-];
+type TabId = TabIdOf<typeof DASHBOARD_TABS>;
 
 /**
  * Global Dashboards: the operational picture, global and internal CIS risk, and the unified executive brief.
@@ -26,8 +19,7 @@ const TABS: (PageTab<TabId> & { grant: string })[] = [
  */
 export function DashboardPage() {
   const { user } = useAuth();
-  const allowed = new Set(getAllowedTabs(user?.allowed_actions, "dashboard"));
-  const tabs = TABS.filter(tab => isAdministrator(user) || allowed.has(tab.grant));
+  const tabs = visibleTabs(user, DASHBOARD_TABS);
 
   return tabs.length === 0 ? (
     <PageShell title="Global Dashboards">

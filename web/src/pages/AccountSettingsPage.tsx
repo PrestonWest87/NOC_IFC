@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Check, Eye, EyeOff, KeyRound, Mail, Palette, Save, Send, UserRound } from "lucide-react";
+import { Check, Eye, EyeOff, KeyRound, Mail, Save, Send } from "lucide-react";
 import { PageShell } from "../components/ui/PageShell";
-import { SectionHeader, SectionLayout, type SectionGroup } from "../components/ui/SectionNav";
+import { SectionHeader, SectionLayout } from "../components/ui/SectionNav";
 import { Button } from "../components/ui/Button";
 import { Field, Input, Select } from "../components/ui/Form";
 import { Badge, Notice } from "../components/ui/Badge";
@@ -10,6 +10,7 @@ import { SegmentedControl } from "../components/ui/Data";
 import type { Tone } from "../components/ui/tones";
 import { useTabParam } from "../hooks/useTabParam";
 import { useAuth, type User } from "../utils/AuthContext";
+import { ACCOUNT_SECTIONS, groupSections, visibleTabs } from "../utils/pageTabs";
 import api, { getApiErrorMessage } from "../utils/api";
 import { toast } from "../utils/toast";
 import { formatInChicago } from "../utils/timezone";
@@ -17,7 +18,6 @@ import { isAdministrator } from "../utils/permissions";
 import { selectTheme, THEMES, useThemeStore } from "../utils/theme";
 import { cx } from "../utils/cx";
 
-type SectionId = "profile" | "password" | "recovery" | "appearance";
 
 const SHIFTS = ["No Shift", "Morning", "Afternoon"];
 const MIN_PASSWORD_LENGTH = 12;
@@ -46,19 +46,7 @@ const RECOVERY_STATUS: Record<string, { label: string; tone: Tone }> = {
 /** Personal account settings: profile, password, recovery email, and appearance. Open to every signed-in user. */
 export function AccountSettingsPage() {
   const { user, refreshUser } = useAuth();
-  const isIndividual = user?.account_type !== "display";
-
-  const groups: SectionGroup<SectionId>[] = [
-    { label: "Account", sections: [{ id: "profile", label: "Profile", icon: UserRound }] },
-    {
-      label: "Security",
-      sections: [
-        { id: "password", label: "Password", icon: KeyRound },
-        ...(isIndividual ? [{ id: "recovery" as const, label: "Recovery email", icon: Mail }] : []),
-      ],
-    },
-    { label: "Preferences", sections: [{ id: "appearance", label: "Appearance", icon: Palette }] },
-  ];
+  const groups = groupSections(visibleTabs(user, ACCOUNT_SECTIONS));
   const [section, setSection] = useTabParam(groups.flatMap(group => group.sections));
 
   return (

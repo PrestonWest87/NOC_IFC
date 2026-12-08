@@ -1,10 +1,11 @@
 import { Mail } from "lucide-react";
-import { PageShell, type PageTab } from "../components/ui/PageShell";
+import { PageShell } from "../components/ui/PageShell";
 import { Notice, StatusDot } from "../components/ui/Badge";
 import { EmptyState, Skeleton } from "../components/ui/Data";
 import { useTabParam } from "../hooks/useTabParam";
 import { getApiErrorMessage } from "../utils/api";
 import { useAuth } from "../utils/AuthContext";
+import { OPERATIONAL_EMAIL_TABS, visibleTabs } from "../utils/pageTabs";
 import { isAdministrator } from "../utils/permissions";
 import { ComposeTab } from "./operational-email/ComposeTab";
 import { HistoryTab } from "./operational-email/HistoryTab";
@@ -13,24 +14,11 @@ import { SignaturesTab } from "./operational-email/SignaturesTab";
 import { TemplatesTab } from "./operational-email/TemplatesTab";
 import { useTemplates } from "./operational-email/email";
 
-type TabId = "compose" | "scheduled" | "history" | "templates" | "signatures";
-
-/** The page permission covers composing, scheduling, and history; template defaults and signatures are administrator-only. */
-const TABS: PageTab<TabId>[] = [
-  { id: "compose", label: "Compose" },
-  { id: "scheduled", label: "Scheduled" },
-  { id: "history", label: "History" },
-];
-const ADMIN_TABS: PageTab<TabId>[] = [
-  { id: "templates", label: "Template defaults" },
-  { id: "signatures", label: "Signatures" },
-];
-
 /** Operational Email: compose and schedule template-based notices, and review schedules and delivery history. */
 export function OperationalEmailPage() {
   const { user } = useAuth();
   const isAdmin = isAdministrator(user);
-  const tabs = isAdmin ? [...TABS, ...ADMIN_TABS] : TABS;
+  const tabs = visibleTabs(user, OPERATIONAL_EMAIL_TABS);
   const [tab, setTab] = useTabParam(tabs);
   const catalog = useTemplates();
 

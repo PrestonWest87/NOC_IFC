@@ -14,6 +14,8 @@ This guide explains the current browser workspace. Available pages, tabs, site t
 
 The sidebar contains up to ten pages: Global Dashboards, Threat Telemetry, Regional Grid, Threat Hunting & IOCs, AIOps RCA, Shift Logbook, Reporting & Briefings, Operational Email, Keyword Analysis, and Settings & Admin. The sidebar hides pages not granted to your account. Pages can also contain tabs that are separately permissioned.
 
+Select the star beside the page title to add the current page or tab to **Starred** at the top of the sidebar; select it again to remove it. Starred views are saved on your account. Press **Ctrl+K** (**⌘K** on a Mac) anywhere to open quick search: type part of a page, tab, or starred view name (for example `grid haz` or `users`), use the arrow keys, and press Enter to go there. It lists only the pages and tabs your account can open.
+
 The status bar at the top shows two health metrics. **Cloud** (if you can see Threat Telemetry's Cloud services tab) counts active cloud provider incidents; hover it for the list, or select it to open Cloud services. **Services** shows how many platform services are healthy (API, database, worker, webhook, and the AIOps live feed if you have AIOps); hover it for each one's status. Its dot takes the worst state: red down, yellow degraded, gray unknown, green OK.
 
 ## Global Dashboards (`#/`)

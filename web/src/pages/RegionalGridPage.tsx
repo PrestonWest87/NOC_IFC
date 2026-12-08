@@ -6,8 +6,9 @@ import { Button } from "../components/ui/Button";
 import { EmptyState } from "../components/ui/Data";
 import { useTabParam } from "../hooks/useTabParam";
 import { useAuth } from "../utils/AuthContext";
+import { REGIONAL_GRID_TABS, visibleTabs } from "../utils/pageTabs";
 import api, { getApiErrorMessage } from "../utils/api";
-import { getAllowedTabs, hasActionPermission, isAdministrator } from "../utils/permissions";
+import { hasActionPermission } from "../utils/permissions";
 import { toast } from "../utils/toast";
 import { useRegionalData, type TabId } from "./regional-grid/useRegionalData";
 import { FeedNotices } from "./regional-grid/FeedNotices";
@@ -18,15 +19,6 @@ import { MatrixTab } from "./regional-grid/MatrixTab";
 import { AlertsTab } from "./regional-grid/AlertsTab";
 import { AtmosTab } from "./regional-grid/AtmosTab";
 
-/** Tab ids double as the `Tab: Regional Grid -> ...` grant ids in utils/permissions. */
-const TABS: PageTab<TabId>[] = [
-  { id: "geospatial", label: "Geospatial overlay" },
-  { id: "executive", label: "Executive dashboard" },
-  { id: "hazard", label: "Hazard analytics" },
-  { id: "matrix", label: "Location matrix" },
-  { id: "alerts", label: "Weather alerts log" },
-  { id: "atmos", label: "Atmos weather" },
-];
 /** Tabs whose grants allow `/regional/sync-hazards`. */
 const SYNC_TABS: TabId[] = ["geospatial", "executive", "hazard"];
 
@@ -36,8 +28,7 @@ const SYNC_TABS: TabId[] = ["geospatial", "executive", "hazard"];
  */
 export function RegionalGridPage() {
   const { user } = useAuth();
-  const allowed = new Set(getAllowedTabs(user?.allowed_actions, "regionalGrid"));
-  const tabs = TABS.filter(tab => isAdministrator(user) || allowed.has(tab.id));
+  const tabs = visibleTabs(user, REGIONAL_GRID_TABS);
 
   return tabs.length === 0 ? (
     <PageShell title="Regional Grid">

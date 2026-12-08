@@ -3,21 +3,14 @@ import { PageShell, type PageTab } from "../components/ui/PageShell";
 import { EmptyState } from "../components/ui/Data";
 import { useTabParam } from "../hooks/useTabParam";
 import { useAuth } from "../utils/AuthContext";
-import { getAllowedTabs, hasActionPermission, hasPagePermission, isAdministrator } from "../utils/permissions";
+import { THREAT_TELEMETRY_TABS, visibleTabs, type TabIdOf } from "../utils/pageTabs";
+import { hasActionPermission, hasPagePermission } from "../utils/permissions";
 import { RssTab } from "./threat-telemetry/RssTab";
 import { KevTab } from "./threat-telemetry/KevTab";
 import { CloudTab } from "./threat-telemetry/CloudTab";
 import { CrimeTab } from "./threat-telemetry/CrimeTab";
 
-type TabId = "rss" | "kev" | "cloud" | "crime";
-
-/** Tabs with the `Tab: Threat Telemetry -> ...` grant id each needs (see utils/permissions). */
-const TABS: (PageTab<TabId> & { grant: string })[] = [
-  { id: "rss", label: "RSS triage", grant: "0" },
-  { id: "kev", label: "CISA KEV", grant: "1" },
-  { id: "cloud", label: "Cloud services", grant: "2" },
-  { id: "crime", label: "Perimeter crime", grant: "3" },
-];
+type TabId = TabIdOf<typeof THREAT_TELEMETRY_TABS>;
 
 /**
  * Threat Telemetry: RSS triage, CISA KEVs, cloud service health, and perimeter crime. Each tab needs its
@@ -25,8 +18,7 @@ const TABS: (PageTab<TabId> & { grant: string })[] = [
  */
 export function ThreatTelemetryPage() {
   const { user } = useAuth();
-  const allowed = new Set(getAllowedTabs(user?.allowed_actions, "threatTelemetry"));
-  const tabs = TABS.filter(tab => isAdministrator(user) || allowed.has(tab.grant));
+  const tabs = visibleTabs(user, THREAT_TELEMETRY_TABS);
 
   return tabs.length === 0 ? (
     <PageShell title="Threat Telemetry">

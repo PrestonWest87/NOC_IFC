@@ -3,23 +3,17 @@ import { PageShell, type PageTab } from "../components/ui/PageShell";
 import { EmptyState } from "../components/ui/Data";
 import { useTabParam } from "../hooks/useTabParam";
 import { useAuth } from "../utils/AuthContext";
-import { getAllowedTabs, hasActionPermission, hasPagePermission, isAdministrator } from "../utils/permissions";
+import { SHIFT_LOGBOOK_TABS, visibleTabs, type TabIdOf } from "../utils/pageTabs";
+import { hasActionPermission, hasPagePermission, isAdministrator } from "../utils/permissions";
 import { ActiveShiftTab } from "./shift-logbook/ActiveShiftTab";
 import { HistoryTab } from "./shift-logbook/HistoryTab";
 
-type TabId = "active" | "history";
-
-/** Tab ids double as grant ids in utils/permissions. */
-const TABS: PageTab<TabId>[] = [
-  { id: "active", label: "Active shift" },
-  { id: "history", label: "History" },
-];
+type TabId = TabIdOf<typeof SHIFT_LOGBOOK_TABS>;
 
 /** Shift Logbook: today's running log with entry and handoff-report tools, and the searchable log history. */
 export function ShiftLogbookPage() {
   const { user } = useAuth();
-  const allowed = new Set(getAllowedTabs(user?.allowed_actions, "shiftLogbook"));
-  const tabs = TABS.filter(tab => isAdministrator(user) || allowed.has(tab.id));
+  const tabs = visibleTabs(user, SHIFT_LOGBOOK_TABS);
 
   return tabs.length === 0 ? (
     <PageShell title="Shift Logbook">

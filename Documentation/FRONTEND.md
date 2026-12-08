@@ -123,6 +123,7 @@ Each section is a file under `web/src/pages/admin/`, documented in [pages/admin]
 
 ## Shared components and state
 
+- `Layout` opens the [`CommandPalette`](web/src/components/CommandPalette.md) quick-open search (pages, their tabs, and starred views) with Ctrl+K or Cmd+K. Tab lists and their grant rules live in [`utils/pageTabs.ts`](web/src/utils/pageTabs.md), shared by the pages and the palette.
 - `Layout` has a **Starred** sidebar group for pages and tabs the user stars from the header (saved on the account through `POST /auth/update-favorites`).
 - `Layout` filters sidebar links by page permission and shows the individual-account recovery reminder as a toast. Display accounts are exempt.
 - Notifications use toasts (`utils/toast.ts`, `components/ui/Toaster.tsx`): permission denials, restore maintenance, the recovery reminder, critical AIOps alerts, and form results on redesigned pages. Pages awaiting the redesign still use browser `alert()` for results.

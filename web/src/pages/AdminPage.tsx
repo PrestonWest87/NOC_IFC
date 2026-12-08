@@ -1,12 +1,13 @@
 import { useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Bot, HardDrive, Mail, MapPin, Network, Rss, Server, SlidersHorizontal, Skull, Truck, Users, ShieldOff } from "lucide-react";
+import { ShieldOff } from "lucide-react";
 import { PageShell } from "../components/ui/PageShell";
 import { SectionLayout, type SectionGroup } from "../components/ui/SectionNav";
 import { EmptyState } from "../components/ui/Data";
 import { useTabParam } from "../hooks/useTabParam";
 import { useAuth } from "../utils/AuthContext";
-import { getAllowedTabs, isAdministrator } from "../utils/permissions";
+import { isAdministrator } from "../utils/permissions";
+import { ADMIN_SECTIONS, groupSections, visibleTabs, type TabIdOf } from "../utils/pageTabs";
 import { FacilitiesSection } from "./admin/FacilitiesSection";
 import { ResourceAllocationSection } from "./admin/ResourceAllocationSection";
 import { EmailContactsSection } from "./admin/EmailContactsSection";
@@ -20,33 +21,7 @@ import { BackupSection } from "./admin/BackupSection";
 import { RESTORE_ID_KEY } from "./admin/restoreId";
 import { DangerSection } from "./admin/DangerSection";
 
-type SectionId = "facilities" | "resources" | "email-contacts" | "network-orders" | "assets" | "rss" | "ai-smtp" | "application" | "users" | "backup" | "danger";
-
-/** Section ids match the `Tab: Settings -> ...` grant ids in utils/permissions. */
-const GROUPS: SectionGroup<SectionId>[] = [
-  {
-    label: "Operations",
-    sections: [
-      { id: "facilities", label: "Facilities & sites", icon: MapPin },
-      // No Settings tab grant: Resource Allocation configuration is administrator-only, like its API.
-      { id: "resources", label: "Resource Allocation", icon: Truck },
-      { id: "email-contacts", label: "Email contacts", icon: Mail },
-      { id: "network-orders", label: "Network orders & circuits", icon: Network },
-      { id: "assets", label: "Internal assets", icon: Server },
-      { id: "rss", label: "RSS sources", icon: Rss },
-    ],
-  },
-  {
-    label: "Platform & access",
-    sections: [
-      { id: "ai-smtp", label: "AI & integrations", icon: Bot },
-      { id: "application", label: "Application settings", icon: SlidersHorizontal },
-      { id: "users", label: "Users & roles", icon: Users },
-      { id: "backup", label: "Backup & restore", icon: HardDrive },
-      { id: "danger", label: "Danger zone", icon: Skull, danger: true },
-    ],
-  },
-];
+type SectionId = TabIdOf<typeof ADMIN_SECTIONS>;
 
 /**
  * Administration: reference data, platform configuration, access, and recovery. Each section is shown for its
@@ -56,10 +31,7 @@ const GROUPS: SectionGroup<SectionId>[] = [
 export function AdminPage() {
   const { user } = useAuth();
   const isAdmin = isAdministrator(user);
-  const allowed = new Set(getAllowedTabs(user?.allowed_actions, "settings"));
-  const groups = GROUPS
-    .map(group => ({ ...group, sections: group.sections.filter(section => isAdmin || allowed.has(section.id)) }))
-    .filter(group => group.sections.length > 0);
+  const groups = groupSections(visibleTabs(user, ADMIN_SECTIONS));
 
   return (
     <PageShell title="Administration">

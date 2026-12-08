@@ -5,19 +5,14 @@ import { StatusDot } from "../components/ui/Badge";
 import { EmptyState, SegmentedControl } from "../components/ui/Data";
 import { useTabParam } from "../hooks/useTabParam";
 import { useAuth } from "../utils/AuthContext";
-import { getAllowedTabs, hasActionPermission, isAdministrator } from "../utils/permissions";
+import { AIOPS_RCA_TABS, visibleTabs, type TabIdOf } from "../utils/pageTabs";
+import { hasActionPermission } from "../utils/permissions";
 import { formatTimeInChicago } from "../utils/timezone";
 import { useRcaData } from "./aiops-rca/useRcaData";
 import { BoardTab } from "./aiops-rca/BoardTab";
 import { GlobalTab, PatternsTab } from "./aiops-rca/AnalysisTabs";
 
-type TabId = "board" | "patterns" | "global";
-/** Each tab with its `Tab: AIOps RCA -> ...` grant id from utils/permissions. */
-const TABS: (PageTab<TabId> & { grant: string })[] = [
-  { id: "board", label: "Active board", grant: "0" },
-  { id: "patterns", label: "Predictive analytics", grant: "1" },
-  { id: "global", label: "Global correlation", grant: "2" },
-];
+type TabId = TabIdOf<typeof AIOPS_RCA_TABS>;
 const LIVE_OPTIONS = [{ id: "live", label: "Live" }, { id: "paused", label: "Paused" }] as const;
 
 /**
@@ -26,8 +21,7 @@ const LIVE_OPTIONS = [{ id: "live", label: "Live" }, { id: "paused", label: "Pau
  */
 export function AiopsRcaPage() {
   const { user } = useAuth();
-  const allowed = new Set(getAllowedTabs(user?.allowed_actions, "aiopsRca"));
-  const tabs = TABS.filter(tab => isAdministrator(user) || allowed.has(tab.grant));
+  const tabs = visibleTabs(user, AIOPS_RCA_TABS);
 
   return tabs.length === 0 ? (
     <PageShell title="AIOps RCA">
