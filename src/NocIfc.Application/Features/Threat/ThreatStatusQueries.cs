@@ -10,6 +10,7 @@ public sealed class ThreatStatusQueries(IThreatStatusStore status)
     private const string MicrosoftFeedUrl = "https://status.cloud.microsoft/api/feed/mac";
     private static readonly IReadOnlyDictionary<string, string> StatusLabels = new Dictionary<string, string>(StringComparer.Ordinal)
     {
+        ["available"] = "Available",
         ["investigating"] = "Investigating",
         ["servicedegradation"] = "Service degradation",
         ["serviceinterruption"] = "Service interruption",

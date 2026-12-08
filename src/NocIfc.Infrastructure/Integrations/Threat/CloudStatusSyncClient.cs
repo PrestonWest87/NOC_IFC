@@ -61,7 +61,7 @@ public sealed class CloudStatusSyncClient(
     private static readonly string[] MaintenanceKeywords = ["maintenance", "scheduled", "upcoming", "update"];
     private static readonly string[] MaintenanceActiveKeywords = ["in progress", "started", "currently undergoing"];
     private static readonly HashSet<string> MicrosoftResolvedStatuses = new(
-        ["serviceoperational", "servicerestored", "resolved", "postincidentreviewpublished", "falsepositive", "mitigated", "mitigatedexternal", "resolvedexternal"],
+        ["available", "serviceoperational", "servicerestored", "resolved", "postincidentreviewpublished", "falsepositive", "mitigated", "mitigatedexternal", "resolvedexternal"],
         StringComparer.Ordinal);
     private static readonly HashSet<string> MicrosoftActiveStatuses = new(
         ["investigating", "servicedegradation", "serviceinterruption", "restoringservice", "verifyingservice", "extendedrecovery", "investigationsuspended", "confirmed", "reported"],

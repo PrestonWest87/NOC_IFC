@@ -126,6 +126,34 @@ public sealed class CloudStatusSyncClientTests
                 Assert.Equal(200, stateReader.GetInt32(2));
                 Assert.True(stateReader.IsDBNull(3));
             }
+
+            handler.MicrosoftFeed = $"""
+                <rss><channel>
+                  <item><title>Microsoft Admin Center</title><link>https://status.cloud.microsoft/</link><description>This site is updated when service issues are preventing tenant administrators from accessing Service health in the Microsoft 365 admin center.</description><pubDate>{DateTimeOffset.UtcNow.ToString("r", CultureInfo.InvariantCulture)}</pubDate><guid>mac-status-1</guid><status>Investigating</status></item>
+                </channel></rss>
+                """;
+            var adminCenterOutage = await client.SyncAsync(CancellationToken.None);
+            Assert.Equal(1, adminCenterOutage.AddedCount);
+            Assert.Equal(0, adminCenterOutage.ResolvedCount);
+
+            handler.MicrosoftFeed = $"""
+                <rss><channel>
+                  <item><title>Microsoft Admin Center</title><link>https://status.cloud.microsoft/</link><description>This site is updated when service issues are preventing tenant administrators from accessing Service health in the Microsoft 365 admin center.</description><pubDate>{DateTimeOffset.UtcNow.AddMinutes(1).ToString("r", CultureInfo.InvariantCulture)}</pubDate><guid>mac-status-1</guid><status>Available</status></item>
+                </channel></rss>
+                """;
+            var adminCenterAvailable = await client.SyncAsync(CancellationToken.None);
+            Assert.Equal(0, adminCenterAvailable.AddedCount);
+            Assert.Equal(1, adminCenterAvailable.ResolvedCount);
+            await using (var connection = connections.Create())
+            {
+                await connection.OpenAsync();
+                await using var incident = connection.CreateCommand();
+                incident.CommandText = "SELECT is_resolved, status_code FROM cloud_outages WHERE provider='Microsoft 365' AND external_id='mac-status-1'";
+                await using var reader = await incident.ExecuteReaderAsync();
+                Assert.True(await reader.ReadAsync());
+                Assert.True(reader.GetBoolean(0));
+                Assert.Equal("available", reader.GetString(1));
+            }
         }
         finally
         {
