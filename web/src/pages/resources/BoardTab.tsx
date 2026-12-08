@@ -35,7 +35,6 @@ type SiteResources = { techs: Personnel[]; items: Equipment[] };
  */
 export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocate: boolean }) {
   const { sites, equipment, personnel, home } = data;
-  const [target, setTarget] = useState("");
   const [managing, setManaging] = useState<number | null>(null);
   const [hover, setHover] = useState<{ x: number; y: number; lines: string[] } | null>(null);
   const assign = useAssign();
@@ -78,8 +77,8 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
   const clearSite = (siteId: number, name: string, techs: Personnel[]) => run(
     techs.filter(tech => tech.status !== "AVAILABLE").map(tech => techTo(tech, "AVAILABLE", siteId)),
     `${name} cleared: techs marked available; equipment left there stays deployed until picked up`);
-  const pickUp = (item: Equipment, tech: Personnel) => run([{ type: "equipment", id: item.id,
-    body: { status: "DEPLOYED", status_description: `Picked up by ${tech.name}`, location_kind: "TECH", tech_id: tech.id } }], `${tech.name} picked up ${item.name}`);
+  const assignToTech = (item: Equipment, tech: Personnel) => run([{ type: "equipment", id: item.id,
+    body: { status: "DEPLOYED", status_description: `Picked up by ${tech.name}`, location_kind: "TECH", tech_id: tech.id } }], `${item.name} assigned to ${tech.name}`);
   const setEquipmentStatus = (item: Equipment, status: string) => run([{
     type: "equipment", id: item.id, body: {
       status, status_description: item.status_description, location_kind: item.location.kind,
@@ -114,7 +113,7 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
         const actions: Action[] = [
           ...statusActions(item),
           ...(item.location.kind === "TECH" ? [["Leave at site", () => run([leaveItem(item, id, `Left at ${name}`)], `${item.name} left at ${name}`)] as Action] : []),
-          ...(item.location.kind === "SITE" ? present.map(tech => [`Pick up with ${tech.name}`, () => pickUp(item, tech)] as Action) : []),
+          ...(item.location.kind === "SITE" ? present.map(tech => [`Pick up with ${tech.name}`, () => assignToTech(item, tech)] as Action) : []),
           ["Return to base", () => run([returnItem(item, name)], `${item.name} returned to ${home}`)],
         ];
         const status = equipmentStatus(item.status);
@@ -141,19 +140,14 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
         getRadius: site => site.status === "GOOD" ? 2000 : 4000, radiusMinPixels: 4, radiusMaxPixels: 15,
         getLineColor: [255, 255, 255, 220], getLineWidth: 1, lineWidthUnits: "pixels",
       }),
-      // Orange ring: resources assigned here. Cyan ring: the allocation target.
+      // Orange ring: resources assigned here.
       new ScatterplotLayer<ResourceSite>({
         id: "resource-assigned", data: placed.filter(site => staffed.has(site.id)), stroked: true, filled: false,
         getPosition: site => [site.lon!, site.lat!], getRadius: 6500, radiusMinPixels: 9, radiusMaxPixels: 22,
         getLineColor: [249, 115, 22, 255], getLineWidth: 3, lineWidthUnits: "pixels",
       }),
-      new ScatterplotLayer<ResourceSite>({
-        id: "resource-target", data: placed.filter(site => String(site.id) === target), stroked: true, filled: false,
-        getPosition: site => [site.lon!, site.lat!], getRadius: 9000, radiusMinPixels: 13, radiusMaxPixels: 28,
-        getLineColor: [34, 211, 238, 255], getLineWidth: 3, lineWidthUnits: "pixels",
-      }),
     ];
-  }, [sites, assignments, target]);
+  }, [sites, assignments]);
 
   const onHover = (info: PickingInfo<ResourceSite>) => {
     const site = info.object;
@@ -198,14 +192,8 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
           </MapContainer>
         </div>
 
-        <RosterPanel data={data} canAllocate={canAllocate} />
+        <RosterPanel data={data} canAllocate={canAllocate} assignEquipment={assignToTech} pending={assign.isPending} />
       </div>
-
-      {canAllocate && (
-        <div>
-          <AllocatePanel data={data} target={target} setTarget={setTarget} assign={run} pending={assign.isPending} />
-        </div>
-      )}
 
       <section aria-labelledby="active-assignments" className="grid gap-3">
         <div className="flex items-baseline justify-between gap-3">
@@ -281,24 +269,13 @@ function LegendRing({ color, label }: { color: string; label: string }) {
 
 type AllocateProps = {
   data: ResourceData; target: string;
-  /** Omit to lock the form to `target` (the site dialog); the site picker is then hidden. */
-  setTarget?: (id: string) => void;
   assign: (changes: Assignment[], text: string, after?: () => void) => void; pending: boolean;
   /** Runs after a successful allocation only (the site dialog closes itself). */
   onAllocated?: () => void;
 };
 
-function AllocatePanel(props: AllocateProps) {
-  return (
-    <Panel title={<span className="inline-flex items-center gap-2"><Send className="size-4 text-fg-muted" aria-hidden />Allocate</span>}
-      description="Pick a site (most urgent first), or click it on the map; then choose techs and equipment.">
-      <AllocateForm {...props} />
-    </Panel>
-  );
-}
-
 /** Send selected techs (en route) and ready equipment (deployed, direct or carried by a selected tech) to a fiber site. */
-function AllocateForm({ data, target, setTarget, assign, pending, onAllocated }: AllocateProps) {
+function AllocateForm({ data, target, assign, pending, onAllocated }: AllocateProps) {
   const [techIds, setTechIds] = useState<string[]>([]);
   const [equipmentIds, setEquipmentIds] = useState<string[]>([]);
   const [carrierChoice, setCarrierChoice] = useState("");
@@ -322,19 +299,9 @@ function AllocateForm({ data, target, setTarget, assign, pending, onAllocated }:
     ], `Allocated to ${site.name}`, () => { setTechIds([]); setEquipmentIds([]); setCarrierChoice(""); setNote(""); onAllocated?.(); });
   };
 
-  // Locked (in the site dialog) the form is narrow, so fields stack.
-  const locked = !setTarget;
   return (
       <form onSubmit={submit} className="grid gap-3">
-        <div className={cx("grid gap-3", !locked && "lg:grid-cols-3")}>
-        {setTarget && <Field label="Fiber site" required>
-          <Select required value={target} onChange={event => setTarget(event.target.value)}>
-            <option value="">Select a site…</option>
-            {[...data.sites].sort(byUrgency).map(entry => (
-              <option key={entry.id} value={entry.id}>{entry.name} — {SITE_STATUS[entry.status].label}</option>
-            ))}
-          </Select>
-        </Field>}
+        <div className="grid gap-3">
         <Field label={`Techs (${techIds.length})`} hint={onDuty.length ? "On-duty techs; they go en route." : "No techs are on duty."}>
           <SearchableMultiSelect label="Techs" value={techIds} onChange={setTechIds} disabled={!onDuty.length} placeholder="Choose techs"
             options={onDuty.map(tech => ({ value: String(tech.id), label: `${tech.name} · ${personnelStatus(tech.status).label} · ${tech.site_name}` }))} />
@@ -344,7 +311,7 @@ function AllocateForm({ data, target, setTarget, assign, pending, onAllocated }:
             options={ready.map(item => ({ value: String(item.id), label: `${item.name} · ${data.categoryLabels[item.category] ?? item.category} · ${item.location.label}` }))} />
         </Field>
         </div>
-        <div className={cx("grid gap-3", locked ? "sm:grid-cols-2" : "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] lg:items-start")}>
+        <div className="grid gap-3 sm:grid-cols-2">
         {equipmentIds.length > 0 && (
           <Field label="Transport">
             <Select value={carrier} onChange={event => setCarrierChoice(event.target.value)}>
@@ -353,11 +320,11 @@ function AllocateForm({ data, target, setTarget, assign, pending, onAllocated }:
             </Select>
           </Field>
         )}
-        <Field label="Note" hint="Saved as the equipment's status description." className={equipmentIds.length > 0 ? "" : locked ? "sm:col-span-2" : "lg:col-span-2"}>
+        <Field label="Note" hint="Saved as the equipment's status description." className={equipmentIds.length > 0 ? "" : "sm:col-span-2"}>
           <Input maxLength={4000} value={note} placeholder={site ? `Allocated to ${site.name}` : "Allocated to …"} onChange={event => setNote(event.target.value)} />
         </Field>
         <Button type="submit" variant="primary" icon={Send} loading={pending} disabled={!site || (techIds.length === 0 && equipmentIds.length === 0)}
-          className={locked ? "justify-self-start sm:col-span-2" : "lg:mt-[22px]"}>
+          className="justify-self-start sm:col-span-2">
           {site ? `Allocate to ${site.name}` : "Allocate"}
         </Button>
         </div>
@@ -383,13 +350,16 @@ function SiteStatusPicker({ site, canSet }: { site: ResourceSite; canSet: boolea
 }
 
 /** Who and what is available at a glance, beside the map: techs by status, ready equipment, and deployed equipment. */
-function RosterPanel({ data, canAllocate }: { data: ResourceData; canAllocate: boolean }) {
+function RosterPanel({ data, canAllocate, assignEquipment, pending }: {
+  data: ResourceData; canAllocate: boolean; assignEquipment: (item: Equipment, tech: Personnel) => void; pending: boolean;
+}) {
   const techs = [...data.personnel].sort((a, b) => TECH_ORDER.indexOf(a.status) - TECH_ORDER.indexOf(b.status) || a.name.localeCompare(b.name));
   const movable = data.equipment.filter(item => !item.is_permanent);
   const ready = movable.filter(item => item.status === "READY");
   const deployed = movable.filter(item => item.status === "DEPLOYED");
   const available = techs.filter(tech => tech.status === "AVAILABLE").length;
-  const onDuty = techs.filter(tech => tech.status !== "OFF_DUTY").length;
+  const onDutyTechs = techs.filter(tech => tech.status !== "OFF_DUTY");
+  const onDuty = onDutyTechs.length;
 
   return (
     <section aria-label="Roster" style={{ "--map-h": MAP_HEIGHT } as CSSProperties}
@@ -402,10 +372,12 @@ function RosterPanel({ data, canAllocate }: { data: ResourceData; canAllocate: b
         })}
       </RosterSection>
       <RosterSection title="Ready equipment" summary={String(ready.length)} empty="No equipment ready">
-        {ready.map(item => <RosterRow key={item.id} icon={Truck} name={item.name} detail={`${data.categoryLabels[item.category] ?? item.category} · ${item.location.label}`} />)}
+        {ready.map(item => <EquipmentAssignRow key={item.id} item={item} detail={`${data.categoryLabels[item.category] ?? item.category} · ${item.location.label}`}
+          canAssign={canAllocate} techs={onDutyTechs} pending={pending} onAssign={assignEquipment} />)}
       </RosterSection>
       <RosterSection title="Deployed equipment" summary={String(deployed.length)} empty="No equipment deployed">
-        {deployed.map(item => <RosterRow key={item.id} icon={Truck} name={item.name} detail={item.location.label} />)}
+        {deployed.map(item => <EquipmentAssignRow key={item.id} item={item} detail={item.location.label}
+          canAssign={canAllocate} techs={onDutyTechs} pending={pending} onAssign={assignEquipment} />)}
       </RosterSection>
     </section>
   );
@@ -436,6 +408,49 @@ function RosterRow({ icon: Icon, name, detail, title, badge, muted = false }: {
         <span className="block truncate text-[11px] text-fg-muted">{detail}</span>
       </span>
       {badge}
+    </li>
+  );
+}
+
+function EquipmentAssignRow({ item, detail, canAssign, techs, pending, onAssign }: {
+  item: Equipment; detail: string; canAssign: boolean; techs: Personnel[]; pending: boolean;
+  onAssign: (item: Equipment, tech: Personnel) => void;
+}) {
+  if (!canAssign) return <RosterRow icon={Truck} name={item.name} detail={detail} />;
+  const assignedTechId = item.status === "DEPLOYED" && item.location.kind === "TECH" ? item.location.tech_id : null;
+  return (
+    <li>
+      <Menu>
+        <MenuButton disabled={pending || techs.length === 0} title={techs.length ? "Assign to an on-duty tech" : "No techs on duty"}
+          aria-label={`Assign ${item.name} to a technician`}
+          className="flex w-full items-center gap-3 px-4 py-2 text-left outline-offset-2 hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-60">
+          <Truck className="size-4 shrink-0 text-fg-muted" aria-hidden />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-xs font-semibold text-fg">{item.name}</span>
+            <span className="block truncate text-[11px] text-fg-muted">{detail}</span>
+          </span>
+          <ChevronDown className="size-3 shrink-0 text-fg-muted" aria-hidden />
+        </MenuButton>
+        <MenuItems anchor={{ to: "bottom end", gap: 4 }} transition
+          className="z-[1200] grid max-h-64 min-w-56 overflow-y-auto border border-line bg-card p-1 shadow-lg transition duration-100 ease-out focus:outline-none data-closed:opacity-0">
+          {techs.map(tech => {
+            const assigned = assignedTechId === tech.id;
+            const status = personnelStatus(tech.status);
+            return (
+              <MenuItem key={tech.id}>
+                <button type="button" disabled={pending || assigned} onClick={() => onAssign(item, tech)}
+                  className="flex w-full items-center justify-between gap-3 rounded-sm px-2.5 py-1.5 text-left text-xs text-fg data-focus:bg-surface-raised disabled:opacity-60">
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{tech.name}</span>
+                    <span className="block truncate text-[10px] text-fg-muted">{status.label} · {tech.site_name}</span>
+                  </span>
+                  {assigned && <Check className="size-3.5 shrink-0 text-accent-cyan" aria-hidden />}
+                </button>
+              </MenuItem>
+            );
+          })}
+        </MenuItems>
+      </Menu>
     </li>
   );
 }
