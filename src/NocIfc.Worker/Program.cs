@@ -98,7 +98,8 @@ builder.Services.AddHttpClient<CloudStatusSyncClient>(client => client.Timeout =
 builder.Services.AddScoped<ICloudStatusSyncProvider>(services => services.GetRequiredService<CloudStatusSyncClient>());
 builder.Services.AddScoped<CloudStatusSyncCommands>();
 builder.Services.AddScoped<SqliteCrimeDataSyncStore>();
-builder.Services.AddHttpClient<CrimeDataSyncClient>(client => client.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.AddHttpClient<CrimeDataSyncClient>(client => client.Timeout = TimeSpan.FromSeconds(15))
+    .ConfigurePrimaryHttpMessageHandler(() => new CrimeDataCertificatePolicy().CreateHandler());
 builder.Services.AddScoped<ICrimeDataSyncProvider>(services => services.GetRequiredService<CrimeDataSyncClient>());
 builder.Services.AddScoped<CrimeDataSyncCommands>();
 

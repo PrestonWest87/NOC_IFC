@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Net;
+using System.Net.Security;
 using System.Text;
 using System.Text.Json;
+using System.Security.Cryptography.X509Certificates;
 using NocIfc.Application.Abstractions.Email;
 using NocIfc.Application.Abstractions.Settings;
 using NocIfc.Application.Features.Settings;
@@ -14,6 +16,36 @@ namespace NocIfc.Application.Tests;
 
 public sealed class CrimeDataSyncClientTests
 {
+    [Fact]
+    public void ExpiredCertificateExceptionIsPinnedToTheCadHostAndExpiryOnly()
+    {
+        const string fingerprint = "028BB20082A15E639730E079C7B5F2CF864725E330533FB4B327AF08A9E10BCA";
+        var chainErrors = new[] { X509ChainStatusFlags.NotTimeValid };
+        var policy = new CrimeDataCertificatePolicy();
+
+        Assert.True(policy.ShouldAcceptCertificate(
+            "web.littlerock.state.ar.us", "renewed-valid-certificate", SslPolicyErrors.None, []));
+        Assert.False(policy.ShouldAcceptCertificate(
+            "web.littlerock.state.ar.us", fingerprint, SslPolicyErrors.RemoteCertificateChainErrors, chainErrors));
+        var expiredPolicy = new CrimeDataCertificatePolicy();
+        Assert.True(expiredPolicy.ShouldAcceptCertificate(
+            "web.littlerock.state.ar.us", fingerprint, SslPolicyErrors.RemoteCertificateChainErrors, chainErrors));
+        var geocodePolicy = new CrimeDataCertificatePolicy();
+        Assert.True(geocodePolicy.ShouldAcceptCertificate("geocode.arcgis.com", "valid-geocode-cert", SslPolicyErrors.None, []));
+        Assert.True(geocodePolicy.ShouldAcceptCertificate(
+            "web.littlerock.state.ar.us", fingerprint, SslPolicyErrors.RemoteCertificateChainErrors, chainErrors));
+        Assert.False(new CrimeDataCertificatePolicy().ShouldAcceptCertificate(
+            "geocode.arcgis.com", fingerprint, SslPolicyErrors.RemoteCertificateChainErrors, chainErrors));
+        Assert.False(new CrimeDataCertificatePolicy().ShouldAcceptCertificate(
+            "web.littlerock.state.ar.us", "different-certificate", SslPolicyErrors.RemoteCertificateChainErrors, chainErrors));
+        Assert.False(new CrimeDataCertificatePolicy().ShouldAcceptCertificate(
+            "web.littlerock.state.ar.us", fingerprint,
+            SslPolicyErrors.RemoteCertificateChainErrors | SslPolicyErrors.RemoteCertificateNameMismatch, chainErrors));
+        Assert.False(new CrimeDataCertificatePolicy().ShouldAcceptCertificate(
+            "web.littlerock.state.ar.us", fingerprint, SslPolicyErrors.RemoteCertificateChainErrors,
+            [X509ChainStatusFlags.NotTimeValid, X509ChainStatusFlags.UntrustedRoot]));
+    }
+
     [Fact]
     public async Task ImportsDeduplicatedIncidentsPurgesOldRowsAndDispatchesHighSeverityOnlyOnce()
     {

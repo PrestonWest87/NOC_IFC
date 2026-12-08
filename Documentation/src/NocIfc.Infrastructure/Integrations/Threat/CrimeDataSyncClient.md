@@ -19,3 +19,5 @@ After saving, the client loads current integration settings. `CrimeAlertSms` is 
 ## Failure and persistence boundaries
 
 Caller cancellation propagates. A malformed individual CAD row or geocode failure does not abort the feed. A top-level CAD/provider/persistence failure propagates to the job runner; delivery failures are not marked successful. The public-address and URL policy of the article fetcher does not apply to these fixed trusted provider endpoints.
+
+The provider's `web.littlerock.state.ar.us` certificate expired on 2026-12-01. API and Worker clients retain normal TLS validation except for the exact pinned CAD leaf certificate when the only chain error is expiration; hostname mismatches and all other certificate errors remain rejected. The first normally validated certificate for the CAD host retires the expired-certificate exception for that handler. ArcGIS geocoding and all other hosts use normal certificate validation. Remove the pin exception after the CAD provider renews its certificate.
