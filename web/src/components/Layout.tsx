@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { Menu as HMenu, MenuButton, MenuItem, MenuItems } from "@headlessui/react";
-import { ChevronDown, LogOut, Map as MapIcon, Menu, PanelLeftClose, PanelLeftOpen, Star, UserRound, X } from "lucide-react";
+import { ChevronDown, GripVertical, LogOut, Map as MapIcon, Menu, PanelLeftClose, PanelLeftOpen, Star, UserRound, X } from "lucide-react";
 import { useAuth } from "../utils/AuthContext";
 import { hasActionPermission, hasPagePermission } from "../utils/permissions";
 import { ACCOUNT_PATH, NAV_GROUPS, PAGE_ROUTES, ROUTE_TITLES, type PageRoute } from "../utils/routeConfig";
@@ -9,7 +9,7 @@ import { cx } from "../utils/cx";
 import { useMutation } from "@tanstack/react-query";
 import api, { getApiErrorMessage } from "../utils/api";
 import { signalAuthUserRefresh } from "../utils/AuthContext";
-import { useActiveTab, type Favorite } from "../utils/favorites";
+import { addFavorite, moveFavorite, useActiveTab, type Favorite } from "../utils/favorites";
 import { PAGE_TABS, visibleTabs } from "../utils/pageTabs";
 import { Button } from "./ui/Button";
 import { Tooltip } from "./ui/Tooltip";
@@ -120,22 +120,27 @@ export function Layout({ children }: { children: ReactNode }) {
   const currentTab = activeTab?.path === pathname ? activeTab : null;
   const currentTo = currentTab ? `${pathname}?tab=${currentTab.id}` : pathname;
   const canStar = pathname in ROUTE_TITLES && pathname !== "/ui-kit";
-  // Starred tabs show the parent page's icon and the tab name, grouped under the page's first-starred position.
+  // Starred tabs show the parent page's icon and the tab name, in the user's saved order.
   // Show the list being saved until the refreshed user arrives.
   const savedList = (saveFavorites.isPending ? saveFavorites.variables : user?.favorites) ?? [];
-  const favorites = [...new Set(savedList.map(favorite => favorite.path))].flatMap(path => {
-    const route = PAGE_ROUTES.find(item => item.path === path);
-    const icon = path === ACCOUNT_PATH ? Star : route && canSee(route) ? route.icon : null;
+  const favorites = savedList.flatMap(favorite => {
+    const route = PAGE_ROUTES.find(item => item.path === favorite.path);
+    const icon = favorite.path === ACCOUNT_PATH ? Star : route && canSee(route) ? route.icon : null;
     if (!icon) return [];
-    const page = ROUTE_TITLES[path] ?? path;
-    return savedList.filter(favorite => favorite.path === path).map(favorite => ({
-      to: favorite.to, icon, label: favorite.tab ?? page, fullLabel: favorite.tab ? `${page} · ${favorite.tab}` : page,
-    }));
+    const page = ROUTE_TITLES[favorite.path] ?? favorite.path;
+    return [{ to: favorite.to, icon, label: favorite.tab ?? page, fullLabel: favorite.tab ? `${page} · ${favorite.tab}` : page }];
   });
   const starred = favorites.some(favorite => favorite.to === currentTo);
   const toggleStar = () => saveFavorites.mutate(starred
     ? savedList.filter(favorite => favorite.to !== currentTo)
-    : [...savedList, { to: currentTo, path: pathname, tab: currentTab?.label ?? null }]);
+    : addFavorite(savedList, { to: currentTo, path: pathname, tab: currentTab?.label ?? null }));
+  // Reordering: drag a star onto another, or Alt+Up/Down on the highlighted star.
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const reorder = (to: string, target: string) => {
+    const next = moveFavorite(savedList, to, target);
+    if (next !== savedList) saveFavorites.mutate(next);
+  };
 
   const paletteItems = [
     ...favorites.map(({ to, fullLabel, icon }) => ({ to, label: fullLabel, hint: "Starred", icon })),
@@ -208,19 +213,42 @@ export function Layout({ children }: { children: ReactNode }) {
                 <>
                   {collapsed ? <Tooltip content="Starred" side="right">{button}</Tooltip> : button}
                   <MenuItems anchor={collapsed ? { to: "right start", gap: 8 } : { to: "bottom start", gap: 4 }} transition
-                    className={`z-[1200] grid max-h-[60vh] min-w-56 overflow-y-auto border border-line bg-card p-1 shadow-lg transition duration-100 ease-out focus:outline-none data-closed:opacity-0 ${collapsed ? "" : "w-(--button-width)"}`}>
+                    className={`z-[1200] grid max-h-[60vh] min-w-56 overflow-y-auto border border-line bg-card p-1 shadow-lg transition duration-100 ease-out focus:outline-none data-closed:opacity-0 ${collapsed ? "" : "w-(--button-width)"}`}
+                    onKeyDownCapture={event => {
+                      if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+                      // Capture phase, so the menu does not also move the highlight.
+                      event.preventDefault();
+                      event.stopPropagation();
+                      const to = event.currentTarget.querySelector<HTMLElement>("[data-focus]")?.dataset.favorite;
+                      const index = favorites.findIndex(favorite => favorite.to === to);
+                      const neighbor = favorites[index + (event.key === "ArrowUp" ? -1 : 1)];
+                      if (to && index >= 0 && neighbor) reorder(to, neighbor.to);
+                    }}>
                     {favorites.length === 0 ? (
                       <p className="px-2.5 py-2 text-[11px] text-fg-muted">Nothing starred yet. Use the star beside the page title to add the current page or tab.</p>
                     ) : favorites.map(({ to, label, fullLabel, icon: Icon }) => (
                       <MenuItem key={to}>
                         <NavLink to={to} onClick={closeNav} aria-label={fullLabel} title={fullLabel !== label ? fullLabel : undefined}
                           aria-current={to === currentTo ? "page" : undefined}
-                          className={`flex h-9 items-center gap-3 rounded-sm px-2.5 text-[13px] data-focus:bg-surface-raised data-focus:text-fg ${to === currentTo ? "font-semibold text-fg" : "text-fg-secondary"}`}>
+                          data-favorite={to}
+                          draggable={favorites.length > 1}
+                          onDragStart={event => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", to); setDragging(to); }}
+                          onDragOver={event => { if (dragging && dragging !== to) { event.preventDefault(); setDropTarget(to); } }}
+                          onDragLeave={() => setDropTarget(target => target === to ? null : target)}
+                          onDrop={event => { event.preventDefault(); if (dragging) reorder(dragging, to); }}
+                          onDragEnd={() => { setDragging(null); setDropTarget(null); }}
+                          className={cx("group flex h-9 items-center gap-3 rounded-sm px-2.5 text-[13px] data-focus:bg-surface-raised data-focus:text-fg",
+                            to === currentTo ? "font-semibold text-fg" : "text-fg-secondary",
+                            dragging === to && "opacity-50", dropTarget === to && "ring-1 ring-accent-cyan")}>
                           <Icon className="size-4 shrink-0" strokeWidth={1.7} aria-hidden />
-                          <span className="truncate">{label}</span>
+                          <span className="min-w-0 flex-1 truncate">{label}</span>
+                          {favorites.length > 1 && <GripVertical className="size-3.5 shrink-0 cursor-grab text-fg-muted opacity-0 group-hover:opacity-100 group-data-focus:opacity-100" aria-hidden />}
                         </NavLink>
                       </MenuItem>
                     ))}
+                    {favorites.length > 1 && (
+                      <p className="mt-1 border-t border-line px-2.5 pt-1.5 pb-1 text-[10px] text-fg-muted">Drag, or press Alt+↑/↓, to reorder</p>
+                    )}
                   </MenuItems>
                 </>
               );
