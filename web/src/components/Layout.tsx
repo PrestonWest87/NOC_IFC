@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
-import { LogOut, Map as MapIcon, Menu, PanelLeftClose, PanelLeftOpen, Star, X } from "lucide-react";
+import { Menu as HMenu, MenuButton, MenuItem, MenuItems } from "@headlessui/react";
+import { ChevronDown, LogOut, Map as MapIcon, Menu, PanelLeftClose, PanelLeftOpen, Star, X } from "lucide-react";
 import { useAuth } from "../utils/AuthContext";
 import { hasActionPermission, hasPagePermission } from "../utils/permissions";
 import { ACCOUNT_PATH, NAV_GROUPS, PAGE_ROUTES, ROUTE_TITLES, type PageRoute } from "../utils/routeConfig";
@@ -163,32 +164,42 @@ export function Layout({ children }: { children: ReactNode }) {
         </div>
 
         <nav className="-mx-1 mt-6 min-h-0 flex-1 overflow-y-auto px-1">
-          {favorites.length > 0 && (
-            <div className="mb-4 border-t border-line pt-4">
-              <p className={`mb-2 flex items-center gap-1.5 px-3 text-[10px] font-semibold tracking-[.13em] text-fg-muted uppercase ${hideWhenCollapsed}`}>
-                <Star className="size-3" aria-hidden /> Starred
-              </p>
-              {favorites.map(({ to, label, fullLabel, icon: Icon }) => {
-                const isActive = to === currentTo;
-                const link = (
-                  <NavLink
-                    key={to}
-                    to={to}
-                    aria-label={fullLabel}
-                    aria-current={isActive ? "page" : undefined}
-                    onClick={closeNav}
-                    className={`group flex h-10 items-center gap-3 rounded-md border-l-2 px-3 text-[13px] transition-[color,background-color,border-color] duration-150 ${collapsed ? "lg:justify-center lg:px-0" : ""} ${isActive
-                      ? "border-accent-cyan bg-surface-raised font-semibold text-fg"
-                      : "border-transparent text-fg-secondary hover:bg-surface-raised hover:text-fg"}`}
-                  >
-                    <Icon className="size-[17px] shrink-0" strokeWidth={1.7} aria-hidden />
-                    <span className={`truncate ${hideWhenCollapsed}`}>{label}</span>
-                  </NavLink>
-                );
-                return collapsed || fullLabel !== label ? <Tooltip key={to} content={fullLabel} side="right">{link}</Tooltip> : link;
-              })}
-            </div>
-          )}
+          {/* One Starred entry: a dropdown of starred views, so it takes one row in the drawer and one icon in the rail. */}
+          <HMenu as="div" className="mb-4 border-t border-line pt-4">
+            {({ open }) => {
+              const button = (
+                <MenuButton aria-label={collapsed ? `Starred (${favorites.length})` : undefined}
+                  className={`flex h-10 w-full items-center gap-3 rounded-md border-l-2 px-3 text-[13px] transition-[color,background-color,border-color] duration-150 ${collapsed ? "lg:justify-center lg:px-0" : ""} ${favorites.some(favorite => favorite.to === currentTo)
+                    ? "border-accent-cyan bg-surface-raised font-semibold text-fg"
+                    : "border-transparent text-fg-secondary hover:bg-surface-raised hover:text-fg"} ${open ? "bg-surface-raised text-fg" : ""}`}>
+                  <Star className="size-[17px] shrink-0" strokeWidth={1.7} aria-hidden />
+                  <span className={`flex-1 truncate text-left ${hideWhenCollapsed}`}>Starred</span>
+                  <span className={`text-[11px] text-fg-muted tabular-nums ${hideWhenCollapsed}`}>{favorites.length || ""}</span>
+                  <ChevronDown className={cx("size-3.5 shrink-0 text-fg-muted transition-transform duration-150", open && "rotate-180", hideWhenCollapsed)} aria-hidden />
+                </MenuButton>
+              );
+              return (
+                <>
+                  {collapsed ? <Tooltip content="Starred" side="right">{button}</Tooltip> : button}
+                  <MenuItems anchor={collapsed ? { to: "right start", gap: 8 } : { to: "bottom start", gap: 4 }} transition
+                    className={`z-[1200] grid max-h-[60vh] min-w-56 overflow-y-auto border border-line bg-card p-1 shadow-lg transition duration-100 ease-out focus:outline-none data-closed:opacity-0 ${collapsed ? "" : "w-(--button-width)"}`}>
+                    {favorites.length === 0 ? (
+                      <p className="px-2.5 py-2 text-[11px] text-fg-muted">Nothing starred yet. Use the star beside the page title to add the current page or tab.</p>
+                    ) : favorites.map(({ to, label, fullLabel, icon: Icon }) => (
+                      <MenuItem key={to}>
+                        <NavLink to={to} onClick={closeNav} aria-label={fullLabel} title={fullLabel !== label ? fullLabel : undefined}
+                          aria-current={to === currentTo ? "page" : undefined}
+                          className={`flex h-9 items-center gap-3 rounded-sm px-2.5 text-[13px] data-focus:bg-surface-raised data-focus:text-fg ${to === currentTo ? "font-semibold text-fg" : "text-fg-secondary"}`}>
+                          <Icon className="size-4 shrink-0" strokeWidth={1.7} aria-hidden />
+                          <span className="truncate">{label}</span>
+                        </NavLink>
+                      </MenuItem>
+                    ))}
+                  </MenuItems>
+                </>
+              );
+            }}
+          </HMenu>
           {groups.map(group => (
             <div key={group.label} className="mb-4 border-t border-line pt-4">
               <p className={`mb-2 px-3 text-[10px] font-semibold tracking-[.13em] text-fg-muted uppercase ${hideWhenCollapsed}`}>{group.label}</p>
