@@ -1,9 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
-import { LogOut, Map as MapIcon, Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import { LogOut, Map as MapIcon, Menu, PanelLeftClose, PanelLeftOpen, Star, X } from "lucide-react";
 import { useAuth } from "../utils/AuthContext";
 import { hasActionPermission, hasPagePermission } from "../utils/permissions";
-import { ACCOUNT_PATH, NAV_GROUPS, ROUTE_TITLES } from "../utils/routeConfig";
+import { ACCOUNT_PATH, NAV_GROUPS, PAGE_ROUTES, ROUTE_TITLES, type PageRoute } from "../utils/routeConfig";
+import { cx } from "../utils/cx";
+import { useFavorites } from "../utils/favorites";
 import { Button } from "./ui/Button";
 import { Tooltip } from "./ui/Tooltip";
 import { ClockWidget } from "./widgets/ClockWidget";
@@ -84,9 +86,32 @@ export function Layout({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [navOpen]);
 
+  const canSee = (route: PageRoute) => hasPagePermission(user, route.page) && (route.visible?.(user) ?? true);
   const groups = NAV_GROUPS
-    .map(group => ({ ...group, routes: group.routes.filter(route => hasPagePermission(user, route.page) && (route.visible?.(user) ?? true)) }))
+    .map(group => ({ ...group, routes: group.routes.filter(canSee) }))
     .filter(group => group.routes.length > 0);
+
+  // Starred views: the current page plus the tab it shows (tabbed pages publish theirs via useTabParam).
+  const username = user?.username ?? "";
+  const { saved, activeTab, toggle } = useFavorites();
+  const currentTab = activeTab?.path === pathname ? activeTab : null;
+  const currentTo = currentTab ? `${pathname}?tab=${currentTab.id}` : pathname;
+  const canStar = pathname in ROUTE_TITLES && pathname !== "/ui-kit";
+  // Starred tabs show the parent page's icon and the tab name, grouped under the page's first-starred position.
+  const savedList = saved[username] ?? [];
+  const favorites = [...new Set(savedList.map(favorite => favorite.path))].flatMap(path => {
+    const route = PAGE_ROUTES.find(item => item.path === path);
+    const icon = path === ACCOUNT_PATH ? Star : route && canSee(route) ? route.icon : null;
+    if (!icon) return [];
+    const page = ROUTE_TITLES[path] ?? path;
+    return savedList.filter(favorite => favorite.path === path).map(favorite => ({
+      to: favorite.to, icon, label: favorite.tab ?? page, fullLabel: favorite.tab ? `${page} · ${favorite.tab}` : page,
+    }));
+  });
+  const starred = favorites.some(favorite => favorite.to === currentTo);
+  const toggleStar = () => toggle(username, {
+    to: currentTo, path: pathname, tab: currentTab?.label,
+  });
 
   const accountLink = (
     <NavLink
@@ -130,6 +155,32 @@ export function Layout({ children }: { children: ReactNode }) {
         </div>
 
         <nav className="-mx-1 mt-6 min-h-0 flex-1 overflow-y-auto px-1">
+          {favorites.length > 0 && (
+            <div className="mb-4 border-t border-line pt-4">
+              <p className={`mb-2 flex items-center gap-1.5 px-3 text-[10px] font-semibold tracking-[.13em] text-fg-muted uppercase ${hideWhenCollapsed}`}>
+                <Star className="size-3" aria-hidden /> Starred
+              </p>
+              {favorites.map(({ to, label, fullLabel, icon: Icon }) => {
+                const isActive = to === currentTo;
+                const link = (
+                  <NavLink
+                    key={to}
+                    to={to}
+                    aria-label={fullLabel}
+                    aria-current={isActive ? "page" : undefined}
+                    onClick={closeNav}
+                    className={`group flex h-10 items-center gap-3 rounded-md border-l-2 px-3 text-[13px] transition-[color,background-color,border-color] duration-150 ${collapsed ? "lg:justify-center lg:px-0" : ""} ${isActive
+                      ? "border-accent-cyan bg-surface-raised font-semibold text-fg"
+                      : "border-transparent text-fg-secondary hover:bg-surface-raised hover:text-fg"}`}
+                  >
+                    <Icon className="size-[17px] shrink-0" strokeWidth={1.7} aria-hidden />
+                    <span className={`truncate ${hideWhenCollapsed}`}>{label}</span>
+                  </NavLink>
+                );
+                return collapsed || fullLabel !== label ? <Tooltip key={to} content={fullLabel} side="right">{link}</Tooltip> : link;
+              })}
+            </div>
+          )}
           {groups.map(group => (
             <div key={group.label} className="mb-4 border-t border-line pt-4">
               <p className={`mb-2 px-3 text-[10px] font-semibold tracking-[.13em] text-fg-muted uppercase ${hideWhenCollapsed}`}>{group.label}</p>
@@ -178,6 +229,12 @@ export function Layout({ children }: { children: ReactNode }) {
             <span className="hidden text-fg-muted sm:inline">NOC IFC</span>
             <span className="hidden text-line sm:inline" aria-hidden>/</span>
             <strong key={pageTitle} className="animate-fade-in truncate font-semibold text-fg">{pageTitle}</strong>
+            {canStar && (
+              <Button variant="ghost" size="icon-sm" onClick={toggleStar} aria-pressed={starred}
+                aria-label={starred ? "Remove from Starred" : "Add to Starred"}>
+                <Star className={cx("size-3.5", starred && "fill-current text-accent-yellow")} aria-hidden />
+              </Button>
+            )}
           </div>
           <div className="ml-auto flex items-center gap-2 sm:gap-4">
             <div role="group" aria-label="System status" className="flex items-center gap-1 sm:gap-3">
