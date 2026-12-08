@@ -1,0 +1,22 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "serena": {
+        "type": "local",
+        "command": [
+          "serena",
+          "start-mcp-server",
+          "--agent-interface",
+          "tools",
+          "--context",
+          "ide",
+          "--project-from-cwd",
+          "--open-web-dashboard",
+          "false"
+        ],
+        "cwd": "."
+      }
+    }
+  }
+}

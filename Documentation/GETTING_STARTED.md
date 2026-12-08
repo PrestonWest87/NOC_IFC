@@ -89,6 +89,17 @@ npm run dev
 
 This starts Vite on port 5173 with `/api` and `/ws` proxied to the C# API at `http://localhost:8102`.
 
+### Serena MCP for Code Navigation
+
+The repository includes `.serena/project.yml` (C# and TypeScript language servers) and `.opencode/opencode.jsonc` (the project-local Serena MCP server registration). Install Serena once per workstation and initialize its user-level configuration:
+
+```bash
+uv tool install --python 3.13 serena-agent
+serena init
+```
+
+The C# language server requires the .NET 10 SDK selected by the repository's `global.json`, and `dotnet` must be on the environment `PATH` when OpenCode starts. For a per-user SDK install under `~/.dotnet`, set `DOTNET_ROOT` and add that directory to `PATH` before launching OpenCode. Open the repository root in OpenCode; after changing config files or installing Serena, restart OpenCode to load the MCP server. Serena's project cache, logs, memories, and local overrides are ignored by Git.
+
 ---
 
 ## Environment Configuration
