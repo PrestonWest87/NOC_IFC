@@ -12,7 +12,7 @@ import { formatInChicago } from "../../utils/timezone";
 import { toast } from "../../utils/toast";
 import { EquipmentDialog, PersonnelDialog } from "./RecordDialogs";
 import {
-  EQUIPMENT_KEY, EQUIPMENT_STATUSES, PERSONNEL_KEY, PERSONNEL_STATUSES, equipmentStatus,
+  EQUIPMENT_KEY, EQUIPMENT_STATUSES, PERSONNEL_KEY, PERSONNEL_STATUSES, SITES_KEY, equipmentStatus,
   locationKinds, personnelStatus, techContact, type Equipment, type Personnel, type ResourceData,
 } from "./resources";
 
@@ -25,6 +25,7 @@ function useDelete(type: "equipment" | "personnel") {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: EQUIPMENT_KEY });
       queryClient.invalidateQueries({ queryKey: PERSONNEL_KEY });
+      queryClient.invalidateQueries({ queryKey: SITES_KEY });
       toast({ tone: "success", title: "Deleted" });
     },
     onError: error => toast({ tone: "danger", title: "Not deleted", message: getApiErrorMessage(error, "The record could not be deleted.") }),

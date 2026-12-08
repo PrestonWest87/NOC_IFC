@@ -8,7 +8,7 @@ import { Checkbox, Field, Input, Select, Textarea } from "../../components/ui/Fo
 import api, { getApiErrorMessage } from "../../utils/api";
 import { toast } from "../../utils/toast";
 import {
-  EQUIPMENT_KEY, EQUIPMENT_STATUSES, PERSONNEL_KEY, PERSONNEL_STATUSES, STATUS_LOCATIONS, locationKinds,
+  EQUIPMENT_KEY, EQUIPMENT_STATUSES, PERSONNEL_KEY, PERSONNEL_STATUSES, SITES_KEY, STATUS_LOCATIONS, locationKinds,
   type Equipment, type EquipmentCategory, type Personnel, type ResourceSite,
 } from "./resources";
 
@@ -58,7 +58,7 @@ export function EquipmentDialog({ item, categories, sites, techs, home, onClose 
     offsite_custodian: item?.location.offsite_custodian ?? "",
   });
   const [permanent, setPermanent] = useState(item?.is_permanent ?? false);
-  const save = useSave("/resources/equipment", "Equipment", [EQUIPMENT_KEY], onClose);
+  const save = useSave("/resources/equipment", "Equipment", [EQUIPMENT_KEY, SITES_KEY], onClose);
   const set = (key: keyof typeof form) => (value: string) => setForm(current => ({ ...current, [key]: value }));
   const isPermanent = permanent && form.location_kind === "SITE";
   // Permanently installed equipment is serviced in place, so MAINTENANCE is also allowed there.
@@ -137,8 +137,8 @@ export function PersonnelDialog({ item, sites, home, onClose }: {
     name: item?.name ?? "", email: item?.email ?? "", phone: item?.phone ?? "", status: item?.status ?? "AVAILABLE",
     site_kind: item?.site_kind ?? "CAMPUS", site_id: item?.site_kind === "SITE" && item.site_id ? String(item.site_id) : "",
   });
-  // Equipment shows its holder's site, so a tech change refreshes both lists.
-  const save = useSave("/resources/personnel", "Tech", [PERSONNEL_KEY, EQUIPMENT_KEY], onClose);
+  // Equipment and effective site health depend on a tech's current site.
+  const save = useSave("/resources/personnel", "Tech", [PERSONNEL_KEY, EQUIPMENT_KEY, SITES_KEY], onClose);
   const set = (key: keyof typeof form) => (value: string) => setForm(current => ({ ...current, [key]: value }));
 
   const submit = (event: FormEvent) => {

@@ -192,14 +192,30 @@ public sealed class ResourcesControllerTests : IDisposable
             seed.ExecuteNonQuery();
         }
         var controller = await ControllerAsync(Admin);
-        async Task<string[]> Sites() => Assert.IsType<ResourceSiteResponse[]>(Assert.IsType<OkObjectResult>(
-            await controller.GetSites(CancellationToken.None)).Value).Select(site => $"{site.Name}:{site.Status}").ToArray();
+        var category = Assert.IsType<EquipmentCategoryResponse>(Assert.IsType<ObjectResult>(await controller.CreateEquipmentCategory(
+            new EquipmentCategoryRequest { Label = "Test generator" }, CancellationToken.None)).Value);
+        Assert.IsType<ObjectResult>(await controller.CreateEquipment(
+            new EquipmentRequest
+            {
+                Name = "Failed generator",
+                Category = category.Key,
+                Status = "FAILED",
+                StatusDescription = "Failed during the site test.",
+                LocationKind = "SITE",
+                SiteId = 1,
+            }, CancellationToken.None));
+        async Task<ResourceSiteResponse[]> SiteResponses() => Assert.IsType<ResourceSiteResponse[]>(Assert.IsType<OkObjectResult>(
+            await controller.GetSites(CancellationToken.None)).Value);
+        async Task<string[]> Sites() => (await SiteResponses()).Select(site => $"{site.Name}:{site.Status}").ToArray();
 
-        // An AIOps alert at Hut A does not touch its Resource Allocation status.
+        // The SolarWinds alert does not change manual status; failed equipment separately degrades effective site health.
         Assert.Equal(["Cab B:GOOD", "Hut A:GOOD"], await Sites());
+        var hut = (await SiteResponses()).Single(site => site.Name == "Hut A");
+        Assert.Equal(("GOOD", "DEGRADED"), (hut.Status, hut.EffectiveStatus));
+
         var set = Assert.IsType<ResourceSiteResponse>(Assert.IsType<OkObjectResult>(await controller.SetSiteStatus(
             2, new ResourceSiteStatusRequest { Status = "degraded" }, CancellationToken.None)).Value);
-        Assert.Equal(("DEGRADED", "admin"), (set.Status, set.StatusUpdatedBy));
+        Assert.Equal(("DEGRADED", "DEGRADED", "admin"), (set.Status, set.EffectiveStatus, set.StatusUpdatedBy));
         Assert.Equal(["Cab B:DEGRADED", "Hut A:GOOD"], await Sites());
 
         Assert.IsType<UnprocessableEntityObjectResult>(await controller.SetSiteStatus(1, new ResourceSiteStatusRequest { Status = "ticketed" }, CancellationToken.None));

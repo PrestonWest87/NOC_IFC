@@ -68,7 +68,10 @@ public sealed record ResourceSiteEntry(
     string? LocationType,
     string Status,
     DateTime? UpdatedAt,
-    string? UpdatedBy);
+    string? UpdatedBy)
+{
+    public string EffectiveStatus { get; init; } = Status;
+}
 
 /// <summary>An equipment type: stable key (stored on equipment), display label, list order, and how many items use it.</summary>
 public sealed record EquipmentCategoryEntry(string Key, string Label, int SortOrder, int ItemCount);
