@@ -31,6 +31,9 @@ public static partial class LogRedactor
     private static bool LooksRandom(string value)
     {
         if (!NonHexLetter().IsMatch(value)) return false;
+        // Prefixed ids and file names (stage-<hex>, noc-ifc-manual-20261209T170600Z-<hex>) split into plain words, hex,
+        // and compact UTC timestamps; random tokens practically never do.
+        if (value.Split('-', '_').All(part => part.Length == 0 || IdSegment().IsMatch(part))) return false;
         var switches = 0;
         for (var index = 1; index < value.Length; index++)
         {
@@ -79,4 +82,7 @@ public static partial class LogRedactor
 
     [GeneratedRegex("[G-Zg-z]")]
     private static partial Regex NonHexLetter();
+
+    [GeneratedRegex(@"^(?:[0-9A-Fa-f]+|[a-z]+|[A-Z]+|[A-Z][a-z]+|\d{8}T\d{6}Z)$")]
+    private static partial Regex IdSegment();
 }

@@ -49,6 +49,8 @@ public sealed class LoggingDefaultsTests
     [InlineData("at SendWithVersionDetectionAndRetryAsync(HttpRequestMessage request)")]
     [InlineData("Applied EF migration 20261209162137_AddAlertTriggerDaily.")]
     [InlineData("password reset request expired")]
+    [InlineData("stage_id=stage-6b4f8c2cacc84f12945bd4a88cef1d6b.nocbackup")]
+    [InlineData("filename=noc-ifc-pre-restore-20261209T170610Z-0be0bec569a64a4d818fbf0e3d190bc3.nocbackup")]
     public void KeepsOperationalDetail(string input) => Assert.Equal(input, LogRedactor.Redact(input));
 
     [Fact]
