@@ -22,10 +22,11 @@ export type CategoryDetails = {
 export type SortKey = "trigger_count" | "weight" | "avg_score_contribution";
 
 export const RANGES = [
-  { id: "7", label: "7d" }, { id: "14", label: "14d" }, { id: "30", label: "30d" }, { id: "90", label: "90d" }, { id: "0", label: "All" },
+  // Unpinned articles are kept 7 days (under-50 scores 3), so longer ranges would only add pinned articles; "All" covers those.
+  { id: "1", label: "24h" }, { id: "3", label: "3d" }, { id: "7", label: "7d" }, { id: "0", label: "All" },
 ] as const;
 export type RangeId = typeof RANGES[number]["id"];
-export const rangeLabel = (days: number) => days === 0 ? "all stored articles" : `the last ${days} days`;
+export const rangeLabel = (days: number) => days === 0 ? "all stored articles" : days === 1 ? "the last 24 hours" : `the last ${days} days`;
 
 const get = <T,>(path: string, params?: Record<string, string | number>) => api.get<T>(`/keyword-analysis/${path}`, { params }).then(r => r.data);
 

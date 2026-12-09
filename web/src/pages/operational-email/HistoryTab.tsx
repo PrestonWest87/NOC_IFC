@@ -34,7 +34,7 @@ export function HistoryTab() {
           <Input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search subject, recipient, or template" aria-label="Search deliveries" className="pl-9" />
         </label>
         <div className="flex items-center gap-1 sm:ml-auto">
-          {history.data && <span className="mr-2 text-[11px] text-fg-muted">{visible.length === history.data.length ? `${visible.length} deliveries` : `${visible.length} of ${history.data.length} deliveries`}</span>}
+          {history.data && <span className="mr-2 text-[11px] text-fg-muted">{visible.length === history.data.length ? `${visible.length} deliveries` : `${visible.length} of ${history.data.length} deliveries`} · kept 30 days</span>}
           <Button size="sm" variant="ghost" icon={RefreshCw} loading={history.isFetching} onClick={() => history.refetch()}>Refresh</Button>
         </div>
       </div>

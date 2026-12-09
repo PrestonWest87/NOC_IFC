@@ -25,7 +25,7 @@ Threat Hunting & IOCs page at `#/threat-hunting` (page permission `Threat Huntin
 
 ## Deep hunt
 
-`GET /hunting/search-articles?target=&days_back=<7–30>` searches stored article titles, summaries, and full content (quoted phrases are exact; other terms are OR'ed) and returns at most 30 matches. `buildDetectionPackage` (`threat-hunting/detectionPackage.ts`) then assembles a Markdown template in the browser from the matches: report excerpts, CVE-shaped strings, sources, starter SPL and KQL queries, and a YARA stub. It does not call a model or validate the rules; the panel says so and offers **Copy Markdown**.
+`GET /hunting/search-articles?target=&days_back=<1–7>` (the API accepts 1–30; articles are kept 7 days) searches stored article titles, summaries, and full content (quoted phrases are exact; other terms are OR'ed) and returns at most 30 matches. `buildDetectionPackage` (`threat-hunting/detectionPackage.ts`) then assembles a Markdown template in the browser from the matches: report excerpts, CVE-shaped strings, sources, starter SPL and KQL queries, and a YARA stub. It does not call a model or validate the rules; the panel says so and offers **Copy Markdown**.
 
 ## Elastic SIEM
 

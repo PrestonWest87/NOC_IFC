@@ -19,7 +19,7 @@ type Result = { target: string; articles: HuntArticle[]; detection: string };
 /** Search ingested intelligence for a target and assemble a detection-package template from the matches. */
 export function HuntTab() {
   const [target, setTarget] = useState("");
-  const [days, setDays] = useState(30);
+  const [days, setDays] = useState(7);
   const [result, setResult] = useState<Result | null>(null);
 
   const hunt = useMutation({
@@ -51,8 +51,8 @@ export function HuntTab() {
               <Input value={target} onChange={e => setTarget(e.target.value)} placeholder="Volt Typhoon, Ivanti Connect Secure, LockBit 3.0" className="pl-9" required />
             </div>
           </Field>
-          <Field label={`History · ${days} days`} hint="7 to 30 days">
-            <input type="range" min={7} max={30} value={days} onChange={e => setDays(Number(e.target.value))} className="h-9 w-full accent-[var(--accent-cyan)]" aria-label="History in days" />
+          <Field label={`History · ${days} day${days === 1 ? "" : "s"}`} hint="1 to 7 days; articles are kept 7 days">
+            <input type="range" min={1} max={7} value={days} onChange={e => setDays(Number(e.target.value))} className="h-9 w-full accent-[var(--accent-cyan)]" aria-label="History in days" />
           </Field>
           <Button type="submit" variant="primary" icon={Search} loading={hunt.isPending} disabled={!target.trim()} className="md:mb-[22px]">Hunt</Button>
         </form>
@@ -61,7 +61,7 @@ export function HuntTab() {
       {result && (
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 xl:grid-cols-[minmax(340px,.75fr)_minmax(0,1.25fr)]">
           <Panel flush title={`Reports matching “${result.target}”`} description={`${result.articles.length} found · up to 30 returned`}>
-            {result.articles.length === 0 ? <EmptyState icon={Search} title="No matching reports" description="Try another spelling, fewer terms, or a longer history." /> : (
+            {result.articles.length === 0 ? <EmptyState icon={Search} title="No matching reports" description="Try another spelling or fewer terms." /> : (
               <ul className="max-h-[640px] divide-y divide-line overflow-y-auto">
                 {result.articles.map((article, index) => {
                   const link = safeUrl(article.link);

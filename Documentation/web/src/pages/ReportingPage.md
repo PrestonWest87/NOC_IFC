@@ -23,14 +23,14 @@ Reporting & Briefings page at `#/reporting` (page permission `Reporting & Briefi
 
 ## Daily Fusion
 
-- `GET /reporting/daily-briefings` (60 s), newest report date first. The **Archive** lists the dates; the newest is selected by default.
+- `GET /reporting/daily-briefings` (60 s), newest report date first. The **Archive** lists the dates (reports are kept 10 days, which its description notes); the newest is selected by default.
 - `report_date` is a Central calendar date serialized as local midnight without an offset, so the page reads its date part directly (converting from UTC would show the previous day).
 - **Generate yesterday's** (`Action: Generate Reports`): `POST /reporting/generate-daily`. The endpoint answers 200 with `status: "error"` when AI is disabled or generation fails; that shows an error toast. On success the archive refreshes and the newest report is selected. Regenerating a date replaces it.
 - **Broadcast** (`Action: Dispatch Exec Report`): `POST /reporting/broadcast` with `report_date` (`YYYY-MM-DD`), `content`, and `recipients`.
 
 ## Report builder
 
-1. **Sources**: `POST /reporting/search-articles` with `target` (up to 500 characters; terms separated by spaces, commas, or semicolons, quoted phrases, OR-combined) and `days_back` (1, 3, 7, 14, or 30). The server returns up to 30 matches and validates the terms; its error message is shown. All matches start selected.
+1. **Sources**: `POST /reporting/search-articles` with `target` (up to 500 characters; terms separated by spaces, commas, or semicolons, quoted phrases, OR-combined) and `days_back` (1, 3, or 7; articles are kept 7 days). The server returns up to 30 matches and validates the terms; its error message is shown. All matches start selected.
 2. **Report brief**: analyst (defaults to the user's name, up to 120 characters) and objective (up to 4,000). **Generate** (`Action: Generate Reports`) sends `POST /reporting/generate-custom` with the selected `article_ids`, `target`, `days_back`, `objective`, and `analyst`.
 3. **Progress**: polls `GET /reporting/generate-custom-status` every 2 s. The generation id (`custom_report_gen_id`) and the finished report (`custom_report_content`) are kept in `sessionStorage`, because the status endpoint returns a finished report only once; polling resumes and the report stays available after navigating away.
 4. **Generated report** (`Action: Dispatch Exec Report`): **Save** posts `POST /reporting/save-report` with the title (up to 200 characters), the user's name as author, and the content; **Email** posts `POST /reporting/broadcast-custom` with the title and content. **New report** clears the stored report.

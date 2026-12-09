@@ -7,9 +7,9 @@ import { formatDateInChicago } from "../../utils/timezone";
 import { TrendChart } from "../dashboard/TrendChart";
 import { bucketLabel, useKeywordArticles, useTimeline, weightTone, type KeywordStat } from "./keywordAnalysis";
 
-/** One keyword: weight and match count, a 30-day daily trend of matching articles, and the latest matches. */
+/** One keyword: weight and match count, a daily trend of matching articles over the 7-day article retention, and the latest matches. */
 export function KeywordDialog({ word, stat, onClose }: { word: string | null; stat?: KeywordStat; onClose: () => void }) {
-  const trend = useTimeline(30, word ?? "", "day");
+  const trend = useTimeline(7, word ?? "", "day");
   const articles = useKeywordArticles(word);
   const points = word ? (trend.data ?? []).map(point => ({ day: bucketLabel(point.date), matched: point.matched_articles })) : [];
 
@@ -18,7 +18,7 @@ export function KeywordDialog({ word, stat, onClose }: { word: string | null; st
       description={stat && <span className="inline-flex flex-wrap items-center gap-2">Weight <Badge tone={weightTone(stat.weight)}>{stat.weight}</Badge> · {stat.trigger_count.toLocaleString()} stored articles match</span>}>
       <div className="grid gap-5">
         <section aria-label="Matching articles per day">
-          <h3 className="mb-2 text-[10px] font-semibold tracking-[.1em] text-fg-muted uppercase">Matching articles per day · last 30 days</h3>
+          <h3 className="mb-2 text-[10px] font-semibold tracking-[.1em] text-fg-muted uppercase">Matching articles per day · last 7 days</h3>
           {trend.isLoading ? <Skeleton className="h-40" />
             : trend.isError ? <Notice tone="danger">{getApiErrorMessage(trend.error)}</Notice>
             : points.length < 2 ? <p className="text-xs text-fg-muted">Not enough days with articles to draw a trend.</p>

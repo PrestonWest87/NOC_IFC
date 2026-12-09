@@ -18,7 +18,8 @@ type Article = { id: number; title: string; source: string; score: number; publi
 type Progress = { stage?: string; message?: string; percent?: number };
 type GenerationStatus = { status: "ok" | "error" | "in_progress"; content?: string; message?: string; progress?: Progress };
 
-const DEPTHS = [{ id: "1", label: "1 day" }, { id: "3", label: "3 days" }, { id: "7", label: "7 days" }, { id: "14", label: "14 days" }, { id: "30", label: "30 days" }] as const;
+// Articles are kept 7 days, so a longer look-back would find nothing more.
+const DEPTHS = [{ id: "1", label: "1 day" }, { id: "3", label: "3 days" }, { id: "7", label: "7 days" }] as const;
 const DEFAULT_OBJECTIVE = "Write an evidence-based intelligence assessment explaining the threat, its operational significance to the target, confidence and gaps, and prioritized defensive actions.";
 // The status endpoint hands a finished report over once, so the id and the result are kept for the session.
 const GENERATION_KEY = "custom_report_gen_id";

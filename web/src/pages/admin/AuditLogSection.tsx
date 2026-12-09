@@ -52,7 +52,7 @@ export function AuditLogSection() {
             placeholder="Search users, pages, tabs, or events" aria-label="Search audit events" className="pl-9" />
         </label>
         <span className="text-[11px] text-fg-muted sm:ml-auto">
-          {events.length ? `${visible.length} of ${events.length} loaded events${audit.hasNextPage ? " · more available" : ""}` : "Newest events first"}
+          {events.length ? `${visible.length} of ${events.length} loaded events${audit.hasNextPage ? " · more available" : ""} · kept 30 days` : "Newest events first · kept 30 days"}
         </span>
         <Button size="sm" variant="ghost" icon={RefreshCw} loading={audit.isFetching} onClick={() => void audit.refetch()}>Refresh</Button>
       </div>

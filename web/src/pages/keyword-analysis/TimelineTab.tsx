@@ -2,14 +2,12 @@ import { useDeferredValue, useState } from "react";
 import { Search } from "lucide-react";
 import { Panel } from "../../components/ui/PageShell";
 import { Notice } from "../../components/ui/Badge";
-import { SegmentedControl, Skeleton } from "../../components/ui/Data";
+import { Skeleton } from "../../components/ui/Data";
 import { Input } from "../../components/ui/Form";
 import { getApiErrorMessage } from "../../utils/api";
 import { cx } from "../../utils/cx";
 import { TrendChart } from "../dashboard/TrendChart";
 import { bucketLabel, rangeLabel, useTimeline } from "./keywordAnalysis";
-
-const INTERVALS = [{ id: "day", label: "Day" }, { id: "week", label: "Week" }] as const;
 
 /**
  * Article volume over time, optionally for one keyword. Counts share one chart; the match rate (a percentage) and
@@ -17,9 +15,8 @@ const INTERVALS = [{ id: "day", label: "Day" }, { id: "week", label: "Week" }] a
  */
 export function TimelineTab({ days }: { days: number }) {
   const [keyword, setKeyword] = useState("");
-  const [interval, setInterval] = useState<"day" | "week">("day");
   const filter = useDeferredValue(keyword.trim());
-  const query = useTimeline(days, filter, interval);
+  const query = useTimeline(days, filter, "day"); // daily only: 7-day article retention leaves a weekly series one or two points
   const points = (query.data ?? []).map(point => ({
     when: bucketLabel(point.date), total: point.total_articles, matched: point.matched_articles, rate: point.match_rate, score: point.avg_score,
   }));
@@ -32,16 +29,15 @@ export function TimelineTab({ days }: { days: number }) {
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted" aria-hidden />
           <Input type="search" value={keyword} onChange={event => setKeyword(event.target.value)} maxLength={200} placeholder="Filter by keyword (optional)" aria-label="Filter by keyword" className="pl-9" />
         </label>
-        <SegmentedControl label="Interval" options={INTERVALS} value={interval} onChange={setInterval} />
         <span className="text-[11px] text-fg-muted sm:ml-auto">Across {rangeLabel(days)} · days are UTC</span>
       </div>
 
       {query.isError && <Notice tone="danger">{getApiErrorMessage(query.error, "The timeline could not be loaded.")}</Notice>}
       {query.isLoading ? <Skeleton className="h-96" /> : points.length < 2 ? (
-        <Panel><p className="py-10 text-center text-xs text-fg-muted">Not enough {interval === "day" ? "days" : "weeks"} with articles to draw a trend.</p></Panel>
+        <Panel><p className="py-10 text-center text-xs text-fg-muted">Not enough days with articles to draw a trend.</p></Panel>
       ) : (
         <div className={cx("grid gap-5 transition-opacity", query.isPlaceholderData && "opacity-60")}>
-          <Panel title="Article volume" description={`All stored articles and those ${filter ? `matching “${filter}”` : "matching any keyword"}, per ${interval}`}>
+          <Panel title="Article volume" description={`All stored articles and those ${filter ? `matching “${filter}”` : "matching any keyword"}, per day`}>
             <TrendChart data={points} xKey="when" height={280} series={[
               { key: "total", name: "All articles", color: "var(--text-muted)" },
               { key: "matched", name: matchedName, color: "var(--accent-cyan)" },

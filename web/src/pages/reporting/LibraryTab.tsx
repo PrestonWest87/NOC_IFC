@@ -50,7 +50,7 @@ export function LibraryTab({ canDelete }: { canDelete: boolean }) {
         </label>
         {reports.data && (
           <span className="text-[11px] text-fg-muted sm:ml-auto">
-            {visible.length === reports.data.length ? `${visible.length} reports` : `${visible.length} of ${reports.data.length} reports`}
+            {visible.length === reports.data.length ? `${visible.length} reports` : `${visible.length} of ${reports.data.length} reports`} · deleted after 30 days
           </span>
         )}
       </div>

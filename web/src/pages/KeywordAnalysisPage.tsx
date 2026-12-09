@@ -22,7 +22,7 @@ const RANGED = new Set<TabId>(["overview", "categories", "timeline"]);
 export function KeywordAnalysisPage() {
   const { user } = useAuth();
   const [tab, setTab] = useTabParam(TABS);
-  const [range, setRange] = useState<RangeId>("30");
+  const [range, setRange] = useState<RangeId>("7");
   const [category, setCategory] = useState<string | null>(null);
   const [keyword, setKeyword] = useState<{ word: string; stat?: KeywordStat } | null>(null);
   const days = Number(range);

@@ -71,7 +71,7 @@ export function DailyFusionTab({ canGenerate, canDispatch }: { canGenerate: bool
   const day = reportDay(selected);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[240px_minmax(0,1fr)]">
-      <Panel flush title="Archive" description={`${list.length} ${list.length === 1 ? "report" : "reports"}`}>
+      <Panel flush title="Archive" description={`${list.length} ${list.length === 1 ? "report" : "reports"} · kept 10 days`}>
         <nav aria-label="Daily Fusion reports" className="max-h-[70vh] overflow-y-auto py-1">
           {list.map(briefing => {
             const current = briefing.id === selected.id;

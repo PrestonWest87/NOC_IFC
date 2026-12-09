@@ -82,7 +82,7 @@ Weather preferences are per authenticated user. Atmos Weather includes site fore
 
 Three URL-backed tabs (`?tab=ioc|hunt|siem`): Global IOC matrix, Deep hunt, and Elastic SIEM, split into `pages/threat-hunting/`. The IOC matrix reads extracted indicators for a 3, 7, 14, or 30 day window (72 hours by default), with search, type filtering via the indicator mix, formula-safe CSV export, and a detail panel with source articles and external pivots. See [ThreatHuntingPage](web/src/pages/ThreatHuntingPage.md).
 
-Deep Hunt searches article title, summary, and full content by an OR combination of parsed terms over 1–30 days (the UI offers 7–30 days) and displays all of at most 30 matches. `buildDetectionPackage()` is a frontend template generator: it excerpts results, extracts CVE-shaped strings, and creates generic Splunk/Elastic query and YARA stub text. It does **not** call an LLM or validate generated detection rules.
+Deep Hunt searches article title, summary, and full content by an OR combination of parsed terms over 1–30 days (the UI offers 1–7 days, matching the 7-day article retention) and displays all of at most 30 matches. `buildDetectionPackage()` is a frontend template generator: it excerpts results, extracts CVE-shaped strings, and creates generic Splunk/Elastic query and YARA stub text. It does **not** call an LLM or validate generated detection rules.
 
 Elastic SIEM displays a local cache of high-severity events. Manual synchronization requires the SIEM tab and `Action: Manually Sync Data`; AI triage requires the legacy `Action: Trigger AI Functions` grant and sends at most 50 bounded events.
 
@@ -111,7 +111,7 @@ Three URL-backed tabs: Daily Fusion (`daily`), Report builder (`builder`), and S
 
 ### Keyword Analysis
 
-Five URL-backed tabs: Overview, Keywords, Categories, Timeline, and Cross-reference; see [KeywordAnalysisPage](web/src/pages/KeywordAnalysisPage.md). The page reads persisted analytics from `/keyword-analysis/*` and does not re-run scoring in the browser. Ranked figures use one-hue bar lists, the timeline splits counts, match rate, and average score into separate charts (no second y-axis), and the cross-reference is a one-hue heatmap; keywords open a dialog with their 30-day trend and latest articles. Recategorization processes stored articles in server batches and requires the legacy `Action: Trigger AI Functions` grant.
+Five URL-backed tabs: Overview, Keywords, Categories, Timeline, and Cross-reference; see [KeywordAnalysisPage](web/src/pages/KeywordAnalysisPage.md). The page reads persisted analytics from `/keyword-analysis/*` and does not re-run scoring in the browser. Ranked figures use one-hue bar lists, the timeline splits counts, match rate, and average score into separate charts (no second y-axis), and the cross-reference is a one-hue heatmap; keywords open a dialog with their 7-day trend and latest articles. Recategorization processes stored articles in server batches and requires the legacy `Action: Trigger AI Functions` grant.
 
 ### Account settings and Admin
 
