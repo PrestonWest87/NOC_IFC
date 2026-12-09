@@ -7,7 +7,7 @@ export type Json = any;
 export type RGBA = [number, number, number, number];
 
 /** Monitored location from `/regional/locations`. */
-export type Location = { id?: number; name: string; loc_type?: string; district?: string; priority?: string | number; lat: number; lon: number; current_spc_risk?: string };
+export type Location = { id?: number; name: string; loc_type?: string; district?: string; priority?: string | number; lat: number | null; lon: number | null; current_spc_risk?: string };
 
 /** Affected-site row from compile-map position 4 (keys as the backend writes them). */
 export type AffectedSite = {

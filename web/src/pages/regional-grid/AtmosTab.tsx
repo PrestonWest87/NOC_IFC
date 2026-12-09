@@ -139,10 +139,14 @@ function Forecast({ sites }: { sites: Location[] }) {
   const names = sites.map(site => site.name).filter(Boolean);
   const siteName = names.includes(chosen) ? chosen : names.includes(DEFAULT_SITE) ? DEFAULT_SITE : names[0] ?? "";
   const site = sites.find(item => item.name === siteName);
-  const valid = Number.isFinite(Number(site?.lat)) && Number.isFinite(Number(site?.lon));
+  const latitude = site?.lat;
+  const longitude = site?.lon;
+  const hasCoordinates = latitude != null && longitude != null;
+  const valid = typeof latitude === "number" && Number.isFinite(latitude) && latitude >= -90 && latitude <= 90
+    && typeof longitude === "number" && Number.isFinite(longitude) && longitude >= -180 && longitude <= 180;
   const query = useQuery({
-    queryKey: ["regional-forecast", siteName, site?.lat, site?.lon],
-    queryFn: () => api.get<Period[]>("/regional/forecast", { params: { lat: site!.lat, lon: site!.lon } }).then(r => r.data),
+    queryKey: ["regional-forecast", siteName, latitude, longitude],
+    queryFn: () => api.get<Period[]>("/regional/forecast", { params: { lat: latitude!, lon: longitude! } }).then(r => r.data),
     enabled: !!site && valid, refetchInterval: 300000, staleTime: 240000, refetchOnWindowFocus: false,
   });
   const periods = Array.isArray(query.data) ? query.data.slice(0, 14) : [];
@@ -155,8 +159,11 @@ function Forecast({ sites }: { sites: Location[] }) {
         </Select>
       )}>
       {!site ? <p className="text-xs text-fg-muted">No monitored locations match the current filters.</p>
+        : !hasCoordinates ? <Notice tone="warning">This facility has no saved latitude/longitude. Update it in Administration → Facilities & sites.</Notice>
+        : !valid ? <Notice tone="warning">This facility has invalid coordinates. Latitude must be -90–90 and longitude -180–180.</Notice>
         : query.isLoading ? <Skeleton className="h-44" />
-        : periods.length === 0 ? <Notice tone="warning">Forecast unavailable for this location. Check that its coordinates are exact.</Notice>
+        : query.isError ? <Notice tone="danger">{getApiErrorMessage(query.error, "The National Weather Service forecast request failed.")}</Notice>
+        : periods.length === 0 ? <Notice tone="warning">The National Weather Service returned no forecast for this location. Check the API logs for the lookup result.</Notice>
         : (
           <>
             <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">

@@ -283,6 +283,8 @@ Authenticated body is a JSON array of alert-type strings, for example `["Tornado
 
 ### GET /regional/forecast?lat=34.8&lon=-92.2
 
+Requires `Tab: Regional Grid -> Atmos Weather`. `lat` and `lon` must be finite WGS84 numbers in `[-90,90]` and `[-180,180]`; invalid ranges return 422. Returns forecast periods or JSON `null` if the NWS point/forecast lookup is unavailable. Failed NWS lookups are logged and are not cached.
+
 ### GET /regional/weather-alerts-log
 
 ### GET /regional/site-types

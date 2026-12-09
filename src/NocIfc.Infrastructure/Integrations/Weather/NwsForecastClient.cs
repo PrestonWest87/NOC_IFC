@@ -1,13 +1,17 @@
 using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
 using NocIfc.Application.Abstractions.Regional;
 
 namespace NocIfc.Infrastructure.Integrations.Weather;
 
 public sealed record NwsForecastConfiguration(string UserAgent, string DefaultAdminEmail);
 
-public sealed class NwsForecastClient(HttpClient httpClient, NwsForecastConfiguration configuration)
+public sealed class NwsForecastClient(
+    HttpClient httpClient,
+    NwsForecastConfiguration configuration,
+    ILogger<NwsForecastClient> logger)
     : INwsForecastProvider
 {
     private const int MaxResponseBytes = 4 * 1024 * 1024;
@@ -35,6 +39,10 @@ public sealed class NwsForecastClient(HttpClient httpClient, NwsForecastConfigur
         }
 
         var forecast = await FetchAsync(latitude, longitude, cancellationToken);
+        if (forecast is null)
+        {
+            return null;
+        }
         lock (CacheLock)
         {
             if (ForecastCache.Count >= 128 && !ForecastCache.ContainsKey(key))
@@ -58,6 +66,7 @@ public sealed class NwsForecastClient(HttpClient httpClient, NwsForecastConfigur
             var forecastUrl = point?.RootElement.GetProperty("properties").GetProperty("forecast").GetString();
             if (!TryGetForecastUri(forecastUrl, out var forecastUri))
             {
+                logger.LogWarning("NWS point lookup did not provide a supported forecast URL.");
                 return null;
             }
 
@@ -67,6 +76,7 @@ public sealed class NwsForecastClient(HttpClient httpClient, NwsForecastConfigur
                 || !properties.TryGetProperty("periods", out var periods)
                 || periods.ValueKind != JsonValueKind.Array)
             {
+                logger.LogWarning("NWS forecast response did not contain forecast periods.");
                 return null;
             }
             return periods.GetRawText();
@@ -75,8 +85,9 @@ public sealed class NwsForecastClient(HttpClient httpClient, NwsForecastConfigur
         {
             throw;
         }
-        catch (Exception)
+        catch (Exception exception)
         {
+            logger.LogWarning(exception, "NWS forecast lookup failed for a monitored location.");
             return null;
         }
     }
@@ -95,9 +106,15 @@ public sealed class NwsForecastClient(HttpClient httpClient, NwsForecastConfigur
 
         using var response = await httpClient.SendAsync(
             request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-        if (!response.IsSuccessStatusCode
-            || response.Content.Headers.ContentLength is > MaxResponseBytes)
+        if (!response.IsSuccessStatusCode)
         {
+            var lookup = uri.AbsolutePath.StartsWith("/points/", StringComparison.Ordinal) ? "point lookup" : "forecast request";
+            logger.LogWarning("NWS {Lookup} returned HTTP {StatusCode}.", lookup, (int)response.StatusCode);
+            return null;
+        }
+        if (response.Content.Headers.ContentLength is > MaxResponseBytes)
+        {
+            logger.LogWarning("NWS response exceeded the {MaxBytes}-byte size limit.", MaxResponseBytes);
             return null;
         }
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
@@ -112,6 +129,7 @@ public sealed class NwsForecastClient(HttpClient httpClient, NwsForecastConfigur
             }
             if (buffer.Length + read > MaxResponseBytes)
             {
+                logger.LogWarning("NWS response exceeded the {MaxBytes}-byte size limit.", MaxResponseBytes);
                 return null;
             }
             buffer.Write(chunk, 0, read);

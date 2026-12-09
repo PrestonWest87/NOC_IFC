@@ -104,6 +104,10 @@ Check the selected provider, model, endpoint reachability from the API container
 
 Check Worker logs and cached GeoJSON timestamps. Confirm external NWS/SPC/USGS access and site latitude/longitude. The compile-map response is positional; a frontend/backend mismatch can render valid data incorrectly. Verify the six response positions in [Architecture](ARCHITECTURE.md) and inspect the browser network response.
 
+## Atmos Weather Forecast Is Unavailable
+
+The seven-day forecast needs a saved numeric latitude and longitude for the selected monitored site. The tab now distinguishes missing/out-of-range coordinates from a failed NWS lookup. For provider failures, check API logs for the NWS point-lookup or forecast HTTP status; failed results are not cached, so a later poll retries automatically. A known Little Rock point should resolve through `https://api.weather.gov/points/{lat},{lon}`.
+
 ## Recovery Escalation
 
 If a restart does not resolve the issue, preserve logs and database backup, identify the first failing timestamp, compare API/worker/webhook versions, and isolate external dependencies with a direct connectivity test. Do not reset the database as a first response.

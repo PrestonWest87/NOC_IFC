@@ -68,5 +68,5 @@ All filtered sites with type, district, priority, and current SPC risk, sorted b
 
 - **Watch list**: NWS event types (a fixed list plus active events) saved per user with `GET` / `POST /regional/weather-prefs`. Edits stay local until saved; **Browser notifications** requests notification permission.
 - **Watched alerts**: current NWS features matching the watch list (up to 20 shown).
-- **7-day site forecast**: `GET /regional/forecast?lat&lon` (5 min) for a filtered site, defaulting to `LR - Campus`, with a collapsible detailed forecast.
+- **7-day site forecast**: `GET /regional/forecast?lat&lon` (5 min) for a filtered site, defaulting to `LR - Campus`, with a collapsible detailed forecast. Missing/out-of-range coordinates are called out separately; an NWS lookup failure is not presented as a coordinate error.
 - **SPC convective outlooks** Day 1–3 on a map, and a Windy.com live radar embed.
