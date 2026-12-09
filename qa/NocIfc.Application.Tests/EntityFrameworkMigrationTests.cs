@@ -145,6 +145,21 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "column users.favorites type=TEXT notnull=0 default=null pk=0",
     ];
 
+    // AddAlertTriggerDaily: per-day alert trigger counts (resolutions excluded) that outlive alert retention.
+    private static readonly string[] AlertTriggerDailyLines =
+    [
+        "autoincrement alert_trigger_daily",
+        "column alert_trigger_daily.device_type type=TEXT notnull=0 default=null pk=0",
+        "column alert_trigger_daily.id type=INTEGER notnull=1 default=null pk=1",
+        "column alert_trigger_daily.last_triggered_at type=DATETIME notnull=1 default=null pk=0",
+        "column alert_trigger_daily.node_name type=TEXT notnull=1 default='' pk=0",
+        "column alert_trigger_daily.site type=TEXT notnull=1 default='' pk=0",
+        "column alert_trigger_daily.trigger_count type=INTEGER notnull=1 default=0 pk=0",
+        "column alert_trigger_daily.trigger_date type=DATETIME notnull=1 default=null pk=0",
+        "index alert_trigger_daily(trigger_date,node_name,site) unique=1 origin=c",
+        "table alert_trigger_daily",
+    ];
+
     private static IReadOnlyList<string> LatestSchema() => SchemaSnapshot.AlembicBaseline()
         .Where(line => !RemovedGmailColumns.Any(column => line.StartsWith($"column system_config.{column} ", StringComparison.Ordinal)))
         .Concat(ResourceManagementLines)
@@ -155,6 +170,7 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         .Concat(UserClockLines)
         .Concat(SapStatusFeedLines)
         .Concat(UserFavoritesLines)
+        .Concat(AlertTriggerDailyLines)
         .Order(StringComparer.Ordinal)
         .ToArray();
 
@@ -590,6 +606,43 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
                       + "CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL, CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num)); "
                       + $"INSERT INTO alembic_version VALUES ('{DatabaseMigrator.AdoptedAlembicRevision}');");
         return path;
+    }
+
+    [Fact]
+    public void AlertTriggerDailyBackfillsOneTriggerPerRetainedAlert()
+    {
+        var path = NewPath();
+        using (var context = NocIfcDbContext.Create(path))
+        {
+            context.GetService<IMigrator>().Migrate("20261208190148_AddUserFavorites");
+        }
+        Execute(path, """
+            INSERT INTO solarwinds_alerts (node_name, mapped_location, device_type, status, received_at) VALUES
+                ('rtr-a', 'Hut A', 'Router', 'Resolved', '2026-12-01 08:00:00.000000'),
+                ('rtr-a', 'Hut A', 'Router', 'Down', '2026-12-01 09:30:00.000000'),
+                ('rtr-a', 'Hut A', 'Router', 'Down', '2026-12-02 01:00:00.000000'),
+                (NULL, NULL, NULL, 'Down', '2026-12-02 02:00:00.000000');
+            """);
+        DatabaseMigrator.Migrate(path);
+        Assert.Equal(
+            "2026-12-01 00:00:00.000000|rtr-a|Hut A|2|2026-12-01 09:30:00.000000;2026-12-02 00:00:00.000000|||1|2026-12-02 02:00:00.000000;2026-12-02 00:00:00.000000|rtr-a|Hut A|1|2026-12-02 01:00:00.000000",
+            Scalar(path, """
+                SELECT group_concat(row, ';') FROM (
+                    SELECT trigger_date || '|' || node_name || '|' || site || '|' || trigger_count || '|' || last_triggered_at AS row
+                    FROM alert_trigger_daily ORDER BY trigger_date, node_name)
+                """));
+    }
+
+    [Fact]
+    public void EnableIncrementalVacuumSwitchesOnceAndKeepsData()
+    {
+        var path = NewPath();
+        DatabaseMigrator.Migrate(path);
+        Execute(path, "INSERT INTO dashboard_metric_history (recorded_hour) VALUES ('2026-12-01 10:00:00.000000')");
+        Assert.True(DatabaseMigrator.EnableIncrementalVacuum(path));
+        Assert.False(DatabaseMigrator.EnableIncrementalVacuum(path));
+        Assert.Equal(2L, Scalar(path, "PRAGMA auto_vacuum"));
+        Assert.Equal(1L, Scalar(path, "SELECT COUNT(*) FROM dashboard_metric_history"));
     }
 
     private string NewPath() => Path.Combine(_directory, $"{Guid.NewGuid():N}.db");

@@ -29,6 +29,11 @@ public sealed class SqliteSolarWindsWebhookStoreTests
                     id INTEGER PRIMARY KEY, timestamp DATETIME, source TEXT, event_type TEXT,
                     message TEXT, site_name TEXT
                 );
+                CREATE TABLE alert_trigger_daily (
+                    id INTEGER PRIMARY KEY, trigger_date DATETIME NOT NULL, node_name TEXT NOT NULL, site TEXT NOT NULL,
+                    device_type TEXT, trigger_count INTEGER NOT NULL, last_triggered_at DATETIME NOT NULL
+                );
+                CREATE UNIQUE INDEX ix_alert_trigger_daily_date_node_site ON alert_trigger_daily (trigger_date, node_name, site);
                 """;
             await setup.ExecuteNonQueryAsync();
         }
@@ -60,6 +65,14 @@ public sealed class SqliteSolarWindsWebhookStoreTests
         Assert.Equal(5, Convert.ToInt32(Scalar(databasePath, "SELECT COUNT(*) FROM timeline_events")));
         Assert.Equal("Webhook", Scalar(databasePath, "SELECT source FROM timeline_events LIMIT 1"));
         Assert.Equal("Central NOC", Scalar(databasePath, "SELECT site_name FROM timeline_events LIMIT 1"));
+
+        // Two triggers at Central NOC and one at Remote NOC; neither resolution counts.
+        Assert.Equal("Central NOC=2;Remote NOC=1", Scalar(databasePath,
+            "SELECT group_concat(site || '=' || trigger_count, ';') FROM (SELECT * FROM alert_trigger_daily ORDER BY site)"));
+        Assert.Equal("2026-05-02 00:00:00.000000", Scalar(databasePath, "SELECT DISTINCT trigger_date FROM alert_trigger_daily"));
+        await store.PersistAsync(alert, "{}", now.AddDays(1), CancellationToken.None);
+        Assert.Equal(3, Convert.ToInt32(Scalar(databasePath, "SELECT COUNT(*) FROM alert_trigger_daily")));
+        Assert.Equal(4, Convert.ToInt32(Scalar(databasePath, "SELECT SUM(trigger_count) FROM alert_trigger_daily")));
     }
 
     private static object? Scalar(string databasePath, string query)

@@ -60,7 +60,7 @@ public sealed class AiopsRcaAnalysisEngine
             pair => pair.Key,
             pair => CalculateRootCause(pair.Key, pair.Value, sites, context, fleetOutages),
             StringComparer.Ordinal);
-        var chronicInsights = canViewChronicInsights ? GenerateChronicInsights(context.RecentAlerts) : null;
+        var chronicInsights = canViewChronicInsights ? GenerateChronicInsights(context.TriggerHistory) : null;
         return new AiopsRcaAnalysisResult(
             clusters, fleetOutages, rootCauses, events, canViewChronicInsights, chronicInsights,
             context.CloudOutages.Count, context.ActiveWeather.Count);
@@ -395,28 +395,25 @@ public sealed class AiopsRcaAnalysisEngine
             "Unknown", patientZero.NodeName ?? "Unknown", cascadeSeconds > 0 ? $"{cascadeSeconds}s" : "Simultaneous");
     }
 
-    private static AiopsChronicInsights? GenerateChronicInsights(IReadOnlyList<AiopsHistoricalAlertEntry> alerts)
+    private static AiopsChronicInsights? GenerateChronicInsights(IReadOnlyList<AiopsAlertTriggerCount> history)
     {
         var nodeCounts = new Dictionary<string, int>(StringComparer.Ordinal);
         var nodeMetadata = new Dictionary<string, (string? DeviceType, string Site)>(StringComparer.Ordinal);
         var nodeOrder = new List<string>();
         var siteCounts = new Dictionary<string, int>(StringComparer.Ordinal);
         var siteOrder = new List<string>();
-        foreach (var alert in alerts)
+        foreach (var entry in history)
         {
-            var payload = ParsePayload(alert.RawPayloadJson);
-            var custom = GetObject(payload, "Custom_Properties_Universal");
-            var site = FirstTruthy(GetText(custom, "Site"), alert.MappedLocation) ?? "Unknown";
-            if ((alert.Status ?? "None").Contains("resolved", StringComparison.OrdinalIgnoreCase)) continue;
-            if (alert.NodeName is not null)
+            var site = string.IsNullOrEmpty(entry.Site) ? "Unknown" : entry.Site;
+            if (entry.NodeName.Length > 0)
             {
-                if (!nodeCounts.ContainsKey(alert.NodeName))
+                if (!nodeCounts.ContainsKey(entry.NodeName))
                 {
-                    nodeOrder.Add(alert.NodeName);
-                    nodeMetadata.Add(alert.NodeName, (alert.DeviceType, site));
-                    nodeCounts.Add(alert.NodeName, 0);
+                    nodeOrder.Add(entry.NodeName);
+                    nodeMetadata.Add(entry.NodeName, (entry.DeviceType, site));
+                    nodeCounts.Add(entry.NodeName, 0);
                 }
-                nodeCounts[alert.NodeName]++;
+                nodeCounts[entry.NodeName] += entry.TriggerCount;
             }
             if (site != "Unknown")
             {
@@ -425,7 +422,7 @@ public sealed class AiopsRcaAnalysisEngine
                     siteOrder.Add(site);
                     siteCounts.Add(site, 0);
                 }
-                siteCounts[site]++;
+                siteCounts[site] += entry.TriggerCount;
             }
         }
         if (nodeCounts.Count == 0 && siteCounts.Count == 0) return null;
@@ -439,7 +436,7 @@ public sealed class AiopsRcaAnalysisEngine
         var forecast = new List<string>();
         if (nodes.FirstOrDefault() is { IncidentCount: > 5 } topNode)
         {
-            forecast.Add($"[CRITICAL] **CRITICAL FLAP DETECTED:** Node `{topNode.NodeName}` is exhibiting severe chronic instability with {topNode.IncidentCount} logged incidents this week. Recommend immediate hardware diagnostic or circuit test.");
+            forecast.Add($"[CRITICAL] **CRITICAL FLAP DETECTED:** Node `{topNode.NodeName}` is exhibiting severe chronic instability with {topNode.IncidentCount} alert triggers in the last 60 days. Recommend immediate hardware diagnostic or circuit test.");
         }
         if (sites.FirstOrDefault() is { IncidentCount: > 15 } topSite)
         {
@@ -449,7 +446,7 @@ public sealed class AiopsRcaAnalysisEngine
         {
             forecast.Add("[OK] Telemetry indicates normal operational limits. Devices are stable and no immediate predictive maintenance is required.");
         }
-        return new AiopsChronicInsights(nodes, sites, forecast);
+        return new AiopsChronicInsights(nodes, sites, forecast, siteCounts);
     }
 
     private static JsonElement ParsePayload(string? json)

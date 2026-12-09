@@ -46,6 +46,24 @@ public static class DatabaseMigrator
         return pending;
     }
 
+    /// <summary>
+    /// Switches the database to auto_vacuum=INCREMENTAL once, so the Worker's retention cleanup can return freed
+    /// pages to the filesystem. The one-time VACUUM rewrites the file: it needs free disk space about the size of
+    /// the database and must run before the other hosts open it. Returns whether the switch happened.
+    /// </summary>
+    public static bool EnableIncrementalVacuum(string databasePath, ILogger? logger = null)
+    {
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = databasePath, Pooling = false }.ToString());
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA auto_vacuum";
+        if (Convert.ToInt64(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture) == 2) return false;
+        (logger ?? NullLogger.Instance).LogInformation("Enabling incremental auto-vacuum on {Path}; this rewrites the database once.", databasePath);
+        command.CommandText = "PRAGMA auto_vacuum = INCREMENTAL; VACUUM;";
+        command.ExecuteNonQuery();
+        return true;
+    }
+
     private static bool AdoptAlembicDatabase(NocIfcDbContext context)
     {
         var connection = (SqliteConnection)context.Database.GetDbConnection();

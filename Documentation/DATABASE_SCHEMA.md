@@ -4,7 +4,7 @@
 > **Active runtime:** C# API/Worker/Webhook over SQLite through raw-SQL stores in `NocIfc.Infrastructure.Persistence.Sqlite` and the EF Core model `NocIfcDbContext`
 > **Last aligned with dev runtime:** 2026-12-01
 
-The 50-table inventory and column names reflect the shared SQLite schema used by the C# runtime. EF migrations define the persisted schema. The EF entity model mirrors it, and the raw-SQL stores issue explicit SQL against the same tables.
+The 51-table inventory and column names reflect the shared SQLite schema used by the C# runtime. EF migrations define the persisted schema. The EF entity model mirrors it, and the raw-SQL stores issue explicit SQL against the same tables.
 
 ---
 
@@ -624,6 +624,20 @@ The Global Dashboards Operational trendlines. The `dashboard_metric_history` Wor
 | `dispatched_at` | DateTime | YES | NULL | — | — |
 | `onpage_sent_at` | DateTime | YES | NULL | — | Successful page time for this active node incident; added in revision `20261013_0005` |
 
+### 2.21a `alert_trigger_daily` — SolarWinds Alert Trigger Counts
+
+How many times each node at each site raised a SolarWinds alert on one UTC day. `SqliteSolarWindsWebhookStore` increments the row in the same transaction that inserts a new alert; resolution events never count, so the total is the number of genuine issues. Rows are kept 365 days, well beyond the 7-day retention of resolved alerts, and feed AIOps Predictive analytics (60-day offending nodes and hotspots) and the Global correlation sitrep's per-site repeat history. Migration `AddAlertTriggerDaily` backfilled one trigger per alert row retained at upgrade time.
+
+| Column | Type | Nullable | Default | Index | Constraints |
+|---|---|---|---|---|---|
+| `id` | Integer | NO | autoincrement | PK | PRIMARY KEY |
+| `trigger_date` | DateTime | NO | — | YES (unique with node/site) | UTC day start |
+| `node_name` | String | NO | `''` | YES (unique with date/site) | Normalized SolarWinds node name |
+| `site` | String | NO | `''` | YES (unique with date/node) | Alert site (`solarwinds_alerts.mapped_location`) |
+| `device_type` | String | YES | NULL | — | Latest normalized device type |
+| `trigger_count` | Integer | NO | `0` | — | Alerts raised that day (resolutions excluded) |
+| `last_triggered_at` | DateTime | NO | — | — | Most recent trigger that day |
+
 ### 2.22 `timeline_events` — Unified Event Timeline
 
 | Column | Type | Nullable | Default | Index | Constraints |
@@ -799,7 +813,7 @@ Stores only a hash of the random reset token, its approved request/user, creatio
 
 ### 2.34 `account_audit_events` — Account and Security Audit Trail
 
-Stores actor, affected account, event type, structured details, and timestamp for account and resource changes, settings/email operations, recovery decisions, and page/sub-tab views. Page views identify the authorized page, route, and selected tab in `event_detail`; all history is retained and read through the permission-gated Audit Log endpoint.
+Stores actor, affected account, event type, structured details, and timestamp for account and resource changes, settings/email operations, recovery decisions, and page/sub-tab views. Page views identify the authorized page, route, and selected tab in `event_detail`; events are kept 30 days and read through the permission-gated Audit Log endpoint.
 
 | Column | Type | Nullable | Default | Index / constraint |
 |---|---|---|---|---|
@@ -878,7 +892,7 @@ Stores administrator-managed plain-text signatures. Deactivation preserves histo
 
 ### 2.39 `operational_emails` — Composed Messages and Persistent Schedules (28 columns)
 
-Stores a message/signature snapshot, one-time or recurring schedule definition, delivery status, and an optional parent link for maintenance close-out or fiber-outage follow-up/resolution. Recurring sends retain one parent schedule row and create a delivery row for each occurrence. Morning Report refreshes its source body at send time; each delivery row captures the exact body delivered.
+Stores a message/signature snapshot, one-time or recurring schedule definition, delivery status, and an optional parent link for maintenance close-out or fiber-outage follow-up/resolution. Recurring sends retain one parent schedule row and create a delivery row for each occurrence. Finished messages, and delivery rows, are purged after 30 days (see retention below). Morning Report refreshes its source body at send time; each delivery row captures the exact body delivered.
 
 | Column | Type | Nullable | Default | Index / constraint |
 |---|---|---|---|---|
@@ -1184,6 +1198,7 @@ Entries may group independent indexes for brevity; a grouped row does not imply 
 | `daily_briefings` | `report_date` | UNIQUE | One-per-day |
 | `daily_threat_scores` | `record_date` | UNIQUE | One-per-day |
 | `dashboard_metric_history` | `recorded_hour` | UNIQUE | One-per-hour |
+| `alert_trigger_daily` | `trigger_date`, `node_name`, `site` | UNIQUE | One row per node/site/day; upsert target |
 | `feed_sources` | `url` | UNIQUE | Dedup on ingest |
 | `keywords` | `word` | UNIQUE | Keyword lookup |
 | `saved_reports` | `title` | B-tree | Title search |
@@ -1342,24 +1357,35 @@ Centralized retention is enforced by the hourly **`database_maintenance` C# Work
 | Table | Retention Rule | SQL Logic |
 |---|---|---|
 | `articles` | **Unpinned score < 50 older than 3 days:** delete | `WHERE score < 50 AND published_date < now()-3d AND is_pinned = False` |
-| `articles` | **Unpinned > 30 days:** delete | `WHERE published_date < now()-30d AND is_pinned = False` |
-| `solarwinds_alerts` | **> 60 days:** delete | `WHERE received_at < now()-60d` |
+| `articles` | **Unpinned > 7 days:** delete | `WHERE published_date < now()-7d AND is_pinned = False` |
+| `solarwinds_alerts` | **Resolved > 7 days:** delete | `WHERE status = 'Resolved' AND COALESCE(resolved_at, received_at) < now()-7d`; unresolved alerts are never deleted |
+| `alert_trigger_daily` | **> 365 days:** delete | `WHERE trigger_date < now()-365d` |
 | `regional_hazards` | **Non-active > 48 hours:** delete | `WHERE status != 'active' AND updated_at < now()-48h`; verified active NWS messages are retained through CAP expiry/update/cancel |
 | `regional_outages` | **> 12 hours:** delete | `WHERE detected_at < now()-12h` |
 | `bgp_anomalies` | **> 12 hours:** delete | `WHERE detected_at < now()-12h` |
-| `dashboard_metric_history` | **> 30 days:** delete | `WHERE recorded_hour < now()-30d` |
+| `dashboard_metric_history` | **> 7 days:** delete | `WHERE recorded_hour < now()-7d` |
 | `cve_items` | **> 7 days:** delete | `WHERE date_added < now()-7d` |
 | `cloud_outages` | **Resolved > 24 hours:** delete | `WHERE is_resolved=True AND updated_at < now()-24h` |
 | `cloud_outages` | **Unresolved > 14 days:** delete | `WHERE is_resolved=False AND updated_at < now()-14d` |
 | `crime_incidents` | **> 7 days:** delete | `WHERE timestamp < now()-7d` |
 | `extracted_iocs` | **Orphaned (no parent article):** delete | `WHERE article_id NOT IN (SELECT id FROM articles)` |
-| `internal_risk_snapshots` | **> 90 days:** delete | `WHERE timestamp < now()-90d` |
-| `timeline_events` | **> 90 days:** delete | `WHERE timestamp < now()-90d` |
+| `internal_risk_snapshots` | **> 30 days:** delete | `WHERE timestamp < now()-30d` |
+| `timeline_events` | **> 7 days:** delete | `WHERE timestamp < now()-7d` |
+| `daily_briefings` | **> 10 days:** delete | `WHERE report_date < now()-10d` |
+| `daily_threat_scores` | **> 30 days:** delete | `WHERE record_date < now()-30d` |
+| `saved_reports` | **> 30 days:** delete | `WHERE created_at < now()-30d` |
+| `account_audit_events` | **> 30 days:** delete | `WHERE created_at < now()-30d` |
+| `shift_logs` | **Soft-deleted > 30 days:** delete | `WHERE is_deleted = 1 AND created_at < now()-30d`; active entries are kept |
+| `operational_emails` | **Finished > 30 days:** delete | Status not `scheduled`/`active`/`processing`/`sending` and `updated_at < now()-30d`, except ancestors (`parent_email_id` chain) of a kept message |
+| `operational_email_deliveries` | **> 30 days or orphaned:** delete | `WHERE attempted_at < now()-30d` or the message was deleted |
+| `operational_email_attachments` | **Orphaned:** delete | Removed with their message (foreign keys are not enforced on these connections, so the job deletes them explicitly) |
 | `elastic_events` | **> 72 hours:** delete | `WHERE timestamp < now()-72h` |
 | `failed_login_attempts` | **> 24 hours:** delete | `WHERE attempted_at < now()-24h` |
 | `password_reset_tokens` | Expired/used tokens older than 30 days | `expires_at < now() OR used_at IS NOT NULL`, and `created_at < now()-30d` |
 | `password_reset_requests` | Pending > 30 days becomes expired; terminal/unmatched rows > 90 days are deleted | Status and `requested_at` filters |
 | `email_change_requests` | Expired verification requests become expired; terminal rows > 90 days are deleted | Verification expiry and status/`requested_at` filters |
+
+After the deletes the job runs `PRAGMA optimize`, `PRAGMA incremental_vacuum`, and a passive WAL checkpoint. `NocIfc.Migrator` switches the database to `auto_vacuum=INCREMENTAL` once (a full `VACUUM` that needs free disk space about the size of the database), so freed pages are returned to the filesystem instead of staying in the file.
 
 ### Other C# write-path cleanup
 
@@ -1374,25 +1400,18 @@ Centralized retention is enforced by the hourly **`database_maintenance` C# Work
 | `system_config` | Singleton — never deleted |
 | `feed_sources` | Persistent configuration |
 | `keywords` | Persistent scoring dictionary |
-| `saved_reports` | User-created — manual delete only |
-| `shift_logs` | Soft-deleted via `is_deleted` — retained indefinitely |
+| `shift_logs` | Active entries are retained; soft-deleted entries are purged after 30 days (above) |
 | `software_assets` | Persistent inventory — replaced on CSV import |
 | `hardware_assets` | Persistent inventory — replaced on CSV import |
-| `daily_briefings` | Historical — one per day, retained |
-| `daily_threat_scores` | Historical time series — no purge |
 | `monitored_locations` | Persistent site registry |
 | `monitored_location_contacts` | Persistent optional site contacts; removed with their site during explicit site replacement/deletion |
 | `node_aliases` | Persistent mapping table |
 | `user_weather_prefs` | Persistent user preferences |
 | `user_sessions` | Removed by logout/reset/role or administrator revocation; no age-based purge |
 | `registration_invites` | Expired, used, and revoked invitation records are retained for history |
-| `account_audit_events` | Security audit history is retained |
 | `scheduler_job_config` | Persisted schedule rows are retained |
 | `operational_email_templates` | Shared defaults are retained until changed by an administrator |
 | `operational_email_signatures` | Reusable signatures are retained; deactivation preserves old snapshots |
-| `operational_emails` | Sent-message and recurring-schedule records are retained; no automatic purge |
-| `operational_email_attachments` | Persisted attachment bytes are retained with their message |
-| `operational_email_deliveries` | SMTP attempt and recipient/body history is retained |
 | `microsoft_365_status_state` | One latest-poll freshness/error row is retained and updated by each cloud-status poll |
 | `fiber_email_contacts` | Fiber contact rows are retained until edited by an administrator |
 | `onpage_email_contacts` | ONPAGE department destinations are retained until edited by an administrator |

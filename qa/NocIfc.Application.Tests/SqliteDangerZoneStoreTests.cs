@@ -113,7 +113,16 @@ public sealed class SqliteDangerZoneStoreTests
                 await using var setup = connection.CreateCommand();
                 setup.CommandText = """
                     CREATE TABLE articles (id INTEGER PRIMARY KEY, score REAL, published_date DATETIME, is_pinned INTEGER);
-                    CREATE TABLE solarwinds_alerts (id INTEGER PRIMARY KEY, received_at DATETIME);
+                    CREATE TABLE solarwinds_alerts (id INTEGER PRIMARY KEY, status TEXT, received_at DATETIME, resolved_at DATETIME);
+                    CREATE TABLE alert_trigger_daily (id INTEGER PRIMARY KEY, trigger_date DATETIME);
+                    CREATE TABLE daily_briefings (id INTEGER PRIMARY KEY, report_date DATETIME);
+                    CREATE TABLE daily_threat_scores (id INTEGER PRIMARY KEY, record_date DATETIME);
+                    CREATE TABLE saved_reports (id INTEGER PRIMARY KEY, created_at DATETIME);
+                    CREATE TABLE account_audit_events (id INTEGER PRIMARY KEY, created_at DATETIME);
+                    CREATE TABLE shift_logs (id INTEGER PRIMARY KEY, created_at DATETIME, is_deleted INTEGER);
+                    CREATE TABLE operational_emails (id INTEGER PRIMARY KEY, parent_email_id INTEGER, status TEXT, updated_at DATETIME);
+                    CREATE TABLE operational_email_deliveries (id INTEGER PRIMARY KEY, operational_email_id INTEGER, attempted_at DATETIME);
+                    CREATE TABLE operational_email_attachments (id INTEGER PRIMARY KEY, operational_email_id INTEGER);
                     CREATE TABLE regional_hazards (id INTEGER PRIMARY KEY, status TEXT, updated_at DATETIME);
                     CREATE TABLE regional_outages (id INTEGER PRIMARY KEY, detected_at DATETIME);
                     CREATE TABLE bgp_anomalies (id INTEGER PRIMARY KEY, detected_at DATETIME);
@@ -145,7 +154,39 @@ public sealed class SqliteDangerZoneStoreTests
                     INSERT INTO user_sessions VALUES (2, 1, 'current', '2026-11-27 01:00:00.000000');
                     INSERT INTO user_sessions VALUES (3, 1, 'undated', NULL);
                     INSERT INTO dashboard_metric_history VALUES (1, '2026-10-20 12:00:00.000000');
-                    INSERT INTO dashboard_metric_history VALUES (2, '2026-11-20 12:00:00.000000');
+                    INSERT INTO dashboard_metric_history VALUES (2, '2026-11-24 12:00:00.000000');
+                    INSERT INTO solarwinds_alerts VALUES (1, 'Down', '2026-01-01 00:00:00', NULL);
+                    INSERT INTO solarwinds_alerts VALUES (2, 'Resolved', '2026-11-01 00:00:00', '2026-11-01 01:00:00');
+                    INSERT INTO solarwinds_alerts VALUES (3, 'Resolved', '2026-11-01 00:00:00', '2026-11-25 00:00:00');
+                    INSERT INTO solarwinds_alerts VALUES (4, 'Resolved', '2026-11-01 00:00:00', NULL);
+                    INSERT INTO alert_trigger_daily VALUES (1, '2025-11-01 00:00:00.000000');
+                    INSERT INTO alert_trigger_daily VALUES (2, '2026-09-01 00:00:00.000000');
+                    INSERT INTO daily_briefings VALUES (1, '2026-11-16 00:00:00.000000');
+                    INSERT INTO daily_briefings VALUES (2, '2026-11-18 00:00:00.000000');
+                    INSERT INTO daily_threat_scores VALUES (1, '2026-10-27 00:00:00.000000');
+                    INSERT INTO daily_threat_scores VALUES (2, '2026-10-29 00:00:00.000000');
+                    INSERT INTO saved_reports VALUES (1, '2026-10-27 00:00:00.000000');
+                    INSERT INTO saved_reports VALUES (2, '2026-11-26 00:00:00.000000');
+                    INSERT INTO account_audit_events VALUES (1, '2026-10-27 00:00:00.000000');
+                    INSERT INTO account_audit_events VALUES (2, '2026-11-26 00:00:00.000000');
+                    INSERT INTO shift_logs VALUES (1, '2026-10-01 00:00:00.000000', 1);
+                    INSERT INTO shift_logs VALUES (2, '2026-10-01 00:00:00.000000', 0);
+                    INSERT INTO internal_risk_snapshots VALUES (1, '2026-10-27 00:00:00.000000');
+                    INSERT INTO internal_risk_snapshots VALUES (2, '2026-10-29 00:00:00.000000');
+                    INSERT INTO timeline_events VALUES (1, '2026-11-19 00:00:00.000000');
+                    INSERT INTO timeline_events VALUES (2, '2026-11-21 00:00:00.000000');
+                    -- 1: old sent, removed. 2: old sent parent of 3 (old sent) whose child 4 is recent: 2 and 3 stay.
+                    -- 5: old but still scheduled, kept with its attachment; its old delivery ages out.
+                    INSERT INTO operational_emails VALUES (1, NULL, 'sent', '2026-10-01 00:00:00.000000');
+                    INSERT INTO operational_emails VALUES (2, NULL, 'sent', '2026-10-01 00:00:00.000000');
+                    INSERT INTO operational_emails VALUES (3, 2, 'sent', '2026-10-01 00:00:00.000000');
+                    INSERT INTO operational_emails VALUES (4, 3, 'sent', '2026-11-20 00:00:00.000000');
+                    INSERT INTO operational_emails VALUES (5, NULL, 'active', '2026-09-01 00:00:00.000000');
+                    INSERT INTO operational_email_deliveries VALUES (1, 1, '2026-11-26 00:00:00.000000');
+                    INSERT INTO operational_email_deliveries VALUES (2, 5, '2026-09-01 00:00:00.000000');
+                    INSERT INTO operational_email_deliveries VALUES (3, 5, '2026-11-26 00:00:00.000000');
+                    INSERT INTO operational_email_attachments VALUES (1, 1);
+                    INSERT INTO operational_email_attachments VALUES (2, 5);
                     """;
                 await seed.ExecuteNonQueryAsync();
             }
@@ -160,6 +201,33 @@ public sealed class SqliteDangerZoneStoreTests
             Assert.Equal("current", await ScalarAsync(connections, "SELECT group_concat(token) FROM user_sessions"));
             Assert.Equal(1, await CountAsync(connections, "dashboard_metric_history WHERE id = 2"));
             Assert.Equal(1, await CountAsync(connections, "dashboard_metric_history"));
+            Assert.Equal("1,3", await ScalarAsync(connections, "SELECT group_concat(id) FROM solarwinds_alerts"));
+            Assert.Equal(1, await CountAsync(connections, "alert_trigger_daily WHERE id = 2"));
+            Assert.Equal(1, await CountAsync(connections, "alert_trigger_daily"));
+            foreach (var table in new[] { "daily_briefings", "daily_threat_scores", "saved_reports", "account_audit_events", "shift_logs", "internal_risk_snapshots", "timeline_events" })
+            {
+                Assert.Equal("2", await ScalarAsync(connections, $"SELECT group_concat(id) FROM {table}"));
+            }
+            Assert.Equal("2,3,4,5", await ScalarAsync(connections, "SELECT group_concat(id) FROM operational_emails"));
+            Assert.Equal("3", await ScalarAsync(connections, "SELECT group_concat(id) FROM operational_email_deliveries"));
+            Assert.Equal("2", await ScalarAsync(connections, "SELECT group_concat(id) FROM operational_email_attachments"));
+        }
+        finally
+        {
+            File.Delete(databasePath);
+        }
+    }
+
+    [Fact]
+    public async Task MaintenanceRunsAgainstTheMigratedSchema()
+    {
+        var databasePath = Path.Combine(Path.GetTempPath(), $"nocifc-maintenance-schema-{Guid.NewGuid():N}.sqlite");
+        try
+        {
+            NocIfc.Infrastructure.Persistence.EntityFramework.DatabaseMigrator.Migrate(databasePath);
+            Assert.True(NocIfc.Infrastructure.Persistence.EntityFramework.DatabaseMigrator.EnableIncrementalVacuum(databasePath));
+            await new SqliteDangerZoneStore(new SqliteConnectionFactory($"sqlite:///{databasePath}"))
+                .RunDatabaseMaintenanceAsync(DateTime.UtcNow, CancellationToken.None);
         }
         finally
         {

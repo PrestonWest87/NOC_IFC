@@ -28,6 +28,8 @@ public partial class NocIfcDbContext : DbContext
 
     public virtual DbSet<DailyThreatScore> DailyThreatScores { get; set; }
 
+    public virtual DbSet<AlertTriggerDaily> AlertTriggerDaily { get; set; }
+
     public virtual DbSet<DashboardMetricHistory> DashboardMetricHistory { get; set; }
 
     public virtual DbSet<ElasticEvent> ElasticEvents { get; set; }
@@ -394,6 +396,21 @@ public partial class NocIfcDbContext : DbContext
             entity.Property(e => e.ReportDate)
                 .HasColumnType("DATETIME")
                 .HasColumnName("report_date");
+        });
+
+        modelBuilder.Entity<AlertTriggerDaily>(entity =>
+        {
+            entity.ToTable("alert_trigger_daily");
+
+            entity.HasIndex(e => new { e.TriggerDate, e.NodeName, e.Site }, "ix_alert_trigger_daily_date_node_site").IsUnique();
+
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.TriggerDate).HasColumnType("DATETIME").HasColumnName("trigger_date");
+            entity.Property(e => e.NodeName).HasColumnName("node_name").HasDefaultValueSql("''");
+            entity.Property(e => e.Site).HasColumnName("site").HasDefaultValueSql("''");
+            entity.Property(e => e.DeviceType).HasColumnName("device_type");
+            entity.Property(e => e.TriggerCount).HasColumnName("trigger_count").HasDefaultValueSql("0");
+            entity.Property(e => e.LastTriggeredAt).HasColumnType("DATETIME").HasColumnName("last_triggered_at");
         });
 
         modelBuilder.Entity<DashboardMetricHistory>(entity =>

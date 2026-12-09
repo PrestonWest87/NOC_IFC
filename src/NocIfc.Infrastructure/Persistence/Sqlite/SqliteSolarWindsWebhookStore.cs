@@ -63,6 +63,23 @@ public sealed class SqliteSolarWindsWebhookStore(SqliteConnectionFactory connect
             insert.Parameters.AddWithValue("$received_at", timestamp);
             insert.Parameters.AddWithValue("$device_type", webhookEvent.DeviceType);
             await insert.ExecuteNonQueryAsync(cancellationToken);
+            // Only new alerts count as triggers; resolution events take the branch above.
+            await using var trigger = connection.CreateCommand();
+            trigger.Transaction = transaction;
+            trigger.CommandText = """
+                INSERT INTO alert_trigger_daily (trigger_date, node_name, site, device_type, trigger_count, last_triggered_at)
+                VALUES ($day, $node_name, $site, $device_type, 1, $received_at)
+                ON CONFLICT (trigger_date, node_name, site) DO UPDATE SET
+                    trigger_count = trigger_count + 1,
+                    device_type = excluded.device_type,
+                    last_triggered_at = excluded.last_triggered_at
+                """;
+            trigger.Parameters.AddWithValue("$day", FormatDate(receivedAtUtc.Date));
+            trigger.Parameters.AddWithValue("$node_name", webhookEvent.NodeName);
+            trigger.Parameters.AddWithValue("$site", webhookEvent.SiteName);
+            trigger.Parameters.AddWithValue("$device_type", webhookEvent.DeviceType);
+            trigger.Parameters.AddWithValue("$received_at", timestamp);
+            await trigger.ExecuteNonQueryAsync(cancellationToken);
             await InsertTimelineAsync(connection, transaction, timestamp, "Alert",
                 $"[CRITICAL] Alert: {webhookEvent.NodeName} ({webhookEvent.DeviceType}) at {webhookEvent.SiteName}",
                 webhookEvent.SiteName, cancellationToken);

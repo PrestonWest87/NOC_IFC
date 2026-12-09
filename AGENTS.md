@@ -285,7 +285,7 @@ On `dev` and `dev-c`, canonical C# runtime documentation is in [`Documentation/`
 | [User Guide](Documentation/USER_GUIDE.md) | Operator workflows in the current React/C# runtime |
 | [API](Documentation/API.md) | C# MVC/OpenAPI REST and WebSocket contracts, permissions, and status behavior |
 | [Permissions](Documentation/PERMISSIONS.md) | Shared exact page/tab/action/site-type permission contract and enforcement |
-| [Database Schema](Documentation/DATABASE_SCHEMA.md) | Shared 50-table SQLite schema, indexes, relationships, and retention |
+| [Database Schema](Documentation/DATABASE_SCHEMA.md) | Shared 51-table SQLite schema, indexes, relationships, and retention |
 | [Migration Compatibility](Documentation/MIGRATION_COMPATIBILITY.md) | EF migration ownership, Alembic `20261125_0025` adoption, rollback boundary, and retired revision history |
 | [Data Flows](Documentation/DATA_FLOWS.md) | C# ingestion, AIOps, reporting, email, regional, and restore paths |
 | [Trigger and Action Flows](Documentation/TRIGGER_ACTION_FLOWS.md) | Webhook, scheduler, HTTP, and WebSocket caller-to-effect paths |

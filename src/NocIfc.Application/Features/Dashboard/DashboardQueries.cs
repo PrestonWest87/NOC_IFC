@@ -42,12 +42,12 @@ public sealed class DashboardQueries(IOperationalDashboardStore dashboard)
         await dashboard.RecordMetricSampleAsync(hour, metrics, cancellationToken);
     }
 
-    /// <summary>Hourly metric history for the last <paramref name="hours"/> hours (1-720), oldest first.</summary>
+    /// <summary>Hourly metric history for the last <paramref name="hours"/> hours (1-168, the 7-day retention), oldest first.</summary>
     public Task<IReadOnlyList<DashboardMetricSample>> GetMetricHistoryAsync(int hours, CancellationToken cancellationToken)
     {
-        if (hours is < 1 or > 720)
+        if (hours is < 1 or > 168)
         {
-            throw new ArgumentOutOfRangeException(nameof(hours), "hours must be between 1 and 720.");
+            throw new ArgumentOutOfRangeException(nameof(hours), "hours must be between 1 and 168.");
         }
         return dashboard.GetMetricHistoryAsync(DateTime.UtcNow.AddHours(-hours), cancellationToken);
     }

@@ -62,6 +62,55 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                     b.ToTable("account_audit_events", (string)null);
                 });
 
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.AlertTriggerDaily", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("DeviceType")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("device_type");
+
+                    b.Property<string>("LastTriggeredAt")
+                        .IsRequired()
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("last_triggered_at");
+
+                    b.Property<string>("NodeName")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("node_name")
+                        .HasDefaultValueSql("''");
+
+                    b.Property<string>("Site")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("site")
+                        .HasDefaultValueSql("''");
+
+                    b.Property<int>("TriggerCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("trigger_count")
+                        .HasDefaultValueSql("0");
+
+                    b.Property<string>("TriggerDate")
+                        .IsRequired()
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("trigger_date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "TriggerDate", "NodeName", "Site" }, "ix_alert_trigger_daily_date_node_site")
+                        .IsUnique();
+
+                    b.ToTable("alert_trigger_daily", (string)null);
+                });
+
             modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.Article", b =>
                 {
                     b.Property<int>("Id")

@@ -45,12 +45,13 @@ public sealed class AiopsRcaAnalysisEngineTests
     public void CorrelatesCloudAndWeatherAndProducesChronicInsightsOnlyWhenIncluded()
     {
         var alert = Alert(1, "Azure-router-1", "Central NOC", "Down", "Router", "AS123 Azure FiberCo", 4, Now);
-        var history = Enumerable.Range(1, 6)
-            .Select(index => new AiopsHistoricalAlertEntry(
-                "flapping-node", "Router", "Central NOC", Payload("Central NOC", "FiberCo", "Central", 4), "Down"))
-            .Append(new AiopsHistoricalAlertEntry(
-                "flapping-node", "Router", "Central NOC", null, "Resolved"))
-            .ToArray();
+        AiopsAlertTriggerCount[] history =
+        [
+            new("flapping-node", "Router", "Central NOC", 4),
+            new("flapping-node", "Router", "Central NOC", 2),
+            new("other-node", "Switch", "Central NOC", 1),
+            new("", null, "", 3),
+        ];
         var context = new AiopsRcaAnalysisContext(
             [new AiopsCloudOutageEntry("Azure")],
             [new AiopsWeatherHazardEntry("Tornado Warning", "Central District")],
@@ -64,7 +65,10 @@ public sealed class AiopsRcaAnalysisEngineTests
 
         Assert.StartsWith("Upstream Cloud Dependency Failure (Azure)", fullAccess.RootCause["Central NOC"].Cause);
         Assert.Contains(fullAccess.RootCause["Central NOC"].Evidence, evidence => evidence.StartsWith("Regional Correlation:"));
-        Assert.Equal(6, fullAccess.ChronicInsights?.OffendingNodes.Single().IncidentCount);
+        Assert.Equal(6, fullAccess.ChronicInsights?.OffendingNodes.First().IncidentCount);
+        Assert.Equal(2, fullAccess.ChronicInsights?.OffendingNodes.Count);
+        Assert.Equal(7, fullAccess.ChronicInsights?.SiteTriggerCounts["Central NOC"]);
+        Assert.Equal(7, fullAccess.ChronicInsights?.Hotspots.Single().IncidentCount);
         Assert.Contains(fullAccess.ChronicInsights?.Forecast ?? [], item => item.StartsWith("[CRITICAL]"));
         Assert.False(partialAccess.CanViewChronicInsights);
         Assert.Null(partialAccess.ChronicInsights);

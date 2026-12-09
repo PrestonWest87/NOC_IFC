@@ -57,27 +57,27 @@ public sealed class SqliteAiopsRcaAnalysisStore(SqliteConnectionFactory connecti
             }
         }
 
-        var recentAlerts = new List<AiopsHistoricalAlertEntry>();
+        var triggerHistory = new List<AiopsAlertTriggerCount>();
         if (includeHistory)
         {
             await using var command = connection.CreateCommand();
             command.CommandText = """
-                SELECT node_name, device_type, mapped_location, raw_payload, status
-                FROM solarwinds_alerts
-                WHERE received_at >= $cutoff
-                ORDER BY id
+                SELECT node_name, MAX(device_type), site, SUM(trigger_count)
+                FROM alert_trigger_daily
+                WHERE trigger_date >= $cutoff
+                GROUP BY node_name, site
+                ORDER BY MIN(id)
                 """;
-            command.Parameters.AddWithValue("$cutoff", FormatDate(historyCutoffUtc));
+            command.Parameters.AddWithValue("$cutoff", FormatDate(historyCutoffUtc.Date));
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
             {
-                recentAlerts.Add(new AiopsHistoricalAlertEntry(
-                    ReadString(reader, 0), ReadString(reader, 1), ReadString(reader, 2),
-                    ReadString(reader, 3), ReadString(reader, 4)));
+                triggerHistory.Add(new AiopsAlertTriggerCount(
+                    reader.GetString(0), ReadString(reader, 1), reader.GetString(2), reader.GetInt32(3)));
             }
         }
 
-        return new AiopsRcaAnalysisContext(cloudOutages, activeWeather, activeBgp, recentAlerts);
+        return new AiopsRcaAnalysisContext(cloudOutages, activeWeather, activeBgp, triggerHistory);
     }
 
     private static string FormatDate(DateTime value) =>

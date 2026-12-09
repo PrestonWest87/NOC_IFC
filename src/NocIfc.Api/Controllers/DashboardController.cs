@@ -27,7 +27,7 @@ public sealed class DashboardController(
     public async Task<IActionResult> GetMetrics(CancellationToken cancellationToken) =>
         Ok(DashboardMetricsResponse.From(await dashboard.GetMetricsAsync(cancellationToken)));
 
-    /// <summary>Hourly history of the four Operational metrics (each hour's highest value), oldest first; 422 outside 1-720 hours.</summary>
+    /// <summary>Hourly history of the four Operational metrics (each hour's highest value), oldest first; 422 outside 1-168 hours (the history is kept 7 days).</summary>
     [HttpGet("metric-history")]
     [RequireAction("Tab: Dashboards -> Operational")]
     public async Task<IActionResult> GetMetricHistory([FromQuery] int hours = 168, CancellationToken cancellationToken = default)

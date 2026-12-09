@@ -27,7 +27,12 @@ public static class AiopsSitrepReportBuilder
             report.Append($"**{icon} {site} [{rootCause.Priority}]**\n")
                 .Append($"- **Impact:** {cluster.Alerts.Count} nodes offline across {cluster.DomainsAffected.Count} topology layers ({rootCause.BlastRadius}).\n")
                 .Append($"- **Patient Zero:** `{rootCause.PatientZero}` (Cascade Delay: {rootCause.CascadeDelay})\n")
-                .Append($"- **Root Cause:** {rootCause.Cause}\n\n");
+                .Append($"- **Root Cause:** {rootCause.Cause}\n");
+            if (analysis.ChronicInsights?.SiteTriggerCounts.GetValueOrDefault(site) is int triggers and > 0)
+            {
+                report.Append($"- **Repeat History:** {triggers} alert triggers in the last 60 days.\n");
+            }
+            report.Append('\n');
         }
         return report.ToString();
     }

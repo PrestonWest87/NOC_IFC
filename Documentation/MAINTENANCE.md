@@ -86,16 +86,22 @@ The C# Worker registry runs `database_maintenance` every 60 minutes. `DangerZone
 | Data | Retention behavior |
 |---|---|
 | Low-score, unpinned articles | Deletes articles older than 3 days when score is below 50 |
-| Other unpinned articles | Deletes articles older than 30 days |
-| SolarWinds alerts | Deletes records older than 60 days |
+| Other unpinned articles | Deletes articles older than 7 days |
+| SolarWinds alerts | Deletes resolved alerts 7 days after resolution; unresolved alerts are never deleted |
+| Alert trigger counts | Deletes daily per-node/site counts older than 365 days |
 | Regional hazards | Deletes inactive/expired/cancelled/superseded/legacy-unknown records older than 48 hours; verified active CAP alerts are retained until their lifecycle changes |
 | Regional outages | Deletes records older than 12 hours |
 | BGP anomalies | Deletes records older than 12 hours |
 | CISA KEV items | Deletes records older than 7 days |
 | Cloud outages | Deletes resolved records older than 24 hours and unresolved records older than 14 days |
 | Crime incidents | Deletes records older than 7 days |
-| Internal risk snapshots | Deletes records older than 90 days |
-| Timeline events | Deletes records older than 90 days |
+| Internal risk snapshots | Deletes records older than 30 days |
+| Timeline events | Deletes records older than 7 days |
+| Dashboard metric history | Deletes hourly rows older than 7 days |
+| Daily Fusion reports | Deletes reports older than 10 days |
+| Daily threat scores, saved reports, audit events | Deletes records older than 30 days |
+| Soft-deleted shift log entries | Deletes them 30 days after creation; active entries are kept |
+| Operational Email | Deletes finished messages older than 30 days (keeping ancestors of newer follow-ups), their attachments, and delivery rows older than 30 days; scheduled and recurring messages are kept |
 | Elastic events | Deletes records older than 72 hours |
 | Failed-login attempts | Deletes records older than 24 hours |
 | User sessions | Deletes sessions older than the 24-hour session lifetime |
@@ -104,7 +110,7 @@ The C# Worker registry runs `database_maintenance` every 60 minutes. `DangerZone
 | Password-reset requests | Marks pending requests older than 30 days expired; deletes terminal/unmatched requests older than 90 days |
 | Email-change requests | Marks expired verification requests; deletes terminal requests older than 90 days |
 
-The job also runs SQLite optimization and a passive WAL checkpoint. Pinned articles are excluded from normal article deletion. Confirm organizational retention requirements before changing these policies.
+The job also runs SQLite optimization, `PRAGMA incremental_vacuum`, and a passive WAL checkpoint. The Compose `migrate` service switches the database to `auto_vacuum=INCREMENTAL` once on first start after upgrade; that one-time `VACUUM` rewrites the file, needs free disk space about the size of the database, and delays startup on a large database. Pinned articles are excluded from normal article deletion. Confirm organizational retention requirements before changing these policies.
 
 ## Database Backups
 

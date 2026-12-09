@@ -10,19 +10,26 @@ Implements `IDangerZoneStore` with hard-coded table allowlists. `DeleteRecordAsy
 
 ## Scheduled retention
 
-`RunDatabaseMaintenanceAsync(nowUtc)` performs one transaction using invariant UTC cutoffs, then runs `PRAGMA optimize` and passive WAL checkpoint after commit. Current cutoffs in the SQL are:
+`RunDatabaseMaintenanceAsync(nowUtc)` performs one transaction using invariant UTC cutoffs, then runs `PRAGMA optimize`, `PRAGMA incremental_vacuum` (effective once the migrator has enabled `auto_vacuum=INCREMENTAL`), and a passive WAL checkpoint after commit. Current cutoffs in the SQL are:
 
 | Data | Retention behavior |
 |---|---|
-| Articles | Low-score (<50), unpinned rows older than 3 days; all unpinned rows older than 30 days. |
-| SolarWinds alerts | 60 days. |
+| Articles | Low-score (<50), unpinned rows older than 3 days; all unpinned rows older than 7 days. |
+| SolarWinds alerts | Resolved alerts 7 days after `resolved_at` (or `received_at` when unset). Unresolved alerts are never deleted. |
+| Alert trigger counts | `alert_trigger_daily` rows older than 365 days. |
+| Dashboard metric history | 7 days. |
 | Regional hazards | Non-active rows older than 48 hours. |
 | Regional outages / BGP anomalies | 12 hours. |
 | User sessions | Rows older than the 24-hour session lifetime, or without `created_at`. |
 | CISA KEV rows | 7 days by `date_added`. |
 | Cloud outages | Resolved 24 hours; unresolved 14 days by `updated_at`. |
 | Crime incidents | 7 days. |
-| Internal risk snapshots / timeline events | 90 days. |
+| Internal risk snapshots | 30 days. |
+| Timeline events | 7 days. |
+| Daily Fusion reports (`daily_briefings`) | 10 days by `report_date`. |
+| Daily threat scores, saved reports, account audit events | 30 days. |
+| Shift logs | Soft-deleted rows 30 days after `created_at`. |
+| Operational Email | Messages not `scheduled`/`active`/`processing`/`sending` and unchanged for 30 days, except ancestors of a kept message (recursive `parent_email_id` walk); delivery rows older than 30 days; deliveries and attachments of deleted messages. |
 | Elastic events | 72 hours. |
 | Failed-login attempts | 24 hours. |
 | Password reset tokens | Used/expired tokens older than 30 days. Pending reset requests older than 30 days become expired; terminal/unmatched requests are deleted after 90 days. |

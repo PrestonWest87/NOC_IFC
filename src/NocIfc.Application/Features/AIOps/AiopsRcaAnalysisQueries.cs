@@ -32,10 +32,11 @@ public sealed class AiopsRcaAnalysisQueries(
         if (!await HasAllSiteTypeAccessAsync(user, cancellationToken)) return null;
         var inputs = await dashboard.GetGlobalInputsAsync(user, cancellationToken);
         var nowUtc = DateTime.UtcNow;
+        // The caller already has all-site access, so the sitrep can carry each site's 60-day trigger history.
         var context = await analysisStore.GetAnalysisContextAsync(
-            nowUtc, nowUtc.AddDays(-60), false, cancellationToken);
+            nowUtc, nowUtc.AddDays(-60), true, cancellationToken);
         return engine.Analyze(
-            inputs.Alerts, inputs.Events, inputs.Locations, context, false, nowUtc, includeFleetCorrelations: false);
+            inputs.Alerts, inputs.Events, inputs.Locations, context, true, nowUtc, includeFleetCorrelations: false);
     }
 
     public async Task<bool> HasAllSiteTypeAccessAsync(

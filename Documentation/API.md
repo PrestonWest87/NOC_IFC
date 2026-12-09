@@ -126,7 +126,7 @@ Non-administrator role editors cannot grant pages, actions, or site types that t
 Returns counts: high-score articles (24h), active CISA KEVs (remediation due date today or later), active hazards, unresolved cloud outages.
 
 ### GET /dashboard/metric-history
-Hourly history of the four `/dashboard/metrics` values for the Operational trendlines, oldest first: `[{hour, rss_count, cve_count, hazard_count, cloud_count}]`, where `hour` is the UTC hour start (ISO 8601 with `Z`) and each count is the highest value recorded in that hour. `hours` (query, default 168, 1–720) sets the window; out of range returns 422. Needs `Tab: Dashboards -> Operational`. Hours the Worker did not sample are absent; rows are kept for 30 days.
+Hourly history of the four `/dashboard/metrics` values for the Operational trendlines, oldest first: `[{hour, rss_count, cve_count, hazard_count, cloud_count}]`, where `hour` is the UTC hour start (ISO 8601 with `Z`) and each count is the highest value recorded in that hour. `hours` (query, default 168, 1–168) sets the window; out of range returns 422. Needs `Tab: Dashboards -> Operational`. Hours the Worker did not sample are absent; rows are kept for 7 days.
 
 ### GET /dashboard/pinned-articles
 All pinned articles, newest first.
@@ -326,7 +326,7 @@ Body: `{site, is_investigating}`
 Requires `Tab: AIOps RCA -> Active Board` and `Action: Dispatch RCA Tickets`. Body: `{site, needs_dispatch}`. Applies or clears the persisted Needs Dispatch state on the site's active, uncorrelated alerts; setting it requires at least one active alert.
 
 ### POST /rca/analyze
-Requires `Tab: AIOps RCA -> Active Board` and `Action: Run RCA Analysis`. Runs EnterpriseAIOpsEngine analysis on the caller's site-scoped alert set and returns scoped clusters, fleet events, and root causes. The global 60-day chronic-insight aggregate is included only for callers with access to all current site types.
+Requires `Tab: AIOps RCA -> Active Board` and `Action: Run RCA Analysis`. Runs EnterpriseAIOpsEngine analysis on the caller's site-scoped alert set and returns scoped clusters, fleet events, and root causes. The global 60-day chronic-insight aggregate, built from `alert_trigger_daily` (alert triggers, resolutions excluded), is included only for callers with access to all current site types.
 
 ### POST /rca/acknowledge
 Body: `[alert_id, ...]`. Requires `Tab: AIOps RCA -> Active Board` and `Action: Acknowledge RCA Alerts`; the normal bearer session authorizes the request and the backend checks site scope.

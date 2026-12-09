@@ -4,18 +4,18 @@ public sealed record AiopsRcaAnalysisContext(
     IReadOnlyList<AiopsCloudOutageEntry> CloudOutages,
     IReadOnlyList<AiopsWeatherHazardEntry> ActiveWeather,
     IReadOnlyList<AiopsBgpAnomalyEntry> ActiveBgp,
-    IReadOnlyList<AiopsHistoricalAlertEntry> RecentAlerts);
+    IReadOnlyList<AiopsAlertTriggerCount> TriggerHistory);
 
 public sealed record AiopsCloudOutageEntry(string? Provider);
 public sealed record AiopsWeatherHazardEntry(string? HazardType, string? Location);
 public sealed record AiopsBgpAnomalyEntry(string? Asn);
 
-public sealed record AiopsHistoricalAlertEntry(
-    string? NodeName,
+/// <summary>Alert triggers (resolutions excluded) for one node at one site over the history window.</summary>
+public sealed record AiopsAlertTriggerCount(
+    string NodeName,
     string? DeviceType,
-    string? MappedLocation,
-    string? RawPayloadJson,
-    string? Status);
+    string Site,
+    int TriggerCount);
 
 public sealed record AiopsRcaDependencyEntry(
     AiopsAlertEntry Alert,
@@ -67,7 +67,8 @@ public sealed record AiopsChronicSiteSummary(string Site, int IncidentCount);
 public sealed record AiopsChronicInsights(
     IReadOnlyList<AiopsChronicNodeSummary> OffendingNodes,
     IReadOnlyList<AiopsChronicSiteSummary> Hotspots,
-    IReadOnlyList<string> Forecast);
+    IReadOnlyList<string> Forecast,
+    IReadOnlyDictionary<string, int> SiteTriggerCounts);
 
 public sealed record AiopsRcaAnalysisResult(
     IReadOnlyDictionary<string, AiopsRcaCluster> Clustered,

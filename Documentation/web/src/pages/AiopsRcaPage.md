@@ -49,7 +49,7 @@ Opened from the map or an incident. Shows operational health and, with `Action: 
 
 ## Predictive analytics (`PatternsTab`)
 
-**Run deep analysis** (`Action: Run RCA Analysis`) loads `/rca/analyze` and shows its 60-day chronic insights: top offending nodes (node, device type, site, incidents), infrastructure hotspots (site, incidents), and the AI predictive maintenance forecast as Markdown. Without history, it says no patterns were found.
+**Run deep analysis** (`Action: Run RCA Analysis`) loads `/rca/analyze` and shows its 60-day chronic insights from alert trigger counts (recoveries excluded): top offending nodes (node, device type, site, alert triggers), infrastructure hotspots (site, alert triggers), and the AI predictive maintenance forecast as Markdown. Without history, it says no patterns were found.
 
 ## Global correlation (`GlobalTab`)
 

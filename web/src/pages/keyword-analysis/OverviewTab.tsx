@@ -21,7 +21,7 @@ export function OverviewTab({ days, onOpenCategory, onOpenKeyword }: { days: num
     { label: "Keywords", value: o?.total_keywords, hint: o && `weights ${o.min_weight}–${o.max_weight}, average ${o.avg_weight}` },
     { label: "In use", value: o?.keywords_used, hint: o && `${pct(o.keywords_used, o.total_keywords)} of keywords matched an article` },
     { label: "Unused", value: o?.keywords_unused, hint: "No stored article matches them", tone: o?.keywords_unused ? "warning" as const : "neutral" as const },
-    { label: "Articles stored", value: o?.total_articles, hint: "Scores under 50 kept 3 days, others 30" },
+    { label: "Articles stored", value: o?.total_articles, hint: "Scores under 50 kept 3 days, others 7" },
     { label: "Matched articles", value: o?.articles_with_keywords, hint: o && `${pct(o.articles_with_keywords, o.total_articles)} contain a keyword` },
   ];
 

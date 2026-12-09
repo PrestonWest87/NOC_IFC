@@ -53,6 +53,7 @@ int Migrate(string databasePath)
         File.SetUnixFileMode(databasePath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
     }
 
+    DatabaseMigrator.EnableIncrementalVacuum(databasePath, logger);
     using var context = NocIfcDbContext.Create(databasePath);
     context.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL");
     DatabaseSeeder.Seed(context, new SeedOptions(

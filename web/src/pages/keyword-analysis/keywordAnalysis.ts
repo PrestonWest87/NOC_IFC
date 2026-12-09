@@ -6,7 +6,7 @@ export type Overview = {
   total_keywords: number; total_articles: number; avg_weight: number; max_weight: number; min_weight: number;
   keywords_used: number; keywords_unused: number; articles_with_keywords: number; articles_without_keywords: number;
 };
-/** `trigger_count` counts stored articles whose matched keywords include the word (retention: scores under 50 for 3 days, others 30 days, pinned longer). */
+/** `trigger_count` counts stored articles whose matched keywords include the word (retention: scores under 50 for 3 days, others 7 days, pinned longer). */
 export type KeywordStat = { id: number; word: string; weight: number; trigger_count: number; avg_score_contribution: number };
 export type CategoryShare = { category: string; count: number; avg_score: number; percent: number };
 /** `date` is a UTC day (`YYYY-MM-DD`) or a week (`YYYY-Www`). */

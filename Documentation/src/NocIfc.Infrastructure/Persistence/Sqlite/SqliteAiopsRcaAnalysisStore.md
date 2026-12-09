@@ -4,6 +4,6 @@
 
 ## Analysis context
 
-Implements `IAiopsRcaAnalysisStore.GetAnalysisContextAsync`. It projects unresolved cloud-provider names, active/effective/unexpired weather hazard type/location, unresolved BGP ASNs, and—only when `includeHistory` is true—SolarWinds history since `historyCutoffUtc` with node/device/site/raw-payload/status. The history flag avoids loading raw alert payloads for callers that do not need chronic correlation evidence.
+Implements `IAiopsRcaAnalysisStore.GetAnalysisContextAsync`. It projects unresolved cloud-provider names, active/effective/unexpired weather hazard type/location, unresolved BGP ASNs, and—only when `includeHistory` is true—alert trigger totals per node and site from `alert_trigger_daily` since the UTC day of `historyCutoffUtc`. Trigger counts outlive the 7-day resolved-alert retention and exclude resolutions, so chronic analysis counts every genuine issue in the window.
 
-Rows are read in stable ID order; this is a raw input adapter, not a correlation engine. `AiopsRcaAnalysisEngine` applies site coverage, time-window, patient-zero, provider, and chronic-pattern logic. There are no writes in this store.
+Totals are returned in first-seen row order; this is a raw input adapter, not a correlation engine. `AiopsRcaAnalysisEngine` applies site coverage, time-window, patient-zero, provider, and chronic-pattern logic. There are no writes in this store.

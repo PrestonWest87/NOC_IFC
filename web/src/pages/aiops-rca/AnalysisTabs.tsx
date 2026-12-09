@@ -12,7 +12,7 @@ import type { RcaData } from "./useRcaData";
 const INCIDENTS = "Total Incidents (60 Days)";
 
 /**
- * Predictive analytics: 60-day chronic degradation from `/rca/analyze` (flapping nodes, unstable sites, and the AI
+ * Predictive analytics: 60 days of alert triggers (resolutions excluded) from `/rca/analyze` (flapping nodes, unstable sites, and the AI
  * maintenance forecast). The analysis is the same query the board uses; running it here fetches it on demand.
  */
 export function PatternsTab({ data, canAnalyze, run, ran }: { data: RcaData; canAnalyze: boolean; run: () => void; ran: boolean }) {
@@ -23,7 +23,7 @@ export function PatternsTab({ data, canAnalyze, run, ran }: { data: RcaData; can
   return (
     <div className="grid gap-5">
       <Panel title="Predictive analytics & chronic degradation"
-        description="Finds degrading hardware and unstable sites in 60 days of alert history, before they fail outright."
+        description="Finds degrading hardware and unstable sites from how often they raised alerts in the last 60 days (recoveries are not counted)."
         action={canAnalyze && <Button variant="primary" icon={Play} loading={loading} onClick={run}>{ran ? "Run again" : "Run deep analysis"}</Button>}>
         {!canAnalyze ? <Notice>Running the analysis needs <strong>Action: Run RCA Analysis</strong>.</Notice>
           : data.analysis.isError ? <Notice tone="danger">{getApiErrorMessage(data.analysis.error, "The analysis could not be run.")}</Notice>
@@ -39,7 +39,7 @@ export function PatternsTab({ data, canAnalyze, run, ran }: { data: RcaData; can
               description="Devices that flap most often">
               {nodes?.length ? (
                 <Table minWidth={480}>
-                  <thead><tr><Th>Node</Th><Th>Device type</Th><Th>Site</Th><Th className="text-right">Incidents · 60 d</Th></tr></thead>
+                  <thead><tr><Th>Node</Th><Th>Device type</Th><Th>Site</Th><Th className="text-right">Alert triggers · 60 d</Th></tr></thead>
                   <tbody>{nodes.slice(0, 15).map(node => (
                     <tr key={`${node["Node Name"]}-${node.Site}`}>
                       <Td className="font-semibold text-fg">{node["Node Name"]}</Td><Td>{node["Device Type"] ?? "—"}</Td><Td>{node.Site}</Td>
@@ -53,7 +53,7 @@ export function PatternsTab({ data, canAnalyze, run, ran }: { data: RcaData; can
               description="Sites with chronic instability">
               {hotspots?.length ? (
                 <Table minWidth={320}>
-                  <thead><tr><Th>Site</Th><Th className="text-right">Incidents · 60 d</Th></tr></thead>
+                  <thead><tr><Th>Site</Th><Th className="text-right">Alert triggers · 60 d</Th></tr></thead>
                   <tbody>{hotspots.slice(0, 15).map(site => (
                     <tr key={site.Site}><Td className="font-semibold text-fg">{site.Site}</Td><Td className="text-right tabular-nums">{site[INCIDENTS]}</Td></tr>
                   ))}</tbody>

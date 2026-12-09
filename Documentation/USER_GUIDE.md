@@ -95,7 +95,7 @@ Displays locally cached high-severity Elasticsearch events. The AI triage summar
 
 The page has **Active board**, **Predictive analytics**, and **Global correlation** tabs, each with its own grant; server-side site-type scope filters locations, alerts, timeline events, and permitted changes. While **Live** is on (header), the board refreshes every ten seconds and root-cause analysis every sixty; switch to **Paused** to hold the view.
 
-The Active board shows carrier fleet events, a summary strip (sites down, unresolved alerts, needs dispatch, investigating, tickets dispatched, under maintenance), the site map with the event log, and the incidents, highest priority first. Hover a site for its status; select it (or **Manage site** on an incident) to open the site dialog, where you can mark the site up, set its workflow status, or set and clear maintenance. On an incident, **Draft ticket** loads an editable ticket from the same generator automatic tickets use, and **Send ticket** emails it to the configured Remedyforce address and marks the alerts dispatched. **Acknowledge** asks for confirmation first. Predictive analytics runs the 60-day chronic-degradation analysis on demand; Global correlation generates the multi-domain situation report (it needs access to every site type).
+The Active board shows carrier fleet events, a summary strip (sites down, unresolved alerts, needs dispatch, investigating, tickets dispatched, under maintenance), the site map with the event log, and the incidents, highest priority first. Hover a site for its status; select it (or **Manage site** on an incident) to open the site dialog, where you can mark the site up, set its workflow status, or set and clear maintenance. On an incident, **Draft ticket** loads an editable ticket from the same generator automatic tickets use, and **Send ticket** emails it to the configured Remedyforce address and marks the alerts dispatched. **Acknowledge** asks for confirmation first. Predictive analytics runs the 60-day chronic-degradation analysis on demand: it ranks nodes and sites by how many times they raised an alert (recoveries are not counted). Global correlation generates the multi-domain situation report, including each affected site's 60-day repeat history (it needs access to every site type).
 
 ### Site health versus workflow
 
@@ -122,9 +122,9 @@ Auto-Draft reads scoped AIOps data and requires both AIOps page access and `Acti
 
 ## Reporting & Briefings (`#/reporting`)
 
-- **Daily Fusion:** pick a date in the archive to read that day's report, generate yesterday's report, or email the selected report.
+- **Daily Fusion:** pick a date in the archive to read that day's report, generate yesterday's report, or email the selected report. Reports are kept 10 days.
 - **Report builder:** search article titles and summaries, choose which matches to use, describe the objective, and generate. Progress continues if you leave the page, and the finished report stays until you start a new one. Save it to the library or email it.
-- **Shared library:** search saved reports, open one to read it, and delete it.
+- **Shared library:** search saved reports, open one to read it, and delete it. Saved reports are deleted automatically after 30 days.
 
 Generation requires `Action: Generate Reports`; report broadcasts, saving through the current report-builder route, and library deletion require `Action: Dispatch Exec Report`. Email recipient lists accept comma/semicolon-separated addresses, reject line breaks, and are limited to 20 addresses.
 
@@ -197,7 +197,7 @@ Deleting asks for confirmation. Deleting a tech returns their equipment to the h
 
 ## Keyword Analysis (`#/keyword-analysis`)
 
-Five tabs explain persisted scoring data. **Overview** shows keyword coverage, the article score histogram, the leading categories, and the most-matched keywords. **Keywords** lists every keyword with its weight, matches, and contribution (weight × matches); select one to see its 30-day trend and latest matching articles. **Categories** ranks categories and shows the selected one's top keywords, sources, and recent articles. **Timeline** charts article volume, match rate, and average score per day or week, optionally for one keyword. **Cross-reference** is a heatmap of keyword matches per category. The date range at the top right applies to Overview, Categories, and Timeline; keyword matches and the cross-reference cover all stored articles (articles scoring under 50 are kept 3 days, others 30 days, pinned longer). This page requires the `Keyword Analysis` page permission. Corpus-wide recategorization requires the legacy `Action: Trigger AI Functions` grant and commits changed records in batches.
+Five tabs explain persisted scoring data. **Overview** shows keyword coverage, the article score histogram, the leading categories, and the most-matched keywords. **Keywords** lists every keyword with its weight, matches, and contribution (weight × matches); select one to see its 30-day trend and latest matching articles. **Categories** ranks categories and shows the selected one's top keywords, sources, and recent articles. **Timeline** charts article volume, match rate, and average score per day or week, optionally for one keyword. **Cross-reference** is a heatmap of keyword matches per category. The date range at the top right applies to Overview, Categories, and Timeline; keyword matches and the cross-reference cover all stored articles (articles scoring under 50 are kept 3 days, others 7 days, pinned longer). This page requires the `Keyword Analysis` page permission. Corpus-wide recategorization requires the legacy `Action: Trigger AI Functions` grant and commits changed records in batches.
 
 ## Account settings (`#/account`)
 
@@ -231,7 +231,7 @@ Invite an individual by email or create a display account separately. The direct
 
 ### Audit Log
 
-Administrators can view all retained audit events. Other users need both the `Settings & Admin` page and `Tab: Settings -> Audit Log`. It records the pages and sub-tabs users open, along with existing audited account, resource, settings, and Operational Email changes. Search loaded events by user, page, tab, or event; **Load older events** pages through the retained history.
+Administrators can view all retained audit events (events are kept 30 days). Other users need both the `Settings & Admin` page and `Tab: Settings -> Audit Log`. It records the pages and sub-tabs users open, along with existing audited account, resource, settings, and Operational Email changes. Search loaded events by user, page, tab, or event; **Load older events** pages through the retained history.
 
 ### Application Settings
 

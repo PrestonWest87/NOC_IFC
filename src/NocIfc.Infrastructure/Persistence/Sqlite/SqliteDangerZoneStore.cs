@@ -95,10 +95,11 @@ public sealed class SqliteDangerZoneStore(SqliteConnectionFactory connections) :
         var hours72 = FormatDate(nowUtc.AddHours(-72));
         var days3 = FormatDate(nowUtc.AddDays(-3));
         var days7 = FormatDate(nowUtc.AddDays(-7));
+        var days10 = FormatDate(nowUtc.AddDays(-10));
         var days14 = FormatDate(nowUtc.AddDays(-14));
         var days30 = FormatDate(nowUtc.AddDays(-30));
-        var days60 = FormatDate(nowUtc.AddDays(-60));
         var days90 = FormatDate(nowUtc.AddDays(-90));
+        var days365 = FormatDate(nowUtc.AddDays(-365));
         await using var connection = connections.Create();
         await connection.OpenAsync(cancellationToken);
         using var transaction = connection.BeginTransaction();
@@ -107,9 +108,13 @@ public sealed class SqliteDangerZoneStore(SqliteConnectionFactory connections) :
             cancellationToken, ("$cutoff", days3));
         await ExecuteAsync(connection, transaction,
             "DELETE FROM articles WHERE published_date < $cutoff AND COALESCE(is_pinned, 0) = 0",
-            cancellationToken, ("$cutoff", days30));
-        await ExecuteAsync(connection, transaction, "DELETE FROM solarwinds_alerts WHERE received_at < $cutoff",
-            cancellationToken, ("$cutoff", days60));
+            cancellationToken, ("$cutoff", days7));
+        // Unresolved alerts are never deleted: they drive the board and site map for as long as the outage lasts.
+        await ExecuteAsync(connection, transaction,
+            "DELETE FROM solarwinds_alerts WHERE status = 'Resolved' AND COALESCE(resolved_at, received_at) < $cutoff",
+            cancellationToken, ("$cutoff", days7));
+        await ExecuteAsync(connection, transaction, "DELETE FROM alert_trigger_daily WHERE trigger_date < $cutoff",
+            cancellationToken, ("$cutoff", days365));
         await ExecuteAsync(connection, transaction,
             "DELETE FROM regional_hazards WHERE status != 'active' AND updated_at < $cutoff",
             cancellationToken, ("$cutoff", hours48));
@@ -118,7 +123,7 @@ public sealed class SqliteDangerZoneStore(SqliteConnectionFactory connections) :
         await ExecuteAsync(connection, transaction, "DELETE FROM bgp_anomalies WHERE detected_at < $cutoff",
             cancellationToken, ("$cutoff", hours12));
         await ExecuteAsync(connection, transaction, "DELETE FROM dashboard_metric_history WHERE recorded_hour < $cutoff",
-            cancellationToken, ("$cutoff", days30));
+            cancellationToken, ("$cutoff", days7));
         await ExecuteAsync(connection, transaction, "DELETE FROM cve_items WHERE date_added < $cutoff",
             cancellationToken, ("$cutoff", days7));
         await ExecuteAsync(connection, transaction,
@@ -130,9 +135,37 @@ public sealed class SqliteDangerZoneStore(SqliteConnectionFactory connections) :
         await ExecuteAsync(connection, transaction, "DELETE FROM crime_incidents WHERE timestamp < $cutoff",
             cancellationToken, ("$cutoff", days7));
         await ExecuteAsync(connection, transaction, "DELETE FROM internal_risk_snapshots WHERE timestamp < $cutoff",
-            cancellationToken, ("$cutoff", days90));
+            cancellationToken, ("$cutoff", days30));
         await ExecuteAsync(connection, transaction, "DELETE FROM timeline_events WHERE timestamp < $cutoff",
-            cancellationToken, ("$cutoff", days90));
+            cancellationToken, ("$cutoff", days7));
+        await ExecuteAsync(connection, transaction, "DELETE FROM daily_briefings WHERE report_date < $cutoff",
+            cancellationToken, ("$cutoff", days10));
+        await ExecuteAsync(connection, transaction, "DELETE FROM daily_threat_scores WHERE record_date < $cutoff",
+            cancellationToken, ("$cutoff", days30));
+        await ExecuteAsync(connection, transaction, "DELETE FROM saved_reports WHERE created_at < $cutoff",
+            cancellationToken, ("$cutoff", days30));
+        await ExecuteAsync(connection, transaction, "DELETE FROM account_audit_events WHERE created_at < $cutoff",
+            cancellationToken, ("$cutoff", days30));
+        await ExecuteAsync(connection, transaction,
+            "DELETE FROM shift_logs WHERE is_deleted = 1 AND created_at < $cutoff",
+            cancellationToken, ("$cutoff", days30));
+        // Finished messages older than 30 days go, except the ancestors of a kept message, so follow-up links stay valid.
+        // Scheduled and recurring messages are kept while live; their old delivery rows still age out.
+        await ExecuteAsync(connection, transaction, """
+            WITH RECURSIVE keep(id) AS (
+                SELECT id FROM operational_emails
+                WHERE status IN ('scheduled', 'active', 'processing', 'sending') OR updated_at >= $cutoff
+                UNION
+                SELECT child.parent_email_id FROM operational_emails child JOIN keep ON child.id = keep.id
+                WHERE child.parent_email_id IS NOT NULL)
+            DELETE FROM operational_emails WHERE id NOT IN (SELECT id FROM keep)
+            """, cancellationToken, ("$cutoff", days30));
+        await ExecuteAsync(connection, transaction,
+            "DELETE FROM operational_email_deliveries WHERE attempted_at < $cutoff OR operational_email_id NOT IN (SELECT id FROM operational_emails)",
+            cancellationToken, ("$cutoff", days30));
+        await ExecuteAsync(connection, transaction,
+            "DELETE FROM operational_email_attachments WHERE operational_email_id NOT IN (SELECT id FROM operational_emails)",
+            cancellationToken);
         await ExecuteAsync(connection, transaction, "DELETE FROM elastic_events WHERE timestamp < $cutoff",
             cancellationToken, ("$cutoff", hours72));
         await ExecuteAsync(connection, transaction,
@@ -160,7 +193,8 @@ public sealed class SqliteDangerZoneStore(SqliteConnectionFactory connections) :
             cancellationToken);
         transaction.Commit();
         await using var optimize = connection.CreateCommand();
-        optimize.CommandText = "PRAGMA optimize; PRAGMA wal_checkpoint(PASSIVE);";
+        // incremental_vacuum returns freed pages to the filesystem; it does nothing unless the migrator enabled auto_vacuum=INCREMENTAL.
+        optimize.CommandText = "PRAGMA optimize; PRAGMA incremental_vacuum; PRAGMA wal_checkpoint(PASSIVE);";
         await optimize.ExecuteNonQueryAsync(cancellationToken);
     }
 

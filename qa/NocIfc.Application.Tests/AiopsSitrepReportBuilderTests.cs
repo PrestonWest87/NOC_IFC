@@ -45,7 +45,11 @@ public sealed class AiopsSitrepReportBuilderTests
         var analysis = new AiopsRcaAnalysisEngine().Analyze([alert], [], [location], context, false, Now, false);
 
         var report = AiopsSitrepReportBuilder.Build(analysis);
+        var withHistory = AiopsSitrepReportBuilder.Build(new AiopsRcaAnalysisEngine().Analyze(
+            [alert], [], [location], context with { TriggerHistory = [new("router-1", "Router", "Central NOC", 4)] }, true, Now, false));
 
+        Assert.DoesNotContain("Repeat History", report);
+        Assert.Contains("- **Repeat History:** 4 alert triggers in the last 60 days.", withHistory);
         Assert.Contains("**Active Infrastructure Alerts:** 1 | **Cloud Outages:** 1 | **Grid/Weather Anomalies:** 1", report);
         Assert.Contains("#### Intelligence Causal Clusters", report);
         Assert.Contains("**Patient Zero:** `router-1` (Cascade Delay: Simultaneous)", report);

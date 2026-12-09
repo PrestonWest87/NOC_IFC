@@ -26,9 +26,9 @@ public sealed class SqliteAiopsRcaAnalysisStoreTests
                         expires_at DATETIME, effective_at DATETIME
                     );
                     CREATE TABLE bgp_anomalies (id INTEGER PRIMARY KEY, asn TEXT, is_resolved INTEGER);
-                    CREATE TABLE solarwinds_alerts (
-                        id INTEGER PRIMARY KEY, node_name TEXT, device_type TEXT, mapped_location TEXT,
-                        raw_payload TEXT, status TEXT, received_at DATETIME
+                    CREATE TABLE alert_trigger_daily (
+                        id INTEGER PRIMARY KEY, trigger_date DATETIME, node_name TEXT, site TEXT,
+                        device_type TEXT, trigger_count INTEGER, last_triggered_at DATETIME
                     );
                     """;
                 await setup.ExecuteNonQueryAsync();
@@ -41,14 +41,17 @@ public sealed class SqliteAiopsRcaAnalysisStoreTests
                         (3,'Future Warning','Central District','active',NULL,$future),
                         (4,'Inactive Warning','Central District','inactive',NULL,NULL);
                     INSERT INTO bgp_anomalies VALUES (1,'AS123',0),(2,'AS999',1);
-                    INSERT INTO solarwinds_alerts VALUES
-                        (1,'router-1','Router','Central NOC','{}','Down',$now),
-                        (2,'router-old','Router','Central NOC','{}','Resolved',$history_old);
+                    INSERT INTO alert_trigger_daily VALUES
+                        (1,$today,'router-1','Central NOC','Router',2,$now),
+                        (2,$yesterday,'router-1','Central NOC','Router',3,$now),
+                        (3,$history_old,'router-old','Central NOC','Router',9,$history_old);
                     """;
                 insert.Parameters.AddWithValue("$now", Format(now));
                 insert.Parameters.AddWithValue("$expired", Format(now.AddMinutes(-1)));
                 insert.Parameters.AddWithValue("$future", Format(now.AddMinutes(1)));
-                insert.Parameters.AddWithValue("$history_old", Format(now.AddDays(-61)));
+                insert.Parameters.AddWithValue("$today", Format(now.Date));
+                insert.Parameters.AddWithValue("$yesterday", Format(now.Date.AddDays(-1)));
+                insert.Parameters.AddWithValue("$history_old", Format(now.Date.AddDays(-61)));
                 await insert.ExecuteNonQueryAsync();
             }
 
@@ -59,8 +62,9 @@ public sealed class SqliteAiopsRcaAnalysisStoreTests
             Assert.Equal(new[] { "Azure" }, withHistory.CloudOutages.Select(outage => outage.Provider));
             Assert.Equal(new[] { "Tornado Warning" }, withHistory.ActiveWeather.Select(hazard => hazard.HazardType));
             Assert.Equal(new[] { "AS123" }, withHistory.ActiveBgp.Select(anomaly => anomaly.Asn));
-            Assert.Equal(new[] { "router-1" }, withHistory.RecentAlerts.Select(alert => alert.NodeName));
-            Assert.Empty(withoutHistory.RecentAlerts);
+            var history = Assert.Single(withHistory.TriggerHistory);
+            Assert.Equal(("router-1", "Central NOC", 5), (history.NodeName, history.Site, history.TriggerCount));
+            Assert.Empty(withoutHistory.TriggerHistory);
         }
         finally
         {
