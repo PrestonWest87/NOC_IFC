@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.Data.Sqlite;
 using NocIfc.Application.Abstractions.Settings;
+using NocIfc.Application.Features.Threat;
 using NocIfc.Domain.Identity;
 
 namespace NocIfc.Infrastructure.Persistence.Sqlite;
@@ -125,7 +126,7 @@ public sealed class SqliteDangerZoneStore(SqliteConnectionFactory connections) :
         await ExecuteAsync(connection, transaction, "DELETE FROM dashboard_metric_history WHERE recorded_hour < $cutoff",
             cancellationToken, ("$cutoff", days7));
         await ExecuteAsync(connection, transaction, "DELETE FROM cve_items WHERE date_added < $cutoff",
-            cancellationToken, ("$cutoff", days7));
+            cancellationToken, ("$cutoff", FormatDate(nowUtc.AddDays(-CisaKevSyncCommands.RetentionDays))));
         await ExecuteAsync(connection, transaction,
             "DELETE FROM cloud_outages WHERE is_resolved = 1 AND updated_at < $cutoff",
             cancellationToken, ("$cutoff", hours24));

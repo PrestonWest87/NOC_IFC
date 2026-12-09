@@ -50,7 +50,7 @@ The category dropdown uses the same labels as the backend categorizer, including
 
 ### CISA KEV
 
-Shows Known Exploited Vulnerabilities added in the last 30 days: counts of new, due-soon, and past-due entries, a weekly additions chart, and a filterable table. Select a row for the description, required action, and an NVD link. Manual refresh requires the tab grant plus `Action: Manually Sync Data`.
+Shows Known Exploited Vulnerabilities added in the last 7 days (older KEVs are removed by the retention job): counts of new, due-soon, and past-due entries, a daily additions chart, and a filterable table. Select a row for the description, required action, and an NVD link. Manual refresh requires the tab grant plus `Action: Manually Sync Data`.
 
 ### Cloud Services
 

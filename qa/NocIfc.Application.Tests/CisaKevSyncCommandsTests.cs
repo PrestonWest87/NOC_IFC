@@ -8,6 +8,19 @@ namespace NocIfc.Application.Tests;
 public sealed class CisaKevSyncCommandsTests
 {
     [Fact]
+    public async Task SkipsCatalogEntriesOlderThanTheRetentionWindow()
+    {
+        var recent = new CisaKevEntry(0, "CVE-2026-0001", null, null, null, DateTime.UtcNow.Date.AddDays(-2), null, null, null);
+        var undated = recent with { CveId = "CVE-2026-0002", DateAdded = null };
+        var old = recent with { CveId = "CVE-2021-0003", DateAdded = DateTime.UtcNow.AddDays(-CisaKevSyncCommands.RetentionDays - 1) };
+        var store = new StubKevStore();
+
+        await new CisaKevSyncCommands(new StubCatalog([recent, old, undated]), store).ExecuteAsync(CancellationToken.None);
+
+        Assert.Equal(["CVE-2026-0001", "CVE-2026-0002"], store.Inserted.Select(entry => entry.CveId));
+    }
+
+    [Fact]
     public async Task FetchesCatalogAndPersistsOnlyThroughTheKevStore()
     {
         var entries = new[]

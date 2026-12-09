@@ -27,10 +27,10 @@ Every tab's sync button needs `Action: Manually Sync Data` and uses `useSourceSy
 
 ## CISA KEV
 
-- `GET /threat/cves?limit=200&days_back=30` (5 min).
-- Summary counts: added in 30 days, added in 7 days, due within 7 days, and past due (federal due dates compared with today in Central Time).
+- `GET /threat/cves?limit=200&days_back=7` (5 min); KEVs are kept 7 days by the retention job.
+- Summary counts: added in 7 days, due within 7 days, and past due (federal due dates compared with today in Central Time).
 - Table with a local CVE / vendor / product / name filter. A row expands to the description, required action, and an NVD link. Due dates show days remaining (warning within 7 days) or days overdue (danger).
-- **New KEVs by week**: additions in five 7-day buckets ending today, from the loaded list.
+- **New KEVs by day**: additions per day for the 7 days ending today, from the loaded list.
 
 ## Cloud services
 

@@ -41,11 +41,11 @@ function dueLabel(days: number | null): { text: string; tone: Tone } {
   return { text: `${days}d`, tone: days <= 7 ? "warning" : "neutral" };
 }
 
-/** CISA known exploited vulnerabilities added in the last 30 days. */
+/** CISA known exploited vulnerabilities added in the last 7 days; the retention job deletes older KEVs. */
 export function KevTab({ canSync }: { canSync: boolean }) {
   const query = useQuery({
-    queryKey: ["cves", 30],
-    queryFn: () => api.get<Kev[]>("/threat/cves", { params: { limit: 200, days_back: 30 } }).then(r => r.data),
+    queryKey: ["cves", 7],
+    queryFn: () => api.get<Kev[]>("/threat/cves", { params: { limit: 200, days_back: 7 } }).then(r => r.data),
     refetchInterval: 300000,
   });
   const sync = useSourceSync("/threat/sync-cisa-kev", "CISA KEV sync", [["cves"], ["cves-dash"]]);
@@ -63,23 +63,19 @@ export function KevTab({ canSync }: { canSync: boolean }) {
   const stats = useMemo(() => {
     const added = kevs.map(kev => daysFromToday(kev.date_added, today)).filter((days): days is number => days !== null);
     const due = kevs.map(kev => daysFromToday(kev.due_date, today)).filter((days): days is number => days !== null);
-    // Five 7-day buckets ending today, oldest first.
-    const weeks = [4, 3, 2, 1, 0].map(index => {
-      const start = new Date(Date.parse(today) - (index * 7 + 6) * DAY);
-      return {
-        week: start.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }),
-        added: added.filter(days => -days >= index * 7 && -days < index * 7 + 7).length,
-      };
-    });
-    return { lastWeek: added.filter(days => days > -7).length, dueSoon: due.filter(days => days >= 0 && days <= 7).length, overdue: due.filter(days => days < 0).length, weeks };
+    // Seven daily buckets ending today, oldest first.
+    const daily = [6, 5, 4, 3, 2, 1, 0].map(index => ({
+      day: new Date(Date.parse(today) - index * DAY).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }),
+      added: added.filter(value => value === -index).length,
+    }));
+    return { dueSoon: due.filter(days => days >= 0 && days <= 7).length, overdue: due.filter(days => days < 0).length, daily };
   }, [kevs, today]);
 
   return (
     <div className="grid gap-5">
       <section aria-label="KEV summary" className="flex flex-col gap-4 border-b border-line pb-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap gap-x-8 gap-y-3 sm:gap-0 sm:divide-x sm:divide-line">
-          <Stat className="sm:pr-5" label="Added · 30 days" value={query.isLoading ? "—" : kevs.length} />
-          <Stat className="sm:px-5" label="Added · 7 days" value={query.isLoading ? "—" : stats.lastWeek} tone={stats.lastWeek > 0 ? "warning" : "neutral"} />
+          <Stat className="sm:pr-5" label="Added · 7 days" value={query.isLoading ? "—" : kevs.length} tone={kevs.length > 0 ? "warning" : "neutral"} />
           <Stat className="sm:px-5" label="Due within 7 days" value={query.isLoading ? "—" : stats.dueSoon} tone={stats.dueSoon > 0 ? "warning" : "neutral"} />
           <Stat className="sm:pl-5" label="Past due" value={query.isLoading ? "—" : stats.overdue} tone={stats.overdue > 0 ? "danger" : "neutral"} />
         </div>
@@ -96,7 +92,7 @@ export function KevTab({ canSync }: { canSync: boolean }) {
           }>
           {query.isLoading ? <div className="p-5"><Skeleton className="h-72" /></div>
             : query.isError ? <div className="p-5"><Notice tone="danger">{getApiErrorMessage(query.error, "KEVs could not be loaded.")}</Notice></div>
-            : visible.length === 0 ? <EmptyState icon={ShieldAlert} title={kevs.length ? "No matches" : "No KEVs in the last 30 days"} description={kevs.length ? "Try a different filter." : canSync ? "Sync the CISA KEV catalog to refresh." : undefined} />
+            : visible.length === 0 ? <EmptyState icon={ShieldAlert} title={kevs.length ? "No matches" : "No KEVs in the last 7 days"} description={kevs.length ? "Try a different filter." : canSync ? "Sync the CISA KEV catalog to refresh." : undefined} />
             : (
               <Table minWidth={720} compact>
                 <thead><tr><Th className="w-8" /><Th>CVE</Th><Th>Vendor · product</Th><Th>Vulnerability</Th><Th>Added</Th><Th>Due</Th></tr></thead>
@@ -140,8 +136,8 @@ export function KevTab({ canSync }: { canSync: boolean }) {
             )}
         </Panel>
 
-        <Panel title="New KEVs by week" description="Catalog additions · last 5 weeks">
-          {query.isLoading ? <Skeleton className="h-52" /> : <TrendChart data={stats.weeks} xKey="week" series={[{ key: "added", name: "Added", color: "var(--accent-yellow)" }]} height={210} />}
+        <Panel title="New KEVs by day" description="Catalog additions · last 7 days">
+          {query.isLoading ? <Skeleton className="h-52" /> : <TrendChart data={stats.daily} xKey="day" series={[{ key: "added", name: "Added", color: "var(--accent-yellow)" }]} height={210} />}
         </Panel>
       </div>
     </div>
