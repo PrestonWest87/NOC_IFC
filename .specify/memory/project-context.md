@@ -1,0 +1,113 @@
+# NOC Intelligence Fusion Center — Spec Kit Project Context
+
+**Context snapshot:** 2026-12-09. The worktree was on `dev`; verify the current branch and
+source before applying branch-specific details.
+
+## Product purpose
+
+The NOC Intelligence Fusion Center (IFC) is an operations and intelligence workspace for
+Network Operations Centers. It brings cyber threat intelligence, infrastructure and SolarWinds
+alerts, weather and regional hazards, physical security incidents, network telemetry,
+vulnerabilities, and internal asset risk into one operating picture. Operators correlate
+events, investigate and dispatch incidents, manage shifts, and produce briefings and
+operational messages.
+
+## Historical background
+
+- The original application used a Python/FastAPI API, scheduler, and SolarWinds webhook with a
+  React frontend and SQLite. It covered RSS/OSINT, weather, crime, AIOps correlation, risk
+  scoring, reporting, operational email, and backup/restore.
+- `architecture/monolith-to-decoupled` retains the separate FastAPI + React SPA architecture.
+- The C# backend conversion was developed on `dev-c` and merged into `dev` at the user's
+  direction on 2026-12-01. The active C# runtime retains the React/Vite frontend and uses a
+  modular monolith split across API, Worker, Webhook, and Migrator hosts.
+- EF Core is the schema authority for the C# runtime. The migrator can adopt a compatible
+  Python-era SQLite database at Alembic revision `20261125_0025`; the hand-checked baseline
+  migration and normalized adoption schema are immutable. The legacy Python runtime and
+  migration tooling are not active on `dev` or `dev-c`.
+- The local article-classifier and Keep/Dismiss feedback feature were retired on the C#
+  branches. Historical feedback values are inert; deterministic keyword scoring remains.
+
+## Current runtime and branch boundaries
+
+The active runtime on `dev` and `dev-c` is .NET 10/C# with a React/Vite web client and SQLite.
+The backend follows Domain → Application → Infrastructure dependency direction; API, Worker,
+Webhook, and Migrator are host/composition roots. The API exposes REST and authenticated
+WebSocket operations, the Worker runs 22 registry-managed jobs, and the Webhook receives
+SolarWinds alerts.
+
+| Branch | Runtime at snapshot | Compose project and database |
+|---|---|---|
+| `dev` | C# hosts + React/Vite | `noc-ifc-dev`, `./data-dev` |
+| `dev-c` | C# hosts + React/Vite | `noc-ifc-dev-c`, `./data-dev-c` |
+| `architecture/monolith-to-decoupled` | Historical FastAPI + React SPA | Separate branch/runtime; verify its own guidance |
+
+Keep branch-specific Compose projects, ports, and SQLite directories isolated. Do not assume
+that `main` or another branch has the `dev` runtime; inspect its current instructions and
+source first.
+
+## Current project status
+
+- Current worktree branch at the snapshot is `dev`. The source-aligned C# documentation under
+  `Documentation/` describes the active runtime; `README_DEV_C.md` records the conversion.
+- The active tracked implementation plan in `AGENTS.md` is Operational Email Simplification,
+  GitHub issue #3. Phases 1–5 and 7–8 are marked complete. Phase 6 remains blocked pending a
+  read-only production check of `operational_emails.fields_json`; local databases contain no
+  linked Operational Email history. Do not infer the production data shape or perform this
+  migration from local data.
+- Phase 8 moved linked follow-up fields onto template definitions. Merging the source-list
+  endpoints and extracting the composer follow-up hook were explicitly deferred; they require
+  a justified need and browser verification before being reconsidered.
+- The active plan's per-phase verification and commit checklist remains open in `AGENTS.md`.
+  Do not treat historical test/build results as proof that the current worktree has passed.
+- Other completed work is recorded in `AGENTS.md`, including EF Core ownership, account and
+  permission administration, encrypted backup/restore, scheduler settings, regional data,
+  Operational Email, contacts, and Network Orders/Circuits.
+
+## Project constraints and working policies
+
+- `qa/NocIfc.Application.Tests/` and `qa/NocIfc.Api.Tests/` are the tracked C# xUnit test
+  projects. Run `dotnet test NocIfc.sln` for relevant backend changes. The separate legacy
+  `tests/` directory is local-only by user request; do not stage or re-add it unless asked.
+- Run `npm run build` from `web/` for frontend changes. For schema or deployment work, use
+  disposable database copies and the relevant migration, Compose, health, and readiness checks.
+- Before migrations, restore, release, or destructive administrative work, create and verify a
+  backup. Keep `.env`, encryption keys, production data, and plaintext database exports out of
+  version control.
+- Preserve unrelated worktree changes. Keep `dev`, `dev-c`, and historical branch work
+  separate; do not merge, synchronize, commit, or push between branches unless the user asks.
+- `Documentation/` is the canonical current C# reference root. Update affected API, schema,
+  permissions, scheduler, deployment, data-flow, UI, and source-reference documentation with
+  behavior changes.
+
+## Spec Kit usage
+
+- This file is project background, not a feature request, feature specification, or backlog.
+  The user's current feature request defines scope; `.specify/memory/constitution.md` governs;
+  current source and source-aligned `Documentation/` define runtime behavior. Use `AGENTS.md`
+  and `README_DEV_C.md` for detailed history and branch-specific notes. If these sources
+  disagree, check the current branch's source and documentation rather than assuming old
+  history is current.
+- At this snapshot there is no `.specify/feature.json` or feature-specific `specs/` directory.
+  That is normal before a feature is requested. `/speckit.specify` creates the feature directory
+  and feature state; `/speckit.plan` and `/speckit.tasks` then build that feature's artifacts.
+  `/speckit.analyze` is feature-scoped and must wait until `/speckit.tasks` has produced a
+  complete `tasks.md`; never point it at this project-context file as a substitute.
+- Historical completed implementation plans in `AGENTS.md` are context, not new tasks. Carry
+  an item into a feature only when the user's request or that feature's artifacts require it.
+- The constitution is currently version 1.0.0. Its original ratification date remains a
+  TODO and needs maintainer confirmation.
+
+## Canonical references
+
+- `AGENTS.md` — current branch instructions, detailed project status, historical work, and
+  active implementation checklists.
+- `README.md` — product overview, user areas, deployment quick start, and security notes.
+- `README_DEV_C.md` — C# conversion decisions and branch/runtime history.
+- `Documentation/README.md` and `Documentation/ARCHITECTURE.md` — current architecture and
+  documentation map.
+- `Documentation/MIGRATION_COMPATIBILITY.md`, `Documentation/PERMISSIONS.md`,
+  `Documentation/SCHEDULER.md`, and `Documentation/MAINTENANCE.md` — authoritative migration,
+  authorization, scheduler, backup, restore, and maintenance details.
+- `contracts/permission_catalog.json` and `contracts/column_defaults.json` — shared permission
+  and persistence-default contracts.
