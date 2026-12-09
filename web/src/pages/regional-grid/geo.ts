@@ -1,3 +1,6 @@
+import { useEffect, useMemo, useState } from "react";
+import { COORDINATE_SYSTEM } from "@deck.gl/core";
+import { BitmapLayer } from "@deck.gl/layers";
 import type { Tone } from "../../components/ui/tones";
 import { formatInChicago } from "../../utils/timezone";
 
@@ -15,6 +18,28 @@ export type AffectedSite = {
   Hazard?: string; Severity?: string; HazardExpires?: string; HazardEffective?: string;
   [key: string]: unknown;
 };
+
+// IEM WMS of the NEXRAD base-reflectivity composite: transparent where there is no echo (the static USCOMP PNG is opaque black).
+const RADAR_URL = "https://mesonet.agron.iastate.edu/cgi-bin/wms/nexrad/n0q.cgi?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=nexrad-n0q-900913&STYLES=&FORMAT=image/png&TRANSPARENT=true&SRS=EPSG:4326&BBOX=-126,21,-66,50&WIDTH=2400&HEIGHT=1160";
+
+// Upstream updates every 5 minutes; polling at half that keeps the overlay at most ~2.5 minutes behind it.
+const RADAR_POLL_MS = 150_000;
+
+/** CONUS radar overlay, re-fetched every 2.5 minutes while `enabled`; the previous image stays up until the new one loads. */
+export function useRadarLayer(enabled: boolean) {
+  const [fetchedAt, setFetchedAt] = useState(Date.now);
+  useEffect(() => {
+    if (!enabled) return;
+    const id = setInterval(() => setFetchedAt(Date.now()), RADAR_POLL_MS);
+    return () => clearInterval(id);
+  }, [enabled]);
+  return useMemo(() => enabled ? radarLayer(fetchedAt) : null, [enabled, fetchedAt]);
+}
+
+const radarLayer = (fetchedAt: number) => new BitmapLayer({
+  id: "radar", image: `${RADAR_URL}&_=${fetchedAt}`, bounds: [-126, 21, -66, 50], opacity: 0.7,
+  _imageCoordinateSystem: COORDINATE_SYSTEM.LNGLAT, // the image is EPSG:4326, not Web Mercator
+});
 
 /** Numeric priority tier from values like "P1", "1", or 1 (default 3). */
 export function priorityTier(priority: unknown): number {

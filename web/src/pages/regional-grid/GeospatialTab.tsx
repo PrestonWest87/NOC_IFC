@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { BitmapLayer, GeoJsonLayer, ScatterplotLayer } from "@deck.gl/layers";
+import { GeoJsonLayer, ScatterplotLayer } from "@deck.gl/layers";
 import type { MapViewState, PickingInfo } from "@deck.gl/core";
 import { CheckCircle2, Layers, MapPin } from "lucide-react";
 import { Panel } from "../../components/ui/PageShell";
@@ -10,7 +10,7 @@ import { MapContainer } from "../../components/MapContainer";
 import { ConusMap } from "../../components/ConusMap";
 import { formatInChicago } from "../../utils/timezone";
 import { cx } from "../../utils/cx";
-import { buildFeatureIndex, formatFireDate, plainText, pointInPolygon, priorityTier, SPC_FILL, type Json, type RGBA } from "./geo";
+import { buildFeatureIndex, useRadarLayer, formatFireDate, plainText, pointInPolygon, priorityTier, SPC_FILL, type Json, type RGBA } from "./geo";
 import type { LayerKey, RegionalData } from "./useRegionalData";
 
 const INITIAL_VIEW: MapViewState = { latitude: 34.8, longitude: -92.2, zoom: 5.5, pitch: 0 };
@@ -64,11 +64,10 @@ export function GeospatialTab({ data }: { data: RegionalData }) {
     };
   }, [wildfires]);
 
+  const radar = useRadarLayer(toggles.radar);
   const layers = useMemo(() => {
     const result = [];
-    if (toggles.radar) {
-      result.push(new BitmapLayer({ id: "radar", image: "https://mesonet.agron.iastate.edu/data/gis/images/4326/USCOMP/n0q_0.png", bounds: [-126, 21, -66, 50], opacity: 0.5 }));
-    }
+    if (radar) result.push(radar);
     if (toggles.spc && spcDay1?.features?.length) {
       result.push(new GeoJsonLayer({
         id: "spc", data: spcDay1, pickable: true, stroked: true, filled: true, lineWidthMinPixels: 1,
@@ -120,7 +119,7 @@ export function GeospatialTab({ data }: { data: RegionalData }) {
       }));
     }
     return result;
-  }, [toggles, spcDay1, processedGeo, fires, earthquakes, sites]);
+  }, [toggles, radar, spcDay1, processedGeo, fires, earthquakes, sites]);
 
   // Hover: the picked object plus every visible NWS polygon under the cursor.
   const featureIndex = useMemo(() => buildFeatureIndex(processedGeo, toggles), [processedGeo, toggles]);
