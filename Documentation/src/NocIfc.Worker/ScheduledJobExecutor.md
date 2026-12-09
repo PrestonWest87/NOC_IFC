@@ -24,7 +24,7 @@ This internal dispatcher maps the persisted scheduler registry key to one applic
 
 ## Failure semantics
 
-The dispatcher awaits asynchronous work and lets failures propagate to `SchedulerWorker`, which logs the failed job and continues the scheduler. Brief-generation results are checked by `RequireSuccessAsync`; a failed generation becomes a `ScheduledJobUnsuccessfulException` (carrying the generator's message) so it is not reported as a successful scheduled run, and `SchedulerWorker` logs it as a one-line warning. Daily Fusion and daily email results are similarly checked. No success is inferred from a missing result. Console messages are limited to useful non-zero outcomes such as processed queue items, synchronized telemetry, or sent escalations.
+The dispatcher awaits asynchronous work and lets failures propagate to `SchedulerWorker`, which logs the failed job and continues the scheduler. Brief-generation results are checked by `RequireSuccessAsync`; a failed generation becomes a `ScheduledJobUnsuccessfulException` (carrying the generator's message) so it is not reported as a successful scheduled run, and `SchedulerWorker` logs it as a one-line warning. Daily Fusion and daily email results are similarly checked. No success is inferred from a missing result. Information logs (through `ILogger`, so they share the timestamped, redacted format) are limited to useful non-zero outcomes such as processed queue items, synchronized telemetry, or sent escalations.
 
 The final `NotSupportedException` is a defensive guard. A missing handler is also caught during Worker startup by the registry validation, before schedules are activated.
 

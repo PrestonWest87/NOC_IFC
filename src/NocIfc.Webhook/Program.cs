@@ -9,7 +9,7 @@ using NocIfc.Infrastructure.Persistence.Sqlite;
 using NocIfc.Webhook;
 
 var builder = WebApplication.CreateBuilder(args);
-LoggingDefaults.Apply(builder.Configuration);
+LoggingDefaults.Apply(builder);
 var databaseUrl = builder.Configuration["DATABASE_URL"]
     ?? throw new InvalidOperationException("DATABASE_URL is required.");
 var security = WebhookSecurityOptions.FromConfiguration(builder.Configuration);

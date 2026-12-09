@@ -34,7 +34,7 @@ using NocIfc.Infrastructure.Persistence.Sqlite;
 using NocIfc.Worker;
 
 var builder = Host.CreateApplicationBuilder(args);
-LoggingDefaults.Apply(builder.Configuration);
+LoggingDefaults.Apply(builder);
 var databaseUrl = builder.Configuration["DATABASE_URL"]
     ?? throw new InvalidOperationException("DATABASE_URL is required.");
 var integrationEnvironment = new IntegrationEnvironmentSettings(

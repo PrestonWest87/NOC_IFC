@@ -16,7 +16,7 @@ using NocIfc.Infrastructure.Persistence.Sqlite;
 // installs an encrypted backup offline (the fallback when the UI restore cannot run).
 // Exits non-zero on failure so dependent services do not start.
 var builder = Host.CreateApplicationBuilder(); // configuration from environment variables only
-LoggingDefaults.Apply(builder.Configuration);
+LoggingDefaults.Apply(builder);
 using var host = builder.Build();
 var logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("NocIfc.Migrator");
 var configuration = builder.Configuration;

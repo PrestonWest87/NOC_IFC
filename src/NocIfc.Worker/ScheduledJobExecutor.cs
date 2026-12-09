@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using NocIfc.Application.Abstractions.BackupRestore;
 using NocIfc.Application.Abstractions.Regional;
 using NocIfc.Application.Abstractions.Settings;
@@ -28,13 +29,14 @@ internal static class ScheduledJobExecutor
 
     public static async Task ExecuteAsync(string key, IServiceProvider services, CancellationToken cancellationToken)
     {
+        var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(ScheduledJobExecutor).FullName!);
         switch (key)
         {
             case "operational_email_queue":
             {
                 var count = await services.GetRequiredService<OperationalEmailQueueProcessor>()
                     .ProcessDueAsync(DateTimeOffset.UtcNow, 25, cancellationToken);
-                if (count > 0) Console.WriteLine($"Processed {count} queued operational emails.");
+                if (count > 0) logger.LogInformation("Processed {Count} queued operational emails.", count);
                 return;
             }
             case "database_backup":
@@ -58,7 +60,7 @@ internal static class ScheduledJobExecutor
             case "telemetry_sync":
             {
                 var result = await services.GetRequiredService<TelemetrySyncCommands>().ExecuteAsync(cancellationToken);
-                Console.WriteLine($"Telemetry synchronized: {result.PowerRows} power, {result.BgpAnomaliesAdded} BGP, {result.IodaRows} IODA.");
+                logger.LogInformation("Telemetry synchronized: {PowerRows} power, {BgpAnomalies} BGP, {IodaRows} IODA.", result.PowerRows, result.BgpAnomaliesAdded, result.IodaRows);
                 return;
             }
             case "cloud_outages":
@@ -79,7 +81,7 @@ internal static class ScheduledJobExecutor
             case "maintenance_expiry":
             {
                 var cleared = await services.GetRequiredService<MaintenanceExpiryCommands>().ExecuteAsync(cancellationToken);
-                if (cleared.Count > 0) Console.WriteLine($"Auto-cleared expired maintenance for {cleared.Count} site(s).");
+                if (cleared.Count > 0) logger.LogInformation("Auto-cleared expired maintenance for {Count} site(s).", cleared.Count);
                 return;
             }
             case "tiered_alert_escalation":
@@ -87,7 +89,7 @@ internal static class ScheduledJobExecutor
                 var result = await services.GetRequiredService<TieredAlertEscalationCommands>().ExecuteAsync(cancellationToken);
                 if (result.TicketsSent > 0 || result.PagesSent > 0)
                 {
-                    Console.WriteLine($"Escalation sent {result.TicketsSent} ticket(s), {result.PagesSent} on-page(s).");
+                    logger.LogInformation("Escalation sent {Tickets} ticket(s), {Pages} on-page(s).", result.TicketsSent, result.PagesSent);
                 }
                 return;
             }

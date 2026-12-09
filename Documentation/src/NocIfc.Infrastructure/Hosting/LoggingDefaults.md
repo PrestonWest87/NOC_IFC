@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Shared logging configuration for the four hosts. The API, Worker, Webhook, and Migrator each call `LoggingDefaults.Apply(builder.Configuration)` right after creating their builder.
+Shared logging configuration for the four hosts. The API, Worker, Webhook, and Migrator each call `LoggingDefaults.Apply(builder)` right after creating their builder. It inserts the configuration defaults below and registers [`RedactingConsoleFormatter`](RedactingConsoleFormatter.md).
 
 ## Defaults
 
@@ -14,7 +14,7 @@ Shared logging configuration for the four hosts. The API, Worker, Webhook, and M
 | `Logging:LogLevel:Microsoft` | `Warning` | Hides the ASP.NET Core request pipeline (seven lines per request) and EF Core command logs. nginx in the `web` container already logs requests. |
 | `Logging:LogLevel:Microsoft.Hosting.Lifetime` | `Information` | Keeps the startup and shutdown lines. |
 | `Logging:LogLevel:System.Net.Http.HttpClient` | `Warning` | Hides four lines per outbound feed, weather, and telemetry request. |
-| Console formatter | `simple`, single line, no scopes, UTC timestamp `yyyy-MM-ddTHH:mm:ss.fffZ` | One timestamped line per entry, so interleaved `docker compose logs` stay readable. Exception stack traces still follow on later lines. |
+| Console formatter | `redacted`, UTC timestamp `yyyy-MM-ddTHH:mm:ss.fffZ` | One timestamped line per entry, so interleaved `docker compose logs` stay readable, with sensitive values scrubbed by [`LogRedactor`](LogRedactor.md). Exception stack traces follow on later lines, also scrubbed. |
 
 ## Overriding
 
@@ -25,3 +25,5 @@ Logging__LogLevel__Default=Debug                  # everything at Debug
 Logging__LogLevel__Microsoft.AspNetCore=Information # bring back per-request logs
 Logging__LogLevel__System.Net.Http.HttpClient=Information # trace outbound HTTP calls
 ```
+
+`Logging__Console__FormatterName=simple` switches back to .NET's unredacted formatter. Use it only for short local debugging, never where logs are collected or shared.

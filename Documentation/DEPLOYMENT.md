@@ -282,7 +282,7 @@ services:
 
 ### Logging and Monitoring
 
-- Backend logs are one UTC-timestamped line per entry. Application events log at Information; ASP.NET Core, EF Core, and HttpClient chatter is limited to warnings. Override levels with `Logging__LogLevel__<Category>` environment variables; see [`LoggingDefaults`](src/NocIfc.Infrastructure/Hosting/LoggingDefaults.md).
+- Backend logs are one UTC-timestamped line per entry, scrubbed of IP addresses, emails, phone numbers, tokens, and secret-named values by [`RedactingConsoleFormatter`](src/NocIfc.Infrastructure/Hosting/RedactingConsoleFormatter.md); the nginx access log omits client IPs, query strings, referrers, and user agents. Application events log at Information; ASP.NET Core, EF Core, and HttpClient chatter is limited to warnings. Override levels with `Logging__LogLevel__<Category>` environment variables; see [`LoggingDefaults`](src/NocIfc.Infrastructure/Hosting/LoggingDefaults.md).
 - Scheduled jobs log expected failures (AI disabled, an unreachable or timed-out external feed) as one warning line; only unexpected failures are errors with a stack trace.
 - Configure external log aggregation (ELK, Datadog, Splunk)
 - Monitor container health via `docker compose ps` or Docker healthchecks
@@ -318,7 +318,7 @@ All C# containers attach to Docker's built-in bridge network without allocating 
 
 | Area | Current behavior | Production consideration |
 |------|------------------|--------------------------|
-| REST authentication | C# session middleware protects `/api/v1/*` except explicit login, registration/recovery, health, and readiness routes. Bearer tokens only; sessions expire after 24 hours and are stored as SHA-256 hashes. | Only `/ws` carries a token in its URL, and `web/nginx.conf` logs `/ws` by default; turn its access log off if logs are shared. |
+| REST authentication | C# session middleware protects `/api/v1/*` except explicit login, registration/recovery, health, and readiness routes. Bearer tokens only; sessions expire after 24 hours and are stored as SHA-256 hashes. | Only `/ws` carries a token in its URL. The `web/nginx.conf` access log uses a `redacted` format without query strings or client IPs, and backend logs pass through [`LogRedactor`](src/NocIfc.Infrastructure/Hosting/LogRedactor.md). The nginx error log still names client addresses; keep it private. |
 | Authorization | Backend authorization enforces page, tab, action, administrator, and site-type grants. The shared catalog is `contracts/permission_catalog.json`, consumed by the C# API. | Keep role grants least-privilege and verify any custom roles after upgrades. |
 | Administrative routes | Administrator aliases require the administrator role; user and application settings routes use their specific permissions. | Do not expose backend ports directly to untrusted networks. |
 | CORS | `CORS_ORIGINS` is an explicit origin list; the default allows the local production and development frontends. | Set only the deployed frontend origin(s). |

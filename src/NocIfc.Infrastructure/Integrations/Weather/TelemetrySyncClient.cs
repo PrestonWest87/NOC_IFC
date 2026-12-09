@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
 using NocIfc.Application.Abstractions.Regional;
 using NocIfc.Infrastructure.Persistence.Sqlite;
 
@@ -9,7 +10,8 @@ namespace NocIfc.Infrastructure.Integrations.Weather;
 
 public sealed class TelemetrySyncClient(
     HttpClient httpClient,
-    SqliteConnectionFactory connections) : ITelemetrySyncProvider
+    SqliteConnectionFactory connections,
+    ILogger<TelemetrySyncClient> logger) : ITelemetrySyncProvider
 {
     private const int MaxResponseBytes = 8 * 1024 * 1024;
     private const string IodaUrl = "https://api.ioda.inetintel.cc.gatech.edu/v2/outages/alerts";
@@ -67,7 +69,7 @@ public sealed class TelemetrySyncClient(
         }
         catch (Exception exception)
         {
-            Console.Error.WriteLine($"ORNL telemetry synchronization failed; existing rows were kept: {exception.Message}");
+            logger.LogWarning("ORNL telemetry synchronization failed; existing rows were kept: {Reason}", exception.Message);
             return 0;
         }
     }
@@ -169,7 +171,7 @@ public sealed class TelemetrySyncClient(
         }
         catch (Exception exception)
         {
-            Console.Error.WriteLine($"IODA telemetry synchronization failed; existing rows were kept: {exception.Message}");
+            logger.LogWarning("IODA telemetry synchronization failed; existing rows were kept: {Reason}", exception.Message);
             return 0;
         }
     }

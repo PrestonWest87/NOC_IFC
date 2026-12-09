@@ -42,7 +42,7 @@ using NocIfc.Infrastructure.Persistence.Sqlite;
 using NocIfc.Infrastructure.Security;
 
 var builder = WebApplication.CreateBuilder(args);
-LoggingDefaults.Apply(builder.Configuration);
+LoggingDefaults.Apply(builder);
 builder.Services.AddControllers();
 builder.Services.Configure<ApiBehaviorOptions>(options =>
     options.InvalidModelStateResponseFactory = FastApiValidationResponseFactory.Create);

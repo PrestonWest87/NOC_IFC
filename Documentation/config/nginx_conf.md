@@ -8,6 +8,10 @@ The server listens on container port 5173, serves the Vite production build from
 
 The root SPA location has an `allow 10.0.0.0/8` directive but no matching `deny all`; it is not an allowlist. Enforce network restrictions at a firewall or trusted reverse proxy.
 
+## Access log
+
+The file defines `log_format redacted` (`$time_iso8601 $request_method $uri $status $body_bytes_sent ${request_time}s`) and the server logs with it. Client IPs, query strings (the `/ws` session token travels in one), referrers, and user agents are left out. `/health` is not logged. The nginx error log format cannot be changed and still includes the client address.
+
 ## API, backup, and WebSocket proxying
 
 `/api/`, the more-specific backup upload/download route, and `/ws` proxy to `http://noc-ifc-dev-api:8102`. The backup route disables request and response buffering and sets one-hour timeouts for large encrypted package transfers. `/ws` enables HTTP/1.1 upgrade headers.

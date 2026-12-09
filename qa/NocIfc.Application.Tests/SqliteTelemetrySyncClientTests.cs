@@ -37,7 +37,7 @@ public sealed class SqliteTelemetrySyncClientTests
             await setup.ExecuteNonQueryAsync();
         }
         using var http = new HttpClient(new FixtureTelemetryHandler());
-        var sync = new TelemetrySyncClient(http, connections);
+        var sync = new TelemetrySyncClient(http, connections, Microsoft.Extensions.Logging.Abstractions.NullLogger<TelemetrySyncClient>.Instance);
 
         var first = await sync.SyncAsync(CancellationToken.None);
         var second = await sync.SyncAsync(CancellationToken.None);
