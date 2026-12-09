@@ -72,9 +72,48 @@ public sealed class NwsForecastClientTests
         Assert.Equal(3, handler.Requests.Count);
     }
 
+    [Fact]
+    public async Task FollowsCanonicalNwsPointRedirectForHighPrecisionCoordinates()
+    {
+        var handler = new StubHandler(
+        [
+            "redirect",
+            """{"properties":{"forecast":"https://api.weather.gov/gridpoints/LZK/82,73/forecast"}}""",
+            """{"properties":{"periods":[{"name":"Today","temperature":75}]}}""",
+        ],
+        [HttpStatusCode.MovedPermanently, HttpStatusCode.OK, HttpStatusCode.OK],
+        ["/points/34.7483,-92.2756", null, null]);
+        var client = new NwsForecastClient(new HttpClient(handler), new NwsForecastConfiguration("NOC-IFC/2.0", ""),
+            NullLogger<NwsForecastClient>.Instance);
+
+        var periods = await client.GetForecastPeriodsJsonAsync(34.748348218737, -92.275586841756, CancellationToken.None);
+
+        Assert.NotNull(periods);
+        Assert.Equal("https://api.weather.gov/points/34.748348218737,-92.275586841756", handler.Requests[0].Uri);
+        Assert.Equal("https://api.weather.gov/points/34.7483,-92.2756", handler.Requests[1].Uri);
+        Assert.Equal("https://api.weather.gov/gridpoints/LZK/82,73/forecast", handler.Requests[2].Uri);
+    }
+
+    [Fact]
+    public async Task DoesNotFollowPointRedirectOutsideNws()
+    {
+        var handler = new StubHandler(
+            ["redirect"],
+            [HttpStatusCode.MovedPermanently],
+            ["https://attacker.example/points/34.7483,-92.2756"]);
+        var client = new NwsForecastClient(new HttpClient(handler), new NwsForecastConfiguration("NOC-IFC/2.0", ""),
+            NullLogger<NwsForecastClient>.Instance);
+
+        var periods = await client.GetForecastPeriodsJsonAsync(36.112233, -90.554433, CancellationToken.None);
+
+        Assert.Null(periods);
+        Assert.Single(handler.Requests);
+    }
+
     private sealed class StubHandler(
         IReadOnlyList<string> responses,
-        IReadOnlyList<HttpStatusCode>? statuses = null) : HttpMessageHandler
+        IReadOnlyList<HttpStatusCode>? statuses = null,
+        IReadOnlyList<string?>? locations = null) : HttpMessageHandler
     {
         public List<ForecastRequest> Requests { get; } = [];
         private int _responseIndex;
@@ -90,10 +129,15 @@ public sealed class NwsForecastClientTests
             var index = _responseIndex++;
             var responseBody = responses[Math.Min(index, responses.Count - 1)];
             var status = statuses is { Count: > 0 } ? statuses[Math.Min(index, statuses.Count - 1)] : HttpStatusCode.OK;
-            return Task.FromResult(new HttpResponseMessage(status)
+            var response = new HttpResponseMessage(status)
             {
                 Content = new StringContent(responseBody, Encoding.UTF8, "application/geo+json"),
-            });
+            };
+            if (locations is { Count: > 0 } && locations[Math.Min(index, locations.Count - 1)] is { } location)
+            {
+                response.Headers.Location = new Uri(location, UriKind.RelativeOrAbsolute);
+            }
+            return Task.FromResult(response);
         }
     }
 

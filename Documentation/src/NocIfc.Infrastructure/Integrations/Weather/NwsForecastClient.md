@@ -8,7 +8,7 @@
 
 ## Fetch sequence and endpoint validation
 
-The client requests `https://api.weather.gov/points/{lat},{lon}`, reads the returned forecast URL, then fetches the forecast. The second URL is accepted only when it is HTTPS on the exact `api.weather.gov` host, has no user-info/query/fragment, and begins `/gridpoints/`; this prevents an upstream response from redirecting the client to an arbitrary host. Both requests ask for `application/geo+json` and send the configured User-Agent, adding the admin email only if not already present.
+The client requests `https://api.weather.gov/points/{lat},{lon}` and follows up to three canonicalization redirects only when each target is HTTPS on the exact `api.weather.gov` host and remains under `/points/`. It then reads the returned forecast URL, which is accepted only when it is HTTPS on the exact `api.weather.gov` host, has no user-info/query/fragment, and begins `/gridpoints/`; the forecast request itself is not redirected. Both requests ask for `application/geo+json` and send the configured User-Agent, adding the admin email only if not already present.
 
 Both JSON responses are bounded to 4 MiB by declared and streamed size. The forecasts' `properties.periods` must be an array; the raw array JSON is returned without lossy DTO conversion. Non-success HTTP status, invalid provider data, and request/JSON exceptions return `null` and log the lookup failure without including facility coordinates; caller cancellation propagates.
 

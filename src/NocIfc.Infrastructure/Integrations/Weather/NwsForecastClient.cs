@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
@@ -15,6 +16,7 @@ public sealed class NwsForecastClient(
     : INwsForecastProvider
 {
     private const int MaxResponseBytes = 4 * 1024 * 1024;
+    private const int MaxPointRedirects = 3;
     private static readonly TimeSpan CacheDuration = TimeSpan.FromHours(1);
     private static readonly Dictionary<string, ForecastCacheEntry> ForecastCache = new(StringComparer.Ordinal);
     private static readonly object CacheLock = new();
@@ -62,7 +64,7 @@ public sealed class NwsForecastClient(
         {
             var pointUri = new Uri(
                 $"https://api.weather.gov/points/{latitude.ToString("R", CultureInfo.InvariantCulture)},{longitude.ToString("R", CultureInfo.InvariantCulture)}");
-            using var point = await GetJsonAsync(pointUri, cancellationToken);
+            using var point = await GetJsonAsync(pointUri, cancellationToken, followPointRedirects: true);
             var forecastUrl = point?.RootElement.GetProperty("properties").GetProperty("forecast").GetString();
             if (!TryGetForecastUri(forecastUrl, out var forecastUri))
             {
@@ -92,49 +94,96 @@ public sealed class NwsForecastClient(
         }
     }
 
-    private async Task<JsonDocument?> GetJsonAsync(Uri uri, CancellationToken cancellationToken)
+    private async Task<JsonDocument?> GetJsonAsync(
+        Uri uri,
+        CancellationToken cancellationToken,
+        bool followPointRedirects = false)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/geo+json"));
-        var userAgent = configuration.UserAgent;
-        if (!string.IsNullOrWhiteSpace(configuration.DefaultAdminEmail)
-            && !userAgent.Contains(configuration.DefaultAdminEmail, StringComparison.OrdinalIgnoreCase))
-        {
-            userAgent = $"{userAgent} ({configuration.DefaultAdminEmail})";
-        }
-        request.Headers.TryAddWithoutValidation("User-Agent", userAgent);
-
-        using var response = await httpClient.SendAsync(
-            request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-        if (!response.IsSuccessStatusCode)
-        {
-            var lookup = uri.AbsolutePath.StartsWith("/points/", StringComparison.Ordinal) ? "point lookup" : "forecast request";
-            logger.LogWarning("NWS {Lookup} returned HTTP {StatusCode}.", lookup, (int)response.StatusCode);
-            return null;
-        }
-        if (response.Content.Headers.ContentLength is > MaxResponseBytes)
-        {
-            logger.LogWarning("NWS response exceeded the {MaxBytes}-byte size limit.", MaxResponseBytes);
-            return null;
-        }
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-        using var buffer = new MemoryStream();
-        var chunk = new byte[8192];
+        var redirectCount = 0;
         while (true)
         {
-            var read = await stream.ReadAsync(chunk, cancellationToken);
-            if (read == 0)
+            using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/geo+json"));
+            var userAgent = configuration.UserAgent;
+            if (!string.IsNullOrWhiteSpace(configuration.DefaultAdminEmail)
+                && !userAgent.Contains(configuration.DefaultAdminEmail, StringComparison.OrdinalIgnoreCase))
             {
-                break;
+                userAgent = $"{userAgent} ({configuration.DefaultAdminEmail})";
             }
-            if (buffer.Length + read > MaxResponseBytes)
+            request.Headers.TryAddWithoutValidation("User-Agent", userAgent);
+
+            using var response = await httpClient.SendAsync(
+                request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            if (followPointRedirects && IsRedirect(response.StatusCode))
+            {
+                if (redirectCount++ >= MaxPointRedirects
+                    || !TryGetPointRedirectUri(uri, response.Headers.Location, out var redirectedUri))
+                {
+                    logger.LogWarning("NWS point lookup returned an unsupported or excessive redirect.");
+                    return null;
+                }
+                uri = redirectedUri;
+                continue;
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var lookup = uri.AbsolutePath.StartsWith("/points/", StringComparison.Ordinal) ? "point lookup" : "forecast request";
+                logger.LogWarning("NWS {Lookup} returned HTTP {StatusCode}.", lookup, (int)response.StatusCode);
+                return null;
+            }
+            if (response.Content.Headers.ContentLength is > MaxResponseBytes)
             {
                 logger.LogWarning("NWS response exceeded the {MaxBytes}-byte size limit.", MaxResponseBytes);
                 return null;
             }
-            buffer.Write(chunk, 0, read);
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            using var buffer = new MemoryStream();
+            var chunk = new byte[8192];
+            while (true)
+            {
+                var read = await stream.ReadAsync(chunk, cancellationToken);
+                if (read == 0)
+                {
+                    break;
+                }
+                if (buffer.Length + read > MaxResponseBytes)
+                {
+                    logger.LogWarning("NWS response exceeded the {MaxBytes}-byte size limit.", MaxResponseBytes);
+                    return null;
+                }
+                buffer.Write(chunk, 0, read);
+            }
+            return JsonDocument.Parse(buffer.ToArray());
         }
-        return JsonDocument.Parse(buffer.ToArray());
+    }
+
+    private static bool IsRedirect(HttpStatusCode statusCode) => statusCode is
+        HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther
+        or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect;
+
+    private static bool TryGetPointRedirectUri(Uri currentUri, Uri? location, out Uri redirectUri)
+    {
+        redirectUri = new Uri("about:blank");
+        if (location is null) return false;
+        Uri candidate;
+        try
+        {
+            candidate = location.IsAbsoluteUri ? location : new Uri(currentUri, location);
+        }
+        catch (UriFormatException)
+        {
+            return false;
+        }
+        if (candidate.Scheme != Uri.UriSchemeHttps || candidate.Port != 443
+            || !string.Equals(candidate.IdnHost, "api.weather.gov", StringComparison.OrdinalIgnoreCase)
+            || candidate.UserInfo.Length > 0 || candidate.Query.Length > 0 || candidate.Fragment.Length > 0
+            || !candidate.AbsolutePath.StartsWith("/points/", StringComparison.Ordinal))
+        {
+            return false;
+        }
+        redirectUri = candidate;
+        return true;
     }
 
     private static bool TryGetForecastUri(string? value, out Uri uri)
