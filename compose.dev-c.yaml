@@ -25,6 +25,11 @@ x-after-migration: &after-migration
   migrate:
     condition: service_completed_successfully
 
+# Resource limits come from measurements against 0.3 GB and 1.6 GB databases (backup, first retention purge, restore
+# preparation and install, one-time VACUUM). Process memory stayed flat as the database grew (API <= 110 MiB, Worker
+# ~75, Webhook ~40, Migrator/preparer ~45); only page cache grew, and the kernel reclaims it at the limit without
+# slowing those runs. The margins (about 3x process memory) cover concurrent users and LLM brief generation. .NET reads
+# the cgroup limit and caps its GC heap at 75% of it. memswap_limit equal to memory disables swap for the containers.
 services:
   # One-shot: creates, adopts (Alembic 20261125_0025), or migrates the database, then seeds defaults.
   migrate:
@@ -37,6 +42,12 @@ services:
     environment:
       <<: *backend-environment
     restart: "no"
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 256m
+    memswap_limit: 256m
 
   # Staged restore preparation runs in an isolated migrator container; the API keeps serving while it works.
   restore-preparer:
@@ -50,6 +61,12 @@ services:
     depends_on: *after-migration
     environment:
       <<: *backend-environment
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 256m
+    memswap_limit: 256m
 
   api:
     <<: *backend-common
@@ -68,6 +85,12 @@ services:
       PUBLIC_APP_URL: http://localhost:8503
     ports:
       - "8102:8101"
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 384m
+    memswap_limit: 384m
 
   worker:
     <<: *backend-common
@@ -79,6 +102,12 @@ services:
     depends_on: *after-migration
     environment:
       <<: *backend-environment
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 256m
+    memswap_limit: 256m
 
   webhook:
     <<: *backend-common
@@ -92,6 +121,12 @@ services:
       <<: *backend-environment
     ports:
       - "8099:8100"
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128m
+    memswap_limit: 128m
 
   web:
     network_mode: bridge
@@ -112,6 +147,12 @@ services:
       retries: 5
       start_period: 10s
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 64m
+    memswap_limit: 64m
 
   web-dev:
     profiles: ["dev"]

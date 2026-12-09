@@ -23,3 +23,20 @@ docker compose --profile dev up --build -d
 ```
 
 `migrate` runs on every `up` with `restart: "no"`. `restore-preparer` is a separate long-running migrator container that polls the staged-package queue and prepares uploads without Docker-socket access. The API, Worker, Webhook, and preparer depend on `migrate` completing successfully. The bind-mounted `./data-dev` directory must exist (`create_host_path: false`). For offline restore, first stop all database users, including the preparer: `docker compose stop api worker webhook restore-preparer`; then run `docker compose run --rm migrate restore <package> --maintenance-confirmed`.
+
+## Resource limits
+
+Each service sets `deploy.resources.limits` (CPU and memory) and `memswap_limit` equal to its memory limit, so containers do not swap.
+
+| Service | Memory | CPUs | Measured process memory | Heaviest work |
+|---|---|---|---|---|
+| `api` | 384 MiB | 2.0 | ≤ 110 MiB | Manual and pre-restore backups, retention cleanup run from Settings, restore install, uploads |
+| `worker` | 256 MiB | 1.5 | ~75 MiB | Startup jobs (RSS, KEV catalog, hazards), weekly backup, hourly retention cleanup |
+| `webhook` | 128 MiB | 0.5 | ~40 MiB | SolarWinds alert ingestion |
+| `migrate` | 256 MiB | 1.0 | ~45 MiB | Migrations and the one-time incremental-vacuum `VACUUM` |
+| `restore-preparer` | 256 MiB | 1.0 | ~40 MiB | Decrypting, extracting, and migrating a staged backup |
+| `web` | 64 MiB | 0.5 | ~12 MiB | nginx static files and proxying |
+
+The figures come from running each operation against 0.3 GB and 1.6 GB databases. Process (anonymous) memory did not grow with database size; the backup and restore code streams in 1 MiB chunks and SQLite uses a small fixed cache. What grows is the page cache, which counts toward a container's memory but is reclaimed at the limit; under these limits the 1.6 GB runs finished as fast as without them, with no out-of-memory kills. A 5 GB database therefore needs the same memory, only more time: the single-threaded `VACUUM`, backup compression, and restore preparation each use about one core.
+
+.NET reads the cgroup limit and caps its GC heap at 75% of it. Raise a limit if `docker compose ps` shows a container restarting or `docker inspect -f '{{.State.OOMKilled}}' <container>` reports `true`. The Vite `web-dev` profile is development-only and has no limits.

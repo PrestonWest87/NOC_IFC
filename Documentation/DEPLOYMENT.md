@@ -280,6 +280,10 @@ services:
           memory: 1.5G
 ```
 
+### Resource Limits
+
+Compose caps every service's CPU and memory (API 384 MiB / 2 CPUs, Worker 256 MiB / 1.5, Webhook 128 MiB / 0.5, migrate and restore-preparer 256 MiB / 1, web 64 MiB / 0.5) with swap disabled. Memory does not depend on database size; see [Compose resource limits](config/docker_compose.md#resource-limits) for the measurements and when to raise them. Plan host capacity for the sum of the long-running services (about 1.1 GiB and 5.5 CPUs) plus the OS page cache.
+
 ### Logging and Monitoring
 
 - Backend logs are one UTC-timestamped line per entry, scrubbed of IP addresses, emails, phone numbers, tokens, and secret-named values by [`RedactingConsoleFormatter`](src/NocIfc.Infrastructure/Hosting/RedactingConsoleFormatter.md); the nginx access log omits client IPs, query strings, referrers, and user agents. Application events log at Information; ASP.NET Core, EF Core, and HttpClient chatter is limited to warnings. Override levels with `Logging__LogLevel__<Category>` environment variables; see [`LoggingDefaults`](src/NocIfc.Infrastructure/Hosting/LoggingDefaults.md).
