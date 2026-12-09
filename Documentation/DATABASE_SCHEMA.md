@@ -1385,7 +1385,7 @@ Centralized retention is enforced by the hourly **`database_maintenance` C# Work
 | `password_reset_requests` | Pending > 30 days becomes expired; terminal/unmatched rows > 90 days are deleted | Status and `requested_at` filters |
 | `email_change_requests` | Expired verification requests become expired; terminal rows > 90 days are deleted | Verification expiry and status/`requested_at` filters |
 
-After the deletes the job runs `PRAGMA optimize`, `PRAGMA incremental_vacuum`, and a passive WAL checkpoint. `NocIfc.Migrator` switches the database to `auto_vacuum=INCREMENTAL` once (a full `VACUUM` that needs free disk space about the size of the database), so freed pages are returned to the filesystem instead of staying in the file.
+After the deletes the job runs `PRAGMA optimize`, `PRAGMA incremental_vacuum`, and a truncating WAL checkpoint. `NocIfc.Migrator` switches the database to `auto_vacuum=INCREMENTAL` once (a full `VACUUM` that needs free disk space up to twice the size of the database (a temporary copy in `TMPDIR`, which Compose sets to the data volume, plus the rewrite in the WAL)), so freed pages are returned to the filesystem instead of staying in the file.
 
 ### Other C# write-path cleanup
 

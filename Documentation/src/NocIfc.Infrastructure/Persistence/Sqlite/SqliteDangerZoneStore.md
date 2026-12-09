@@ -10,7 +10,7 @@ Implements `IDangerZoneStore` with hard-coded table allowlists. `DeleteRecordAsy
 
 ## Scheduled retention
 
-`RunDatabaseMaintenanceAsync(nowUtc)` performs one transaction using invariant UTC cutoffs, then runs `PRAGMA optimize`, `PRAGMA incremental_vacuum` (effective once the migrator has enabled `auto_vacuum=INCREMENTAL`), and a passive WAL checkpoint after commit. Current cutoffs in the SQL are:
+`RunDatabaseMaintenanceAsync(nowUtc)` performs one transaction using invariant UTC cutoffs, then runs `PRAGMA optimize`, `PRAGMA incremental_vacuum` (effective once the migrator has enabled `auto_vacuum=INCREMENTAL`), and a `TRUNCATE` WAL checkpoint after commit, so a large purge does not leave the `-wal` file at its peak size (if readers are active the checkpoint reports busy and the next run retries). Current cutoffs in the SQL are:
 
 | Data | Retention behavior |
 |---|---|

@@ -19,7 +19,7 @@ Recognized legacy adoption adds `crime_incidents.is_alert_dispatched` with exist
 
 ## Concurrency and errors
 
-`EnableIncrementalVacuum(databasePath, logger)` switches a database whose `auto_vacuum` is not `INCREMENTAL` to it with one `VACUUM` and returns whether it did; afterwards it is a no-op. The `VACUUM` rewrites the file and needs free disk space about the size of the database, so the migrator runs it before the hosts start. The Worker's retention job then runs `PRAGMA incremental_vacuum` to return freed pages to the filesystem.
+`EnableIncrementalVacuum(databasePath, logger)` switches a database whose `auto_vacuum` is not `INCREMENTAL` to it with one `VACUUM` and returns whether it did; afterwards it is a no-op. The `VACUUM` rewrites the file and needs free disk space up to twice the size of the database (a temporary copy in `TMPDIR`, which Compose sets to the data volume, plus the rewrite in the WAL), so the migrator runs it before the hosts start. The Worker's retention job then runs `PRAGMA incremental_vacuum` to return freed pages to the filesystem.
 
 EF Core takes its SQLite migration lock (`__EFMigrationsLock`) during `Migrate()`. Run the migrator once, with the hosts stopped; the hosts only check readiness. `LatestMigrationId` is computed from the compiled migrations and used by [`SqliteReadinessProbe`](../Sqlite/SqliteReadinessProbe.md).
 

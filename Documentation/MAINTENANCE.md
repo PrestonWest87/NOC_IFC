@@ -110,7 +110,7 @@ The C# Worker registry runs `database_maintenance` every 60 minutes. `DangerZone
 | Password-reset requests | Marks pending requests older than 30 days expired; deletes terminal/unmatched requests older than 90 days |
 | Email-change requests | Marks expired verification requests; deletes terminal requests older than 90 days |
 
-The job also runs SQLite optimization, `PRAGMA incremental_vacuum`, and a passive WAL checkpoint. The Compose `migrate` service switches the database to `auto_vacuum=INCREMENTAL` once on first start after upgrade; that one-time `VACUUM` rewrites the file, needs free disk space about the size of the database, and delays startup on a large database. Pinned articles are excluded from normal article deletion. Confirm organizational retention requirements before changing these policies.
+The job also runs SQLite optimization, `PRAGMA incremental_vacuum`, and a truncating WAL checkpoint. The Compose `migrate` service switches the database to `auto_vacuum=INCREMENTAL` once on first start after upgrade; that one-time `VACUUM` rewrites the file, needs free disk space up to twice the size of the database (a temporary copy in `TMPDIR`, which Compose sets to the data volume, plus the rewrite in the WAL), and delays startup on a large database. Pinned articles are excluded from normal article deletion. Confirm organizational retention requirements before changing these policies.
 
 ## Database Backups
 

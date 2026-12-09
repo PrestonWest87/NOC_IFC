@@ -48,8 +48,8 @@ public static class DatabaseMigrator
 
     /// <summary>
     /// Switches the database to auto_vacuum=INCREMENTAL once, so the Worker's retention cleanup can return freed
-    /// pages to the filesystem. The one-time VACUUM rewrites the file: it needs free disk space about the size of
-    /// the database and must run before the other hosts open it. Returns whether the switch happened.
+    /// pages to the filesystem. The one-time VACUUM rewrites the file: it needs free disk space up to twice the
+    /// database size (a temporary copy in TMPDIR plus the rewrite in the WAL) and must run before the other hosts open it. Returns whether the switch happened.
     /// </summary>
     public static bool EnableIncrementalVacuum(string databasePath, ILogger? logger = null)
     {

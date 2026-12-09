@@ -194,7 +194,9 @@ public sealed class SqliteDangerZoneStore(SqliteConnectionFactory connections) :
         transaction.Commit();
         await using var optimize = connection.CreateCommand();
         // incremental_vacuum returns freed pages to the filesystem; it does nothing unless the migrator enabled auto_vacuum=INCREMENTAL.
-        optimize.CommandText = "PRAGMA optimize; PRAGMA incremental_vacuum; PRAGMA wal_checkpoint(PASSIVE);";
+        // TRUNCATE also shrinks the -wal file, which a large purge would otherwise leave at its peak size; while readers
+        // are active it reports busy without failing, and the next hourly run retries.
+        optimize.CommandText = "PRAGMA optimize; PRAGMA incremental_vacuum; PRAGMA wal_checkpoint(TRUNCATE);";
         await optimize.ExecuteNonQueryAsync(cancellationToken);
     }
 
