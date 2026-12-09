@@ -88,6 +88,13 @@ public sealed class SqliteDangerZoneStore(SqliteConnectionFactory connections) :
     public Task ClearActiveAlertsAsync(CancellationToken cancellationToken) =>
         ClearOneTableAsync("solarwinds_alerts", cancellationToken);
 
+    // Retention runs as many short write transactions instead of one long one: SQLite allows a single writer, so a
+    // long purge would block escalation, webhook ingestion, and every other job until it committed. Each batch holds
+    // the write lock briefly, and the pause between batches lets waiting writers in first.
+    private const int DeleteBatchRows = 1000;
+    private const int VacuumPagesPerStep = 2000;
+    private static readonly TimeSpan BatchPause = TimeSpan.FromMilliseconds(50);
+
     public async Task RunDatabaseMaintenanceAsync(DateTime nowUtc, CancellationToken cancellationToken)
     {
         var hours12 = FormatDate(nowUtc.AddHours(-12));
@@ -103,102 +110,95 @@ public sealed class SqliteDangerZoneStore(SqliteConnectionFactory connections) :
         var days365 = FormatDate(nowUtc.AddDays(-365));
         await using var connection = connections.Create();
         await connection.OpenAsync(cancellationToken);
-        using var transaction = connection.BeginTransaction();
-        await ExecuteAsync(connection, transaction,
-            "DELETE FROM articles WHERE score < 50 AND published_date < $cutoff AND COALESCE(is_pinned, 0) = 0",
-            cancellationToken, ("$cutoff", days3));
-        await ExecuteAsync(connection, transaction,
-            "DELETE FROM articles WHERE published_date < $cutoff AND COALESCE(is_pinned, 0) = 0",
-            cancellationToken, ("$cutoff", days7));
+        Task Purge(string table, string where, params (string Name, object Value)[] parameters) =>
+            DeleteInBatchesAsync(connection, table, where, cancellationToken, parameters);
+
+        await Purge("articles", "score < 50 AND published_date < $cutoff AND COALESCE(is_pinned, 0) = 0", ("$cutoff", days3));
+        await Purge("articles", "published_date < $cutoff AND COALESCE(is_pinned, 0) = 0", ("$cutoff", days7));
         // Unresolved alerts are never deleted: they drive the board and site map for as long as the outage lasts.
-        await ExecuteAsync(connection, transaction,
-            "DELETE FROM solarwinds_alerts WHERE status = 'Resolved' AND COALESCE(resolved_at, received_at) < $cutoff",
-            cancellationToken, ("$cutoff", days7));
-        await ExecuteAsync(connection, transaction, "DELETE FROM alert_trigger_daily WHERE trigger_date < $cutoff",
-            cancellationToken, ("$cutoff", days365));
-        await ExecuteAsync(connection, transaction,
-            "DELETE FROM regional_hazards WHERE status != 'active' AND updated_at < $cutoff",
-            cancellationToken, ("$cutoff", hours48));
-        await ExecuteAsync(connection, transaction, "DELETE FROM regional_outages WHERE detected_at < $cutoff",
-            cancellationToken, ("$cutoff", hours12));
-        await ExecuteAsync(connection, transaction, "DELETE FROM bgp_anomalies WHERE detected_at < $cutoff",
-            cancellationToken, ("$cutoff", hours12));
-        await ExecuteAsync(connection, transaction, "DELETE FROM dashboard_metric_history WHERE recorded_hour < $cutoff",
-            cancellationToken, ("$cutoff", days7));
-        await ExecuteAsync(connection, transaction, "DELETE FROM cve_items WHERE date_added < $cutoff",
-            cancellationToken, ("$cutoff", FormatDate(nowUtc.AddDays(-CisaKevSyncCommands.RetentionDays))));
-        await ExecuteAsync(connection, transaction,
-            "DELETE FROM cloud_outages WHERE is_resolved = 1 AND updated_at < $cutoff",
-            cancellationToken, ("$cutoff", hours24));
-        await ExecuteAsync(connection, transaction,
-            "DELETE FROM cloud_outages WHERE is_resolved = 0 AND updated_at < $cutoff",
-            cancellationToken, ("$cutoff", days14));
-        await ExecuteAsync(connection, transaction, "DELETE FROM crime_incidents WHERE timestamp < $cutoff",
-            cancellationToken, ("$cutoff", days7));
-        await ExecuteAsync(connection, transaction, "DELETE FROM internal_risk_snapshots WHERE timestamp < $cutoff",
-            cancellationToken, ("$cutoff", days30));
-        await ExecuteAsync(connection, transaction, "DELETE FROM timeline_events WHERE timestamp < $cutoff",
-            cancellationToken, ("$cutoff", days7));
-        await ExecuteAsync(connection, transaction, "DELETE FROM daily_briefings WHERE report_date < $cutoff",
-            cancellationToken, ("$cutoff", days10));
-        await ExecuteAsync(connection, transaction, "DELETE FROM daily_threat_scores WHERE record_date < $cutoff",
-            cancellationToken, ("$cutoff", days30));
-        await ExecuteAsync(connection, transaction, "DELETE FROM saved_reports WHERE created_at < $cutoff",
-            cancellationToken, ("$cutoff", days30));
-        await ExecuteAsync(connection, transaction, "DELETE FROM account_audit_events WHERE created_at < $cutoff",
-            cancellationToken, ("$cutoff", days30));
-        await ExecuteAsync(connection, transaction,
-            "DELETE FROM shift_logs WHERE is_deleted = 1 AND created_at < $cutoff",
-            cancellationToken, ("$cutoff", days30));
+        await Purge("solarwinds_alerts", "status = 'Resolved' AND COALESCE(resolved_at, received_at) < $cutoff", ("$cutoff", days7));
+        await Purge("alert_trigger_daily", "trigger_date < $cutoff", ("$cutoff", days365));
+        await Purge("regional_hazards", "status != 'active' AND updated_at < $cutoff", ("$cutoff", hours48));
+        await Purge("regional_outages", "detected_at < $cutoff", ("$cutoff", hours12));
+        await Purge("bgp_anomalies", "detected_at < $cutoff", ("$cutoff", hours12));
+        await Purge("dashboard_metric_history", "recorded_hour < $cutoff", ("$cutoff", days7));
+        await Purge("cve_items", "date_added < $cutoff", ("$cutoff", FormatDate(nowUtc.AddDays(-CisaKevSyncCommands.RetentionDays))));
+        await Purge("cloud_outages", "is_resolved = 1 AND updated_at < $cutoff", ("$cutoff", hours24));
+        await Purge("cloud_outages", "is_resolved = 0 AND updated_at < $cutoff", ("$cutoff", days14));
+        await Purge("crime_incidents", "timestamp < $cutoff", ("$cutoff", days7));
+        await Purge("internal_risk_snapshots", "timestamp < $cutoff", ("$cutoff", days30));
+        await Purge("timeline_events", "timestamp < $cutoff", ("$cutoff", days7));
+        await Purge("daily_briefings", "report_date < $cutoff", ("$cutoff", days10));
+        await Purge("daily_threat_scores", "record_date < $cutoff", ("$cutoff", days30));
+        await Purge("saved_reports", "created_at < $cutoff", ("$cutoff", days30));
+        await Purge("account_audit_events", "created_at < $cutoff", ("$cutoff", days30));
+        await Purge("shift_logs", "is_deleted = 1 AND created_at < $cutoff", ("$cutoff", days30));
         // Finished messages older than 30 days go, except the ancestors of a kept message, so follow-up links stay valid.
         // Scheduled and recurring messages are kept while live; their old delivery rows still age out.
-        await ExecuteAsync(connection, transaction, """
-            WITH RECURSIVE keep(id) AS (
-                SELECT id FROM operational_emails
-                WHERE status IN ('scheduled', 'active', 'processing', 'sending') OR updated_at >= $cutoff
-                UNION
-                SELECT child.parent_email_id FROM operational_emails child JOIN keep ON child.id = keep.id
-                WHERE child.parent_email_id IS NOT NULL)
-            DELETE FROM operational_emails WHERE id NOT IN (SELECT id FROM keep)
-            """, cancellationToken, ("$cutoff", days30));
-        await ExecuteAsync(connection, transaction,
-            "DELETE FROM operational_email_deliveries WHERE attempted_at < $cutoff OR operational_email_id NOT IN (SELECT id FROM operational_emails)",
-            cancellationToken, ("$cutoff", days30));
-        await ExecuteAsync(connection, transaction,
-            "DELETE FROM operational_email_attachments WHERE operational_email_id NOT IN (SELECT id FROM operational_emails)",
-            cancellationToken);
-        await ExecuteAsync(connection, transaction, "DELETE FROM elastic_events WHERE timestamp < $cutoff",
-            cancellationToken, ("$cutoff", hours72));
-        await ExecuteAsync(connection, transaction,
-            "DELETE FROM user_sessions WHERE created_at IS NULL OR created_at < $cutoff",
-            cancellationToken, ("$cutoff", FormatDate(nowUtc - SqliteUserSessionResolver.SessionLifetime)));
-        await ExecuteAsync(connection, transaction, "DELETE FROM failed_login_attempts WHERE attempted_at < $cutoff",
-            cancellationToken, ("$cutoff", hours24));
-        await ExecuteAsync(connection, transaction,
-            "DELETE FROM password_reset_tokens WHERE (expires_at < $now OR used_at IS NOT NULL) AND created_at < $cutoff",
-            cancellationToken, ("$now", FormatDate(nowUtc)), ("$cutoff", days30));
-        await ExecuteAsync(connection, transaction,
+        await Purge("operational_emails", """
+            id NOT IN (
+                WITH RECURSIVE keep(id) AS (
+                    SELECT id FROM operational_emails
+                    WHERE status IN ('scheduled', 'active', 'processing', 'sending') OR updated_at >= $cutoff
+                    UNION
+                    SELECT child.parent_email_id FROM operational_emails child JOIN keep ON child.id = keep.id
+                    WHERE child.parent_email_id IS NOT NULL)
+                SELECT id FROM keep)
+            """, ("$cutoff", days30));
+        await Purge("operational_email_deliveries",
+            "attempted_at < $cutoff OR operational_email_id NOT IN (SELECT id FROM operational_emails)", ("$cutoff", days30));
+        await Purge("operational_email_attachments", "operational_email_id NOT IN (SELECT id FROM operational_emails)");
+        await Purge("elastic_events", "timestamp < $cutoff", ("$cutoff", hours72));
+        await Purge("user_sessions", "created_at IS NULL OR created_at < $cutoff",
+            ("$cutoff", FormatDate(nowUtc - SqliteUserSessionResolver.SessionLifetime)));
+        await Purge("failed_login_attempts", "attempted_at < $cutoff", ("$cutoff", hours24));
+        await Purge("password_reset_tokens", "(expires_at < $now OR used_at IS NOT NULL) AND created_at < $cutoff",
+            ("$now", FormatDate(nowUtc)), ("$cutoff", days30));
+        // The two status updates touch only a handful of rows, so each is one short statement.
+        await ExecuteAsync(connection, null,
             "UPDATE password_reset_requests SET status = 'expired' WHERE status = 'pending_review' AND requested_at < $cutoff",
             cancellationToken, ("$cutoff", days30));
-        await ExecuteAsync(connection, transaction,
-            "DELETE FROM password_reset_requests WHERE status IN ('unmatched', 'denied', 'completed', 'expired') AND requested_at < $cutoff",
-            cancellationToken, ("$cutoff", days90));
-        await ExecuteAsync(connection, transaction,
+        await Purge("password_reset_requests", "status IN ('unmatched', 'denied', 'completed', 'expired') AND requested_at < $cutoff",
+            ("$cutoff", days90));
+        await ExecuteAsync(connection, null,
             "UPDATE email_change_requests SET status = 'expired' WHERE status = 'pending_verification' AND verification_expires_at < $now",
             cancellationToken, ("$now", FormatDate(nowUtc)));
-        await ExecuteAsync(connection, transaction,
-            "DELETE FROM email_change_requests WHERE status IN ('denied', 'completed', 'expired', 'conflict') AND requested_at < $cutoff",
-            cancellationToken, ("$cutoff", days90));
-        await ExecuteAsync(connection, transaction,
-            "DELETE FROM extracted_iocs WHERE article_id NOT IN (SELECT id FROM articles)",
-            cancellationToken);
-        transaction.Commit();
-        await using var optimize = connection.CreateCommand();
-        // incremental_vacuum returns freed pages to the filesystem; it does nothing unless the migrator enabled auto_vacuum=INCREMENTAL.
-        // TRUNCATE also shrinks the -wal file, which a large purge would otherwise leave at its peak size; while readers
-        // are active it reports busy without failing, and the next hourly run retries.
-        optimize.CommandText = "PRAGMA optimize; PRAGMA incremental_vacuum; PRAGMA wal_checkpoint(TRUNCATE);";
-        await optimize.ExecuteNonQueryAsync(cancellationToken);
+        await Purge("email_change_requests", "status IN ('denied', 'completed', 'expired', 'conflict') AND requested_at < $cutoff",
+            ("$cutoff", days90));
+        await Purge("extracted_iocs", "article_id NOT IN (SELECT id FROM articles)");
+
+        // incremental_vacuum returns freed pages to the filesystem (only once the migrator enabled auto_vacuum=INCREMENTAL;
+        // otherwise freelist_count stays 0 here and the loop does nothing). It runs in steps for the same lock reason.
+        while (await ScalarLongAsync(connection, "PRAGMA freelist_count", cancellationToken) > 0
+            && await ScalarLongAsync(connection, "PRAGMA auto_vacuum", cancellationToken) == 2)
+        {
+            await ExecuteAsync(connection, null, $"PRAGMA incremental_vacuum({VacuumPagesPerStep})", cancellationToken);
+            await Task.Delay(BatchPause, cancellationToken);
+        }
+        // TRUNCATE also shrinks the -wal file; while readers are active it reports busy without failing, and the next
+        // hourly run retries.
+        await ExecuteAsync(connection, null, "PRAGMA optimize; PRAGMA wal_checkpoint(TRUNCATE);", cancellationToken);
+    }
+
+    private static async Task DeleteInBatchesAsync(
+        SqliteConnection connection,
+        string table,
+        string where,
+        CancellationToken cancellationToken,
+        params (string Name, object Value)[] parameters)
+    {
+        var sql = $"DELETE FROM {table} WHERE rowid IN (SELECT rowid FROM {table} WHERE {where} LIMIT {DeleteBatchRows})";
+        while (await ExecuteAsync(connection, null, sql, cancellationToken, parameters) == DeleteBatchRows)
+        {
+            await Task.Delay(BatchPause, cancellationToken);
+        }
+    }
+
+    private static async Task<long> ScalarLongAsync(SqliteConnection connection, string sql, CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        return Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
     }
 
     private async Task ClearOneTableAsync(string tableName, CancellationToken cancellationToken)
@@ -213,9 +213,9 @@ public sealed class SqliteDangerZoneStore(SqliteConnectionFactory connections) :
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    private static async Task ExecuteAsync(
+    private static async Task<int> ExecuteAsync(
         SqliteConnection connection,
-        SqliteTransaction transaction,
+        SqliteTransaction? transaction,
         string sql,
         CancellationToken cancellationToken,
         params (string Name, object Value)[] parameters)
@@ -224,7 +224,7 @@ public sealed class SqliteDangerZoneStore(SqliteConnectionFactory connections) :
         command.Transaction = transaction;
         command.CommandText = sql;
         foreach (var (name, value) in parameters) command.Parameters.AddWithValue(name, value);
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        return await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     private static string FormatDate(DateTime value) =>

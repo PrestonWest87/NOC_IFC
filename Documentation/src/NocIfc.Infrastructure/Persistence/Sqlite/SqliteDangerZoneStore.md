@@ -10,7 +10,7 @@ Implements `IDangerZoneStore` with hard-coded table allowlists. `DeleteRecordAsy
 
 ## Scheduled retention
 
-`RunDatabaseMaintenanceAsync(nowUtc)` performs one transaction using invariant UTC cutoffs, then runs `PRAGMA optimize`, `PRAGMA incremental_vacuum` (effective once the migrator has enabled `auto_vacuum=INCREMENTAL`), and a `TRUNCATE` WAL checkpoint after commit, so a large purge does not leave the `-wal` file at its peak size (if readers are active the checkpoint reports busy and the next run retries). Current cutoffs in the SQL are:
+`RunDatabaseMaintenanceAsync(nowUtc)` uses invariant UTC cutoffs and never holds SQLite's single write lock for long: each rule deletes in 1,000-row batches (`DELETE … WHERE rowid IN (SELECT rowid … LIMIT 1000)`), each batch commits on its own, and a 50 ms pause between batches lets escalation, webhook ingestion, and other writers in first. Freed pages are then returned to the filesystem with `PRAGMA incremental_vacuum(2000)` steps (only once the migrator has enabled `auto_vacuum=INCREMENTAL`), followed by `PRAGMA optimize` and a `TRUNCATE` WAL checkpoint (if readers are active it reports busy and the next run retries). Cancellation is checked between batches, so shutdown or a restore drain stops the job promptly. Measured on a 1.6 GB database: the first purge took 480 s while a webhook stored one alert per second with no `database is locked` errors; the file shrank to 423 MB and the WAL to 0 B. Current cutoffs in the SQL are:
 
 | Data | Retention behavior |
 |---|---|

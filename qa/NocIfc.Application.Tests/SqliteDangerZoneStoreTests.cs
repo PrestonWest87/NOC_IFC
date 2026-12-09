@@ -226,8 +226,29 @@ public sealed class SqliteDangerZoneStoreTests
         {
             NocIfc.Infrastructure.Persistence.EntityFramework.DatabaseMigrator.Migrate(databasePath);
             Assert.True(NocIfc.Infrastructure.Persistence.EntityFramework.DatabaseMigrator.EnableIncrementalVacuum(databasePath));
-            await new SqliteDangerZoneStore(new SqliteConnectionFactory($"sqlite:///{databasePath}"))
-                .RunDatabaseMaintenanceAsync(DateTime.UtcNow, CancellationToken.None);
+            var connections = new SqliteConnectionFactory($"sqlite:///{databasePath}");
+            var now = DateTime.UtcNow;
+            await using (var connection = connections.Create())
+            {
+                await connection.OpenAsync();
+                await using var seed = connection.CreateCommand();
+                // More old rows than one 1,000-row batch, with enough text to leave free pages behind for the vacuum.
+                seed.CommandText = """
+                    WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2500)
+                    INSERT INTO timeline_events (timestamp, source, event_type, message, site_name)
+                    SELECT $old, 'test', 'Alert', hex(randomblob(500)), 'Hut' FROM n;
+                    INSERT INTO timeline_events (timestamp, source, event_type, message, site_name) VALUES
+                        ($recent, 'test', 'Alert', 'keep', 'Hut'), ($recent, 'test', 'Alert', 'keep', 'Hut');
+                    """;
+                seed.Parameters.AddWithValue("$old", now.AddDays(-8).ToString("yyyy-MM-dd HH:mm:ss.ffffff", System.Globalization.CultureInfo.InvariantCulture));
+                seed.Parameters.AddWithValue("$recent", now.AddDays(-1).ToString("yyyy-MM-dd HH:mm:ss.ffffff", System.Globalization.CultureInfo.InvariantCulture));
+                await seed.ExecuteNonQueryAsync();
+            }
+
+            await new SqliteDangerZoneStore(connections).RunDatabaseMaintenanceAsync(now, CancellationToken.None);
+
+            Assert.Equal(2, await CountAsync(connections, "timeline_events"));
+            Assert.Equal("0", Convert.ToString(await ScalarObjectAsync(connections, "PRAGMA freelist_count"), System.Globalization.CultureInfo.InvariantCulture));
         }
         finally
         {
@@ -242,6 +263,15 @@ public sealed class SqliteDangerZoneStoreTests
         await using var command = connection.CreateCommand();
         command.CommandText = $"SELECT COUNT(*) FROM {tableOrClause}";
         return Convert.ToInt32(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private static async Task<object?> ScalarObjectAsync(SqliteConnectionFactory connections, string query)
+    {
+        await using var connection = connections.Create();
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = query;
+        return await command.ExecuteScalarAsync();
     }
 
     private static async Task<string?> ScalarAsync(SqliteConnectionFactory connections, string query)
