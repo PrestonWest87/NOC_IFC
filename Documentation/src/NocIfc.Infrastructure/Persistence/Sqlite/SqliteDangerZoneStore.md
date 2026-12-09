@@ -36,4 +36,6 @@ Implements `IDangerZoneStore` with hard-coded table allowlists. `DeleteRecordAsy
 | Recovery-email changes | Expired pending-verification rows become expired; terminal rows are deleted after 90 days. |
 | Extracted IOCs | Orphans whose article no longer exists are deleted. |
 
+Every run, scheduled or manual, ends by atomically writing `database-maintenance-last-run.json` beside the database: start/finish time, status (`completed`, `failed` with a 500-character error, or `cancelled`), database plus WAL size before and after, and rows deleted per table. It is a file rather than a table so the cleanup adds no writes of its own and both the Worker and API see it through the shared data volume; a write failure is ignored. `GetLastDatabaseMaintenanceRun` reads it back (null when absent or unreadable).
+
 The caller supplies UTC time and schedule; this store does not compute the job's cadence. Retention changes must update this page and operational maintenance documentation together.

@@ -13,6 +13,7 @@ import type { Tone } from "../../components/ui/tones";
 import api, { getApiErrorMessage } from "../../utils/api";
 import { toast } from "../../utils/toast";
 import { cx } from "../../utils/cx";
+import { formatBackupBytes } from "../../utils/bytes";
 import { RESTORE_ID_KEY } from "./restoreId";
 
 type BackupStatus = { encryption_configured?: boolean; scheduled_policy?: string };
@@ -25,19 +26,6 @@ type ImportCounts = { counts?: Record<string, number> };
 const FINISHED = ["complete", "error"];
 const KIND_LABELS: Record<Backup["kind"], string> = { scheduled: "Scheduled", "pre-restore": "Pre-restore safety", manual: "Manual" };
 const STATE_TONES: Record<PreparationState, Tone> = { queued: "info", preparing: "warning", ready: "success", error: "danger" };
-
-function formatBackupBytes(value: number): string {
-  if (!Number.isFinite(value) || value < 0) return "Unknown size";
-  if (value < 1024) return `${value} B`;
-  const units = ["KB", "MB", "GB", "TB"];
-  let size = value / 1024;
-  let unit = 0;
-  while (size >= 1024 && unit < units.length - 1) {
-    size /= 1024;
-    unit += 1;
-  }
-  return `${size.toFixed(1)} ${units[unit]}`;
-}
 
 const countSummary = (data: ImportCounts) => Object.entries(data.counts || {}).filter(([, count]) => count > 0).map(([table, count]) => `${table}: ${count}`).join(", ");
 const failed = (title: string) => (error: unknown) => toast({ tone: "danger", title, message: getApiErrorMessage(error) });

@@ -11,5 +11,6 @@ Route base `/api/v1/admin`; class-level `RequireAdministrator` protects each act
 - `POST /nuke/crime` clears crime data.
 - `POST /nuke/weather` clears weather cache/hazard data and resets site risk indicators.
 - `POST /maintenance` manually runs database retention/optimization.
+- `GET /maintenance/last-run` returns the latest run record (start/finish, status, error, database size before/after, rows deleted per table).
 
 The controller does not accept arbitrary SQL. Table allowlists and transaction behavior live in `SqliteDangerZoneStore`; scheduled database maintenance invokes the same application use case. Destructive/full restore actions are separately exposed by Backup & Restore, not this controller. See [Danger Zone API](../../../API.md) and [data retention](../../../MAINTENANCE.md).

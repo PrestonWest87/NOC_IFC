@@ -191,9 +191,16 @@ public sealed class SqliteDangerZoneStoreTests
                 await seed.ExecuteNonQueryAsync();
             }
 
-            await new SqliteDangerZoneStore(connections).RunDatabaseMaintenanceAsync(
+            var store = new SqliteDangerZoneStore(connections);
+            await store.RunDatabaseMaintenanceAsync(
                 new DateTime(2026, 11, 27, 12, 0, 0, DateTimeKind.Utc), CancellationToken.None);
 
+            var run = Assert.IsType<DatabaseMaintenanceRun>(new SqliteDangerZoneStore(connections).GetLastDatabaseMaintenanceRun());
+            Assert.Equal("completed", run.Status);
+            Assert.True(run.FinishedAt >= run.StartedAt);
+            Assert.True(run.DatabaseBytesBefore > 0);
+            Assert.Equal(1, run.RowsDeleted["extracted_iocs"]);
+            Assert.DoesNotContain("keywords", run.RowsDeleted.Keys);
             Assert.Equal(2, await CountAsync(connections, "articles"));
             Assert.Equal("expired", await ScalarAsync(connections, "SELECT status FROM password_reset_requests WHERE id = 1"));
             Assert.Equal(0, await CountAsync(connections, "password_reset_requests WHERE status = 'completed'"));
@@ -215,6 +222,7 @@ public sealed class SqliteDangerZoneStoreTests
         finally
         {
             File.Delete(databasePath);
+            File.Delete(Path.Combine(Path.GetTempPath(), "database-maintenance-last-run.json"));
         }
     }
 

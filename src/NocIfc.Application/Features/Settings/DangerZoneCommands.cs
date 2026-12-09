@@ -56,4 +56,6 @@ public sealed class DangerZoneCommands(IDangerZoneStore store)
 
     public Task RunDatabaseMaintenanceAsync(CancellationToken cancellationToken) =>
         store.RunDatabaseMaintenanceAsync(DateTime.UtcNow, cancellationToken);
+
+    public DatabaseMaintenanceRun? GetLastDatabaseMaintenanceRun() => store.GetLastDatabaseMaintenanceRun();
 }

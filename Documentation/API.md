@@ -623,7 +623,10 @@ Deletes all crime data.
 Wipes all weather/hazard/GeoJSON data.
 
 ### POST /admin/maintenance
-Runs database maintenance (dedup, purge old data).
+Runs the retention cleanup now (the same purge the hourly `database_maintenance` job runs).
+
+### GET /admin/maintenance/last-run
+Administrator-only. Returns `{last_run}`: `null` before the first run, otherwise `{started_at, finished_at, duration_seconds, status, error, database_bytes_before, database_bytes_after, rows_deleted, rows_deleted_total}`. `status` is `completed`, `failed`, or `cancelled`; `rows_deleted` maps each table with deletions to its count; sizes include the WAL file. Covers both scheduled and manual runs.
 
 ## LLM Endpoints (/llm)
 

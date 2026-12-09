@@ -26,7 +26,7 @@ Administration page at `#/admin` (sidebar label **Administration**, page permiss
 
 ## Access
 
-- A section appears for its `Tab: Settings -> ...` grant; administrators see every section, including Resource Allocation and Retention policies, which have no tab grant. Retention policies is a static summary of the hourly `database_maintenance` rules in `SqliteDangerZoneStore`; update it when those rules change. With no sections, an empty state points to Account settings.
+- A section appears for its `Tab: Settings -> ...` grant; administrators see every section, including Resource Allocation and Retention policies, which have no tab grant. Retention policies shows the latest cleanup run from `GET /admin/maintenance/last-run` (refreshed every minute) above a static summary of the hourly `database_maintenance` rules in `SqliteDangerZoneStore`; update the summary when those rules change. With no sections, an empty state points to Account settings.
 - Audit Log requires both the Settings & Admin page and its dedicated `Tab: Settings -> Audit Log` grant; the server applies the same checks to the data endpoint.
 - Section visibility does not imply edit rights. Reference-data edits (facilities, contacts, network orders, assets, RSS), AI/SMTP edits, backup/restore, and the danger zone are administrator-only in the UI; Application settings and Users & roles check their own action grants. The API enforces every grant.
 - When an administrator opens the page without `?tab=` while a restore is being tracked (`localStorage` `noc_restore_id`, see `pages/admin/restoreId.ts`), the page opens Backup & restore so restore progress resumes.

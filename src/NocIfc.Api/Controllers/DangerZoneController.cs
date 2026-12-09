@@ -77,4 +77,25 @@ public sealed class DangerZoneController(DangerZoneCommands dangerZone, AiopsWeb
         await dangerZone.RunDatabaseMaintenanceAsync(cancellationToken);
         return Ok(new { status = "ok" });
     }
+
+    [HttpGet("maintenance/last-run")]
+    public IActionResult GetLastDatabaseMaintenanceRun()
+    {
+        var run = dangerZone.GetLastDatabaseMaintenanceRun();
+        return Ok(new
+        {
+            last_run = run is null ? null : new
+            {
+                started_at = run.StartedAt,
+                finished_at = run.FinishedAt,
+                duration_seconds = Math.Round((run.FinishedAt - run.StartedAt).TotalSeconds, 1),
+                status = run.Status,
+                error = run.Error,
+                database_bytes_before = run.DatabaseBytesBefore,
+                database_bytes_after = run.DatabaseBytesAfter,
+                rows_deleted = run.RowsDeleted,
+                rows_deleted_total = run.RowsDeleted.Values.Sum(),
+            },
+        });
+    }
 }

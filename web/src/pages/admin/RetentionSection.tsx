@@ -1,6 +1,23 @@
+import { useQuery } from "@tanstack/react-query";
 import { SectionHeader } from "../../components/ui/SectionNav";
 import { Panel } from "../../components/ui/PageShell";
-import { Table, Td, Th } from "../../components/ui/Data";
+import { Badge, Notice } from "../../components/ui/Badge";
+import { Skeleton, Stat, Table, Td, Th } from "../../components/ui/Data";
+import api, { getApiErrorMessage } from "../../utils/api";
+import { formatInChicago } from "../../utils/timezone";
+import { formatBackupBytes } from "../../utils/bytes";
+
+type LastRun = {
+  started_at: string;
+  finished_at: string;
+  duration_seconds: number;
+  status: "completed" | "failed" | "cancelled";
+  error: string | null;
+  database_bytes_before: number;
+  database_bytes_after: number;
+  rows_deleted: Record<string, number>;
+  rows_deleted_total: number;
+};
 
 /** Mirrors SqliteDangerZoneStore.RunDatabaseMaintenanceAsync; update both together. */
 const RULES: { group: string; rows: [data: string, rule: string][] }[] = [
@@ -71,6 +88,52 @@ const RULES: { group: string; rows: [data: string, rule: string][] }[] = [
   },
 ];
 
+function formatDuration(seconds: number): string {
+  if (seconds < 60) return `${seconds.toFixed(1)} s`;
+  const minutes = Math.floor(seconds / 60);
+  return `${minutes}m ${Math.round(seconds % 60)}s`;
+}
+
+/** Outcome of the latest cleanup, written by the cleanup itself (scheduled or run from the Danger zone). */
+function LastRunPanel() {
+  const query = useQuery({
+    queryKey: ["admin-maintenance-last-run"],
+    queryFn: () => api.get<{ last_run: LastRun | null }>("/admin/maintenance/last-run").then(r => r.data.last_run),
+    refetchInterval: 60_000,
+  });
+  const run = query.data;
+  const tables = run ? Object.entries(run.rows_deleted).sort(([, a], [, b]) => b - a) : [];
+  const tone = run?.status === "completed" ? "success" : run?.status === "failed" ? "danger" : "warning";
+  return (
+    <Panel title="Last cleanup" action={run && <Badge tone={tone}>{run.status}</Badge>}>
+      {query.isLoading ? <Skeleton className="h-14" />
+        : query.isError ? <Notice tone="danger">{getApiErrorMessage(query.error)}</Notice>
+        : !run ? <p className="text-xs text-fg-muted">No cleanup has run yet. The first one runs within the hour.</p>
+        : (
+          <div className="grid gap-4">
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+              <Stat label="Started" value={formatInChicago(run.started_at, { dateStyle: "medium", timeStyle: "short", timeZone: "America/Chicago" })} hint="Central time" />
+              <Stat label="Duration" value={formatDuration(run.duration_seconds)} />
+              <Stat label="Rows deleted" value={run.rows_deleted_total.toLocaleString()} hint={`${tables.length} table${tables.length === 1 ? "" : "s"}`} />
+              <Stat label="Database size" value={formatBackupBytes(run.database_bytes_after)} hint={`${formatBackupBytes(run.database_bytes_before)} before`} />
+            </div>
+            {run.error && <Notice tone="danger">{run.error}</Notice>}
+            {tables.length > 0 && (
+              <Table minWidth={360} compact>
+                <thead><tr><Th>Table</Th><Th className="text-right">Rows deleted</Th></tr></thead>
+                <tbody>
+                  {tables.map(([table, count]) => (
+                    <tr key={table}><Td className="font-mono text-[11px] text-fg">{table}</Td><Td className="text-right tabular-nums">{count.toLocaleString()}</Td></tr>
+                  ))}
+                </tbody>
+              </Table>
+            )}
+          </div>
+        )}
+    </Panel>
+  );
+}
+
 /** Read-only summary of the automatic retention rules. */
 export function RetentionSection() {
   return (
@@ -79,6 +142,7 @@ export function RetentionSection() {
         title="Retention policies"
         description="How long data is kept before it is deleted automatically. The cleanup runs every hour and cannot be changed here. Users, roles, sites, contacts, settings, and other reference data are never deleted automatically."
       />
+      <LastRunPanel />
       {RULES.map(({ group, rows }) => (
         <Panel flush key={group} title={group}>
           <Table minWidth={560}>
