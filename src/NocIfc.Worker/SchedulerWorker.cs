@@ -250,6 +250,15 @@ public sealed class SchedulerWorker(
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
         }
+        // Expected conditions get one warning line; only unexpected failures carry a stack trace.
+        catch (ScheduledJobUnsuccessfulException exception)
+        {
+            logger.LogWarning("Scheduled job {JobKey} did not complete: {Reason}", key, exception.Message);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TimeoutException or TaskCanceledException)
+        {
+            logger.LogWarning("Scheduled job {JobKey} failed reaching an external service: {Reason}", key, exception.Message);
+        }
         catch (Exception exception)
         {
             logger.LogError(exception, "Scheduled job {JobKey} failed.", key);

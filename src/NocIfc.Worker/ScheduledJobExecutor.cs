@@ -130,5 +130,8 @@ internal static class ScheduledJobExecutor
 
     private static Task RequireSuccessAsync(string name, BriefGenerationResult result) =>
         result.Success ? Task.CompletedTask : Task.FromException(
-            new InvalidOperationException(result.Message ?? $"Scheduled {name} generation failed."));
+            new ScheduledJobUnsuccessfulException(result.Message ?? $"Scheduled {name} generation failed."));
 }
+
+/// <summary>A job ran to completion but reported an expected, explained failure (for example, AI is disabled).</summary>
+public sealed class ScheduledJobUnsuccessfulException(string message) : Exception(message);

@@ -16,7 +16,7 @@
 
 The loop checks every 500 ms and polls persisted settings every 30 seconds. `ReloadSettingsAsync` creates an async DI scope, reads the current revision, applies changed job schedules, and marks a revision applied only after the snapshot is loaded. Disabled jobs have no next run; registry entries that cannot be disabled are forced enabled defensively. A schedule change recalculates its next UTC occurrence through `SchedulerScheduleClock`; unchanged schedules retain their existing in-flight job state.
 
-Each job key has at most one running task. A successful start advances the next scheduled time; a job already running is not started a second time. Startup runs are consumed only after a start succeeds. Runtime exceptions are logged per job and do not terminate the hosted service; host cancellation is allowed to unwind and awaited jobs are joined during shutdown.
+Each job key has at most one running task. A successful start advances the next scheduled time; a job already running is not started a second time. Startup runs are consumed only after a start succeeds. Runtime exceptions are logged per job and do not terminate the hosted service: `ScheduledJobUnsuccessfulException` (a job reported an explained failure, such as AI being disabled) and external-service errors (`HttpRequestException`, `TimeoutException`, `TaskCanceledException` outside shutdown) are one-line warnings, and anything else is an error with its stack trace; host cancellation is allowed to unwind and awaited jobs are joined during shutdown.
 
 ## Restore coordination
 

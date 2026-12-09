@@ -25,6 +25,7 @@ using NocIfc.Application.Features.Threat;
 using NocIfc.Domain.BackupRestore;
 using NocIfc.Infrastructure.BackupRestore;
 using NocIfc.Infrastructure.Email;
+using NocIfc.Infrastructure.Hosting;
 using NocIfc.Infrastructure.Integrations.Elastic;
 using NocIfc.Infrastructure.Integrations.Llm;
 using NocIfc.Infrastructure.Integrations.Threat;
@@ -33,6 +34,7 @@ using NocIfc.Infrastructure.Persistence.Sqlite;
 using NocIfc.Worker;
 
 var builder = Host.CreateApplicationBuilder(args);
+LoggingDefaults.Apply(builder.Configuration);
 var databaseUrl = builder.Configuration["DATABASE_URL"]
     ?? throw new InvalidOperationException("DATABASE_URL is required.");
 var integrationEnvironment = new IntegrationEnvironmentSettings(

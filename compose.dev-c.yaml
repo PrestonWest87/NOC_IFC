@@ -17,6 +17,9 @@ x-backend-environment: &backend-environment
   DATABASE_URL: sqlite:////app/data/noc_fusion.db
   TMPDIR: /app/data
   ASPNETCORE_TEMP: /app/data
+  # TMPDIR is the data volume, so the runtime's debugger pipes and diagnostics sockets would pile up there, one set per
+  # process start. Set to 1 temporarily to attach dotnet-trace/dotnet-counters.
+  DOTNET_EnableDiagnostics: "0"
 
 x-after-migration: &after-migration
   migrate:

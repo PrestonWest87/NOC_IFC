@@ -14,7 +14,7 @@ The tracked `compose.yaml` is the only application stack on `dev`; it includes `
 
 All services use Docker's built-in `bridge` network. Nginx/Vite reach the API using the host-gateway alias. Backend services read `.env`; the web services receive `VITE_API_URL` in Compose.
 
-Backend images run as UID/GID `10001:10001`; the bound `data-dev` directory and existing SQLite/WAL files must be writable by that identity. `TMPDIR` and `ASPNETCORE_TEMP` point at `/app/data` so large temporary files use the data mount instead of the container's small writable layer. Backup staging writes its scratch files under `/app/data/backups/staged` either way.
+Backend images run as UID/GID `10001:10001`; the bound `data-dev` directory and existing SQLite/WAL files must be writable by that identity. `TMPDIR` and `ASPNETCORE_TEMP` point at `/app/data` so large temporary files use the data mount instead of the container's small writable layer. Because of that, `DOTNET_EnableDiagnostics: "0"` stops the runtime from leaving debugger pipes and diagnostics sockets in the data directory on every process start; set it to `1` temporarily to attach `dotnet-trace` or `dotnet-counters`. Backup staging writes its scratch files under `/app/data/backups/staged` either way.
 
 ```bash
 docker compose config

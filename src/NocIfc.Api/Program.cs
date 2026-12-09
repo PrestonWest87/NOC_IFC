@@ -33,6 +33,7 @@ using NocIfc.Application.Features.OperationalEmail;
 using NocIfc.Domain.BackupRestore;
 using NocIfc.Infrastructure.BackupRestore;
 using NocIfc.Infrastructure.Email;
+using NocIfc.Infrastructure.Hosting;
 using NocIfc.Infrastructure.Integrations.Elastic;
 using NocIfc.Infrastructure.Integrations.Llm;
 using NocIfc.Infrastructure.Integrations.Threat;
@@ -41,6 +42,7 @@ using NocIfc.Infrastructure.Persistence.Sqlite;
 using NocIfc.Infrastructure.Security;
 
 var builder = WebApplication.CreateBuilder(args);
+LoggingDefaults.Apply(builder.Configuration);
 builder.Services.AddControllers();
 builder.Services.Configure<ApiBehaviorOptions>(options =>
     options.InvalidModelStateResponseFactory = FastApiValidationResponseFactory.Create);

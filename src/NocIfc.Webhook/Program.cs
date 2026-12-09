@@ -4,10 +4,12 @@ using NocIfc.Application.Abstractions.AIOps;
 using NocIfc.Application.Abstractions.BackupRestore;
 using NocIfc.Application.Features.AIOps;
 using NocIfc.Infrastructure.BackupRestore;
+using NocIfc.Infrastructure.Hosting;
 using NocIfc.Infrastructure.Persistence.Sqlite;
 using NocIfc.Webhook;
 
 var builder = WebApplication.CreateBuilder(args);
+LoggingDefaults.Apply(builder.Configuration);
 var databaseUrl = builder.Configuration["DATABASE_URL"]
     ?? throw new InvalidOperationException("DATABASE_URL is required.");
 var security = WebhookSecurityOptions.FromConfiguration(builder.Configuration);

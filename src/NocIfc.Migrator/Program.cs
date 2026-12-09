@@ -5,6 +5,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using NocIfc.Domain.BackupRestore;
 using NocIfc.Infrastructure.BackupRestore;
+using NocIfc.Infrastructure.Hosting;
 using NocIfc.Infrastructure.Persistence.EntityFramework;
 using NocIfc.Infrastructure.Persistence.Sqlite;
 
@@ -15,6 +16,7 @@ using NocIfc.Infrastructure.Persistence.Sqlite;
 // installs an encrypted backup offline (the fallback when the UI restore cannot run).
 // Exits non-zero on failure so dependent services do not start.
 var builder = Host.CreateApplicationBuilder(); // configuration from environment variables only
+LoggingDefaults.Apply(builder.Configuration);
 using var host = builder.Build();
 var logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("NocIfc.Migrator");
 var configuration = builder.Configuration;

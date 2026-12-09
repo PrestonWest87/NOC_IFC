@@ -282,6 +282,8 @@ services:
 
 ### Logging and Monitoring
 
+- Backend logs are one UTC-timestamped line per entry. Application events log at Information; ASP.NET Core, EF Core, and HttpClient chatter is limited to warnings. Override levels with `Logging__LogLevel__<Category>` environment variables; see [`LoggingDefaults`](src/NocIfc.Infrastructure/Hosting/LoggingDefaults.md).
+- Scheduled jobs log expected failures (AI disabled, an unreachable or timed-out external feed) as one warning line; only unexpected failures are errors with a stack trace.
 - Configure external log aggregation (ELK, Datadog, Splunk)
 - Monitor container health via `docker compose ps` or Docker healthchecks
 - Set up alerting on API `/health` endpoint
