@@ -115,6 +115,18 @@ function FocusCamera({ focus }: { focus?: ConusMapProps["focus"] }) {
   return null;
 }
 
+/** Keep MapLibre's canvas in sync with its element when a page or fullscreen layout resizes. */
+function ResizeMap() {
+  const { current: map } = useMap();
+  useEffect(() => {
+    if (!map) return;
+    const observer = new ResizeObserver(() => map.resize());
+    observer.observe(map.getContainer());
+    return () => observer.disconnect();
+  }, [map]);
+  return null;
+}
+
 /** Attach deck.gl to MapLibre's overlay canvas above the shared local basemap. */
 function DeckGLOverlay(props: DeckOverlayProps) {
   const overlayProps: MapLibreOverlayProps = {
@@ -163,6 +175,7 @@ export function ConusMap({
     >
       <DeckGLOverlay layers={layers} onClick={onClick} onHover={onHover} getTooltip={getTooltip} getCursor={getCursor} />
       <FocusCamera focus={focus} />
+      <ResizeMap />
     </MapLibreMap>
   );
 }

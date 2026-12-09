@@ -126,7 +126,7 @@ export function AtmosTab({ sites, geojson, feedStatus, nowMs }: { sites: Locatio
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 2xl:grid-cols-2">
         <SpcOutlooks geojson={geojson} />
         <Panel flush title="Live radar" description="Windy.com radar centered on Little Rock">
-          <iframe title="Live atmospheric radar" className="block h-[420px] w-full border-0" allowFullScreen
+          <iframe title="Live atmospheric radar" className="block aspect-[2/1] max-h-[560px] min-h-[320px] w-full border-0" allowFullScreen
             src="https://embed.windy.com/embed.html?type=map&location=coordinates&metricRain=in&metricTemp=F&metricWind=mph&zoom=5&overlay=radar&product=radar&level=surface&lat=34.746&lon=-92.289" />
         </Panel>
       </div>
@@ -208,7 +208,7 @@ function SpcOutlooks({ geojson }: { geojson: Json }) {
       action={<SegmentedControl label="Outlook day" options={SPC_DAYS} value={day} onChange={setDay} />}>
       {!outlook?.features?.length
         ? <EmptyState icon={CheckCircle2} title="No convective risk" description="SPC expects no categorical convective risk for this period." />
-        : <div className="h-[420px]"><ConusMap layers={layers} initialViewState={SPC_VIEW} /></div>}
+        : <div className="relative aspect-[2/1] min-h-[320px] max-h-[600px]"><ConusMap layers={layers} initialViewState={SPC_VIEW} style={{ position: "absolute", inset: 0 }} /></div>}
     </Panel>
   );
 }

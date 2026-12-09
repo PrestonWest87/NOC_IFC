@@ -232,7 +232,7 @@ export function GeospatialTab({ data }: { data: RegionalData }) {
         {radarLoop && (
           <Panel flush title="Precipitation loop" description="RainViewer animated radar">
             <iframe title="Animated precipitation radar" src="https://www.rainviewer.com/map.html?loc=34.8,-92.2,6&oFa=0&oC=1&oU=0&oCS=1&oF=0&oAP=1&c=3&o=83&lm=1&layer=radar&sm=1&sn=1"
-              className="block h-[420px] w-full border-0" allowFullScreen />
+              className="block aspect-[2/1] max-h-[560px] min-h-[320px] w-full border-0" allowFullScreen />
           </Panel>
         )}
       </div>

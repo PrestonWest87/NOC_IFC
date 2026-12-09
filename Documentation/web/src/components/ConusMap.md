@@ -30,6 +30,8 @@ Shared MapLibre and deck.gl map component for all operational map surfaces. It u
 
 The style paints a dark background, contiguous-US states and boundaries, muted lavender dashed county lines once zoomed in, and Arkansas roads. The dashed county lines remain distinct from solid steel-blue secondary routes and gold primary highways, which appear at regional and closer zoom levels respectively. The shared component passes map layers to `MapLibreOverlay` with `interleaved: false`, keeping deck.gl markers and hazard polygons above the basemap. Dynamic hazard data is not baked into the map files. `setWorkerUrl` points MapLibre at Vite's emitted worker asset.
 
+The component observes its map element and calls MapLibre's `resize()` when its dimensions change, keeping the basemap and deck.gl canvas aligned across responsive layouts and window-fill expansion.
+
 ## Dependencies
 
 - `@vis.gl/react-maplibre`

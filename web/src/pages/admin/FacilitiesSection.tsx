@@ -102,14 +102,14 @@ function FacilityMap({ locations, loading }: { locations: Location[]; loading: b
 
   return (
     <Panel flush title="Facility map" description={`${sites.length} site${sites.length === 1 ? "" : "s"} with coordinates · select a marker for details`}>
-      <div className="relative h-[380px] 3xl:h-[460px]">
+      <div className="relative aspect-[2/1] min-h-[320px] max-h-[560px]">
         {loading ? <Skeleton className="absolute inset-0 rounded-none" /> : sites.length === 0 ? (
           <EmptyState icon={MapPin} title="No mapped sites" description="No facility locations with coordinates are loaded." className="h-full justify-center" />
         ) : (
           <ConusMap
             layers={layers}
             initialViewState={ARKANSAS_VIEW}
-            style={{ height: "100%" }}
+            style={{ position: "absolute", inset: 0 }}
             onClick={(info: PickingInfo<MapSite>) => { if (info.object && info.layer?.id === "facilities") setSelected(info.object); }}
             getCursor={({ isDragging, isHovering }) => isDragging ? "grabbing" : isHovering ? "pointer" : "grab"}
           />
