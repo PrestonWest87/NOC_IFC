@@ -1,5 +1,5 @@
 import {
-  Bot, ClipboardList, HardDrive, KeyRound, Mail, MapPin, Network, Palette, Rss, Server, Skull, SlidersHorizontal, Truck, UserRound, Users,
+  Archive, Bot, ClipboardList, HardDrive, KeyRound, Mail, MapPin, Network, Palette, Rss, Server, Skull, SlidersHorizontal, Truck, UserRound, Users,
   type LucideIcon,
 } from "lucide-react";
 import type { SectionGroup } from "../components/ui/SectionNav";
@@ -157,8 +157,9 @@ export const ADMIN_SECTIONS = source({
     { id: "application", label: "Application settings", icon: SlidersHorizontal, group: "Platform & access" },
     { id: "users", label: "Users & roles", icon: Users, group: "Platform & access" },
     { id: "audit-log", label: "Audit Log", icon: ClipboardList, group: "Platform & access" },
-    { id: "backup", label: "Backup & restore", icon: HardDrive, group: "Platform & access" },
-    { id: "danger", label: "Danger zone", icon: Skull, danger: true, group: "Platform & access" },
+    { id: "retention", label: "Retention policies", icon: Archive, group: "Data & recovery" },
+    { id: "backup", label: "Backup & restore", icon: HardDrive, group: "Data & recovery" },
+    { id: "danger", label: "Danger zone", icon: Skull, danger: true, group: "Data & recovery" },
   ],
 });
 
