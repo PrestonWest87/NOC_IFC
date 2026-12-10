@@ -16,6 +16,7 @@ public static class PermissionCatalog
         ["aiopsRca"] = "page.aiops-rca",
         ["shiftLogbook"] = "page.shift-logbook",
         ["reporting"] = "page.reporting",
+        ["resources"] = "page.resources",
         ["settings"] = "page.admin",
     };
 

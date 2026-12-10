@@ -8,7 +8,7 @@ Applies role/date ownership, write validation, soft-delete authorization, and so
 
 ## Read/write rules
 
-Non-administrators read and write one of their own roles at a time (the requested role if they hold it, otherwise their first role); without History tab access they are restricted to the current America/Chicago day. Entry content is required and capped at 20,000 characters; shift period is one of Morning/Afternoon/Evening/No Shift. Custom dates are interpreted in Central time and stored as UTC.
+Users without `logbook.roles.all` read, summarize, and write one of their own roles at a time (the requested role if they hold it, otherwise their first role); holders (administrators included) may use any role or `All`; without History tab access they are restricted to the current America/Chicago day. Entry content is required and capped at 20,000 characters; shift period is one of Morning/Afternoon/Evening/No Shift. Custom dates are interpreted in Central time and stored as UTC.
 
 ## Summary flow
 

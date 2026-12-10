@@ -9,7 +9,7 @@ import { Field, Input, Select, Textarea } from "../../components/ui/Form";
 import { MarkdownContent } from "../../components/MarkdownContent";
 import api, { getApiErrorMessage } from "../../utils/api";
 import { useAuth } from "../../utils/AuthContext";
-import { isAdministrator } from "../../utils/permissions";
+import { hasActionPermission } from "../../utils/permissions";
 import { chicagoDateString, ensureUtcDate, formatTimeInChicago } from "../../utils/timezone";
 import { toast } from "../../utils/toast";
 import type { Analysis } from "../aiops-rca/useRcaData";
@@ -44,7 +44,7 @@ function draftFromAnalysis(analysis: Analysis): string {
 /** Today's running log: the entry composer, today's timeline, and the handoff report generator. */
 export function ActiveShiftTab({ canSubmit, canDraft, canGenerate }: { canSubmit: boolean; canDraft: boolean; canGenerate: boolean }) {
   const { user } = useAuth();
-  const isAdmin = isAdministrator(user);
+  const canAllRoles = hasActionPermission(user, "logbook.roles.all");
   const today = chicagoDateString();
   const entries = useLogEntries("All", today, today);
   const list = entries.data ?? [];
@@ -63,7 +63,7 @@ export function ActiveShiftTab({ canSubmit, canDraft, canGenerate }: { canSubmit
       <div className={`grid grid-cols-[minmax(0,1fr)] items-start gap-5 ${canGenerate ? "xl:grid-cols-[minmax(0,1.35fr)_minmax(360px,.65fr)]" : ""}`}>
         <div className="grid gap-5">
           {canSubmit
-            ? <Composer isAdmin={isAdmin} canDraft={canDraft} />
+            ? <Composer canAllRoles={canAllRoles} canDraft={canDraft} />
             : <Notice tone="info">Your role can read the logbook but cannot add entries.</Notice>}
 
           <Panel flush title="Today's log" description="Newest first · select an entry to read it in full"
@@ -75,7 +75,7 @@ export function ActiveShiftTab({ canSubmit, canDraft, canGenerate }: { canSubmit
           </Panel>
         </div>
 
-        {canGenerate && <HandoffPanel isAdmin={isAdmin} />}
+        {canGenerate && <HandoffPanel canAllRoles={canAllRoles} />}
       </div>
 
       <EntryDialog entry={selected} onClose={() => setSelected(null)} />
@@ -83,7 +83,7 @@ export function ActiveShiftTab({ canSubmit, canDraft, canGenerate }: { canSubmit
   );
 }
 
-function Composer({ isAdmin, canDraft }: { isAdmin: boolean; canDraft: boolean }) {
+function Composer({ canAllRoles, canDraft }: { canAllRoles: boolean; canDraft: boolean }) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const roles = useLogRoles();
@@ -133,10 +133,10 @@ function Composer({ isAdmin, canDraft }: { isAdmin: boolean; canDraft: boolean }
               <Input type="date" value={date} max={chicagoDateString()} onChange={e => setDate(e.target.value)} required />
             </Field>
           )}
-          {(isAdmin || (user?.roles?.length ?? 0) > 1) && (
+          {(canAllRoles || (user?.roles?.length ?? 0) > 1) && (
             <Field label="Log as role">
               <Select value={role} onChange={e => setRole(e.target.value)}>
-                {((isAdmin ? roles.data : user?.roles) ?? [role]).map(option => <option key={option}>{option}</option>)}
+                {((canAllRoles ? roles.data : user?.roles) ?? [role]).map(option => <option key={option}>{option}</option>)}
               </Select>
             </Field>
           )}
@@ -157,7 +157,7 @@ function Composer({ isAdmin, canDraft }: { isAdmin: boolean; canDraft: boolean }
 
 type SummaryResponse = { status: string; summary?: string; message?: string; used_fallback?: boolean };
 
-function HandoffPanel({ isAdmin }: { isAdmin: boolean }) {
+function HandoffPanel({ canAllRoles }: { canAllRoles: boolean }) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const roles = useLogRoles();
@@ -167,7 +167,7 @@ function HandoffPanel({ isAdmin }: { isAdmin: boolean }) {
 
   const generate = useMutation({
     mutationFn: () => api.post<SummaryResponse>("/logbook/generate-summary", {
-      // End of day covers the caller's own role; the server pins non-administrators to one of their roles regardless.
+      // End of day covers the caller's own role; the server pins users without View All Shift Log Roles to one of their roles regardless.
       role_filter: scope === "fullday" ? user?.roles?.[0] ?? "" : role,
       shift_period: shift,
       timeframe: scope,
@@ -183,7 +183,7 @@ function HandoffPanel({ isAdmin }: { isAdmin: boolean }) {
     <Panel title="Handoff report" description="Summarizes the log and adds the report to it as an entry">
       <div className="grid gap-3">
         <SegmentedControl label="Report scope" options={SCOPES} value={scope} onChange={setScope} />
-        {(scope === "shift" || (isAdmin && scope === "week")) && (
+        {(scope === "shift" || (canAllRoles && scope === "week")) && (
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
             {scope === "shift" && (
               <Field label="Shift">
@@ -192,7 +192,7 @@ function HandoffPanel({ isAdmin }: { isAdmin: boolean }) {
                 </Select>
               </Field>
             )}
-            {isAdmin && (
+            {canAllRoles && (
               <Field label="Roles">
                 <Select value={role} onChange={e => setRole(e.target.value)}>
                   <option value="All">All roles</option>

@@ -15,7 +15,7 @@ The hook also publishes a `sendMessage` callback into `useAppStore` for componen
 ## Connection Flow
 
 1. Reads the session token from `useAuth()`.
-2. Does not connect until a token exists.
+2. Does not connect until a token exists, or when the user lacks the `AIOps RCA` page or `tab.aiops-rca.board` (the hub refuses those users).
 3. Uses `wss` for HTTPS pages and `ws` otherwise.
 4. Connects to the current host at `/ws?token=<encoded-token>`.
 5. Sets local and store connected state on open and resets retry count.

@@ -4,7 +4,7 @@
 
 ## Route and access model
 
-Base route `/api/v1/dashboard`; all actions require Global Dashboards page. Endpoint-specific grants divide Operational, Global Risk, Internal Risk, and Unified Brief tabs. AI generation actions require Generate Reports, risk snapshot requires Generate Risk Snapshot, and article controls use Pin Articles/Boost Threat Score/Trigger AI Functions.
+Base route `/api/v1/dashboard`; all actions require Global Dashboards page. Endpoint-specific grants divide Operational, Global Risk, Internal Risk, and Unified Brief tabs. AI generation actions require Generate Reports, risk snapshot requires Generate Risk Snapshot, Article pin, boost, and BLUF moved to [`ArticleActionsController`](ArticleActionsController.md) under the same paths.
 
 ## Read and update surfaces
 

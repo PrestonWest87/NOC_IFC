@@ -81,10 +81,10 @@ export function useTemplates(live = false) {
 }
 
 /** Signatures: administrators read the management list (including inactive ones), others the active list. */
-export function useSignatures(isAdmin: boolean) {
+export function useSignatures(canManage: boolean) {
   return useQuery({
-    queryKey: [...SIGNATURES_KEY, isAdmin],
-    queryFn: () => api.get<EmailSignature[]>(`/operational-email/signatures${isAdmin ? "/manage" : ""}`).then(response => response.data),
+    queryKey: [...SIGNATURES_KEY, canManage],
+    queryFn: () => api.get<EmailSignature[]>(`/operational-email/signatures${canManage ? "/manage" : ""}`).then(response => response.data),
   });
 }
 

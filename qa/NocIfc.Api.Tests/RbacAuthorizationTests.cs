@@ -45,7 +45,10 @@ public sealed class RbacAuthorizationTests
         var user = User(PermissionCatalog.AllIds.Where(id => id != EffectiveAccess.SystemAdmin && !Areas.Contains(id)).Append(area));
         var routes = Routes().ToArray();
         var own = routes.Where(route => route.Required.Contains(area)).ToArray();
-        var others = routes.Where(route => route.Required.Intersect(Areas).Any() && !route.Required.Contains(area)).ToArray();
+        // Routes another area guards on its own; an area that is only one option of an any-of check (a read shared
+        // with a page, such as Resource Allocation records) does not make the route that area's.
+        var others = routes.Where(route => !route.Required.Contains(area) && route.Filters.OfType<PermissionFilterAttribute>()
+            .Any(filter => RequiredIds(filter).All(Areas.Contains))).ToArray();
 
         Assert.NotEmpty(own);
         foreach (var route in own)
@@ -130,6 +133,31 @@ public sealed class RbacAuthorizationTests
             var socketAllowed = AiopsWebSocketHub.HasBoardAccess(user) && user.Access.Has(command);
             Assert.Equal(httpAllowed, socketAllowed);
         }
+    }
+
+    [Theory]
+    // Article actions open from either the Dashboard Operational tab or the Threat Telemetry RSS tab.
+    [InlineData(nameof(ArticleActionsController.TogglePin), "page.dashboards,tab.dashboards.operational,threat.articles.pin", "page.threat-telemetry,tab.threat-telemetry.rss,threat.articles.pin", "page.threat-telemetry,tab.threat-telemetry.rss")]
+    [InlineData(nameof(ArticleActionsController.BoostScore), "page.threat-telemetry,tab.threat-telemetry.rss,threat.articles.boost", "page.dashboards,tab.dashboards.operational,threat.articles.boost", "page.threat-telemetry,threat.articles.boost")]
+    [InlineData(nameof(ArticleActionsController.GenerateArticleBluf), "page.threat-telemetry,tab.threat-telemetry.rss,ai.functions.trigger", "page.dashboards,tab.dashboards.operational,ai.functions.trigger", "page.dashboards,ai.functions.trigger")]
+    // Predictive analytics runs the same analysis as the Active Board.
+    [InlineData(nameof(NocIfc.Api.Controllers.AIOps.AiopsRcaReadController.Analyze), "page.aiops-rca,tab.aiops-rca.predictive,aiops.rca.run", "page.aiops-rca,tab.aiops-rca.board,aiops.rca.run", "page.aiops-rca,tab.aiops-rca.correlation,aiops.rca.run")]
+    // The library has its own permission; broadcasting does not save or delete.
+    [InlineData(nameof(ReportingController.SaveReport), "page.reporting,tab.reporting.builder,reports.library.manage", "page.reporting,tab.reporting.builder,reports.library.manage", "page.reporting,tab.reporting.builder,reports.dispatch")]
+    [InlineData(nameof(ReportingController.DeleteSavedReport), "page.reporting,tab.reporting.library,reports.library.manage", "page.reporting,tab.reporting.library,reports.library.manage", "page.reporting,tab.reporting.library,reports.dispatch")]
+    // Asset reads follow the tab; imports keep the area permission.
+    [InlineData(nameof(AssetInventoryController.ListHardware), "page.admin,tab.admin.assets", "page.admin,tab.admin.assets", "settings.assets.manage")]
+    [InlineData(nameof(BackupRestoreController.GetBackups), "page.admin,tab.admin.backup,backup.manage", "page.admin,tab.admin.backup,backup.manage", "page.admin,backup.manage")]
+    // The AIOps clear actions belong to Administration, not the AIOps page.
+    [InlineData(nameof(NocIfc.Api.Controllers.AIOps.AiopsRcaDangerController.ClearAlerts), "page.admin,tab.admin.danger,aiops.data.clear", "page.admin,tab.admin.danger,aiops.data.clear", "page.aiops-rca,tab.admin.danger,aiops.data.clear")]
+    public async Task FollowUpRouteRulesAllowEachListedSetAndDenyTheLast(string method, string allowedA, string allowedB, string denied)
+    {
+        var route = Routes().Single(route => route.Method.Name == method);
+        static AuthenticatedUser For(string permissions) => User(permissions.Split(','));
+
+        Assert.Null(await AuthorizeAsync(For(allowedA), route.Filters));
+        Assert.Null(await AuthorizeAsync(For(allowedB), route.Filters));
+        Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>(await AuthorizeAsync(For(denied), route.Filters)).StatusCode);
     }
 
     [Fact]

@@ -20,12 +20,13 @@ public abstract class PermissionFilterAttribute : Attribute, IAuthorizationFilte
             throw new ArgumentException("At least one permission is required.", nameof(permissions));
         }
         var unknown = permissions.FirstOrDefault(permission =>
-            !PermissionCatalog.ContainsId(permission) || scope == "page" != PermissionCatalog.IsPage(permission));
+            !PermissionCatalog.ContainsId(permission) || (scope != "any" && scope == "page" != PermissionCatalog.IsPage(permission)));
         if (unknown is not null)
         {
             throw new ArgumentException($"Unknown {scope} permission: {unknown}", nameof(permissions));
         }
         _permissions = permissions;
+        if (scope == "any") scope = permissions.All(PermissionCatalog.IsPage) ? "page" : "action";
         _scope = scope == "action" && permissions.All(permission => PermissionCatalog.KindFor(permission) == "tab") ? "tab" : scope;
     }
 
@@ -55,6 +56,10 @@ public sealed class RequireActionAttribute(string permission) : PermissionFilter
 
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = false, Inherited = true)]
 public sealed class RequireAnyActionAttribute(params string[] permissions) : PermissionFilterAttribute("action", permissions);
+
+// Any of the listed IDs, mixing pages, tabs, and actions; for routes shared by a page and an area permission.
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true, Inherited = true)]
+public sealed class RequireAnyAttribute(params string[] permissions) : PermissionFilterAttribute("any", permissions);
 
 internal static class PermissionResponses
 {

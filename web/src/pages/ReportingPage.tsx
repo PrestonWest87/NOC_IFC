@@ -28,11 +28,12 @@ function Reporting({ tabs }: { tabs: PageTab<TabId>[] }) {
   const [tab, setTab] = useTabParam(tabs);
   const canGenerate = hasActionPermission(user, "reports.generate");
   const canDispatch = hasActionPermission(user, "reports.dispatch");
+  const canManageLibrary = hasActionPermission(user, "reports.library.manage");
   return (
     <PageShell title="Reporting & Briefings" tabs={tabs} activeTab={tab} onTabChange={setTab}>
       {tab === "daily" && <DailyFusionTab canGenerate={canGenerate} canDispatch={canDispatch} />}
-      {tab === "builder" && <ReportBuilderTab canGenerate={canGenerate} canDispatch={canDispatch} />}
-      {tab === "library" && <LibraryTab canDelete={canDispatch} />}
+      {tab === "builder" && <ReportBuilderTab canGenerate={canGenerate} canDispatch={canDispatch} canSave={canManageLibrary} />}
+      {tab === "library" && <LibraryTab canDelete={canManageLibrary} />}
     </PageShell>
   );
 }

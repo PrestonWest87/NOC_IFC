@@ -3,7 +3,7 @@ import { triggerCriticalNotification } from "../utils/notifications";
 import { useAppStore, type DashboardPayload } from "../store/useAppStore";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../utils/AuthContext";
-import { hasPagePermission } from "../utils/permissions";
+import { hasActionPermission, hasPagePermission } from "../utils/permissions";
 
 /**
  * Open the authorized AIOps stream using the browser's query-token constraint,
@@ -21,7 +21,8 @@ export function useAIOpsWebSocket() {
   const setInvestigatingSite = useAppStore((s) => s.setInvestigatingSite);
   const setSendMessage = useAppStore((s) => s.setSendMessage);
   
-  const canConnect = hasPagePermission(user, "AIOps RCA");
+  // The hub serves the Active Board, so it refuses users without that tab.
+  const canConnect = hasPagePermission(user, "AIOps RCA") && hasActionPermission(user, "tab.aiops-rca.board");
   // Reconnect when roles or permissions change, so the server re-applies site filtering.
   const grantsKey = `${user?.roles?.join(",")}|${user?.permissions?.join(",")}`;
 

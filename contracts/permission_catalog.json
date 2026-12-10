@@ -117,6 +117,12 @@
       "description": "Send or broadcast executive and generated reports."
     },
     {
+      "id": "reports.library.manage",
+      "key": "Action: Manage Report Library",
+      "group": "Reports and Email",
+      "description": "Save reports to the shared library and delete library reports."
+    },
+    {
       "id": "email.send",
       "key": "Action: Send Email",
       "group": "Reports and Email",
@@ -133,6 +139,12 @@
       "key": "Action: Manage Shift Logs",
       "group": "Shift Logbook",
       "description": "Edit or delete entries created by other users."
+    },
+    {
+      "id": "logbook.roles.all",
+      "key": "Action: View All Shift Log Roles",
+      "group": "Shift Logbook",
+      "description": "Read, summarize, and post shift-log entries for every role, not only your own."
     },
     {
       "id": "aiops.tickets.dispatch",
@@ -467,6 +479,32 @@
         "key": "Tab: Reporting -> Shared Library",
         "tab": "2",
         "label": "Shared Library"
+      }
+    ],
+    "resources": [
+      {
+        "id": "tab.resources.board",
+        "key": "Tab: Resource Allocation -> Allocation Board",
+        "tab": "board",
+        "label": "Allocation Board"
+      },
+      {
+        "id": "tab.resources.brief",
+        "key": "Tab: Resource Allocation -> Readiness Brief",
+        "tab": "brief",
+        "label": "Readiness Brief"
+      },
+      {
+        "id": "tab.resources.equipment",
+        "key": "Tab: Resource Allocation -> Equipment",
+        "tab": "equipment",
+        "label": "Equipment"
+      },
+      {
+        "id": "tab.resources.personnel",
+        "key": "Tab: Resource Allocation -> Personnel",
+        "tab": "personnel",
+        "label": "Personnel"
       }
     ],
     "settings": [

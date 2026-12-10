@@ -19,7 +19,11 @@ namespace NocIfc.Api.Tests;
 
 public sealed class ResourcesControllerTests : IDisposable
 {
-    private static readonly AuthenticatedUser Viewer = TestIdentity.User(8, "viewer", "analyst", ["Resource Allocation"], [], []);
+    private static readonly string[] AllTabs = ["tab.resources.board", "tab.resources.brief", "tab.resources.equipment", "tab.resources.personnel"];
+    private static readonly AuthenticatedUser Viewer = TestIdentity.User(8, "viewer", "analyst", ["Resource Allocation"], AllTabs, []);
+    private static readonly AuthenticatedUser BriefOnly = TestIdentity.User(12, "brief", "analyst", ["Resource Allocation"], ["tab.resources.brief", "reports.generate"], []);
+    private static readonly AuthenticatedUser EquipmentOnly = TestIdentity.User(13, "equipment", "analyst", ["Resource Allocation"], ["tab.resources.equipment", "reports.generate"], []);
+    private static readonly AuthenticatedUser SettingsArea = TestIdentity.User(14, "settings", "analyst", [], ["resources.settings.manage"], []);
     private static readonly AuthenticatedUser Allocator = TestIdentity.User(10, "allocator", "analyst", ["Resource Allocation"], ["Action: Allocate Resources"], []);
     private static readonly AuthenticatedUser Manager = TestIdentity.User(11, "manager", "analyst", ["Resource Allocation"], ["Action: Manage Resources"], []);
     private static readonly AuthenticatedUser NoGrant = TestIdentity.User(9, "operator", "analyst", ["Global Dashboards"], [], []);
@@ -32,16 +36,47 @@ public sealed class ResourcesControllerTests : IDisposable
     [Theory]
     [InlineData(nameof(ResourcesController.GetEquipment))]
     [InlineData(nameof(ResourcesController.GetPersonnel))]
-    [InlineData(nameof(ResourcesController.GetHomeBase))]
     [InlineData(nameof(ResourcesController.GetSites))]
-    [InlineData(nameof(ResourcesController.GetReadinessBrief))]
     [InlineData(nameof(ResourcesController.GetEquipmentCategories))]
-    [InlineData(nameof(ResourcesController.GetReadinessBriefStatus))]
-    public async Task ReadsNeedThePageGrantOnly(string action)
+    public async Task RecordReadsNeedARecordsTabOrTheSettingsArea(string action)
     {
         Assert.Null(await AuthorizeAsync(action, Viewer));
+        Assert.Null(await AuthorizeAsync(action, EquipmentOnly));
+        Assert.Null(await AuthorizeAsync(action, SettingsArea));
         Assert.Null(await AuthorizeAsync(action, Admin));
+        Assert.Equal(StatusCodes.Status403Forbidden, (await AuthorizeAsync(action, BriefOnly))?.StatusCode);
         Assert.Equal(StatusCodes.Status403Forbidden, (await AuthorizeAsync(action, NoGrant))?.StatusCode);
+    }
+
+    [Fact]
+    public async Task HomeBaseReadOpensWithAnyTabOrTheSettingsArea()
+    {
+        foreach (var user in new[] { Viewer, BriefOnly, EquipmentOnly, SettingsArea, Admin })
+        {
+            Assert.Null(await AuthorizeAsync(nameof(ResourcesController.GetHomeBase), user));
+        }
+        Assert.Equal(StatusCodes.Status403Forbidden, (await AuthorizeAsync(nameof(ResourcesController.GetHomeBase), NoGrant))?.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(nameof(ResourcesController.GetReadinessBrief))]
+    [InlineData(nameof(ResourcesController.GetReadinessBriefStatus))]
+    public async Task ReadinessBriefReadsNeedTheBriefTab(string action)
+    {
+        Assert.Null(await AuthorizeAsync(action, BriefOnly));
+        Assert.Null(await AuthorizeAsync(action, Admin));
+        Assert.Equal(StatusCodes.Status403Forbidden, (await AuthorizeAsync(action, EquipmentOnly))?.StatusCode);
+        Assert.Equal(StatusCodes.Status403Forbidden, (await AuthorizeAsync(action, SettingsArea))?.StatusCode);
+    }
+
+    [Fact]
+    public async Task ReadinessBriefGenerationNeedsTheBriefTabAndGenerateReports()
+    {
+        const string action = nameof(ResourcesController.GenerateReadinessBrief);
+        Assert.Null(await AuthorizeAsync(action, BriefOnly));
+        Assert.Null(await AuthorizeAsync(action, Admin));
+        Assert.Equal(StatusCodes.Status403Forbidden, (await AuthorizeAsync(action, EquipmentOnly))?.StatusCode);
+        Assert.Equal(StatusCodes.Status403Forbidden, (await AuthorizeAsync(action, Manager))?.StatusCode);
     }
 
     [Theory]
@@ -64,7 +99,6 @@ public sealed class ResourcesControllerTests : IDisposable
     [InlineData(nameof(ResourcesController.AssignEquipment))]
     [InlineData(nameof(ResourcesController.AssignPersonnel))]
     [InlineData(nameof(ResourcesController.SetSiteStatus))]
-    [InlineData(nameof(ResourcesController.GenerateReadinessBrief))]
     public async Task AssignmentsNeedAllocateOrManageResources(string action)
     {
         Assert.Null(await AuthorizeAsync(action, Admin));
@@ -77,16 +111,18 @@ public sealed class ResourcesControllerTests : IDisposable
     [InlineData(nameof(ResourcesController.CreateEquipmentCategory))]
     [InlineData(nameof(ResourcesController.RenameEquipmentCategory))]
     [InlineData(nameof(ResourcesController.DeleteEquipmentCategory))]
-    public async Task EquipmentTypeChangesNeedAnAdministrator(string action)
+    public async Task EquipmentTypeChangesNeedTheSettingsArea(string action)
     {
         Assert.Null(await AuthorizeAsync(action, Admin));
+        Assert.Null(await AuthorizeAsync(action, SettingsArea));
         Assert.Equal(StatusCodes.Status403Forbidden, (await AuthorizeAsync(action, Manager))?.StatusCode);
     }
 
     [Fact]
-    public async Task HomeBaseNeedsAnAdministrator()
+    public async Task HomeBaseNeedsTheSettingsArea()
     {
         Assert.Null(await AuthorizeAsync(nameof(ResourcesController.SetHomeBase), Admin));
+        Assert.Null(await AuthorizeAsync(nameof(ResourcesController.SetHomeBase), SettingsArea));
         Assert.Equal(StatusCodes.Status403Forbidden, (await AuthorizeAsync(nameof(ResourcesController.SetHomeBase), Manager))?.StatusCode);
     }
 

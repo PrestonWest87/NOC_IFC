@@ -47,7 +47,7 @@ function locationsFromCsv(text: string) {
 }
 const ARKANSAS_VIEW = { latitude: 34.8, longitude: -92.2, zoom: 6, pitch: 0 };
 
-/** Facility map, read-only directory, JSON import, inline edits, and per-site contacts. Edits are administrator-only. */
+/** Facility map, read-only directory, JSON import, inline edits, and per-site contacts. Edits need Manage Facility Locations. */
 export function FacilitiesSection({ canEdit }: { canEdit: boolean }) {
   const locationsQuery = useQuery({
     queryKey: ["admin-locations"],
@@ -131,7 +131,7 @@ function FacilityMap({ locations, loading }: { locations: Location[]; loading: b
 
 function Directory({ locations }: { locations: Location[] }) {
   return (
-    <Panel flush title="Facility directory" description="Read-only for your role. An administrator manages imports and edits.">
+    <Panel flush title="Facility directory" description="Read-only for your role. Imports and edits need Manage Facility Locations.">
       {locations.length === 0 ? <EmptyState title="No locations" description="No locations are available for your assigned site types." /> : (
         <div className="max-h-96 overflow-y-auto">
           <Table minWidth={480}>

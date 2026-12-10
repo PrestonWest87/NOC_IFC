@@ -40,7 +40,10 @@ public sealed class PermissionCatalogTests
         var legacyLabels = PermissionCatalog.AllIds
             .Select(PermissionCatalog.LabelFor)
             .Where(label => !label.StartsWith("Admin: ", StringComparison.Ordinal) && !label.StartsWith("System: ", StringComparison.Ordinal))
-            .Where(label => label is not ("Action: Send Operational Email" or "Action: Schedule Operational Email" or "Action: Delete Roles"));
+            .Where(label => label is not ("Action: Send Operational Email" or "Action: Schedule Operational Email" or "Action: Delete Roles"
+                or "Action: Manage Report Library" or "Action: View All Shift Log Roles"))
+            // Added after the conversion, granted by GrantRbacFollowUpPermissions instead of the frozen map.
+            .Where(label => !label.StartsWith("Tab: Resource Allocation -> ", StringComparison.Ordinal));
         Assert.All(legacyLabels, label => Assert.Contains(label, mapped));
         Assert.Contains("Resource Management", mapped);
         Assert.Empty(RbacLegacyPermissionMap.RetiredLegacyKeys.Intersect(mapped));

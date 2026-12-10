@@ -73,7 +73,7 @@ export function readiness({ equipment, personnel, sites }: { equipment: Equipmen
 export const percentOf = (points: number, total: number) => total ? Math.round((100 * points) / total) : null;
 export const readinessTone = (percent: number | null): Tone => percent == null ? "neutral" : percent >= 60 ? "success" : percent >= 30 ? "alert" : "danger";
 
-/** An administrator-managed equipment type (Administration → Facilities & sites). Equipment stores the key. */
+/** An equipment type managed in Administration → Resource Allocation (Manage Resource Allocation Settings). Equipment stores the key. */
 export type EquipmentCategory = { key: string; label: string; sort_order: number; item_count: number };
 export const CATEGORIES_KEY = ["resources-equipment-categories"];
 export const EQUIPMENT_STATUSES: Record<string, { label: string; tone: Tone }> = {
@@ -115,13 +115,16 @@ export const PERSONNEL_KEY = ["resources-personnel"];
 export const SITES_KEY = ["resources-sites"];
 const POLL_MS = 30_000;
 
-/** Home base, fiber sites, equipment, and techs; polled so the board follows other users' changes. */
-export function useResourceData() {
+/**
+ * Home base, fiber sites, equipment, and techs; polled so the board follows other users' changes. `records` is false
+ * for users whose only tab is the readiness brief: the server refuses them the records and serves only the home base.
+ */
+export function useResourceData(records = true) {
   const home = useQuery({ queryKey: ["resources-home-base"], queryFn: () => api.get<HomeBase>("/resources/home-base").then(r => r.data) });
-  const sites = useQuery({ queryKey: SITES_KEY, queryFn: () => api.get<ResourceSite[]>("/resources/sites").then(r => r.data), refetchInterval: POLL_MS });
-  const equipment = useQuery({ queryKey: EQUIPMENT_KEY, queryFn: () => api.get<Equipment[]>("/resources/equipment").then(r => r.data), refetchInterval: POLL_MS });
-  const categories = useQuery({ queryKey: CATEGORIES_KEY, queryFn: () => api.get<EquipmentCategory[]>("/resources/equipment-categories").then(r => r.data) });
-  const personnel = useQuery({ queryKey: PERSONNEL_KEY, queryFn: () => api.get<Personnel[]>("/resources/personnel").then(r => r.data), refetchInterval: POLL_MS });
+  const sites = useQuery({ queryKey: SITES_KEY, queryFn: () => api.get<ResourceSite[]>("/resources/sites").then(r => r.data), refetchInterval: POLL_MS, enabled: records });
+  const equipment = useQuery({ queryKey: EQUIPMENT_KEY, queryFn: () => api.get<Equipment[]>("/resources/equipment").then(r => r.data), refetchInterval: POLL_MS, enabled: records });
+  const categories = useQuery({ queryKey: CATEGORIES_KEY, queryFn: () => api.get<EquipmentCategory[]>("/resources/equipment-categories").then(r => r.data), enabled: records });
+  const personnel = useQuery({ queryKey: PERSONNEL_KEY, queryFn: () => api.get<Personnel[]>("/resources/personnel").then(r => r.data), refetchInterval: POLL_MS, enabled: records });
   return {
     home: home.data?.name ?? "LR Campus",
     sites: sites.data ?? [],

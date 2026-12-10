@@ -204,7 +204,7 @@ public sealed class ReportingController(
 
     [HttpPost("save-report")]
     [RequireAction("tab.reporting.builder")]
-    [RequireAction("reports.dispatch")]
+    [RequireAction("reports.library.manage")]
     public async Task<IActionResult> SaveReport(
         [FromBody] SaveReportRequest? request,
         CancellationToken cancellationToken)
@@ -222,7 +222,7 @@ public sealed class ReportingController(
 
     [HttpDelete("saved-reports/{reportId:int}")]
     [RequireAction("tab.reporting.library")]
-    [RequireAction("reports.dispatch")]
+    [RequireAction("reports.library.manage")]
     public async Task<IActionResult> DeleteSavedReport(int reportId, CancellationToken cancellationToken)
     {
         await reports.DeleteAsync(reportId, cancellationToken);

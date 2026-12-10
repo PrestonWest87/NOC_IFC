@@ -9,7 +9,7 @@ Controller route prefix `/api/v1`, class requires AIOps RCA page. Actions separa
 ## Read/action inventory
 
 - `GET /aiops/dashboard`, `/aiops/sites`, `/rca/dashboard`: site-scoped board/site snapshots and compatibility projection.
-- `POST /rca/analyze`: `aiops.rca.run`, invokes correlation engine.
+- `POST /rca/analyze`: `aiops.rca.run` with the Active Board or Predictive Analytics tab (both show its result), invokes correlation engine.
 - `POST /rca/acknowledge`, `/rca/dispatch`, `/rca/needs-dispatch`, `/rca/site-maintenance`, `/rca/resolve-site`, `/rca/resolve-alert`: workflow mutations with application-level complete-ID/site checks. Successful mutations broadcast an AIOps WebSocket refresh.
 - `POST /rca/send-ticket`, `POST /rca/generate-ticket`: send a plain-text ticket or render a ticket without delivery; both require Dispatch RCA Tickets. Send marks delivery only after sender success.
 - `GET /rca/sitrep` and alias `/aiops/sitrep`: generate a global correlation report and require all-site visibility; the action dispatcher is `POST /rca/sitrep`.

@@ -79,7 +79,7 @@ export function IntegrationsSection({ readOnly }: { readOnly: boolean }) {
   return (
     <div className="grid gap-5">
       <SectionHeader title="AI & integrations" description="The language model used for briefs and analysis, and the SMTP relay used for all IFC email." />
-      {readOnly && <Notice>Read-only. Only administrators can edit AI and SMTP configuration.</Notice>}
+      {readOnly && <Notice>Read-only. Editing AI and SMTP configuration needs <strong>Manage AI, SMTP &amp; LLM Settings</strong>.</Notice>}
       {configQuery.isLoading && <Skeleton className="h-96" />}
       {configQuery.isError && <Notice tone="danger">{getApiErrorMessage(configQuery.error, "Configuration could not be loaded.")}</Notice>}
       {/* The form is initialized once; the periodic refetch only refreshes the "configured" flags so edits are not lost. */}

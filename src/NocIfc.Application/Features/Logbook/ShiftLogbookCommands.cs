@@ -27,6 +27,7 @@ public sealed class ShiftLogbookCommands(
 {
     private const string HistoryGrant = "tab.shift-logbook.history";
     private const string ManageGrant = "logbook.entries.manage";
+    private const string AllRolesGrant = "logbook.roles.all";
     private const int MaxSummaryLogs = 200;
     private static readonly TimeSpan SummaryTimeout = TimeSpan.FromSeconds(30);
     private static readonly string[] DefaultSummaryLabels =
@@ -108,7 +109,7 @@ public sealed class ShiftLogbookCommands(
         string timeframe,
         CancellationToken cancellationToken)
     {
-        if (!user.IsAdministrator) roleFilter = ScopedRole(user, roleFilter);
+        if (!user.Access.Has(AllRolesGrant)) roleFilter = ScopedRole(user, roleFilter);
         else if (!string.Equals(roleFilter, "All", StringComparison.Ordinal)
                  && !(await logs.GetRoleNamesAsync(cancellationToken)).Contains(roleFilter, StringComparer.Ordinal))
         {
@@ -460,10 +461,10 @@ public sealed class ShiftLogbookCommands(
         return TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), SchedulerScheduleClock.CentralTimeZone);
     }
 
-    // Shift logs are partitioned by role name. Administrators may use any role; other users may use one
-    // of their own roles and otherwise fall back to their first role (research R8).
+    // Shift logs are partitioned by role name. Holders of logbook.roles.all (administrators included) may use any
+    // role; other users may use one of their own roles and otherwise fall back to their first role (research R8).
     private static string ScopedRole(AuthenticatedUser user, string requested) =>
-        user.IsAdministrator || user.Roles.Contains(requested, StringComparer.Ordinal)
+        user.Access.Has(AllRolesGrant) || user.Roles.Contains(requested, StringComparer.Ordinal)
             ? requested
             : user.Roles.FirstOrDefault() ?? "";
 

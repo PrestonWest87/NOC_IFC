@@ -176,12 +176,18 @@ Returns only saved dashboard briefs whose tabs the caller is allowed to view. Re
 ### POST /dashboard/generate-scoring-rationale
 Body: `{intel_data...}`
 
+### Article actions
+
+The three article routes below accept either the Global Dashboards page with `tab.dashboards.operational` or the Threat Telemetry page with `tab.threat-telemetry.rss`, so both the Dashboard and Threat Telemetry can use them.
+
 ### POST /dashboard/articles/toggle-pin?article_id=
+Requires `threat.articles.pin`.
 
 ### POST /dashboard/articles/boost-score?article_id=&amount=15
+Requires `threat.articles.boost`.
 
 ### POST /dashboard/articles/generate-bluf?article_id=
-Generates an AI BLUF summary for an article.
+Requires `ai.functions.trigger`. Generates an AI BLUF summary for an article.
 
 ## Threat Endpoints (/threat)
 
@@ -215,13 +221,6 @@ Manually triggers RSS feed fetch cycle.
 ### POST /threat/sync-cloud-status
 
 ### POST /threat/fetch-crime-data
-
-### POST /threat/sync-elastic-cache?hours_back=24
-
-Returns a success result with the imported-event count; returns HTTP 502 for a sync failure and HTTP 503 when sync is skipped because Elastic is not configured. The Threat Hunting UI uses `/hunting/sync-elastic-cache`.
-
-### POST /threat/generate-siem-triage
-Body expects `.events` key. Returns AI-generated SIEM triage summary.
 
 ## Keyword Analysis Endpoints (`/keyword-analysis`)
 
@@ -311,7 +310,7 @@ Searches article title, summary, and full content by target string. Results are 
 Returns a paginated view of locally cached high-severity Elastic events. Requires the Threat Hunting page and Elastic SIEM tab permission.
 
 ### POST /hunting/sync-elastic-cache?hours_back=24
-Synchronizes high-severity Elastic events into the local cache. Requires the Threat Hunting page and manual sync action permission.
+Synchronizes high-severity Elastic events into the local cache. Requires the Threat Hunting page, the SIEM tab, and manual sync action permission. Returns HTTP 502 for a sync failure and HTTP 503 when sync is skipped because Elastic is not configured.
 
 ### POST /hunting/generate-siem-triage
 Generates an AI triage summary from up to 50 bounded, flat SIEM events. Requires the Threat Hunting page and AI action permission.
@@ -331,7 +330,7 @@ Body: `{site, is_investigating}`
 Requires `tab.aiops-rca.board` and `aiops.tickets.dispatch`. Body: `{site, needs_dispatch}`. Applies or clears the persisted Needs Dispatch state on the site's active, uncorrelated alerts; setting it requires at least one active alert.
 
 ### POST /rca/analyze
-Requires `tab.aiops-rca.board` and `aiops.rca.run`. Runs EnterpriseAIOpsEngine analysis on the caller's site-scoped alert set and returns scoped clusters, fleet events, and root causes. The global 60-day chronic-insight aggregate is included only for callers with access to all current site types.
+Requires `tab.aiops-rca.board` or `tab.aiops-rca.predictive`, and `aiops.rca.run`. Runs EnterpriseAIOpsEngine analysis on the caller's site-scoped alert set and returns scoped clusters, fleet events, and root causes. The global 60-day chronic-insight aggregate is included only for callers with access to all current site types.
 
 ### POST /rca/acknowledge
 Body: `[alert_id, ...]`. Requires `tab.aiops-rca.board` and `aiops.alerts.acknowledge`; the normal bearer session authorizes the request and the backend checks site scope.
@@ -355,10 +354,10 @@ Requires the Global Correlation tab, report-generation action, and access to all
 Body: `{action: "refresh_briefing" | "scoring_rationale" | "security_audit"}`. Each action has a separate report/AI/RCA action grant; scoring rationale and security audit also require access to all site types.
 
 ### POST /rca/clear-events
-Requires the AIOps RCA page, `tab.admin.danger`, and `aiops.data.clear`. Deletes all timeline events. The Settings UI currently presents this control only to administrators; the route enforces the listed page/tab/action grants.
+Requires the Settings & Admin page, `tab.admin.danger`, and `aiops.data.clear`. Deletes all timeline events. Administration -> Danger zone shows it to holders of `aiops.data.clear`.
 
 ### POST /rca/nuke-alerts
-Requires the AIOps RCA page, `tab.admin.danger`, and `aiops.data.clear`. Deletes all SolarWinds alert records. The Settings UI currently presents this control only to administrators; the route enforces the listed page/tab/action grants.
+Requires the Settings & Admin page, `tab.admin.danger`, and `aiops.data.clear`. Deletes all SolarWinds alert records. Administration -> Danger zone shows it to holders of `aiops.data.clear`.
 
 ### POST /rca/resolve-alert?alert_id=&node_name=
 Requires the Active Board tab and `aiops.alerts.acknowledge`; verifies access to the alert's site. `alert_id` selects the record to resolve; optional `node_name` is included in the operator timeline message.
@@ -421,10 +420,10 @@ Requires Daily Fusion tab and `reports.dispatch`. Body: `{report_date, content, 
 Body: `{title, content, recipients}`. Requires the Report Builder tab and `reports.dispatch`; recipients are validated and limited to 20 addresses.
 
 ### POST /reporting/save-report
-Requires Report Builder tab and `reports.dispatch`. Body: `{title, author, content}`.
+Requires Report Builder tab and `reports.library.manage`. Body: `{title, author, content}`.
 
 ### DELETE /reporting/saved-reports/{report_id}
-Requires Shared Library tab and `reports.dispatch`.
+Requires Shared Library tab and `reports.library.manage`.
 
 ### POST /reporting/generate-custom
 Requires Report Builder tab and `reports.generate`. Body: `{target, days_back, objective, analyst}`.
@@ -449,7 +448,7 @@ Compatibility endpoint for the user directory; requires `tab.admin.users` and `i
 
 ### GET /settings/facilities and GET /settings/rss
 
-`/settings/facilities` returns locations filtered by the current user's allowed site types (administrators receive all). `/settings/rss` returns keyword and feed data for the RSS settings view; it does not return the legacy user list.
+`/settings/facilities` requires `tab.admin.facilities` or `resources.settings.manage` (Administration -> Resource Allocation picks the home base from it) and returns locations filtered by the current user's allowed site types (administrators receive all). `/settings/rss` returns keyword and feed data for the RSS settings view; it does not return the legacy user list.
 
 ### GET /settings/email-contacts and GET /settings/network-orders
 
@@ -494,19 +493,19 @@ Body: `{weight: N}`. Validates 1-100, force-reloads scorer.
 Compatibility endpoint (requires `settings.ai-smtp.manage`) for allowlisted editable `SystemConfig` fields. It saves the SMTP relay that sends all mail. The SMTP password is write-only; omit it to retain the saved value. The retired Gmail and `active_smtp_provider` fields are rejected as unsupported. It cannot write system-maintained brief/risk-state fields; the current UI uses category-specific `/application-settings/*` routes for risk scoring, application defaults, and scheduler changes.
 
 ### POST /admin/config/test-email
-Body: `{"recipient":"operator@example.com"}`. Sends a short test through the saved active sender profile; requires administrator access and returns HTTP 502 when delivery fails.
+Body: `{"recipient":"operator@example.com"}`. Sends a short test through the saved active sender profile; requires `settings.ai-smtp.manage` and returns HTTP 502 when delivery fails.
 
 ### GET /admin/assets/software
-Requires `settings.assets.manage`. Returns `[{name}]`, sorted by name.
+Requires the Settings & Admin page and `tab.admin.assets`. Returns `[{name}]`, sorted by name.
 
 ### GET /admin/assets/hardware
-Requires `settings.assets.manage`. Returns every hardware asset as an object of the importable columns (`ip_address` … `last_updated`), sorted by IP address.
+Requires the Settings & Admin page and `tab.admin.assets`. Returns every hardware asset as an object of the importable columns (`ip_address` … `last_updated`), sorted by IP address.
 
 ### POST /admin/assets/software
-Body: `{csv_body: "..."}`. Replaces all software assets. A file without a `name` column or rows returns 422 `{detail}` and changes nothing.
+Requires `settings.assets.manage`. Body: `{csv_body: "..."}`. Replaces all software assets. A file without a `name` column or rows returns 422 `{detail}` and changes nothing.
 
 ### POST /admin/assets/hardware
-Body: `{csv_body: "..."}`. Replaces all hardware assets. A file without an `IP Address` column, without rows, or with a bad number or date returns 422 `{detail}` naming the row and changes nothing.
+Requires `settings.assets.manage`. Body: `{csv_body: "..."}`. Replaces all hardware assets. A file without an `IP Address` column, without rows, or with a bad number or date returns 422 `{detail}` naming the row and changes nothing.
 
 ### GET /admin/roles
 
@@ -598,7 +597,7 @@ Public status for the current restore notice. Returns `{ "active": false }` when
 ### POST /restore-status
 Body: `{"restore_id":"<value returned by the restore request>"}`. Returns restore state and progress for up to 24 hours. The random ID is a status capability so progress remains available after the restored database revokes the caller's prior session. It exposes status only, not database contents or package paths.
 
-The `database_backup` scheduler job creates a full encrypted snapshot every Sunday at 00:00 `America/Chicago` and keeps the latest three scheduled snapshots. Backup-management and restore-start operations require `backup.manage`. See [Maintenance](MAINTENANCE.md#restore-and-disaster-recovery) for the UI workflow and offline fallback.
+The `database_backup` scheduler job creates a full encrypted snapshot every Sunday at 00:00 `America/Chicago` and keeps the latest three scheduled snapshots. Every `/admin/backup*`, `/admin/restore`, `/admin/export-all`, `/admin/import-all`, and `/admin/upload-db` route requires the Settings & Admin page, `tab.admin.backup`, and `backup.manage`. See [Maintenance](MAINTENANCE.md#restore-and-disaster-recovery) for the UI workflow and offline fallback.
 
 ### GET /admin/backup
 Returns the legacy configuration backup containing keywords, feeds, monitored locations, and node aliases. This is a four-collection logical backup, not a full database snapshot.
@@ -726,12 +725,12 @@ Lists successfully sent Fiber Outage records available as sources for linked pro
 
 ## Resource Allocation Endpoints (/resources)
 
-Equipment (mobile generators, static generators, replacement equipment), field technicians, fiber sites, and the home base. Every route requires the `Resource Allocation` page grant. Create, update, and delete require `resources.manage`; the `/assignment` routes require `resources.allocate` or `resources.manage`; setting the home base and creating, renaming, or deleting equipment categories require `resources.settings.manage`. Every write is time-stamped (`updated_at`, `updated_by`) and recorded in `account_audit_events` with the before and after values (`resource_equipment_created|updated|deleted|returned`, `resource_personnel_created|updated|deleted|returned`, `resource_home_base_updated`). Errors: **404** unknown ID, **422** invalid body or unknown `site_id`/`tech_id`. Request bodies reject unknown fields. Enum values are case-insensitive and returned upper case. Timestamps are UTC ISO-8601.
+Equipment (mobile generators, static generators, replacement equipment), field technicians, fiber sites, and the home base. Reads of sites, equipment, and techs need the `page.resources` page with the Allocation Board, Equipment, or Personnel tab (the three share these records), or `resources.settings.manage` alone for Administration -> Resource Allocation. The readiness brief needs `page.resources` and `tab.resources.brief`. Create, update, delete, and import require `page.resources` and `resources.manage`; the `/assignment` and site status routes require `page.resources` and `resources.allocate` or `resources.manage`; setting the home base and creating, renaming, or deleting equipment categories require `resources.settings.manage`. Every write is time-stamped (`updated_at`, `updated_by`) and recorded in `account_audit_events` with the before and after values (`resource_equipment_created|updated|deleted|returned`, `resource_personnel_created|updated|deleted|returned`, `resource_home_base_updated`). Errors: **404** unknown ID, **422** invalid body or unknown `site_id`/`tech_id`. Request bodies reject unknown fields. Enum values are case-insensitive and returned upper case. Timestamps are UTC ISO-8601.
 
-The `CAMPUS` location kind means the **home base**: the monitored site an administrator selects, or LR Campus when none is set. Responses resolve it to the current home base name.
+The `CAMPUS` location kind means the **home base**: the monitored site selected in Administration -> Resource Allocation, or LR Campus when none is set. Responses resolve it to the current home base name.
 
 ### GET /resources/home-base and PUT /resources/home-base
-GET returns `{site_id, name}` (`site_id` null and `name` `LR Campus` when unset). PUT (administrator) takes `{site_id}`, a monitored site ID or `null` to reset to LR Campus, and returns the same shape. If the home-base site is later removed by a site import or Danger Zone clear, the setting resets to LR Campus.
+GET (any Resource Allocation tab, or `resources.settings.manage`) returns `{site_id, name}` (`site_id` null and `name` `LR Campus` when unset). PUT (`resources.settings.manage`) takes `{site_id}`, a monitored site ID or `null` to reset to LR Campus, and returns the same shape. If the home-base site is later removed by a site import or Danger Zone clear, the setting resets to LR Campus.
 
 ### GET /resources/sites
 Fiber sites for the allocation map and site pickers: monitored sites whose `loc_type` contains `fiber` (case-insensitive), limited to the caller's allowed site types (administrators see all) and ordered by name. Each row is `{id, name, lat, lon, loc_type, status, status_updated_at, status_updated_by}`. `status` is the single current Resource Allocation site status (`DOWN`, `GOOD`, or `DEGRADED`). An operator-set status overrides equipment-derived status until a health-relevant equipment or carried-equipment location change; that change recalculates the same status from onsite `FAILED` equipment and `DEPLOYED` permanent installs. `status_updated_by` is the operator for a manual override and null for an automatic recalculation; a site with no status row and no equipment trigger reads as `GOOD`. Resource Allocation never reads AIOps alerts, priorities, or maintenance, and AIOps never reads this status.
@@ -740,16 +739,16 @@ Fiber sites for the allocation map and site pickers: monitored sites whose `loc_
 `resources.allocate` or `resources.manage`. Body `{status}`: `DOWN`, `GOOD`, or `DEGRADED` (any case). Sets the single status manually, overriding equipment-derived status until a relevant equipment change recalculates it. Returns the site row above. 404 when the site is not a fiber site the caller can see; 422 for any other status. Each change is audited (`resource_site_status_updated`).
 
 ### GET /resources/equipment-categories
-Page grant. Equipment types in list order: `[{key, label, sort_order, item_count}]`. Equipment stores the `key`; every picker, filter, breakdown, and the readiness brief show the `label`.
+Allocation Board or Equipment tab, or `resources.settings.manage`. Equipment types in list order: `[{key, label, sort_order, item_count}]`. Equipment stores the `key`; every picker, filter, breakdown, and the readiness brief show the `label`.
 
 ### POST /resources/equipment-categories, PUT /resources/equipment-categories/{key}, DELETE /resources/equipment-categories/{key}
-Administrator. `POST` body `{label}` (required, at most 64 characters) adds a type at the end of the list and returns 201 with the type. Its key is derived from the label: upper case, other characters as `_`, at most 32 characters. `PUT` body `{label}` renames a type; the key stays, so items keep their type. `DELETE` removes a type no equipment uses. 422 for a duplicate key or label (any case), a label with no letter or digit, or deleting a type in use; 404 for an unknown key. Each change is audited.
+`resources.settings.manage`. `POST` body `{label}` (required, at most 64 characters) adds a type at the end of the list and returns 201 with the type. Its key is derived from the label: upper case, other characters as `_`, at most 32 characters. `PUT` body `{label}` renames a type; the key stays, so items keep their type. `DELETE` removes a type no equipment uses. 422 for a duplicate key or label (any case), a label with no letter or digit, or deleting a type in use; 404 for an unknown key. Each change is audited.
 
 ### GET /resources/readiness-brief
-Page grant. Returns `{content, generated_at}`: the latest readiness brief as Markdown and when it was generated, both `null` before the first one.
+Readiness Brief tab. Returns `{content, generated_at}`: the latest readiness brief as Markdown and when it was generated, both `null` before the first one.
 
 ### POST /resources/readiness-brief/generate and GET /resources/readiness-brief/status
-`POST` needs `resources.allocate` or `resources.manage`. It starts an LLM readiness brief in the background ([`ReadinessBriefCommands`](src/NocIfc.Application/Features/Resources/ReadinessBriefCommands.md)) and returns `{status: "started", generation_id}`. `GET .../status?generation_id=` (page grant) returns the progress record `{stage, message, total_items, processed_items, percent, error}` (stages `gathering`, `synthesizing`, then `complete` or `error`), or `{status: "unknown"}`. The brief covers all equipment, all techs, and every fiber site. Generation fails when AI is disabled, when there is nothing to report, or when the model returns an error or nothing; a failure keeps the previous brief. A database restore in progress also refuses to start one.
+Both need the Readiness Brief tab; `POST` also needs `reports.generate`. It starts an LLM readiness brief in the background ([`ReadinessBriefCommands`](src/NocIfc.Application/Features/Resources/ReadinessBriefCommands.md)) and returns `{status: "started", generation_id}`. `GET .../status?generation_id=` returns the progress record `{stage, message, total_items, processed_items, percent, error}` (stages `gathering`, `synthesizing`, then `complete` or `error`), or `{status: "unknown"}`. The brief covers all equipment, all techs, and every fiber site. Generation fails when AI is disabled, when there is nothing to report, or when the model returns an error or nothing; a failure keeps the previous brief. A database restore in progress also refuses to start one.
 
 ### PUT /resources/equipment/{id}/assignment and PUT /resources/personnel/{id}/assignment
 Allocation changes; `resources.allocate` or `resources.manage`. Equipment body: `{status, status_description, location_kind?, site_id?, tech_id?, offsite_custodian?}`; personnel body: `{status, site_kind?, site_id?}`. Name, category, email, and phone stay as recorded, and the same validation as the full update applies. Equipment keeps `is_permanent` only while it stays at the same site; moving it elsewhere clears the flag. Returns the updated record.

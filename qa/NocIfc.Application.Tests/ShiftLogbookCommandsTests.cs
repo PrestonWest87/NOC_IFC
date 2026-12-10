@@ -67,6 +67,22 @@ public sealed class ShiftLogbookCommandsTests
     }
 
     [Fact]
+    public async Task AllRolesGrantReadsAndPostsAcrossRolesWithoutFullAdministration()
+    {
+        var store = new StubStore { FullName = "Lead Operator" };
+        var commands = Commands(store);
+        var lead = User("lead", "analyst", ["tab.shift-logbook.history", "logbook.roles.all"]);
+
+        await commands.GetEntriesAsync(lead, "All", null, null, CancellationToken.None);
+        Assert.Null(store.RoleFilter);
+        await commands.GetEntriesAsync(lead, "fiber-team", null, null, CancellationToken.None);
+        Assert.Equal("fiber-team", store.RoleFilter);
+        await commands.CreateAsync(lead, "fiber-team", "Morning", "Covering for fiber.", null, CancellationToken.None);
+        Assert.Equal("fiber-team", store.AuthorRole);
+        Assert.False(lead.IsAdministrator);
+    }
+
+    [Fact]
     public async Task DeleteRestoreRequiresOwnershipOrManageGrant()
     {
         var store = new StubStore

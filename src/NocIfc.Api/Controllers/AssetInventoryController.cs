@@ -7,10 +7,10 @@ namespace NocIfc.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/admin/assets")]
-[RequireAction("settings.assets.manage")]
 public sealed class AssetInventoryController(AssetInventoryCommands inventory) : ControllerBase
 {
     [HttpPost("software")]
+    [RequireAction("settings.assets.manage")]
     public async Task<IActionResult> ImportSoftware(
         [FromBody] AssetCsvImportRequest request,
         CancellationToken cancellationToken)
@@ -19,6 +19,7 @@ public sealed class AssetInventoryController(AssetInventoryCommands inventory) :
     }
 
     [HttpPost("hardware")]
+    [RequireAction("settings.assets.manage")]
     public async Task<IActionResult> ImportHardware(
         [FromBody] AssetCsvImportRequest request,
         CancellationToken cancellationToken)
@@ -27,10 +28,14 @@ public sealed class AssetInventoryController(AssetInventoryCommands inventory) :
     }
 
     [HttpGet("software")]
+    [RequirePage("page.admin")]
+    [RequireAction("tab.admin.assets")]
     public async Task<IActionResult> ListSoftware(CancellationToken cancellationToken) =>
         Ok((await inventory.GetSoftwareNamesAsync(cancellationToken)).Select(name => new { name }).ToArray());
 
     [HttpGet("hardware")]
+    [RequirePage("page.admin")]
+    [RequireAction("tab.admin.assets")]
     public async Task<IActionResult> ListHardware(CancellationToken cancellationToken) =>
         Ok(await inventory.GetHardwareAssetsAsync(cancellationToken));
 

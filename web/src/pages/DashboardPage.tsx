@@ -52,7 +52,9 @@ function Dashboards({ tabs }: { tabs: PageTab<TabId>[] }) {
           canViewCisa: canViewTelemetry && hasActionPermission(user, "tab.threat-telemetry.cisa-kev"),
           canViewCloud: canViewTelemetry && hasActionPermission(user, "tab.threat-telemetry.cloud"),
           canGenerateReports,
-          canRunAudit: hasActionPermission(user, "aiops.rca.run"),
+          // The audit runs through the AIOps Global correlation report, which checks that page and tab too.
+          canRunAudit: hasActionPermission(user, "aiops.rca.run") && hasPagePermission(user, "AIOps RCA")
+            && hasActionPermission(user, "tab.aiops-rca.correlation"),
         }} />
       )}
       {tab === "global" && <GlobalRiskTab briefs={briefs} canGenerate={canGenerateReports} canBroadcast={canBroadcast} />}

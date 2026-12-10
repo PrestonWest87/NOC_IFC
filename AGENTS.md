@@ -32,6 +32,7 @@ On `dev`, the same C# runtime uses project `noc-ifc-dev`, `./data-dev`, and host
 - [x] Every HTTP route, the WebSocket hub, and inline application checks on IDs; former administrator-only routes on area abilities.
 - [x] Frontend on `permissions`/`roles`, ID-based role editor, multi-role user editor, Operational Email send/schedule gating.
 - [x] Canonical and per-file documentation updated; `dotnet test`, web build, and migration of a `data-dev` copy verified.
+- [x] Permissions audit follow-up: Resource Allocation tabs, `reports.library.manage`, `logbook.roles.all`, route/UI mismatches fixed, duplicate `/threat` SIEM routes removed, and the `GrantRbacFollowUpPermissions` data migration so existing roles keep access.
 - [ ] Operator-run production cutover rehearsal (`Documentation/MAINTENANCE.md#role-based-access-cutover-rehearsal`); extend `RetiredLegacyKeys` from its stored-string inventory if needed.
 - [ ] Merge with `dev-db-opt` (it has an unmerged migration and a new Administration Retention section that needs a permission).
 

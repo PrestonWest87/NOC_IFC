@@ -34,6 +34,12 @@ export const TAB_PERMISSION_MAP: Record<string, Record<string, string>> = {
     "tab.shift-logbook.active": "active",
     "tab.shift-logbook.history": "history",
   },
+  resources: {
+    "tab.resources.board": "board",
+    "tab.resources.brief": "brief",
+    "tab.resources.equipment": "equipment",
+    "tab.resources.personnel": "personnel",
+  },
   reporting: {
     "tab.reporting.daily-fusion": "daily",
     "tab.reporting.builder": "builder",

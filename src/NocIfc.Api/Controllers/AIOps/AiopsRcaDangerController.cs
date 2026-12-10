@@ -7,7 +7,7 @@ namespace NocIfc.Api.Controllers.AIOps;
 
 [ApiController]
 [Route("api/v1/rca")]
-[RequirePage("page.aiops-rca")]
+[RequirePage("page.admin")]
 public sealed class AiopsRcaDangerController(DangerZoneCommands dangerZone, AiopsWebSocketHub websockets) : ControllerBase
 {
     [HttpPost("clear-events")]

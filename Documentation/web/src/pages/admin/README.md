@@ -15,7 +15,7 @@ Administration → Resource Allocation, shown for `resources.settings.manage` (i
 
 - **Resource home base** panel (`HomeBasePanel`): a site picker with "LR Campus (default)" that saves through `PUT /resources/home-base` and refreshes the Resource Allocation equipment/personnel queries, whose labels use the home base name.
 - **Equipment types** (`EquipmentTypesPanel`): each type with its item count, an inline rename (`PUT /resources/equipment-categories/{key}`; the key stays), and delete, which asks for confirmation and is disabled while equipment uses the type. **Add type** posts a label to `POST /resources/equipment-categories`. Changes refresh the type list and equipment.
-- **Resource Allocation data** (`ResourceCsvPanel`): for Techs and Equipment, **Export CSV** fetches every record and downloads it with the import columns (`exportPersonnelCsv`/`exportEquipmentCsv` in `pages/resources/resources.ts`), **Template** downloads the import columns, and **Import CSV** ([`CsvImportControl`](../../components/CsvImportControl.md), merge only) posts to `/resources/{personnel|equipment}/import` through `useCsvImport`, refreshes the Resource Allocation lists, and toasts the added/updated counts or the server's row error. See the [Resource Allocation import API](../../../../API.md).
+- **Resource Allocation data** (`ResourceCsvPanel`): for Techs and Equipment, **Export CSV** fetches every record and downloads it with the import columns (`exportPersonnelCsv`/`exportEquipmentCsv` in `pages/resources/resources.ts`), **Template** downloads the import columns, and **Import CSV** (shown with `page.resources` and `resources.manage`; [`CsvImportControl`](../../components/CsvImportControl.md), merge only) posts to `/resources/{personnel|equipment}/import` through `useCsvImport`, refreshes the Resource Allocation lists, and toasts the added/updated counts or the server's row error. See the [Resource Allocation import API](../../../../API.md).
 
 ## `EmailContactsSection.tsx`
 
@@ -27,11 +27,11 @@ A/Z circuit references (A location, Z location, circuit/network order ID, compan
 
 ## `AssetsSection.tsx`
 
-Inventories used by the Internal Risk brief; editing needs `settings.assets.manage`. Each panel has **Export CSV** (`GET /admin/assets/software|hardware`, downloaded with the import columns), **Template**, and **Import CSV**, which replaces that whole inventory: software (`POST /admin/assets/software`, requires a `name` column) and hardware (`POST /admin/assets/hardware`, requires an `IP Address` or `ip_address` column). The server checks the file and answers 422 with the reason, shown as an error.
+Inventories used by the Internal Risk brief. Everyone with the tab gets **Export CSV** (`GET /admin/assets/software|hardware`, downloaded with the import columns); with `settings.assets.manage`, each panel adds **Template** and **Import CSV**, which replaces that whole inventory: software (`POST /admin/assets/software`, requires a `name` column) and hardware (`POST /admin/assets/hardware`, requires an `IP Address` or `ip_address` column). The server checks the file and answers 422 with the reason, shown as an error.
 
 ## `RssSection.tsx`
 
-Keywords and RSS feeds from `GET /settings/rss`; read-only without `settings.rss.manage`. With it, users export, download a template for, and import each list as CSV (keywords `word,weight` → `POST /admin/keywords/import`, adding words and updating existing weights; feeds `url,name` → `POST /admin/feeds/import`, adding URLs and renaming existing ones; nothing is deleted), bulk-add keywords (`word, weight` per line; `POST /admin/keywords/bulk`) and feeds (`URL, Name` per line; `POST /admin/feeds/bulk`), delete either, and edit a keyword's weight inline (1–100; Enter saves, Escape cancels; `PATCH /admin/keywords/{id}`). Recent live articles (`GET /threat/articles?category=live`, refreshed every minute) can be pinned (`POST /dashboard/articles/toggle-pin`) or boosted by 15 (`POST /dashboard/articles/boost-score`).
+Keywords and RSS feeds from `GET /settings/rss`; read-only without `settings.rss.manage`. With it, users export, download a template for, and import each list as CSV (keywords `word,weight` → `POST /admin/keywords/import`, adding words and updating existing weights; feeds `url,name` → `POST /admin/feeds/import`, adding URLs and renaming existing ones; nothing is deleted), bulk-add keywords (`word, weight` per line; `POST /admin/keywords/bulk`) and feeds (`URL, Name` per line; `POST /admin/feeds/bulk`), delete either, and edit a keyword's weight inline (1–100; Enter saves, Escape cancels; `PATCH /admin/keywords/{id}`). **Recent articles** (independent of `settings.rss.manage`) appears for users with the Threat Telemetry page and `tab.threat-telemetry.rss`, which its list (`GET /threat/articles?category=live`, refreshed every minute) needs, and with `threat.articles.pin` or `threat.articles.boost`; **Pin** (`POST /dashboard/articles/toggle-pin`) and **+15** (`POST /dashboard/articles/boost-score`) each show only with their permission.
 
 ## `IntegrationsSection.tsx`
 
@@ -54,7 +54,7 @@ Each panel checks its own action grant; without any of them the section is view-
 
 Saving application or risk settings also refreshes the dashboard queries that read them.
 
-## `UsersSection.tsx` and `RoleEditor.tsx`
+## `UsersSection.tsx`, `RoleEditor.tsx`, `RoleWizard.tsx`, and `RoleGrants.tsx`
 
 Capabilities are checked separately: `identity.users.manage`, `identity.roles.manage`, `identity.recovery.review`, `identity.recovery-email.approve`; each query runs only with its grant.
 
@@ -81,7 +81,7 @@ Requires `backup.manage`.
 
 ## `DangerSection.tsx`
 
-Requires `danger-zone.execute`; every action confirms in a dialog.
+Database actions require `danger-zone.execute`; **Clear SolarWinds alerts** and **Clear timeline events** require `aiops.data.clear` instead (their routes check the Settings & Admin page, `tab.admin.danger`, and `aiops.data.clear`). Each row shows only with its permission, and every action confirms in a dialog.
 
 - **Clear tables:** choose any of Articles, Extracted IOCs, Cloud outages, RSS feeds, Scoring keywords, Monitored locations (also deletes site contacts); type `CLEAR`; `POST /admin/nuke` with the selected model names. (The previous UI sent no table list, so the server cleared nothing.)
 - **Clear operational data:** crime incidents, weather data (hazards, cached hazard layers, site SPC risk reset), all SolarWinds alerts, all timeline events — each requires typing `CLEAR` — and **Run retention cleanup** (the scheduled retention job, run now).

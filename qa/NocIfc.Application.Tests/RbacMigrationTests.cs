@@ -161,6 +161,26 @@ public sealed class RbacMigrationTests : IDisposable
 
     // The legacy session resolver: exact role-name join, administrator decided by the (empty->analyst)
     // role name case-insensitively, lists that fail string[] deserialization treated as empty.
+    // What GrantRbacFollowUpPermissions adds after the conversion, so routes that gained a page, tab, or library check
+    // keep every role's access. Each test user holds one role, so per-user and per-role grants agree.
+    private static void AddFollowUpGrants(HashSet<string> permissions)
+    {
+        (string Holding, string Granted)[] grants =
+        [
+            ("page.resources", "tab.resources.board"), ("page.resources", "tab.resources.brief"),
+            ("page.resources", "tab.resources.equipment"), ("page.resources", "tab.resources.personnel"),
+            ("reports.dispatch", "reports.library.manage"),
+            ("settings.assets.manage", "page.admin"), ("settings.assets.manage", "tab.admin.assets"),
+            ("backup.manage", "page.admin"), ("backup.manage", "tab.admin.backup"),
+        ];
+        var held = permissions.ToArray();
+        foreach (var (holding, granted) in grants)
+        {
+            if (held.Contains(holding)) permissions.Add(granted);
+        }
+        if (held.Contains("aiops.data.clear") && held.Contains("tab.admin.danger")) permissions.Add("page.admin");
+    }
+
     private static Dictionary<string, (HashSet<string> Permissions, HashSet<string> SiteTypes)> LegacyAccess(string path)
     {
         var roles = Rows(path, "SELECT name, allowed_pages, allowed_actions, allowed_site_types FROM roles")
@@ -182,6 +202,7 @@ public sealed class RbacMigrationTests : IDisposable
                             || grants.Actions.Contains(m.LegacyKey) && IsActionKey(m.LegacyKey))
                 .Select(m => m.PermissionId)
                 .ToHashSet(StringComparer.Ordinal);
+            AddFollowUpGrants(permissions);
             result[(string)row[0]!] = (permissions, grants.SiteTypes.ToHashSet(StringComparer.Ordinal));
         }
         return result;

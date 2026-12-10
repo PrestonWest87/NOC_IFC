@@ -79,8 +79,8 @@ export const REGIONAL_GRID_TABS = source({
   ],
 });
 
-/** Every Resource Allocation tab opens with the page grant; actions inside need their own grants. */
 export const RESOURCES_TABS = source({
+  grants: "resources",
   tabs: [
     { id: "board", label: "Allocation board" },
     { id: "brief", label: "Readiness brief" },

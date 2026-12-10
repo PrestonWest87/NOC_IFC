@@ -23,7 +23,7 @@ Every tab's sync button needs `data.sync` and uses `useSourceSync` (`threat-tele
 
 - Filters: search (debounced 350 ms; a non-empty term switches to the `search` feed and shows a minimum-score field), category, and the Live / Pinned / Low score feed. `GET /threat/articles` with `category`, `page`, `page_size` (20 live and search, 10 pinned and low), `cat_filter`, `search_term`, `min_score`; refreshed every minute, keeping the previous page visible while the next loads. The page number belongs to the current filter combination, so a filter change returns to page 1.
 - Selecting an article opens `ArticleDetail` (`GET /threat/articles/{id}`): BLUF, score bar, matched keyword weights, IOC table, and up to 2,000 characters of full content or summary. At `xl` it sits in a sticky panel beside the list; below `xl` it opens inline under the article.
-- Actions: Pin/Unpin (`threat.articles.pin`), Boost +15 (`threat.articles.boost`), Generate BLUF (`ai.functions.trigger`, only when the article has none). These endpoints live on the dashboard API, so each also requires `Global Dashboards` page access and `tab.dashboards.operational`; the buttons are hidden without them. Actions refresh this page's lists and the dashboard's live and pinned lists.
+- Actions: Pin/Unpin (`threat.articles.pin`), Boost +15 (`threat.articles.boost`), Generate BLUF (`ai.functions.trigger`, only when the article has none). These routes keep their `/dashboard/articles` paths but accept this page with `tab.threat-telemetry.rss` as well as the Dashboard Operational tab. Actions refresh this page's lists and the dashboard's live and pinned lists.
 
 ## CISA KEV
 

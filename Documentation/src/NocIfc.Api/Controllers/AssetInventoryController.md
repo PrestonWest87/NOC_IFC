@@ -4,7 +4,7 @@
 
 ## Endpoints
 
-Route base `/api/v1/admin/assets`; the entire controller requires `settings.assets.manage`.
+Route base `/api/v1/admin/assets`. Reads (CSV export) require `page.admin` and `tab.admin.assets`; imports require `settings.assets.manage`.
 
 - `GET /software` returns `[{name}]`; `GET /hardware` returns each asset's importable columns, for CSV export.
 - `POST /software` accepts CSV text and replaces the software asset inventory.

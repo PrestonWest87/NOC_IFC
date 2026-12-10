@@ -13,14 +13,14 @@ export type Catalog = {
 
 export const TAB_GROUP_LABELS: Record<string, string> = {
   dashboard: "Dashboards", threatTelemetry: "Threat Telemetry", regionalGrid: "Regional Grid", threatHunting: "Threat Hunting",
-  aiopsRca: "AIOps RCA", shiftLogbook: "Shift Log", reporting: "Reporting", settings: "Administration",
+  aiopsRca: "AIOps RCA", shiftLogbook: "Shift Log", reporting: "Reporting", resources: "Resource Allocation", settings: "Administration",
 };
 
 /** Catalog tab groups belong to these pages (mirrors the backend PermissionCatalog). */
 export const TAB_GROUP_PAGES: Record<string, string> = {
   dashboard: "page.dashboards", threatTelemetry: "page.threat-telemetry", regionalGrid: "page.regional-grid",
   threatHunting: "page.threat-hunting", aiopsRca: "page.aiops-rca", shiftLogbook: "page.shift-logbook",
-  reporting: "page.reporting", settings: "page.admin",
+  reporting: "page.reporting", resources: "page.resources", settings: "page.admin",
 };
 
 /** Strip the label prefix shown elsewhere ("Action: ", "Admin: ", "System: "). */

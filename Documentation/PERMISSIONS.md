@@ -62,6 +62,10 @@ The Administration page appears in navigation only with at least one `tab.admin.
 | Reporting | `tab.reporting.daily-fusion` | Tab: Reporting -> Daily Fusion | `0` |
 | Reporting | `tab.reporting.builder` | Tab: Reporting -> Report Builder | `1` |
 | Reporting | `tab.reporting.library` | Tab: Reporting -> Shared Library | `2` |
+| Resource Allocation | `tab.resources.board` | Tab: Resource Allocation -> Allocation Board | `board` |
+| Resource Allocation | `tab.resources.brief` | Tab: Resource Allocation -> Readiness Brief | `brief` |
+| Resource Allocation | `tab.resources.equipment` | Tab: Resource Allocation -> Equipment | `equipment` |
+| Resource Allocation | `tab.resources.personnel` | Tab: Resource Allocation -> Personnel | `personnel` |
 | Administration | `tab.admin.facilities` | Tab: Settings -> Facility Locations | `facilities` |
 | Administration | `tab.admin.email-contacts` | Tab: Settings -> Email Contacts | `email-contacts` |
 | Administration | `tab.admin.network-orders` | Tab: Settings -> Network Orders & Circuits | `network-orders` |
@@ -88,9 +92,11 @@ Operational Email's Template defaults and Signatures tabs and the Administration
 | `aiops.rca.run` | Action: Run RCA Analysis | AIOps RCA | Run root-cause analysis and correlation. |
 | `aiops.data.clear` | Action: Clear AIOps Data | AIOps RCA | Delete timeline events or active alert data. |
 | `reports.dispatch` | Action: Dispatch Exec Report | Reports and Email | Send or broadcast executive and generated reports. |
+| `reports.library.manage` | Action: Manage Report Library | Reports and Email | Save reports to the shared library and delete library reports. |
 | `email.send` | Action: Send Email | Reports and Email | Send an arbitrary operational email. |
 | `logbook.entries.submit` | Action: Submit Shift Log | Shift Logbook | Create, edit, or delete shift-log entries. |
 | `logbook.entries.manage` | Action: Manage Shift Logs | Shift Logbook | Edit or delete entries created by other users. |
+| `logbook.roles.all` | Action: View All Shift Log Roles | Shift Logbook | Read, summarize, and post shift-log entries for every role, not only your own. |
 | `aiops.tickets.dispatch` | Action: Dispatch RCA Tickets | AIOps RCA | Investigate, dispatch, and send RCA tickets. |
 | `aiops.alerts.acknowledge` | Action: Acknowledge RCA Alerts | AIOps RCA | Acknowledge or resolve RCA alerts. |
 | `aiops.maintenance.manage` | Action: Manage Site Maintenance | AIOps RCA | Change site maintenance status and ETR. |
@@ -157,10 +163,11 @@ Role writes validate newly added permission IDs against the catalog. IDs a role 
 | Boundary | Enforcement |
 |---|---|
 | HTTP authentication | Middleware authenticates protected `/api/v1/*` requests from a Bearer token; sessions expire 24 hours after sign-in. Public auth/recovery, health/readiness, and restore-status routes are explicit exceptions. |
-| HTTP authorization | `[RequirePage]`, `[RequireAction]`, `[RequireAnyPage]`, and `[RequireAnyAction]` check permission IDs through `EffectiveAccess`. A 401 means no valid session; a 403 keeps the session and names the missing permission `id` and `label`. Each denial is logged at Warning (user, permission, route) and never written to the audit log. |
+| HTTP authorization | `[RequirePage]`, `[RequireAction]`, `[RequireAnyPage]`, `[RequireAnyAction]`, and `[RequireAny]` (any of a mix of pages, tabs, and abilities) check permission IDs through `EffectiveAccess`. A 401 means no valid session; a 403 keeps the session and names the missing permission `id` and `label`. Each denial is logged at Warning (user, permission, route) and never written to the audit log. |
 | Operational Email | Every route needs `page.operational-email`. `POST /send` needs `email.operational.send`; `POST /schedule` and `DELETE /scheduled/{id}` need `email.operational.schedule`; template-default and signature management need `email.templates.manage`. |
-| Resource Allocation | Every route needs `page.resources`. Record edits need `resources.manage`; assignments need `resources.allocate` or `resources.manage`; home base and equipment categories need `resources.settings.manage`. |
-| Administration areas | Former administrator-only routes need their area ability (see above) in addition to their page/tab permission. |
+| Resource Allocation | Sites, equipment, and techs (shared by the board and both record tabs) need `page.resources` with `tab.resources.board`, `tab.resources.equipment`, or `tab.resources.personnel`; equipment categories need the board or equipment tab; the home base read opens with any tab. Each of these reads also accepts `resources.settings.manage` alone, for Administration -> Resource Allocation. The readiness brief needs `page.resources` and `tab.resources.brief`; generating it also needs `reports.generate`. Record edits need `page.resources` and `resources.manage`; assignments need `page.resources` and `resources.allocate` or `resources.manage`; home base and equipment category changes need `resources.settings.manage`. |
+| Article actions | `/dashboard/articles/toggle-pin`, `/boost-score`, and `/generate-bluf` accept `page.dashboards` or `page.threat-telemetry` with `tab.dashboards.operational` or `tab.threat-telemetry.rss`, plus `threat.articles.pin`, `threat.articles.boost`, or `ai.functions.trigger`. |
+| Administration areas | Former administrator-only routes need their area ability (see above) in addition to their page/tab permission. Backup routes need `page.admin`, `tab.admin.backup`, and `backup.manage`; asset inventory reads need `page.admin` and `tab.admin.assets` (imports need `settings.assets.manage`); the AIOps alert and timeline clears need `page.admin`, `tab.admin.danger`, and `aiops.data.clear`. |
 | Site scope | Alert, timeline, grid, location, and WebSocket data are filtered to the user's effective site types; mutations validate the target site. Global RCA reports require every site type. |
 | WebSocket | Requires an active session, `page.aiops-rca`, and `tab.aiops-rca.board`; sessions and permissions are revalidated. `INVESTIGATING_UPDATE` and `RCA_UPDATE` need `aiops.tickets.dispatch`. Denials are logged like HTTP denials. |
 | Application commands | Commands that decide access inline (Shift Logbook ownership and history, settings secrets, site filtering) use the same `EffectiveAccess`. |
@@ -168,10 +175,12 @@ Role writes validate newly added permission IDs against the catalog. IDs a role 
 
 ## Shift Logbook roles
 
-Shift-log entries are partitioned by role name. Administrators may read and write any role; other users read and write one of their own roles at a time and fall back to their first role.
+Shift-log entries are partitioned by role name. Holders of `logbook.roles.all` (administrators included) may read, summarize, and post under any role; other users read and write one of their own roles at a time and fall back to their first role.
 
 ## Upgrade conversion
 
 The `ConvertToRoleBasedAccess` migration converts legacy role data once. See [Migration Compatibility](MIGRATION_COMPATIBILITY.md#role-based-access-conversion).
+
+`GrantRbacFollowUpPermissions` then keeps existing access after the permissions audit follow-up: every role with `page.resources` receives the four `tab.resources.*` tabs, every role with `reports.dispatch` receives `reports.library.manage`, roles with `settings.assets.manage` or `backup.manage` receive `page.admin` and their Administration tab, and roles with `aiops.data.clear` and `tab.admin.danger` receive `page.admin`. Generating the readiness brief moved from `resources.allocate`/`resources.manage` to `reports.generate` and is not granted by the migration.
 
 See [API Reference](API.md) for route-by-route requirements and [User Guide](USER_GUIDE.md) for the end-user view.

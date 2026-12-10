@@ -15,8 +15,11 @@ import { CATEGORIES_KEY, EQUIPMENT_CSV, EQUIPMENT_KEY, PERSONNEL_CSV, exportEqui
 
 type Location = { id?: number; name?: string };
 
-/** Resource Allocation configuration: home base, equipment types, and tech/equipment CSV. Administrator-only, like the API. */
-export function ResourceAllocationSection() {
+/**
+ * Resource Allocation configuration: home base, equipment types, and tech/equipment CSV. Opens with Manage Resource
+ * Allocation Settings, which the routes it reads accept; importing records also needs the Resource Allocation page and Manage Resources.
+ */
+export function ResourceAllocationSection({ canImport }: { canImport: boolean }) {
   const locations = useQuery({
     queryKey: ["admin-locations"],
     queryFn: () => api.get<Location[]>("/settings/facilities").then(response => response.data),
@@ -25,13 +28,13 @@ export function ResourceAllocationSection() {
     <div className="grid gap-5">
       <SectionHeader title="Resource Allocation" description="Home base, equipment types, and tech and equipment records for the Resource Allocation page." />
       <HomeBasePanel locations={Array.isArray(locations.data) ? locations.data : []} />
-      <ResourceCsvPanel />
+      <ResourceCsvPanel canImport={canImport} />
       <EquipmentTypesPanel />
     </div>
   );
 }
 
-/** Resource Allocation home base: where CAMPUS equipment and personnel live. Administrator-only, like the PUT. */
+/** Resource Allocation home base: where CAMPUS equipment and personnel live. */
 function HomeBasePanel({ locations }: { locations: Location[] }) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<string | null>(null);
@@ -70,7 +73,7 @@ function HomeBasePanel({ locations }: { locations: Location[] }) {
 }
 
 /**
- * Equipment types for Resource Allocation (administrator-only, like the API). A rename keeps the type's key, so items keep
+ * Equipment types for Resource Allocation (Manage Resource Allocation Settings, like the API). A rename keeps the type's key, so items keep
  * their type; a type still used by equipment cannot be deleted. New types appear in every picker, filter, and breakdown.
  */
 function EquipmentTypesPanel() {
@@ -142,7 +145,7 @@ function EquipmentTypesPanel() {
 }
 
 /** Resource Allocation equipment and tech records as CSV. The import adds and updates by id or name and never deletes. */
-function ResourceCsvPanel() {
+function ResourceCsvPanel({ canImport }: { canImport: boolean }) {
   const equipment = useCsvImport("equipment");
   const personnel = useCsvImport("personnel");
   const exportCsv = async (type: "equipment" | "personnel") => {
@@ -158,12 +161,14 @@ function ResourceCsvPanel() {
     <div className="flex flex-wrap items-center gap-2">
       <span className="w-24 text-sm font-semibold text-fg">{label}</span>
       <Button size="sm" icon={Download} onClick={() => { void exportCsv(type); }} className="h-9">Export CSV</Button>
-      <CsvImportControl label={type} mergeOnly pending={upload.isPending} onImport={csvText => upload.mutate(csvText)} onError={onError}
-        template={{ filename: `${type}-template.csv`, headers: type === "equipment" ? EQUIPMENT_CSV : PERSONNEL_CSV }} />
+      {canImport && <CsvImportControl label={type} mergeOnly pending={upload.isPending} onImport={csvText => upload.mutate(csvText)} onError={onError}
+        template={{ filename: `${type}-template.csv`, headers: type === "equipment" ? EQUIPMENT_CSV : PERSONNEL_CSV }} />}
     </div>
   );
   return (
-    <Panel title="Resource Allocation data" description="Export, edit, and re-import equipment and techs. Rows match by id, or by name when id is blank; nothing is deleted. Import techs before equipment that names them.">
+    <Panel title="Resource Allocation data" description={canImport
+      ? "Export, edit, and re-import equipment and techs. Rows match by id, or by name when id is blank; nothing is deleted. Import techs before equipment that names them."
+      : "Export equipment and techs. Importing needs Manage Resources."}>
       <div className="grid gap-3">
         {row("personnel", "Techs", personnel)}
         {row("equipment", "Equipment", equipment)}

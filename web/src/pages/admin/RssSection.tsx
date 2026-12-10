@@ -10,6 +10,8 @@ import { Badge, Notice } from "../../components/ui/Badge";
 import { EmptyState, Skeleton } from "../../components/ui/Data";
 import api, { getApiErrorMessage } from "../../utils/api";
 import { toast } from "../../utils/toast";
+import { useAuth } from "../../utils/AuthContext";
+import { hasActionPermission, hasPagePermission } from "../../utils/permissions";
 import { csvSafe, downloadCsv } from "../../utils/csv";
 
 type Keyword = { id: number; word: string; weight: number };
@@ -22,6 +24,12 @@ const failed = (title: string) => (error: unknown) => toast({ tone: "danger", ti
 
 /** RSS feeds, scoring keywords, and quick pin/boost for recent articles. Viewers see the lists read-only. */
 export function RssSection({ canManage }: { canManage: boolean }) {
+  const { user } = useAuth();
+  // The article list is the Threat Telemetry RSS tab's read; pin and boost each need their own permission.
+  const canReadArticles = hasPagePermission(user, "Threat Telemetry") && hasActionPermission(user, "tab.threat-telemetry.rss");
+  const canPin = canReadArticles && hasActionPermission(user, "threat.articles.pin");
+  const canBoost = canReadArticles && hasActionPermission(user, "threat.articles.boost");
+  const canPinOrBoost = canPin || canBoost;
   const listsQuery = useQuery({
     queryKey: LISTS_KEY,
     queryFn: () => api.get<{ keywords?: Keyword[]; feeds?: Feed[] }>("/settings/rss").then(response => response.data),
@@ -32,13 +40,13 @@ export function RssSection({ canManage }: { canManage: boolean }) {
   return (
     <div className="grid gap-5">
       <SectionHeader title="RSS sources" description="Feeds ingested into Threat Telemetry and the keyword weights used to score their articles." />
-      {!canManage && <Notice>Read-only. An administrator manages RSS feeds and scoring keywords.</Notice>}
+      {!canManage && <Notice>Read-only. Managing RSS feeds and scoring keywords needs <strong>Manage RSS Sources &amp; Keywords</strong>.</Notice>}
       {listsQuery.isError && <Notice tone="danger">{getApiErrorMessage(listsQuery.error, "RSS sources could not be loaded.")}</Notice>}
       <div className="grid gap-5 xl:grid-cols-2">
         <KeywordsPanel keywords={keywords} loading={listsQuery.isLoading} canManage={canManage} />
         <FeedsPanel feeds={feeds} loading={listsQuery.isLoading} canManage={canManage} />
       </div>
-      {canManage && <RecentArticles />}
+      {canPinOrBoost && <RecentArticles canPin={canPin} canBoost={canBoost} />}
     </div>
   );
 }
@@ -172,7 +180,7 @@ function FeedsPanel({ feeds, loading, canManage }: { feeds: Feed[]; loading: boo
   );
 }
 
-function RecentArticles() {
+function RecentArticles({ canPin, canBoost }: { canPin: boolean; canBoost: boolean }) {
   const queryClient = useQueryClient();
   const articlesQuery = useQuery({
     queryKey: ARTICLES_KEY,
@@ -190,7 +198,7 @@ function RecentArticles() {
 
   return (
     <Panel flush title={<span className="inline-flex items-center gap-2"><Newspaper className="size-4 text-fg-muted" aria-hidden />Recent articles</span>}
-      description="Pin an article to bookmark it, or add 15 to its score to elevate it.">
+      description={[canPin && "Pin an article to bookmark it.", canBoost && "Add 15 to its score to elevate it."].filter(Boolean).join(" ")}>
       {articlesQuery.isLoading ? <div className="p-5"><Skeleton className="h-40" /></div> : articles.length === 0 ? (
         <EmptyState icon={Newspaper} title="No articles loaded" description="Fetch RSS feeds to populate recent articles." />
       ) : (
@@ -202,8 +210,8 @@ function RecentArticles() {
                 <p className="mt-0.5 text-[11px] text-fg-muted">{article.source} · Score {article.score ?? "?"} · {article.category}</p>
               </div>
               <div className="flex shrink-0 gap-1">
-                <Button size="sm" variant={article.is_pinned ? "secondary" : "ghost"} icon={article.is_pinned ? PinOff : Pin} onClick={() => togglePin.mutate(article.id)}>{article.is_pinned ? "Unpin" : "Pin"}</Button>
-                <Button size="sm" variant="ghost" icon={TrendingUp} onClick={() => boost.mutate(article.id)}>+15</Button>
+                {canPin && <Button size="sm" variant={article.is_pinned ? "secondary" : "ghost"} icon={article.is_pinned ? PinOff : Pin} onClick={() => togglePin.mutate(article.id)}>{article.is_pinned ? "Unpin" : "Pin"}</Button>}
+                {canBoost && <Button size="sm" variant="ghost" icon={TrendingUp} onClick={() => boost.mutate(article.id)}>+15</Button>}
               </div>
             </li>
           ))}

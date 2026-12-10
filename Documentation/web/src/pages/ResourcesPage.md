@@ -2,18 +2,18 @@
 
 **Source:** [`web/src/pages/ResourcesPage.tsx`](../../../../web/src/pages/ResourcesPage.tsx) and [`web/src/pages/resources/`](../../../../web/src/pages/resources/)
 **Route:** `#/resources`
-**Permission:** `Resource Allocation` (viewing); `resources.allocate` or `resources.manage` (allocation board changes); `resources.manage` (record edits)
+**Permission:** `Resource Allocation` and a `tab.resources.*` tab (viewing); `resources.allocate` or `resources.manage` (allocation board changes); `resources.manage` (record edits); `reports.generate` (readiness brief generation)
 
 ## Frame
 
-`PageShell` with URL-backed tabs (`?tab=<id>`, via `useTabParam`) and the read-only home base at the right of the tab row. Everyone with the page grant sees every tab; actions follow the grants above, and the server enforces the same rules.
+`PageShell` with URL-backed tabs (`?tab=<id>`, via `useTabParam`) and the read-only home base at the right of the tab row. Each tab needs its `tab.resources.*` grant; administrators see every tab. With no granted tabs, an empty state asks the user to request access. Sites, equipment, techs, and equipment types load only when the user has a tab other than the readiness brief (the server refuses them otherwise). Actions follow the grants above, and the server enforces the same rules.
 
-| Tab id | Label | Component |
-|---|---|---|
-| `board` | Allocation board | `resources/BoardTab.tsx` |
-| `brief` | Readiness brief | `resources/BriefTab.tsx` |
-| `equipment` | Equipment | `resources/RecordsTabs.tsx` (`EquipmentTab`) |
-| `personnel` | Personnel | `resources/RecordsTabs.tsx` (`PersonnelTab`) |
+| Tab id | Label | Component | Grant |
+|---|---|---|---|
+| `board` | Allocation board | `resources/BoardTab.tsx` | `tab.resources.board` |
+| `brief` | Readiness brief | `resources/BriefTab.tsx` | `tab.resources.brief` |
+| `equipment` | Equipment | `resources/RecordsTabs.tsx` (`EquipmentTab`) | `tab.resources.equipment` |
+| `personnel` | Personnel | `resources/RecordsTabs.tsx` (`PersonnelTab`) | `tab.resources.personnel` |
 
 ## Data (`resources/resources.ts`)
 
@@ -63,7 +63,7 @@ Returned equipment comes back `READY`; whether it should go to `MAINTENANCE` for
 
 ## Readiness brief
 
-`resources/BriefTab.tsx` loads `GET /resources/readiness-brief` (query key `resources-readiness-brief`) and renders the shared dashboard `BriefPanel` with kind `readiness`. Allocators (`resources.allocate` or `resources.manage`) get **Regenerate**, which starts `POST /resources/readiness-brief/generate` and polls the status every 2 seconds with a progress bar. The generation ID is kept in sessionStorage (`readiness_brief_gen_id`), so polling resumes after navigating away. On completion the brief query is refetched; a failure shows the error and keeps the previous brief. The brief renders as Markdown with its generation time in Central. There is no broadcast.
+`resources/BriefTab.tsx` loads `GET /resources/readiness-brief` (query key `resources-readiness-brief`) and renders the shared dashboard `BriefPanel` with kind `readiness`. Holders of `reports.generate` get **Regenerate**, which starts `POST /resources/readiness-brief/generate` and polls the status every 2 seconds with a progress bar. The generation ID is kept in sessionStorage (`readiness_brief_gen_id`), so polling resumes after navigating away. On completion the brief query is refetched; a failure shows the error and keeps the previous brief. The brief renders as Markdown with its generation time in Central. There is no broadcast.
 
 ## Equipment and Personnel
 
@@ -73,4 +73,4 @@ With `resources.manage` (administrators always have it), **Add** and per-row edi
 
 CSV import and export live in Administration → Resource Allocation (see [admin sections](admin/README.md)). Delete confirms in a dialog; for a tech carrying equipment it says how many items return to the home base and that deployed items go into Maintenance.
 
-**Home base.** The `CAMPUS` location kind stands for the home base, shown read-only in the tab row. Administrators change it in Administration → Resource Allocation (`HomeBasePanel` in `pages/admin/ResourceAllocationSection.tsx`). Location options and filters read "Home base (<name>)". See [Resource Allocation API](../../../API.md).
+**Home base.** The `CAMPUS` location kind stands for the home base, shown read-only in the tab row. Holders of `resources.settings.manage` change it in Administration → Resource Allocation (`HomeBasePanel` in `pages/admin/ResourceAllocationSection.tsx`). Location options and filters read "Home base (<name>)". See [Resource Allocation API](../../../API.md).

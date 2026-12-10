@@ -101,9 +101,9 @@ Acknowledgment hides alerts from the uncorrelated alert list but does not resolv
 
 ### Shift Logbook
 
-Two URL-backed tabs. **Active shift** shows today's counts, the entry composer (with an AIOps draft for users who can run RCA analysis), today's timeline, and the Shift / End of day / Week handoff report, which is added to the log; a source-only fallback after LLM failure or the 30-second deadline shows a warning notice. **History** searches a date range (default 7 days), groups entries by day, and offers administrators a role filter and CSV export. Deleting asks for confirmation and stores `is_deleted`; the API does not return deleted entries, so there is no restore control.
+Two URL-backed tabs. **Active shift** shows today's counts, the entry composer (with an AIOps draft for users who can run RCA analysis), today's timeline, and the Shift / End of day / Week handoff report, which is added to the log; a source-only fallback after LLM failure or the 30-second deadline shows a warning notice. **History** searches a date range (default 7 days), groups entries by day, and offers CSV export to everyone and a role filter to holders of `logbook.roles.all`. Deleting asks for confirmation and stores `is_deleted`; the API does not return deleted entries, so there is no restore control.
 
-Auto-Draft requires both `AIOps RCA` page access and `aiops.rca.run`; it fetches the scoped board and analysis and appends the generated incident-duration lines to the unsaved form.
+Auto-Draft requires `AIOps RCA` page access, `aiops.rca.run`, and the Active Board or Predictive Analytics tab; it fetches the scoped board and analysis and appends the generated incident-duration lines to the unsaved form.
 
 ### Reporting & Briefings
 
