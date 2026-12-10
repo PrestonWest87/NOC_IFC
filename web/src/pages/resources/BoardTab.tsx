@@ -254,7 +254,7 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
                 <h3 className="mb-1 text-[10px] font-semibold tracking-[.1em] text-fg-muted uppercase">Resources here</h3>
                 {here.techs.length + here.items.length + installed.length === 0
                   ? <p className="py-3 text-xs text-fg-muted">No techs or equipment are assigned to this site.</p>
-                  : <div className="divide-y divide-line border-y border-line">{siteRows(managing, here, installed)}</div>}
+                  : <div className="divide-y divide-line border-t border-line">{siteRows(managing, here, installed)}</div>}
               </div>
               {canAllocate && (
                 <div className="border-t border-line pt-4">
