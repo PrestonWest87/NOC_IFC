@@ -61,6 +61,11 @@ public sealed class RequireAnyActionAttribute(params string[] permissions) : Per
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true, Inherited = true)]
 public sealed class RequireAnyAttribute(params string[] permissions) : PermissionFilterAttribute("any", permissions);
 
+// User administrators or any area moderator (catalog areas[].admin_permission); the role-assignment command
+// narrows which roles and accounts each of them may change.
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = false, Inherited = true)]
+public sealed class RequireRoleAssignmentAttribute() : PermissionFilterAttribute("action", [.. PermissionCatalog.RoleAssignmentIds]);
+
 internal static class PermissionResponses
 {
     public static ObjectResult Unauthenticated() => new(new

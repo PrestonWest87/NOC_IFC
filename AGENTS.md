@@ -34,6 +34,7 @@ On `dev`, the same C# runtime uses project `noc-ifc-dev`, `./data-dev`, and host
 - [x] Canonical and per-file documentation updated; `dotnet test`, web build, and migration of a `data-dev` copy verified.
 - [x] Permissions audit follow-up: Resource Allocation tabs, `reports.library.manage`, `logbook.roles.all`, route/UI mismatches fixed, duplicate `/threat` SIEM routes removed, and the `GrantRbacFollowUpPermissions` data migration so existing roles keep access.
 - [ ] Operator-run production cutover rehearsal (`Documentation/MAINTENANCE.md#role-based-access-cutover-rehearsal`); extend `RetiredLegacyKeys` from its stored-string inventory if needed.
+- [x] Feature-area moderators: catalog `areas`/`area`/`shared`/`elevated`, `<area>.admin` moderator permissions, catalog-driven protected accounts, area-scoped role assignment, no new elevated grants by non-administrators (plan: `~/dev/noc-ifc-area-admin-roles-plan.md`). No roles seeded.
 - [ ] Merge with `dev-db-opt` (it has an unmerged migration and a new Administration Retention section that needs a permission).
 
 ## Active Implementation Plan — Email Simplification (issue #3)

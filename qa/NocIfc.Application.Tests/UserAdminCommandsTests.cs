@@ -195,6 +195,81 @@ public sealed class UserAdminCommandsTests
         Assert.Equal(0, users.MutationCount);
     }
 
+    private static readonly RoleDefinition[] AreaRoles =
+    [
+        new(1, "resource-admin", ["page.admin", "tab.admin.users", "resources.admin", "page.resources", "tab.resources.board", "resources.manage"], []),
+        new(2, "resource-operator", ["page.resources", "tab.resources.board", "resources.manage"], []),
+        new(3, "logbook-writer", ["page.shift-logbook", "logbook.entries.submit"], []),
+        new(4, "mixed", ["page.resources", "page.shift-logbook"], []),
+        new(5, "resource-planner", ["page.resources", "resources.settings.manage"], []),
+        new(6, "user-admin", ["identity.users.manage"], []),
+        new(7, "resource-site-ops", ["page.resources"], ["SOC"]),
+    ];
+
+    private static AuthenticatedUser ResourceModerator() => TestIdentity.User(3, "res-mod", null, [],
+        ["page.admin", "tab.admin.users", "resources.admin", "page.resources", "tab.resources.board", "resources.manage"], ["NOC"]);
+
+    [Fact]
+    public async Task AreaModeratorAddsAndRemovesOwnAreaRolesAndLeavesOtherRolesAlone()
+    {
+        var users = new StubUserAdminStore(new UserAdminTarget(8, "bob", ["logbook-writer"], "individual", null, false));
+        var commands = new UserAdminCommands(users, new StubRoleDirectory(AreaRoles), new StubPasswordHasher());
+
+        Assert.True(await commands.ReplaceRolesAsync(ResourceModerator(), "bob", ["logbook-writer", "resource-operator"], CancellationToken.None));
+        Assert.Equal(new[] { "logbook-writer", "resource-operator" }, users.RoleChange?.Roles);
+
+        var removeOther = await Assert.ThrowsAsync<UserAdminCommandException>(() =>
+            commands.ReplaceRolesAsync(ResourceModerator(), "bob", [], CancellationToken.None));
+        Assert.Equal(403, removeOther.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("resource-admin", "system.admin")]      // its own moderator role: elevated
+    [InlineData("user-admin", "system.admin")]          // another elevated role
+    [InlineData("logbook-writer", "logbook.admin")]     // another area
+    [InlineData("mixed", "identity.users.manage")]      // spans two areas
+    [InlineData("resource-planner", "resources.admin")] // area permission the moderator does not hold
+    [InlineData("resource-site-ops", "resources.admin")] // site type the moderator does not hold
+    public async Task AreaModeratorCannotAssignRolesBeyondItsAreaAndAccess(string role, string permission)
+    {
+        var users = new StubUserAdminStore(new UserAdminTarget(8, "bob", [], "individual", null, false));
+        var commands = new UserAdminCommands(users, new StubRoleDirectory(AreaRoles), new StubPasswordHasher());
+
+        var error = await Assert.ThrowsAsync<UserAdminCommandException>(() =>
+            commands.ReplaceRolesAsync(ResourceModerator(), "bob", [role], CancellationToken.None));
+
+        Assert.Equal(403, error.StatusCode);
+        Assert.Equal(permission, error.Permission);
+        Assert.Equal(0, users.MutationCount);
+    }
+
+    [Fact]
+    public async Task AreaModeratorAccountsAreProtectedFromUserAdministratorsAndOtherModerators()
+    {
+        var users = new StubUserAdminStore(new UserAdminTarget(8, "carol", ["resource-admin"], "individual", null, false));
+        var commands = new UserAdminCommands(users, new StubRoleDirectory(AreaRoles), new StubPasswordHasher());
+
+        foreach (var actor in new[] { Manager(), ResourceModerator() })
+        {
+            var error = await Assert.ThrowsAsync<UserAdminCommandException>(() =>
+                commands.ReplaceRolesAsync(actor, "carol", ["resource-admin", "resource-operator"], CancellationToken.None));
+            Assert.Equal("system.admin", error.Permission);
+        }
+        Assert.True(await commands.ReplaceRolesAsync(TestIdentity.Admin(), "carol", ["resource-operator"], CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task UserAdministratorStillCannotGrantUserAdministrator()
+    {
+        var users = new StubUserAdminStore(new UserAdminTarget(8, "bob", ["resource-operator"], "individual", null, false));
+        var commands = new UserAdminCommands(users, new StubRoleDirectory(AreaRoles), new StubPasswordHasher());
+
+        var error = await Assert.ThrowsAsync<UserAdminCommandException>(() =>
+            commands.ReplaceRolesAsync(Manager(), "bob", ["resource-operator", "user-admin"], CancellationToken.None));
+        Assert.Equal("system.admin", error.Permission);
+        Assert.True(await commands.ReplaceRolesAsync(Manager(), "bob", ["logbook-writer"], CancellationToken.None));
+    }
+
     private static AuthenticatedUser Manager() =>
         TestIdentity.User(2, "manager", "manager", ["page.admin"], ["identity.users.manage"], []);
 

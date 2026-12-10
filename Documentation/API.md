@@ -102,14 +102,14 @@ The tab displays SPA-reported page/sub-tab navigation events together with exist
 
 User-management routes require `page.admin`, `tab.admin.users`, and `identity.users.manage`; role editing requires `identity.roles.manage`; reset review and recovery-email approval have separate permissions. Holders of `system.admin` have every permission.
 
-- `GET /user-admin/users` — directory data including `roles` (all assigned role names), account type, email/recovery status, active state, last sign-in, and last activity.
-- `GET /user-admin/roles` — roles assignable to accounts.
+- `GET /user-admin/users` — directory data including `roles` (all assigned role names), account type, email/recovery status, active state, last sign-in, last activity, and `protected` (holds an elevated role; only `system.admin` may change it). Open to `identity.users.manage` or any area moderator permission; moderators receive no email, contact, or activity fields (`email_status: "hidden"`).
+- `GET /user-admin/roles` — roles the caller may assign (user administrators: every non-elevated role; area moderators: their area's roles within their own access).
 - `GET /user-admin/site-types` — current site-type choices; requires `identity.roles.manage`.
 - `POST /user-admin/display-accounts` — email-optional display account with administrator-selected password and role.
 - `POST /user-admin/invitations` — email-required individual invitation delivered to that address.
 - `GET /user-admin/invitations`, `POST /user-admin/invitations/{invite_id}/resend`, and `DELETE /user-admin/invitations/{invite_id}` — manage pending invitations.
 - `PUT /user-admin/users/{username}/profile`
-- `PUT /user-admin/users/{username}/roles` — body `{roles:[...]}` (up to 32 names) replaces the user's role assignments, revokes their sessions, and audits the roles added and removed (`user_role_changed`).
+- `PUT /user-admin/users/{username}/roles` — open to `identity.users.manage` or any area moderator permission; only added and removed roles are authorized (see [Permissions](PERMISSIONS.md#feature-areas-and-moderators)). Body `{roles:[...]}` (up to 32 names) replaces the user's role assignments, revokes their sessions, and audits the roles added and removed (`user_role_changed`).
 - `PATCH /user-admin/users/{username}/status`
 - `PATCH /user-admin/users/{username}/account-type`
 - `POST /user-admin/users/{username}/administrator-reset` — delegated managers may reset display accounts; only `system.admin` holders may perform assisted resets for individual accounts, including email-less individuals.

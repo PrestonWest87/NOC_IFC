@@ -1,4 +1,41 @@
 {
+  "areas": [
+    {
+      "id": "aiops",
+      "label": "AIOps RCA",
+      "admin_permission": "aiops.admin"
+    },
+    {
+      "id": "email",
+      "label": "Operational Email",
+      "admin_permission": "email.admin"
+    },
+    {
+      "id": "logbook",
+      "label": "Shift Logbook",
+      "admin_permission": "logbook.admin"
+    },
+    {
+      "id": "regional",
+      "label": "Regional Grid",
+      "admin_permission": "regional.admin"
+    },
+    {
+      "id": "reports",
+      "label": "Reporting",
+      "admin_permission": "reports.admin"
+    },
+    {
+      "id": "resources",
+      "label": "Resource Allocation",
+      "admin_permission": "resources.admin"
+    },
+    {
+      "id": "threat",
+      "label": "Threat Intelligence",
+      "admin_permission": "threat.admin"
+    }
+  ],
   "pages": [
     {
       "id": "page.dashboards",
@@ -10,61 +47,71 @@
       "id": "page.threat-telemetry",
       "key": "Threat Telemetry",
       "route": "/threat-telemetry",
-      "description": "RSS, vulnerabilities, cloud outages, and crime."
+      "description": "RSS, vulnerabilities, cloud outages, and crime.",
+      "area": "threat"
     },
     {
       "id": "page.regional-grid",
       "key": "Regional Grid",
       "route": "/regional-grid",
-      "description": "Geospatial site and hazard information."
+      "description": "Geospatial site and hazard information.",
+      "area": "regional"
     },
     {
       "id": "page.threat-hunting",
       "key": "Threat Hunting & IOCs",
       "route": "/threat-hunting",
-      "description": "IOC search, pivots, and Elastic events."
+      "description": "IOC search, pivots, and Elastic events.",
+      "area": "threat"
     },
     {
       "id": "page.aiops-rca",
       "key": "AIOps RCA",
       "route": "/aiops-rca",
-      "description": "Operational alerts, correlation, and RCA."
+      "description": "Operational alerts, correlation, and RCA.",
+      "area": "aiops"
     },
     {
       "id": "page.shift-logbook",
       "key": "Shift Logbook",
       "route": "/shift-logbook",
-      "description": "Shift notes and handoff history."
+      "description": "Shift notes and handoff history.",
+      "area": "logbook"
     },
     {
       "id": "page.reporting",
       "key": "Reporting & Briefings",
       "route": "/reporting",
-      "description": "Reports, briefings, and shared reports."
+      "description": "Reports, briefings, and shared reports.",
+      "area": "reports"
     },
     {
       "id": "page.operational-email",
       "key": "Operational Email",
       "route": "/operational-email",
-      "description": "Compose, send, schedule, and review operational email."
+      "description": "Compose, send, schedule, and review operational email.",
+      "area": "email"
     },
     {
       "id": "page.resources",
       "key": "Resource Allocation",
       "route": "/resources",
-      "description": "Allocation board and equipment/field technician tracking."
+      "description": "Allocation board and equipment/field technician tracking.",
+      "area": "resources"
     },
     {
       "id": "page.admin",
       "key": "Settings & Admin",
       "route": "/admin",
-      "description": "Application administration, user access, and audit history."
+      "description": "Application administration, user access, and audit history.",
+      "shared": true
     },
     {
       "id": "page.keyword-analysis",
       "key": "Keyword Analysis",
       "route": "/keyword-analysis",
-      "description": "Scoring and keyword analytics."
+      "description": "Scoring and keyword analytics.",
+      "area": "threat"
     }
   ],
   "actions": [
@@ -72,13 +119,15 @@
       "id": "threat.articles.pin",
       "key": "Action: Pin Articles",
       "group": "Threat Telemetry",
-      "description": "Pin and unpin articles."
+      "description": "Pin and unpin articles.",
+      "area": "threat"
     },
     {
       "id": "threat.articles.boost",
       "key": "Action: Boost Threat Score",
       "group": "Threat Telemetry",
-      "description": "Manually change an article score."
+      "description": "Manually change an article score.",
+      "area": "threat"
     },
     {
       "id": "data.sync",
@@ -102,7 +151,8 @@
       "id": "aiops.rca.run",
       "key": "Action: Run RCA Analysis",
       "group": "AIOps RCA",
-      "description": "Run root-cause analysis and correlation."
+      "description": "Run root-cause analysis and correlation.",
+      "area": "aiops"
     },
     {
       "id": "aiops.data.clear",
@@ -120,7 +170,8 @@
       "id": "reports.library.manage",
       "key": "Action: Manage Report Library",
       "group": "Reports and Email",
-      "description": "Save reports to the shared library and delete library reports."
+      "description": "Save reports to the shared library and delete library reports.",
+      "area": "reports"
     },
     {
       "id": "email.send",
@@ -132,49 +183,57 @@
       "id": "logbook.entries.submit",
       "key": "Action: Submit Shift Log",
       "group": "Shift Logbook",
-      "description": "Create, edit, or delete shift-log entries."
+      "description": "Create, edit, or delete shift-log entries.",
+      "area": "logbook"
     },
     {
       "id": "logbook.entries.manage",
       "key": "Action: Manage Shift Logs",
       "group": "Shift Logbook",
-      "description": "Edit or delete entries created by other users."
+      "description": "Edit or delete entries created by other users.",
+      "area": "logbook"
     },
     {
       "id": "logbook.roles.all",
       "key": "Action: View All Shift Log Roles",
       "group": "Shift Logbook",
-      "description": "Read, summarize, and post shift-log entries for every role, not only your own."
+      "description": "Read, summarize, and post shift-log entries for every role, not only your own.",
+      "area": "logbook"
     },
     {
       "id": "aiops.tickets.dispatch",
       "key": "Action: Dispatch RCA Tickets",
       "group": "AIOps RCA",
-      "description": "Investigate, dispatch, and send RCA tickets."
+      "description": "Investigate, dispatch, and send RCA tickets.",
+      "area": "aiops"
     },
     {
       "id": "aiops.alerts.acknowledge",
       "key": "Action: Acknowledge RCA Alerts",
       "group": "AIOps RCA",
-      "description": "Acknowledge or resolve RCA alerts."
+      "description": "Acknowledge or resolve RCA alerts.",
+      "area": "aiops"
     },
     {
       "id": "aiops.maintenance.manage",
       "key": "Action: Manage Site Maintenance",
       "group": "AIOps RCA",
-      "description": "Change site maintenance status and ETR."
+      "description": "Change site maintenance status and ETR.",
+      "area": "aiops"
     },
     {
       "id": "resources.allocate",
       "key": "Action: Allocate Resources",
       "group": "Resource Allocation",
-      "description": "Assign equipment and technicians to sites and change their status."
+      "description": "Assign equipment and technicians to sites and change their status.",
+      "area": "resources"
     },
     {
       "id": "resources.manage",
       "key": "Action: Manage Resources",
       "group": "Resource Allocation",
-      "description": "Add, edit, and delete equipment and technician records."
+      "description": "Add, edit, and delete equipment and technician records.",
+      "area": "resources"
     },
     {
       "id": "risk.scoring.manage",
@@ -198,73 +257,85 @@
       "id": "identity.users.manage",
       "key": "Action: Manage Users",
       "group": "Users and Recovery",
-      "description": "Create and manage individual and display accounts."
+      "description": "Create and manage individual and display accounts.",
+      "elevated": true
     },
     {
       "id": "identity.roles.manage",
       "key": "Action: Manage Roles",
       "group": "Users and Recovery",
-      "description": "Create roles and edit permission grants."
+      "description": "Create roles and edit permission grants.",
+      "elevated": true
     },
     {
       "id": "identity.roles.delete",
       "key": "Action: Delete Roles",
       "group": "Users and Recovery",
-      "description": "Delete custom roles that have no assigned users or pending invitations."
+      "description": "Delete custom roles that have no assigned users or pending invitations.",
+      "elevated": true
     },
     {
       "id": "identity.recovery.review",
       "key": "Action: Review Account Recovery Requests",
       "group": "Users and Recovery",
-      "description": "Approve or deny password-reset requests."
+      "description": "Approve or deny password-reset requests.",
+      "elevated": true
     },
     {
       "id": "identity.recovery-email.approve",
       "key": "Action: Approve Recovery Email Changes",
       "group": "Users and Recovery",
-      "description": "Approve or deny recovery-email changes."
+      "description": "Approve or deny recovery-email changes.",
+      "elevated": true
     },
     {
       "id": "system.admin",
       "key": "System: Full Administrative Access",
       "group": "System",
-      "description": "Every permission and every site type, including granting full administrative access."
+      "description": "Every permission and every site type, including granting full administrative access.",
+      "elevated": true
     },
     {
       "id": "email.operational.send",
       "key": "Action: Send Operational Email",
       "group": "Operational Email",
-      "description": "Send operational email and linked follow-ups."
+      "description": "Send operational email and linked follow-ups.",
+      "area": "email"
     },
     {
       "id": "email.operational.schedule",
       "key": "Action: Schedule Operational Email",
       "group": "Operational Email",
-      "description": "Schedule and cancel scheduled operational email."
+      "description": "Schedule and cancel scheduled operational email.",
+      "area": "email"
     },
     {
       "id": "email.templates.manage",
       "key": "Admin: Manage Email Template Defaults & Signatures",
       "group": "Administration",
-      "description": "Edit shared Operational Email template defaults and signatures."
+      "description": "Edit shared Operational Email template defaults and signatures.",
+      "area": "email"
     },
     {
       "id": "settings.facilities.manage",
       "key": "Admin: Manage Facility Locations",
       "group": "Administration",
-      "description": "Replace and edit facility locations and site contacts."
+      "description": "Replace and edit facility locations and site contacts.",
+      "area": "aiops"
     },
     {
       "id": "settings.email-contacts.manage",
       "key": "Admin: Manage Email Contacts",
       "group": "Administration",
-      "description": "Replace Fiber and ONPAGE email contact directories."
+      "description": "Replace Fiber and ONPAGE email contact directories.",
+      "area": "email"
     },
     {
       "id": "settings.network-orders.manage",
       "key": "Admin: Manage Network Orders & Circuits",
       "group": "Administration",
-      "description": "Replace the network order and circuit directory."
+      "description": "Replace the network order and circuit directory.",
+      "area": "email"
     },
     {
       "id": "settings.assets.manage",
@@ -276,13 +347,15 @@
       "id": "resources.settings.manage",
       "key": "Admin: Manage Resource Allocation Settings",
       "group": "Administration",
-      "description": "Change the resource home base and equipment categories."
+      "description": "Change the resource home base and equipment categories.",
+      "area": "resources"
     },
     {
       "id": "settings.rss.manage",
       "key": "Admin: Manage RSS Sources & Keywords",
       "group": "Administration",
-      "description": "Bulk edit, import, and delete RSS feeds and keyword weights."
+      "description": "Bulk edit, import, and delete RSS feeds and keyword weights.",
+      "area": "threat"
     },
     {
       "id": "settings.ai-smtp.manage",
@@ -314,6 +387,62 @@
       "group": "Legacy",
       "description": "Legacy grant; migrate to narrower report-generation permissions.",
       "legacy": true
+    },
+    {
+      "id": "aiops.admin",
+      "key": "Admin: Moderate AIOps RCA",
+      "group": "Area Moderation",
+      "area": "aiops",
+      "elevated": true,
+      "description": "Assign and remove AIOps RCA roles the holder fully holds. Only a full administrator can grant it."
+    },
+    {
+      "id": "email.admin",
+      "key": "Admin: Moderate Operational Email",
+      "group": "Area Moderation",
+      "area": "email",
+      "elevated": true,
+      "description": "Assign and remove Operational Email roles the holder fully holds. Only a full administrator can grant it."
+    },
+    {
+      "id": "logbook.admin",
+      "key": "Admin: Moderate Shift Logbook",
+      "group": "Area Moderation",
+      "area": "logbook",
+      "elevated": true,
+      "description": "Assign and remove Shift Logbook roles the holder fully holds. Only a full administrator can grant it."
+    },
+    {
+      "id": "regional.admin",
+      "key": "Admin: Moderate Regional Grid",
+      "group": "Area Moderation",
+      "area": "regional",
+      "elevated": true,
+      "description": "Assign and remove Regional Grid roles the holder fully holds. Only a full administrator can grant it."
+    },
+    {
+      "id": "reports.admin",
+      "key": "Admin: Moderate Reporting",
+      "group": "Area Moderation",
+      "area": "reports",
+      "elevated": true,
+      "description": "Assign and remove Reporting roles the holder fully holds. Only a full administrator can grant it."
+    },
+    {
+      "id": "resources.admin",
+      "key": "Admin: Moderate Resource Allocation",
+      "group": "Area Moderation",
+      "area": "resources",
+      "elevated": true,
+      "description": "Assign and remove Resource Allocation roles the holder fully holds. Only a full administrator can grant it."
+    },
+    {
+      "id": "threat.admin",
+      "key": "Admin: Moderate Threat Intelligence",
+      "group": "Area Moderation",
+      "area": "threat",
+      "elevated": true,
+      "description": "Assign and remove Threat Intelligence roles the holder fully holds. Only a full administrator can grant it."
     }
   ],
   "tabs": {
@@ -348,25 +477,29 @@
         "id": "tab.threat-telemetry.rss",
         "key": "Tab: Threat Telemetry -> RSS Triage",
         "tab": "0",
-        "label": "RSS Triage"
+        "label": "RSS Triage",
+        "area": "threat"
       },
       {
         "id": "tab.threat-telemetry.cisa-kev",
         "key": "Tab: Threat Telemetry -> CISA KEV",
         "tab": "1",
-        "label": "CISA KEV"
+        "label": "CISA KEV",
+        "area": "threat"
       },
       {
         "id": "tab.threat-telemetry.cloud",
         "key": "Tab: Threat Telemetry -> Cloud Services",
         "tab": "2",
-        "label": "Cloud Services"
+        "label": "Cloud Services",
+        "area": "threat"
       },
       {
         "id": "tab.threat-telemetry.crime",
         "key": "Tab: Threat Telemetry -> Perimeter Crime",
         "tab": "3",
-        "label": "Perimeter Crime"
+        "label": "Perimeter Crime",
+        "area": "threat"
       }
     ],
     "regionalGrid": [
@@ -374,37 +507,43 @@
         "id": "tab.regional-grid.geospatial",
         "key": "Tab: Regional Grid -> Geospatial Map",
         "tab": "geospatial",
-        "label": "Geospatial Map"
+        "label": "Geospatial Map",
+        "area": "regional"
       },
       {
         "id": "tab.regional-grid.executive",
         "key": "Tab: Regional Grid -> Executive Dash",
         "tab": "executive",
-        "label": "Executive Dash"
+        "label": "Executive Dash",
+        "area": "regional"
       },
       {
         "id": "tab.regional-grid.hazard",
         "key": "Tab: Regional Grid -> Hazard Analytics",
         "tab": "hazard",
-        "label": "Hazard Analytics"
+        "label": "Hazard Analytics",
+        "area": "regional"
       },
       {
         "id": "tab.regional-grid.matrix",
         "key": "Tab: Regional Grid -> Location Matrix",
         "tab": "matrix",
-        "label": "Location Matrix"
+        "label": "Location Matrix",
+        "area": "regional"
       },
       {
         "id": "tab.regional-grid.alerts",
         "key": "Tab: Regional Grid -> Weather Alerts Log",
         "tab": "alerts",
-        "label": "Weather Alerts Log"
+        "label": "Weather Alerts Log",
+        "area": "regional"
       },
       {
         "id": "tab.regional-grid.atmos",
         "key": "Tab: Regional Grid -> Atmos Weather",
         "tab": "atmos",
-        "label": "Atmos Weather"
+        "label": "Atmos Weather",
+        "area": "regional"
       }
     ],
     "threatHunting": [
@@ -412,19 +551,22 @@
         "id": "tab.threat-hunting.ioc",
         "key": "Tab: Threat Hunting -> Global IOC Matrix",
         "tab": "ioc",
-        "label": "Global IOC Matrix"
+        "label": "Global IOC Matrix",
+        "area": "threat"
       },
       {
         "id": "tab.threat-hunting.hunt",
         "key": "Tab: Threat Hunting -> Deep Hunt Builder",
         "tab": "hunt",
-        "label": "Deep Hunt Builder"
+        "label": "Deep Hunt Builder",
+        "area": "threat"
       },
       {
         "id": "tab.threat-hunting.siem",
         "key": "Tab: Reporting -> Elastic SIEM Report",
         "tab": "siem",
-        "label": "Elastic SIEM Report"
+        "label": "Elastic SIEM Report",
+        "area": "threat"
       }
     ],
     "aiopsRca": [
@@ -432,19 +574,22 @@
         "id": "tab.aiops-rca.board",
         "key": "Tab: AIOps RCA -> Active Board",
         "tab": "0",
-        "label": "Active Board"
+        "label": "Active Board",
+        "area": "aiops"
       },
       {
         "id": "tab.aiops-rca.predictive",
         "key": "Tab: AIOps RCA -> Predictive Analytics",
         "tab": "1",
-        "label": "Predictive Analytics"
+        "label": "Predictive Analytics",
+        "area": "aiops"
       },
       {
         "id": "tab.aiops-rca.correlation",
         "key": "Tab: AIOps RCA -> Global Correlation",
         "tab": "2",
-        "label": "Global Correlation"
+        "label": "Global Correlation",
+        "area": "aiops"
       }
     ],
     "shiftLogbook": [
@@ -452,13 +597,15 @@
         "id": "tab.shift-logbook.active",
         "key": "Tab: Shift Log -> Active Shift",
         "tab": "active",
-        "label": "Active Shift"
+        "label": "Active Shift",
+        "area": "logbook"
       },
       {
         "id": "tab.shift-logbook.history",
         "key": "Tab: Shift Log -> History",
         "tab": "history",
-        "label": "History"
+        "label": "History",
+        "area": "logbook"
       }
     ],
     "reporting": [
@@ -466,19 +613,22 @@
         "id": "tab.reporting.daily-fusion",
         "key": "Tab: Reporting -> Daily Fusion",
         "tab": "0",
-        "label": "Daily Fusion"
+        "label": "Daily Fusion",
+        "area": "reports"
       },
       {
         "id": "tab.reporting.builder",
         "key": "Tab: Reporting -> Report Builder",
         "tab": "1",
-        "label": "Report Builder"
+        "label": "Report Builder",
+        "area": "reports"
       },
       {
         "id": "tab.reporting.library",
         "key": "Tab: Reporting -> Shared Library",
         "tab": "2",
-        "label": "Shared Library"
+        "label": "Shared Library",
+        "area": "reports"
       }
     ],
     "resources": [
@@ -486,25 +636,29 @@
         "id": "tab.resources.board",
         "key": "Tab: Resource Allocation -> Allocation Board",
         "tab": "board",
-        "label": "Allocation Board"
+        "label": "Allocation Board",
+        "area": "resources"
       },
       {
         "id": "tab.resources.brief",
         "key": "Tab: Resource Allocation -> Readiness Brief",
         "tab": "brief",
-        "label": "Readiness Brief"
+        "label": "Readiness Brief",
+        "area": "resources"
       },
       {
         "id": "tab.resources.equipment",
         "key": "Tab: Resource Allocation -> Equipment",
         "tab": "equipment",
-        "label": "Equipment"
+        "label": "Equipment",
+        "area": "resources"
       },
       {
         "id": "tab.resources.personnel",
         "key": "Tab: Resource Allocation -> Personnel",
         "tab": "personnel",
-        "label": "Personnel"
+        "label": "Personnel",
+        "area": "resources"
       }
     ],
     "settings": [
@@ -512,19 +666,22 @@
         "id": "tab.admin.facilities",
         "key": "Tab: Settings -> Facility Locations",
         "tab": "facilities",
-        "label": "Facility Locations"
+        "label": "Facility Locations",
+        "area": "aiops"
       },
       {
         "id": "tab.admin.email-contacts",
         "key": "Tab: Settings -> Email Contacts",
         "tab": "email-contacts",
-        "label": "Email Contacts"
+        "label": "Email Contacts",
+        "area": "email"
       },
       {
         "id": "tab.admin.network-orders",
         "key": "Tab: Settings -> Network Orders & Circuits",
         "tab": "network-orders",
-        "label": "Network Orders & Circuits"
+        "label": "Network Orders & Circuits",
+        "area": "email"
       },
       {
         "id": "tab.admin.assets",
@@ -536,7 +693,8 @@
         "id": "tab.admin.rss",
         "key": "Tab: Settings -> RSS Sources",
         "tab": "rss",
-        "label": "RSS Sources"
+        "label": "RSS Sources",
+        "area": "threat"
       },
       {
         "id": "tab.admin.ai-smtp",

@@ -5,10 +5,13 @@ import { cx } from "../../utils/cx";
 export type RoleRecord = { name: string; permissions: string[]; site_types: string[]; unknown_permissions?: string[] };
 
 /** Canonical page/action/tab schema from the permission-catalog endpoint; `id` is what roles store, `key` is the label. */
+/** `area` names the feature area whose moderator (`areas[].admin_permission`) may hand it out; `elevated` grants only a full administrator may confer. */
+type Tagged = { area?: string; shared?: boolean; elevated?: boolean };
 export type Catalog = {
-  pages: { id: string; key: string; description: string }[];
-  actions: { id: string; key: string; group: string; description: string; legacy?: boolean }[];
-  tabs: Record<string, { id: string; key: string; label: string; tab: string }[]>;
+  areas: { id: string; label: string; admin_permission: string }[];
+  pages: ({ id: string; key: string; description: string } & Tagged)[];
+  actions: ({ id: string; key: string; group: string; description: string; legacy?: boolean } & Tagged)[];
+  tabs: Record<string, ({ id: string; key: string; label: string; tab: string } & Tagged)[]>;
 };
 
 export const TAB_GROUP_LABELS: Record<string, string> = {

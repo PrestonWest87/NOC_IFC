@@ -29,19 +29,38 @@ public static class PermissionCatalog
             [("page.operational-email", "signatures")] = "email.templates.manage",
         };
 
-    private sealed record Entry(string Id, string Label, string Kind, string? Route, string? Page, string? Tab);
+    // Area: the feature area whose moderator may hand the permission out. Shared: includable in any area's roles.
+    // Elevated: only a full administrator may confer it (grant on a role or assign a role holding it).
+    private sealed record Entry(string Id, string Label, string Kind, string? Route, string? Page, string? Tab,
+        string? Area = null, bool Shared = false, bool Elevated = false);
 
     private static readonly JsonDocument Document = Load();
     private static readonly Entry[] Entries = BuildEntries();
     private static readonly Dictionary<string, Entry> ById = Entries.ToDictionary(e => e.Id, StringComparer.Ordinal);
     private static readonly string[] AllIdsValue = Entries.Select(e => e.Id).ToArray();
     private static readonly string[] PageIdsValue = Entries.Where(e => e.Kind == "page").Select(e => e.Id).ToArray();
+    private static readonly Dictionary<string, string> AreaAdmins = Document.RootElement.GetProperty("areas").EnumerateArray()
+        .ToDictionary(area => area.GetProperty("id").GetString()!, area => area.GetProperty("admin_permission").GetString()!, StringComparer.Ordinal);
+    private static readonly string[] RoleAssignmentIdsValue = AreaAdmins.Values.Prepend("identity.users.manage").ToArray();
 
     public static JsonElement Value => Document.RootElement;
     public static IReadOnlyList<string> AllIds => AllIdsValue;
     public static IReadOnlyList<string> PageIds => PageIdsValue;
 
     public static bool ContainsId(string id) => ById.ContainsKey(id);
+
+    public static bool IsElevated(string id) => ById.TryGetValue(id, out var entry) && entry.Elevated;
+
+    public static bool IsShared(string id) => ById.TryGetValue(id, out var entry) && entry.Shared;
+
+    public static string? AreaFor(string id) => ById.TryGetValue(id, out var entry) ? entry.Area : null;
+
+    public static string? AdminPermissionFor(string area) => AreaAdmins.GetValueOrDefault(area);
+
+    public static IReadOnlyCollection<string> AreaAdminPermissions => AreaAdmins.Values;
+
+    // Holders may reach role assignment: user administrators and every area moderator.
+    public static IReadOnlyList<string> RoleAssignmentIds => RoleAssignmentIdsValue;
 
     public static bool IsPage(string id) => ById.TryGetValue(id, out var entry) && entry.Kind == "page";
 
@@ -72,22 +91,29 @@ public static class PermissionCatalog
         var entries = new List<Entry>();
         foreach (var page in root.GetProperty("pages").EnumerateArray())
         {
-            entries.Add(new Entry(Id(page), Key(page), "page", page.GetProperty("route").GetString(), null, null));
+            entries.Add(Tagged(new Entry(Id(page), Key(page), "page", page.GetProperty("route").GetString(), null, null), page));
         }
         foreach (var action in root.GetProperty("actions").EnumerateArray())
         {
-            entries.Add(new Entry(Id(action), Key(action), "action", null, null, null));
+            entries.Add(Tagged(new Entry(Id(action), Key(action), "action", null, null, null), action));
         }
         foreach (var group in root.GetProperty("tabs").EnumerateObject())
         {
             var page = TabGroupPages[group.Name];
             foreach (var tab in group.Value.EnumerateArray())
             {
-                entries.Add(new Entry(Id(tab), Key(tab), "tab", null, page, tab.GetProperty("tab").GetString()));
+                entries.Add(Tagged(new Entry(Id(tab), Key(tab), "tab", null, page, tab.GetProperty("tab").GetString()), tab));
             }
         }
         return entries.ToArray();
     }
+
+    private static Entry Tagged(Entry entry, JsonElement item) => entry with
+    {
+        Area = item.TryGetProperty("area", out var area) ? area.GetString() : null,
+        Shared = item.TryGetProperty("shared", out var shared) && shared.GetBoolean(),
+        Elevated = item.TryGetProperty("elevated", out var elevated) && elevated.GetBoolean(),
+    };
 
     private static string Id(JsonElement item) => item.GetProperty("id").GetString()!;
 

@@ -132,7 +132,17 @@ Operational Email's Template defaults and Signatures tabs and the Administration
 
 The eleven `Admin:` abilities replace the former administrator-only routes, one per functional area, so each area can be delegated without full administrative access: email template defaults and signatures, facility locations, email contacts, network orders and circuits, internal assets, RSS sources and keywords, resource allocation settings (home base and equipment categories), AI/SMTP and LLM settings, backup and restore, danger zone, and the legacy `/api/v1/admin/*` API. They are granted to no role by default; administrators hold them through `system.admin`.
 
-Operations that stay `system.admin`-only: granting `system.admin`, editing a role that holds it, assigning or managing accounts that hold an elevated role (`system.admin` or any `identity.*` management ability, including `identity.roles.delete`), deleting a role that holds `system.admin`, and administrator-assisted resets of individual accounts.
+Operations that stay `system.admin`-only: granting `system.admin` or any other elevated permission (see below), editing a role that holds `system.admin`, assigning or managing accounts that hold an elevated role, deleting a role that holds `system.admin`, and administrator-assisted resets of individual accounts.
+
+### Feature areas and moderators
+
+The catalog groups feature permissions into **areas** (`areas` in `contracts/permission_catalog.json`): `aiops`, `email`, `logbook`, `regional`, `reports`, `resources`, and `threat`. Each page, tab, or action may carry `area`; `page.admin` is `shared` (includable in any area's roles). Each area names a moderator permission, `<area>.admin` (for example `resources.admin`, "Admin: Moderate Resource Allocation").
+
+**Elevated** permissions (`elevated: true`) are conferred only by full administrators: `system.admin`, the five `identity.*` abilities, and every area moderator permission. A role holding one is an *elevated role*, and accounts holding an elevated role are *protected*: only `system.admin` holders can change them. Non-administrator role editors cannot add an elevated permission to a role, even one they hold; elevated permissions a role already has may stay.
+
+An **area role** is a role whose permissions are all in one area (or shared), with at least one in that area and none elevated. A moderator of that area (holder of its `<area>.admin`) may add or remove an area role on any unprotected account when the moderator holds every permission and site type the role grants. Moderators reach `GET /user-admin/users` (a reduced directory), `GET /user-admin/roles` (the roles they may assign), and `PUT /user-admin/users/{username}/roles` (only added and removed roles are checked, so other roles on the account must stay unchanged); their own role also needs `page.admin` and `tab.admin.users`. They cannot invite, disable, reset, or edit accounts, and they cannot create a moderator: their own `<area>.admin` is elevated. Adding an area is a catalog edit; new moderator IDs are granted to no role, so no migration is needed. No moderator roles are seeded.
+
+`reports.generate`, `reports.dispatch`, and `email.send` cover both dashboard briefs and the report builder, so they stay outside every area until they are split (which needs new IDs and a data migration); a briefs area does not exist yet.
 
 ## Default roles
 
@@ -151,7 +161,8 @@ Role editors and user managers who do not hold `system.admin`:
 
 - can grant only permission IDs and site types they hold themselves;
 - cannot grant `system.admin` or edit a role that holds it;
-- cannot assign a role that holds `system.admin` or an elevated identity ability, and cannot manage accounts that hold one;
+- cannot grant elevated permissions (identity management or area moderation) to a role;
+- cannot assign an elevated role and cannot manage accounts that hold one (user administrators assign any other role; area moderators only their area's roles);
 - cannot delete a role that holds `system.admin`.
 
 **Deleting roles** needs `identity.roles.delete` (separate from `identity.roles.manage`; granted to no role by default). A role can be deleted only when no user is assigned to it and no pending invitation names it; otherwise the API returns 409 with the counts. The built-in `admin`, `analyst`, `viewer`, and `user-admin` roles cannot be deleted because the seeder recreates them at startup. Deletion removes the role's permissions and site types and is audited as `role_deleted`. Shift-log entries keep the deleted role's name as history.

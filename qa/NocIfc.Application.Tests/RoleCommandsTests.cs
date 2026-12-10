@@ -146,6 +146,24 @@ public sealed class RoleCommandsTests
         Assert.Equal(["busy"], store.Deleted);
     }
 
+    [Fact]
+    public async Task DelegatedEditorCannotAddElevatedPermissionsEvenWhenHoldingThem()
+    {
+        var store = new StubRoleStore([new RoleDefinition(1, "helpdesk", ["identity.users.manage", "page.admin"], [])]);
+        var editor = TestIdentity.User(2, "editor", null, [], ["page.admin", "identity.roles.manage", "identity.users.manage", "resources.admin"], []);
+
+        foreach (var permission in new[] { "identity.roles.manage", "resources.admin" })
+        {
+            var error = await Assert.ThrowsAsync<RoleCommandException>(() => Commands(store).CreateAsync(
+                editor, new RoleDefinitionInput("new-mods", ["page.admin", permission], []), CancellationToken.None));
+            Assert.Equal(403, error.StatusCode);
+            Assert.Equal("system.admin", error.Permission);
+        }
+        // An elevated permission the role already holds may stay while other grants change.
+        Assert.True(await Commands(store).UpdateAsync(
+            editor, "helpdesk", new RoleDefinitionInput("helpdesk", ["identity.users.manage"], []), CancellationToken.None));
+    }
+
     private static RoleCommands Commands(StubRoleStore store) =>
         new(store, store, new SiteTypeQueries(new StubSiteTypeDirectory(["NOC", "SOC"])));
 

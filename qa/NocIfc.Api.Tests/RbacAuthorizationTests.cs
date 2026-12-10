@@ -72,6 +72,33 @@ public sealed class RbacAuthorizationTests
     }
 
     [Fact]
+    public async Task AreaModerationIsCatalogDrivenAndElevated()
+    {
+        var catalog = PermissionCatalog.Value;
+        var declared = catalog.GetProperty("areas").EnumerateArray().Select(area => area.GetProperty("id").GetString()!).ToHashSet();
+        Assert.NotEmpty(declared);
+        foreach (var area in declared)
+        {
+            var moderator = PermissionCatalog.AdminPermissionFor(area)!;
+            Assert.True(PermissionCatalog.ContainsId(moderator));
+            Assert.True(PermissionCatalog.IsElevated(moderator));
+            Assert.Equal(area, PermissionCatalog.AreaFor(moderator));
+        }
+        Assert.All(PermissionCatalog.AllIds.Select(PermissionCatalog.AreaFor).OfType<string>(), area => Assert.Contains(area, declared));
+
+        // Role assignment opens for any moderator; everything else on the users screen stays with user administrators.
+        var routes = Routes().Where(route => route.Method.DeclaringType == typeof(UserAdminController)).ToArray();
+        var moderatorUser = User(["page.admin", "tab.admin.users", "resources.admin"]);
+        foreach (var route in routes)
+        {
+            var allowed = await AuthorizeAsync(moderatorUser, route.Filters) is null;
+            var assignment = route.Method.Name is nameof(UserAdminController.ReplaceUserRoles)
+                or nameof(UserAdminController.ListUsers) or nameof(UserAdminController.ListAssignableRoles);
+            Assert.Equal(assignment, allowed);
+        }
+    }
+
+    [Fact]
     public async Task RoleDeletionNeedsItsOwnPermissionSeparateFromRoleManagement()
     {
         var delete = Routes().Single(route => route.Method.Name == nameof(UserAdminController.DeleteRole));

@@ -15,6 +15,7 @@ import { hasActionPermission, isAdministrator, type PermissionUser } from "../..
 import { toast } from "../../utils/toast";
 import { SearchableMultiSelect } from "../../components/SearchableMultiSelect";
 import { RoleEditor, type RoleRecord } from "./RoleEditor";
+import type { Catalog } from "./RoleGrants";
 
 /** Sanitized directory row returned by the user-administration API. */
 type UserRecord = {
@@ -33,6 +34,8 @@ type UserRecord = {
   last_login_at?: string | null;
   last_activity_at?: string | null;
   invitation_pending?: boolean;
+  /** Holds an elevated role (administrator, user administrator, or area moderator): only a full administrator may change it. */
+  protected?: boolean;
 };
 type Invitation = { id: number; username: string; email: string; role: string; expires_at?: string | null };
 type ResetRequest = { id: number; user_id: number; username: string; full_name?: string | null; account_type: string; email?: string | null; email_verified: boolean };
@@ -64,11 +67,16 @@ export function UsersSection({ user }: { user: AdminUser | null }) {
   const canManageRoles = hasActionPermission(user, "identity.roles.manage");
   const canReviewRecovery = hasActionPermission(user, "identity.recovery.review");
   const canApproveEmail = hasActionPermission(user, "identity.recovery-email.approve");
+  const catalogQuery = useQuery({ queryKey: ["permission-catalog"], queryFn: () => api.get<Catalog>("/permissions/catalog").then(r => r.data), staleTime: 300000 });
+  const catalog = catalogQuery.data;
+  // Area moderators assign their area's roles without the rest of user management.
+  const canModerate = !canManageUsers && Boolean(catalog?.areas.some(area => hasActionPermission(user, area.admin_permission)));
+  const elevated = useMemo(() => new Set([...(catalog?.actions ?? []), ...(catalog?.pages ?? [])].filter(item => item.elevated).map(item => item.id)), [catalog]);
 
   const rolesQuery = useQuery({
     queryKey: ["admin-roles"],
     queryFn: () => api.get<RoleRecord[]>("/user-admin/roles").then(r => r.data),
-    enabled: canManageUsers,
+    enabled: canManageUsers || canModerate,
   });
   const roleDefinitionsQuery = useQuery({
     queryKey: ["admin-role-definitions"],
@@ -77,7 +85,7 @@ export function UsersSection({ user }: { user: AdminUser | null }) {
   });
   const roles = rolesQuery.data || roleDefinitionsQuery.data || [];
 
-  if (!canManageUsers && !canManageRoles && !canReviewRecovery && !canApproveEmail) {
+  if (!canManageUsers && !canModerate && !canManageRoles && !canReviewRecovery && !canApproveEmail) {
     return (
       <div className="grid gap-5">
         <SectionHeader title="Users & roles" />
@@ -90,12 +98,12 @@ export function UsersSection({ user }: { user: AdminUser | null }) {
     <div className="grid gap-5">
       <SectionHeader title="Users & roles" description="People and display accounts, invitations, account-recovery reviews, and role permissions." />
       {canManageUsers && <CreateAccounts user={user} roles={roles} />}
-      {canManageUsers && <Directory user={user} roles={roles} />}
+      {(canManageUsers || canModerate) && <Directory user={user} roles={rolesQuery.data || []} assignOnly={!canManageUsers} />}
       {canManageUsers && <Invitations />}
       {(canReviewRecovery || canApproveEmail) && <SecurityRequests user={user} canReviewRecovery={canReviewRecovery} canApproveEmail={canApproveEmail} />}
       {canManageRoles && (
         <RoleEditor roles={roles} canDelete={hasActionPermission(user, "identity.roles.delete")}
-          grantable={isAdministrator(user) ? null : new Set(user?.permissions ?? [])}
+          grantable={isAdministrator(user) ? null : new Set((user?.permissions ?? []).filter(id => !elevated.has(id)))}
           grantableSites={isAdministrator(user) ? null : new Set(user?.allowed_site_types ?? [])} />
       )}
     </div>
@@ -168,7 +176,8 @@ function CreateAccounts({ user, roles }: { user: AdminUser | null; roles: RoleRe
   );
 }
 
-function Directory({ user, roles }: { user: AdminUser | null; roles: RoleRecord[] }) {
+/** `roles` are the roles this user may assign. `assignOnly` (area moderators) shows only role assignment. */
+function Directory({ user, roles, assignOnly = false }: { user: AdminUser | null; roles: RoleRecord[]; assignOnly?: boolean }) {
   const usersQuery = useQuery({ queryKey: ["admin-users"], queryFn: () => api.get<UserRecord[]>("/user-admin/users").then(r => r.data) });
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
@@ -194,7 +203,7 @@ function Directory({ user, roles }: { user: AdminUser | null; roles: RoleRecord[
   }, [usersQuery.data, search, typeFilter, statusFilter]);
 
   return (
-    <Panel flush title="Account directory" description="Search and manage people and display accounts."
+    <Panel flush title="Account directory" description={assignOnly ? "Assign and remove the roles of the areas you moderate." : "Search and manage people and display accounts."}
       action={<Button size="icon-sm" variant="ghost" icon={RefreshCw} aria-label="Refresh accounts" onClick={() => usersQuery.refetch()} />}>
       <div className="grid gap-3 border-b border-line px-5 py-3 md:grid-cols-[minmax(0,2fr)_repeat(2,minmax(0,1fr))_auto] md:items-center">
         <div className="relative">
@@ -213,18 +222,20 @@ function Directory({ user, roles }: { user: AdminUser | null; roles: RoleRecord[
         <div className="p-5"><Notice tone="danger">{getApiErrorMessage(usersQuery.error, "Unable to load users.")}</Notice></div>
       ) : (
         <Table minWidth={980} compact>
-          <thead><tr><Th className="min-w-44">User</Th><Th>Account</Th><Th>Email / recovery</Th><Th>Roles</Th><Th>Status</Th><Th>Activity</Th><Th className="text-right">Actions</Th></tr></thead>
+          <thead><tr><Th className="min-w-44">User</Th>{!assignOnly && <><Th>Account</Th><Th>Email / recovery</Th></>}<Th>Roles</Th><Th>Status</Th>{!assignOnly && <><Th>Activity</Th><Th className="text-right">Actions</Th></>}</tr></thead>
           <tbody>
             {rows.map(row => {
-              // Non-administrators cannot change accounts holding a role they may not assign (administrator or user-admin roles).
-              const locked = !isAdmin && row.roles.some(name => !roles.some(role => role.name === name));
+              // Only full administrators change accounts holding an elevated role (administrator, user-admin, area moderator).
+              const locked = !isAdmin && Boolean(row.protected);
+              // Roles this user may not assign stay on the account unchanged and are listed beside the picker.
+              const fixed = isAdmin ? [] : row.roles.filter(name => !roles.some(role => role.name === name));
               return (
                 <tr key={row.id}>
                   <Td>
                     <p className="font-medium text-fg">{row.full_name || row.username}</p>
                     <p className="text-[11px] text-fg-muted">@{row.username}{row.job_title ? ` · ${row.job_title}` : ""}</p>
                   </Td>
-                  <Td>
+                  {!assignOnly && <><Td>
                     <Select aria-label={`Account type for ${row.username}`} value={row.account_type} disabled={changeType.isPending || locked} className="w-30"
                       onChange={e => changeType.mutate({ username: row.username, account_type: e.target.value })}>
                       <option value="individual">Individual</option><option value="display">Display</option>
@@ -234,19 +245,20 @@ function Directory({ user, roles }: { user: AdminUser | null; roles: RoleRecord[
                     <p className={row.email ? "text-fg-secondary" : "text-fg-muted"}>{row.email || "No email"}</p>
                     <Badge tone={row.email_status === "verified" ? "success" : "warning"} className="mt-1">{row.email_status.replace(/_/g, " ")}</Badge>
                     {row.pending_email && <p className="mt-1 text-[11px] text-fg-muted">Pending: {row.pending_email}</p>}
-                  </Td>
+                  </Td></>}
                   <Td>
                     <div className="w-52">
-                      <SearchableMultiSelect label={`Roles for ${row.username}`} value={row.roles} disabled={changeRoles.isPending || locked}
-                        options={[...new Set([...roles.map(role => role.name), ...row.roles])].map(name => ({ value: name, label: name }))}
-                        placeholder="No roles" onChange={next => changeRoles.mutate({ username: row.username, roles: next })} />
+                      <SearchableMultiSelect label={`Roles for ${row.username}`} value={row.roles.filter(name => !fixed.includes(name))} disabled={changeRoles.isPending || locked}
+                        options={[...new Set([...roles.map(role => role.name), ...row.roles])].filter(name => !fixed.includes(name)).map(name => ({ value: name, label: name }))}
+                        placeholder="No roles" onChange={next => changeRoles.mutate({ username: row.username, roles: [...fixed, ...next] })} />
+                      {fixed.length > 0 && <p className="mt-1 text-[11px] text-fg-muted">Also: {fixed.join(", ")}</p>}
                     </div>
                   </Td>
                   <Td>
                     <Badge tone={row.is_active ? "success" : "danger"}>{row.is_active ? "Active" : "Disabled"}</Badge>
                     {row.invitation_pending && <p className="mt-1 text-[11px] text-accent-yellow">Invitation pending</p>}
                   </Td>
-                  <Td className="text-[11px] whitespace-nowrap">
+                  {!assignOnly && <><Td className="text-[11px] whitespace-nowrap">
                     <p><span className="text-fg-muted">Sign-in</span> {when(row.last_login_at)}</p>
                     <p className="mt-0.5"><span className="text-fg-muted">Active</span> {when(row.last_activity_at)}</p>
                   </Td>
@@ -269,11 +281,11 @@ function Directory({ user, roles }: { user: AdminUser | null; roles: RoleRecord[
                           onClick={() => setResetting(row.username)} />
                       )}
                     </div>
-                  </Td>
+                  </Td></>}
                 </tr>
               );
             })}
-            {rows.length === 0 && <tr><Td colSpan={7} className="py-8 text-center text-fg-muted">No accounts match these filters.</Td></tr>}
+            {rows.length === 0 && <tr><Td colSpan={assignOnly ? 3 : 7} className="py-8 text-center text-fg-muted">No accounts match these filters.</Td></tr>}
           </tbody>
         </Table>
       )}

@@ -47,7 +47,7 @@ public sealed class UserAdminController(
     }
 
     [HttpPut("users/{username}/roles")]
-    [RequireAction("identity.users.manage")]
+    [RequireRoleAssignment]
     public async Task<IActionResult> ReplaceUserRoles(
         string username,
         [FromBody] RolesChangeRequest request,
@@ -213,7 +213,7 @@ public sealed class UserAdminController(
     }
 
     [HttpGet("users")]
-    [RequireAction("identity.users.manage")]
+    [RequireRoleAssignment]
     public async Task<ActionResult<IReadOnlyList<UserDirectoryResponse>>> ListUsers(
         CancellationToken cancellationToken)
     {
@@ -224,11 +224,14 @@ public sealed class UserAdminController(
         }
 
         var users = await userDirectoryQueries.ExecuteAsync(cancellationToken);
-        return Ok(users.Select(UserDirectoryResponse.From).ToArray());
+        var elevatedRoles = await roleQueries.ElevatedRoleNamesAsync(cancellationToken);
+        // Area moderators see only what role assignment needs: no email, contact, or activity details.
+        var full = user.Access.Has(RoleAccessPolicy.UserManagement);
+        return Ok(users.Select(entry => UserDirectoryResponse.From(entry, entry.Roles.Any(elevatedRoles.Contains), full)).ToArray());
     }
 
     [HttpGet("roles")]
-    [RequireAction("identity.users.manage")]
+    [RequireRoleAssignment]
     public async Task<ActionResult<IReadOnlyList<RoleResponse>>> ListAssignableRoles(
         CancellationToken cancellationToken)
     {

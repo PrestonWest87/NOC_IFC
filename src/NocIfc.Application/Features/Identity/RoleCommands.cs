@@ -29,6 +29,7 @@ public sealed class RoleCommands(
         ArgumentNullException.ThrowIfNull(actor);
         var role = Prepare(input);
         EnsureDelegation(actor, role);
+        EnsureNoNewElevated(actor, role, null);
         ValidatePermissions(role);
         var validSiteTypes = await siteTypes.ExecuteAsync(cancellationToken);
         ValidateSiteTypes(role.SiteTypes, validSiteTypes);
@@ -63,6 +64,7 @@ public sealed class RoleCommands(
                 "Only a full administrator can edit a role with full administrative access.", 403, permissionDenied: true);
         }
 
+        EnsureNoNewElevated(actor, role, current);
         ValidatePermissions(role, current);
         var validSiteTypes = await siteTypes.ExecuteAsync(cancellationToken);
         ValidateSiteTypes(role.SiteTypes, validSiteTypes, current.SiteTypes);
@@ -154,6 +156,24 @@ public sealed class RoleCommands(
         {
             throw new RoleCommandException(
                 "You cannot grant site types that your own role does not have.", 403, permissionDenied: true);
+        }
+    }
+
+    // Elevated permissions (identity management, area moderation) are conferred only by full administrators,
+    // even by role editors who hold them; ones a role already has may stay.
+    private static void EnsureNoNewElevated(AuthenticatedUser actor, RoleDefinition role, RoleDefinition? existing)
+    {
+        if (actor.IsAdministrator)
+        {
+            return;
+        }
+        var added = role.Permissions.FirstOrDefault(permission =>
+            PermissionCatalog.IsElevated(permission) && existing?.Permissions.Contains(permission, StringComparer.Ordinal) != true);
+        if (added is not null)
+        {
+            throw new RoleCommandException(
+                $"Only a full administrator can grant {PermissionCatalog.LabelFor(added)}.", 403, permissionDenied: true,
+                permission: EffectiveAccess.SystemAdmin);
         }
     }
 
