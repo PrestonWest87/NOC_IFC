@@ -4,7 +4,7 @@
 
 ## Purpose and access
 
-This controller keeps older `/api/v1/admin/*` URLs alive for existing UI/API callers. Class-level `RequireAdministrator` protects all operations, while custom role operations also call the application `RoleCommands` checks. It is a compatibility adapter, not the preferred endpoint home.
+This controller keeps older `/api/v1/admin/*` URLs alive for existing UI/API callers. Class-level `[RequireAction("admin.legacy-api")]` protects all operations, while custom role operations also call the application `RoleCommands` checks. It is a compatibility adapter, not the preferred endpoint home.
 
 ## Routes
 

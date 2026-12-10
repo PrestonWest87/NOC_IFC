@@ -32,7 +32,7 @@ function Hunting({ tabs }: { tabs: PageTab<TabId>[] }) {
       {tab === "ioc" && <IocTab />}
       {tab === "hunt" && <HuntTab />}
       {tab === "siem" && (
-        <SiemTab canSync={hasActionPermission(user, "Action: Manually Sync Data")} canTriage={hasActionPermission(user, "Action: Trigger AI Functions")} />
+        <SiemTab canSync={hasActionPermission(user, "data.sync")} canTriage={hasActionPermission(user, "ai.functions.trigger")} />
       )}
     </PageShell>
   );

@@ -4,7 +4,7 @@
 
 ## Route and authorization
 
-Base `/api/v1/operational-email`; class requires the Operational Email page. The page grant controls user composition, send/schedule/cancel, and history. Shared template-default edits and signature administration add `RequireAdministrator`; admin signature list includes inactive signatures.
+Base `/api/v1/operational-email`; class requires `page.operational-email`, which covers templates, drafts, schedules, and history. `POST /send` also requires `email.operational.send`; `POST /schedule` and `DELETE /scheduled/{id}` require `email.operational.schedule`. Shared template-default edits and signature administration require `email.templates.manage`.
 
 ## Endpoints
 

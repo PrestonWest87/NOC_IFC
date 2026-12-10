@@ -24,8 +24,8 @@ export type ResourceSite = {
 export type SiteStatus = "DOWN" | "DEGRADED" | "GOOD";
 type HomeBase = { site_id: number | null; name: string };
 
-export const ALLOCATE = "Action: Allocate Resources";
-export const MANAGE = "Action: Manage Resources";
+export const ALLOCATE = "resources.allocate";
+export const MANAGE = "resources.manage";
 
 type Color = [number, number, number, number];
 /** The three site statuses, most urgent first: red, yellow, green. */

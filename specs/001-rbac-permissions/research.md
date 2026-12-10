@@ -68,5 +68,10 @@ All Technical Context unknowns are resolved below. Each entry: Decision / Ration
 
 ## R13. Write endpoints guarded only by a page grant (FR-010)
 
-- **Decision**: Before the catalog is finalized, inventory every state-changing route (attribute and inline checks) whose only guard is a page grant. Each gets an ability ID that is added to the catalog and the frozen map, and the map grants it to roles holding that page, so no access is lost (FR-017). Known so far: Operational Email send / schedule / cancel (`email.operational.send`, `email.operational.schedule`). Record the full list here during task T003.
+- **Decision**: Before the catalog is finalized, inventory every state-changing route (attribute and inline checks) whose only guard is a page grant. Each gets an ability ID that is added to the catalog and the frozen map, and the map grants it to roles holding that page, so no access is lost (FR-017). Inventory result (T003, 2026-12-10): the only state-changing routes guarded solely by a page grant are in `OperationalEmailController` (class-level `[RequirePage("Operational Email")]`):
+  - `POST /operational-email/send` → `email.operational.send`
+  - `POST /operational-email/schedule` → `email.operational.schedule`
+  - `DELETE /operational-email/scheduled/{emailId}` → `email.operational.schedule`
+
+  All other write routes without an action attribute are either class-level `[RequireAdministrator]` (covered by the area permissions) or personal/public account routes (authentication, profile, recovery email, audit page-access records, restore status), which need no grant. Inline-checked commands (Shift Logbook, Resources, Facilities, Application Settings) already require an action grant.
 - **Rationale**: New abilities found after the conversion migration would need a second data migration.

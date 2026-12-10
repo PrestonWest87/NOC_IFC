@@ -7,7 +7,7 @@ namespace NocIfc.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/keyword-analysis")]
-[RequirePage("Keyword Analysis")]
+[RequirePage("page.keyword-analysis")]
 public sealed class KeywordAnalysisController(
     KeywordAnalysisQueries queries,
     KeywordAnalysisCommands commands) : ControllerBase
@@ -137,7 +137,7 @@ public sealed class KeywordAnalysisController(
     }
 
     [HttpPost("recategorize")]
-    [RequireAction("Action: Trigger AI Functions")]
+    [RequireAction("ai.functions.trigger")]
     public async Task<IActionResult> Recategorize(CancellationToken cancellationToken) =>
         Ok(KeywordRecategorizationResponse.From(await commands.RecategorizeAsync(cancellationToken)));
 }

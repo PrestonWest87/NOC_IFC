@@ -4,7 +4,7 @@
 
 ## Route and authorization
 
-Base route `/api/v1/threat`; class requires the Threat Telemetry page. Each read/sync operation has a feature tab grant; manual synchronization also requires `Action: Manually Sync Data`. The Elastic sync/triage routes use the Reporting -> Elastic SIEM Report tab rather than Threat Telemetry.
+Base route `/api/v1/threat`; class requires the Threat Telemetry page. Each read/sync operation has a feature tab grant; manual synchronization also requires `data.sync`. The Elastic sync/triage routes use the Reporting -> Elastic SIEM Report tab rather than Threat Telemetry.
 
 ## Endpoints
 

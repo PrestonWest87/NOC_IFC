@@ -18,6 +18,6 @@ Tab and settings-section definitions for every tabbed page, kept outside the laz
 | `REGIONAL_GRID_TABS`, `SHIFT_LOGBOOK_TABS`, `REPORTING_TABS`, `THREAT_HUNTING_TABS` | Regional Grid, Shift Logbook, Reporting, Threat Hunting | Explicit per-tab grants |
 | `KEYWORD_ANALYSIS_TABS` | Keyword Analysis | No tab grants |
 | `RESOURCES_TABS` | Resource Allocation | No tab grants |
-| `OPERATIONAL_EMAIL_TABS` | Operational Email | Template defaults and Signatures are administrator-only (`when`) |
-| `ADMIN_SECTIONS` | Administration | `Tab: Settings -> ...` grants; Resource Allocation has none, so only administrators see it; Audit Log has a dedicated grant |
+| `OPERATIONAL_EMAIL_TABS` | Operational Email | Template defaults and Signatures need `email.templates.manage` (`when`) |
+| `ADMIN_SECTIONS` | Administration | `tab.admin.*` permissions; Resource Allocation opens with `resources.settings.manage`; Audit Log has a dedicated tab |
 | `ACCOUNT_SECTIONS` | Account settings | Recovery email hidden for display accounts (`when`) |

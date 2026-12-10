@@ -30,18 +30,18 @@ export function ThreatTelemetryPage() {
 function Telemetry({ tabs }: { tabs: PageTab<TabId>[] }) {
   const { user } = useAuth();
   const [tab, setTab] = useTabParam(tabs);
-  const canSync = hasActionPermission(user, "Action: Manually Sync Data");
+  const canSync = hasActionPermission(user, "data.sync");
   // Article actions are served by the dashboard API, which also checks its page and Operational tab grants.
-  const dashboardArticles = hasPagePermission(user, "Global Dashboards") && hasActionPermission(user, "Tab: Dashboards -> Operational");
+  const dashboardArticles = hasPagePermission(user, "Global Dashboards") && hasActionPermission(user, "tab.dashboards.operational");
 
   return (
     <PageShell title="Threat Telemetry"
       tabs={tabs} activeTab={tab} onTabChange={setTab} width="full">
       {tab === "rss" && (
         <RssTab canSync={canSync} actions={{
-          canPin: dashboardArticles && hasActionPermission(user, "Action: Pin Articles"),
-          canBoost: dashboardArticles && hasActionPermission(user, "Action: Boost Threat Score"),
-          canBluf: dashboardArticles && hasActionPermission(user, "Action: Trigger AI Functions"),
+          canPin: dashboardArticles && hasActionPermission(user, "threat.articles.pin"),
+          canBoost: dashboardArticles && hasActionPermission(user, "threat.articles.boost"),
+          canBluf: dashboardArticles && hasActionPermission(user, "ai.functions.trigger"),
         }} />
       )}
       {tab === "kev" && <KevTab canSync={canSync} />}

@@ -113,9 +113,9 @@ function schedulesFromCsv(text: string, jobs: SchedulerJob[]): { key: string; sc
 
 /** Operational defaults, notification routing, risk-scoring overrides, and scheduler timing, each gated by its own action grant. */
 export function ApplicationSection({ user }: { user: PermissionUser | null }) {
-  const canManageApp = hasActionPermission(user, "Action: Manage Application Settings");
-  const canAdjustRisk = hasActionPermission(user, "Action: Adjust Risk Scoring Overrides");
-  const canManageScheduler = hasActionPermission(user, "Action: Manage Scheduler Settings");
+  const canManageApp = hasActionPermission(user, "settings.application.manage");
+  const canAdjustRisk = hasActionPermission(user, "risk.scoring.manage");
+  const canManageScheduler = hasActionPermission(user, "settings.scheduler.manage");
 
   return (
     <div className="grid gap-5">

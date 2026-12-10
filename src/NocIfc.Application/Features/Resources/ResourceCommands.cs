@@ -188,7 +188,7 @@ public sealed class ResourceCommands(IResourceStore store)
         var withStatus = sites.Select(site => site with { Status = ResourceSiteStatusRules.Resolve(site, equipment) }).ToArray();
         return user.IsAdministrator
             ? withStatus
-            : withStatus.Where(site => user.AllowedSiteTypes.Contains(site.LocationType, StringComparer.Ordinal)).ToArray();
+            : withStatus.Where(site => user.Access.CanAccessSiteType(site.LocationType)).ToArray();
     }
 
     /// <summary>Sets a visible fiber site's status; a site outside the user's scope is reported as not found.</summary>

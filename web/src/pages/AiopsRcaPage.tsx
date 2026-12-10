@@ -36,8 +36,8 @@ function Rca({ tabs }: { tabs: PageTab<TabId>[] }) {
   const [live, setLive] = useState(true);
   const [patternsRan, setPatternsRan] = useState(false);
   const can = (action: string) => hasActionPermission(user, action);
-  const canAnalyze = can("Action: Run RCA Analysis");
-  const permissions = { dispatch: can("Action: Dispatch RCA Tickets"), acknowledge: can("Action: Acknowledge RCA Alerts"), maintain: can("Action: Manage Site Maintenance") };
+  const canAnalyze = can("aiops.rca.run");
+  const permissions = { dispatch: can("aiops.tickets.dispatch"), acknowledge: can("aiops.alerts.acknowledge"), maintain: can("aiops.maintenance.manage") };
   const hasBoard = tabs.some(entry => entry.id === "board");
   const data = useRcaData({
     live,
@@ -62,7 +62,7 @@ function Rca({ tabs }: { tabs: PageTab<TabId>[] }) {
       </>}>
       {tab === "board" && <BoardTab data={data} permissions={permissions} canAnalyze={canAnalyze} />}
       {tab === "patterns" && <PatternsTab data={data} canAnalyze={canAnalyze} run={runPatterns} ran={patternsRan} />}
-      {tab === "global" && <GlobalTab canGenerate={can("Action: Generate Reports")} />}
+      {tab === "global" && <GlobalTab canGenerate={can("reports.generate")} />}
     </PageShell>
   );
 }

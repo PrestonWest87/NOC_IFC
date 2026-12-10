@@ -1,132 +1,177 @@
 # Permissions and Authorization
 
-This reference documents the shared permission contract in `contracts/permission_catalog.json`, enforced by backend authorization. The Python adapter is `src/core/permissions.py`; the C# API reads the same catalog. Permission names are exact, case-sensitive strings. Backend enforcement is authoritative; frontend checks control visibility and provide feedback, not security.
+This reference documents role-based access control (RBAC) in the C# runtime. The canonical catalog is [`contracts/permission_catalog.json`](../contracts/permission_catalog.json); `PermissionCatalog` (Application) adapts it, and API startup validates every permission ID used by a route attribute. Backend enforcement is authoritative; frontend checks only control visibility.
 
-## Permission layers
+## Model
 
-Each role stores three independent grant arrays:
+- **Permission**: a catalog entry with a stable `id` (what roles store and code checks, for example `aiops.alerts.acknowledge`) and a `key` (the display label, for example `Action: Acknowledge RCA Alerts`). Labels can be renamed without touching stored data. Kinds: page, tab, and ability (catalog `actions`).
+- **Role**: a name, a set of permission IDs (`role_permissions`), and a set of site types (`role_site_types`). A role's name has no authorization meaning.
+- **Role assignment**: a user holds zero or more roles (`user_roles`).
+- **Effective access**: the union of permission IDs and site types across the user's roles, resolved on every request and WebSocket revalidation (`EffectiveAccess`, built by `SqliteUserSessionResolver`). Changes apply on the next request without signing in again.
+- **Full administrative access**: the `system.admin` permission. Holders receive every catalog permission and every site type. The built-in `admin` role always holds it (the seeder re-adds it on startup).
+- **Last-administrator floor**: a role edit, role reassignment, or deactivation that would leave no active user holding `system.admin` is rejected with 409 `{"code": "last_administrator"}`.
 
-- **Pages** (`allowed_pages`) control route/workspace access.
-- **Tabs and actions** (`allowed_actions`) control individual sections and operations. Tab grants use the same storage array as action grants, but have separate `Tab:` keys.
-- **Site types** (`allowed_site_types`) limit facility-scoped AIOps data and mutations.
+Users with no roles can sign in and open only Account settings (`/account`).
 
-The built-in `admin` and `administrator` role names receive the administrator override in backend permission helpers. Non-administrator roles must carry each applicable grant explicitly. Several legacy `/api/v1/admin/*` routes are administrator-only even when a user has a matching Settings tab grant.
+## Pages
 
-## Page catalog
+A page permission opens the page and its read-only content. State-changing operations each require an ability.
 
-| Exact page key | Route | Scope |
-|---|---|---|
-| `Global Dashboards` | `/` | Operational and risk dashboards |
-| `Threat Telemetry` | `/threat-telemetry` | RSS, CISA KEV, cloud status, and perimeter crime |
-| `Regional Grid` | `/regional-grid` | Regional map, weather, and hazard analytics |
-| `Threat Hunting & IOCs` | `/threat-hunting` | IOC search, article pivots, and cached Elastic events |
-| `AIOps RCA` | `/aiops-rca` | Infrastructure alerts, correlation, and response |
-| `Shift Logbook` | `/shift-logbook` | Shift notes and handoff history |
-| `Reporting & Briefings` | `/reporting` | Reports, briefings, and report library |
-| `Operational Email` | `/operational-email` | Operational email templates, sends, schedules, and history |
-| `Resource Allocation` | `/resources` | Allocation board and equipment/field technician tracking |
-| `Settings & Admin` | `/admin` | Admin: reference data, application settings, user administration, audit history, and backups. Shown in navigation only with at least one `Tab: Settings -> ...` grant (or administrator). Personal settings are at `/account` and need no page grant. |
-| `Keyword Analysis` | `/#/keyword-analysis` | Scoring and category analytics |
+| ID | Label | Route | Scope |
+|---|---|---|---|
+| `page.dashboards` | Global Dashboards | `/` | Operational and risk dashboards. |
+| `page.threat-telemetry` | Threat Telemetry | `/threat-telemetry` | RSS, vulnerabilities, cloud outages, and crime. |
+| `page.regional-grid` | Regional Grid | `/regional-grid` | Geospatial site and hazard information. |
+| `page.threat-hunting` | Threat Hunting & IOCs | `/threat-hunting` | IOC search, pivots, and Elastic events. |
+| `page.aiops-rca` | AIOps RCA | `/aiops-rca` | Operational alerts, correlation, and RCA. |
+| `page.shift-logbook` | Shift Logbook | `/shift-logbook` | Shift notes and handoff history. |
+| `page.reporting` | Reporting & Briefings | `/reporting` | Reports, briefings, and shared reports. |
+| `page.operational-email` | Operational Email | `/operational-email` | Compose, send, schedule, and review operational email. |
+| `page.resources` | Resource Allocation | `/resources` | Allocation board and equipment/field technician tracking. |
+| `page.admin` | Settings & Admin | `/admin` | Application administration, user access, and audit history. |
+| `page.keyword-analysis` | Keyword Analysis | `/keyword-analysis` | Scoring and keyword analytics. |
 
-## Tab catalog
+The Administration page appears in navigation only with at least one `tab.admin.*` permission (or `resources.settings.manage`).
 
-| Workspace | Exact tab grant | UI tab value |
-|---|---|---|
-| Dashboards | `Tab: Dashboards -> Operational` | `0` |
-| | `Tab: Dashboards -> Global Risk` | `1` |
-| | `Tab: Dashboards -> Internal Risk` | `2` |
-| | `Tab: Dashboards -> Unified Brief` | `3` |
-| Threat Telemetry | `Tab: Threat Telemetry -> RSS Triage` | `0` |
-| | `Tab: Threat Telemetry -> CISA KEV` | `1` |
-| | `Tab: Threat Telemetry -> Cloud Services` | `2` |
-| | `Tab: Threat Telemetry -> Perimeter Crime` | `3` |
-| Regional Grid | `Tab: Regional Grid -> Geospatial Map` | `geospatial` |
-| | `Tab: Regional Grid -> Executive Dash` | `executive` |
-| | `Tab: Regional Grid -> Hazard Analytics` | `hazard` |
-| | `Tab: Regional Grid -> Location Matrix` | `matrix` |
-| | `Tab: Regional Grid -> Weather Alerts Log` | `alerts` |
-| | `Tab: Regional Grid -> Atmos Weather` | `atmos` |
-| Threat Hunting | `Tab: Threat Hunting -> Global IOC Matrix` | `ioc` |
-| | `Tab: Threat Hunting -> Deep Hunt Builder` | `hunt` |
-| | `Tab: Reporting -> Elastic SIEM Report` | `siem` |
-| AIOps RCA | `Tab: AIOps RCA -> Active Board` | `0` |
-| | `Tab: AIOps RCA -> Predictive Analytics` | `1` |
-| | `Tab: AIOps RCA -> Global Correlation` | `2` |
-| Shift Logbook | `Tab: Shift Log -> Active Shift` | `active` |
-| | `Tab: Shift Log -> History` | `history` |
-| Reporting | `Tab: Reporting -> Daily Fusion` | `0` |
-| | `Tab: Reporting -> Report Builder` | `1` |
-| | `Tab: Reporting -> Shared Library` | `2` |
-| Settings | `Tab: Settings -> Facility Locations` | `facilities` |
-| | `Tab: Settings -> Email Contacts` | `email-contacts` |
-| | `Tab: Settings -> Network Orders & Circuits` | `network-orders` |
-| | `Tab: Settings -> Internal Assets` | `assets` |
-| | `Tab: Settings -> RSS Sources` | `rss` |
-| | `Tab: Settings -> AI & SMTP` | `ai-smtp` |
-| | `Tab: Settings -> Application Settings` | `application` |
-| | `Tab: Settings -> Users & Roles` | `users` |
-| | `Tab: Settings -> Audit Log` | `audit-log` |
-| | `Tab: Settings -> Backup & Restore` | `backup` |
-| | `Tab: Settings -> Danger Zone` | `danger` |
+## Tabs
 
-## Action catalog
+| Workspace | ID | Label | UI tab value |
+|---|---|---|---|
+| Dashboards | `tab.dashboards.operational` | Tab: Dashboards -> Operational | `0` |
+| Dashboards | `tab.dashboards.global-risk` | Tab: Dashboards -> Global Risk | `1` |
+| Dashboards | `tab.dashboards.internal-risk` | Tab: Dashboards -> Internal Risk | `2` |
+| Dashboards | `tab.dashboards.unified-brief` | Tab: Dashboards -> Unified Brief | `3` |
+| Threat Telemetry | `tab.threat-telemetry.rss` | Tab: Threat Telemetry -> RSS Triage | `0` |
+| Threat Telemetry | `tab.threat-telemetry.cisa-kev` | Tab: Threat Telemetry -> CISA KEV | `1` |
+| Threat Telemetry | `tab.threat-telemetry.cloud` | Tab: Threat Telemetry -> Cloud Services | `2` |
+| Threat Telemetry | `tab.threat-telemetry.crime` | Tab: Threat Telemetry -> Perimeter Crime | `3` |
+| Regional Grid | `tab.regional-grid.geospatial` | Tab: Regional Grid -> Geospatial Map | `geospatial` |
+| Regional Grid | `tab.regional-grid.executive` | Tab: Regional Grid -> Executive Dash | `executive` |
+| Regional Grid | `tab.regional-grid.hazard` | Tab: Regional Grid -> Hazard Analytics | `hazard` |
+| Regional Grid | `tab.regional-grid.matrix` | Tab: Regional Grid -> Location Matrix | `matrix` |
+| Regional Grid | `tab.regional-grid.alerts` | Tab: Regional Grid -> Weather Alerts Log | `alerts` |
+| Regional Grid | `tab.regional-grid.atmos` | Tab: Regional Grid -> Atmos Weather | `atmos` |
+| Threat Hunting | `tab.threat-hunting.ioc` | Tab: Threat Hunting -> Global IOC Matrix | `ioc` |
+| Threat Hunting | `tab.threat-hunting.hunt` | Tab: Threat Hunting -> Deep Hunt Builder | `hunt` |
+| Threat Hunting | `tab.threat-hunting.siem` | Tab: Reporting -> Elastic SIEM Report | `siem` |
+| AIOps RCA | `tab.aiops-rca.board` | Tab: AIOps RCA -> Active Board | `0` |
+| AIOps RCA | `tab.aiops-rca.predictive` | Tab: AIOps RCA -> Predictive Analytics | `1` |
+| AIOps RCA | `tab.aiops-rca.correlation` | Tab: AIOps RCA -> Global Correlation | `2` |
+| Shift Logbook | `tab.shift-logbook.active` | Tab: Shift Log -> Active Shift | `active` |
+| Shift Logbook | `tab.shift-logbook.history` | Tab: Shift Log -> History | `history` |
+| Reporting | `tab.reporting.daily-fusion` | Tab: Reporting -> Daily Fusion | `0` |
+| Reporting | `tab.reporting.builder` | Tab: Reporting -> Report Builder | `1` |
+| Reporting | `tab.reporting.library` | Tab: Reporting -> Shared Library | `2` |
+| Administration | `tab.admin.facilities` | Tab: Settings -> Facility Locations | `facilities` |
+| Administration | `tab.admin.email-contacts` | Tab: Settings -> Email Contacts | `email-contacts` |
+| Administration | `tab.admin.network-orders` | Tab: Settings -> Network Orders & Circuits | `network-orders` |
+| Administration | `tab.admin.assets` | Tab: Settings -> Internal Assets | `assets` |
+| Administration | `tab.admin.rss` | Tab: Settings -> RSS Sources | `rss` |
+| Administration | `tab.admin.ai-smtp` | Tab: Settings -> AI & SMTP | `ai-smtp` |
+| Administration | `tab.admin.application` | Tab: Settings -> Application Settings | `application` |
+| Administration | `tab.admin.users` | Tab: Settings -> Users & Roles | `users` |
+| Administration | `tab.admin.audit-log` | Tab: Settings -> Audit Log | `audit-log` |
+| Administration | `tab.admin.backup` | Tab: Settings -> Backup & Restore | `backup` |
+| Administration | `tab.admin.danger` | Tab: Settings -> Danger Zone | `danger` |
 
-| Exact action key | Purpose |
-|---|---|
-| `Action: Pin Articles` | Pin and unpin articles |
-| `Action: Boost Threat Score` | Manually adjust an article score |
-| `Action: Manually Sync Data` | Trigger supported external data synchronization |
-| `Action: Generate Reports` | Generate or regenerate reports and briefs |
-| `Action: Generate Risk Snapshot` | Run the internal asset-risk calculation |
-| `Action: Run RCA Analysis` | Run root-cause analysis and correlation |
-| `Action: Clear AIOps Data` | Delete timeline events or SolarWinds alert data |
-| `Action: Dispatch Exec Report` | Send or broadcast reports and briefs; also gates selected report-library operations |
-| `Action: Send Email` | Send an arbitrary operational email |
-| `Action: Submit Shift Log` | Create, edit, or delete the caller's shift-log entries |
-| `Action: Manage Shift Logs` | Edit or delete another user's shift-log entries |
-| `Action: Dispatch RCA Tickets` | Change investigation/dispatch workflow and generate or send RCA tickets |
-| `Action: Acknowledge RCA Alerts` | Acknowledge or resolve RCA alerts |
-| `Action: Manage Site Maintenance` | Change site maintenance state and ETR |
-| `Action: Adjust Risk Scoring Overrides` | Change risk mode, baselines, overrides, offsets, and countermeasures |
-| `Action: Manage Scheduler Settings` | Change validated scheduler timing |
-| `Action: Manage Application Settings` | Change global defaults, alert destinations, and external integration settings |
-| `Action: Manage Users` | Create and manage individual/display accounts |
-| `Action: Manage Roles` | Create roles and edit permission grants |
-| `Action: Review Account Recovery Requests` | Approve or deny password-reset requests |
-| `Action: Approve Recovery Email Changes` | Approve or deny recovery-email changes |
-| `Action: Trigger AI Functions` | **Legacy compatibility grant.** New operations use narrower action grants where available. |
+Operational Email's Template defaults and Signatures tabs and the Administration Resource Allocation section are not catalog tabs; they open with `email.templates.manage` and `resources.settings.manage`.
 
-`Action: Trigger AI Functions` remains a recognized legacy key. Current routes still use it for BLUF generation, SIEM triage, keyword recategorization, and scoring-rationale actions. It does not replace the narrower `Action: Generate Reports`, email, scheduler, risk, user, or recovery grants.
+## Abilities
 
-## Default role behavior
+| ID | Label | Group | Purpose |
+|---|---|---|---|
+| `threat.articles.pin` | Action: Pin Articles | Threat Telemetry | Pin and unpin articles. |
+| `threat.articles.boost` | Action: Boost Threat Score | Threat Telemetry | Manually change an article score. |
+| `data.sync` | Action: Manually Sync Data | Data Operations | Manually trigger external data synchronization. |
+| `reports.generate` | Action: Generate Reports | Reports and AI | Generate or regenerate operational reports and briefs. |
+| `risk.snapshot.generate` | Action: Generate Risk Snapshot | Risk Operations | Run the internal asset-risk calculation. |
+| `aiops.rca.run` | Action: Run RCA Analysis | AIOps RCA | Run root-cause analysis and correlation. |
+| `aiops.data.clear` | Action: Clear AIOps Data | AIOps RCA | Delete timeline events or active alert data. |
+| `reports.dispatch` | Action: Dispatch Exec Report | Reports and Email | Send or broadcast executive and generated reports. |
+| `email.send` | Action: Send Email | Reports and Email | Send an arbitrary operational email. |
+| `logbook.entries.submit` | Action: Submit Shift Log | Shift Logbook | Create, edit, or delete shift-log entries. |
+| `logbook.entries.manage` | Action: Manage Shift Logs | Shift Logbook | Edit or delete entries created by other users. |
+| `aiops.tickets.dispatch` | Action: Dispatch RCA Tickets | AIOps RCA | Investigate, dispatch, and send RCA tickets. |
+| `aiops.alerts.acknowledge` | Action: Acknowledge RCA Alerts | AIOps RCA | Acknowledge or resolve RCA alerts. |
+| `aiops.maintenance.manage` | Action: Manage Site Maintenance | AIOps RCA | Change site maintenance status and ETR. |
+| `resources.allocate` | Action: Allocate Resources | Resource Allocation | Assign equipment and technicians to sites and change their status. |
+| `resources.manage` | Action: Manage Resources | Resource Allocation | Add, edit, and delete equipment and technician records. |
+| `risk.scoring.manage` | Action: Adjust Risk Scoring Overrides | Application Settings | Change scoring modes, baselines, overrides, and risk offsets. |
+| `settings.scheduler.manage` | Action: Manage Scheduler Settings | Application Settings | Change validated scheduler timing settings. |
+| `settings.application.manage` | Action: Manage Application Settings | Application Settings | Change global defaults, alert destinations, and external integration settings. |
+| `identity.users.manage` | Action: Manage Users | Users and Recovery | Create and manage individual and display accounts. |
+| `identity.roles.delete` | Action: Delete Roles | Users and Recovery | Delete custom roles that have no assigned users or pending invitations. |
+| `identity.roles.manage` | Action: Manage Roles | Users and Recovery | Create roles and edit permission grants. |
+| `identity.recovery.review` | Action: Review Account Recovery Requests | Users and Recovery | Approve or deny password-reset requests. |
+| `identity.recovery-email.approve` | Action: Approve Recovery Email Changes | Users and Recovery | Approve or deny recovery-email changes. |
+| `system.admin` | System: Full Administrative Access | System | Every permission and every site type, including granting full administrative access. |
+| `email.operational.send` | Action: Send Operational Email | Operational Email | Send operational email and linked follow-ups. |
+| `email.operational.schedule` | Action: Schedule Operational Email | Operational Email | Schedule and cancel scheduled operational email. |
+| `email.templates.manage` | Admin: Manage Email Template Defaults & Signatures | Administration | Edit shared Operational Email template defaults and signatures. |
+| `settings.facilities.manage` | Admin: Manage Facility Locations | Administration | Replace and edit facility locations and site contacts. |
+| `settings.email-contacts.manage` | Admin: Manage Email Contacts | Administration | Replace Fiber and ONPAGE email contact directories. |
+| `settings.network-orders.manage` | Admin: Manage Network Orders & Circuits | Administration | Replace the network order and circuit directory. |
+| `settings.assets.manage` | Admin: Manage Internal Assets | Administration | Import hardware and software asset inventories. |
+| `resources.settings.manage` | Admin: Manage Resource Allocation Settings | Administration | Change the resource home base and equipment categories. |
+| `settings.rss.manage` | Admin: Manage RSS Sources & Keywords | Administration | Bulk edit, import, and delete RSS feeds and keyword weights. |
+| `settings.ai-smtp.manage` | Admin: Manage AI, SMTP & LLM Settings | Administration | Change AI provider, SMTP, and LLM connection settings. |
+| `backup.manage` | Admin: Backup & Restore | Administration | Create, download, delete, stage, and restore backups. |
+| `danger-zone.execute` | Admin: Danger Zone Operations | Administration | Delete records, clear tables, and run database maintenance. |
+| `admin.legacy-api` | Admin: Legacy Administrator API | Administration | Use the retained /api/v1/admin/* compatibility routes. |
+| `ai.functions.trigger` | Action: Trigger AI Functions | Legacy | Legacy grant; migrate to narrower report-generation permissions. |
 
-Bootstrap behavior is defined in `src/core/bootstrap.py`:
+`ai.functions.trigger` remains a legacy compatibility ability used by BLUF generation, SIEM triage, keyword recategorization, and scoring-rationale actions.
 
-- **`admin`** receives all page, action, and tab keys plus the current default/database site-type catalog. The runtime administrator override also applies to the `administrator` role name.
-- **`analyst`** is seeded with operational pages except Settings & Admin and Operational Email, the non-Settings operational tab grants, a selected operational action set, and the current site-type catalog. The one-time permission-catalog migration resets the built-in analyst role to this baseline and conservatively replaces the legacy AI grant on other roles; later startups do not union grants.
-- **`viewer`** receives Global Dashboards and Regional Grid, with the Operational dashboard and Geospatial Map tabs, and the current site-type catalog.
-- **`user-admin`** receives Settings & Admin, the Users & Roles tab, user management, password-reset review, and recovery-email approval grants; it has no site-type grants or Audit Log access unless an administrator grants that tab.
+### Administration areas
 
-Custom roles are not broadened on normal startup. Role creation validates grants against the current catalog. Delegated role editors cannot grant permissions or site types they do not hold, cannot assign administrator/elevated user-administration roles, and cannot edit the built-in administrator role. Existing legacy site-type grants can be retained or removed during an edit; new site-type grants must be in the live catalog.
+The eleven `Admin:` abilities replace the former administrator-only routes, one per functional area, so each area can be delegated without full administrative access: email template defaults and signatures, facility locations, email contacts, network orders and circuits, internal assets, RSS sources and keywords, resource allocation settings (home base and equipment categories), AI/SMTP and LLM settings, backup and restore, danger zone, and the legacy `/api/v1/admin/*` API. They are granted to no role by default; administrators hold them through `system.admin`.
 
-`Resource Allocation` was renamed from the `Resource Management` page key; the `RenameResourceManagementGrant` migration renames that grant in existing roles, so roles that had the old page keep access. It was added after the one-time catalog conversion, so roles that never had either key do not receive it; administrators grant it explicitly. Its actions are `Action: Allocate Resources` (assign equipment and techs to sites and change their status) and `Action: Manage Resources` (add, edit, and delete equipment and tech records). A freshly seeded `analyst` role includes the page and `Action: Allocate Resources`; `Action: Manage Resources` is never granted by default.
+Operations that stay `system.admin`-only: granting `system.admin`, editing a role that holds it, assigning or managing accounts that hold an elevated role (`system.admin` or any `identity.*` management ability, including `identity.roles.delete`), deleting a role that holds `system.admin`, and administrator-assisted resets of individual accounts.
 
-`Operational Email` is excluded from the default analyst baseline because it sends external messages. Administrators receive it through the normal full-access override; other roles receive access only when an administrator grants the page. That single page grant authorizes all operational-email page functions. Editing shared template defaults additionally requires the built-in administrator role; page-authorized users may still customize each message before sending or scheduling it. Fiber Maintenance subject/message text is rendered from shared defaults per company to keep circuit details isolated.
+## Default roles
+
+`DatabaseSeeder` creates missing built-in roles and never overwrites operator edits, except that `admin` always keeps `system.admin`:
+
+- **`admin`**: `system.admin`. The bootstrap `admin` user is assigned this role when it is created.
+- **`analyst`**: every page except `page.admin` and `page.operational-email`, all non-administration tabs, and `threat.articles.pin`, `threat.articles.boost`, `data.sync`, `logbook.entries.submit`, `aiops.tickets.dispatch`, `aiops.alerts.acknowledge`, `aiops.maintenance.manage`, `risk.snapshot.generate`, `aiops.rca.run`, `resources.allocate`; all current site types.
+- **`viewer`**: `page.dashboards`, `page.regional-grid`, `tab.dashboards.operational`, `tab.regional-grid.geospatial`; all current site types.
+- **`user-admin`**: `page.admin`, `tab.admin.users`, `identity.users.manage`, `identity.recovery.review`, `identity.recovery-email.approve`; no site types.
+
+`page.operational-email` is never granted by default because it reaches external recipients; sending and scheduling are separate abilities (`email.operational.send`, `email.operational.schedule`).
+
+## Delegation
+
+Role editors and user managers who do not hold `system.admin`:
+
+- can grant only permission IDs and site types they hold themselves;
+- cannot grant `system.admin` or edit a role that holds it;
+- cannot assign a role that holds `system.admin` or an elevated identity ability, and cannot manage accounts that hold one;
+- cannot delete a role that holds `system.admin`.
+
+**Deleting roles** needs `identity.roles.delete` (separate from `identity.roles.manage`; granted to no role by default). A role can be deleted only when no user is assigned to it and no pending invitation names it; otherwise the API returns 409 with the counts. The built-in `admin`, `analyst`, `viewer`, and `user-admin` roles cannot be deleted because the seeder recreates them at startup. Deletion removes the role's permissions and site types and is audited as `role_deleted`. Shift-log entries keep the deleted role's name as history.
+
+Role writes validate newly added permission IDs against the catalog. IDs a role already stores that the catalog no longer has (for example from a newer backup) are kept, ignored by authorization, and listed as `unknown_permissions` in role responses and the role editor.
 
 ## Enforcement by boundary
 
 | Boundary | Enforcement |
 |---|---|
-| HTTP authentication | Middleware authenticates protected `/api/v1/*` requests from a Bearer token; query-string tokens are not accepted, and sessions expire 24 hours after sign-in. Public auth/recovery, health/readiness, and restore-status routes are explicit exceptions. |
-| Page/tab/action | Router and handler dependencies check exact catalog keys. A 401 means no valid active session; a 403 means the session is valid but a required grant is missing. |
-| Operational Email | Every `/operational-email/*` route requires the `Operational Email` page grant. Shared template-default updates also require an administrator role; sending, scheduling, cancellation, and message-level edits have no separate action grant. |
-| Resource Allocation | Every `/resources/*` route requires the `Resource Allocation` page grant. Equipment and personnel create/update/delete require `Action: Manage Resources`; the `/assignment` routes require `Action: Allocate Resources` or `Action: Manage Resources`; `PUT /resources/home-base` requires an administrator role. |
-| Email Contacts | Directory reads require the Settings & Admin page and `Tab: Settings -> Email Contacts`; Fiber/ONPAGE contact replacements require an administrator role. |
-| Network Orders & Circuits | Directory reads require the Settings & Admin page and `Tab: Settings -> Network Orders & Circuits`; table replacement requires an administrator role. |
-| Legacy administrator API | The `/api/v1/admin/*` router requires the built-in administrator role. New delegated user and application-settings routes use finer-grained grants. |
-| AIOps site scope | Non-administrators' alert, timeline, grid, location, and WebSocket data are filtered to names whose site type is in `allowed_site_types`. Mutations validate the target site or every alert ID. Global RCA reports require all site types. |
-| WebSocket | Requires an active session, `AIOps RCA` page, and `Tab: AIOps RCA -> Active Board`. Sessions/grants are revalidated; client `INVESTIGATING_UPDATE` and `RCA_UPDATE` commands require `Action: Dispatch RCA Tickets`. |
-| Role editor | `/permissions/catalog` is available to any authenticated user; user/role administration writes enforce their separate actions and the delegation limits above. |
-| Audit Log | `GET /audit-log` requires Settings & Admin and `Tab: Settings -> Audit Log`; administrators receive the built-in override. Page/tab access records are accepted only for pages and restricted tabs the authenticated user may open. |
+| HTTP authentication | Middleware authenticates protected `/api/v1/*` requests from a Bearer token; sessions expire 24 hours after sign-in. Public auth/recovery, health/readiness, and restore-status routes are explicit exceptions. |
+| HTTP authorization | `[RequirePage]`, `[RequireAction]`, `[RequireAnyPage]`, and `[RequireAnyAction]` check permission IDs through `EffectiveAccess`. A 401 means no valid session; a 403 keeps the session and names the missing permission `id` and `label`. Each denial is logged at Warning (user, permission, route) and never written to the audit log. |
+| Operational Email | Every route needs `page.operational-email`. `POST /send` needs `email.operational.send`; `POST /schedule` and `DELETE /scheduled/{id}` need `email.operational.schedule`; template-default and signature management need `email.templates.manage`. |
+| Resource Allocation | Every route needs `page.resources`. Record edits need `resources.manage`; assignments need `resources.allocate` or `resources.manage`; home base and equipment categories need `resources.settings.manage`. |
+| Administration areas | Former administrator-only routes need their area ability (see above) in addition to their page/tab permission. |
+| Site scope | Alert, timeline, grid, location, and WebSocket data are filtered to the user's effective site types; mutations validate the target site. Global RCA reports require every site type. |
+| WebSocket | Requires an active session, `page.aiops-rca`, and `tab.aiops-rca.board`; sessions and permissions are revalidated. `INVESTIGATING_UPDATE` and `RCA_UPDATE` need `aiops.tickets.dispatch`. Denials are logged like HTTP denials. |
+| Application commands | Commands that decide access inline (Shift Logbook ownership and history, settings secrets, site filtering) use the same `EffectiveAccess`. |
+| Audit log | Role creation/updates/deletion (`role_created`, `role_updated`, `role_deleted`) and role assignments (`user_role_changed`) record the actor and the permissions or roles added and removed. |
+
+## Shift Logbook roles
+
+Shift-log entries are partitioned by role name. Administrators may read and write any role; other users read and write one of their own roles at a time and fall back to their first role.
+
+## Upgrade conversion
+
+The `ConvertToRoleBasedAccess` migration converts legacy role data once. See [Migration Compatibility](MIGRATION_COMPATIBILITY.md#role-based-access-conversion).
 
 See [API Reference](API.md) for route-by-route requirements and [User Guide](USER_GUIDE.md) for the end-user view.

@@ -10,7 +10,7 @@ namespace NocIfc.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/reporting")]
-[RequirePage("Reporting & Briefings")]
+[RequirePage("page.reporting")]
 public sealed class ReportingController(
     SavedReportCommands reports,
     DailyBriefingQueries briefings,
@@ -21,18 +21,18 @@ public sealed class ReportingController(
     ExecutiveIntelQueries executiveIntel) : ControllerBase
 {
     [HttpGet("executive-intel")]
-    [RequireAction("Tab: Reporting -> Daily Fusion")]
+    [RequireAction("tab.reporting.daily-fusion")]
     public async Task<IActionResult> GetExecutiveIntel(CancellationToken cancellationToken) =>
         Ok(ExecutiveIntelResponse.From(await executiveIntel.GetForReportingAsync(cancellationToken)));
 
     [HttpGet("daily-briefings")]
-    [RequireAction("Tab: Reporting -> Daily Fusion")]
+    [RequireAction("tab.reporting.daily-fusion")]
     public async Task<IActionResult> GetDailyBriefings(CancellationToken cancellationToken) =>
         Ok((await briefings.GetAllAsync(cancellationToken)).Select(DailyBriefingResponse.From).ToArray());
 
     [HttpPost("generate-daily")]
-    [RequireAction("Tab: Reporting -> Daily Fusion")]
-    [RequireAction("Action: Generate Reports")]
+    [RequireAction("tab.reporting.daily-fusion")]
+    [RequireAction("reports.generate")]
     public async Task<IActionResult> GenerateDaily(CancellationToken cancellationToken)
     {
         var result = await dailyFusion.GenerateAsync(cancellationToken);
@@ -42,8 +42,8 @@ public sealed class ReportingController(
     }
 
     [HttpPost("broadcast")]
-    [RequireAction("Tab: Reporting -> Daily Fusion")]
-    [RequireAction("Action: Dispatch Exec Report")]
+    [RequireAction("tab.reporting.daily-fusion")]
+    [RequireAction("reports.dispatch")]
     public async Task<IActionResult> BroadcastDailyFusion(
         [FromBody] DailyFusionBroadcastRequest? request,
         CancellationToken cancellationToken)
@@ -65,8 +65,8 @@ public sealed class ReportingController(
     }
 
     [HttpPost("broadcast-custom")]
-    [RequireAction("Tab: Reporting -> Report Builder")]
-    [RequireAction("Action: Dispatch Exec Report")]
+    [RequireAction("tab.reporting.builder")]
+    [RequireAction("reports.dispatch")]
     public async Task<IActionResult> BroadcastCustom(
         [FromBody] CustomReportBroadcastRequest? request,
         CancellationToken cancellationToken)
@@ -88,7 +88,7 @@ public sealed class ReportingController(
     }
 
     [HttpPost("search-articles")]
-    [RequireAction("Tab: Reporting -> Report Builder")]
+    [RequireAction("tab.reporting.builder")]
     public async Task<IActionResult> SearchArticles(
         [FromBody] ReportingArticleSearchRequest? request,
         CancellationToken cancellationToken)
@@ -127,8 +127,8 @@ public sealed class ReportingController(
     }
 
     [HttpPost("generate-custom")]
-    [RequireAction("Tab: Reporting -> Report Builder")]
-    [RequireAction("Action: Generate Reports")]
+    [RequireAction("tab.reporting.builder")]
+    [RequireAction("reports.generate")]
     public IActionResult GenerateCustom([FromBody] CustomReportGenerationRequest? request)
     {
         if (request is null)
@@ -178,7 +178,7 @@ public sealed class ReportingController(
     }
 
     [HttpGet("generate-custom-status")]
-    [RequireAction("Tab: Reporting -> Report Builder")]
+    [RequireAction("tab.reporting.builder")]
     public IActionResult GetCustomGenerationStatus([FromQuery(Name = "generation_id")] string? generationId)
     {
         if (!Guid.TryParse(generationId, out var parsedId))
@@ -198,13 +198,13 @@ public sealed class ReportingController(
     }
 
     [HttpGet("saved-reports")]
-    [RequireAction("Tab: Reporting -> Shared Library")]
+    [RequireAction("tab.reporting.library")]
     public async Task<IActionResult> GetSavedReports(CancellationToken cancellationToken) =>
         Ok((await reports.GetAllAsync(cancellationToken)).Select(SavedReportResponse.From).ToArray());
 
     [HttpPost("save-report")]
-    [RequireAction("Tab: Reporting -> Report Builder")]
-    [RequireAction("Action: Dispatch Exec Report")]
+    [RequireAction("tab.reporting.builder")]
+    [RequireAction("reports.dispatch")]
     public async Task<IActionResult> SaveReport(
         [FromBody] SaveReportRequest? request,
         CancellationToken cancellationToken)
@@ -221,8 +221,8 @@ public sealed class ReportingController(
     }
 
     [HttpDelete("saved-reports/{reportId:int}")]
-    [RequireAction("Tab: Reporting -> Shared Library")]
-    [RequireAction("Action: Dispatch Exec Report")]
+    [RequireAction("tab.reporting.library")]
+    [RequireAction("reports.dispatch")]
     public async Task<IActionResult> DeleteSavedReport(int reportId, CancellationToken cancellationToken)
     {
         await reports.DeleteAsync(reportId, cancellationToken);

@@ -6,15 +6,16 @@ using NocIfc.Domain.Identity;
 
 namespace NocIfc.Infrastructure.Persistence.Sqlite;
 
+// Resolves the session's user and effective access (union of all assigned roles) on every request,
+// so role and grant changes apply immediately without signing in again.
 public sealed class SqliteUserSessionResolver(SqliteConnectionFactory connections, SiteTypeQueries siteTypes) : IUserSessionResolver
 {
     public static readonly TimeSpan SessionLifetime = TimeSpan.FromHours(24);
 
-    private const string UserQuery = """
-        SELECT u.id, u.username, COALESCE(NULLIF(u.role, ''), 'analyst'), u.is_active,
-               u.last_activity_at, r.allowed_pages, r.allowed_actions, r.allowed_site_types, u.account_type
+    private static readonly string UserQuery = $"""
+        SELECT u.id, u.username, {SqliteRoleAssignments.RoleSetSql("u.id")}, u.is_active, u.last_activity_at,
+               {SqliteRoleAssignments.PermissionSetSql("u.id")}, {SqliteRoleAssignments.SiteTypeSetSql("u.id")}, u.account_type
         FROM users AS u
-        LEFT JOIN roles AS r ON r.name = u.role
         WHERE u.is_active = 1
           AND EXISTS (
             SELECT 1 FROM user_sessions AS s
@@ -51,11 +52,11 @@ public sealed class SqliteUserSessionResolver(SqliteConnectionFactory connection
             user = new AuthenticatedUser(
                 reader.GetInt32(0),
                 reader.GetString(1),
-                reader.GetString(2),
-                SqliteJson.ReadStringList(reader, 5),
-                SqliteJson.ReadStringList(reader, 6),
-                SqliteJson.ReadStringList(reader, 7),
-                reader.IsDBNull(8) ? "individual" : reader.GetString(8));
+                SqliteRoleAssignments.ParseRoleSet(reader, 2),
+                new EffectiveAccess(
+                    SqliteRoleAssignments.ParseRoleSet(reader, 5),
+                    SqliteRoleAssignments.ParseRoleSet(reader, 6)),
+                reader.IsDBNull(7) ? "individual" : reader.GetString(7));
             lastActivity = reader.IsDBNull(4)
                 ? null
                 : Convert.ToString(reader.GetValue(4), CultureInfo.InvariantCulture);
@@ -74,12 +75,7 @@ public sealed class SqliteUserSessionResolver(SqliteConnectionFactory connection
 
         if (user.IsAdministrator)
         {
-            user = user with
-            {
-                AllowedPages = PermissionCatalog.PageKeys,
-                AllowedActions = PermissionCatalog.AdministratorActionKeys,
-                AllowedSiteTypes = await siteTypes.ExecuteAsync(cancellationToken),
-            };
+            user = user with { Access = PermissionCatalog.ExpandAdministrator(await siteTypes.ExecuteAsync(cancellationToken)) };
         }
 
         return user;

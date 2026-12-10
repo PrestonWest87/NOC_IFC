@@ -4,15 +4,14 @@
 
 ## Purpose
 
-Represents the identity and authorization grants resolved for one authenticated request or WebSocket connection. The API middleware and permission filters consume this type; it contains no token or database behavior.
+Represents the identity and effective access resolved for one authenticated request or WebSocket connection. The API middleware, permission filters, WebSocket hub, and application commands consume this type; it contains no token or database behavior.
 
 ## Contract
 
 | Member | Meaning |
 |---|---|
-| `Id`, `Username`, `Role` | Database user identity and current role name. |
-| `AllowedPages` | Page grants usable by application/API authorization. |
-| `AllowedActions` | Action and tab grants. |
-| `AllowedSiteTypes` | Site categories visible to this user. |
-| `AccountType` | `individual` or `display`; used to keep display accounts out of individual-only recovery views. |
-| `IsAdministrator` | True only for role names `admin` or `administrator`, case-insensitively. |
+| `Id`, `Username` | Database user identity. |
+| `Roles` | Names of every role assigned to the user (sorted); used for display and Shift Logbook partitioning, never for authorization. |
+| `Access` | The user's [`EffectiveAccess`](EffectiveAccess.md): union of permission IDs and site types across their roles. All authorization decisions use it. |
+| `AccountType` | `individual` or `display`; keeps display accounts out of individual-only recovery views. |
+| `IsAdministrator` | True when `Access` holds `system.admin`. |

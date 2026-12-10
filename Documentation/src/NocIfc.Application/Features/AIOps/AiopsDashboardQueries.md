@@ -8,7 +8,7 @@ Builds site-scoped AIOps board inputs and applies site authorization to dashboar
 
 ## Read flow
 
-Non-administrators obtain locations filtered by `AllowedSiteTypes`; their allowed site-name set is then passed to alert/event/count queries and rechecked on returned rows. Administrators use a null site filter. The board also includes unresolved outages, locations, and process-local investigation state; timeline events are limited to 50. `GetGlobalInputsAsync` is internal to all-site analysis.
+Non-administrators obtain locations filtered by their effective site types (`user.Access.CanAccessSiteType`); their allowed site-name set is then passed to alert/event/count queries and rechecked on returned rows. Administrators use a null site filter. The board also includes unresolved outages, locations, and process-local investigation state; timeline events are limited to 50. `GetGlobalInputsAsync` is internal to all-site analysis.
 
 ## Mutation flow
 

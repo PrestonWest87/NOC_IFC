@@ -4,4 +4,4 @@
 
 ## Role projection
 
-`RoleResponse` serializes role ID/name and the three grant lists (`allowed_pages`, `allowed_actions`, `allowed_site_types`). Its mapper copies `RoleDefinition`; it does not filter grants. Callers must obtain assignable-role definitions through `RoleQueries` or canonical definitions under the matching management permission. The DTO is shared by the new Users & Roles routes and legacy admin role alias.
+`RoleResponse` serializes `id`, `name`, `permissions` (IDs), `site_types`, and `unknown_permissions` (stored IDs missing from the current catalog, kept on update). Callers obtain assignable roles through `RoleQueries`. The DTO is shared by the Users & Roles routes and the legacy admin role alias.

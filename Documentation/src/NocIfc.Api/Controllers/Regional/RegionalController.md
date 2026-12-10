@@ -14,7 +14,7 @@ Base `/api/v1/regional`; class requires Regional Grid page. Location reads and m
 - `GET forecast`: Atmos Weather; validates finite geographic coordinates and returns cached NWS periods.
 - `GET wildfires`: Geospatial Map; optional bounds are validated and filtered against active WFCA data.
 - `POST compile-map`: any Regional Grid tab; compiles the positional six-element frontend contract using caller-authorized locations.
-- `POST sync-hazards`: Geospatial Map/Executive Dash/Hazard Analytics plus `Action: Manually Sync Data`; provider errors map to generic 502 and caller cancellation propagates.
+- `POST sync-hazards`: Geospatial Map/Executive Dash/Hazard Analytics plus `data.sync`; provider errors map to generic 502 and caller cancellation propagates.
 - `GET site-types`: page permission only.
 - `GET/POST weather-prefs`: Atmos Weather; preferences are keyed to the authenticated username and POST rejects null/non-string list values.
 

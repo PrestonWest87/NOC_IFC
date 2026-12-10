@@ -1,3 +1,4 @@
+using NocIfc.Tests;
 using NocIfc.Application.Abstractions.Identity;
 using NocIfc.Application.Features.Identity;
 using NocIfc.Domain.Identity;
@@ -24,9 +25,9 @@ public sealed class SqliteAuthenticationStoreTests
             {
                 await connection.OpenAsync();
                 await using var setup = connection.CreateCommand();
-                setup.CommandText = """
+                setup.CommandText = $"""
                     CREATE TABLE users (
-                        id INTEGER PRIMARY KEY, username TEXT, password_hash TEXT, role TEXT, is_active INTEGER,
+                        id INTEGER PRIMARY KEY, username TEXT, password_hash TEXT, is_active INTEGER,
                         session_token TEXT, full_name TEXT, job_title TEXT, contact_info TEXT, default_shift TEXT, theme TEXT,
                         account_type TEXT, email TEXT, email_normalized TEXT, email_verified_at TEXT,
                         created_at TEXT, last_login_at TEXT, last_activity_at TEXT, clock_24h BOOLEAN NOT NULL DEFAULT 0, favorites TEXT
@@ -34,22 +35,23 @@ public sealed class SqliteAuthenticationStoreTests
                     CREATE TABLE user_sessions (
                         id INTEGER PRIMARY KEY, user_id INTEGER, token TEXT, created_at TEXT
                     );
-                    CREATE TABLE roles (
-                        id INTEGER PRIMARY KEY, name TEXT, allowed_pages TEXT, allowed_actions TEXT, allowed_site_types TEXT
-                    );
+                    {TestIdentity.RoleTablesSql}
                     CREATE TABLE email_change_requests (
                         id INTEGER PRIMARY KEY, user_id INTEGER, requested_email TEXT, status TEXT, requested_at TEXT
                     );
-                    INSERT INTO roles VALUES (1, 'analyst', '["Threat Telemetry"]', '["Action: Pin Articles"]', '["NOC"]');
+                    INSERT INTO roles VALUES (1, 'analyst');
+                    INSERT INTO role_permissions VALUES (1, 'page.threat-telemetry'), (1, 'threat.articles.pin');
+                    INSERT INTO role_site_types VALUES (1, 'NOC');
+                    INSERT INTO user_roles VALUES (1, 1), (2, 1);
                     INSERT INTO users VALUES (
                         1, 'alice', $password_hash,
-                        'analyst', 1, 'legacy-token', 'Alice', 'Operator', '555-0100', 'Night', 'standard',
+                        1, 'legacy-token', 'Alice', 'Operator', '555-0100', 'Night', 'standard',
                         'individual', 'alice@example.com', 'alice@example.com', NULL,
                         '2026-01-01 00:00:00.000000', NULL, NULL, 0, NULL
                     );
                     INSERT INTO users VALUES (
                         2, 'disabled', $password_hash,
-                        'analyst', 0, NULL, NULL, NULL, NULL, 'No Shift', 'standard',
+                        0, NULL, NULL, NULL, NULL, 'No Shift', 'standard',
                         'individual', NULL, NULL, NULL, '2026-01-01 00:00:00.000000', NULL, NULL, 0, NULL
                     );
                     INSERT INTO email_change_requests VALUES
@@ -81,7 +83,9 @@ public sealed class SqliteAuthenticationStoreTests
             Assert.Equal("Alice", login.User.FullName);
             Assert.Equal("pending_approval", login.User.RecoveryEmailStatus);
             Assert.Equal("alice.pending@example.com", login.User.PendingEmail);
-            Assert.Equal(new[] { "Threat Telemetry" }, login.User.AllowedPages);
+            Assert.Equal(new[] { "analyst" }, login.User.Roles);
+            Assert.Equal(new[] { "page.threat-telemetry", "threat.articles.pin" }, login.User.Permissions);
+            Assert.Equal(new[] { "NOC" }, login.User.AllowedSiteTypes);
             Assert.NotNull(login.User.LastLoginAt);
             Assert.NotNull(login.User.LastActivityAt);
             Assert.Null(wrongPassword);

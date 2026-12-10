@@ -3,8 +3,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import type { PermissionUser } from "./permissions";
-import { canOpenAdmin } from "./permissions";
+import { canOpenAdmin, hasPagePermission, type PermissionUser } from "./permissions";
 
 /** A protected workspace page: its route, backend page-permission key, nav icon, and lazy module loader. */
 export interface PageRoute {
@@ -68,8 +67,7 @@ export const ROUTE_TITLES: Record<string, string> = {
 /** Reverse lookup used to route a signed-in user to an allowed workspace. */
 export const PAGE_ROUTE_MAP: Record<string, string> = Object.fromEntries(PAGE_ROUTES.map(r => [r.page, r.path]));
 
-/** Where a signed-in user starts: the route of their first granted page, or the dashboard. */
-export function homePath(user: { allowed_pages?: string[] } | null | undefined): string {
-  const first = user?.allowed_pages?.[0];
-  return (first && PAGE_ROUTE_MAP[first]) || "/";
+/** Where a signed-in user starts: the first granted page in navigation order, or personal settings without any page. */
+export function homePath(user: PermissionUser | null | undefined): string {
+  return PAGE_ROUTES.find(route => hasPagePermission(user, route.page))?.path ?? ACCOUNT_PATH;
 }

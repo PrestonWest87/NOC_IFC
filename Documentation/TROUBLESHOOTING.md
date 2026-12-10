@@ -75,7 +75,7 @@ Back up first. Confirm the `migrate` service and the API, worker, and webhook sh
 4. Check API logs for close code `1008` (authentication) or `1009` (message too large).
 5. Confirm the reverse proxy supports HTTP/1.1 upgrade headers.
 
-The server broadcasts every 10 seconds only when clients are connected. Client-to-server RCA messages require `Action: Dispatch RCA Tickets`.
+The server broadcasts every 10 seconds only when clients are connected. Client-to-server RCA messages require `aiops.tickets.dispatch`.
 
 ## SolarWinds Webhook Failures
 

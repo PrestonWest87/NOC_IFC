@@ -2,6 +2,7 @@ using System.Text.Json;
 using NocIfc.Application.Abstractions.AIOps;
 using NocIfc.Application.Abstractions.Email;
 using NocIfc.Application.Abstractions.Settings;
+using NocIfc.Application.Features.Identity;
 using NocIfc.Application.Features.Settings;
 using NocIfc.Domain.AIOps;
 using NocIfc.Domain.Identity;
@@ -21,7 +22,7 @@ public sealed class TieredAlertEscalationCommands(
     IOperationalIntegrationSettingsStore integration,
     IEmailSender emailSender)
 {
-    private static readonly AuthenticatedUser SystemUser = new(0, "scheduler", "administrator", [], [], []);
+    private static readonly AuthenticatedUser SystemUser = new(0, "scheduler", [], PermissionCatalog.ExpandAdministrator([]));
     private static readonly IReadOnlyDictionary<string, EscalationRule> DayRules = new Dictionary<string, EscalationRule>(StringComparer.Ordinal)
     {
         ["p1-high"] = new(0, "1 Hour", 70, false, 1),

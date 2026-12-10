@@ -1,3 +1,4 @@
+using NocIfc.Tests;
 using NocIfc.Domain.Identity;
 using System.Globalization;
 using NocIfc.Application.Features.Settings;
@@ -9,7 +10,7 @@ namespace NocIfc.Application.Tests;
 
 public sealed class SqliteFacilityDirectoryStoreTests
 {
-    private static readonly AuthenticatedUser Admin = new(1, "admin", "admin", [], [], []);
+    private static readonly AuthenticatedUser Admin = TestIdentity.User(1, "admin", "admin", [], [], []);
 
     [Fact]
     public async Task ImportsUpdatesAndPreservesSameNameContactsAcrossReplacement()

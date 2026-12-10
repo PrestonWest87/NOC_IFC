@@ -4,7 +4,7 @@
 
 ## `User`
 
-Optional identity fields include `id`, `full_name`, `job_title`, `contact_info`, `default_shift`, `theme`, and `role`. Permission arrays are `allowed_pages`, `allowed_actions`, and `allowed_site_types`.
+Optional identity fields include `id`, `full_name`, `job_title`, `contact_info`, `default_shift`, `theme`, and `roles` (assigned role names). Access fields are `permissions` (effective permission IDs) and `allowed_site_types`.
 
 ## `AuthContextType`
 

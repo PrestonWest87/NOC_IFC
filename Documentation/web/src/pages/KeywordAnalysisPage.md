@@ -2,7 +2,7 @@
 
 **Source:** [`web/src/pages/KeywordAnalysisPage.tsx`](../../../../web/src/pages/KeywordAnalysisPage.tsx) and [`web/src/pages/keyword-analysis/`](../../../../web/src/pages/keyword-analysis/)
 **Route:** `#/keyword-analysis`
-**Permission:** `Keyword Analysis` (page); `Action: Trigger AI Functions` (recategorize)
+**Permission:** `Keyword Analysis` (page); `ai.functions.trigger` (recategorize)
 
 The page explains how the scoring keywords and article categories perform. It reads persisted analytics from `/keyword-analysis/*` and never re-scores in the browser.
 
@@ -23,7 +23,7 @@ The page explains how the scoring keywords and article categories perform. It re
 - **Overview:** figures for keywords (with the weight range and average), keywords in use and unused, stored articles, and articles containing a keyword (with their shares); the article score histogram (10-point buckets, one hue, hover shows the count and the bucket's most common category); the top eight categories as a ranked bar list (select one to open it in Categories); and the ten most-matched keywords (select one to open the keyword dialog).
 - **Keywords:** every keyword in a table with weight (badge: 70+ high, 40+ medium), matches (stored articles containing it), and contribution (weight × matches). Column headers sort on the server and toggle direction; search is server-side. Selecting a keyword opens the dialog.
 - **Keyword dialog** (`KeywordDialog.tsx`): weight and match count, matching articles per day over the last 30 days, and the 30 latest matching articles with score, source, category, and date (`/timeline?keyword=`, `/keyword-articles`).
-- **Categories:** categories ranked by article count (with share and average score) beside the selected category (the first by default): its article count and average score, top keywords, top sources, and recent articles. **Recategorize** (`Action: Trigger AI Functions`) confirms first, then recalculates every stored article's category on the server in batches; a toast reports how many of how many changed, and the category, matrix, and score queries refresh.
+- **Categories:** categories ranked by article count (with share and average score) beside the selected category (the first by default): its article count and average score, top keywords, top sources, and recent articles. **Recategorize** (`ai.functions.trigger`) confirms first, then recalculates every stored article's category on the server in batches; a toast reports how many of how many changed, and the category, matrix, and score queries refresh.
 - **Timeline:** an optional keyword filter and a Day/Week interval (days are UTC dates; weeks are labelled `Wk n`). Article volume shows all articles and those matching the keyword (or any keyword) on one axis; the match rate and the average score each get their own chart instead of a second y-axis.
 - **Cross-reference:** a heatmap of stored articles per category containing each of the 20 most-matched keywords. One hue, light to dark with the count relative to the busiest cell, with the numbers in text ink, a legend, and a per-cell tooltip; the category column stays put while scrolling sideways.
 

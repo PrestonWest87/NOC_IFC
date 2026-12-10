@@ -2,7 +2,7 @@
 
 **Source:** [`web/src/pages/ResourcesPage.tsx`](../../../../web/src/pages/ResourcesPage.tsx) and [`web/src/pages/resources/`](../../../../web/src/pages/resources/)
 **Route:** `#/resources`
-**Permission:** `Resource Allocation` (viewing); `Action: Allocate Resources` or `Action: Manage Resources` (allocation board changes); `Action: Manage Resources` (record edits)
+**Permission:** `Resource Allocation` (viewing); `resources.allocate` or `resources.manage` (allocation board changes); `resources.manage` (record edits)
 
 ## Frame
 
@@ -63,13 +63,13 @@ Returned equipment comes back `READY`; whether it should go to `MAINTENANCE` for
 
 ## Readiness brief
 
-`resources/BriefTab.tsx` loads `GET /resources/readiness-brief` (query key `resources-readiness-brief`) and renders the shared dashboard `BriefPanel` with kind `readiness`. Allocators (`Action: Allocate Resources` or `Action: Manage Resources`) get **Regenerate**, which starts `POST /resources/readiness-brief/generate` and polls the status every 2 seconds with a progress bar. The generation ID is kept in sessionStorage (`readiness_brief_gen_id`), so polling resumes after navigating away. On completion the brief query is refetched; a failure shows the error and keeps the previous brief. The brief renders as Markdown with its generation time in Central. There is no broadcast.
+`resources/BriefTab.tsx` loads `GET /resources/readiness-brief` (query key `resources-readiness-brief`) and renders the shared dashboard `BriefPanel` with kind `readiness`. Allocators (`resources.allocate` or `resources.manage`) get **Regenerate**, which starts `POST /resources/readiness-brief/generate` and polls the status every 2 seconds with a progress bar. The generation ID is kept in sessionStorage (`readiness_brief_gen_id`), so polling resumes after navigating away. On completion the brief query is refetched; a failure shows the error and keeps the previous brief. The brief renders as Markdown with its generation time in Central. There is no broadcast.
 
 ## Equipment and Personnel
 
 Each tab has a search box, filters (equipment by status, category, and location kind; personnel by status and home base or monitored site), a shown/total count and a table. Equipment rows show name (with "installed" for permanent installs), category, a status badge with the status description, the server-resolved `location.label`, and the last change time in America/Chicago with the editor. Personnel rows show name, email (a `mailto:` link), phone (a `tel:` link), status, site, the equipment the tech carries, and the last change.
 
-With `Action: Manage Resources` (administrators always have it), **Add** and per-row edit and delete controls appear. The equipment editor switches its location input with the chosen kind: a site picker (with a "Permanently installed at this site" checkbox), a tech picker (listing each tech's current site), or a custodian field. It mirrors the server's status/location rules (`READY` anywhere; `DEPLOYED` → site or tech; `MAINTENANCE` → home base, offsite, or a permanent install; `FAILED` anywhere; `UNAVAILABLE` → offsite), flags a mismatch on the Location field, and does not submit it; the server's 422 message appears in the dialog. Saving a tech refreshes both lists, because equipment shows its holder's site. The tech editor has separate Email and Phone fields; either one is required.
+With `resources.manage` (administrators always have it), **Add** and per-row edit and delete controls appear. The equipment editor switches its location input with the chosen kind: a site picker (with a "Permanently installed at this site" checkbox), a tech picker (listing each tech's current site), or a custodian field. It mirrors the server's status/location rules (`READY` anywhere; `DEPLOYED` → site or tech; `MAINTENANCE` → home base, offsite, or a permanent install; `FAILED` anywhere; `UNAVAILABLE` → offsite), flags a mismatch on the Location field, and does not submit it; the server's 422 message appears in the dialog. Saving a tech refreshes both lists, because equipment shows its holder's site. The tech editor has separate Email and Phone fields; either one is required.
 
 CSV import and export live in Administration → Resource Allocation (see [admin sections](admin/README.md)). Delete confirms in a dialog; for a tech carrying equipment it says how many items return to the home base and that deployed items go into Maintenance.
 

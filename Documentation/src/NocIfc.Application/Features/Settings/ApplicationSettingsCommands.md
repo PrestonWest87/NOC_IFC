@@ -8,7 +8,7 @@ Reads and validates global defaults: public application URL, technology stack, m
 
 ## Behavior
 
-- `GetAsync` hides failed-login alert recipients unless the caller is an administrator or has `Action: Manage Application Settings`.
+- `GetAsync` hides failed-login alert recipients unless the caller is an administrator or has `settings.application.manage`.
 - `SaveAsync` requires at least one field, applies per-field length and numeric bounds, normalizes HTTP(S) URL shape and recipients, and validates that enabled failed-login alerts have recipients plus a ready sender profile.
 - Persistence is delegated to `IApplicationSettingsStore`; the controller enforces page/tab/action access.
 

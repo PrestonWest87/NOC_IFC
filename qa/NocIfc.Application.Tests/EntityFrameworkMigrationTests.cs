@@ -145,8 +145,42 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "column users.favorites type=TEXT notnull=0 default=null pk=0",
     ];
 
+    // ConvertToRoleBasedAccess: legacy grant lists and users.role replaced by role tables.
+    private static readonly string[] RemovedRoleLines =
+    [
+        "column roles.allowed_actions type=JSON notnull=0 default=null pk=0",
+        "column roles.allowed_pages type=JSON notnull=0 default=null pk=0",
+        "column roles.allowed_site_types type=JSON notnull=0 default=null pk=0",
+        "column users.role type=VARCHAR notnull=0 default=null pk=0",
+        "index users(role) unique=0 origin=c",
+    ];
+
+    private static readonly string[] RoleBasedAccessLines =
+    [
+        "column role_permissions.permission_id type=VARCHAR(128) notnull=1 default=null pk=2",
+        "column role_permissions.role_id type=INTEGER notnull=1 default=null pk=1",
+        "column role_site_types.role_id type=INTEGER notnull=1 default=null pk=1",
+        "column role_site_types.site_type type=VARCHAR notnull=1 default=null pk=2",
+        "column user_roles.role_id type=INTEGER notnull=1 default=null pk=2",
+        "column user_roles.user_id type=INTEGER notnull=1 default=null pk=1",
+        "fk role_permissions(role_id) -> roles(id) on_update=NO ACTION on_delete=CASCADE",
+        "fk role_site_types(role_id) -> roles(id) on_update=NO ACTION on_delete=CASCADE",
+        "fk user_roles(role_id) -> roles(id) on_update=NO ACTION on_delete=RESTRICT",
+        "fk user_roles(user_id) -> users(id) on_update=NO ACTION on_delete=CASCADE",
+        "index role_permissions(permission_id) unique=0 origin=c",
+        "index role_permissions(role_id,permission_id) unique=1 origin=pk",
+        "index role_site_types(role_id,site_type) unique=1 origin=pk",
+        "index user_roles(role_id) unique=0 origin=c",
+        "index user_roles(user_id,role_id) unique=1 origin=pk",
+        "table role_permissions",
+        "table role_site_types",
+        "table user_roles",
+    ];
+
     private static IReadOnlyList<string> LatestSchema() => SchemaSnapshot.AlembicBaseline()
         .Where(line => !RemovedGmailColumns.Any(column => line.StartsWith($"column system_config.{column} ", StringComparison.Ordinal)))
+        .Except(RemovedRoleLines, StringComparer.Ordinal)
+        .Concat(RoleBasedAccessLines)
         .Concat(ResourceManagementLines)
         .Concat(DashboardMetricHistoryLines)
         .Concat(ResourceSiteStatusLines)
@@ -521,7 +555,10 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
                 ('none', '["Regional Grid","Threat Hunting \u0026 IOCs"]'),
                 ('empty', NULL);
             """);
-        DatabaseMigrator.Migrate(path);
+        using (var context = NocIfcDbContext.Create(path))
+        {
+            context.GetService<IMigrator>().Migrate("20261207175558_RenameResourceManagementGrant");
+        }
         Assert.Equal("""["Global Dashboards","Resource Allocation","Shift Logbook"]""", Scalar(path, "SELECT allowed_pages FROM roles WHERE name = 'ops'"));
         Assert.Equal("""["Resource Allocation"]""", Scalar(path, "SELECT allowed_pages FROM roles WHERE name = 'both'"));
         Assert.Equal("""["Regional Grid","Threat Hunting \u0026 IOCs"]""", Scalar(path, "SELECT allowed_pages FROM roles WHERE name = 'none'"));

@@ -10,8 +10,8 @@ Shift Logbook page at `#/shift-logbook` (page permission `Shift Logbook`).
 
 | Tab id | Label | Component | Grant |
 |---|---|---|---|
-| `active` | Active shift | `shift-logbook/ActiveShiftTab.tsx` | `Tab: Shift Log -> Active Shift` |
-| `history` | History | `shift-logbook/HistoryTab.tsx` | `Tab: Shift Log -> History` |
+| `active` | Active shift | `shift-logbook/ActiveShiftTab.tsx` | `tab.shift-logbook.active` |
+| `history` | History | `shift-logbook/HistoryTab.tsx` | `tab.shift-logbook.history` |
 
 ## Data (`shift-logbook/logbook.ts`)
 
@@ -22,10 +22,10 @@ Shift Logbook page at `#/shift-logbook` (page permission `Shift Logbook`).
 ## Active shift
 
 - **Summary strip**: entries today, distinct analysts, and the last entry's time and author.
-- **New entry** (`Action: Submit Shift Log`; otherwise an info notice): shift (Morning, Afternoon, Evening, or No shift with a date up to today), **Log as role** for administrators, and notes (20,000-character limit, enforced by the server; a counter appears near the limit). Ctrl/⌘+Enter or **Add to log** sends `POST /logbook/entries` with query parameters `role`, `shift_period`, `content`, and `custom_date` (No shift only). The shift defaults to the user's profile default shift.
-- **Draft from AIOps** (`AIOps RCA` page and `Action: Run RCA Analysis`): `POST /rca/analyze`, then appends one line per correlated site with priority, origin node, time down (alert times are parsed as UTC with `ensureUtcDate`), and the likely root cause. With no clusters it appends "No active AIOps infrastructure incidents."
+- **New entry** (`logbook.entries.submit`; otherwise an info notice): shift (Morning, Afternoon, Evening, or No shift with a date up to today), **Log as role** for administrators (any role) and for users with several roles (their own roles), and notes (20,000-character limit, enforced by the server; a counter appears near the limit). Ctrl/⌘+Enter or **Add to log** sends `POST /logbook/entries` with query parameters `role`, `shift_period`, `content`, and `custom_date` (No shift only). The shift defaults to the user's profile default shift.
+- **Draft from AIOps** (`AIOps RCA` page and `aiops.rca.run`): `POST /rca/analyze`, then appends one line per correlated site with priority, origin node, time down (alert times are parsed as UTC with `ensureUtcDate`), and the likely root cause. With no clusters it appends "No active AIOps infrastructure incidents."
 - **Today's log**: today's entries as a timeline (`EntryList`); selecting one opens `EntryDialog`.
-- **Handoff report** (`Action: Generate Reports`): scope Shift, End of day, or Week. `POST /logbook/generate-summary` with `role_filter`, `shift_period`, `timeframe` (`shift`/`fullday`/`week`), `timeframe_label`, and `auto_append: true`, so the report is also added to the log. Administrators pick the roles for Shift and Week; End of day uses the caller's role. The result renders as Markdown; a source-only fallback (`used_fallback`) shows a warning notice with the server's message. Errors show toasts.
+- **Handoff report** (`reports.generate`): scope Shift, End of day, or Week. `POST /logbook/generate-summary` with `role_filter`, `shift_period`, `timeframe` (`shift`/`fullday`/`week`), `timeframe_label`, and `auto_append: true`, so the report is also added to the log. Administrators pick the roles for Shift and Week; End of day uses the caller's role. The result renders as Markdown; a source-only fallback (`used_fallback`) shows a warning notice with the server's message. Errors show toasts.
 
 ## History
 
@@ -35,4 +35,4 @@ Shift Logbook page at `#/shift-logbook` (page permission `Shift Logbook`).
 
 ## Entry dialog (`shift-logbook/EntryList.tsx`)
 
-Shows the author, time, shift, role, and the content as Markdown (single line breaks are kept). **Delete** asks for confirmation, then sends `PATCH /logbook/entries/{id}` with `{ "is_deleted": true }`. It is offered with `Action: Submit Shift Log` to the entry's author, to `Action: Manage Shift Logs`, and to administrators, matching the server check. Deleted entries leave the log and later handoff reports; the API does not return them, so there is no restore control.
+Shows the author, time, shift, role, and the content as Markdown (single line breaks are kept). **Delete** asks for confirmation, then sends `PATCH /logbook/entries/{id}` with `{ "is_deleted": true }`. It is offered with `logbook.entries.submit` to the entry's author, to `logbook.entries.manage`, and to administrators, matching the server check. Deleted entries leave the log and later handoff reports; the API does not return them, so there is no restore control.

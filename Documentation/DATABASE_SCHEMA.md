@@ -4,7 +4,7 @@
 > **Active runtime:** C# API/Worker/Webhook over SQLite through raw-SQL stores in `NocIfc.Infrastructure.Persistence.Sqlite` and the EF Core model `NocIfcDbContext`
 > **Last aligned with dev runtime:** 2026-12-01
 
-The 50-table inventory and column names reflect the shared SQLite schema used by the C# runtime. EF migrations define the persisted schema. The EF entity model mirrors it, and the raw-SQL stores issue explicit SQL against the same tables.
+The 53-table inventory and column names reflect the shared SQLite schema used by the C# runtime. EF migrations define the persisted schema. The EF entity model mirrors it, and the raw-SQL stores issue explicit SQL against the same tables.
 
 ---
 
@@ -22,20 +22,19 @@ The 50-table inventory and column names reflect the shared SQLite schema used by
 
 ## 1. Entity-Relationship Overview
 
-Most operational relationships are logical rather than enforced foreign keys. The account-session, recovery-request/token, account-audit, Operational Email, site-contact, and Resource Management (`equipment`, `equipment_categories`, `personnel`, `resource_site_statuses`) tables declare database foreign keys; `scheduler_job_config` and legacy name-based relationships do not. The bundled SQLite library enforces declared foreign keys on the C# connections (see Section 6); application deletion/import paths still check and clean dependent rows themselves so callers get clear errors.
+Most operational relationships are logical rather than enforced foreign keys. The account-session, recovery-request/token, account-audit, Operational Email, site-contact, role-assignment (`role_permissions`, `role_site_types`, `user_roles`), and Resource Management (`equipment`, `equipment_categories`, `personnel`, `resource_site_statuses`) tables declare database foreign keys; `scheduler_job_config` and legacy name-based relationships do not. The bundled SQLite library enforces declared foreign keys on the C# connections (see Section 6); application deletion/import paths still check and clean dependent rows themselves so callers get clear errors.
 
-The legacy ER diagram is conceptual: its `(FK→)` labels do not distinguish enforced constraints from logical joins. In particular, `users.role`, `user_weather_prefs.username`, and `extracted_iocs.article_id` are not SQL-enforced foreign keys; Section 6 lists the actual constraints.
+The legacy ER diagram is conceptual: its `(FK→)` labels do not distinguish enforced constraints from logical joins. In particular, `user_weather_prefs.username`, and `extracted_iocs.article_id` are not SQL-enforced foreign keys; Section 6 lists the actual constraints.
 
 ```
 ┌─────────────────────┐       ┌─────────────────────┐
 │        users         │       │        roles         │
 │─────────────────────│       │─────────────────────│
 │ id            (PK)  │       │ id            (PK)  │
-│ username      (UQ)  │◄─ ─ ─ │ name          (UQ)  │
-│ role (logical)      │       │ allowed_pages (JSON)│
-│ session_token       │       │ allowed_actions     │
-│ full_name           │       │ allowed_site_types  │
-│ account_type        │       └─────────────────────┘
+│ username      (UQ)  │       │ name          (UQ)  │
+│ session_token       │       └──────────┬──────────┘
+│ full_name           │     user_roles ──┤ role_permissions (role_id, permission_id)
+│ account_type        │  (user_id,role_id)└ role_site_types (role_id, site_type)
 │ email (nullable)    │
 │ email_verified_at   │
 │ is_active           │
@@ -53,10 +52,10 @@ The legacy ER diagram is conceptual: its `(FK→)` labels do not distinguish enf
          │                    │ alert_type           │
          │                    └─────────────────────┘
          │
-         │  .role = role.name
+         │  user_roles.user_id = users.id (many roles per user)
          │
          ├──── shift_logs.analyst  (user.username)
-         ├──── shift_logs.author_role  (user.role)
+         ├──── shift_logs.author_role  (one of the author's role names)
          ├──── saved_reports.author  (user.username)
          └──── node_aliases.mapped_location_name
               (logical — node name → site)
@@ -204,7 +203,9 @@ The legacy ER diagram is conceptual: its `(FK→)` labels do not distinguish enf
 
 | Source Table | Source Column | → | Target Table | Target Column | Nature |
 |---|---|---|---|---|---|
-| `users` | `role` | → | `roles` | `name` | Role-based access |
+| `user_roles` | `user_id`, `role_id` | → | `users`, `roles` | `id` | Role assignment (FK, many per user) |
+| `role_permissions` | `role_id` | → | `roles` | `id` | Role permission IDs (FK) |
+| `role_site_types` | `role_id` | → | `roles` | `id` | Role site-type scope (FK) |
 | `shift_logs` | `analyst` | → | `users` | `username` | Author tracking |
 | `shift_logs` | `author_role` | → | `roles` | `name` | Role attribution |
 | `saved_reports` | `author` | → | `users` | `username` | Author tracking |
@@ -237,7 +238,6 @@ The schema EF adopted is Alembic head `20261125_0025`; revisions `20261111_0012`
 | `id` | Integer | NO | autoincrement | PK | PRIMARY KEY |
 | `username` | String | YES | — | YES (unique) | UNIQUE |
 | `password_hash` | String | YES | — | — | bcrypt hash |
-| `role` | String | YES | `"analyst"` | YES | Logical role name → `roles.name`; no SQL foreign key |
 | `session_token` | String | YES | NULL | YES | Legacy; no longer written or accepted for authentication (sessions live in `user_sessions`) |
 | `full_name` | String | YES | NULL | — | Display name |
 | `job_title` | String | YES | NULL | — | Role description |
@@ -260,10 +260,22 @@ The schema EF adopted is Alembic head `20261125_0025`; revisions `20261111_0012`
 | Column | Type | Nullable | Default | Index | Constraints |
 |---|---|---|---|---|---|
 | `id` | Integer | NO | autoincrement | PK | PRIMARY KEY |
-| `name` | String | YES | — | YES (unique) | UNIQUE |
-| `allowed_pages` | JSON | YES | — | — | Array of page names |
-| `allowed_actions` | JSON | YES | `list` | — | Array of action strings |
-| `allowed_site_types` | JSON | YES | `list` | — | Array of site type strings |
+| `name` | String | YES | — | YES (unique) | UNIQUE; no authorization meaning |
+
+Grants live in `role_permissions` and `role_site_types`; assignments in `user_roles`. The legacy JSON grant columns and `users.role` were removed by `ConvertToRoleBasedAccess` (see [Migration Compatibility](MIGRATION_COMPATIBILITY.md#role-based-access-conversion)).
+
+### 2.2a `role_permissions`, `role_site_types`, `user_roles` — Role-Based Access
+
+| Table | Column | Type | Nullable | Constraints |
+|---|---|---|---|---|
+| `role_permissions` | `role_id` | Integer | NO | PK (with `permission_id`); FK → `roles.id` ON DELETE CASCADE |
+| `role_permissions` | `permission_id` | VARCHAR(128) | NO | Catalog permission ID (for example `system.admin`); index `ix_role_permissions_permission_id` |
+| `role_site_types` | `role_id` | Integer | NO | PK (with `site_type`); FK → `roles.id` ON DELETE CASCADE |
+| `role_site_types` | `site_type` | VARCHAR | NO | Site type in the role's scope |
+| `user_roles` | `user_id` | Integer | NO | PK (with `role_id`); FK → `users.id` ON DELETE CASCADE |
+| `user_roles` | `role_id` | Integer | NO | FK → `roles.id` ON DELETE RESTRICT; index `ix_user_roles_role_id` |
+
+A user's effective access is the union across their `user_roles`. Written by [`SqliteRoleDirectory`](src/NocIfc.Infrastructure/Persistence/Sqlite/SqliteRoleDirectory.md), [`SqliteUserAdminStore`](src/NocIfc.Infrastructure/Persistence/Sqlite/SqliteUserAdminStore.md), registration, and `DatabaseSeeder`; read by [`SqliteUserSessionResolver`](src/NocIfc.Infrastructure/Persistence/Sqlite/SqliteUserSessionResolver.md).
 
 ### 2.3 `saved_reports` — Report Library
 
@@ -1102,7 +1114,8 @@ Entries may group independent indexes for brevity; a grouped row does not imply 
 | Table | Column(s) | Index Type | Purpose |
 |---|---|---|---|
 | `users` | `username` | UNIQUE | Login lookup |
-| `users` | `role` | B-tree | Role-based queries |
+| `role_permissions` | `permission_id` | B-tree | Find holders of a permission (last-administrator check) |
+| `user_roles` | `role_id` | B-tree | Users assigned a role |
 | `users` | `session_token` | B-tree | Session validation |
 | `users` | `email_normalized` | UNIQUE | Case-folded email lookup and uniqueness when present |
 | `users` | `account_type`, `is_active` | B-tree | Account directory filtering and active-account checks |
@@ -1228,7 +1241,7 @@ The migrator enables WAL (persistent in the database file). A newly created data
 
 ### Phase 3 — Conditional data bootstrap ([`DatabaseSeeder`](src/NocIfc.Infrastructure/Persistence/EntityFramework/DatabaseSeeder.md))
 
-Creates missing starter roles (`admin`, `analyst`, `viewer`, and `user-admin`) from the permission catalog. A one-time catalog migration removes the old broad analyst startup union and maps the legacy AI grant conservatively; subsequent startups do not union grants. Creates `admin` if `DEFAULT_ADMIN_PASSWORD` is set and no users exist.
+Creates missing starter roles (`admin`, `analyst`, `viewer`, and `user-admin`) with permission IDs from the catalog and keeps `system.admin` on `admin`; operator edits to other roles are never overwritten. A one-time catalog step (`permission_catalog_version`) resets the analyst baseline and maps the legacy AI grant conservatively. Creates the `admin` user, assigned to the `admin` role, if `DEFAULT_ADMIN_PASSWORD` is set and no users exist.
 
 **Initial admin credentials:** username `admin` and the value of `DEFAULT_ADMIN_PASSWORD`; no user is created when that variable is empty. Optional `DEFAULT_ADMIN_EMAIL` is normalized and verified for recovery/reviewer notifications. If supplied later for an existing email-less bootstrap admin, the next `migrate` run applies it as trusted configuration and completes any matching pending initial recovery-email request.
 
@@ -1286,8 +1299,9 @@ The schema declares foreign keys for independently revocable sessions, account-r
 - `operational_emails.parent_email_id` → `operational_emails.id` for maintenance close-outs and fiber outage follow-ups/resolution notices.
 - `operational_email_attachments.operational_email_id` and `operational_email_deliveries.operational_email_id` → `operational_emails.id` (`ON DELETE CASCADE` declaration).
 - `equipment.site_id` and `personnel.site_id` → `monitored_locations.id`; `equipment.tech_id` → `personnel.id` (all `ON DELETE RESTRICT`).
+- `role_permissions.role_id` and `role_site_types.role_id` → `roles.id` (`ON DELETE CASCADE`); `user_roles.user_id` → `users.id` (`ON DELETE CASCADE`) and `user_roles.role_id` → `roles.id` (`ON DELETE RESTRICT`).
 
-The bundled native SQLite library (`e_sqlite3`) enables `PRAGMA foreign_keys` by default and the connection setup does not turn it off, so these declarations are enforced on the raw-SQL connections (`SqliteResourceStoreTests.ForeignKeysAreEnforcedOnRawConnections` pins this). Stores still handle references themselves (returning Resource Management rows to the home base, or a clear 422 for an unknown site/tech) instead of surfacing a constraint error; backup restore switches enforcement off only around its bulk copy. Other relationships—including `users.role`, `user_weather_prefs.username`, `extracted_iocs.article_id`, and alert/site-name mappings—are logical joins without declared foreign keys. Hourly maintenance removes orphaned IOC rows.
+The bundled native SQLite library (`e_sqlite3`) enables `PRAGMA foreign_keys` by default and the connection setup does not turn it off, so these declarations are enforced on the raw-SQL connections (`SqliteResourceStoreTests.ForeignKeysAreEnforcedOnRawConnections` pins this). Stores still handle references themselves (returning Resource Management rows to the home base, or a clear 422 for an unknown site/tech) instead of surfacing a constraint error; backup restore switches enforcement off only around its bulk copy. Other relationships—including `user_weather_prefs.username`, `extracted_iocs.article_id`, and alert/site-name mappings—are logical joins without declared foreign keys. Hourly maintenance removes orphaned IOC rows.
 
 ### JSON Columns for Flexible Data
 
@@ -1295,7 +1309,7 @@ Used in seven tables:
 
 | Table | Column | Contents |
 |---|---|---|
-| `roles` | `allowed_pages`, `allowed_actions`, `allowed_site_types` | Permission arrays |
+| `role_permissions`, `role_site_types` | `permission_id`, `site_type` | Role grants (one row each, replacing the former JSON arrays) |
 | `articles` | `keywords_found` | Matched keyword list |
 | `solarwinds_alerts` | `raw_payload` | Full webhook JSON |
 | `geojson_cache` | `data` | GeoJSON FeatureCollection |

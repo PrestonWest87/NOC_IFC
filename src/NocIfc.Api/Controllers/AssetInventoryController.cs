@@ -7,7 +7,7 @@ namespace NocIfc.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/admin/assets")]
-[RequireAdministrator]
+[RequireAction("settings.assets.manage")]
 public sealed class AssetInventoryController(AssetInventoryCommands inventory) : ControllerBase
 {
     [HttpPost("software")]

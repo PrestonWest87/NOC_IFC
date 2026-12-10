@@ -10,11 +10,11 @@ namespace NocIfc.Api.Controllers.Logbook;
 
 [ApiController]
 [Route("api/v1/logbook")]
-[RequirePage("Shift Logbook")]
+[RequirePage("page.shift-logbook")]
 public sealed class ShiftLogbookController(ShiftLogbookCommands logbook) : ControllerBase
 {
     [HttpGet("entries")]
-    [RequireAnyAction("Tab: Shift Log -> Active Shift", "Tab: Shift Log -> History")]
+    [RequireAnyAction("tab.shift-logbook.active", "tab.shift-logbook.history")]
     public async Task<IActionResult> GetEntries(
         [FromQuery(Name = "role_filter")] string roleFilter = "All",
         [FromQuery(Name = "start_date")] string? startDate = null,
@@ -43,8 +43,8 @@ public sealed class ShiftLogbookController(ShiftLogbookCommands logbook) : Contr
             .Select(name => new ShiftLogbookRoleResponse(name)).ToArray());
 
     [HttpPost("entries")]
-    [RequireAction("Tab: Shift Log -> Active Shift")]
-    [RequireAction("Action: Submit Shift Log")]
+    [RequireAction("tab.shift-logbook.active")]
+    [RequireAction("logbook.entries.submit")]
     public async Task<IActionResult> CreateEntry(
         [FromQuery] string role = "analyst",
         [FromQuery(Name = "shift_period")] string shiftPeriod = "Morning",
@@ -69,8 +69,8 @@ public sealed class ShiftLogbookController(ShiftLogbookCommands logbook) : Contr
     }
 
     [HttpPost("generate-summary")]
-    [RequireAction("Tab: Shift Log -> Active Shift")]
-    [RequireAction("Action: Generate Reports")]
+    [RequireAction("tab.shift-logbook.active")]
+    [RequireAction("reports.generate")]
     public async Task<IActionResult> GenerateSummary(
         [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] JsonObject? data,
         CancellationToken cancellationToken)
@@ -104,8 +104,8 @@ public sealed class ShiftLogbookController(ShiftLogbookCommands logbook) : Contr
     }
 
     [HttpPatch("entries/{entryId:int}")]
-    [RequireAnyAction("Tab: Shift Log -> Active Shift", "Tab: Shift Log -> History")]
-    [RequireAction("Action: Submit Shift Log")]
+    [RequireAnyAction("tab.shift-logbook.active", "tab.shift-logbook.history")]
+    [RequireAction("logbook.entries.submit")]
     public async Task<IActionResult> UpdateEntry(
         int entryId,
         [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] JsonObject? data,
@@ -129,7 +129,7 @@ public sealed class ShiftLogbookController(ShiftLogbookCommands logbook) : Contr
         var result = await logbook.UpdateDeletedAsync(user, entryId, isDeleted, cancellationToken);
         if (result.Forbidden)
         {
-            const string permission = "Action: Manage Shift Logs";
+            const string permission = "logbook.entries.manage";
             return StatusCode(StatusCodes.Status403Forbidden, new
             {
                 detail = new

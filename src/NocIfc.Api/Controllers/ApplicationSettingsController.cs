@@ -8,8 +8,8 @@ namespace NocIfc.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/application-settings")]
-[RequirePage("Settings & Admin")]
-[RequireAction("Tab: Settings -> Application Settings")]
+[RequirePage("page.admin")]
+[RequireAction("tab.admin.application")]
 public sealed class ApplicationSettingsController(
     ApplicationSettingsCommands settings,
     RiskScoringCommands riskScoring,
@@ -32,7 +32,7 @@ public sealed class ApplicationSettingsController(
     }
 
     [HttpPut]
-    [RequireAction("Action: Manage Application Settings")]
+    [RequireAction("settings.application.manage")]
     public async Task<IActionResult> Update(
         [FromBody] ApplicationSettingsUpdateRequest request,
         CancellationToken cancellationToken)
@@ -56,7 +56,7 @@ public sealed class ApplicationSettingsController(
     }
 
     [HttpPut("risk-scoring")]
-    [RequireAction("Action: Adjust Risk Scoring Overrides")]
+    [RequireAction("risk.scoring.manage")]
     public async Task<IActionResult> UpdateRiskScoring(
         [FromBody] RiskScoringSettingsRequest request,
         CancellationToken cancellationToken)
@@ -73,7 +73,7 @@ public sealed class ApplicationSettingsController(
     }
 
     [HttpGet("integrations")]
-    [RequireAction("Action: Manage Application Settings")]
+    [RequireAction("settings.application.manage")]
     public async Task<IActionResult> GetIntegrations(CancellationToken cancellationToken)
     {
         var result = await integrations.GetAsync(cancellationToken);
@@ -81,7 +81,7 @@ public sealed class ApplicationSettingsController(
     }
 
     [HttpPut("integrations")]
-    [RequireAction("Action: Manage Application Settings")]
+    [RequireAction("settings.application.manage")]
     public async Task<IActionResult> UpdateIntegrations(
         [FromBody] IntegrationSettingsUpdateRequest request,
         CancellationToken cancellationToken)
@@ -107,7 +107,7 @@ public sealed class ApplicationSettingsController(
         Ok(SchedulerSettingsResponse.From(await scheduler.GetAsync(cancellationToken)));
 
     [HttpPatch("scheduler/jobs/{jobKey}")]
-    [RequireAction("Action: Manage Scheduler Settings")]
+    [RequireAction("settings.scheduler.manage")]
     public async Task<IActionResult> UpdateSchedulerJob(
         string jobKey,
         [FromBody] SchedulerUpdateRequest request,

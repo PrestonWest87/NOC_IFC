@@ -33,10 +33,10 @@ public sealed class SqliteUserDirectory(SqliteConnectionFactory connections) : I
         }
 
         await using var command = connection.CreateCommand();
-        command.CommandText = """
+        command.CommandText = $"""
             SELECT u.id, u.username, u.full_name, u.job_title, u.contact_info, u.email,
                    u.email_verified_at, COALESCE(NULLIF(u.account_type, ''), 'individual'),
-                   u.role, u.is_active, u.created_at, u.last_login_at, u.last_activity_at,
+                   {SqliteRoleAssignments.RoleSetSql("u.id")}, u.is_active, u.created_at, u.last_login_at, u.last_activity_at,
                    ecr.status, ecr.requested_email
             FROM users AS u
             LEFT JOIN email_change_requests AS ecr ON ecr.id = (
@@ -78,7 +78,7 @@ public sealed class SqliteUserDirectory(SqliteConnectionFactory connections) : I
                 emailStatus,
                 pendingEmail,
                 accountType,
-                ReadNullableString(reader, 8),
+                SqliteRoleAssignments.ParseRoleSet(reader, 8),
                 reader.GetBoolean(9),
                 ReadNullableDateTime(reader, 10),
                 ReadNullableDateTime(reader, 11),

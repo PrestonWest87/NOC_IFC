@@ -28,6 +28,6 @@ A route may set `label` (navigation and header text, when it differs from the pe
 
 ## `PAGE_PERMISSION_MAP` / `PAGE_ROUTE_MAP`
 
-Path → permission and permission → path lookups derived from `PAGE_ROUTES`. `homePath(user)` returns the route of the user's first granted page, or `/`; sign-in and the status pages' **Go to …** button use it.
+Path → permission and permission → path lookups derived from `PAGE_ROUTES`. Sign-in and the status pages' **Go to …** button use `homePath`.
 
-Permission spelling is an integration contract. Change the backend role seed, this module, and Settings role controls together.
+Routes keep page labels (also used for titles and audit records); `hasPagePermission` maps them to page IDs through `PAGE_PERMISSION_IDS` in `permissions.ts`. `homePath(user)` returns the first route whose page permission the user holds, in navigation order, or `/account` when none.

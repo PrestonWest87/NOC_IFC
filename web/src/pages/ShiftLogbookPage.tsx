@@ -29,9 +29,9 @@ function Logbook({ tabs }: { tabs: PageTab<TabId>[] }) {
     <PageShell title="Shift Logbook" tabs={tabs} activeTab={tab} onTabChange={setTab}>
       {tab === "active" && (
         <ActiveShiftTab
-          canSubmit={hasActionPermission(user, "Action: Submit Shift Log")}
-          canDraft={hasPagePermission(user, "AIOps RCA") && hasActionPermission(user, "Action: Run RCA Analysis")}
-          canGenerate={hasActionPermission(user, "Action: Generate Reports")} />
+          canSubmit={hasActionPermission(user, "logbook.entries.submit")}
+          canDraft={hasPagePermission(user, "AIOps RCA") && hasActionPermission(user, "aiops.rca.run")}
+          canGenerate={hasActionPermission(user, "reports.generate")} />
       )}
       {tab === "history" && <HistoryTab isAdmin={isAdministrator(user)} />}
     </PageShell>

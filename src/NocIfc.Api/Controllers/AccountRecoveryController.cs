@@ -10,8 +10,8 @@ namespace NocIfc.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/user-admin/recovery-requests")]
-[RequirePage("Settings & Admin")]
-[RequireAction("Tab: Settings -> Users & Roles")]
+[RequirePage("page.admin")]
+[RequireAction("tab.admin.users")]
 public sealed class AccountRecoveryController(
     AccountRecoveryCommands recovery,
     UserAdminCommands userAdmin,
@@ -20,7 +20,7 @@ public sealed class AccountRecoveryController(
     ILogger<AccountRecoveryController> logger) : ControllerBase
 {
     [HttpGet]
-    [RequireAction("Action: Review Account Recovery Requests")]
+    [RequireAction("identity.recovery.review")]
     public async Task<ActionResult<IReadOnlyList<PasswordResetRequestResponse>>> List(CancellationToken cancellationToken)
     {
         var requests = await recovery.ListPasswordResetRequestsAsync(cancellationToken);
@@ -28,7 +28,7 @@ public sealed class AccountRecoveryController(
     }
 
     [HttpPost("{requestId:int}/decision")]
-    [RequireAction("Action: Review Account Recovery Requests")]
+    [RequireAction("identity.recovery.review")]
     public async Task<IActionResult> Decide(
         int requestId,
         [FromBody] ReviewDecisionRequest request,

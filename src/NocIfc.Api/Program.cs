@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
+using NocIfc.Api.Authorization;
 using NocIfc.Api.Validation;
 using NocIfc.Application.Abstractions.Elastic;
 using NocIfc.Application.Abstractions.AIOps;
@@ -41,7 +42,7 @@ using NocIfc.Infrastructure.Persistence.Sqlite;
 using NocIfc.Infrastructure.Security;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddControllers();
+builder.Services.AddControllers(options => options.Filters.Add<LastAdministratorExceptionFilter>());
 builder.Services.Configure<ApiBehaviorOptions>(options =>
     options.InvalidModelStateResponseFactory = FastApiValidationResponseFactory.Create);
 builder.Services.AddOpenApi();

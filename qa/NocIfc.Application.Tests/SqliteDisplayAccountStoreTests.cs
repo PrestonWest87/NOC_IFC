@@ -1,3 +1,4 @@
+using NocIfc.Tests;
 using System.Text.Json;
 using NocIfc.Application.Abstractions.Identity;
 using NocIfc.Infrastructure.Persistence.Sqlite;
@@ -19,18 +20,18 @@ public sealed class SqliteDisplayAccountStoreTests
             {
                 await connection.OpenAsync();
                 await using var setup = connection.CreateCommand();
-                setup.CommandText = """
+                setup.CommandText = $"""
                     CREATE TABLE users (
-                        id INTEGER PRIMARY KEY, username TEXT, password_hash TEXT, role TEXT,
+                        id INTEGER PRIMARY KEY, username TEXT, password_hash TEXT,
                         full_name TEXT, default_shift TEXT, theme TEXT, account_type TEXT,
                         is_active INTEGER, created_at TEXT, email TEXT, email_normalized TEXT
                     );
-                    CREATE TABLE roles (id INTEGER PRIMARY KEY, name TEXT);
+                    {TestIdentity.RoleTablesSql}
                     CREATE TABLE account_audit_events (
                         id INTEGER PRIMARY KEY, actor_user_id INTEGER, subject_user_id INTEGER,
                         event_type TEXT, event_detail TEXT, created_at TEXT
                     );
-                    INSERT INTO users (id, username, role, is_active) VALUES (1, 'admin', 'admin', 1);
+                    INSERT INTO users (id, username, is_active) VALUES (1, 'admin', 1);
                     INSERT INTO roles VALUES (1, 'viewer');
                     """;
                 await setup.ExecuteNonQueryAsync();
@@ -52,7 +53,7 @@ public sealed class SqliteDisplayAccountStoreTests
             await using var verify = connections.Create();
             await verify.OpenAsync();
             await using var account = verify.CreateCommand();
-            account.CommandText = "SELECT password_hash, role, full_name, default_shift, theme, account_type, is_active, email FROM users WHERE username='wall-screen'";
+            account.CommandText = "SELECT password_hash, (SELECT r.name FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = users.id), full_name, default_shift, theme, account_type, is_active, email FROM users WHERE username='wall-screen'";
             await using var reader = await account.ExecuteReaderAsync();
             Assert.True(await reader.ReadAsync());
             Assert.Equal("bcrypt-hash", reader.GetString(0));

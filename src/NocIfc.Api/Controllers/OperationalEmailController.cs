@@ -11,7 +11,7 @@ namespace NocIfc.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/operational-email")]
-[RequirePage("Operational Email")]
+[RequirePage("page.operational-email")]
 public sealed class OperationalEmailController(
     OperationalEmailCatalogQueries catalog,
     OperationalEmailTemplateCommands templates,
@@ -31,7 +31,7 @@ public sealed class OperationalEmailController(
             await catalog.GetReferenceDataAsync(includeOnpage, cancellationToken)));
 
     [HttpPut("templates/{templateKey}")]
-    [RequireAdministrator]
+    [RequireAction("email.templates.manage")]
     public async Task<IActionResult> UpdateTemplate(
         string templateKey,
         [FromBody] JsonObject? body,
@@ -57,13 +57,13 @@ public sealed class OperationalEmailController(
             .Select(OperationalEmailSignatureResponse.From).ToArray());
 
     [HttpGet("signatures/manage")]
-    [RequireAdministrator]
+    [RequireAction("email.templates.manage")]
     public async Task<IActionResult> GetSignaturesForAdministration(CancellationToken cancellationToken) =>
         Ok((await catalog.GetSignaturesAsync(true, cancellationToken))
             .Select(OperationalEmailSignatureResponse.From).ToArray());
 
     [HttpPost("signatures")]
-    [RequireAdministrator]
+    [RequireAction("email.templates.manage")]
     public async Task<IActionResult> CreateSignature(
         [FromBody] JsonObject? body,
         CancellationToken cancellationToken)
@@ -90,7 +90,7 @@ public sealed class OperationalEmailController(
     }
 
     [HttpPut("signatures/{signatureId:int}")]
-    [RequireAdministrator]
+    [RequireAction("email.templates.manage")]
     public async Task<IActionResult> UpdateSignature(
         int signatureId,
         [FromBody] JsonObject? body,
@@ -114,7 +114,7 @@ public sealed class OperationalEmailController(
     }
 
     [HttpDelete("signatures/{signatureId:int}")]
-    [RequireAdministrator]
+    [RequireAction("email.templates.manage")]
     public async Task<IActionResult> DeactivateSignature(int signatureId, CancellationToken cancellationToken)
     {
         var user = AuthenticatedUserContext.GetUser(HttpContext);
@@ -135,6 +135,7 @@ public sealed class OperationalEmailController(
     }
 
     [HttpPost("send")]
+    [RequireAction("email.operational.send")]
     public async Task<IActionResult> Send(
         [FromBody] JsonObject? body,
         CancellationToken cancellationToken)
@@ -153,6 +154,7 @@ public sealed class OperationalEmailController(
     }
 
     [HttpPost("schedule")]
+    [RequireAction("email.operational.schedule")]
     public async Task<IActionResult> Schedule(
         [FromBody] JsonObject? body,
         CancellationToken cancellationToken)
@@ -190,6 +192,7 @@ public sealed class OperationalEmailController(
     }
 
     [HttpDelete("scheduled/{emailId:int}")]
+    [RequireAction("email.operational.schedule")]
     public async Task<IActionResult> CancelScheduledEmail(int emailId, CancellationToken cancellationToken)
     {
         var user = AuthenticatedUserContext.GetUser(HttpContext);

@@ -6,15 +6,15 @@
 
 ## Frame
 
-`PageShell` with URL-backed tabs (`?tab=<id>`, via `useTabParam`) and the Global From address (plus an SMTP-disabled marker) at the right of the tab row. The page grant covers Compose, Scheduled, and History; Template defaults and Signatures are shown to administrators only, and the server enforces the same.
+`PageShell` with URL-backed tabs (`?tab=<id>`, via `useTabParam`) and the Global From address (plus an SMTP-disabled marker) at the right of the tab row. `page.operational-email` covers Compose (drafting), Scheduled, and History. The Compose submit control offers **Send now** with `email.operational.send` and **Schedule** with `email.operational.schedule`; without either it shows a notice instead. Cancelling a schedule needs `email.operational.schedule`. Template defaults and Signatures need `email.templates.manage`. The server enforces the same permissions.
 
 | Tab id | Label | Component | Notes |
 |---|---|---|---|
 | `compose` | Compose | `operational-email/ComposeTab.tsx` | Stays mounted (hidden) on other tabs (`PageShell keepMounted`), so an unsent draft survives looking at schedules or history. |
 | `scheduled` | Scheduled | `operational-email/ScheduledTab.tsx` | `GET /scheduled` (30 s) in a table; **Cancel** confirms, then `DELETE /scheduled/{id}` (not offered while processing). |
 | `history` | History | `operational-email/HistoryTab.tsx` | `GET /history` with a text search; selecting a subject opens the delivery snapshot (`GET /history/{id}`) in a dialog. |
-| `templates` | Template defaults | `operational-email/TemplatesTab.tsx` | Administrator. Template list beside the editor; `PUT /templates/{key}` omits routing-managed recipients. |
-| `signatures` | Signatures | `operational-email/SignaturesTab.tsx` | Administrator. Create/edit form beside the list; make default, deactivate (confirmed), or reactivate. |
+| `templates` | Template defaults | `operational-email/TemplatesTab.tsx` | `email.templates.manage`. Template list beside the editor; `PUT /templates/{key}` omits routing-managed recipients. |
+| `signatures` | Signatures | `operational-email/SignaturesTab.tsx` | `email.templates.manage`. Create/edit form beside the list; make default, deactivate (confirmed), or reactivate. |
 
 `operational-email/email.ts` holds the response types, the shared template and signature queries, and the pure helpers (template rendering, picker timestamp conversion, Central schedule time conversion, attachment encoding, address merging, and one-hop circuit association).
 

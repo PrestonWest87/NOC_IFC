@@ -1,3 +1,4 @@
+using NocIfc.Tests;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Abstractions;
@@ -18,11 +19,11 @@ namespace NocIfc.Api.Tests;
 
 public sealed class ResourcesControllerTests : IDisposable
 {
-    private static readonly AuthenticatedUser Viewer = new(8, "viewer", "analyst", ["Resource Allocation"], [], []);
-    private static readonly AuthenticatedUser Allocator = new(10, "allocator", "analyst", ["Resource Allocation"], ["Action: Allocate Resources"], []);
-    private static readonly AuthenticatedUser Manager = new(11, "manager", "analyst", ["Resource Allocation"], ["Action: Manage Resources"], []);
-    private static readonly AuthenticatedUser NoGrant = new(9, "operator", "analyst", ["Global Dashboards"], [], []);
-    private static readonly AuthenticatedUser Admin = new(1, "admin", "admin", [], [], []);
+    private static readonly AuthenticatedUser Viewer = TestIdentity.User(8, "viewer", "analyst", ["Resource Allocation"], [], []);
+    private static readonly AuthenticatedUser Allocator = TestIdentity.User(10, "allocator", "analyst", ["Resource Allocation"], ["Action: Allocate Resources"], []);
+    private static readonly AuthenticatedUser Manager = TestIdentity.User(11, "manager", "analyst", ["Resource Allocation"], ["Action: Manage Resources"], []);
+    private static readonly AuthenticatedUser NoGrant = TestIdentity.User(9, "operator", "analyst", ["Global Dashboards"], [], []);
+    private static readonly AuthenticatedUser Admin = TestIdentity.User(1, "admin", "admin", [], [], []);
 
     private readonly string _databasePath = Path.Combine(Path.GetTempPath(), $"nocifc-resources-api-{Guid.NewGuid():N}.db");
 

@@ -17,7 +17,8 @@ Implements `IUserAdminStore` for invitations, display-account creation, administ
 
 `FindTargetAsync` snapshots target ID/username/role/account type/email/verification state. Mutations use `id` and the expected old role as a compare-and-set predicate so a stale target cannot change a different/current account state.
 
-- `ChangeRoleAsync` changes the role, clears legacy session token, deletes all `user_sessions`, and audits old/new role.
+- `ReplaceRolesAsync` replaces the user's `user_roles` rows, clears the legacy session token, deletes all `user_sessions`, rejects the change if no active `system.admin` holder would remain (`LastAdministratorException`, rolled back), and audits `from`/`to`/`added`/`removed` roles. Deactivation applies the same last-administrator check.
+- Every target write is guarded by the target's sorted role set read in `FindTargetAsync` (`SqliteRoleAssignments.RoleSetSql`), so a delegated manager cannot act on a user who was just made elevated.
 - `SetActiveAsync(false)` disables and revokes sessions; reactivation retains the current legacy token and does not recreate sessions. Both changes are audited.
 - `RevokeSessionsAsync` clears both session mechanisms and audits.
 - `AdministratorResetAsync` changes password hash, clears/deletes sessions, consumes outstanding unused reset tokens, and audits.

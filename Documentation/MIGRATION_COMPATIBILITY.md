@@ -37,8 +37,27 @@ If the legacy crime-dispatch column is missing, adoption adds it, marks existing
 | `AddUserFavorites` | Adds nullable `users.favorites` (TEXT). | Additive only; every existing user starts with no starred pages. `Down` drops the column. |
 | `ExpandPersonnelStatusConstraint` | Temporarily allows both the old and new personnel statuses. | No row changes. `Down` maps `COMMITTED` to `ON_SITE` before restoring the old CHECK. |
 | `ReplacePersonnelStatuses` | Maps `ON_SITE` to `COMMITTED`, `RETURNING` to `AVAILABLE`, then narrows the personnel CHECK to `AVAILABLE`, `EN_ROUTE`, `COMMITTED`, and `OFF_DUTY`. | Site associations and equipment links are preserved. `Down` widens the CHECK; the preceding migration maps `COMMITTED` back to `ON_SITE`. The old `RETURNING` distinction is not recoverable. |
+| `ConvertToRoleBasedAccess` | Creates `role_permissions`, `role_site_types`, and `user_roles`; converts legacy grants; drops `roles.allowed_pages`, `roles.allowed_actions`, `roles.allowed_site_types`, `users.role`, and `ix_users_role` with plain `ALTER TABLE … DROP COLUMN` so `users` and `roles` are not rebuilt. | Every user keeps exactly the access the legacy session resolver gave them (see below). **Forward-only:** `Down` throws; roll back by restoring the database file or backup taken before the upgrade. |
 
 A test pins the fresh schema to the Alembic baseline plus exactly the changes in this table.
+
+## Role-based access conversion
+
+`ConvertToRoleBasedAccess` converts legacy role data with the frozen map in `RbacLegacyPermissionMap` (never read from the live catalog, so the migration's result cannot change later). It reproduces the legacy session resolver exactly, verified for each user by `RbacMigrationTests` on an EF database and on an adopted Alembic `20261125_0025` database:
+
+- Page keys convert only from `allowed_pages`; `Action:`/`Tab:` keys only from `allowed_actions`. A key stored in the other column granted nothing before and is dropped.
+- A list that is not a valid JSON array of strings contributed nothing before and converts to nothing.
+- The `Operational Email` page converts to `page.operational-email` plus `email.operational.send` and `email.operational.schedule`. `Resource Management` converts to `page.resources`.
+- Roles named `admin` or `administrator` (any case) receive `system.admin`.
+- Each user is assigned the role whose name exactly matches `users.role`. A user whose role name is `admin`/`administrator` in any case but has no exact role row is assigned the `admin` role (created if missing). Users with an empty, NULL, or unknown role name had no grants and get no assignment.
+- Site types convert from `allowed_site_types` with the same list rules.
+
+**Preflight.** Before the migration is applied, `DatabaseMigrator` checks the legacy data and stops, changing nothing, when:
+
+- a stored grant string is neither in the map nor in `RbacLegacyPermissionMap.RetiredLegacyKeys` (strings that already granted nothing, such as `Action: Train ML Model`; these are dropped and counted in the log), or
+- the database has users but no active user with an administrator role name.
+
+The error names the unmapped strings. The same preflight runs for the Compose `migrate` service, the UI restore preparer, and the offline `migrate restore` command, so pre-upgrade backups convert identically. Before the production cutover, list production's stored strings read-only (see [Maintenance](MAINTENANCE.md#role-based-access-cutover-rehearsal)) and extend `RetiredLegacyKeys` if needed.
 
 ## Data conventions carried over
 

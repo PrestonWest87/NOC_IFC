@@ -1,0 +1,231 @@
+using System.Reflection;
+using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Abstractions;
+using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using NocIfc.Api.Authorization;
+using NocIfc.Api.Controllers;
+using NocIfc.Api.Middleware;
+using NocIfc.Api.Services;
+using NocIfc.Application.Abstractions.Identity;
+using NocIfc.Application.Features.Identity;
+using NocIfc.Domain.Identity;
+using Xunit;
+
+namespace NocIfc.Api.Tests;
+
+// Exercises the real route attributes: area delegation (US2), the Operational Email split (US4),
+// and HTTP/WebSocket consistency plus denial logging (US5).
+public sealed class RbacAuthorizationTests
+{
+    private static readonly string[] Areas =
+    [
+        "email.templates.manage", "settings.facilities.manage", "settings.email-contacts.manage",
+        "settings.network-orders.manage", "settings.assets.manage", "settings.rss.manage",
+        "resources.settings.manage", "settings.ai-smtp.manage", "backup.manage", "danger-zone.execute",
+        "admin.legacy-api",
+    ];
+
+    private static readonly Type[] Controllers = typeof(OperationalEmailController).Assembly.GetTypes()
+        .Where(type => typeof(ControllerBase).IsAssignableFrom(type) && !type.IsAbstract)
+        .ToArray();
+
+    public static TheoryData<string> AreaData() => new(Areas);
+
+    [Theory]
+    [MemberData(nameof(AreaData))]
+    public async Task EachAreaPermissionUnlocksOnlyItsOwnFormerAdministratorRoutes(string area)
+    {
+        // Everything except full administrative access and the area permissions, plus this one area.
+        var user = User(PermissionCatalog.AllIds.Where(id => id != EffectiveAccess.SystemAdmin && !Areas.Contains(id)).Append(area));
+        var routes = Routes().ToArray();
+        var own = routes.Where(route => route.Required.Contains(area)).ToArray();
+        var others = routes.Where(route => route.Required.Intersect(Areas).Any() && !route.Required.Contains(area)).ToArray();
+
+        Assert.NotEmpty(own);
+        foreach (var route in own)
+        {
+            Assert.Null(await AuthorizeAsync(user, route.Filters));
+        }
+        foreach (var route in others)
+        {
+            var denied = Assert.IsType<ObjectResult>(await AuthorizeAsync(user, route.Filters));
+            Assert.Equal(StatusCodes.Status403Forbidden, denied.StatusCode);
+            Assert.Contains(Permission(denied), Areas);
+        }
+    }
+
+    [Fact]
+    public void EveryCatalogAreaGuardsAtLeastOneRouteAndNoRouteIsAdministratorOnlyByRoleName()
+    {
+        var required = Routes().SelectMany(route => route.Required).ToHashSet(StringComparer.Ordinal);
+        Assert.All(Areas, area => Assert.Contains(area, required));
+        Assert.DoesNotContain(EffectiveAccess.SystemAdmin, required);
+    }
+
+    [Fact]
+    public async Task RoleDeletionNeedsItsOwnPermissionSeparateFromRoleManagement()
+    {
+        var delete = Routes().Single(route => route.Method.Name == nameof(UserAdminController.DeleteRole));
+        var adminTab = new[] { "page.admin", "tab.admin.users" };
+
+        Assert.Contains("identity.roles.delete", delete.Required);
+        Assert.Equal("identity.roles.delete", Permission(await AuthorizeAsync(User(adminTab.Append("identity.roles.manage")), delete.Filters)));
+        Assert.Null(await AuthorizeAsync(User(adminTab.Append("identity.roles.delete")), delete.Filters));
+        Assert.True(RoleAccessPolicy.IsElevatedRole(new RoleDefinition(1, "deleters", ["identity.roles.delete"], [])));
+    }
+
+    [Fact]
+    public async Task UserWithNoRolesIsDeniedEveryPermissionGuardedRoute()
+    {
+        var nobody = new AuthenticatedUser(6, "nobody", [], EffectiveAccess.None);
+        var guarded = Routes().Where(route => route.Required.Count > 0).ToArray();
+
+        Assert.NotEmpty(guarded);
+        foreach (var route in guarded)
+        {
+            Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>(await AuthorizeAsync(nobody, route.Filters)).StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task OperationalEmailPageAloneReadsButCannotSendScheduleOrCancel()
+    {
+        var pageOnly = User(["page.operational-email"]);
+        var sender = User(["page.operational-email", "email.operational.send"]);
+        var scheduler = User(["page.operational-email", "email.operational.schedule"]);
+        var routes = Routes().Where(route => route.Method.DeclaringType == typeof(OperationalEmailController)).ToArray();
+        var send = routes.Single(route => route.Method.Name == nameof(OperationalEmailController.Send));
+        var schedule = routes.Single(route => route.Method.Name == nameof(OperationalEmailController.Schedule));
+        var cancel = routes.Single(route => route.Method.Name == nameof(OperationalEmailController.CancelScheduledEmail));
+        var reads = routes.Where(route => route.Method.GetCustomAttribute<HttpGetAttribute>() is not null
+                                          && !route.Required.Contains("email.templates.manage")).ToArray();
+
+        Assert.NotEmpty(reads);
+        foreach (var read in reads) Assert.Null(await AuthorizeAsync(pageOnly, read.Filters));
+        Assert.Equal("email.operational.send", Permission(await AuthorizeAsync(pageOnly, send.Filters)));
+        Assert.Equal("email.operational.schedule", Permission(await AuthorizeAsync(pageOnly, schedule.Filters)));
+        Assert.Equal("email.operational.schedule", Permission(await AuthorizeAsync(pageOnly, cancel.Filters)));
+        Assert.Null(await AuthorizeAsync(sender, send.Filters));
+        Assert.NotNull(await AuthorizeAsync(sender, schedule.Filters));
+        Assert.Null(await AuthorizeAsync(scheduler, schedule.Filters));
+        Assert.Null(await AuthorizeAsync(scheduler, cancel.Filters));
+    }
+
+    [Fact]
+    public async Task DispatchDecisionIsTheSameOverHttpAndTheLiveBoardConnection()
+    {
+        var command = AiopsWebSocketHub.RequiredCommandAction("RCA_UPDATE")!;
+        var httpDispatch = Routes().First(route => route.Required.Contains(command));
+        var board = new[] { "page.aiops-rca", "tab.aiops-rca.board" };
+
+        foreach (var user in new[] { User(board), User(board.Append(command)), User(PermissionCatalog.AllIds) })
+        {
+            var httpAllowed = await AuthorizeAsync(user, httpDispatch.Filters.Where(filter => filter is RequireActionAttribute or RequireAnyActionAttribute)) is null;
+            var socketAllowed = AiopsWebSocketHub.HasBoardAccess(user) && user.Access.Has(command);
+            Assert.Equal(httpAllowed, socketAllowed);
+        }
+    }
+
+    [Fact]
+    public async Task EachHttpDenialWritesOneWarningWithUserPermissionAndRoute()
+    {
+        var logs = new ListLoggerProvider();
+        var services = new ServiceCollection().AddLogging(builder => builder.AddProvider(logs)).BuildServiceProvider();
+        var context = await AuthenticatedContext(User(["page.admin"]));
+        context.RequestServices = services;
+        context.Request.Method = "POST";
+        context.Request.Path = "/api/v1/admin/backups";
+        var filter = new AuthorizationFilterContext(new ActionContext(context, new RouteData(), new ActionDescriptor()), []);
+
+        new RequireActionAttribute("backup.manage").OnAuthorization(filter);
+
+        var entry = Assert.Single(logs.Entries);
+        Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.Contains("backup.manage", entry.Message);
+        Assert.Contains("operator", entry.Message);
+        Assert.Contains("POST /api/v1/admin/backups", entry.Message);
+    }
+
+    private sealed record Route(MethodInfo Method, IReadOnlyList<IAuthorizationFilter> Filters, IReadOnlyList<string> Required);
+
+    private static IEnumerable<Route> Routes()
+    {
+        foreach (var controller in Controllers)
+        {
+            var classFilters = controller.GetCustomAttributes(inherit: true).OfType<IAuthorizationFilter>().ToArray();
+            foreach (var method in controller.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly))
+            {
+                if (!method.GetCustomAttributes().Any(attribute => attribute is Microsoft.AspNetCore.Mvc.Routing.HttpMethodAttribute)) continue;
+                var filters = classFilters.Concat(method.GetCustomAttributes(inherit: true).OfType<IAuthorizationFilter>()).ToArray();
+                yield return new Route(method, filters, filters.OfType<PermissionFilterAttribute>().SelectMany(RequiredIds).ToArray());
+            }
+        }
+    }
+
+    private static IEnumerable<string> RequiredIds(PermissionFilterAttribute filter) =>
+        (string[])typeof(PermissionFilterAttribute).GetField("_permissions", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(filter)!;
+
+    private static async Task<IActionResult?> AuthorizeAsync(AuthenticatedUser user, IEnumerable<IAuthorizationFilter> filters)
+    {
+        var context = await AuthenticatedContext(user);
+        var filterContext = new AuthorizationFilterContext(new ActionContext(context, new RouteData(), new ActionDescriptor()), []);
+        foreach (var filter in filters)
+        {
+            filter.OnAuthorization(filterContext);
+            if (filterContext.Result is not null) break;
+        }
+        return filterContext.Result;
+    }
+
+    private static string? Permission(IActionResult? result)
+    {
+        var body = JsonSerializer.SerializeToElement(Assert.IsType<ObjectResult>(result).Value);
+        return body.GetProperty("detail").GetProperty("permission").GetString();
+    }
+
+    private static AuthenticatedUser User(IEnumerable<string> permissions) =>
+        new(5, "operator", ["custom"], new EffectiveAccess(permissions, ["NOC"]));
+
+    private static async Task<DefaultHttpContext> AuthenticatedContext(AuthenticatedUser user)
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Path = "/api/v1/test";
+        context.Request.Headers["Authorization"] = "Bearer test-token";
+        await new SessionAuthenticationMiddleware(_ => Task.CompletedTask, NullLogger<SessionAuthenticationMiddleware>.Instance)
+            .InvokeAsync(context, new StubSessionResolver(user));
+        return context;
+    }
+
+    private sealed class StubSessionResolver(AuthenticatedUser user) : IUserSessionResolver
+    {
+        public Task<AuthenticatedUser?> ResolveAsync(string token, CancellationToken cancellationToken) =>
+            Task.FromResult<AuthenticatedUser?>(user);
+    }
+
+    private sealed class ListLoggerProvider : ILoggerProvider
+    {
+        public List<(LogLevel Level, string Message)> Entries { get; } = [];
+
+        public ILogger CreateLogger(string categoryName) => new ListLogger(this);
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class ListLogger(ListLoggerProvider owner) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+                owner.Entries.Add((logLevel, formatter(state, exception)));
+        }
+    }
+}

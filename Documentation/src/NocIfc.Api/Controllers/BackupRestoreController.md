@@ -4,7 +4,7 @@
 
 ## Route and access
 
-Base `/api/v1/admin`; class requires built-in administrator. This file intentionally hosts both legacy partial backup tools and current full encrypted backup/restore APIs.
+Base `/api/v1/admin`; class requires `backup.manage`. This file intentionally hosts both legacy partial backup tools and current full encrypted backup/restore APIs.
 
 ## Legacy partial data tools
 

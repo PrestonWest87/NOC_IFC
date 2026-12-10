@@ -29,7 +29,7 @@ public sealed record RegistrationInviteCreateResult(
 public interface IUserAdminStore
 {
     Task<UserAdminTarget?> FindTargetAsync(string username, CancellationToken cancellationToken);
-    Task<bool> ChangeRoleAsync(UserAdminTarget target, string role, int actorUserId, CancellationToken cancellationToken);
+    Task<bool> ReplaceRolesAsync(UserAdminTarget target, IReadOnlyList<string> roles, int actorUserId, CancellationToken cancellationToken);
     Task<bool> SetActiveAsync(UserAdminTarget target, bool isActive, int actorUserId, CancellationToken cancellationToken);
     Task<bool> RevokeSessionsAsync(UserAdminTarget target, int actorUserId, CancellationToken cancellationToken);
     Task<bool> AdministratorResetAsync(

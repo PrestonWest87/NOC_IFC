@@ -22,8 +22,8 @@ export function useAIOpsWebSocket() {
   const setSendMessage = useAppStore((s) => s.setSendMessage);
   
   const canConnect = hasPagePermission(user, "AIOps RCA");
-  // Reconnect when the role or page grants change, so the server re-applies site filtering.
-  const grantsKey = `${user?.role}|${user?.allowed_pages?.join(",")}`;
+  // Reconnect when roles or permissions change, so the server re-applies site filtering.
+  const grantsKey = `${user?.roles?.join(",")}|${user?.permissions?.join(",")}`;
 
   const wsRef = useRef<WebSocket | null>(null);
   const retryRef = useRef(0);

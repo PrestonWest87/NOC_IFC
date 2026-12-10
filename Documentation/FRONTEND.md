@@ -33,9 +33,9 @@ Routes are hash-based (for example `/#/regional-grid`). Permission keys come fro
 | `#/keyword-analysis` | Keyword Analysis | `Keyword Analysis` |
 | any other `#/` path | Not found (404) | Signed in; signed-out users go to `#/login` |
 
-After successful login, the browser navigates to the first page in `user.allowed_pages` that maps to a frontend route. `ProtectedLayout` keeps the app shell mounted and `PageGuard` checks the exact page grant. A logged-in user lacking a page grant sees the access-denied page inside the normal layout; the guard does not silently log the user out or redirect to another page. Unknown paths, page render failures, and stale page code after a deploy also have status pages ([StatusPages](web/src/pages/StatusPages.md)).
+After successful login, the browser navigates to the first navigation route whose page permission the user holds (`homePath`), or to Account settings when the user holds no page. `ProtectedLayout` keeps the app shell mounted and `PageGuard` checks the exact page grant. A logged-in user lacking a page grant sees the access-denied page inside the normal layout; the guard does not silently log the user out or redirect to another page. Unknown paths, page render failures, and stale page code after a deploy also have status pages ([StatusPages](web/src/pages/StatusPages.md)).
 
-Tabs are filtered by `web/src/utils/permissions.ts`. Personal settings (profile, password, recovery email, theme) are on Account settings (`#/account`), open to any signed-in user. Admin tabs require their exact `Tab: Settings -> ...` grant. Individual controls may need a distinct action grant. Server dependencies remain authoritative for all reads/writes. See [`PERMISSIONS.md`](PERMISSIONS.md) and [`API.md`](API.md).
+Tabs are filtered by `web/src/utils/permissions.ts`. Personal settings (profile, password, recovery email, theme) are on Account settings (`#/account`), open to any signed-in user. Admin tabs require their exact `tab.admin.*` grant. Individual controls may need a distinct action grant. Server dependencies remain authoritative for all reads/writes. See [`PERMISSIONS.md`](PERMISSIONS.md) and [`API.md`](API.md).
 
 Fiber Outage ONPAGE includes optional text inputs for Rcount, Maps URL, and Closest Hand Hole. Follow-up and resolution composers omit their unused status inputs.
 
@@ -64,11 +64,11 @@ Production nginx proxies `/api/` and `/ws` to the API. The Vite dev server proxi
 
 Four URL-backed tabs (`?tab=operational|global|internal|brief`): Operational, Global risk, Internal risk, and Unified brief, split into `pages/dashboard/`. Operational shows 24-hour counts, the NOC IFS handoff brief and security audit, live and pinned articles, and KEV/cloud/hazard lists. Dashboard queries poll at 15–300 second intervals according to their data source. See [DashboardPage](web/src/pages/DashboardPage.md).
 
-Global Risk displays the executive CIS score, 14-day score trend, evidence, and Global Threat Brief. Internal Risk displays the latest snapshot, history, hardware/software correlations, and Internal Asset Risk Brief. Risk overrides and scheduler forms are in Administration > Application settings, not on Dashboard. All briefs render as Markdown through the shared `BriefPanel`. Unified, global, and internal brief generation returns a generation ID; the page polls every two seconds and keeps the ID in `sessionStorage` across SPA navigation. Brief broadcasts require `Action: Dispatch Exec Report`.
+Global Risk displays the executive CIS score, 14-day score trend, evidence, and Global Threat Brief. Internal Risk displays the latest snapshot, history, hardware/software correlations, and Internal Asset Risk Brief. Risk overrides and scheduler forms are in Administration > Application settings, not on Dashboard. All briefs render as Markdown through the shared `BriefPanel`. Unified, global, and internal brief generation returns a generation ID; the page polls every two seconds and keeps the ID in `sessionStorage` across SPA navigation. Brief broadcasts require `reports.dispatch`.
 
 ### Threat Telemetry
 
-Four URL-backed tabs (`?tab=rss|kev|cloud|crime`): RSS triage, CISA KEV, Cloud services, and Perimeter crime, split into `pages/threat-telemetry/`. RSS triage has Live, Pinned, and Low score feeds, a debounced search, category filter, pagination, and an article detail panel with permission-gated pin/boost/BLUF actions (which also need dashboard Operational access). Every sync action requires `Action: Manually Sync Data` plus its tab grant. See [ThreatTelemetryPage](web/src/pages/ThreatTelemetryPage.md). The crime feed is Little Rock CAD data geocoded and measured from the Little Rock headquarters point.
+Four URL-backed tabs (`?tab=rss|kev|cloud|crime`): RSS triage, CISA KEV, Cloud services, and Perimeter crime, split into `pages/threat-telemetry/`. RSS triage has Live, Pinned, and Low score feeds, a debounced search, category filter, pagination, and an article detail panel with permission-gated pin/boost/BLUF actions (which also need dashboard Operational access). Every sync action requires `data.sync` plus its tab grant. See [ThreatTelemetryPage](web/src/pages/ThreatTelemetryPage.md). The crime feed is Little Rock CAD data geocoded and measured from the Little Rock headquarters point.
 
 The Threat Telemetry filter uses the current categorizer labels, including all nine non-General categories. `KeywordAnalysisPage` retains color mappings for the legacy `Physical Security` and `Severe Weather` labels so older stored articles remain recognizable.
 
@@ -84,11 +84,11 @@ Three URL-backed tabs (`?tab=ioc|hunt|siem`): Global IOC matrix, Deep hunt, and 
 
 Deep Hunt searches article title, summary, and full content by an OR combination of parsed terms over 1–30 days (the UI offers 7–30 days) and displays all of at most 30 matches. `buildDetectionPackage()` is a frontend template generator: it excerpts results, extracts CVE-shaped strings, and creates generic Splunk/Elastic query and YARA stub text. It does **not** call an LLM or validate generated detection rules.
 
-Elastic SIEM displays a local cache of high-severity events. Manual synchronization requires the SIEM tab and `Action: Manually Sync Data`; AI triage requires the legacy `Action: Trigger AI Functions` grant and sends at most 50 bounded events.
+Elastic SIEM displays a local cache of high-severity events. Manual synchronization requires the SIEM tab and `data.sync`; AI triage requires the legacy `ai.functions.trigger` grant and sends at most 50 bounded events.
 
 ### AIOps RCA
 
-Rebuilt in `pages/aiops-rca/` (see [AiopsRcaPage](web/src/pages/AiopsRcaPage.md)). URL-backed tabs Active board (`?tab=board`), Predictive analytics (`patterns`), and Global correlation (`global`) follow the catalog grants `Tab: AIOps RCA -> Active Board`, `... -> Predictive Analytics`, and `... -> Global Correlation`. While Live is on, board polling is ten seconds and analysis polling sixty; analysis runs only with `Action: Run RCA Analysis`. AIOps sockets additionally require Active Board access. The board map's Show/Hide radar button uses `useRadarLayer()` from `regional-grid/geo.ts`, shared with the Regional Grid overlay: an IEM WMS NEXRAD image re-fetched every 2.5 minutes while shown (independent of Live/Paused), drawn beneath sites.
+Rebuilt in `pages/aiops-rca/` (see [AiopsRcaPage](web/src/pages/AiopsRcaPage.md)). URL-backed tabs Active board (`?tab=board`), Predictive analytics (`patterns`), and Global correlation (`global`) follow the catalog grants `tab.aiops-rca.board`, `... -> Predictive Analytics`, and `... -> Global Correlation`. While Live is on, board polling is ten seconds and analysis polling sixty; analysis runs only with `aiops.rca.run`. AIOps sockets additionally require Active Board access. The board map's Show/Hide radar button uses `useRadarLayer()` from `regional-grid/geo.ts`, shared with the Regional Grid overlay: an IEM WMS NEXRAD image re-fetched every 2.5 minutes while shown (independent of Live/Paused), drawn beneath sites.
 
 The map distinguishes:
 
@@ -103,7 +103,7 @@ Acknowledgment hides alerts from the uncorrelated alert list but does not resolv
 
 Two URL-backed tabs. **Active shift** shows today's counts, the entry composer (with an AIOps draft for users who can run RCA analysis), today's timeline, and the Shift / End of day / Week handoff report, which is added to the log; a source-only fallback after LLM failure or the 30-second deadline shows a warning notice. **History** searches a date range (default 7 days), groups entries by day, and offers administrators a role filter and CSV export. Deleting asks for confirmation and stores `is_deleted`; the API does not return deleted entries, so there is no restore control.
 
-Auto-Draft requires both `AIOps RCA` page access and `Action: Run RCA Analysis`; it fetches the scoped board and analysis and appends the generated incident-duration lines to the unsaved form.
+Auto-Draft requires both `AIOps RCA` page access and `aiops.rca.run`; it fetches the scoped board and analysis and appends the generated incident-duration lines to the unsaved form.
 
 ### Reporting & Briefings
 
@@ -111,13 +111,13 @@ Three URL-backed tabs: Daily Fusion (`daily`), Report builder (`builder`), and S
 
 ### Keyword Analysis
 
-Five URL-backed tabs: Overview, Keywords, Categories, Timeline, and Cross-reference; see [KeywordAnalysisPage](web/src/pages/KeywordAnalysisPage.md). The page reads persisted analytics from `/keyword-analysis/*` and does not re-run scoring in the browser. Ranked figures use one-hue bar lists, the timeline splits counts, match rate, and average score into separate charts (no second y-axis), and the cross-reference is a one-hue heatmap; keywords open a dialog with their 30-day trend and latest articles. Recategorization processes stored articles in server batches and requires the legacy `Action: Trigger AI Functions` grant.
+Five URL-backed tabs: Overview, Keywords, Categories, Timeline, and Cross-reference; see [KeywordAnalysisPage](web/src/pages/KeywordAnalysisPage.md). The page reads persisted analytics from `/keyword-analysis/*` and does not re-run scoring in the browser. Ranked figures use one-hue bar lists, the timeline splits counts, match rate, and average score into separate charts (no second y-axis), and the cross-reference is a one-hue heatmap; keywords open a dialog with their 30-day trend and latest articles. Recategorization processes stored articles in server batches and requires the legacy `ai.functions.trigger` grant.
 
 ### Account settings and Admin
 
 Account settings (`#/account`, from the sidebar user card) has Profile, Password, Recovery email (individual accounts), and Appearance; see [AccountSettingsPage](web/src/pages/AccountSettingsPage.md). The old `#/settings` link redirects to Admin or Account settings.
 
-Admin has eleven grant-controlled sections: Facilities, Email Contacts, Network Orders & Circuits, Internal Assets, RSS Sources, AI & SMTP, Application Settings, Users & Roles, Audit Log, Backup & Restore, and Danger Zone. Administrators also see the Resource Allocation section. The sections use `Tab: Settings -> ...` grants where listed; the Audit Log requires its dedicated tab grant or administrator override. Tab visibility does not imply mutation permission.
+Admin has eleven tab-controlled sections: Facilities, Email Contacts, Network Orders & Circuits, Internal Assets, RSS Sources, AI & SMTP, Application Settings, Users & Roles, Audit Log, Backup & Restore, and Danger Zone, each shown for its `tab.admin.*` permission; the Resource Allocation section is shown for `resources.settings.manage`. Editing inside a section needs that section's area ability (for example `settings.email-contacts.manage` or `backup.manage`), matching the API. Tab visibility does not imply mutation permission. Users & Roles assigns several roles per user with a searchable multi-select and edits role permissions by ID.
 
 Each section is a file under `web/src/pages/admin/`, documented in [pages/admin](web/src/pages/admin/README.md). Results show as toasts, destructive actions confirm in a dialog (the most destructive by typing a word), and Backup & restore persists its active restore id in `localStorage`, reopens on return to Administration, and resumes `/restore-status` polling after navigation or reload. A separate global host checks the public active-restore endpoint on load, on window focus, and when an API call returns `restore_in_progress`, polls it only while a restore is active, and shows a persistent maintenance toast on every route, including login.
 

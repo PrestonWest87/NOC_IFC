@@ -4,15 +4,15 @@
 
 ## Connection contract and authorization
 
-`AiopsWebSocketHub` is both the `/ws` connection handler and a hosted publisher. It accepts only WebSocket upgrade requests and reads the compatibility token from the `token` query parameter. A connection is admitted only when the resolved active user has the `AIOps RCA` page plus `Tab: AIOps RCA -> Active Board` grant, or is a built-in administrator. Restore maintenance rejects/close sessions with service-restart status; the hub uses the shared restore writer gate for authentication, commands, revalidation, and broadcasts.
+`AiopsWebSocketHub` is both the `/ws` connection handler and a hosted publisher. It accepts only WebSocket upgrade requests and reads the compatibility token from the `token` query parameter. A connection is admitted only when the resolved active user holds `page.aiops-rca` and `tab.aiops-rca.board` (administrators hold every permission). A refused connection or command is logged at Warning with the user, the missing permission, and the target (FR-022). Restore maintenance rejects/close sessions with service-restart status; the hub uses the shared restore writer gate for authentication, commands, revalidation, and broadcasts.
 
-Sessions re-resolve the token immediately before each command and every 30 seconds; revoked/disabled users or removed board grants are closed with policy violation. User grants are refreshed on the client after successful revalidation. `CanAccessSiteAsync` resolves the current dashboard site set and compares exact site names; administrators bypass site filtering.
+Sessions re-resolve the token immediately before each command and every 30 seconds; revoked/disabled users or removed board grants are closed with policy violation. User grants are refreshed on the client after successful revalidation. `CanAccessSiteAsync` resolves the current dashboard site set and compares exact site names; administrators hold every site type.
 
 ## Messages and command behavior
 
 Client frames must be text, strict UTF-8, and at most `WEBSOCKET_MAX_MESSAGE_BYTES` (default 65,536). Non-text, invalid UTF-8, or oversize frames are closed with specific WebSocket status; malformed JSON/non-object/unknown command is ignored. Messages with more than ten distinct top-level fields are ignored.
 
-Supported commands are `INVESTIGATING_UPDATE` and `RCA_UPDATE`; both require `Action: Dispatch RCA Tickets`. `INVESTIGATING_UPDATE` also requires the sender to access the named site; its payload is broadcast only to connected users who can access that same site. `RCA_UPDATE` has no site field and broadcasts to board-authorized clients. Permission/site denials send a structured `error` frame; send failures drop the client.
+Supported commands are `INVESTIGATING_UPDATE` and `RCA_UPDATE`; both require `aiops.tickets.dispatch`. `INVESTIGATING_UPDATE` also requires the sender to access the named site; its payload is broadcast only to connected users who can access that same site. `RCA_UPDATE` has no site field and broadcasts to board-authorized clients. Permission/site denials send a structured `error` frame; send failures drop the client.
 
 ## Server-to-client updates
 

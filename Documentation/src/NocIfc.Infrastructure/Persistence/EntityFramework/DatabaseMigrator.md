@@ -17,6 +17,10 @@
 
 Recognized legacy adoption adds `crime_incidents.is_alert_dispatched` with existing rows marked undispatched when absent, aligns the node-alias index with the EF baseline, and adds `__EFMigrationsHistory`. All three changes share one transaction. It retains the `alembic_version` table, every existing row, and the unused historical `jms_crime_incidents` table. Nullable `users.created_at` is accepted only when no row is null; integer-affinity priorities are accepted only when all stored values are text.
 
+## Role-based access preflight
+
+When `ConvertToRoleBasedAccess` is pending, `PreflightRoleBasedAccessConversion` runs before `Migrate()` applies anything. It skips databases without a `roles` table (new installs). Otherwise it stops with `InvalidOperationException`, changing nothing, if a stored grant string is in neither `RbacLegacyPermissionMap.Rows` nor `RetiredLegacyKeys` (the message names them), or if users exist but none is an active user with an administrator role name. Retired strings are counted in the log. The restore paths call `Migrate`, so the same checks protect pre-upgrade backups. See [Migration Compatibility](../../../../MIGRATION_COMPATIBILITY.md#role-based-access-conversion).
+
 ## Concurrency and errors
 
 EF Core takes its SQLite migration lock (`__EFMigrationsLock`) during `Migrate()`. Run the migrator once, with the hosts stopped; the hosts only check readiness. `LatestMigrationId` is computed from the compiled migrations and used by [`SqliteReadinessProbe`](../Sqlite/SqliteReadinessProbe.md).

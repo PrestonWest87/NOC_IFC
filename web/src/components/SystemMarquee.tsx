@@ -31,7 +31,7 @@ function weatherBand(alerts: Json[]): Band {
 /** Current Extreme/Severe (plus any Extreme Wind) non-flood NWS alerts from the Weather Alerts Log, for users granted that tab. Shares its query cache. */
 function useSevereWeather(): Json[] {
   const { user } = useAuth();
-  const allowed = hasPagePermission(user, "Regional Grid") && hasActionPermission(user, "Tab: Regional Grid -> Weather Alerts Log");
+  const allowed = hasPagePermission(user, "Regional Grid") && hasActionPermission(user, "tab.regional-grid.alerts");
   const { data } = useQuery({
     queryKey: ["regional-alerts-log"],
     queryFn: () => api.get<Json[]>("/regional/weather-alerts-log").then(r => r.data),

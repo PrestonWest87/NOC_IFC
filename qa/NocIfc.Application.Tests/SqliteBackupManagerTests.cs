@@ -237,6 +237,12 @@ public sealed class SqliteBackupManagerTests
         Assert.Empty(manager.ListStagedBackups());
         Assert.Equal(1L, Scalar(databasePath, "SELECT weight FROM keywords WHERE word = 'snapshot-marker'"));
         Assert.Equal(DatabaseMigrator.LatestMigrationId, Scalar(databasePath, "SELECT max(MigrationId) FROM __EFMigrationsHistory"));
+        if (alembicRevision is not null)
+        {
+            // FR-019: a Python-era package's users.role administrator becomes a system.admin assignment.
+            Assert.Equal("system.admin", Scalar(databasePath,
+                "SELECT rp.permission_id FROM user_roles ur JOIN role_permissions rp ON rp.role_id = ur.role_id WHERE ur.user_id = 1"));
+        }
         Assert.Null(Scalar(databasePath, "SELECT session_token FROM users WHERE id = 1"));
         Assert.Equal(0, Convert.ToInt32(Scalar(databasePath, "SELECT COUNT(*) FROM user_sessions")));
         Assert.NotNull(Scalar(databasePath, "SELECT revoked_at FROM registration_invites WHERE id = 1"));
@@ -278,7 +284,9 @@ public sealed class SqliteBackupManagerTests
                 : "")
             + (alembicRevision is null
                 ? ""
-                : "DROP TABLE __EFMigrationsHistory; DROP TABLE IF EXISTS __EFMigrationsLock; "
+                // A Python-era package keeps its administrator in users.role, which the RBAC conversion requires.
+                : (includeRestoreTables ? "UPDATE users SET role = 'admin' WHERE id = 1; " : "")
+                  + "DROP TABLE __EFMigrationsHistory; DROP TABLE IF EXISTS __EFMigrationsLock; "
                   + "CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL, CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num)); "
                   + "INSERT INTO alembic_version VALUES ($revision);");
         command.Parameters.AddWithValue("$revision", alembicRevision ?? "");

@@ -4,7 +4,7 @@
 
 ## Endpoints
 
-Route base `/api/v1/admin/assets`; the entire controller requires the built-in administrator role.
+Route base `/api/v1/admin/assets`; the entire controller requires `settings.assets.manage`.
 
 - `GET /software` returns `[{name}]`; `GET /hardware` returns each asset's importable columns, for CSV export.
 - `POST /software` accepts CSV text and replaces the software asset inventory.

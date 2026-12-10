@@ -52,9 +52,9 @@ public sealed class AiopsSitrepActionCommands(
 
     public static string? RequiredPermission(string action) => action switch
     {
-        "refresh_briefing" => "Action: Generate Reports",
-        "scoring_rationale" => "Action: Trigger AI Functions",
-        "security_audit" => "Action: Run RCA Analysis",
+        "refresh_briefing" => "reports.generate",
+        "scoring_rationale" => "ai.functions.trigger",
+        "security_audit" => "aiops.rca.run",
         _ => null,
     };
 
@@ -64,7 +64,7 @@ public sealed class AiopsSitrepActionCommands(
     {
         if (user.IsAdministrator) return true;
         var allSiteTypes = await siteTypes.ExecuteAsync(cancellationToken);
-        return new HashSet<string>(user.AllowedSiteTypes, StringComparer.Ordinal).IsSupersetOf(allSiteTypes);
+        return allSiteTypes.All(user.Access.CanAccessSiteType);
     }
 
     public async Task<AiopsSitrepActionResult> RefreshBriefingAsync(CancellationToken cancellationToken)

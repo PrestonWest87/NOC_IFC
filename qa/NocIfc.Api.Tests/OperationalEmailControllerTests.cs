@@ -1,3 +1,4 @@
+using NocIfc.Tests;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http;
@@ -86,7 +87,7 @@ public sealed class OperationalEmailControllerTests
     {
         public Task<AuthenticatedUser?> ResolveAsync(string token, CancellationToken cancellationToken) =>
             Task.FromResult<AuthenticatedUser?>(token == "test-session"
-                ? new AuthenticatedUser(7, "operator", "analyst", ["Operational Email"], [], [])
+                ? TestIdentity.User(7, "operator", "analyst", ["Operational Email"], [], [])
                 : null);
     }
 }

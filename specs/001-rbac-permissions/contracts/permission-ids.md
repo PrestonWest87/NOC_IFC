@@ -69,6 +69,7 @@ Every catalog entry gains an `id`. The current `key` stays as the display label.
 | `system.admin` | System: Full Administrative Access | roles named `admin`/`administrator` |
 | `email.operational.send` | Action: Send Operational Email | roles with `Operational Email` (split, FR-011) |
 | `email.operational.schedule` | Action: Schedule Operational Email | roles with `Operational Email` (split, FR-011) |
+| `identity.roles.delete` | Action: Delete Roles | none (new; administrators via `system.admin`) |
 | `email.templates.manage` | Admin: Manage Email Template Defaults & Signatures | none (formerly admin-only) |
 | `settings.facilities.manage` | Admin: Manage Facility Locations | none |
 | `settings.email-contacts.manage` | Admin: Manage Email Contacts | none |

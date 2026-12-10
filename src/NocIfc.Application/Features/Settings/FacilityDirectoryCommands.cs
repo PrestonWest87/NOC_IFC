@@ -34,7 +34,7 @@ public sealed class FacilityDirectoryCommands(IFacilityDirectoryStore facilities
         var locations = await facilities.GetLocationsAsync(cancellationToken);
         return user.IsAdministrator
             ? locations
-            : locations.Where(location => user.AllowedSiteTypes.Contains(location.LocationType, StringComparer.Ordinal)).ToArray();
+            : locations.Where(location => user.Access.CanAccessSiteType(location.LocationType)).ToArray();
     }
 
     public Task<IReadOnlyList<MonitoredLocationEntry>> GetAdminLocationsAsync(CancellationToken cancellationToken) =>

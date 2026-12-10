@@ -206,8 +206,10 @@ Change keyword weights deliberately and review the effect on new articles. Use r
 
 - Remove retired assets and verify hardware/software versions.
 - Review exact asset versions when evaluating CVE and KEV exposure.
-- Remove inactive users and review administrator assignments.
-- Confirm page, action, and site-type permissions after role changes.
+- Remove inactive users and review which roles hold `system.admin`; keep at least two active holders so one can recover the other (the last holder cannot be removed).
+- Confirm page, tab, ability, and site-type permissions after role changes; users hold the union of all their roles.
+- Review delegated administration areas (`Admin:` abilities such as `backup.manage`) and the `user_role_changed`, `role_created`, and `role_updated` audit events.
+- Search API logs for `Authorization denied` warnings after role changes to catch a missing grant.
 - Review monitored location coordinates, site types, districts, priorities, and maintenance data.
 - Verify the active email sender profile and recipient configuration after personnel changes.
 - Verify LLM endpoint, model, context window, and access restrictions after provider changes.
@@ -240,6 +242,22 @@ $ docker compose up --build -d
 6. Review API, worker, webhook, and web logs.
 7. Test login, dashboard loading, one feed path, one webhook path, and one permitted operational action.
 8. Confirm scheduled jobs are running and no unexpected email dispatch occurred.
+
+## Role-Based Access Cutover Rehearsal
+
+The `ConvertToRoleBasedAccess` migration replaces legacy role data and is forward-only, so rehearse it on a copy of production before the `main` cutover. An operator with production access runs these steps; the original database file stays untouched as the rollback path.
+
+1. List production's stored permission strings, read-only, and compare them with `RbacLegacyPermissionMap` (mapped rows plus `RetiredLegacyKeys`). Any string in neither list makes the migration stop; add inert strings to `RetiredLegacyKeys` in a code change before cutover.
+
+   ```bash
+   $ sqlite3 -readonly noc_fusion.db "SELECT DISTINCT value FROM roles, json_each(roles.allowed_pages)
+       UNION SELECT DISTINCT value FROM roles, json_each(roles.allowed_actions) ORDER BY 1;"
+   ```
+
+2. Copy production `noc_fusion.db` to a disposable location and record each user's legacy grants (the "before" query in `specs/001-rbac-permissions/quickstart.md`, step 2).
+3. Run the `dev` migrate step against the copy: `DATABASE_URL=sqlite:////path/to/copy/noc_fusion.db dotnet run --project src/NocIfc.Migrator`, or the Compose `migrate` service with the copy mounted.
+4. Run the "after" query and confirm every user's legacy grants appear as their mapped IDs, administrators hold `system.admin`, and at least one active user holds it.
+5. Keep the original file unchanged until the hot-swapped database has been verified in service.
 
 ## Post-Maintenance Verification
 

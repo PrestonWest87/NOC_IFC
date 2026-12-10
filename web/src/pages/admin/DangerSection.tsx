@@ -51,7 +51,7 @@ export function DangerSection({ isAdmin }: { isAdmin: boolean }) {
   return (
     <div className="grid gap-5">
       <SectionHeader title="Danger zone" description="Irreversible data operations." />
-      {!isAdmin ? <Notice>Destructive database and alert actions are reserved for administrators.</Notice> : (
+      {!isAdmin ? <Notice>Destructive database and alert actions need the Danger Zone permission.</Notice> : (
         <>
           <Notice tone="danger">These actions cannot be undone. Take an encrypted full backup in Backup & restore first.</Notice>
           <ClearTables />

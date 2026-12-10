@@ -1,3 +1,4 @@
+using NocIfc.Tests;
 using NocIfc.Application.Abstractions.AIOps;
 using NocIfc.Application.Abstractions.Settings;
 using NocIfc.Application.Features.AIOps;
@@ -36,7 +37,7 @@ public sealed class AiopsDashboardQueriesTests
         var facilities = new FacilityDirectoryCommands(new StubFacilityStore(
             [Location(1, "Central NOC", "NOC"), Location(2, "Field Office", "SOC")]));
         var queries = new AiopsDashboardQueries(store, facilities, investigating);
-        var user = new AuthenticatedUser(9, "operator", "analyst", ["AIOps RCA"], [], ["NOC"]);
+        var user = TestIdentity.User(9, "operator", "analyst", ["AIOps RCA"], [], ["NOC"]);
 
         var result = await queries.GetBoardAsync(user, CancellationToken.None);
 
@@ -61,7 +62,7 @@ public sealed class AiopsDashboardQueriesTests
         var facilities = new FacilityDirectoryCommands(new StubFacilityStore(
             [Location(1, "Central NOC", "NOC"), Location(2, "Field Office", "SOC")]));
         var queries = new AiopsDashboardQueries(store, facilities, new AiopsInvestigationState());
-        var user = new AuthenticatedUser(9, "operator", "analyst", ["AIOps RCA"], [], ["NOC"]);
+        var user = TestIdentity.User(9, "operator", "analyst", ["AIOps RCA"], [], ["NOC"]);
 
         var acknowledged = await queries.AcknowledgeSiteAsync(user, 1, CancellationToken.None);
         var denied = await queries.AcknowledgeSiteAsync(user, 2, CancellationToken.None);

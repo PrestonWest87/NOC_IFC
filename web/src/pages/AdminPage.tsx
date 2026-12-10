@@ -6,7 +6,7 @@ import { SectionLayout, type SectionGroup } from "../components/ui/SectionNav";
 import { EmptyState } from "../components/ui/Data";
 import { useTabParam } from "../hooks/useTabParam";
 import { useAuth } from "../utils/AuthContext";
-import { isAdministrator } from "../utils/permissions";
+import { hasActionPermission } from "../utils/permissions";
 import { ADMIN_SECTIONS, groupSections, visibleTabs, type TabIdOf } from "../utils/pageTabs";
 import { FacilitiesSection } from "./admin/FacilitiesSection";
 import { ResourceAllocationSection } from "./admin/ResourceAllocationSection";
@@ -31,7 +31,6 @@ type SectionId = TabIdOf<typeof ADMIN_SECTIONS>;
  */
 export function AdminPage() {
   const { user } = useAuth();
-  const isAdmin = isAdministrator(user);
   const groups = groupSections(visibleTabs(user, ADMIN_SECTIONS));
 
   return (
@@ -39,39 +38,41 @@ export function AdminPage() {
       {groups.length === 0 ? (
         <EmptyState icon={ShieldOff} title="No admin sections" description="Your role does not include any admin sections. Personal settings are under Account settings in the sidebar." />
       ) : (
-        <Sections groups={groups} isAdmin={isAdmin} />
+        <Sections groups={groups} />
       )}
     </PageShell>
   );
 }
 
-function Sections({ groups, isAdmin }: { groups: SectionGroup<SectionId>[]; isAdmin: boolean }) {
+// Editing inside each section needs that section's area permission, matching the API.
+function Sections({ groups }: { groups: SectionGroup<SectionId>[] }) {
   const { user } = useAuth();
+  const can = (permission: string) => hasActionPermission(user, permission);
   const [section, setSection] = useTabParam(groups.flatMap(group => group.sections));
   const [params] = useSearchParams();
   const canOpenBackup = groups.some(group => group.sections.some(item => item.id === "backup"));
 
   // Reopen Backup & restore when a restore started earlier is still being tracked and no section was requested.
   useEffect(() => {
-    if (isAdmin && canOpenBackup && !params.get("tab") && localStorage.getItem(RESTORE_ID_KEY)) setSection("backup");
+    if (can("backup.manage") && canOpenBackup && !params.get("tab") && localStorage.getItem(RESTORE_ID_KEY)) setSection("backup");
     // Runs once on entry; later section changes come from the operator.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (
     <SectionLayout label="Administration sections" groups={groups} active={section} onChange={setSection}>
-      {section === "facilities" && <FacilitiesSection canEdit={isAdmin} />}
-      {section === "resources" && isAdmin && <ResourceAllocationSection />}
-      {section === "email-contacts" && <EmailContactsSection canManage={isAdmin} />}
-      {section === "network-orders" && <NetworkOrdersSection canManage={isAdmin} />}
-      {section === "assets" && <AssetsSection canManage={isAdmin} />}
-      {section === "rss" && <RssSection canManage={isAdmin} />}
-      {section === "ai-smtp" && <IntegrationsSection readOnly={!isAdmin} />}
+      {section === "facilities" && <FacilitiesSection canEdit={can("settings.facilities.manage")} />}
+      {section === "resources" && can("resources.settings.manage") && <ResourceAllocationSection />}
+      {section === "email-contacts" && <EmailContactsSection canManage={can("settings.email-contacts.manage")} />}
+      {section === "network-orders" && <NetworkOrdersSection canManage={can("settings.network-orders.manage")} />}
+      {section === "assets" && <AssetsSection canManage={can("settings.assets.manage")} />}
+      {section === "rss" && <RssSection canManage={can("settings.rss.manage")} />}
+      {section === "ai-smtp" && <IntegrationsSection readOnly={!can("settings.ai-smtp.manage")} />}
       {section === "application" && <ApplicationSection user={user} />}
       {section === "users" && <UsersSection user={user} />}
       {section === "audit-log" && <AuditLogSection />}
-      {section === "backup" && <BackupSection isAdmin={isAdmin} />}
-      {section === "danger" && <DangerSection isAdmin={isAdmin} />}
+      {section === "backup" && <BackupSection isAdmin={can("backup.manage")} />}
+      {section === "danger" && <DangerSection isAdmin={can("danger-zone.execute")} />}
     </SectionLayout>
   );
 }

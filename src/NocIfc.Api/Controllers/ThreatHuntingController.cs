@@ -7,13 +7,13 @@ namespace NocIfc.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/hunting")]
-[RequirePage("Threat Hunting & IOCs")]
+[RequirePage("page.threat-hunting")]
 public sealed class ThreatHuntingController(
     ThreatHuntingQueries hunting,
     ThreatHuntingCommands commands) : ControllerBase
 {
     [HttpGet("iocs")]
-    [RequireAction("Tab: Threat Hunting -> Global IOC Matrix")]
+    [RequireAction("tab.threat-hunting.ioc")]
     public async Task<IActionResult> GetIocs(
         [FromQuery(Name = "days_back")] int daysBack = 3,
         [FromQuery] int limit = 1000,
@@ -31,14 +31,14 @@ public sealed class ThreatHuntingController(
     }
 
     [HttpGet("osint-pivot")]
-    [RequireAction("Tab: Threat Hunting -> Global IOC Matrix")]
+    [RequireAction("tab.threat-hunting.ioc")]
     public IActionResult GetOsintPivot(
         [FromQuery(Name = "ioc_type")] string iocType = "",
         [FromQuery(Name = "ioc_value")] string iocValue = "") =>
         Ok(new { link = hunting.GetOsintPivotLink(iocType, iocValue) });
 
     [HttpGet("search-articles")]
-    [RequireAction("Tab: Threat Hunting -> Deep Hunt Builder")]
+    [RequireAction("tab.threat-hunting.hunt")]
     public async Task<IActionResult> SearchArticles(
         [FromQuery] string target = "",
         [FromQuery(Name = "days_back")] int daysBack = 3,
@@ -56,7 +56,7 @@ public sealed class ThreatHuntingController(
     }
 
     [HttpGet("elastic-events")]
-    [RequireAction("Tab: Reporting -> Elastic SIEM Report")]
+    [RequireAction("tab.threat-hunting.siem")]
     public async Task<IActionResult> GetElasticEvents(
         [FromQuery(Name = "hours_back")] int hoursBack = 24,
         [FromQuery] int page = 1,
@@ -75,8 +75,8 @@ public sealed class ThreatHuntingController(
     }
 
     [HttpPost("sync-elastic-cache")]
-    [RequireAction("Tab: Reporting -> Elastic SIEM Report")]
-    [RequireAction("Action: Manually Sync Data")]
+    [RequireAction("tab.threat-hunting.siem")]
+    [RequireAction("data.sync")]
     public async Task<IActionResult> SyncElasticCache(
         [FromQuery(Name = "hours_back")] int hoursBack = 24,
         CancellationToken cancellationToken = default)
@@ -98,8 +98,8 @@ public sealed class ThreatHuntingController(
     }
 
     [HttpPost("generate-siem-triage")]
-    [RequireAction("Tab: Reporting -> Elastic SIEM Report")]
-    [RequireAction("Action: Trigger AI Functions")]
+    [RequireAction("tab.threat-hunting.siem")]
+    [RequireAction("ai.functions.trigger")]
     public async Task<IActionResult> GenerateSiemTriage(
         [FromBody] SiemTriageRequest? request,
         CancellationToken cancellationToken)

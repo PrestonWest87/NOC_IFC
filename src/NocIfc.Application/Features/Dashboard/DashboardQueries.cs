@@ -85,20 +85,20 @@ public sealed class DashboardQueries(IOperationalDashboardStore dashboard)
         }
 
         var values = new Dictionary<string, object?>(StringComparer.Ordinal);
-        Add("Tab: Dashboards -> Operational", "rolling_summary", snapshot.RollingSummary);
-        Add("Tab: Dashboards -> Operational", "rolling_summary_time", FormatDate(snapshot.RollingSummaryTime));
-        Add("Tab: Dashboards -> Global Risk", "global_brief", snapshot.GlobalBrief);
-        Add("Tab: Dashboards -> Global Risk", "global_brief_time", FormatDate(snapshot.GlobalBriefTime));
+        Add("tab.dashboards.operational", "rolling_summary", snapshot.RollingSummary);
+        Add("tab.dashboards.operational", "rolling_summary_time", FormatDate(snapshot.RollingSummaryTime));
+        Add("tab.dashboards.global-risk", "global_brief", snapshot.GlobalBrief);
+        Add("tab.dashboards.global-risk", "global_brief_time", FormatDate(snapshot.GlobalBriefTime));
         var internalBrief = IsInternalRiskBriefFailureNotice(snapshot.InternalBrief) ? null : snapshot.InternalBrief;
-        Add("Tab: Dashboards -> Internal Risk", "internal_brief", internalBrief);
-        Add("Tab: Dashboards -> Internal Risk", "internal_brief_time", FormatDate(snapshot.InternalBriefTime));
-        Add("Tab: Dashboards -> Unified Brief", "unified_brief", snapshot.UnifiedBrief);
-        Add("Tab: Dashboards -> Unified Brief", "unified_brief_time", FormatDate(snapshot.UnifiedBriefTime));
+        Add("tab.dashboards.internal-risk", "internal_brief", internalBrief);
+        Add("tab.dashboards.internal-risk", "internal_brief_time", FormatDate(snapshot.InternalBriefTime));
+        Add("tab.dashboards.unified-brief", "unified_brief", snapshot.UnifiedBrief);
+        Add("tab.dashboards.unified-brief", "unified_brief_time", FormatDate(snapshot.UnifiedBriefTime));
         return values;
 
         void Add(string permission, string key, object? value)
         {
-            if (user.IsAdministrator || user.AllowedActions.Contains(permission, StringComparer.Ordinal))
+            if (user.Access.Has(permission))
             {
                 values[key] = value;
             }

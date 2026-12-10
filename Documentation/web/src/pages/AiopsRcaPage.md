@@ -10,9 +10,9 @@ AIOps RCA page at `#/aiops-rca` (page permission `AIOps RCA`): live correlation 
 
 | Tab id | Label | Grant | Component |
 |---|---|---|---|
-| `board` | Active board | `Tab: AIOps RCA -> Active Board` | `aiops-rca/BoardTab.tsx` |
-| `patterns` | Predictive analytics | `Tab: AIOps RCA -> Predictive Analytics` | `aiops-rca/AnalysisTabs.tsx` (`PatternsTab`) |
-| `global` | Global correlation | `Tab: AIOps RCA -> Global Correlation` | `aiops-rca/AnalysisTabs.tsx` (`GlobalTab`) |
+| `board` | Active board | `tab.aiops-rca.board` | `aiops-rca/BoardTab.tsx` |
+| `patterns` | Predictive analytics | `tab.aiops-rca.predictive` | `aiops-rca/AnalysisTabs.tsx` (`PatternsTab`) |
+| `global` | Global correlation | `tab.aiops-rca.correlation` | `aiops-rca/AnalysisTabs.tsx` (`GlobalTab`) |
 
 With the Active board grant, the header shows the update state (a pulsing dot while live, the last board refresh in Central time) and a **Live / Paused** switch.
 
@@ -21,7 +21,7 @@ With the Active board grant, the header shows the update state (a pulsing dot wh
 | Query | Endpoint | Refresh while live | Enabled |
 |---|---|---|---|
 | `rca-dashboard` | `GET /rca/dashboard` | 10 s | Active board grant |
-| `rca-analyze` | `POST /rca/analyze` | 60 s | `Action: Run RCA Analysis` (which the endpoint requires) and either the Active board tab or a Predictive analytics run |
+| `rca-analyze` | `POST /rca/analyze` | 60 s | `aiops.rca.run` (which the endpoint requires) and either the Active board tab or a Predictive analytics run |
 
 `useAIOpsWebSocket` also invalidates or patches both keys when the server pushes a refresh.
 
@@ -38,19 +38,19 @@ Mutations patch the `rca-dashboard` cache from the completed write, then refetch
 - **Map** (`siteMap.ts`): one pickable `sites` layer colored by status. Sites with identical coordinates fan out around a shared anchor joined by spokes. Hovering shows a card (status, alert count, dispatch, investigating, maintenance); selecting a site opens the site dialog. A legend sits on the map.
 - **Event log**: timeline events, newest first, with Central times.
 - **Incidents** (`IncidentCard`): priority, site, status and maintenance badges, alert count, root cause (or a note when the user cannot run analysis), patient zero, blast radius, who acknowledged and who dispatched, and the maintenance ETR and reason. Actions, each with its grant:
-  - **Ticket dispatched** checkbox (`Action: Dispatch RCA Tickets`): `POST /rca/dispatch` for the incident's alerts.
-  - **Draft ticket** (`Action: Dispatch RCA Tickets`): fetches the draft from `POST /rca/generate-ticket` (the generator automatic tickets use), shows it in an editable text area, and **Send ticket** posts `/rca/send-ticket` to the configured Remedyforce ticket address and marks the alerts dispatched. Results appear as toasts.
+  - **Ticket dispatched** checkbox (`aiops.tickets.dispatch`): `POST /rca/dispatch` for the incident's alerts.
+  - **Draft ticket** (`aiops.tickets.dispatch`): fetches the draft from `POST /rca/generate-ticket` (the generator automatic tickets use), shows it in an editable text area, and **Send ticket** posts `/rca/send-ticket` to the configured Remedyforce ticket address and marks the alerts dispatched. Results appear as toasts.
   - **Manage site**: opens the site dialog.
-  - **Acknowledge** (`Action: Acknowledge RCA Alerts`): asks for confirmation, then acknowledges the incident's alerts and clears it from the board. Acknowledging does not resolve alerts.
+  - **Acknowledge** (`aiops.alerts.acknowledge`): asks for confirmation, then acknowledges the incident's alerts and clears it from the board. Acknowledging does not resolve alerts.
 
 ## Site dialog (`SiteDialog`)
 
-Opened from the map or an incident. Shows operational health and, with `Action: Acknowledge RCA Alerts`, **Mark up · resolve N alerts** (`POST /rca/resolve-site`). Workflow status options: down / action required, investigating, needs dispatch, and ticket dispatched (`Action: Dispatch RCA Tickets`, active alerts required), and under maintenance with ETR date and notes (`Action: Manage Site Maintenance`). **Save changes** applies the writes one at a time: investigating, maintenance, dispatch (not for maintenance), then needs-dispatch. **Clear maintenance** removes maintenance with its ETR and reason. The last status change and its author are shown; errors appear in the dialog.
+Opened from the map or an incident. Shows operational health and, with `aiops.alerts.acknowledge`, **Mark up · resolve N alerts** (`POST /rca/resolve-site`). Workflow status options: down / action required, investigating, needs dispatch, and ticket dispatched (`aiops.tickets.dispatch`, active alerts required), and under maintenance with ETR date and notes (`aiops.maintenance.manage`). **Save changes** applies the writes one at a time: investigating, maintenance, dispatch (not for maintenance), then needs-dispatch. **Clear maintenance** removes maintenance with its ETR and reason. The last status change and its author are shown; errors appear in the dialog.
 
 ## Predictive analytics (`PatternsTab`)
 
-**Run deep analysis** (`Action: Run RCA Analysis`) loads `/rca/analyze` and shows its 60-day chronic insights: top offending nodes (node, device type, site, incidents), infrastructure hotspots (site, incidents), and the AI predictive maintenance forecast as Markdown. Without history, it says no patterns were found.
+**Run deep analysis** (`aiops.rca.run`) loads `/rca/analyze` and shows its 60-day chronic insights: top offending nodes (node, device type, site, incidents), infrastructure hotspots (site, incidents), and the AI predictive maintenance forecast as Markdown. Without history, it says no patterns were found.
 
 ## Global correlation (`GlobalTab`)
 
-**Run global correlation** (`Action: Generate Reports`) fetches `GET /rca/sitrep` and renders the situation report as Markdown. The server requires access to every site type and answers 403 otherwise; the error is shown in the panel. There is no broadcast action: the previous **Broadcast SitRep** button posted an empty dispatch and reported success without sending anything, so it was removed.
+**Run global correlation** (`reports.generate`) fetches `GET /rca/sitrep` and renders the situation report as Markdown. The server requires access to every site type and answers 403 otherwise; the error is shown in the panel. There is no broadcast action: the previous **Broadcast SitRep** button posted an empty dispatch and reported success without sending anything, so it was removed.

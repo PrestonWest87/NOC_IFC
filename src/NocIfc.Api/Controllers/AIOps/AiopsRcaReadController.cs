@@ -11,7 +11,7 @@ namespace NocIfc.Api.Controllers.AIOps;
 
 [ApiController]
 [Route("api/v1")]
-[RequirePage("AIOps RCA")]
+[RequirePage("page.aiops-rca")]
 public sealed class AiopsRcaReadController(
     AiopsDashboardQueries dashboard,
     AiopsRcaAnalysisQueries analysis,
@@ -22,7 +22,7 @@ public sealed class AiopsRcaReadController(
     AiopsWebSocketHub websockets) : ControllerBase
 {
     [HttpGet("aiops/dashboard")]
-    [RequireAction("Tab: AIOps RCA -> Active Board")]
+    [RequireAction("tab.aiops-rca.board")]
     public async Task<IActionResult> GetAiopsDashboard(CancellationToken cancellationToken)
     {
         var user = AuthenticatedUserContext.GetUser(HttpContext);
@@ -34,7 +34,7 @@ public sealed class AiopsRcaReadController(
     }
 
     [HttpGet("aiops/sites")]
-    [RequireAction("Tab: AIOps RCA -> Active Board")]
+    [RequireAction("tab.aiops-rca.board")]
     public async Task<IActionResult> GetAiopsSites(CancellationToken cancellationToken)
     {
         var user = AuthenticatedUserContext.GetUser(HttpContext);
@@ -47,7 +47,7 @@ public sealed class AiopsRcaReadController(
     }
 
     [HttpGet("rca/dashboard")]
-    [RequireAction("Tab: AIOps RCA -> Active Board")]
+    [RequireAction("tab.aiops-rca.board")]
     public async Task<IActionResult> GetRcaDashboard(CancellationToken cancellationToken)
     {
         var user = AuthenticatedUserContext.GetUser(HttpContext);
@@ -59,8 +59,8 @@ public sealed class AiopsRcaReadController(
     }
 
     [HttpPost("rca/analyze")]
-    [RequireAction("Tab: AIOps RCA -> Active Board")]
-    [RequireAction("Action: Run RCA Analysis")]
+    [RequireAction("tab.aiops-rca.board")]
+    [RequireAction("aiops.rca.run")]
     public async Task<IActionResult> Analyze(CancellationToken cancellationToken)
     {
         var user = AuthenticatedUserContext.GetUser(HttpContext);
@@ -72,8 +72,8 @@ public sealed class AiopsRcaReadController(
     }
 
     [HttpPost("rca/acknowledge")]
-    [RequireAction("Tab: AIOps RCA -> Active Board")]
-    [RequireAction("Action: Acknowledge RCA Alerts")]
+    [RequireAction("tab.aiops-rca.board")]
+    [RequireAction("aiops.alerts.acknowledge")]
     public async Task<IActionResult> Acknowledge(
         [FromBody] int[]? alertIds,
         CancellationToken cancellationToken)
@@ -99,8 +99,8 @@ public sealed class AiopsRcaReadController(
     }
 
     [HttpPost("rca/dispatch")]
-    [RequireAction("Tab: AIOps RCA -> Active Board")]
-    [RequireAction("Action: Dispatch RCA Tickets")]
+    [RequireAction("tab.aiops-rca.board")]
+    [RequireAction("aiops.tickets.dispatch")]
     public async Task<IActionResult> Dispatch(
         [FromBody] RcaDispatchRequest? request,
         CancellationToken cancellationToken)
@@ -128,8 +128,8 @@ public sealed class AiopsRcaReadController(
     }
 
     [HttpPost("rca/needs-dispatch")]
-    [RequireAction("Tab: AIOps RCA -> Active Board")]
-    [RequireAction("Action: Dispatch RCA Tickets")]
+    [RequireAction("tab.aiops-rca.board")]
+    [RequireAction("aiops.tickets.dispatch")]
     public async Task<IActionResult> SetNeedsDispatch(
         [FromBody] JsonObject? request,
         CancellationToken cancellationToken)
@@ -174,8 +174,8 @@ public sealed class AiopsRcaReadController(
     }
 
     [HttpPost("rca/site-maintenance")]
-    [RequireAction("Tab: AIOps RCA -> Active Board")]
-    [RequireAction("Action: Manage Site Maintenance")]
+    [RequireAction("tab.aiops-rca.board")]
+    [RequireAction("aiops.maintenance.manage")]
     public async Task<IActionResult> SetSiteMaintenance(
         [FromBody] JsonObject? request,
         CancellationToken cancellationToken)
@@ -236,8 +236,8 @@ public sealed class AiopsRcaReadController(
     }
 
     [HttpPost("rca/resolve-site")]
-    [RequireAction("Tab: AIOps RCA -> Active Board")]
-    [RequireAction("Action: Acknowledge RCA Alerts")]
+    [RequireAction("tab.aiops-rca.board")]
+    [RequireAction("aiops.alerts.acknowledge")]
     public async Task<IActionResult> ResolveSite(
         [FromBody] JsonObject? request,
         CancellationToken cancellationToken)
@@ -277,8 +277,8 @@ public sealed class AiopsRcaReadController(
     }
 
     [HttpPost("rca/resolve-alert")]
-    [RequireAction("Tab: AIOps RCA -> Active Board")]
-    [RequireAction("Action: Acknowledge RCA Alerts")]
+    [RequireAction("tab.aiops-rca.board")]
+    [RequireAction("aiops.alerts.acknowledge")]
     public async Task<IActionResult> ResolveAlert(
         [FromQuery(Name = "alert_id")] int alertId = 0,
         [FromQuery(Name = "node_name")] string? nodeName = "",
@@ -305,8 +305,8 @@ public sealed class AiopsRcaReadController(
     }
 
     [HttpPost("rca/send-ticket")]
-    [RequireAction("Tab: AIOps RCA -> Active Board")]
-    [RequireAction("Action: Dispatch RCA Tickets")]
+    [RequireAction("tab.aiops-rca.board")]
+    [RequireAction("aiops.tickets.dispatch")]
     public async Task<IActionResult> SendTicket(
         [FromBody] RcaSendTicketRequest? request,
         CancellationToken cancellationToken)
@@ -349,8 +349,8 @@ public sealed class AiopsRcaReadController(
     }
 
     [HttpPost("rca/generate-ticket")]
-    [RequireAction("Tab: AIOps RCA -> Active Board")]
-    [RequireAction("Action: Dispatch RCA Tickets")]
+    [RequireAction("tab.aiops-rca.board")]
+    [RequireAction("aiops.tickets.dispatch")]
     public async Task<IActionResult> GenerateTicket(
         [FromBody] RcaGenerateTicketRequest? request,
         CancellationToken cancellationToken)
@@ -385,8 +385,8 @@ public sealed class AiopsRcaReadController(
 
     [HttpGet("rca/sitrep")]
     [HttpGet("aiops/sitrep")]
-    [RequireAction("Tab: AIOps RCA -> Global Correlation")]
-    [RequireAction("Action: Generate Reports")]
+    [RequireAction("tab.aiops-rca.correlation")]
+    [RequireAction("reports.generate")]
     public async Task<IActionResult> GetSitrep(CancellationToken cancellationToken)
     {
         var user = AuthenticatedUserContext.GetUser(HttpContext);
@@ -410,8 +410,8 @@ public sealed class AiopsRcaReadController(
     }
 
     [HttpPatch("aiops/sites/{siteId:int}/acknowledge")]
-    [RequireAction("Tab: AIOps RCA -> Active Board")]
-    [RequireAction("Action: Acknowledge RCA Alerts")]
+    [RequireAction("tab.aiops-rca.board")]
+    [RequireAction("aiops.alerts.acknowledge")]
     public async Task<IActionResult> AcknowledgeAiopsSite(int siteId, CancellationToken cancellationToken)
     {
         var user = AuthenticatedUserContext.GetUser(HttpContext);
@@ -442,7 +442,7 @@ public sealed class AiopsRcaReadController(
     }
 
     [HttpPost("rca/sitrep")]
-    [RequireAction("Tab: AIOps RCA -> Global Correlation")]
+    [RequireAction("tab.aiops-rca.correlation")]
     public async Task<IActionResult> RunSitrepAction(
         [FromBody] RcaSitrepActionRequest? request,
         CancellationToken cancellationToken)
@@ -458,7 +458,7 @@ public sealed class AiopsRcaReadController(
         {
             return Ok(new { status = "error", message = $"Unknown action: {action}" });
         }
-        if (!user.IsAdministrator && !user.AllowedActions.Contains(permission, StringComparer.Ordinal))
+        if (!user.Access.Has(permission))
         {
             return PermissionResponses.Denied(permission, "action");
         }
@@ -495,8 +495,8 @@ public sealed class AiopsRcaReadController(
     }
 
     [HttpPost("rca/investigate")]
-    [RequireAction("Tab: AIOps RCA -> Active Board")]
-    [RequireAction("Action: Dispatch RCA Tickets")]
+    [RequireAction("tab.aiops-rca.board")]
+    [RequireAction("aiops.tickets.dispatch")]
     public async Task<IActionResult> SetInvestigating(
         [FromBody] JsonObject? request,
         CancellationToken cancellationToken)

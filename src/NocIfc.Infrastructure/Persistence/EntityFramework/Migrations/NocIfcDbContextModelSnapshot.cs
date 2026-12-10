@@ -2234,18 +2234,6 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("id");
 
-                    b.Property<string>("AllowedActions")
-                        .HasColumnType("JSON")
-                        .HasColumnName("allowed_actions");
-
-                    b.Property<string>("AllowedPages")
-                        .HasColumnType("JSON")
-                        .HasColumnName("allowed_pages");
-
-                    b.Property<string>("AllowedSiteTypes")
-                        .HasColumnType("JSON")
-                        .HasColumnName("allowed_site_types");
-
                     b.Property<string>("Name")
                         .HasColumnType("VARCHAR")
                         .HasColumnName("name");
@@ -2258,6 +2246,39 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                         .IsUnique();
 
                     b.ToTable("roles", (string)null);
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.RolePermission", b =>
+                {
+                    b.Property<int>("RoleId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("role_id");
+
+                    b.Property<string>("PermissionId")
+                        .HasMaxLength(128)
+                        .HasColumnType("VARCHAR(128)")
+                        .HasColumnName("permission_id");
+
+                    b.HasKey("RoleId", "PermissionId");
+
+                    b.HasIndex(new[] { "PermissionId" }, "ix_role_permissions_permission_id");
+
+                    b.ToTable("role_permissions", (string)null);
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.RoleSiteType", b =>
+                {
+                    b.Property<int>("RoleId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("role_id");
+
+                    b.Property<string>("SiteType")
+                        .HasColumnType("VARCHAR")
+                        .HasColumnName("site_type");
+
+                    b.HasKey("RoleId", "SiteType");
+
+                    b.ToTable("role_site_types", (string)null);
                 });
 
             modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.SavedReport", b =>
@@ -2967,10 +2988,6 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                         .HasColumnType("VARCHAR")
                         .HasColumnName("password_hash");
 
-                    b.Property<string>("Role")
-                        .HasColumnType("VARCHAR")
-                        .HasColumnName("role");
-
                     b.Property<string>("SessionToken")
                         .HasColumnType("VARCHAR")
                         .HasColumnName("session_token");
@@ -2995,8 +3012,6 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
 
                     b.HasIndex(new[] { "LastLoginAt" }, "ix_users_last_login_at");
 
-                    b.HasIndex(new[] { "Role" }, "ix_users_role");
-
                     b.HasIndex(new[] { "SessionToken" }, "ix_users_session_token");
 
                     b.HasIndex(new[] { "Username" }, "ix_users_username")
@@ -3006,6 +3021,23 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                         .IsUnique();
 
                     b.ToTable("users", (string)null);
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.UserRole", b =>
+                {
+                    b.Property<int>("UserId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("user_id");
+
+                    b.Property<int>("RoleId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("role_id");
+
+                    b.HasKey("UserId", "RoleId");
+
+                    b.HasIndex(new[] { "RoleId" }, "ix_user_roles_role_id");
+
+                    b.ToTable("user_roles", (string)null);
                 });
 
             modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.UserSession", b =>
@@ -3256,6 +3288,39 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                         .IsRequired();
 
                     b.Navigation("Site");
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.RolePermission", b =>
+                {
+                    b.HasOne("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.Role", null)
+                        .WithMany()
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.RoleSiteType", b =>
+                {
+                    b.HasOne("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.Role", null)
+                        .WithMany()
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.UserRole", b =>
+                {
+                    b.HasOne("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.Role", null)
+                        .WithMany()
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.UserSession", b =>

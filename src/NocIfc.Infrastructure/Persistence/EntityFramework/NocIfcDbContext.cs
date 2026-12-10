@@ -92,6 +92,10 @@ public partial class NocIfcDbContext : DbContext
 
     public virtual DbSet<Role> Roles { get; set; }
 
+    public virtual DbSet<RolePermission> RolePermissions { get; set; }
+
+    public virtual DbSet<RoleSiteType> RoleSiteTypes { get; set; }
+
     public virtual DbSet<SavedReport> SavedReports { get; set; }
 
     public virtual DbSet<SchedulerJobConfig> SchedulerJobConfigs { get; set; }
@@ -107,6 +111,8 @@ public partial class NocIfcDbContext : DbContext
     public virtual DbSet<TimelineEvent> TimelineEvents { get; set; }
 
     public virtual DbSet<User> Users { get; set; }
+
+    public virtual DbSet<UserRole> UserRoles { get; set; }
 
     public virtual DbSet<UserSession> UserSessions { get; set; }
 
@@ -1590,18 +1596,55 @@ public partial class NocIfcDbContext : DbContext
             entity.Property(e => e.Id)
                 .ValueGeneratedNever()
                 .HasColumnName("id");
-            entity.Property(e => e.AllowedActions)
-                .HasColumnType("JSON")
-                .HasColumnName("allowed_actions");
-            entity.Property(e => e.AllowedPages)
-                .HasColumnType("JSON")
-                .HasColumnName("allowed_pages");
-            entity.Property(e => e.AllowedSiteTypes)
-                .HasColumnType("JSON")
-                .HasColumnName("allowed_site_types");
             entity.Property(e => e.Name)
                 .HasColumnType("VARCHAR")
                 .HasColumnName("name");
+        });
+
+        modelBuilder.Entity<RolePermission>(entity =>
+        {
+            entity.ToTable("role_permissions");
+
+            entity.HasKey(e => new { e.RoleId, e.PermissionId });
+
+            entity.HasIndex(e => e.PermissionId, "ix_role_permissions_permission_id");
+
+            entity.Property(e => e.RoleId).HasColumnName("role_id");
+            entity.Property(e => e.PermissionId)
+                .HasMaxLength(128)
+                .HasColumnType("VARCHAR(128)")
+                .HasColumnName("permission_id");
+
+            entity.HasOne<Role>().WithMany().HasForeignKey(e => e.RoleId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<RoleSiteType>(entity =>
+        {
+            entity.ToTable("role_site_types");
+
+            entity.HasKey(e => new { e.RoleId, e.SiteType });
+
+            entity.Property(e => e.RoleId).HasColumnName("role_id");
+            entity.Property(e => e.SiteType)
+                .HasColumnType("VARCHAR")
+                .HasColumnName("site_type");
+
+            entity.HasOne<Role>().WithMany().HasForeignKey(e => e.RoleId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<UserRole>(entity =>
+        {
+            entity.ToTable("user_roles");
+
+            entity.HasKey(e => new { e.UserId, e.RoleId });
+
+            entity.HasIndex(e => e.RoleId, "ix_user_roles_role_id");
+
+            entity.Property(e => e.UserId).HasColumnName("user_id");
+            entity.Property(e => e.RoleId).HasColumnName("role_id");
+
+            entity.HasOne<User>().WithMany().HasForeignKey(e => e.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<Role>().WithMany().HasForeignKey(e => e.RoleId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<SavedReport>(entity =>
@@ -2017,8 +2060,6 @@ public partial class NocIfcDbContext : DbContext
 
             entity.HasIndex(e => e.LastLoginAt, "ix_users_last_login_at");
 
-            entity.HasIndex(e => e.Role, "ix_users_role");
-
             entity.HasIndex(e => e.SessionToken, "ix_users_session_token");
 
             entity.HasIndex(e => e.Username, "ix_users_username").IsUnique();
@@ -2067,9 +2108,6 @@ public partial class NocIfcDbContext : DbContext
             entity.Property(e => e.PasswordHash)
                 .HasColumnType("VARCHAR")
                 .HasColumnName("password_hash");
-            entity.Property(e => e.Role)
-                .HasColumnType("VARCHAR")
-                .HasColumnName("role");
             entity.Property(e => e.SessionToken)
                 .HasColumnType("VARCHAR")
                 .HasColumnName("session_token");

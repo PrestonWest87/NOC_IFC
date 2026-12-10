@@ -10,8 +10,8 @@ namespace NocIfc.Api.Controllers;
 public sealed class EmailController(RegionalSitrepEmailCommands sitreps, BriefBroadcastCommands briefs) : ControllerBase
 {
     [HttpPost("broadcast-brief")]
-    [RequireAnyPage("Global Dashboards", "Reporting & Briefings")]
-    [RequireAction("Action: Dispatch Exec Report")]
+    [RequireAnyPage("page.dashboards", "page.reporting")]
+    [RequireAction("reports.dispatch")]
     public async Task<IActionResult> BroadcastBrief(
         [FromBody] BriefBroadcastRequest? request,
         CancellationToken cancellationToken)
@@ -32,8 +32,8 @@ public sealed class EmailController(RegionalSitrepEmailCommands sitreps, BriefBr
     }
 
     [HttpPost("broadcast-global-brief")]
-    [RequireAnyPage("Global Dashboards", "Reporting & Briefings")]
-    [RequireAction("Action: Dispatch Exec Report")]
+    [RequireAnyPage("page.dashboards", "page.reporting")]
+    [RequireAction("reports.dispatch")]
     public async Task<IActionResult> BroadcastGlobalBrief(
         [FromBody] BriefBroadcastRequest? request,
         CancellationToken cancellationToken)
@@ -54,8 +54,8 @@ public sealed class EmailController(RegionalSitrepEmailCommands sitreps, BriefBr
     }
 
     [HttpPost("broadcast-internal-brief")]
-    [RequireAnyPage("Global Dashboards", "Reporting & Briefings")]
-    [RequireAction("Action: Dispatch Exec Report")]
+    [RequireAnyPage("page.dashboards", "page.reporting")]
+    [RequireAction("reports.dispatch")]
     public async Task<IActionResult> BroadcastInternalBrief(
         [FromBody] BriefBroadcastRequest? request,
         CancellationToken cancellationToken)
@@ -76,8 +76,8 @@ public sealed class EmailController(RegionalSitrepEmailCommands sitreps, BriefBr
     }
 
     [HttpPost("regional-sitrep")]
-    [RequireAnyPage("Regional Grid")]
-    [RequireAction("Action: Send Email")]
+    [RequireAnyPage("page.regional-grid")]
+    [RequireAction("email.send")]
     public async Task<IActionResult> SendRegionalSitrep(
         [FromBody] RegionalSitrepEmailRequest? request,
         CancellationToken cancellationToken)
@@ -91,8 +91,8 @@ public sealed class EmailController(RegionalSitrepEmailCommands sitreps, BriefBr
     }
 
     [HttpPost("hazard-sitrep")]
-    [RequireAnyPage("Regional Grid")]
-    [RequireAction("Action: Send Email")]
+    [RequireAnyPage("page.regional-grid")]
+    [RequireAction("email.send")]
     public async Task<IActionResult> SendHazardSitrep(
         [FromBody] HazardSitrepEmailRequest? request,
         CancellationToken cancellationToken)

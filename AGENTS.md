@@ -22,6 +22,19 @@ On `dev`, the same C# runtime uses project `noc-ifc-dev`, `./data-dev`, and host
 - [x] Remove `migrations/`, `src/core/`, `src/models/`, `tools/offline-python/`, and `alembic.ini`; update Documentation.
 - [x] Verify 307 .NET tests, the backend Docker build, adoption of a live-shaped database through Compose, offline restore of a Python-era backup, and that the Python `main` release still starts on an adopted database.
 
+## Active Implementation Plan — Role-Based Access Control (`dev-perms`)
+
+**Implementation branch:** `dev-perms` (from `dev`). Spec Kit artifacts: `specs/001-rbac-permissions/`. Replaces the single-role, name-based administrator model with RBAC: stable permission IDs, multiple roles per user, `system.admin` as a permission, eleven delegable administration areas, and the Operational Email view/send/schedule split. Production cutover migrates a copy of the production database with this release and hot-swaps it; the untouched original is the rollback path, and the agent has no production access.
+
+- [x] Catalog IDs, `EffectiveAccess`, and the frozen `RbacLegacyPermissionMap` (with `RetiredLegacyKeys`).
+- [x] `ConvertToRoleBasedAccess` migration (forward-only; native column drops) with the `DatabaseMigrator` preflight; ID-based seeding; equivalence tests on EF and adopted Alembic databases.
+- [x] Session resolver, identity stores, multi-role assignment, delegation, last-administrator floor, role/assignment auditing, and denial logging.
+- [x] Every HTTP route, the WebSocket hub, and inline application checks on IDs; former administrator-only routes on area abilities.
+- [x] Frontend on `permissions`/`roles`, ID-based role editor, multi-role user editor, Operational Email send/schedule gating.
+- [x] Canonical and per-file documentation updated; `dotnet test`, web build, and migration of a `data-dev` copy verified.
+- [ ] Operator-run production cutover rehearsal (`Documentation/MAINTENANCE.md#role-based-access-cutover-rehearsal`); extend `RetiredLegacyKeys` from its stored-string inventory if needed.
+- [ ] Merge with `dev-db-opt` (it has an unmerged migration and a new Administration Retention section that needs a permission).
+
 ## Active Implementation Plan — Email Simplification (issue #3)
 
 **Implementation branch:** `dev`. Scope is GitHub issue #3 as amended by its review comment: all 11 Operational Email templates stay (Fiber Maintenance remains separate from Maintenance Notice), Fiber Outage ONPAGE is a one-shot page outside the outage thread, Operational Email recipients stay uncapped, and the Gmail sender is removed. `NocOnpageEmail`/`ItnetworkOnpageEmail` (automatic escalation group addresses) and the `SmtpRecipient` fallback stay.
@@ -367,7 +380,7 @@ The complete environment template and source mapping are maintained in [`.env.ex
 
 ### Permission Strings (must match exactly)
 
-`Documentation/PERMISSIONS.md` contains the complete catalog. `contracts/permission_catalog.json` is the shared permission contract; retained `src/core/permissions.py` supports host-side bootstrap, and `NocIfc.Application.Features.Identity.PermissionCatalog` adapts the same JSON for the active C# API. Frontend route/tab/action references must match its keys and descriptions. Do not copy a partial grant list into new guides.
+`Documentation/PERMISSIONS.md` contains the complete catalog. `contracts/permission_catalog.json` is the shared permission contract: every entry has a stable `id` (stored in `role_permissions` and checked by code, for example `aiops.alerts.acknowledge`) and a `key` (display label). `NocIfc.Application.Features.Identity.PermissionCatalog` adapts it; route attributes and frontend checks use IDs only. Full administrative access is the `system.admin` permission, never a role name. Users may hold several roles; access is the union. Changing an ID requires a data migration; renaming a label does not. `RbacLegacyPermissionMap` is frozen with the `ConvertToRoleBasedAccess` migration. Do not copy a partial grant list into new guides.
 
 ### Frontend Routes
 

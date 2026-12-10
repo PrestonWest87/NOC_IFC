@@ -36,12 +36,14 @@ type Delivery = {
 };
 
 /** Template picker and delivery settings; the message itself remounts per template so switching starts a fresh draft. */
-export function ComposeTab({ isAdmin }: { isAdmin: boolean }) {
+/** Sending and scheduling are separate permissions; a page-only user can draft but not deliver. */
+export function ComposeTab({ canManageTemplates, canSend, canSchedule }: { canManageTemplates: boolean; canSend: boolean; canSchedule: boolean }) {
   const [selectedKey, setSelectedKey] = useState("maintenance_notice");
   const catalog = useTemplates(selectedKey === "morning_report");
-  const signatures = useSignatures(isAdmin);
+  const signatures = useSignatures(canManageTemplates);
+  const modes = MODES.filter(mode => mode.id === "send" ? canSend : canSchedule);
   const [delivery, setDelivery] = useState<Delivery>(() => ({
-    mode: "send", cadence: "once", scheduledAt: chicagoInputValue(new Date(Date.now() + 30 * 60 * 1000)), time: "07:00", weekday: 0,
+    mode: canSend || !canSchedule ? "send" : "schedule", cadence: "once", scheduledAt: chicagoInputValue(new Date(Date.now() + 30 * 60 * 1000)), time: "07:00", weekday: 0,
   }));
 
   const templates = catalog.data?.templates ?? [];
@@ -49,11 +51,12 @@ export function ComposeTab({ isAdmin }: { isAdmin: boolean }) {
   if (!catalog.data || !template) return null;
   return (
     <Composer key={template.key} template={template} templates={templates} catalog={catalog.data} onSelectTemplate={setSelectedKey}
-      signatures={(signatures.data ?? []).filter(signature => signature.is_active)} delivery={delivery} setDelivery={setDelivery} />
+      signatures={(signatures.data ?? []).filter(signature => signature.is_active)} delivery={delivery} setDelivery={setDelivery} modes={modes} />
   );
 }
 
-function Composer({ template: selectedTemplate, templates, catalog, onSelectTemplate, signatures: activeSignatures, delivery, setDelivery }: {
+function Composer({ template: selectedTemplate, templates, catalog, onSelectTemplate, signatures: activeSignatures, delivery, setDelivery, modes }: {
+  modes: (typeof MODES)[number][];
   template: EmailTemplate;
   templates: EmailTemplate[];
   catalog: TemplateCatalog;
@@ -564,7 +567,7 @@ function Composer({ template: selectedTemplate, templates, catalog, onSelectTemp
 
         <Panel title="Delivery">
           <div className="grid gap-3">
-            <SegmentedControl label="Delivery" options={MODES} value={delivery.mode} onChange={mode => setDelivery(current => ({ ...current, mode }))} />
+            {modes.length > 1 && <SegmentedControl label="Delivery" options={modes} value={delivery.mode} onChange={mode => setDelivery(current => ({ ...current, mode }))} />}
             {delivery.mode === "schedule" && (
               <div className="grid gap-3">
                 <SegmentedControl label="Repeat" options={CADENCES} value={delivery.cadence} onChange={cadence => setDelivery(current => ({ ...current, cadence }))} />
@@ -613,9 +616,11 @@ function Composer({ template: selectedTemplate, templates, catalog, onSelectTemp
               </ul>
             )}
 
-            <Button variant="primary" icon={delivery.mode === "send" ? Send : CalendarClock} loading={busy} onClick={submit}>
-              {sendMutation.isPending ? "Sending…" : scheduleMutation.isPending ? "Scheduling…" : delivery.mode === "send" ? "Send email" : "Save schedule"}
-            </Button>
+            {modes.length === 0 ? <Notice>Your roles can view Operational Email but cannot send or schedule messages.</Notice> : (
+              <Button variant="primary" icon={delivery.mode === "send" ? Send : CalendarClock} loading={busy} onClick={submit}>
+                {sendMutation.isPending ? "Sending…" : scheduleMutation.isPending ? "Scheduling…" : delivery.mode === "send" ? "Send email" : "Save schedule"}
+              </Button>
+            )}
             <p className="text-[11px] leading-5 text-fg-muted">Sent from the Global From address. Template and signature changes apply to new messages, not saved schedules.</p>
           </div>
         </Panel>

@@ -91,8 +91,8 @@ public sealed class EntityFrameworkWriteCompatibilityTests
 
             Assert.Equal(1L, Row(copy, $"SELECT is_active FROM users WHERE id = {enabled.Id}")[0]);
             Assert.Equal(0L, Row(copy, $"SELECT is_active FROM users WHERE id = {disabled.Id}")[0]);
-            Assert.Equal(new object[] { "analyst", "No Shift", "standard" },
-                Row(copy, $"SELECT role, default_shift, theme FROM users WHERE id = {enabled.Id}"));
+            Assert.Equal(new object[] { "No Shift", "standard" },
+                Row(copy, $"SELECT default_shift, theme FROM users WHERE id = {enabled.Id}"));
 
             var inserted = Row(copy, $"SELECT created_at, updated_at, description, default_to, default_cc, default_bcc FROM operational_email_templates WHERE id = {template.Id}");
             Assert.Matches(SqlAlchemyDateTimePattern, (string)inserted[0]);

@@ -2,6 +2,10 @@
 
 Prerequisites: .NET 10 SDK, Node for `web/`, Docker Compose, `sqlite3`. Work on branch `dev-perms`. Never point these steps at `./data-dev-c` or production; use copies.
 
+## Baseline (2026-12-10, before changes)
+
+`dotnet test`: 88 Api + 362 Application tests pass. `npm run build`: passes (existing chunk-size warning).
+
 ## 1. Automated checks
 
 ```bash

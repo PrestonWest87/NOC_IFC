@@ -14,11 +14,11 @@ namespace NocIfc.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/v1/resources")]
-[RequirePage("Resource Allocation")]
+[RequirePage("page.resources")]
 public sealed class ResourcesController(ResourceCommands resources) : ControllerBase
 {
-    private const string AllocateResources = "Action: Allocate Resources";
-    private const string ManageResources = "Action: Manage Resources";
+    private const string AllocateResources = "resources.allocate";
+    private const string ManageResources = "resources.manage";
 
     [HttpGet("equipment")]
     public async Task<IActionResult> GetEquipment(CancellationToken cancellationToken)
@@ -150,20 +150,20 @@ public sealed class ResourcesController(ResourceCommands resources) : Controller
         Ok((await resources.GetEquipmentCategoriesAsync(cancellationToken)).Select(EquipmentCategoryResponse.From).ToArray());
 
     [HttpPost("equipment-categories")]
-    [RequireAdministrator]
+    [RequireAction("resources.settings.manage")]
     public Task<IActionResult> CreateEquipmentCategory([FromBody] EquipmentCategoryRequest request, CancellationToken cancellationToken) =>
         Write(async actor => StatusCode(StatusCodes.Status201Created,
             EquipmentCategoryResponse.From(await resources.CreateEquipmentCategoryAsync(request.Label, actor, cancellationToken))));
 
     /// <summary>Renames a type; its key, and so every item's stored type, stays the same.</summary>
     [HttpPut("equipment-categories/{key}")]
-    [RequireAdministrator]
+    [RequireAction("resources.settings.manage")]
     public Task<IActionResult> RenameEquipmentCategory(string key, [FromBody] EquipmentCategoryRequest request, CancellationToken cancellationToken) =>
         Write(async actor => Ok(EquipmentCategoryResponse.From(await resources.RenameEquipmentCategoryAsync(key, request.Label, actor, cancellationToken))));
 
     /// <summary>Deletes a type no equipment uses (422 while any item still has it).</summary>
     [HttpDelete("equipment-categories/{key}")]
-    [RequireAdministrator]
+    [RequireAction("resources.settings.manage")]
     public Task<IActionResult> DeleteEquipmentCategory(string key, CancellationToken cancellationToken) =>
         Write(async actor =>
         {
@@ -200,7 +200,7 @@ public sealed class ResourcesController(ResourceCommands resources) : Controller
         Ok(HomeBaseResponse.From(await resources.GetHomeBaseAsync(cancellationToken)));
 
     [HttpPut("home-base")]
-    [RequireAdministrator]
+    [RequireAction("resources.settings.manage")]
     public Task<IActionResult> SetHomeBase([FromBody] HomeBaseRequest request, CancellationToken cancellationToken) =>
         Write(async actor => Ok(HomeBaseResponse.From(await resources.SetHomeBaseAsync(request.SiteId, actor, cancellationToken))));
 

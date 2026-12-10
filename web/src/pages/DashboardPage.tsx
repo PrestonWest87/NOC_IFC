@@ -33,8 +33,8 @@ function Dashboards({ tabs }: { tabs: PageTab<TabId>[] }) {
   const [tab, setTab] = useTabParam(tabs);
   const briefs = useBriefs().data;
 
-  const canGenerateReports = hasActionPermission(user, "Action: Generate Reports");
-  const canBroadcast = hasActionPermission(user, "Action: Dispatch Exec Report");
+  const canGenerateReports = hasActionPermission(user, "reports.generate");
+  const canBroadcast = hasActionPermission(user, "reports.dispatch");
   const canViewTelemetry = hasPagePermission(user, "Threat Telemetry");
 
   return (
@@ -47,17 +47,17 @@ function Dashboards({ tabs }: { tabs: PageTab<TabId>[] }) {
     >
       {tab === "operational" && (
         <OperationalTab briefs={briefs} permissions={{
-          canPin: hasActionPermission(user, "Action: Pin Articles"),
-          canBoost: hasActionPermission(user, "Action: Boost Threat Score"),
-          canViewCisa: canViewTelemetry && hasActionPermission(user, "Tab: Threat Telemetry -> CISA KEV"),
-          canViewCloud: canViewTelemetry && hasActionPermission(user, "Tab: Threat Telemetry -> Cloud Services"),
+          canPin: hasActionPermission(user, "threat.articles.pin"),
+          canBoost: hasActionPermission(user, "threat.articles.boost"),
+          canViewCisa: canViewTelemetry && hasActionPermission(user, "tab.threat-telemetry.cisa-kev"),
+          canViewCloud: canViewTelemetry && hasActionPermission(user, "tab.threat-telemetry.cloud"),
           canGenerateReports,
-          canRunAudit: hasActionPermission(user, "Action: Run RCA Analysis"),
+          canRunAudit: hasActionPermission(user, "aiops.rca.run"),
         }} />
       )}
       {tab === "global" && <GlobalRiskTab briefs={briefs} canGenerate={canGenerateReports} canBroadcast={canBroadcast} />}
       {tab === "internal" && (
-        <InternalRiskTab briefs={briefs} canGenerateSnapshot={hasActionPermission(user, "Action: Generate Risk Snapshot")}
+        <InternalRiskTab briefs={briefs} canGenerateSnapshot={hasActionPermission(user, "risk.snapshot.generate")}
           canGenerateBrief={canGenerateReports} canBroadcast={canBroadcast} />
       )}
       {tab === "brief" && (
