@@ -72,6 +72,7 @@ builder.Services.AddScoped<IOperationalEmailSender>(services => services.GetRequ
 builder.Services.AddScoped<OperationalEmailQueueProcessor>();
 
 builder.Services.AddScoped<ISchedulerSettingsStore, SqliteSchedulerSettingsStore>();
+builder.Services.AddScoped<SchedulerSettingsCommands>();
 builder.Services.AddScoped<IDangerZoneStore, SqliteDangerZoneStore>();
 builder.Services.AddScoped<DangerZoneCommands>();
 builder.Services.AddScoped<IOperationalIntegrationSettingsStore, SqliteOperationalIntegrationSettingsStore>();
@@ -89,6 +90,7 @@ builder.Services.AddScoped<IRssFeedClient>(services => services.GetRequiredServi
 builder.Services.AddScoped<RssFeedFetchCommands>();
 
 builder.Services.AddScoped<ICisaKevStore, SqliteCisaKevStore>();
+builder.Services.AddScoped<IThreatSourceSyncStore, SqliteThreatSourceSyncStore>();
 builder.Services.AddScoped<CisaKevQueries>();
 builder.Services.AddScoped<CisaKevSyncCommands>();
 builder.Services.AddHttpClient<CisaKevCatalogClient>(client => client.Timeout = TimeSpan.FromSeconds(30));
@@ -139,6 +141,7 @@ builder.Services.AddScoped<InternalRiskScoringCommands>();
 builder.Services.AddScoped<IExecutiveIntelStore, SqliteExecutiveIntelStore>();
 builder.Services.AddScoped<ExecutiveIntelQueries>();
 builder.Services.AddScoped<IThreatStatusStore, SqliteThreatStatusStore>();
+builder.Services.AddScoped<IRegionalDataStore, SqliteRegionalDataStore>();
 builder.Services.AddScoped<ThreatStatusQueries>();
 builder.Services.AddScoped<DashboardQueries>();
 builder.Services.AddScoped<InternalRiskQueries>();

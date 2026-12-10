@@ -27,7 +27,10 @@ public sealed class SqliteThreatHuntingStoreTests
                         keywords_found TEXT, is_bubbled INTEGER, story_group TEXT,
                         human_feedback INTEGER, full_content TEXT, ai_bluf TEXT,
                         is_pinned INTEGER, ingested_at DATETIME, enrichment_status TEXT,
-                        enrichment_attempts INTEGER, last_enrichment_error TEXT, last_enriched_at DATETIME
+                        enrichment_attempts INTEGER, last_enrichment_error TEXT, last_enriched_at DATETIME,
+                        score_base REAL, manual_score_boost INTEGER NOT NULL DEFAULT 0,
+                        legacy_score REAL, score_status TEXT NOT NULL DEFAULT 'legacy',
+                        score_method_version INTEGER, score_assessed_at DATETIME, score_details_json TEXT
                     );
                     CREATE TABLE extracted_iocs (
                         id INTEGER PRIMARY KEY, article_id INTEGER, indicator_type TEXT,
@@ -37,7 +40,11 @@ public sealed class SqliteThreatHuntingStoreTests
                         id TEXT PRIMARY KEY, timestamp DATETIME, index_name TEXT, severity TEXT,
                         message TEXT, source_ip TEXT, event_category TEXT
                     );
-                    INSERT INTO articles VALUES
+                    INSERT INTO articles (
+                        id,title,link,summary,published_date,source,score,category,keywords_found,is_bubbled,
+                        story_group,human_feedback,full_content,ai_bluf,is_pinned,ingested_at,enrichment_status,
+                        enrichment_attempts,last_enrichment_error,last_enriched_at)
+                    VALUES
                         (1,'Volt Typhoon activity','https://example.test/1','Power grid outage', $recent, 'Threat Intel', 80, 'Cyber', '[]',0,NULL,7,'full-content hit',NULL,0,$recent,'complete',1,NULL,NULL),
                         (2,'Other article','https://example.test/2','No match','2026-01-01 00:00:00','Old Source',20,'General','[]',0,NULL,5,NULL,NULL,0,'2026-01-01 00:00:00','complete',0,NULL,NULL);
                     INSERT INTO extracted_iocs VALUES

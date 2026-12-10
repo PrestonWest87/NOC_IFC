@@ -23,10 +23,18 @@ public sealed record FeedSourceResponse(
     [property: JsonPropertyName("id")] int Id,
     [property: JsonPropertyName("url")] string? Url,
     [property: JsonPropertyName("name")] string? Name,
-    [property: JsonPropertyName("is_active")] bool? IsActive)
+    [property: JsonPropertyName("is_active")] bool? IsActive,
+    [property: JsonPropertyName("reliability_tier")] string ReliabilityTier)
 {
     public static FeedSourceResponse From(FeedSourceEntry feed) =>
-        new(feed.Id, feed.Url, feed.Name, feed.IsActive);
+        new(feed.Id, feed.Url, feed.Name, feed.IsActive, feed.ReliabilityTier ?? "unknown");
+}
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed class FeedReliabilityTierUpdateRequest
+{
+    [JsonPropertyName("reliability_tier")]
+    public string? ReliabilityTier { get; init; }
 }
 
 public sealed record RssSettingsResponse(

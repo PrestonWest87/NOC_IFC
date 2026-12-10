@@ -4,6 +4,6 @@
 
 ## Rolling-summary inputs and persistence
 
-Implements `IAiopsSitrepActionStore`. `GetRollingBriefInputsAsync` returns up to 15 score>=50 article titles ordered by score, up to 20 currently effective/unexpired active hazards updated since the supplied cutoff, and up to 15 cloud status rows updated since that cutoff. It does not expose article body content or invoke AI.
+Implements `IAiopsSitrepActionStore`. `GetRollingBriefInputsAsync` returns up to 15 `scored` HIGH/CRITICAL article titles ordered by score, up to 20 currently effective/unexpired active hazards updated since the supplied cutoff, and up to 15 cloud status rows updated since that cutoff. It does not expose article body content or invoke AI.
 
 `SaveRollingSummaryAsync` ensures a `system_config` row exists using shared defaults, then writes summary and supplied timestamp. The application command calls it only after successful LLM completion; deterministic fallback/status is represented by the application result, not stored by this adapter. Rolling-summary permissions and batching are owned by `AiopsSitrepActionCommands`.

@@ -5,7 +5,7 @@ namespace NocIfc.Application.Features.Threat;
 
 public sealed class ThreatArticleQueries(IThreatArticleStore articles)
 {
-    private static readonly HashSet<string> Categories = new(["live", "pinned", "low", "search"], StringComparer.Ordinal);
+    private static readonly HashSet<string> Categories = new(["live", "pinned", "low", "search", "unscored"], StringComparer.Ordinal);
 
     public Task<IReadOnlyList<ThreatArticle>> GetPinnedAsync(CancellationToken cancellationToken) =>
         articles.GetPinnedAsync(cancellationToken);
@@ -30,7 +30,7 @@ public sealed class ThreatArticleQueries(IThreatArticleStore articles)
     {
         if (!Categories.Contains(category))
         {
-            throw new ArgumentException("category must be live, pinned, low, or search.");
+            throw new ArgumentException("category must be live, pinned, low, search, or unscored.");
         }
         if (page < 1)
         {

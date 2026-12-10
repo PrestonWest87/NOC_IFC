@@ -16,8 +16,8 @@ import { asRiskLevel, RISK_INFO, RISK_TEXT } from "./risk";
 
 type InternalRisk = {
   status?: string;
-  risk_level?: string;
-  score?: number;
+  risk_level?: string | null;
+  score?: number | null;
   total_assets?: number;
   total_osint_hits?: number;
   critical_osint_hits?: number;
@@ -25,7 +25,7 @@ type InternalRisk = {
   hw_data?: unknown;
   sw_data?: unknown;
 };
-type HistoryPoint = { timestamp?: string; score?: number };
+type HistoryPoint = { timestamp?: string; score?: number | null };
 type Row = Record<string, unknown>;
 
 /** Internal asset posture: CIS level, OSINT correlations, score history, at-risk inventory, and the internal brief. */
@@ -51,7 +51,7 @@ export function InternalRiskTab({ briefs, canGenerateSnapshot, canGenerateBrief,
 
   const level = asRiskLevel(risk?.risk_level);
   const empty = !risk || risk.status === "empty";
-  const history = (historyQuery.data ?? []).map(point => ({ time: point.timestamp ? chicagoDateString(new Date(point.timestamp)) : "", score: point.score ?? 0 }));
+  const history = (historyQuery.data ?? []).filter(point => point.score != null).map(point => ({ time: point.timestamp ? chicagoDateString(new Date(point.timestamp)) : "", score: point.score! }));
   const recalc = canGenerateSnapshot && <Button size="sm" icon={RotateCw} loading={generate.isPending} onClick={() => generate.mutate()}>Recalculate</Button>;
 
   if (riskQuery.isLoading) return <Skeleton className="h-64" />;
@@ -72,7 +72,7 @@ export function InternalRiskTab({ briefs, canGenerateSnapshot, canGenerateBrief,
                 <div className="mt-1 flex items-baseline gap-2">
                   <strong className={cx("text-2xl font-semibold tracking-tight", level ? RISK_TEXT[level] : "text-fg")}>{risk.risk_level ?? "Unknown"}</strong>
                   {level && <span className="text-xs text-fg-secondary">{RISK_INFO[level].name}</span>}
-                  <span className="font-mono text-sm text-fg-secondary">[{risk.score}]</span>
+                  <span className="font-mono text-sm text-fg-secondary">[{risk.score ?? "—"}]</span>
                 </div>
               </div>
               <span className="hidden h-10 w-px bg-line lg:block" aria-hidden />
@@ -87,6 +87,11 @@ export function InternalRiskTab({ briefs, canGenerateSnapshot, canGenerateBrief,
               {recalc}
             </div>
           </section>
+          {risk.status !== "complete" && <Notice tone="warning">
+            {risk.status === "unavailable"
+              ? "No usable internal risk assessment is available; no CIS level is asserted."
+              : "Internal risk inputs are incomplete or stale; treat the displayed score as partial."}
+          </Notice>}
 
           <Panel title={<span className="inline-flex items-center gap-2"><TrendingUp className="size-4 text-fg-muted" aria-hidden />Risk score history</span>} description="CIS risk score · last 28 days">
             {historyQuery.isLoading ? <Skeleton className="h-60" /> : history.length === 0

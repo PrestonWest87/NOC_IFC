@@ -19,7 +19,8 @@ public sealed record ThreatArticle(
     string? EnrichmentStatus,
     int? EnrichmentAttempts,
     string? LastEnrichmentError,
-    DateTime? LastEnrichedAt);
+    DateTime? LastEnrichedAt,
+    ArticleScoreAssessment? ScoreAssessment = null);
 
 public sealed record ThreatArticlePage(
     IReadOnlyList<ThreatArticle> Items,

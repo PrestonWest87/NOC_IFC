@@ -11,7 +11,10 @@ public sealed record ExecutiveIntelInputs(
     IReadOnlyList<ThreatArticle> PhysicalCandidates,
     IReadOnlyList<CisaKevEntry> RecentCves,
     IReadOnlyList<CrimeIncidentEntry> RecentCrimes,
-    int ActiveWarningCount);
+    int ActiveWarningCount,
+    IReadOnlyList<FeedSourceEntry>? FeedSources = null,
+    IReadOnlyList<ThreatSourceSyncState>? SourceSyncStates = null,
+    IReadOnlyList<CisaKevEntry>? ActiveKevs = null);
 
 public sealed record ExecutiveIntelArticle(
     ThreatArticle Article,
@@ -31,19 +34,22 @@ public sealed record ExecutiveRiskOverrides(
 
 public sealed record ExecutiveIntelReport(
     string Timestamp,
-    string UnifiedRisk,
-    string PhysicalScore,
+    string? UnifiedRisk,
+    string? PhysicalScore,
     string PhysicalBrief,
-    string CyberScore,
+    string? CyberScore,
     string CyberBrief,
-    int CisCyberScore,
+    int? CisCyberScore,
     IReadOnlyList<ExecutiveIntelCrime> RecentCrimes,
     IReadOnlyList<ExecutiveIntelArticle> RawCyberArticles,
     IReadOnlyList<ThreatArticle> RawPhysicalArticles,
     IReadOnlyList<string> EvidenceLog,
-    int CurrentCyberPoints,
-    int CurrentPhysicalPoints,
+    int? CurrentCyberPoints,
+    int? CurrentPhysicalPoints,
     double BaselineCyber,
     double BaselinePhysical,
     string ScoringMode,
-    ExecutiveRiskOverrides AppliedOverrides);
+    ExecutiveRiskOverrides AppliedOverrides,
+    CisRiskAssessment CyberAssessment,
+    CisRiskAssessment PhysicalAssessment,
+    CisRiskAssessment OverallAssessment);

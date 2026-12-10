@@ -8,7 +8,7 @@ Implements `ICrimeDataSyncProvider` by fetching Little Rock CAD incidents, geoco
 
 ## Sync path
 
-`SyncAsync` posts to the CAD endpoint, caps the JSON response at 16 MiB, and requires an array. It examines rows independently: malformed/non-object rows, invalid dispatch dates, and entries older than 168 hours are skipped. `dispatchDate` is parsed as local `America/Chicago` time and converted to UTC. The location is geocoded with a five-second timeout and a 1 MiB response bound. A process-local, lock-protected 500-entry LRU caches both exact and approximate results. If ArcGIS fails, an approximate point is generated near headquarters and the title is marked `(Approx Loc)`.
+`SyncAsync` posts to the CAD endpoint, records the HTTP status/duration and parsed/added counts in its outcome, caps the JSON response at 16 MiB, and requires an array. It examines rows independently: malformed/non-object rows, invalid dispatch dates, and entries older than 168 hours are skipped. `dispatchDate` is parsed as local `America/Chicago` time and converted to UTC. The location is geocoded with a five-second timeout and a 1 MiB response bound. A process-local, lock-protected 500-entry LRU caches both exact and approximate results. If ArcGIS fails, an approximate point is generated near headquarters and the title is marked `(Approx Loc)`.
 
 Incident identity is derived from UTC dispatch time plus a six-character hash of the source location; duplicate IDs in one response are skipped. Classification is keyword-based into critical-infrastructure, theft, violent-proximity, perimeter/vandalism, or general activity with corresponding severity. `SqliteCrimeDataSyncStore` persists only newly identified incidents in the recent window.
 

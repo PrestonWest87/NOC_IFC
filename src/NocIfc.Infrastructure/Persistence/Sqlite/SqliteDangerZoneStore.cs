@@ -103,7 +103,7 @@ public sealed class SqliteDangerZoneStore(SqliteConnectionFactory connections) :
         await connection.OpenAsync(cancellationToken);
         using var transaction = connection.BeginTransaction();
         await ExecuteAsync(connection, transaction,
-            "DELETE FROM articles WHERE score < 50 AND published_date < $cutoff AND COALESCE(is_pinned, 0) = 0",
+            $"DELETE FROM articles WHERE ({SqliteArticleScoreSql.ScoredLow} OR (score_status = 'uncertain' AND score < 50.0)) AND published_date < $cutoff AND COALESCE(is_pinned, 0) = 0",
             cancellationToken, ("$cutoff", days3));
         await ExecuteAsync(connection, transaction,
             "DELETE FROM articles WHERE published_date < $cutoff AND COALESCE(is_pinned, 0) = 0",

@@ -6,16 +6,16 @@ The one-shot `migrate` service applies EF Core migrations (adopting a Python-era
 
 ## RSS ingestion and article enrichment
 
-1. The Worker reads active feed/keyword settings and links already published in the previous seven days.
-2. `RssFeedClient` downloads feeds in groups of five and rejects responses above 8 MiB. `RssFeedFetchCommands` prohibits XML DTD resolution, parses item/entry nodes, scores title plus summary, categorizes the text, and extracts IOCs only for high-scoring cyber articles.
-3. Each feed's candidate batch is inserted before moving to the next feed. After the run, `SqliteRssIngestionStore` removes exact-link duplicates and performs a bounded fuzzy-title pass (2,000 comparisons; fuzzy titles up to 128 characters). Near-duplicates beyond those bounds may remain.
-4. The separate enrichment job claims bounded high-score articles, fetches public article content with redirect/address/size checks, saves at most 200,000 characters, and records failures for retry.
+1. The Worker reads active feed/keyword settings and links already published in the previous seven days. Each feed's configured reliability tier is kept separate from evidence confidence; historical articles whose display source cannot be mapped to one feed use `unknown` on rescore.
+2. `RssFeedClient` downloads feeds in groups of five and rejects responses above 8 MiB. `RssFeedFetchCommands` prohibits XML DTD resolution, parses item/entry nodes, and uses `ArticleScorer` on bounded title/summary text. A scoring failure leaves the accepted article in the database as `unscored`; it does not discard the rest of the feed. High-priority cyber articles can produce IOCs.
+3. Each feed's candidate batch is inserted before moving to later feeds. `SqliteRssIngestionStore` persists the score explanation and records each feed's latest sync outcome. After ingestion, it assigns non-destructive event groups for shared CVEs or qualifying same-category titles within 24 hours; one event counts once, and only distinct publisher hosts corroborate it.
+4. The separate enrichment job claims bounded high-score articles, fetches public article content with redirect/address/size checks, saves at most 200,000 characters, and records failures for retry. Enrichment does not rewrite the score assessment.
 
 ## CISA, cloud, crime, and telemetry
 
-- CISA sync fetches the bounded Known Exploited Vulnerabilities JSON catalog, validates required fields, inserts missing CVEs, and leaves query lookbacks to `CisaKevQueries`.
+- CISA sync fetches the bounded Known Exploited Vulnerabilities JSON catalog, validates required fields, inserts missing CVEs, and records success/empty/failure freshness in `threat_source_sync_state`; query lookbacks remain in `CisaKevQueries`.
 - Cloud sync polls configured provider feeds (including the administrator-configured SAP tenant feed), reconciles outage/resolution state, and records Microsoft 365 feed freshness used by service status queries.
-- Crime sync retrieves bounded Little Rock CAD data, normalizes Central-time timestamps, geocodes/cache-lookups, prunes old incidents, and marks proximity alerts only after successful sender delivery.
+- Crime sync retrieves bounded Little Rock CAD data, normalizes Central-time timestamps, geocodes/cache-lookups, prunes old incidents, records source freshness, and marks proximity alerts only after successful sender delivery.
 - Telemetry sync updates power/BGP/IODA data through the configured provider and stores synchronization results in SQLite.
 
 ## Regional hazards and map compilation
@@ -30,7 +30,7 @@ The API reads unresolved alerts and site metadata through `AiopsDashboardQueries
 
 ## Scoring, reports, and LLM work
 
-Global Risk combines article categories, CISA, crime, warning counts, history, and configured scoring overrides, then persists daily scores. Internal Risk correlates hardware/software inventory with recent articles and CISA, serializes annotated asset data, and saves a snapshot. Unified, Global, Internal, Daily Fusion, custom, and handoff reports call the configured provider-aware LLM client with bounded inputs and token budgets; incomplete map/reduce responses are rejected instead of replacing the last successful brief.
+Global Risk and Internal Risk use the shared article bands, event groups, and source-freshness state to create explicit `CisRiskAssessment` values. Each reports score, level, evidence, component inputs, and completeness; Unified uses the more severe available Global/Internal score and marks missing or stale inputs partial. Internal snapshots retain their applied scoring details. Briefs include deterministic assessment blocks, and generated prose cannot replace those results; failed or incomplete map/reduce runs leave the last successful brief intact.
 
 ## Operational Email and backups
 

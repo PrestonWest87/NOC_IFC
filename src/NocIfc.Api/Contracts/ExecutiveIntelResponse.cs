@@ -28,22 +28,25 @@ public sealed record ExecutiveIntelCrimeResponse(
 
 public sealed record ExecutiveIntelResponse(
     [property: JsonPropertyName("timestamp")] string Timestamp,
-    [property: JsonPropertyName("unified_risk")] string UnifiedRisk,
-    [property: JsonPropertyName("physical_score")] string PhysicalScore,
+    [property: JsonPropertyName("unified_risk")] string? UnifiedRisk,
+    [property: JsonPropertyName("physical_score")] string? PhysicalScore,
     [property: JsonPropertyName("physical_brief")] string PhysicalBrief,
-    [property: JsonPropertyName("cyber_score")] string CyberScore,
+    [property: JsonPropertyName("cyber_score")] string? CyberScore,
     [property: JsonPropertyName("cyber_brief")] string CyberBrief,
-    [property: JsonPropertyName("cis_cyber_score")] int CisCyberScore,
+    [property: JsonPropertyName("cis_cyber_score")] int? CisCyberScore,
     [property: JsonPropertyName("recent_crimes")] IReadOnlyList<ExecutiveIntelCrimeResponse> RecentCrimes,
     [property: JsonPropertyName("raw_cyber_articles")] IReadOnlyList<ThreatArticleResponse> RawCyberArticles,
     [property: JsonPropertyName("raw_phys_articles")] IReadOnlyList<ThreatArticleResponse> RawPhysicalArticles,
     [property: JsonPropertyName("evidence_log")] IReadOnlyList<string> EvidenceLog,
-    [property: JsonPropertyName("current_cyber_pts")] int CurrentCyberPoints,
-    [property: JsonPropertyName("current_phys_pts")] int CurrentPhysicalPoints,
+    [property: JsonPropertyName("current_cyber_pts")] int? CurrentCyberPoints,
+    [property: JsonPropertyName("current_phys_pts")] int? CurrentPhysicalPoints,
     [property: JsonPropertyName("baseline_cyber")] double BaselineCyber,
     [property: JsonPropertyName("baseline_phys")] double BaselinePhysical,
     [property: JsonPropertyName("scoring_mode")] string ScoringMode,
-    [property: JsonPropertyName("applied_overrides")] object AppliedOverrides)
+    [property: JsonPropertyName("applied_overrides")] object AppliedOverrides,
+    [property: JsonPropertyName("cyber_assessment")] CisRiskAssessment CyberAssessment,
+    [property: JsonPropertyName("physical_assessment")] CisRiskAssessment PhysicalAssessment,
+    [property: JsonPropertyName("overall_assessment")] CisRiskAssessment OverallAssessment)
 {
     public static ExecutiveIntelResponse From(ExecutiveIntelReport report) => new(
         report.Timestamp,
@@ -84,5 +87,8 @@ public sealed record ExecutiveIntelResponse(
                 auto = report.AppliedOverrides.PhysicalLethality.Auto,
                 used = report.AppliedOverrides.PhysicalLethality.Used,
             },
-        });
+        },
+        report.CyberAssessment,
+        report.PhysicalAssessment,
+        report.OverallAssessment);
 }

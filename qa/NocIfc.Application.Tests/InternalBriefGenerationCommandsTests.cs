@@ -36,7 +36,11 @@ public sealed class InternalBriefGenerationCommandsTests
         Assert.Contains("Firewall (192.0.2.1) | OS: PAN-OS 11", llm.Calls[0].Messages[1].Content);
         Assert.Contains("Windows Server 2022", llm.Calls[0].Messages[1].Content);
         Assert.Contains("Total Assets Monitored: 2", llm.Calls[1].Messages[0].Content);
-        Assert.Contains("Internal CIS Risk Level: HIGH (Score: 75)", llm.Calls[1].Messages[0].Content);
+        Assert.Contains("Internal CIS Risk Level: YELLOW (Score: 2)", llm.Calls[1].Messages[0].Content);
+        Assert.Contains("Internal CIS Assessment", result.Brief);
+        Assert.Contains("Score: 2 | Level: YELLOW", result.Brief);
+        Assert.Contains("C=5 L=3", result.Brief);
+        Assert.Contains("S=3; N=3", result.Brief);
         Assert.Equal(2, llm.Calls.Count);
         Assert.Equal("complete", progress[^1].Stage);
         Assert.Equal(100, progress[^1].Percent);
@@ -54,6 +58,14 @@ public sealed class InternalBriefGenerationCommandsTests
         Assert.Equal("No internal risk snapshot available. Trigger an internal risk calculation first.", missing.Message);
 
         var snapshot = Snapshot("[{\"Identifier\":\"host-1\"}]", "[]");
+        var legacy = snapshot with { Assessment = null, ScoringDetailsJson = null };
+        var legacyResult = await new InternalBriefGenerationCommands(
+                new InternalRiskQueries(new StubInternalRiskStore(legacy)), new StubKevStore(), store,
+                new StubSettingsStore(ActiveSettings()), disabledLlm)
+            .GenerateAsync(_ => { }, CancellationToken.None);
+        Assert.False(legacyResult.Success);
+        Assert.Equal("No usable Internal CIS assessment is available; no brief was saved.", legacyResult.Message);
+
         var disabled = await new InternalBriefGenerationCommands(
                 new InternalRiskQueries(new StubInternalRiskStore(snapshot)), new StubKevStore(), store,
                 new StubSettingsStore(ActiveSettings() with { IsActive = false }), disabledLlm)
@@ -78,13 +90,42 @@ public sealed class InternalBriefGenerationCommandsTests
         Assert.Null(store.SavedInternalBrief);
     }
 
+    [Fact]
+    public async Task WithholdsNarrativeThatContradictsTheCalculatedCisLevel()
+    {
+        var store = new StubDashboardStore();
+        store.SeedInternalBrief("last successful brief");
+        var command = new InternalBriefGenerationCommands(
+            new InternalRiskQueries(new StubInternalRiskStore(Snapshot("[{\"Identifier\":\"Firewall\"}]", "[]"))),
+            new StubKevStore(), store, new StubSettingsStore(ActiveSettings()),
+            new StubLlm(
+                new LlmChatCompletionResult(true, "Asset correlation map", null),
+                new LlmChatCompletionResult(true, "Internal CIS risk level is RED.", null)));
+
+        var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Contains("conflicted with the calculated CIS assessment", result.Message);
+        Assert.Equal("last successful brief", store.SavedInternalBrief);
+    }
+
     private static InternalRiskSnapshotEntry Snapshot(string hardware, string software)
     {
         using var hw = JsonDocument.Parse(hardware);
         using var sw = JsonDocument.Parse(software);
+        var now = DateTime.UtcNow;
+        var assessment = new CisRiskAssessment(
+            CisRiskAssessmentScopes.Internal, 2, "YELLOW", CisRiskAssessmentStatuses.Complete, now,
+            [new CisRiskEvidence("article_group", "story-1", "Version-specific match")],
+            [new CisRiskComponent("internal", 5, 3, 5, 3, 2, "YELLOW", InputCount: 2,
+                QualifyingEventGroupCount: 2, CriticalEventGroupCount: 1, PercentAssetsAtRisk: 50)],
+            [new CisRiskAdjustment("internal", "auto", 3, 3, null, null, 0)]);
+        var scoringDetails = JsonSerializer.Serialize(
+            new InternalRiskScoringDetails(assessment, 2, ["rss:1=current", "cisa_kev=empty"]),
+            new JsonSerializerOptions(JsonSerializerDefaults.Web));
         return new InternalRiskSnapshotEntry(
-            1, DateTime.UtcNow, 75, "HIGH", 2, 2, 1,
-            hw.RootElement.Clone(), sw.RootElement.Clone(), "auto");
+            1, now, 2, "YELLOW", 2, 2, 1,
+            hw.RootElement.Clone(), sw.RootElement.Clone(), "auto", scoringDetails, assessment);
     }
 
     private static AiSmtpSettings ActiveSettings() => new(
@@ -113,6 +154,7 @@ public sealed class InternalBriefGenerationCommandsTests
     private sealed class StubDashboardStore : IOperationalDashboardStore
     {
         public string? SavedInternalBrief { get; private set; }
+        public void SeedInternalBrief(string content) => SavedInternalBrief = content;
         public Task<DashboardMetrics> GetMetricsAsync(DateTime sinceUtc, DateTime nowUtc, CancellationToken cancellationToken) =>
             Task.FromResult(new DashboardMetrics(0, 0, 0, 0));
         public Task RecordMetricSampleAsync(DateTime hourUtc, DashboardMetrics metrics, CancellationToken cancellationToken) =>

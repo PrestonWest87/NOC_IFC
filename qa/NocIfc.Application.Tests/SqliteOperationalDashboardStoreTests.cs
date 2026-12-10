@@ -21,7 +21,10 @@ public sealed class SqliteOperationalDashboardStoreTests
                 await connection.OpenAsync();
                 await using var setup = connection.CreateCommand();
                 setup.CommandText = """
-                    CREATE TABLE articles (id INTEGER PRIMARY KEY, published_date DATETIME, score REAL);
+                    CREATE TABLE articles (
+                        id INTEGER PRIMARY KEY, published_date DATETIME, score REAL,
+                        score_status TEXT NOT NULL DEFAULT 'scored'
+                    );
                     CREATE TABLE cve_items (id INTEGER PRIMARY KEY, date_added DATETIME, due_date TEXT);
                     CREATE TABLE regional_hazards (
                         id INTEGER PRIMARY KEY, hazard_id TEXT, hazard_type TEXT, severity TEXT,
@@ -45,7 +48,10 @@ public sealed class SqliteOperationalDashboardStoreTests
                 await setup.ExecuteNonQueryAsync();
                 await using var seed = connection.CreateCommand();
                 seed.CommandText = """
-                    INSERT INTO articles VALUES (1, $recent, 80), (2, $recent, 20), (3, $old, 90);
+                    INSERT INTO articles (id,published_date,score) VALUES (1, $recent, 80), (2, $recent, 20), (3, $old, 90);
+                    INSERT INTO articles (id,published_date,score,score_status) VALUES (4,$recent,99,'legacy');
+                    INSERT INTO articles (id,published_date,score,score_status) VALUES
+                        (5,$recent,90,'uncertain'), (6,$recent,50,'scored');
                     INSERT INTO cve_items VALUES (1, $old, $today), (2, $recent, $yesterday);
                     INSERT INTO regional_hazards VALUES
                         (1, 'haz-1', 'Tornado Warning', 'Severe', 'Current warning', 'Description', 'County', $recent, $recent, 'active', $recent, $past, NULL, $future, NULL, 'Alert', '["REF-1"]', 'state', 'county'),
@@ -67,7 +73,7 @@ public sealed class SqliteOperationalDashboardStoreTests
 
             var store = new SqliteOperationalDashboardStore(connections);
             var metrics = await store.GetMetricsAsync(now.AddDays(-1), now, CancellationToken.None);
-            Assert.Equal(new DashboardMetrics(1, 1, 1, 1), metrics);
+            Assert.Equal(new DashboardMetrics(2, 1, 1, 1), metrics);
 
             var hazards = await store.GetHazardsAsync(now, 10, CancellationToken.None);
             Assert.Equal(new[] { 1, 4 }, hazards.Select(hazard => hazard.Id));

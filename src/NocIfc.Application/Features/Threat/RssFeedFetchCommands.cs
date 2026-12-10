@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using System.Xml;
@@ -7,12 +8,14 @@ using NocIfc.Domain.Threat;
 
 namespace NocIfc.Application.Features.Threat;
 
-public sealed record RssFeedFetchOutcome(int AddedCount, int FailedFeeds, int RemovedDuplicates);
+public sealed record RssFeedFetchOutcome(int AddedCount, int FailedFeeds, int GroupedEvents);
 
 public sealed class RssFeedFetchCommands(
     IRssSettingsStore settings,
     IRssFeedClient feedClient,
-    IRssIngestionStore articles)
+    IRssIngestionStore articles,
+    IThreatSourceSyncStore? sourceSync = null,
+    Func<ArticleScoringInput, ArticleScoringResult>? articleScorer = null)
 {
     private const int FetchChunkSize = 5;
     private const int MaxFeedBytes = 8 * 1024 * 1024;
@@ -26,6 +29,9 @@ public sealed class RssFeedFetchCommands(
         var now = DateTime.UtcNow;
         var knownLinks = (await articles.GetRecentLinksAsync(now.AddDays(-7), cancellationToken))
             .ToHashSet(StringComparer.Ordinal);
+        var sourceStates = sourceSync is null
+            ? new Dictionary<string, ThreatSourceSyncState>(StringComparer.Ordinal)
+            : (await sourceSync.GetAllAsync(cancellationToken)).ToDictionary(state => state.SourceKey, StringComparer.Ordinal);
         var weights = catalog.Keywords.OrderBy(keyword => keyword.Id)
             .Where(keyword => !string.IsNullOrEmpty(keyword.Word))
             .Select(keyword => new KeywordWeight(keyword.Word, keyword.Weight ?? 0))
@@ -36,19 +42,39 @@ public sealed class RssFeedFetchCommands(
         foreach (var chunk in feeds.Chunk(FetchChunkSize))
         {
             var downloads = await Task.WhenAll(chunk.Select(async feed =>
-                (Feed: feed, Content: await feedClient.FetchAsync(feed.Url, cancellationToken))));
+            {
+                var stopwatch = Stopwatch.StartNew();
+                try
+                {
+                    var content = await feedClient.FetchAsync(feed.Url, cancellationToken);
+                    stopwatch.Stop();
+                    return (Feed: feed, Content: content, FailureKind: content is null ? ThreatSourceFailureKinds.Provider : null,
+                        DurationMs: (int)Math.Min(stopwatch.ElapsedMilliseconds, int.MaxValue));
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception)
+                {
+                    stopwatch.Stop();
+                    return (Feed: feed, Content: (byte[]?)null, FailureKind: ThreatSourceFailureKinds.Transport,
+                        DurationMs: (int)Math.Min(stopwatch.ElapsedMilliseconds, int.MaxValue));
+                }
+            }));
             foreach (var download in downloads)
             {
                 if (download.Content is null)
                 {
                     failedFeeds++;
+                    await RecordFailureAsync(download.Feed, sourceStates.GetValueOrDefault(ThreatSourceKeys.RssFeed(download.Feed.Id)),
+                        download.FailureKind ?? ThreatSourceFailureKinds.Provider, download.DurationMs, cancellationToken);
                     continue;
                 }
-                IReadOnlyList<RssArticleIngestCandidate> candidates;
+                RssFeedParseResult parsed;
                 try
                 {
-                    candidates = ParseAndScore(
-                        download.Feed.Name ?? "Unknown Feed", download.Content, knownLinks, weights);
+                    parsed = ParseAndScore(download.Feed, download.Content, knownLinks, weights, now, articleScorer ?? ArticleScorer.Score);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -57,12 +83,18 @@ public sealed class RssFeedFetchCommands(
                 catch (Exception)
                 {
                     failedFeeds++;
+                    await RecordFailureAsync(download.Feed, sourceStates.GetValueOrDefault(ThreatSourceKeys.RssFeed(download.Feed.Id)),
+                        ThreatSourceFailureKinds.Parse, download.DurationMs, cancellationToken);
                     continue;
                 }
-                if (candidates.Count > 0)
+                var feedAdded = 0;
+                if (parsed.Candidates.Count > 0)
                 {
-                    added += await articles.InsertArticlesAsync(candidates, cancellationToken);
+                    feedAdded = await articles.InsertArticlesAsync(parsed.Candidates, cancellationToken);
+                    added += feedAdded;
+                    foreach (var candidate in parsed.Candidates) knownLinks.Add(candidate.Link);
                 }
+                await RecordSuccessAsync(download.Feed, parsed.ItemsSeen, feedAdded, download.DurationMs, sourceStates, cancellationToken);
             }
             if (chunk.Length == FetchChunkSize && feeds.Length > FetchChunkSize)
             {
@@ -70,15 +102,17 @@ public sealed class RssFeedFetchCommands(
             }
         }
 
-        var removed = await articles.DeduplicateRecentArticlesAsync(DateTime.UtcNow.AddHours(-24), cancellationToken);
-        return new RssFeedFetchOutcome(added, failedFeeds, removed);
+        var groupedEvents = await articles.AssignStoryGroupsAsync(DateTime.UtcNow.AddDays(-30), cancellationToken);
+        return new RssFeedFetchOutcome(added, failedFeeds, groupedEvents);
     }
 
-    private static IReadOnlyList<RssArticleIngestCandidate> ParseAndScore(
-        string feedName,
+    private static RssFeedParseResult ParseAndScore(
+        FeedSourceEntry feed,
         byte[] content,
         IReadOnlySet<string> knownLinks,
-        IReadOnlyList<KeywordWeight> weights)
+        IReadOnlyList<KeywordWeight> weights,
+        DateTime assessedAtUtc,
+        Func<ArticleScoringInput, ArticleScoringResult> scoreArticle)
     {
         if (content.Length > MaxFeedBytes) throw new InvalidDataException("RSS feed exceeded the 8 MB response limit.");
         using var stream = new MemoryStream(content);
@@ -91,32 +125,52 @@ public sealed class RssFeedFetchCommands(
         var document = XDocument.Load(reader);
         var candidates = new List<RssArticleIngestCandidate>();
         var seenInFeed = new HashSet<string>(StringComparer.Ordinal);
+        var itemsSeen = 0;
         foreach (var entry in document.Descendants().Where(element =>
                      element.Name.LocalName is "item" or "entry"))
         {
+            itemsSeen++;
             var link = ReadLink(entry);
             if (string.IsNullOrEmpty(link) || knownLinks.Contains(link) || !seenInFeed.Add(link)) continue;
             var title = ChildValue(entry, "title") ?? "";
             var summary = FirstChildValue(entry, "summary", "description", "content", "encoded") ?? "";
             var text = $"{title} {summary}";
-            var score = KeywordScorer.Score(text, weights);
-            var category = ArticleCategorizer.CategorizeText(text);
-            var iocs = score.Score >= 50 && category.StartsWith("Cyber", StringComparison.Ordinal)
-                ? EnterpriseIocExtractor.Extract(text)
-                : [];
+            var publishedAt = ReadPublishedDate(entry);
+            var category = "General";
+            ArticleScoreAssessment assessment;
+            IReadOnlyList<string> keywords;
+            try
+            {
+                category = ArticleCategorizer.CategorizeText(text);
+                var scored = scoreArticle(new ArticleScoringInput(
+                    title, summary, link, publishedAt, category,
+                    feed.ReliabilityTier ?? "unknown", weights, assessedAtUtc));
+                assessment = scored.Assessment;
+                keywords = scored.KeywordsFound;
+            }
+            catch (Exception)
+            {
+                assessment = new ArticleScoreAssessment(null, 0, null, null, ArticleScoreStatuses.Unscored,
+                    ArticleScoreConfidenceLevels.Unknown, "unknown", null, null, []);
+                keywords = [];
+            }
+            var iocs = assessment.Status == ArticleScoreStatuses.Scored
+                && assessment.PriorityBand is (ArticleScoreBands.High or ArticleScoreBands.Critical)
+                && category.StartsWith("Cyber", StringComparison.Ordinal)
+                    ? EnterpriseIocExtractor.Extract(text)
+                    : [];
             candidates.Add(new RssArticleIngestCandidate(
                 title,
                 link,
                 summary,
-                feedName,
-                ReadPublishedDate(entry),
-                score.Score,
+                feed.Name ?? "Unknown Feed",
+                publishedAt,
                 category,
-                score.Reasons,
-                score.Score >= 45,
-                iocs));
+                keywords,
+                iocs,
+                assessment));
         }
-        return candidates;
+        return new RssFeedParseResult(itemsSeen, candidates);
     }
 
     private static string? ReadLink(XElement entry)
@@ -142,12 +196,46 @@ public sealed class RssFeedFetchCommands(
         return null;
     }
 
-    private static DateTime ReadPublishedDate(XElement entry)
+    private static DateTime? ReadPublishedDate(XElement entry)
     {
         var value = FirstChildValue(entry, "published", "updated", "pubDate", "date");
         return DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture,
             DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsed)
             ? DateTime.SpecifyKind(parsed.UtcDateTime, DateTimeKind.Unspecified)
-            : DateTime.UtcNow;
+            : null;
     }
+
+    private async Task RecordFailureAsync(
+        FeedSourceEntry feed,
+        ThreatSourceSyncState? previous,
+        string failureKind,
+        int durationMs,
+        CancellationToken cancellationToken)
+    {
+        if (sourceSync is null) return;
+        var attemptedAt = DateTime.UtcNow;
+        var state = new ThreatSourceSyncState(
+            ThreatSourceKeys.RssFeed(feed.Id), ThreatSourceKinds.RssFeed, attemptedAt,
+            previous?.LastSuccessAt, failureKind, null, durationMs, null, null);
+        await sourceSync.UpsertAsync(state, cancellationToken);
+    }
+
+    private async Task RecordSuccessAsync(
+        FeedSourceEntry feed,
+        int itemsSeen,
+        int itemsAdded,
+        int durationMs,
+        IDictionary<string, ThreatSourceSyncState> states,
+        CancellationToken cancellationToken)
+    {
+        if (sourceSync is null) return;
+        var completedAt = DateTime.UtcNow;
+        var state = new ThreatSourceSyncState(
+            ThreatSourceKeys.RssFeed(feed.Id), ThreatSourceKinds.RssFeed, completedAt, completedAt,
+            null, null, durationMs, itemsSeen, itemsAdded);
+        await sourceSync.UpsertAsync(state, cancellationToken);
+        states[state.SourceKey] = state;
+    }
+
+    private sealed record RssFeedParseResult(int ItemsSeen, IReadOnlyList<RssArticleIngestCandidate> Candidates);
 }

@@ -23,7 +23,7 @@ public sealed class RssFeedFetchCommandsTests
         var settings = new StubRssSettingsStore(new RssSettingsCatalog(
             [new KeywordDirectoryEntry(2, "ransomware", 90), new KeywordDirectoryEntry(1, "cve", 70)],
             [
-                new FeedSourceEntry(1, "https://source.example.test/feed", "Threat Feed", true),
+                new FeedSourceEntry(1, "https://source.example.test/feed", "Threat Feed", true, "high"),
                 new FeedSourceEntry(2, "https://failed.example.test/feed", "Failed Feed", true),
                 new FeedSourceEntry(3, "https://inactive.example.test/feed", "Inactive Feed", false),
                 new FeedSourceEntry(4, "https://second.example.test/feed", "Second Feed", true),
@@ -36,12 +36,13 @@ public sealed class RssFeedFetchCommandsTests
                 "<rss><channel><item><title>Second article</title><link>https://second.example.test/new</link></item></channel></rss>"),
         });
         var store = new StubIngestionStore(["https://source.example.test/known"]);
+        var sourceSync = new StubSourceSyncStore();
 
-        var result = await new RssFeedFetchCommands(settings, client, store).ExecuteAsync(CancellationToken.None);
+        var result = await new RssFeedFetchCommands(settings, client, store, sourceSync).ExecuteAsync(CancellationToken.None);
 
         Assert.Equal(2, result.AddedCount);
         Assert.Equal(1, result.FailedFeeds);
-        Assert.Equal(0, result.RemovedDuplicates);
+        Assert.Equal(0, result.GroupedEvents);
         Assert.Equal(new[]
         {
             "https://source.example.test/feed",
@@ -52,15 +53,60 @@ public sealed class RssFeedFetchCommandsTests
         var article = Assert.Single(store.Inserted, item => item.Link == "https://source.example.test/new");
         Assert.Equal("Threat Feed", article.Source);
         Assert.Equal("https://source.example.test/new", article.Link);
-        Assert.Equal(100, article.Score);
+        Assert.InRange(article.ScoreAssessment.AutomatedScore!.Value, 50, 79);
+        Assert.Equal(ArticleScoreStatuses.Scored, article.ScoreAssessment.Status);
+        Assert.Equal(ArticleScoreBands.High, article.ScoreAssessment.PriorityBand);
+        Assert.Equal("high", article.ScoreAssessment.SourceQuality);
         Assert.Equal("Cyber: Exploits & Vulns", article.Category);
-        Assert.True(article.IsBubbled);
         Assert.Equal(new[] { "cve", "ransomware" }, article.KeywordsFound);
         Assert.Contains(article.Iocs, ioc => ioc.Type == "CVE" && ioc.Indicator == "CVE-2026-12345");
         Assert.Contains(article.Iocs, ioc => ioc.Type == "IPv4" && ioc.Indicator == "1.2.3.4");
         Assert.Contains(store.Inserted, item => item.Link == "https://second.example.test/new");
         Assert.InRange(store.RecentLinksAfter, DateTime.UtcNow.AddDays(-7).AddSeconds(-2), DateTime.UtcNow.AddDays(-7).AddSeconds(1));
-        Assert.InRange(store.DeduplicateAfter, DateTime.UtcNow.AddHours(-24).AddSeconds(-2), DateTime.UtcNow.AddHours(-24).AddSeconds(1));
+        Assert.InRange(store.GroupAfter, DateTime.UtcNow.AddDays(-30).AddSeconds(-2), DateTime.UtcNow.AddDays(-30).AddSeconds(1));
+        Assert.Equal(3, sourceSync.States[ThreatSourceKeys.RssFeed(1)].ItemsSeen);
+        Assert.Equal(1, sourceSync.States[ThreatSourceKeys.RssFeed(1)].ItemsAdded);
+        Assert.Null(sourceSync.States[ThreatSourceKeys.RssFeed(1)].LastFailureKind);
+        Assert.Equal(ThreatSourceFailureKinds.Provider, sourceSync.States[ThreatSourceKeys.RssFeed(2)].LastFailureKind);
+        Assert.Null(sourceSync.States[ThreatSourceKeys.RssFeed(2)].LastSuccessAt);
+        Assert.DoesNotContain(ThreatSourceKeys.RssFeed(3), sourceSync.States.Keys);
+    }
+
+    [Fact]
+    public async Task AScoringFailureLeavesThatArticleUnscoredAndKeepsOtherFeedItems()
+    {
+        var feed = Encoding.UTF8.GetBytes("""
+            <rss><channel>
+              <item><title>unscorable</title><link>https://feed.example.test/1</link><description>Text</description></item>
+              <item><title>CISA confirms actively exploited CVE-2026-1234 in a utility SCADA gateway</title><link>https://feed.example.test/2</link><description>Control center impact</description></item>
+            </channel></rss>
+            """);
+        var settings = new StubRssSettingsStore(new RssSettingsCatalog([], [
+            new FeedSourceEntry(1, "https://feed.example.test/rss", "Reviewed Feed", true, "high"),
+        ]));
+        var client = new StubFeedClient(new Dictionary<string, byte[]?>(StringComparer.Ordinal)
+        {
+            ["https://feed.example.test/rss"] = feed,
+        });
+        var store = new StubIngestionStore([]);
+        var sourceSync = new StubSourceSyncStore();
+        ArticleScoringResult InjectedScorer(ArticleScoringInput input) =>
+            input.Title == "unscorable"
+                ? throw new InvalidDataException("Synthetic scorer failure.")
+                : ArticleScorer.Score(input);
+
+        var outcome = await new RssFeedFetchCommands(settings, client, store, sourceSync, InjectedScorer)
+            .ExecuteAsync(CancellationToken.None);
+
+        Assert.Equal(0, outcome.FailedFeeds);
+        Assert.Equal(2, outcome.AddedCount);
+        Assert.Equal(2, store.Inserted.Count);
+        Assert.Equal(ArticleScoreStatuses.Unscored, store.Inserted.Single(article => article.Link.EndsWith("/1", StringComparison.Ordinal)).ScoreAssessment.Status);
+        Assert.Equal(ArticleScoreStatuses.Scored, store.Inserted.Single(article => article.Link.EndsWith("/2", StringComparison.Ordinal)).ScoreAssessment.Status);
+        var state = sourceSync.States[ThreatSourceKeys.RssFeed(1)];
+        Assert.Equal(2, state.ItemsSeen);
+        Assert.Equal(2, state.ItemsAdded);
+        Assert.Null(state.LastFailureKind);
     }
 
     private sealed class StubRssSettingsStore(RssSettingsCatalog catalog) : IRssSettingsStore
@@ -72,6 +118,8 @@ public sealed class RssFeedFetchCommandsTests
         public Task<int> UpsertFeedsAsync(IReadOnlyList<FeedSourceEntry> feeds, CancellationToken cancellationToken) => Task.FromResult(0);
         public Task<KeywordDirectoryEntry?> UpdateKeywordWeightAsync(int keywordId, int weight, CancellationToken cancellationToken) =>
             Task.FromResult<KeywordDirectoryEntry?>(null);
+        public Task<FeedSourceEntry?> UpdateFeedReliabilityTierAsync(int feedId, string reliabilityTier, CancellationToken cancellationToken) =>
+            Task.FromResult<FeedSourceEntry?>(null);
         public Task DeleteKeywordAsync(int keywordId, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task DeleteFeedAsync(int feedId, CancellationToken cancellationToken) => Task.CompletedTask;
     }
@@ -91,7 +139,7 @@ public sealed class RssFeedFetchCommandsTests
         public IReadOnlyList<RssArticleIngestCandidate> Inserted { get; private set; } = [];
         public List<int> InsertBatchSizes { get; } = [];
         public DateTime RecentLinksAfter { get; private set; }
-        public DateTime DeduplicateAfter { get; private set; }
+        public DateTime GroupAfter { get; private set; }
         public Task<IReadOnlyList<string>> GetRecentLinksAsync(DateTime publishedAfterUtc, CancellationToken cancellationToken)
         {
             RecentLinksAfter = publishedAfterUtc;
@@ -103,10 +151,24 @@ public sealed class RssFeedFetchCommandsTests
             InsertBatchSizes.Add(articles.Count);
             return Task.FromResult(articles.Count);
         }
-        public Task<int> DeduplicateRecentArticlesAsync(DateTime publishedAfterUtc, CancellationToken cancellationToken)
+        public Task<int> AssignStoryGroupsAsync(DateTime publishedAfterUtc, CancellationToken cancellationToken)
         {
-            DeduplicateAfter = publishedAfterUtc;
+            GroupAfter = publishedAfterUtc;
             return Task.FromResult(0);
+        }
+    }
+
+    private sealed class StubSourceSyncStore : IThreatSourceSyncStore
+    {
+        public Dictionary<string, ThreatSourceSyncState> States { get; } = new(StringComparer.Ordinal);
+        public Task<ThreatSourceSyncState?> GetAsync(string sourceKey, CancellationToken cancellationToken) =>
+            Task.FromResult(States.GetValueOrDefault(sourceKey));
+        public Task<IReadOnlyList<ThreatSourceSyncState>> GetAllAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ThreatSourceSyncState>>(States.Values.ToArray());
+        public Task UpsertAsync(ThreatSourceSyncState state, CancellationToken cancellationToken)
+        {
+            States[state.SourceKey] = state;
+            return Task.CompletedTask;
         }
     }
 }

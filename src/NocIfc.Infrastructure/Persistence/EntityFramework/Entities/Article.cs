@@ -19,6 +19,20 @@ public partial class Article
 
     public double? Score { get; set; }
 
+    public double? ScoreBase { get; set; }
+
+    public int ManualScoreBoost { get; set; }
+
+    public double? LegacyScore { get; set; }
+
+    public string ScoreStatus { get; set; } = "legacy";
+
+    public int? ScoreMethodVersion { get; set; }
+
+    public DateTime? ScoreAssessedAt { get; set; }
+
+    public string? ScoreDetailsJson { get; set; }
+
     public string? Category { get; set; }
 
     public string? KeywordsFound { get; set; }

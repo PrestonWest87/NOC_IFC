@@ -8,4 +8,4 @@ Validates article browse/detail/mutation requests before calling the article sto
 
 ## Bounds
 
-Categories are `live`, `pinned`, `low`, or `search`; page is positive; page size 5–100; minimum score is nonnegative; live limit 1–100 and uses a one-day cutoff. By-ID lookup accepts at most 100 positive IDs and de-duplicates them. BLUF writes cap content at 200,000 characters; score boosts must be 1–100.
+Categories are `live`, `pinned`, `low`, `search`, or `unscored`; unscored includes legacy and explicitly unscored rows without asserting a new-method band. Page is positive; page size 5–100; minimum score is nonnegative; live limit 1–100 and uses a one-day cutoff. By-ID lookup accepts at most 100 positive IDs and de-duplicates them. BLUF writes cap content at 200,000 characters; score boosts must be 1–100.

@@ -21,7 +21,10 @@ public sealed class SqliteAiopsSitrepActionStoreTests
                 await connection.OpenAsync();
                 await using var setup = connection.CreateCommand();
                 setup.CommandText = """
-                    CREATE TABLE articles (id INTEGER PRIMARY KEY, title TEXT, published_date DATETIME, score REAL);
+                    CREATE TABLE articles (
+                        id INTEGER PRIMARY KEY, title TEXT, published_date DATETIME, score REAL,
+                        score_status TEXT NOT NULL DEFAULT 'scored'
+                    );
                     CREATE TABLE regional_hazards (
                         id INTEGER PRIMARY KEY, updated_at DATETIME, status TEXT, expires_at DATETIME,
                         effective_at DATETIME, severity TEXT, title TEXT, location TEXT, description TEXT
@@ -35,11 +38,17 @@ public sealed class SqliteAiopsSitrepActionStoreTests
                 await setup.ExecuteNonQueryAsync();
                 await using var insert = connection.CreateCommand();
                 insert.CommandText = """
-                    INSERT INTO articles VALUES
+                    INSERT INTO articles (id,title,published_date,score) VALUES
                         (1,'Recent high', $now, 60),
                         (2,'Old high', $old, 99),
                         (3,'Recent low', $now, 49),
                         (4,'Recent top', $now, 90);
+                    INSERT INTO articles (id,title,published_date,score,score_status)
+                        VALUES (5,'Legacy high',$now,99,'legacy');
+                    INSERT INTO articles (id,title,published_date,score)
+                        VALUES (6,'Boundary fifty',$now,50);
+                    INSERT INTO articles (id,title,published_date,score,score_status)
+                        VALUES (7,'Uncertain high',$now,90,'uncertain');
                     INSERT INTO regional_hazards VALUES
                         (1,$now,'active',NULL,NULL,'Severe','Tornado Warning','Central County','Details'),
                         (2,$now,'active',$expired,NULL,'Severe','Expired Warning','Central County','Details'),
@@ -60,7 +69,7 @@ public sealed class SqliteAiopsSitrepActionStoreTests
             var inputs = await store.GetRollingBriefInputsAsync(since, now, CancellationToken.None);
             await store.SaveRollingSummaryAsync("Brief saved", now, CancellationToken.None);
 
-            Assert.Equal(new[] { "Recent top", "Recent high" }, inputs.ArticleTitles);
+            Assert.Equal(new[] { "Recent top", "Recent high", "Boundary fifty" }, inputs.ArticleTitles);
             Assert.Equal(new[] { "Tornado Warning" }, inputs.Hazards.Select(hazard => hazard.Title));
             Assert.Equal(new[] { "Azure" }, inputs.CloudOutages.Select(outage => outage.Provider));
             await using (var connection = connections.Create())

@@ -144,6 +144,7 @@ builder.Services.AddScoped<FacilityDirectoryCommands>();
 builder.Services.AddScoped<IResourceStore, SqliteResourceStore>();
 builder.Services.AddScoped<ResourceCommands>();
 builder.Services.AddScoped<ICisaKevStore, SqliteCisaKevStore>();
+builder.Services.AddScoped<IThreatSourceSyncStore, SqliteThreatSourceSyncStore>();
 builder.Services.AddScoped<CisaKevQueries>();
 builder.Services.AddScoped<CisaKevSyncCommands>();
 builder.Services.AddHttpClient<CisaKevCatalogClient>(client => client.Timeout = TimeSpan.FromSeconds(30));

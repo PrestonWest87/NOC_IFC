@@ -145,6 +145,31 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "column users.favorites type=TEXT notnull=0 default=null pk=0",
     ];
 
+    // AddArticleScoringAndSourceSync: explicit article assessment, neutral feed tier, and source poll state.
+    private static readonly string[] ArticleScoringLines =
+    [
+        "column articles.legacy_score type=FLOAT notnull=0 default=null pk=0",
+        "column articles.manual_score_boost type=INTEGER notnull=1 default=0 pk=0",
+        "column articles.score_assessed_at type=DATETIME notnull=0 default=null pk=0",
+        "column articles.score_base type=FLOAT notnull=0 default=null pk=0",
+        "column articles.score_details_json type=TEXT notnull=0 default=null pk=0",
+        "column articles.score_method_version type=INTEGER notnull=0 default=null pk=0",
+        "column articles.score_status type=TEXT notnull=1 default='legacy' pk=0",
+        "column feed_sources.reliability_tier type=TEXT notnull=1 default='unknown' pk=0",
+        "column internal_risk_snapshots.scoring_details_json type=TEXT notnull=0 default=null pk=0",
+        "column threat_source_sync_state.items_added type=INTEGER notnull=0 default=null pk=0",
+        "column threat_source_sync_state.items_seen type=INTEGER notnull=0 default=null pk=0",
+        "column threat_source_sync_state.last_attempt_at type=DATETIME notnull=1 default=null pk=0",
+        "column threat_source_sync_state.last_duration_ms type=INTEGER notnull=0 default=null pk=0",
+        "column threat_source_sync_state.last_failure_kind type=TEXT notnull=0 default=null pk=0",
+        "column threat_source_sync_state.last_http_status type=INTEGER notnull=0 default=null pk=0",
+        "column threat_source_sync_state.last_success_at type=DATETIME notnull=0 default=null pk=0",
+        "column threat_source_sync_state.source_key type=TEXT notnull=1 default=null pk=1",
+        "column threat_source_sync_state.source_kind type=TEXT notnull=1 default=null pk=0",
+        "index threat_source_sync_state(source_key) unique=1 origin=pk",
+        "table threat_source_sync_state",
+    ];
+
     private static IReadOnlyList<string> LatestSchema() => SchemaSnapshot.AlembicBaseline()
         .Where(line => !RemovedGmailColumns.Any(column => line.StartsWith($"column system_config.{column} ", StringComparison.Ordinal)))
         .Concat(ResourceManagementLines)
@@ -155,8 +180,33 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         .Concat(UserClockLines)
         .Concat(SapStatusFeedLines)
         .Concat(UserFavoritesLines)
+        .Concat(ArticleScoringLines)
         .Order(StringComparer.Ordinal)
         .ToArray();
+
+    [Fact]
+    public void ArticleScoringMigrationPreservesExistingEffectiveScoresAndAddsNeutralDefaults()
+    {
+        var path = NewPath();
+        TestDatabases.CreateBaseline(path);
+        Execute(path, """
+            INSERT INTO articles (id, title, link, published_date, source, score, category, is_pinned)
+            VALUES (7, 'Historical article', 'https://example.invalid/a', '2026-12-01 10:00:00.000000', 'Old Feed', 72.5, 'Cyber: Exploits & Vulns', 1);
+            INSERT INTO feed_sources (id, url, name, is_active)
+            VALUES (3, 'https://example.invalid/rss', 'Example', 1);
+            """);
+
+        DatabaseMigrator.Migrate(path);
+
+        Assert.Equal(72.5d, (double)Scalar(path, "SELECT score FROM articles WHERE id = 7")!);
+        Assert.Equal(72.5d, (double)Scalar(path, "SELECT legacy_score FROM articles WHERE id = 7")!);
+        Assert.Equal("legacy", Scalar(path, "SELECT score_status FROM articles WHERE id = 7"));
+        Assert.Equal(0L, Scalar(path, "SELECT manual_score_boost FROM articles WHERE id = 7"));
+        Assert.Equal(DBNull.Value, Scalar(path, "SELECT score_base FROM articles WHERE id = 7"));
+        Assert.Equal("Historical article|Old Feed|1",
+            Scalar(path, "SELECT title || '|' || source || '|' || is_pinned FROM articles WHERE id = 7"));
+        Assert.Equal("unknown", Scalar(path, "SELECT reliability_tier FROM feed_sources WHERE id = 3"));
+    }
 
     [Fact]
     public void AlembicDatabaseIsAdoptedWithoutSchemaChangesAndIdempotently()

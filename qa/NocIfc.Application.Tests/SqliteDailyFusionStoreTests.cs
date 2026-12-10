@@ -26,7 +26,10 @@ public sealed class SqliteDailyFusionStoreTests
                         id INTEGER PRIMARY KEY, title TEXT, link TEXT, summary TEXT, published_date DATETIME,
                         source TEXT, score REAL, category TEXT, keywords_found TEXT, is_bubbled INTEGER,
                         story_group TEXT, full_content TEXT, ai_bluf TEXT, is_pinned INTEGER, ingested_at DATETIME,
-                        enrichment_status TEXT, enrichment_attempts INTEGER, last_enrichment_error TEXT, last_enriched_at DATETIME
+                        enrichment_status TEXT, enrichment_attempts INTEGER, last_enrichment_error TEXT, last_enriched_at DATETIME,
+                        score_base REAL, manual_score_boost INTEGER NOT NULL DEFAULT 0,
+                        legacy_score REAL, score_status TEXT NOT NULL DEFAULT 'scored',
+                        score_method_version INTEGER, score_assessed_at DATETIME, score_details_json TEXT
                     );
                     CREATE TABLE cve_items (
                         id INTEGER PRIMARY KEY, cve_id TEXT, vendor TEXT, product TEXT, vulnerability_name TEXT,
@@ -47,11 +50,17 @@ public sealed class SqliteDailyFusionStoreTests
                 await using var insert = connection.CreateCommand();
                 insert.CommandText = """
                     INSERT INTO articles (
-                        id,title,published_date,source,score,category,keywords_found,is_bubbled,is_pinned,enrichment_status,enrichment_attempts
+                        id,title,published_date,source,score,category,keywords_found,is_bubbled,is_pinned,enrichment_status,
+                        enrichment_attempts,score_base,score_status,score_method_version,score_assessed_at
                     ) VALUES
-                        (1,'Critical article',$start,'OSINT',85,'Cyber','[]',0,0,'complete',1),
-                        (2,'Low score article',$start,'OSINT',79,'Cyber','[]',0,0,'complete',1),
-                        (3,'Old article',$old,'OSINT',99,'Cyber','[]',0,0,'complete',1);
+                        (1,'Critical article',$start,'OSINT',85,'Cyber','[]',0,0,'complete',1,85,'scored',2,$start),
+                        (2,'Low score article',$start,'OSINT',79,'Cyber','[]',0,0,'complete',1,79,'scored',2,$start),
+                        (3,'Old article',$old,'OSINT',99,'Cyber','[]',0,0,'complete',1,99,'scored',2,$old);
+                    INSERT INTO articles (id,title,published_date,source,score,category,score_status)
+                        VALUES (4,'Legacy critical article',$start,'OSINT',95,'Cyber','legacy');
+                    INSERT INTO articles (id,title,published_date,source,score,category,keywords_found,is_bubbled,is_pinned,enrichment_status,
+                        enrichment_attempts,score_base,score_status,score_method_version,score_assessed_at)
+                        VALUES (5,'Boundary eighty',$start,'OSINT',80,'Cyber','[]',0,0,'complete',1,80,'scored',2,$start);
                     INSERT INTO cve_items VALUES
                         (1,'CVE-2026-0001','Vendor A','Router','Remote code execution',$start,NULL,NULL,NULL),
                         (2,'CVE-2026-0002','Vendor B','Switch','Old issue',$old,NULL,NULL,NULL);
@@ -76,7 +85,8 @@ public sealed class SqliteDailyFusionStoreTests
             await store.SaveAsync(reportDate, "first version", now, CancellationToken.None);
             await store.SaveAsync(reportDate, "updated version", now.AddMinutes(1), CancellationToken.None);
 
-            Assert.Equal(new[] { "Critical article" }, inputs.Articles.Select(article => article.Title));
+            Assert.Equal(new[] { "Boundary eighty", "Critical article" },
+                inputs.Articles.Select(article => article.Title).Order(StringComparer.Ordinal));
             Assert.Equal(new[] { "CVE-2026-0001" }, inputs.Cves.Select(cve => cve.CveId));
             Assert.Equal(new[] { "Tornado Warning" }, inputs.Hazards.Select(hazard => hazard.Title));
             Assert.Equal(new[] { "Azure" }, inputs.CloudOutages.Select(cloud => cloud.Provider));

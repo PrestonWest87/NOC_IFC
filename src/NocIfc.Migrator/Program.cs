@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using NocIfc.Application.Features.Threat;
 using NocIfc.Domain.BackupRestore;
 using NocIfc.Infrastructure.BackupRestore;
 using NocIfc.Infrastructure.Persistence.EntityFramework;
@@ -13,6 +14,9 @@ using NocIfc.Infrastructure.Persistence.Sqlite;
 // pending EF migrations), enable WAL, and seed missing defaults.
 //   restore <package.nocbackup> --maintenance-confirmed
 // installs an encrypted backup offline (the fallback when the UI restore cannot run).
+//   rescore-articles --dry-run
+//   rescore-articles --apply --maintenance-confirmed
+// previews or applies a resumable article score migration while writer hosts are stopped.
 // Exits non-zero on failure so dependent services do not start.
 var builder = Host.CreateApplicationBuilder(); // configuration from environment variables only
 using var host = builder.Build();
@@ -26,10 +30,12 @@ try
     return args switch
     {
         [] => Migrate(connections.DatabasePath),
+        ["rescore-articles", "--dry-run"] => await RescoreDryRun(connections),
+        ["rescore-articles", "--apply", "--maintenance-confirmed"] => await RescoreApply(connections),
         ["restore", var package] => Restore(connections, package, maintenanceConfirmed: false),
         ["restore", var package, "--maintenance-confirmed"] => Restore(connections, package, maintenanceConfirmed: true),
         ["restore-worker"] => await RestoreWorker(connections),
-        _ => throw new ArgumentException("Usage: NocIfc.Migrator [restore <package.nocbackup> --maintenance-confirmed | restore-worker]"),
+        _ => throw new ArgumentException("Usage: NocIfc.Migrator [rescore-articles --dry-run | rescore-articles --apply --maintenance-confirmed | restore <package.nocbackup> --maintenance-confirmed | restore-worker]"),
     };
 }
 catch (Exception exception)
@@ -63,6 +69,24 @@ int Migrate(string databasePath)
     logger.LogInformation("Database {Path} is at EF migration {Migration}.", databasePath, DatabaseMigrator.LatestMigrationId);
     return 0;
 }
+
+async Task<int> RescoreDryRun(SqliteConnectionFactory connections)
+{
+    var result = await RescoreCommands(connections).DryRunAsync(CancellationToken.None);
+    Console.WriteLine(JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true }));
+    return 0;
+}
+
+async Task<int> RescoreApply(SqliteConnectionFactory connections)
+{
+    var result = await RescoreCommands(connections).ApplyAsync(
+        maintenanceConfirmed: true, cancellationToken: CancellationToken.None);
+    Console.WriteLine(JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true }));
+    return result.UnscoredCount == 0 && result.RemainingCount == 0 ? 0 : 2;
+}
+
+ArticleRescoreCommands RescoreCommands(SqliteConnectionFactory connections) =>
+    new(new SqliteRssIngestionStore(connections), new SqliteRssSettingsStore(connections));
 
 int Restore(SqliteConnectionFactory connections, string package, bool maintenanceConfirmed)
 {

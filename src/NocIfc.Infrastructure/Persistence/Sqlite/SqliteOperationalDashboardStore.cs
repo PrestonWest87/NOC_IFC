@@ -16,9 +16,9 @@ public sealed class SqliteOperationalDashboardStore(SqliteConnectionFactory conn
         await using var connection = connections.Create();
         await connection.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
-        command.CommandText = """
+        command.CommandText = $"""
             SELECT
-                (SELECT COUNT(*) FROM articles WHERE published_date >= $since AND score >= 50),
+                (SELECT COUNT(*) FROM articles WHERE published_date >= $since AND {SqliteArticleScoreSql.ScoredHighOrCritical}),
                 (SELECT COUNT(*) FROM cve_items WHERE due_date >= substr($now, 1, 10)),
                 (SELECT COUNT(*) FROM regional_hazards
                     WHERE updated_at >= $since AND status = 'active'

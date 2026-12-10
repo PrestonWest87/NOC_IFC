@@ -85,7 +85,7 @@ The C# Worker registry runs `database_maintenance` every 60 minutes. `DangerZone
 
 | Data | Retention behavior |
 |---|---|
-| Low-score, unpinned articles | Deletes articles older than 3 days when score is below 50 |
+| Scored low-priority or uncertain-below-50, unpinned articles | Deletes articles older than 3 days |
 | Other unpinned articles | Deletes articles older than 30 days |
 | SolarWinds alerts | Deletes records older than 60 days |
 | Regional hazards | Deletes inactive/expired/cancelled/superseded/legacy-unknown records older than 48 hours; verified active CAP alerts are retained until their lifecycle changes |
@@ -200,7 +200,15 @@ Use Keyword Analysis to review:
 - Score buckets and category/keyword relationships.
 - Articles behind a keyword match.
 
-Change keyword weights deliberately and review the effect on new articles. Use recategorization only when a full corpus update is intended. Use full rescoring only during a controlled window and with a backup.
+Change keyword weights and reviewed feed reliability tiers deliberately; they affect new articles and do not silently rewrite completed assessments. Use recategorization only when a full corpus update is intended. For a method-version rescore, first make and verify a database backup, then stop API, Worker, Webhook, and restore-preparer writers. Preview and apply with the Migrator on the intended database:
+
+```bash
+docker compose stop api worker webhook restore-preparer
+docker compose run --rm migrate rescore-articles --dry-run
+docker compose run --rm migrate rescore-articles --apply --maintenance-confirmed
+```
+
+The apply operation processes 100 rows per transaction, preserves the prior effective value once as `legacy_score`, keeps new manual boosts and article content, and reports retryable unscored rows. Exit code 2 means rows remain unscored or pending; fix missing content or the scoring failure and rerun. Never run this command against a live database while a writer host is active.
 
 ## Asset, RBAC, and Configuration Maintenance
 

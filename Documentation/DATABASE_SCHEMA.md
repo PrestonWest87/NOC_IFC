@@ -2,9 +2,9 @@
 
 > **Schema authority:** EF Core migrations under `src/NocIfc.Infrastructure/Persistence/EntityFramework/Migrations/`, applied by the `migrate` service; baseline `Baseline_Alembic_20261125_0025` reproduces the retired Alembic head `20261125_0025`
 > **Active runtime:** C# API/Worker/Webhook over SQLite through raw-SQL stores in `NocIfc.Infrastructure.Persistence.Sqlite` and the EF Core model `NocIfcDbContext`
-> **Last aligned with dev runtime:** 2026-12-01
+> **Last aligned with dev-cis runtime:** 2026-12-10
 
-The 50-table inventory and column names reflect the shared SQLite schema used by the C# runtime. EF migrations define the persisted schema. The EF entity model mirrors it, and the raw-SQL stores issue explicit SQL against the same tables.
+The 51-table inventory and column names reflect the shared SQLite schema used by the C# runtime. EF migrations define the persisted schema. The EF entity model mirrors it, and the raw-SQL stores issue explicit SQL against the same tables.
 
 ---
 
@@ -283,6 +283,7 @@ The schema EF adopted is Alembic head `20261125_0025`; revisions `20261111_0012`
 | `url` | String | YES | — | YES (unique) | UNIQUE |
 | `name` | String | YES | — | — | Human-readable name |
 | `is_active` | Boolean | YES | `True` | — | Enable/disable toggle |
+| `reliability_tier` | Text | NO | `unknown` | — | `unknown`, `low`, `medium`, or `high`; unknown is neutral |
 
 ### 2.5 `keywords` — Scoring Keyword Dictionary
 
@@ -433,6 +434,7 @@ The schema EF adopted is Alembic head `20261125_0025`; revisions `20261111_0012`
 | `critical_osint_hits` | Integer | YES | — | — | Critical OSINT count |
 | `hw_data_json` | Text | YES | NULL | — | Serialized HW data |
 | `sw_data_json` | Text | YES | NULL | — | Serialized SW data |
+| `scoring_details_json` | Text | YES | NULL | — | Bounded CIS calculation inputs, mode/adjustments, article method version, and source freshness |
 
 ### 2.11 `articles` — Ingested Intelligence Articles
 
@@ -444,11 +446,18 @@ The schema EF adopted is Alembic head `20261125_0025`; revisions `20261111_0012`
 | `summary` | Text | YES | — | — | Article summary |
 | `published_date` | DateTime | YES | `utcnow` | YES | Feed pub date |
 | `source` | String | YES | — | YES | Feed name |
-| `score` | Float | YES | `0.0` | YES | Keyword-weighted score |
+| `score` | Float | YES | `0.0` | YES | Effective 0–100 priority score, including any manual boost |
+| `score_base` | Float | YES | NULL | — | Automated contextual score before manual boost |
+| `manual_score_boost` | Integer | NO | `0` | — | Operator-applied boost, 0–100; effective score is capped at 100 |
+| `legacy_score` | Float | YES | NULL | — | Prior effective value preserved once before first rescore |
+| `score_status` | Text | NO | `legacy` | — | `legacy`, `scored`, `uncertain`, or `unscored` |
+| `score_method_version` | Integer | YES | NULL | — | Positive method version when scored |
+| `score_assessed_at` | DateTime | YES | NULL | — | UTC assessment time |
+| `score_details_json` | Text | YES | NULL | — | Bounded factors, confidence, source tier, publisher hosts, and method metadata (maximum 16 KiB) |
 | `category` | String | YES | `"General"` | YES | Categorized label |
 | `keywords_found` | JSON | YES | NULL | — | Matched keyword list |
 | `is_bubbled` | Boolean | YES | `False` | — | Surface to dashboard |
-| `story_group` | String | YES | NULL | — | Cluster/grouping ID |
+| `story_group` | String | YES | NULL | — | Stable lowercase 64-hex event-group hash; null means ungrouped |
 | `human_feedback` | Integer | YES | `0` | — | Retained legacy feedback value; no active behavior reads or writes it |
 | `ai_bluf` | Text | YES | NULL | — | AI-generated BLUF |
 | `is_pinned` | Boolean | YES | `False` | YES | Prevents auto-purge |
@@ -458,6 +467,24 @@ The schema EF adopted is Alembic head `20261125_0025`; revisions `20261111_0012`
 | `enrichment_attempts` | Integer | YES | `0` | — | Number of extraction attempts |
 | `last_enrichment_error` | Text | YES | NULL | — | Latest extraction failure |
 | `last_enriched_at` | DateTime | YES | NULL | — | Successful extraction time |
+
+Priority bands are derived from the effective score: Low 0–39, Watch 40–49, High 50–79, and Critical 80–100. Legacy and unscored rows do not assert a new-method band. Contextual assessments explain relevance, severity/local impact, evidence strength, source quality, and freshness separately.
+
+### `threat_source_sync_state` — Latest RSS/CISA/crime poll state
+
+| Column | Type | Nullable | Default | Index | Constraints |
+|---|---|---|---|---|---|
+| `source_key` | Text | NO | — | PK | Unique, 1–128 characters; RSS keys use `rss:<feed_id>` |
+| `source_kind` | Text | NO | — | — | `rss_feed`, `cisa_kev`, or `crime` |
+| `last_attempt_at` | DateTime | NO | — | — | Latest completed or failed poll |
+| `last_success_at` | DateTime | YES | NULL | — | Latest successful parse/persistence |
+| `last_failure_kind` | Text | YES | NULL | — | `timeout`, `transport`, `http`, `parse`, or `provider`; no raw response/error body |
+| `last_http_status` | Integer | YES | NULL | — | 100–599 when known |
+| `last_duration_ms` | Integer | YES | NULL | — | Non-negative |
+| `items_seen` | Integer | YES | NULL | — | Non-negative parsed count; zero is a successful empty poll |
+| `items_added` | Integer | YES | NULL | — | Non-negative persisted count |
+
+Freshness is derived at read time: a healthy empty poll is `empty`, a recent success followed by a failure is `degraded`, and a success older than twice the configured job interval is `stale`. The table stores the latest outcome only and has no article/CVE/crime foreign keys.
 
 ### 2.12 `extracted_iocs` — Indicators of Compromise
 
@@ -1264,7 +1291,7 @@ Creates a single default `SystemConfig` row if none exists.
 
 ### Article score updates
 
-Host-side bootstrap does not recalculate stored article scores. Keyword changes apply to new ingestion; they do not require an API rebuild.
+New RSS article scores are contextual assessments (method version 2), with keyword weights as one relevance signal and separate factor/explanation, confidence, feed reliability, freshness, and status values. The `AddArticleScoringAndSourceSync` migration preserves each existing effective `score` in `legacy_score` and leaves its status `legacy`; startup/bootstrap never rescales the corpus. Historical rescoring is a separate, bounded Migrator maintenance command.
 
 ---
 
@@ -1341,7 +1368,7 @@ Centralized retention is enforced by the hourly **`database_maintenance` C# Work
 
 | Table | Retention Rule | SQL Logic |
 |---|---|---|
-| `articles` | **Unpinned score < 50 older than 3 days:** delete | `WHERE score < 50 AND published_date < now()-3d AND is_pinned = False` |
+| `articles` | **Scored LOW or uncertain below 50, unpinned and older than 3 days:** delete | `WHERE (score_status = 'scored' AND score < 50 OR score_status = 'uncertain' AND score < 50) AND published_date < now()-3d AND is_pinned = False` |
 | `articles` | **Unpinned > 30 days:** delete | `WHERE published_date < now()-30d AND is_pinned = False` |
 | `solarwinds_alerts` | **> 60 days:** delete | `WHERE received_at < now()-60d` |
 | `regional_hazards` | **Non-active > 48 hours:** delete | `WHERE status != 'active' AND updated_at < now()-48h`; verified active NWS messages are retained through CAP expiry/update/cancel |

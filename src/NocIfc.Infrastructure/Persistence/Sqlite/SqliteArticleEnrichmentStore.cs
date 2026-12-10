@@ -18,12 +18,12 @@ public sealed class SqliteArticleEnrichmentStore(SqliteConnectionFactory connect
         await using (var select = connection.CreateCommand())
         {
             select.Transaction = transaction;
-            select.CommandText = """
+            select.CommandText = $"""
                 SELECT id, link
                 FROM articles
                 WHERE enrichment_status IN ('pending', 'failed')
                   AND COALESCE(enrichment_attempts, 0) < 3
-                  AND score >= 40
+                  AND {SqliteArticleScoreSql.ScoredWatchOrHigher}
                   AND link IS NOT NULL AND link != ''
                 ORDER BY score DESC, ingested_at ASC
                 LIMIT $limit

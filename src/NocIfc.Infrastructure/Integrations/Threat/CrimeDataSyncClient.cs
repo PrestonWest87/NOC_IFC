@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using NocIfc.Application.Features.Settings;
 using System.Globalization;
 using System.Net;
@@ -31,6 +32,7 @@ public sealed class CrimeDataSyncClient(
 
     public async Task<CrimeDataSyncOutcome> SyncAsync(CancellationToken cancellationToken)
     {
+        var timer = Stopwatch.StartNew();
         var now = DateTime.UtcNow;
         var cutoff = now.AddHours(-168);
         using var request = new HttpRequestMessage(HttpMethod.Post, CadUrl);
@@ -44,6 +46,7 @@ public sealed class CrimeDataSyncClient(
             throw new InvalidDataException("Little Rock CAD response must be a JSON array.");
         }
 
+        var itemsSeen = document.RootElement.GetArrayLength();
         var incidents = new List<CrimeIncidentEntry>();
         var seenIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in document.RootElement.EnumerateArray())
@@ -90,7 +93,10 @@ public sealed class CrimeDataSyncClient(
 
         var added = await store.SaveNewIncidentsAsync(incidents, cutoff, cancellationToken);
         var alerts = await DispatchPerimeterAlertsAsync(cancellationToken);
-        return new CrimeDataSyncOutcome(added, alerts);
+        timer.Stop();
+        return new CrimeDataSyncOutcome(
+            added, alerts, itemsSeen, (int)response.StatusCode,
+            (int)Math.Min(timer.ElapsedMilliseconds, int.MaxValue));
     }
 
     private async Task<int> DispatchPerimeterAlertsAsync(CancellationToken cancellationToken)

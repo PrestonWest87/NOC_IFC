@@ -19,9 +19,12 @@ const CATEGORIES = [
   "Physical Security & Crime", "Severe Weather & Natural Hazards", "Geopolitics & Policy", "AI & Emerging Tech",
   "Data Breach & Privacy", "General",
 ];
-type Feed = "live" | "pinned" | "low";
-const FEEDS: { id: Feed; label: string }[] = [{ id: "live", label: "Live" }, { id: "pinned", label: "Pinned" }, { id: "low", label: "Low score" }];
-const PAGE_SIZE: Record<Feed | "search", number> = { live: 20, pinned: 10, low: 10, search: 20 };
+type Feed = "live" | "pinned" | "low" | "unscored";
+const FEEDS: { id: Feed; label: string }[] = [
+  { id: "live", label: "Live" }, { id: "pinned", label: "Pinned" },
+  { id: "low", label: "Low score" }, { id: "unscored", label: "Unscored" },
+];
+const PAGE_SIZE: Record<Feed | "search", number> = { live: 20, pinned: 10, low: 10, unscored: 10, search: 20 };
 
 type ArticlePage = { items?: Article[]; total?: number; total_pages?: number; page?: number };
 
@@ -107,11 +110,18 @@ export function RssTab({ actions, canSync }: { actions: ArticleActions; canSync:
               <ul className={cx("divide-y divide-line transition-opacity", query.isPlaceholderData && "opacity-60")}>
                 {items.map(article => {
                   const active = article.id === selectedId;
+                  const score = article.score;
+                  const assessment = article.score_assessment;
                   return (
                     <li key={article.id}>
                       <button type="button" aria-expanded={active} onClick={() => setSelectedId(active ? null : article.id)}
                         className={cx("grid w-full grid-cols-[40px_minmax(0,1fr)] gap-3 px-5 py-3.5 text-left transition-colors hover:bg-surface-raised/60", active && "bg-surface-raised")}>
-                        <Badge tone={scoreTone(article.score ?? 0)} className="mt-0.5 justify-center self-start font-mono">{Math.round(article.score ?? 0)}</Badge>
+                        <span className="mt-0.5 flex flex-col items-center gap-1 self-start">
+                          <Badge tone={score == null ? "neutral" : scoreTone(score)} className="justify-center font-mono">{score == null ? "—" : Math.round(score)}</Badge>
+                          {assessment && <Badge tone={assessment.status === "scored" ? "success" : assessment.status === "uncertain" ? "warning" : "neutral"}>
+                            {assessment.status}
+                          </Badge>}
+                        </span>
                         <span className="min-w-0">
                           <span className="line-clamp-2 text-[13px] font-medium text-fg">{article.title}</span>
                           <span className="mt-1 block text-[11px] text-fg-muted">{article.source} · {article.category} · {formatShortInChicago(article.published_date, "Unknown date")}{article.is_pinned && " · Pinned"}</span>

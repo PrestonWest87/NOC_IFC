@@ -1,11 +1,18 @@
 using NocIfc.Application.Features.Settings;
+using NocIfc.Application.Abstractions.Regional;
 using NocIfc.Application.Abstractions.Dashboard;
+using NocIfc.Application.Features.Threat;
 using NocIfc.Domain.Dashboard;
+using NocIfc.Domain.Regional;
 using NocIfc.Domain.Threat;
+using System.Text.RegularExpressions;
 
 namespace NocIfc.Application.Features.Dashboard;
 
-public sealed class ExecutiveIntelQueries(IExecutiveIntelStore intel)
+public sealed class ExecutiveIntelQueries(
+    IExecutiveIntelStore intel,
+    IRegionalDataStore? regionalData = null,
+    SchedulerSettingsCommands? scheduler = null)
 {
     private static readonly string[] CyberCategories =
     ["Cyber: Exploits & Vulns", "Cyber: Malware & Threats", "ICS/OT & SCADA", "Cloud & IT Infrastructure"];
@@ -23,6 +30,8 @@ public sealed class ExecutiveIntelQueries(IExecutiveIntelStore intel)
     private static readonly string[] RansomwareKeywords = ["ransomware", "encryption", "extortion", "breach"];
     private static readonly string[] UtilityKeywords =
         ["grid", "power", "utility", "energy", "bes", "electric", "scada", "ics", "miso", "spp", "cooperative"];
+    private static readonly string[] CriticalInfrastructureTargetKeywords =
+        ["utility", "power grid", "electric grid", "grid operator", "power plant", "substation", "transmission grid", "critical infrastructure"];
     private static readonly string[] ArkansasKeywords =
         ["arkansas", "little rock", "pulaski", "benton", "entergy", "cooperative"];
     private static readonly string[] PhysicalThreatKeywords =
@@ -35,6 +44,10 @@ public sealed class ExecutiveIntelQueries(IExecutiveIntelStore intel)
         ["suspicious", "disturbance", "narcotic", "drug", "loiter", "trespass"];
     private static readonly string[] PropertyCrimeTerms =
         ["vandalism", "theft", "burglary", "arson", "property", "copper", "breach", "damage", "stolen"];
+    private static readonly string[] RegionalStatusFeeds =
+        ["nws_region", "nws_ar", "nws_oos", "spc_day1", "spc_day2", "spc_day3", "usgs_ar", "usgs_oos"];
+    private static readonly Regex CvePattern = new(@"\bCVE-\d{4}-\d{4,}\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly ThreatSourceFreshnessQueries SourceFreshness = new();
 
     public Task<ExecutiveIntelReport> GetAsync(CancellationToken cancellationToken) =>
         GetAsync(null, null, cancellationToken);
@@ -84,43 +97,63 @@ public sealed class ExecutiveIntelQueries(IExecutiveIntelStore intel)
             ? settings.BaselineOverridePhys.Value
             : history.Count > 0 ? Math.Max(averagePhysical, 25) : 25;
 
-        var pureCyber = ProcessCyberArticles(inputs.CyberCandidates);
-        var purePhysical = ProcessPhysicalArticles(inputs.PhysicalCandidates);
-        var icsAdvisories = inputs.RecentArticles
-            .Where(article => Contains(article.Source, "ICS") || Contains(article.Source, "CISA"))
-            .Select(article => new IcsAdvisory(
-                ContainsAny((article.Title ?? "").ToUpperInvariant(), CriticalVendors),
-                Contains(article.Title, "KEV") || Contains(article.Title, "EXPLOITED IN THE WILD")))
+        var sourceStatuses = await GetSourceStatusesAsync(inputs, now, cancellationToken);
+        var allArticles = inputs.RecentArticles
+            .Concat(inputs.CyberCandidates)
+            .Concat(inputs.PhysicalCandidates)
+            .GroupBy(article => article.Id)
+            .Select(group => group.First())
             .ToArray();
+        var kevCatalog = inputs.ActiveKevs ?? inputs.RecentCves;
+        var kevIds = kevCatalog.Select(entry => entry.CveId)
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Select(id => id!.ToUpperInvariant())
+            .ToHashSet(StringComparer.Ordinal);
+        var pureCyber = ProcessCyberArticles(inputs.CyberCandidates, allArticles, kevIds);
+        var allPhysical = ProcessPhysicalArticles(
+            inputs.PhysicalCandidates.Concat(inputs.RecentArticles), allArticles, kevIds);
+        var purePhysical = allPhysical
+            .Where(article => ArticleBand(article) is ArticleScoreBands.High or ArticleScoreBands.Critical)
+            .ToList();
+        var watchPhysicalGroups = allPhysical
+            .Where(article => ArticleBand(article) == ArticleScoreBands.Watch)
+            .Select(EventKey)
+            .Distinct(StringComparer.Ordinal)
+            .Count();
 
-        var kevCount = icsAdvisories.Count(advisory => advisory.IsKev);
-        var criticalIcsCount = icsAdvisories.Count(advisory => advisory.IsCritical);
+        var kevCount = kevIds.Count;
+        var criticalIcsCount = pureCyber.Count(article =>
+            string.Equals(article.Article.Category, "ICS/OT & SCADA", StringComparison.Ordinal)
+            && (Contains(article.Article.Source, "CISA") || Contains(article.Article.Source, "ICS")));
         var aptCount = pureCyber.Count(article => article.IsAptRelated);
         var ransomwareCount = pureCyber.Count(article => article.IsRansomware);
         var utilityCount = pureCyber.Count(article => article.IsUtilityRelated);
-        var cveCount = inputs.RecentCves.Count;
+        var reportedCveIds = pureCyber
+            .SelectMany(article => CvePattern.Matches($"{article.Article.Title} {article.Article.Summary}")
+                .Select(match => match.Value.ToUpperInvariant()))
+            .ToHashSet(StringComparer.Ordinal);
+        var cveCount = kevIds.Union(reportedCveIds, StringComparer.Ordinal).Count();
+        var nonKevCveCount = reportedCveIds.Except(kevIds, StringComparer.Ordinal).Count();
+        var activeExploitation = pureCyber.Any(article =>
+            ContainsAny($"{article.Article.Title} {article.Article.Summary}".ToLowerInvariant(),
+                ["actively exploited", "active exploitation", "exploited in the wild", "exploitation in the wild"]));
         var evidence = new List<string>();
 
         var autoCyberLethality = 1;
-        if (kevCount > 0)
+        if (kevCount > 0 || activeExploitation)
         {
             autoCyberLethality = 5;
-            evidence.Add($"**KEV Active Exploits:** {kevCount} Known Exploited Vulnerabilities. Attacker could gain root/admin or cause DoS. (L=5)");
+            evidence.Add($"**Active Exploitation:** {kevCount} active CISA KEVs and {reportedCveIds.Count} reported CVEs. (L=5)");
         }
-        else if (cveCount > 10)
+        else if (nonKevCveCount > 10)
         {
             autoCyberLethality = 4;
-            evidence.Add($"**High CVE Volume:** {cveCount} recent CVEs. Exploits likely available. (L=4)");
+            evidence.Add($"**High CVE Volume:** {nonKevCveCount} current non-KEV CVEs. (L=4)");
         }
-        else if (cveCount > 5)
+        else if (nonKevCveCount > 0)
         {
             autoCyberLethality = 3;
-            evidence.Add($"**Moderate CVE Volume:** {cveCount} recent CVEs. Potential for targeted attacks. (L=3)");
-        }
-        else if (cveCount > 0)
-        {
-            autoCyberLethality = 3;
-            evidence.Add($"**CVE Activity:** {cveCount} CVEs. No known exploits but potential for root/admin access. (L=3)");
+            evidence.Add($"**Current CVE Activity:** {nonKevCveCount} current non-KEV CVEs. (L=3)");
         }
         else if (pureCyber.Count > 5)
         {
@@ -132,16 +165,21 @@ public sealed class ExecutiveIntelQueries(IExecutiveIntelStore intel)
             evidence.Add("**Routine Cyber Activity:** Normal probing and known low-risk activity. (L=1)");
         }
 
+        var criticalInfrastructureGroups = pureCyber.Count(article => IsCriticalInfrastructureTarget(article.Article));
+        var kevTargetsCriticalInfrastructure = kevCatalog.Any(cve =>
+            ContainsAny($"{cve.Vendor} {cve.Product}".ToUpperInvariant(), CriticalVendors))
+            || pureCyber.Any(article => article.IsUtilityRelated
+                && CvePattern.IsMatch($"{article.Article.Title} {article.Article.Summary}"));
         var autoCyberCriticality = 2;
-        if (criticalIcsCount > 0 || utilityCount > 0)
+        if (criticalInfrastructureGroups > 0 || kevCount > 0 && kevTargetsCriticalInfrastructure)
         {
             autoCyberCriticality = 5;
-            evidence.Add("**Critical Infrastructure Target:** OT/SCADA or Utility sector targeted. Core services at risk. (C=5)");
+            evidence.Add($"**Critical Infrastructure Target:** {criticalInfrastructureGroups} high/critical groups or targeted KEV evidence. (C=5)");
         }
-        else if (icsAdvisories.Length > 0)
+        else if (criticalIcsCount > 0)
         {
             autoCyberCriticality = 4;
-            evidence.Add($"**ICS/SCADA Targeting:** {icsAdvisories.Length} ICS advisories. Email, web, database servers at risk. (C=4)");
+            evidence.Add($"**ICS/OT Advisory:** {criticalIcsCount} high/critical advisories. (C=4)");
         }
         else if (aptCount > 0 || ransomwareCount > 0)
         {
@@ -184,19 +222,20 @@ public sealed class ExecutiveIntelQueries(IExecutiveIntelStore intel)
             autoPhysicalLethality = 2;
         }
 
-        var weatherWeight = Math.Min(inputs.ActiveWarningCount * 1.5, 15) / 15;
-        var physicalOsintScore = Math.Min(
-            purePhysical.Sum(article => article.Score is >= 80 ? 10 : 2), 20) / 20.0;
+        var highCriticalPhysicalGroups = purePhysical
+            .Select(EventKey)
+            .Distinct(StringComparer.Ordinal)
+            .Count();
         var autoPhysicalCriticality = 2;
-        if (purePhysical.Count >= 3 || weatherWeight >= 0.8)
+        if (highCriticalPhysicalGroups >= 3 || inputs.ActiveWarningCount >= 8)
         {
             autoPhysicalCriticality = 5;
         }
-        else if (purePhysical.Count >= 1 || weatherWeight >= 0.4)
+        else if (highCriticalPhysicalGroups >= 1 || inputs.ActiveWarningCount >= 4)
         {
             autoPhysicalCriticality = 4;
         }
-        else if (physicalOsintScore > 0)
+        else if (watchPhysicalGroups > 0)
         {
             autoPhysicalCriticality = 3;
         }
@@ -226,33 +265,108 @@ public sealed class ExecutiveIntelQueries(IExecutiveIntelStore intel)
             evidence.Insert(0, "**Scoring Mode: Auto** — Fully algorithmic CIS scoring");
         }
 
-        var cyberScorePoints = cyberCriticality + cyberLethality - systemCountermeasures - networkCountermeasures;
-        var physicalScorePoints = physicalCriticality + physicalLethality - systemCountermeasures - networkCountermeasures;
-        if (scoringMode == "hybrid")
+        var cyberCalculatedScore = CisRiskScoreCalculator.Calculate(
+            cyberCriticality, cyberLethality, systemCountermeasures, networkCountermeasures,
+            scoringMode == "hybrid" ? globalOffset : 0);
+        var physicalCalculatedScore = CisRiskScoreCalculator.Calculate(
+            physicalCriticality, physicalLethality, systemCountermeasures, networkCountermeasures,
+            scoringMode == "hybrid" ? globalOffset : 0);
+        var cyberHealth = sourceStatuses.Where(source => source.Kind is ThreatSourceKinds.RssFeed or ThreatSourceKinds.CisaKev).ToArray();
+        var physicalHealth = sourceStatuses.Where(source => source.Kind is ThreatSourceKinds.RssFeed
+            or ThreatSourceKinds.Crime or "regional").ToArray();
+        var cyberStatus = AssessmentStatus(cyberHealth);
+        var physicalStatus = AssessmentStatus(physicalHealth);
+        int? cyberScore = cyberStatus == CisRiskAssessmentStatuses.Unavailable ? null : cyberCalculatedScore;
+        int? physicalScore = physicalStatus == CisRiskAssessmentStatuses.Unavailable ? null : physicalCalculatedScore;
+        var overallStatus = cyberStatus == CisRiskAssessmentStatuses.Unavailable
+            && physicalStatus == CisRiskAssessmentStatuses.Unavailable
+                ? CisRiskAssessmentStatuses.Unavailable
+                : cyberStatus != CisRiskAssessmentStatuses.Complete || physicalStatus != CisRiskAssessmentStatuses.Complete
+                    ? CisRiskAssessmentStatuses.Partial
+                    : CisRiskAssessmentStatuses.Complete;
+        int? overallScore = overallStatus == CisRiskAssessmentStatuses.Unavailable
+            ? null
+            : new[] { cyberScore, physicalScore }.Where(score => score is not null).Max();
+        var cyberLevel = cyberScore is { } availableCyberScore ? CisRiskLevelMapper.FromScore(availableCyberScore) : null;
+        var physicalLevel = physicalScore is { } availablePhysicalScore ? CisRiskLevelMapper.FromScore(availablePhysicalScore) : null;
+        var overallLevel = overallScore is { } availableOverallScore ? CisRiskLevelMapper.FromScore(availableOverallScore) : null;
+
+        var cyberComponent = new CisRiskComponent(
+            "cyber", cyberScore is null ? null : cyberCriticality, cyberScore is null ? null : cyberLethality,
+            cyberScore is null ? null : autoCyberCriticality, cyberScore is null ? null : autoCyberLethality,
+            cyberScore, cyberLevel, cyberStatus, pureCyber.Count, pureCyber.Count, pureCyber.Count,
+            InputCounts: new Dictionary<string, int>(StringComparer.Ordinal)
+            {
+                ["high_critical_groups"] = pureCyber.Count,
+                ["active_kevs"] = kevCount,
+                ["current_cves"] = cveCount,
+            });
+        var physicalComponent = new CisRiskComponent(
+            "physical", physicalScore is null ? null : physicalCriticality, physicalScore is null ? null : physicalLethality,
+            physicalScore is null ? null : autoPhysicalCriticality, physicalScore is null ? null : autoPhysicalLethality,
+            physicalScore, physicalLevel, physicalStatus, highCriticalPhysicalGroups + watchPhysicalGroups,
+            highCriticalPhysicalGroups + watchPhysicalGroups, highCriticalPhysicalGroups,
+            InputCounts: new Dictionary<string, int>(StringComparer.Ordinal)
+            {
+                ["high_critical_groups"] = highCriticalPhysicalGroups,
+                ["watch_groups"] = watchPhysicalGroups,
+                ["active_weather_warnings"] = inputs.ActiveWarningCount,
+                ["person_crimes"] = personCrimes,
+                ["property_crimes"] = propertyCrimes,
+                ["qualifying_crimes"] = totalCrimes,
+            });
+        var cyberAdjustment = new CisRiskAdjustment(
+            "cyber", scoringMode, systemCountermeasures, networkCountermeasures,
+            scoringMode == "manual" ? cyberCriticality : null,
+            scoringMode == "manual" ? cyberLethality : null,
+            scoringMode == "hybrid" ? globalOffset : 0);
+        var physicalAdjustment = new CisRiskAdjustment(
+            "physical", scoringMode, systemCountermeasures, networkCountermeasures,
+            scoringMode == "manual" ? physicalCriticality : null,
+            scoringMode == "manual" ? physicalLethality : null,
+            scoringMode == "hybrid" ? globalOffset : 0);
+        var cyberEvidence = AssessmentEvidence(pureCyber.Select(item => item.Article), cyberHealth)
+            .Concat(kevCatalog.Take(10).Select(cve => new CisRiskEvidence(
+                "kev", cve.CveId ?? "unknown", Truncate(cve.VulnerabilityName ?? cve.Product ?? "CISA KEV", 256), cve.DateAdded)))
+            .Take(10).ToArray();
+        var physicalEvidence = AssessmentEvidence(allPhysical, physicalHealth)
+            .Concat(classifiedCrimes.Take(10).Select(crime => new CisRiskEvidence(
+                "crime", crime.Incident.Id, Truncate(crime.Incident.RawTitle ?? crime.FbiCategory, 256), crime.Incident.Timestamp)))
+            .Take(10).ToArray();
+        var cyberAssessment = new CisRiskAssessment(
+            CisRiskAssessmentScopes.GlobalCyber, cyberScore, cyberLevel, cyberStatus, now,
+            cyberEvidence, [cyberComponent], [cyberAdjustment]);
+        var physicalAssessment = new CisRiskAssessment(
+            CisRiskAssessmentScopes.GlobalPhysical, physicalScore, physicalLevel, physicalStatus, now,
+            physicalEvidence, [physicalComponent], [physicalAdjustment]);
+        var overallAssessment = new CisRiskAssessment(
+            CisRiskAssessmentScopes.Global, overallScore, overallLevel, overallStatus, now,
+            cyberEvidence.Concat(physicalEvidence).Take(10).ToArray(), [cyberComponent, physicalComponent],
+            [cyberAdjustment, physicalAdjustment]);
+
+        evidence.AddRange(sourceStatuses.Select(source => $"**Source {source.Key}: {source.Status}**"));
+        if (cyberScore is not null && physicalScore is not null)
         {
-            cyberScorePoints = Math.Clamp(cyberScorePoints + globalOffset, -8, 8);
-            physicalScorePoints = Math.Clamp(physicalScorePoints + globalOffset, -8, 8);
+            await intel.SaveDailyThreatScoreAsync(
+                now.Date, cyberScore.Value, physicalScore.Value, baselineCyber, baselinePhysical, cancellationToken);
         }
-        var cyberLevel = ScoreLevel(cyberScorePoints);
-        var physicalLevel = ScoreLevel(physicalScorePoints);
-        var unifiedLevel = RiskWeight(cyberLevel) >= RiskWeight(physicalLevel) ? cyberLevel : physicalLevel;
-        await intel.SaveDailyThreatScoreAsync(
-            now.Date, cyberScorePoints, physicalScorePoints, baselineCyber, baselinePhysical, cancellationToken);
 
         return new ExecutiveIntelReport(
             FormatCentralTime(now),
-            unifiedLevel,
+            overallLevel,
             physicalLevel,
-            $"**CIS Score: {physicalScorePoints}** | C={physicalCriticality}, L={physicalLethality}, S={systemCountermeasures}, N={networkCountermeasures} | {personCrimes} violent, {propertyCrimes} property, {purePhysical.Count} OSINT, {inputs.ActiveWarningCount} alerts",
+            FormatAssessment("Global Physical", physicalAssessment,
+                physicalScore is null ? "C/L/S/N unavailable" : $"C={physicalCriticality} L={physicalLethality} S={systemCountermeasures} N={networkCountermeasures}; {personCrimes} person, {propertyCrimes} property crimes; {highCriticalPhysicalGroups} high/critical and {watchPhysicalGroups} watch groups; {inputs.ActiveWarningCount} warnings"),
             cyberLevel,
-            $"**CIS Score: {cyberScorePoints}** | C={cyberCriticality}, L={cyberLethality}, S={systemCountermeasures}, N={networkCountermeasures} | {pureCyber.Count} threats, {icsAdvisories.Length} ICS, {cveCount} CVEs",
-            cyberScorePoints,
+            FormatAssessment("Global Cyber", cyberAssessment,
+                cyberScore is null ? "C/L/S/N unavailable" : $"C={cyberCriticality} L={cyberLethality} S={systemCountermeasures} N={networkCountermeasures}; {pureCyber.Count} high/critical groups; {kevCount} KEVs; {cveCount} current CVEs"),
+            cyberScore,
             classifiedCrimes,
             pureCyber,
-            purePhysical,
+            allPhysical,
             evidence,
-            cyberScorePoints,
-            physicalScorePoints,
+            cyberScore,
+            physicalScore,
             baselineCyber,
             baselinePhysical,
             scoringMode,
@@ -260,63 +374,253 @@ public sealed class ExecutiveIntelQueries(IExecutiveIntelStore intel)
                 new ExecutiveRiskOverride(autoCyberCriticality, cyberCriticality),
                 new ExecutiveRiskOverride(autoCyberLethality, cyberLethality),
                 new ExecutiveRiskOverride(autoPhysicalCriticality, physicalCriticality),
-                new ExecutiveRiskOverride(autoPhysicalLethality, physicalLethality)));
+                new ExecutiveRiskOverride(autoPhysicalLethality, physicalLethality)),
+            cyberAssessment,
+            physicalAssessment,
+            overallAssessment);
     }
 
-    private static List<ExecutiveIntelArticle> ProcessCyberArticles(IReadOnlyList<ThreatArticle> articles)
+    private static List<ExecutiveIntelArticle> ProcessCyberArticles(
+        IReadOnlyList<ThreatArticle> articles,
+        IReadOnlyList<ThreatArticle> allArticles,
+        IReadOnlySet<string> kevIds)
     {
-        var result = new List<ExecutiveIntelArticle>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var article in articles)
+        return articles
+            .Where(article => ArticleBand(article) is ArticleScoreBands.High or ArticleScoreBands.Critical)
+            .Where(article => IsRiskEvidenceEligible(article, allArticles, kevIds))
+            .Where(article =>
+            {
+                var text = $"{article.Title ?? ""} {article.Summary ?? ""}".ToLowerInvariant();
+                return !ContainsAny(text, GeopoliticalNoiseWords)
+                    || ContainsAny(text, ["infrastructure", "grid", "scada"]);
+            })
+            .GroupBy(EventKey, StringComparer.Ordinal)
+            .Select(group => group.OrderByDescending(article => article.Score).First())
+            .Select(article =>
+            {
+                var text = $"{article.Title ?? ""} {article.Summary ?? ""}".ToLowerInvariant();
+                return new ExecutiveIntelArticle(
+                    article,
+                    ContainsAny(text, UtilityKeywords),
+                    ContainsAny(text, ThreatActorKeywords),
+                    ContainsAny(text, RansomwareKeywords));
+            })
+            .ToList();
+    }
+
+    private static List<ThreatArticle> ProcessPhysicalArticles(
+        IEnumerable<ThreatArticle> articles,
+        IReadOnlyList<ThreatArticle> allArticles,
+        IReadOnlySet<string> kevIds)
+    {
+        return articles
+            .Where(article => ArticleBand(article) is ArticleScoreBands.Watch or ArticleScoreBands.High or ArticleScoreBands.Critical)
+            .Where(article => IsRiskEvidenceEligible(article, allArticles, kevIds))
+            .Where(article =>
+            {
+                var text = $"{article.Title ?? ""} {article.Summary ?? ""}".ToLowerInvariant();
+                var source = (article.Source ?? "").ToLowerInvariant();
+                return !source.Contains("cisa", StringComparison.Ordinal)
+                    && !source.Contains("ics-cert", StringComparison.Ordinal)
+                    && !text.Contains("cyber", StringComparison.Ordinal)
+                    && !text.Contains("cve-", StringComparison.Ordinal)
+                    && ContainsAny(text, ArkansasKeywords)
+                    && ContainsAny(text, PhysicalThreatKeywords);
+            })
+            .GroupBy(EventKey, StringComparer.Ordinal)
+            .Select(group => group.OrderByDescending(article => article.Score).First())
+            .ToList();
+    }
+
+    private static bool IsRiskEvidenceEligible(
+        ThreatArticle article,
+        IReadOnlyList<ThreatArticle> allArticles,
+        IReadOnlySet<string> kevIds)
+    {
+        var status = article.ScoreAssessment?.Status ?? ArticleScoreStatuses.Legacy;
+        if (status == ArticleScoreStatuses.Scored) return true;
+        if (status != ArticleScoreStatuses.Uncertain) return false;
+
+        var articleCves = CvePattern.Matches($"{article.Title} {article.Summary}")
+            .Select(match => match.Value.ToUpperInvariant());
+        if (articleCves.Any(kevIds.Contains)) return true;
+
+        var groupKey = EventKey(article);
+        var publishers = allArticles
+            .Where(member => EventKey(member) == groupKey)
+            .SelectMany(PublisherHosts)
+            .Distinct(StringComparer.Ordinal)
+            .Take(2)
+            .Count();
+        return publishers > 1;
+    }
+
+    private static IReadOnlyList<string> PublisherHosts(ThreatArticle article)
+    {
+        if (article.ScoreAssessment?.PublisherHosts is { Count: > 0 } snapshot)
         {
-            var text = $"{article.Title ?? ""} {article.Summary ?? ""}".ToLowerInvariant();
-            if (ContainsAny(text, GeopoliticalNoiseWords)
-                && !ContainsAny(text, ["infrastructure", "grid", "scada"]))
+            return snapshot;
+        }
+        if (Uri.TryCreate(article.Link, UriKind.Absolute, out var link)
+            && (link.Scheme is "http" or "https") && !string.IsNullOrWhiteSpace(link.Host))
+        {
+            var host = link.IdnHost.ToLowerInvariant();
+            return [host.StartsWith("www.", StringComparison.Ordinal) ? host[4..] : host];
+        }
+        return [];
+    }
+
+    private static string EventKey(ThreatArticle article)
+    {
+        if (!string.IsNullOrWhiteSpace(article.StoryGroup)) return $"group:{article.StoryGroup}";
+        var cve = CvePattern.Match($"{article.Title} {article.Summary}");
+        return cve.Success ? $"cve:{cve.Value.ToUpperInvariant()}" : $"article:{article.Id}";
+    }
+
+    private static bool IsCriticalInfrastructureTarget(ThreatArticle article) =>
+        ContainsAny($"{article.Title ?? ""} {article.Summary ?? ""}".ToLowerInvariant(), CriticalInfrastructureTargetKeywords);
+
+    private static string? ArticleBand(ThreatArticle article) =>
+        article.ScoreAssessment?.Status is ArticleScoreStatuses.Scored or ArticleScoreStatuses.Uncertain
+            ? article.ScoreAssessment.PriorityBand ?? ArticleScoreBands.FromScore(article.Score)
+            : null;
+
+    private async Task<IReadOnlyList<SourceHealth>> GetSourceStatusesAsync(
+        ExecutiveIntelInputs inputs,
+        DateTime nowUtc,
+        CancellationToken cancellationToken)
+    {
+        var schedules = SchedulerSettingsCommands.Registry.ToDictionary(
+            definition => definition.Key,
+            definition => definition.DefaultSchedule,
+            StringComparer.Ordinal);
+        if (scheduler is not null)
+        {
+            foreach (var job in (await scheduler.GetAsync(cancellationToken)).Jobs)
             {
-                continue;
+                schedules[job.Key] = job.Schedule;
             }
-            var titleStub = (article.Title ?? "")[..Math.Min(50, (article.Title ?? "").Length)].ToLowerInvariant();
-            if (!seen.Add(titleStub))
+        }
+
+        var states = (inputs.SourceSyncStates ?? []).ToDictionary(state => state.SourceKey, StringComparer.Ordinal);
+        var result = new List<SourceHealth>();
+        var rssSchedule = schedules["rss_fetch"];
+        if (inputs.FeedSources is null)
+        {
+            AddStoredSource(result, "rss_catalog", ThreatSourceKinds.RssFeed, null, rssSchedule, nowUtc);
+        }
+        else
+        {
+            foreach (var feed in inputs.FeedSources.Where(feed => feed.IsActive != false && feed.Id > 0))
             {
-                continue;
+                states.TryGetValue(ThreatSourceKeys.RssFeed(feed.Id), out var state);
+                AddStoredSource(result, ThreatSourceKeys.RssFeed(feed.Id), ThreatSourceKinds.RssFeed, state, rssSchedule, nowUtc);
             }
-            result.Add(new ExecutiveIntelArticle(
-                article,
-                ContainsAny(text, UtilityKeywords),
-                ContainsAny(text, ThreatActorKeywords),
-                ContainsAny(text, RansomwareKeywords)));
+        }
+
+        AddStoredSource(result, ThreatSourceKeys.CisaKev, ThreatSourceKinds.CisaKev,
+            states.GetValueOrDefault(ThreatSourceKeys.CisaKev), schedules["cisa_kev"], nowUtc);
+        AddStoredSource(result, ThreatSourceKeys.Crime, ThreatSourceKinds.Crime,
+            states.GetValueOrDefault(ThreatSourceKeys.Crime), schedules["crime_fetch"], nowUtc);
+
+        if (regionalData is not null)
+        {
+            var regionalStatuses = await regionalData.GetGeoJsonFeedStatusesAsync(RegionalStatusFeeds, cancellationToken);
+            foreach (var feedName in RegionalStatusFeeds)
+            {
+                regionalStatuses.TryGetValue(feedName, out var feed);
+                var (status, hasLastGood) = RegionalStatus(feedName, feed, nowUtc);
+                result.Add(new SourceHealth(feedName, "regional", status, true, hasLastGood));
+            }
         }
         return result;
     }
 
-    private static List<ThreatArticle> ProcessPhysicalArticles(IReadOnlyList<ThreatArticle> articles)
+    private static void AddStoredSource(
+        ICollection<SourceHealth> result,
+        string key,
+        string kind,
+        ThreatSourceSyncState? state,
+        SchedulerSchedule schedule,
+        DateTime nowUtc)
     {
-        var result = new List<ThreatArticle>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var article in articles)
-        {
-            var text = $"{article.Title ?? ""} {article.Summary ?? ""}".ToLowerInvariant();
-            var source = (article.Source ?? "").ToLowerInvariant();
-            if (source.Contains("cisa", StringComparison.Ordinal)
-                || text.Contains("cyber", StringComparison.Ordinal)
-                || text.Contains("cve-", StringComparison.Ordinal)
-                || source.Contains("ics-cert", StringComparison.Ordinal))
-            {
-                continue;
-            }
-            var titleStub = (article.Title ?? "")[..Math.Min(50, (article.Title ?? "").Length)].ToLowerInvariant();
-            if (seen.Contains(titleStub))
-            {
-                continue;
-            }
-            if (ContainsAny(text, ArkansasKeywords) && ContainsAny(text, PhysicalThreatKeywords))
-            {
-                seen.Add(titleStub);
-                result.Add(article);
-            }
-        }
-        return result;
+        var status = SourceFreshness.Classify(state, schedule.Enabled, ScheduleInterval(schedule), nowUtc);
+        var required = status != ThreatSourceFreshnessStatuses.Disabled;
+        var hasLastGood = status is ThreatSourceFreshnessStatuses.Current
+            or ThreatSourceFreshnessStatuses.Empty
+            or ThreatSourceFreshnessStatuses.Degraded
+            or ThreatSourceFreshnessStatuses.Stale;
+        result.Add(new SourceHealth(key, kind, status, required, hasLastGood));
     }
+
+    private static TimeSpan? ScheduleInterval(SchedulerSchedule schedule) => schedule.ScheduleType != "interval"
+        ? null
+        : schedule.Unit switch
+        {
+            "minutes" when schedule.EveryValue is > 0 => TimeSpan.FromMinutes(schedule.EveryValue.Value),
+            "hours" when schedule.EveryValue is > 0 => TimeSpan.FromHours(schedule.EveryValue.Value),
+            _ => null,
+        };
+
+    private static (string Status, bool HasLastGood) RegionalStatus(
+        string feedName,
+        GeoJsonFeedStatus? feed,
+        DateTime nowUtc)
+    {
+        var lastSuccess = feed?.LastSuccessAt ?? feed?.UpdatedAt;
+        if (!string.IsNullOrEmpty(feed?.LastError))
+        {
+            return lastSuccess is null
+                ? (ThreatSourceFreshnessStatuses.Error, false)
+                : (ThreatSourceFreshnessStatuses.Stale, true);
+        }
+        if (lastSuccess is null)
+        {
+            return feed?.LastAttemptAt is null
+                ? (ThreatSourceFreshnessStatuses.Unknown, false)
+                : (ThreatSourceFreshnessStatuses.Error, false);
+        }
+
+        var staleAfter = feedName.StartsWith("nws_", StringComparison.Ordinal)
+            ? TimeSpan.FromSeconds(180)
+            : TimeSpan.FromMinutes(15);
+        if (nowUtc - lastSuccess.Value > staleAfter)
+        {
+            return (ThreatSourceFreshnessStatuses.Stale, true);
+        }
+        return feed?.FeatureCount == 0
+            ? (ThreatSourceFreshnessStatuses.Empty, true)
+            : (ThreatSourceFreshnessStatuses.Current, true);
+    }
+
+    private static string AssessmentStatus(IReadOnlyList<SourceHealth> sources)
+    {
+        var required = sources.Where(source => source.Required).ToArray();
+        if (required.Length == 0 || !required.Any(source => source.HasLastGood))
+        {
+            return CisRiskAssessmentStatuses.Unavailable;
+        }
+        return required.All(source => source.Status is ThreatSourceFreshnessStatuses.Current or ThreatSourceFreshnessStatuses.Empty)
+            ? CisRiskAssessmentStatuses.Complete
+            : CisRiskAssessmentStatuses.Partial;
+    }
+
+    private static IReadOnlyList<CisRiskEvidence> AssessmentEvidence(
+        IEnumerable<ThreatArticle> articles,
+        IEnumerable<SourceHealth> sources) =>
+        sources.Select(source => new CisRiskEvidence(
+                "source_status", source.Key, source.Status))
+            .Concat(articles.Take(10).Select(article => new CisRiskEvidence(
+                "article_group", EventKey(article), Truncate(article.Title ?? "Untitled article", 256), article.PublishedDate)))
+            .Take(10)
+            .ToArray();
+
+    private static string FormatAssessment(string label, CisRiskAssessment assessment, string details) =>
+        assessment.Score is { } score && assessment.Level is { } level
+            ? $"{label}: CIS score {score} | {level} | status={assessment.Status}; {details}"
+            : $"{label}: CIS unavailable | status={assessment.Status}; {details}";
+
+    private static string Truncate(string value, int maximum) => value.Length <= maximum ? value : value[..maximum];
 
     private static ExecutiveIntelCrime ClassifyCrime(CrimeIncidentEntry incident)
     {
@@ -339,24 +643,6 @@ public sealed class ExecutiveIntelQueries(IExecutiveIntelStore intel)
 
     private static int ClampOverride(int? value) => Math.Clamp(value ?? 0, 1, 5);
 
-    private static string ScoreLevel(int score) => score switch
-    {
-        >= 6 => "RED",
-        >= 3 => "ORANGE",
-        >= -1 => "YELLOW",
-        >= -4 => "BLUE",
-        _ => "GREEN",
-    };
-
-    private static int RiskWeight(string level) => level switch
-    {
-        "RED" => 5,
-        "ORANGE" => 4,
-        "YELLOW" => 3,
-        "BLUE" => 2,
-        _ => 1,
-    };
-
     private static string FormatCentralTime(DateTime utc)
     {
         var zone = SchedulerScheduleClock.CentralTimeZone;
@@ -364,5 +650,5 @@ public sealed class ExecutiveIntelQueries(IExecutiveIntelStore intel)
         return $"{local:HH:mm:ss} {(zone.IsDaylightSavingTime(local) ? "CDT" : "CST")}";
     }
 
-    private sealed record IcsAdvisory(bool IsCritical, bool IsKev);
+    private sealed record SourceHealth(string Key, string Kind, string Status, bool Required, bool HasLastGood);
 }

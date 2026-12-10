@@ -22,4 +22,6 @@ public partial class InternalRiskSnapshot
     public string? HwDataJson { get; set; }
 
     public string? SwDataJson { get; set; }
+
+    public string? ScoringDetailsJson { get; set; }
 }

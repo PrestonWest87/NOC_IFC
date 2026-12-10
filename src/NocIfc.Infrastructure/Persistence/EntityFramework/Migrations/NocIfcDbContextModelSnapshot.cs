@@ -117,9 +117,19 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("last_enrichment_error");
 
+                    b.Property<double?>("LegacyScore")
+                        .HasColumnType("FLOAT")
+                        .HasColumnName("legacy_score");
+
                     b.Property<string>("Link")
                         .HasColumnType("VARCHAR")
                         .HasColumnName("link");
+
+                    b.Property<int>("ManualScoreBoost")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(0)
+                        .HasColumnName("manual_score_boost");
 
                     b.Property<string>("PublishedDate")
                         .HasColumnType("DATETIME")
@@ -128,6 +138,29 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                     b.Property<double?>("Score")
                         .HasColumnType("FLOAT")
                         .HasColumnName("score");
+
+                    b.Property<string>("ScoreAssessedAt")
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("score_assessed_at");
+
+                    b.Property<double?>("ScoreBase")
+                        .HasColumnType("FLOAT")
+                        .HasColumnName("score_base");
+
+                    b.Property<string>("ScoreDetailsJson")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("score_details_json");
+
+                    b.Property<int?>("ScoreMethodVersion")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("score_method_version");
+
+                    b.Property<string>("ScoreStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("legacy")
+                        .HasColumnName("score_status");
 
                     b.Property<string>("Source")
                         .HasColumnType("VARCHAR")
@@ -796,6 +829,13 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                         .HasColumnType("VARCHAR")
                         .HasColumnName("name");
 
+                    b.Property<string>("ReliabilityTier")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("unknown")
+                        .HasColumnName("reliability_tier");
+
                     b.Property<string>("Url")
                         .HasColumnType("VARCHAR")
                         .HasColumnName("url");
@@ -1043,6 +1083,10 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                     b.Property<double?>("Score")
                         .HasColumnType("FLOAT")
                         .HasColumnName("score");
+
+                    b.Property<string>("ScoringDetailsJson")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("scoring_details_json");
 
                     b.Property<string>("SwDataJson")
                         .HasColumnType("TEXT")
@@ -2854,6 +2898,69 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                     b.HasIndex(new[] { "Id" }, "ix_system_config_id");
 
                     b.ToTable("system_config", (string)null);
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.ThreatSourceSyncState", b =>
+                {
+                    b.Property<string>("SourceKey")
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("source_key");
+
+                    b.Property<int?>("ItemsAdded")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("items_added");
+
+                    b.Property<int?>("ItemsSeen")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("items_seen");
+
+                    b.Property<string>("LastAttemptAt")
+                        .IsRequired()
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("last_attempt_at");
+
+                    b.Property<int?>("LastDurationMs")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("last_duration_ms");
+
+                    b.Property<string>("LastFailureKind")
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("last_failure_kind");
+
+                    b.Property<int?>("LastHttpStatus")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("last_http_status");
+
+                    b.Property<string>("LastSuccessAt")
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("last_success_at");
+
+                    b.Property<string>("SourceKind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("source_kind");
+
+                    b.HasKey("SourceKey");
+
+                    b.ToTable("threat_source_sync_state", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_threat_source_sync_state_duration", "last_duration_ms IS NULL OR last_duration_ms >= 0");
+
+                            t.HasCheckConstraint("ck_threat_source_sync_state_failure_kind", "last_failure_kind IS NULL OR last_failure_kind IN ('timeout', 'transport', 'http', 'parse', 'provider')");
+
+                            t.HasCheckConstraint("ck_threat_source_sync_state_http_status", "last_http_status IS NULL OR last_http_status BETWEEN 100 AND 599");
+
+                            t.HasCheckConstraint("ck_threat_source_sync_state_items_added", "items_added IS NULL OR items_added >= 0");
+
+                            t.HasCheckConstraint("ck_threat_source_sync_state_items_seen", "items_seen IS NULL OR items_seen >= 0");
+
+                            t.HasCheckConstraint("ck_threat_source_sync_state_source_key", "length(source_key) BETWEEN 1 AND 128");
+
+                            t.HasCheckConstraint("ck_threat_source_sync_state_source_kind", "source_kind IN ('rss_feed', 'cisa_kev', 'crime')");
+                        });
                 });
 
             modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.TimelineEvent", b =>

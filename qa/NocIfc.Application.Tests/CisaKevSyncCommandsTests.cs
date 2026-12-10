@@ -24,6 +24,30 @@ public sealed class CisaKevSyncCommandsTests
         Assert.Equal(3, result.AddedCount);
     }
 
+    [Fact]
+    public async Task RecordsHealthyEmptyAndFailedPollStateWithoutLosingLastSuccess()
+    {
+        var sourceSync = new StubSourceSyncStore();
+        var now = DateTime.UtcNow;
+        await sourceSync.UpsertAsync(new ThreatSourceSyncState(
+            ThreatSourceKeys.CisaKev, ThreatSourceKinds.CisaKev, now.AddMinutes(-1), now.AddMinutes(-1),
+            null, null, 10, 4, 2), CancellationToken.None);
+        var empty = new CisaKevSyncCommands(new StubCatalog([]), new StubKevStore(0), sourceSync);
+
+        await empty.ExecuteAsync(CancellationToken.None);
+
+        var healthyEmpty = await sourceSync.GetAsync(ThreatSourceKeys.CisaKev, CancellationToken.None);
+        Assert.Equal(0, healthyEmpty?.ItemsSeen);
+        Assert.Equal(0, healthyEmpty?.ItemsAdded);
+        Assert.Null(healthyEmpty?.LastFailureKind);
+
+        var failed = new CisaKevSyncCommands(new FailingCatalog(), new StubKevStore(), sourceSync);
+        await Assert.ThrowsAsync<InvalidDataException>(() => failed.ExecuteAsync(CancellationToken.None));
+        var failedState = await sourceSync.GetAsync(ThreatSourceKeys.CisaKev, CancellationToken.None);
+        Assert.Equal(ThreatSourceFailureKinds.Parse, failedState?.LastFailureKind);
+        Assert.Equal(healthyEmpty?.LastSuccessAt, failedState?.LastSuccessAt);
+    }
+
     private sealed class StubCatalog(IReadOnlyList<CisaKevEntry> entries) : ICisaKevCatalogProvider
     {
         public int Calls { get; private set; }
@@ -34,15 +58,35 @@ public sealed class CisaKevSyncCommandsTests
         }
     }
 
-    private sealed class StubKevStore : ICisaKevStore
+    private sealed class StubKevStore(int added = 3) : ICisaKevStore
     {
         public IReadOnlyList<CisaKevEntry> Inserted { get; private set; } = [];
         public Task<int> InsertMissingAsync(IReadOnlyList<CisaKevEntry> entries, CancellationToken cancellationToken)
         {
             Inserted = entries;
-            return Task.FromResult(3);
+            return Task.FromResult(added);
         }
         public Task<IReadOnlyList<CisaKevEntry>> GetRecentAsync(int limit, DateTime addedAfterUtc, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<CisaKevEntry>>([]);
+    }
+
+    private sealed class FailingCatalog : ICisaKevCatalogProvider
+    {
+        public Task<IReadOnlyList<CisaKevEntry>> FetchAsync(CancellationToken cancellationToken) =>
+            throw new InvalidDataException("Invalid provider data.");
+    }
+
+    private sealed class StubSourceSyncStore : IThreatSourceSyncStore
+    {
+        private readonly Dictionary<string, ThreatSourceSyncState> _states = new(StringComparer.Ordinal);
+        public Task<ThreatSourceSyncState?> GetAsync(string sourceKey, CancellationToken cancellationToken) =>
+            Task.FromResult(_states.GetValueOrDefault(sourceKey));
+        public Task<IReadOnlyList<ThreatSourceSyncState>> GetAllAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ThreatSourceSyncState>>(_states.Values.ToArray());
+        public Task UpsertAsync(ThreatSourceSyncState state, CancellationToken cancellationToken)
+        {
+            _states[state.SourceKey] = state;
+            return Task.CompletedTask;
+        }
     }
 }

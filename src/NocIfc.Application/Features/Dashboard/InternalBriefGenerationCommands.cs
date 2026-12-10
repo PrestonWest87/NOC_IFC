@@ -72,6 +72,8 @@ public sealed class InternalBriefGenerationCommands(
     private const string MasterPrompt = """
         You are a senior infrastructure security analyst preparing an Internal Asset Risk Brief for executive and technical leadership.
 
+        Do not invent, rename, or change CIS scores or levels. The deterministic assessment block appended by the system is authoritative; discuss evidence and remediation without contradicting it.
+
         CONTEXT:
         - Total Assets Monitored: {0}
         - Assets with OSINT Correlations: {1}
@@ -133,6 +135,11 @@ public sealed class InternalBriefGenerationCommands(
         if (snapshot is null)
         {
             return Fail("No internal risk snapshot available. Trigger an internal risk calculation first.");
+        }
+        var assessment = snapshot.Assessment;
+        if (assessment?.Score is null || assessment.Level is null)
+        {
+            return Fail("No usable Internal CIS assessment is available; no brief was saved.");
         }
         var config = await aiSettings.GetAsync(cancellationToken);
         if (config?.IsActive != true) return Fail("AI is currently disabled in settings.");
@@ -208,8 +215,8 @@ public sealed class InternalBriefGenerationCommands(
             MasterPrompt,
             snapshot.TotalAssets ?? 0,
             CountMatches(hardware, "OSINT Threat Matches") + CountMatches(software, "Active OSINT Matches"),
-            snapshot.RiskLevel ?? "UNKNOWN",
-            snapshot.Score ?? 0,
+            assessment.Level,
+            assessment.Score.Value,
             snapshot.CriticalOsintHits ?? 0,
             snapshot.TotalOsintHits ?? 0);
         var final = await CompleteAsync(
@@ -223,13 +230,18 @@ public sealed class InternalBriefGenerationCommands(
         {
             return Fail("Internal brief generation returned incomplete output; no report was saved.");
         }
-        if (!await dashboardStore.SaveInternalBriefAsync(final.Trim(), DateTime.UtcNow, cancellationToken))
+        if (CisRiskAssessmentFormatter.HasConflictingLevelClaim(final, assessment))
+        {
+            return Fail("Internal brief narrative conflicted with the calculated CIS assessment; no report was saved.");
+        }
+        var brief = $"{CisRiskAssessmentFormatter.Format(assessment)}\n\n{final.Trim()}";
+        if (!await dashboardStore.SaveInternalBriefAsync(brief, DateTime.UtcNow, cancellationToken))
         {
             return Fail("Internal brief could not be saved.");
         }
 
         Report("complete", "Internal brief generation complete.", 100);
-        return new BriefGenerationResult(true, final.Trim(), null);
+        return new BriefGenerationResult(true, brief, null);
 
         BriefGenerationResult Fail(string message)
         {

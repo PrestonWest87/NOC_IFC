@@ -123,7 +123,7 @@ Non-administrator role editors cannot grant pages, actions, or site types that t
 ## Dashboard Endpoints (/dashboard)
 
 ### GET /dashboard/metrics
-Returns counts: high-score articles (24h), active CISA KEVs (remediation due date today or later), active hazards, unresolved cloud outages.
+Returns counts: scored HIGH/CRITICAL articles (24h), active CISA KEVs (remediation due date today or later), active hazards, unresolved cloud outages.
 
 ### GET /dashboard/metric-history
 Hourly history of the four `/dashboard/metrics` values for the Operational trendlines, oldest first: `[{hour, rss_count, cve_count, hazard_count, cloud_count}]`, where `hour` is the UTC hour start (ISO 8601 with `Z`) and each count is the highest value recorded in that hour. `hours` (query, default 168, 1–720) sets the window; out of range returns 422. Needs `Tab: Dashboards -> Operational`. Hours the Worker did not sample are absent; rows are kept for 30 days.
@@ -132,7 +132,7 @@ Hourly history of the four `/dashboard/metrics` values for the Operational trend
 All pinned articles, newest first.
 
 ### GET /dashboard/live-articles?limit=15
-Articles with score >= 50 from last 24h, ordered by score desc.
+`scored` HIGH/CRITICAL articles (effective score >= 50) from last 24h, ordered by score descending.
 
 ### GET /dashboard/hazards?limit=15
 
@@ -140,12 +140,12 @@ Articles with score >= 50 from last 24h, ordered by score desc.
 Historical DailyThreatScore records.
 
 ### GET /dashboard/internal-risk
-Latest InternalRiskSnapshot with deserialized JSON data.
+Latest InternalRiskSnapshot with deserialized JSON data and an `assessment` (`scope`, `score`, `level`, `status`, `asOf`, `evidence`, `components`, and `adjustments`). Missing/stale data is `unavailable` or `partial`, not a zero-risk score.
 
 ### GET /dashboard/internal-risk/history?days=28
 
 ### GET /dashboard/executive-intel
-Runs the full CIS scoring algorithm and returns the executive grid intel.
+Returns executive grid intel plus `cyber_assessment`, `physical_assessment`, and `overall_assessment`. Each assessment contains the calculated CIS score/level, `complete`/`partial`/`unavailable` status, as-of time, bounded evidence, C/L components, and applied adjustments. The overall level is the more severe available cyber/physical level; unavailable inputs are not represented as zero risk.
 
 ### POST /dashboard/generate-internal-risk
 Generates and saves a new InternalRiskSnapshot.
@@ -198,7 +198,7 @@ Requires `Tab: Threat Telemetry -> Cloud Services`. Returns `{"sap_configured": 
 
 ### GET /threat/articles?category=live&cat_filter=All&page=1&page_size=20&search_term=&min_score=0
 Returns `{items, total, total_pages, page}`.
-Category enum: live, pinned, low, search.
+Category enum: live, pinned, low, search, unscored. Each item includes `score_assessment` with the automated score, manual boost, preserved legacy score, priority band, status, confidence, source quality, method version/time, and factor explanations. `score` remains the effective score.
 
 ### GET /threat/articles/{article_id}
 
@@ -448,6 +448,8 @@ Compatibility endpoint for the user directory; requires `Tab: Settings -> Users 
 
 `/settings/facilities` returns locations filtered by the current user's allowed site types (administrators receive all). `/settings/rss` returns keyword and feed data for the RSS settings view; it does not return the legacy user list.
 
+RSS feed responses include `reliability_tier` (`unknown`, `low`, `medium`, `high`). `PATCH /admin/feeds/{feed_id}` accepts `{reliability_tier}` and is administrator-only. `/admin/feeds/import` accepts an optional `reliability_tier` CSV column; omitting it preserves an existing URL's tier, while a new URL defaults to `unknown`.
+
 ### GET /settings/email-contacts and GET /settings/network-orders
 
 Both reads require the Settings & Admin page plus their corresponding tab grant. Email Contacts returns `{fiber:[{id,name,company,email,phone,sort_order}],onpage:[{id,department,email,sort_order}]}`. Network Orders returns `{records:[{id,a_location,z_location,circuit_network_order_id,company,associated_circuit_network_order_ids,sort_order}]}`.
@@ -478,10 +480,10 @@ Bulk add feeds (one per line: "url, name").
 Administrator-only. Body: `{csv_text}` with columns `word` (required; `keyword` also accepted) and optional `weight`. Adds new words and updates the weight of existing ones (matched after lower-casing); nothing is deleted. A blank weight is 10; anything else must be a whole number from 1 to 100. Duplicate words, unknown columns, and bad rows return 422 naming the row, and nothing is saved. At most 5,000 rows. Returns `{imported_rows, added, updated}`.
 
 ### POST /admin/feeds/import
-Administrator-only. Body: `{csv_text}` with columns `url` (required, HTTP(S), no credentials) and optional `name` (blank is `New Feed`). Adds new URLs and renames existing ones; nothing is deleted. Errors and limits as for keywords. Returns `{imported_rows, added, updated}`.
+Administrator-only. Body: `{csv_text}` with columns `url` (required, HTTP(S), no credentials), optional `name` (blank is `New Feed`), and optional `reliability_tier` (`unknown`, `low`, `medium`, `high`). Adds new URLs and updates existing names/explicit tiers; an omitted tier preserves the tier for an existing URL and defaults a new feed to `unknown`. Nothing is deleted. Errors and limits as for keywords. Returns `{imported_rows, added, updated}`.
 
 ### PATCH /admin/keywords/{keyword_id}
-Body: `{weight: N}`. Validates 1-100, force-reloads scorer.
+Body: `{weight: N}`. Validates 1–100. The updated keyword weight affects new contextual article assessments; stored scores are unchanged until an explicit rescore.
 
 ### DELETE /admin/keywords/{keyword_id}
 

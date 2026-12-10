@@ -8,4 +8,4 @@ Read/write port for the RSS source and keyword settings catalog.
 
 ## Contract
 
-The store reads the combined catalog, bulk-adds keyword/feed rows, updates one keyword weight, and deletes individual keyword/feed rows. Input parsing and numeric bounds belong to `RssSettingsCommands`; administrator access is enforced by API filters.
+The store reads the combined keyword/feed catalog, bulk-adds or upserts rows, updates keyword weights and feed reliability tiers, and deletes individual keyword/feed rows. Input parsing, tier/weight allowlists, and CSV merge semantics belong to `RssSettingsCommands`; administrator access is enforced by API filters.

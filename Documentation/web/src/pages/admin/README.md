@@ -31,7 +31,7 @@ Administrator-only inventories used by the Internal Risk brief. Each panel has *
 
 ## `RssSection.tsx`
 
-Keywords and RSS feeds from `GET /settings/rss`; read-only for non-administrators. Administrators export, download a template for, and import each list as CSV (keywords `word,weight` → `POST /admin/keywords/import`, adding words and updating existing weights; feeds `url,name` → `POST /admin/feeds/import`, adding URLs and renaming existing ones; nothing is deleted), bulk-add keywords (`word, weight` per line; `POST /admin/keywords/bulk`) and feeds (`URL, Name` per line; `POST /admin/feeds/bulk`), delete either, and edit a keyword's weight inline (1–100; Enter saves, Escape cancels; `PATCH /admin/keywords/{id}`). Recent live articles (`GET /threat/articles?category=live`, refreshed every minute) can be pinned (`POST /dashboard/articles/toggle-pin`) or boosted by 15 (`POST /dashboard/articles/boost-score`).
+Keywords and RSS feeds from `GET /settings/rss`; read-only for non-administrators. Administrators export, download a template for, and import each list as CSV (keywords `word,weight` → `POST /admin/keywords/import`; feeds `url,name,reliability_tier` → `POST /admin/feeds/import`, with legacy files accepted and omitted tiers preserved for existing feeds). Feed tiers are `unknown`, `low`, `medium`, or `high` and are changed in place with `PATCH /admin/feeds/{id}`. Bulk-add keywords (`word, weight` per line) and feeds (`URL, Name` per line), delete either, and edit keyword weights inline as before. Recent live articles can be pinned or boosted by 15; RSS triage also provides an Unscored view and assessment details.
 
 ## `IntegrationsSection.tsx`
 

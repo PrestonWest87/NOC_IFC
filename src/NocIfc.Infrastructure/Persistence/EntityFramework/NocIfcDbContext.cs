@@ -104,6 +104,8 @@ public partial class NocIfcDbContext : DbContext
 
     public virtual DbSet<SystemConfig> SystemConfigs { get; set; }
 
+    public virtual DbSet<ThreatSourceSyncState> ThreatSourceSyncStates { get; set; }
+
     public virtual DbSet<TimelineEvent> TimelineEvents { get; set; }
 
     public virtual DbSet<User> Users { get; set; }
@@ -210,6 +212,27 @@ public partial class NocIfcDbContext : DbContext
             entity.Property(e => e.Score)
                 .HasColumnType("FLOAT")
                 .HasColumnName("score");
+            entity.Property(e => e.ScoreBase)
+                .HasColumnType("FLOAT")
+                .HasColumnName("score_base");
+            entity.Property(e => e.ManualScoreBoost)
+                .HasDefaultValue(0)
+                .HasColumnName("manual_score_boost");
+            entity.Property(e => e.LegacyScore)
+                .HasColumnType("FLOAT")
+                .HasColumnName("legacy_score");
+            entity.Property(e => e.ScoreStatus)
+                .IsRequired()
+                .HasDefaultValue("legacy")
+                .HasColumnType("TEXT")
+                .HasColumnName("score_status");
+            entity.Property(e => e.ScoreMethodVersion).HasColumnName("score_method_version");
+            entity.Property(e => e.ScoreAssessedAt)
+                .HasColumnType("DATETIME")
+                .HasColumnName("score_assessed_at");
+            entity.Property(e => e.ScoreDetailsJson)
+                .HasColumnType("TEXT")
+                .HasColumnName("score_details_json");
             entity.Property(e => e.Source)
                 .HasColumnType("VARCHAR")
                 .HasColumnName("source");
@@ -597,6 +620,52 @@ public partial class NocIfcDbContext : DbContext
             entity.Property(e => e.Url)
                 .HasColumnType("VARCHAR")
                 .HasColumnName("url");
+            entity.Property(e => e.ReliabilityTier)
+                .IsRequired()
+                .HasDefaultValue("unknown")
+                .HasColumnType("TEXT")
+                .HasColumnName("reliability_tier");
+        });
+
+        modelBuilder.Entity<ThreatSourceSyncState>(entity =>
+        {
+            entity.ToTable("threat_source_sync_state", table =>
+            {
+                table.HasCheckConstraint("ck_threat_source_sync_state_source_key", "length(source_key) BETWEEN 1 AND 128");
+                table.HasCheckConstraint("ck_threat_source_sync_state_source_kind", "source_kind IN ('rss_feed', 'cisa_kev', 'crime')");
+                table.HasCheckConstraint("ck_threat_source_sync_state_failure_kind", "last_failure_kind IS NULL OR last_failure_kind IN ('timeout', 'transport', 'http', 'parse', 'provider')");
+                table.HasCheckConstraint("ck_threat_source_sync_state_http_status", "last_http_status IS NULL OR last_http_status BETWEEN 100 AND 599");
+                table.HasCheckConstraint("ck_threat_source_sync_state_duration", "last_duration_ms IS NULL OR last_duration_ms >= 0");
+                table.HasCheckConstraint("ck_threat_source_sync_state_items_seen", "items_seen IS NULL OR items_seen >= 0");
+                table.HasCheckConstraint("ck_threat_source_sync_state_items_added", "items_added IS NULL OR items_added >= 0");
+            });
+
+            entity.HasKey(e => e.SourceKey);
+
+            entity.Property(e => e.SourceKey)
+                .HasMaxLength(128)
+                .HasColumnType("TEXT")
+                .HasColumnName("source_key");
+            entity.Property(e => e.SourceKind)
+                .IsRequired()
+                .HasMaxLength(16)
+                .HasColumnType("TEXT")
+                .HasColumnName("source_kind");
+            entity.Property(e => e.LastAttemptAt)
+                .IsRequired()
+                .HasColumnType("DATETIME")
+                .HasColumnName("last_attempt_at");
+            entity.Property(e => e.LastSuccessAt)
+                .HasColumnType("DATETIME")
+                .HasColumnName("last_success_at");
+            entity.Property(e => e.LastFailureKind)
+                .HasMaxLength(16)
+                .HasColumnType("TEXT")
+                .HasColumnName("last_failure_kind");
+            entity.Property(e => e.LastHttpStatus).HasColumnName("last_http_status");
+            entity.Property(e => e.LastDurationMs).HasColumnName("last_duration_ms");
+            entity.Property(e => e.ItemsSeen).HasColumnName("items_seen");
+            entity.Property(e => e.ItemsAdded).HasColumnName("items_added");
         });
 
         // Resource Management (hand-written, after the Alembic baseline). The CHECK constraints mirror
@@ -843,6 +912,9 @@ public partial class NocIfcDbContext : DbContext
                 .HasColumnType("FLOAT")
                 .HasColumnName("score");
             entity.Property(e => e.SwDataJson).HasColumnName("sw_data_json");
+            entity.Property(e => e.ScoringDetailsJson)
+                .HasColumnType("TEXT")
+                .HasColumnName("scoring_details_json");
             entity.Property(e => e.Timestamp)
                 .HasColumnType("DATETIME")
                 .HasColumnName("timestamp");

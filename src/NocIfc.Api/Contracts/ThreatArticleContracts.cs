@@ -21,6 +21,45 @@ public sealed record ThreatArticleIocResponse(
         new(ioc.IndicatorType, ioc.IndicatorValue, ioc.Context);
 }
 
+public sealed record ArticleScoreFactorResponse(
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("value")] double? Value,
+    [property: JsonPropertyName("effect")] string Effect,
+    [property: JsonPropertyName("reason")] string Reason,
+    [property: JsonPropertyName("evidence")] IReadOnlyList<string> Evidence)
+{
+    public static ArticleScoreFactorResponse From(ArticleScoreFactor factor) => new(
+        factor.Name, factor.Value, factor.Effect, factor.Reason, factor.Evidence);
+}
+
+public sealed record ArticleScoreAssessmentResponse(
+    [property: JsonPropertyName("automated_score")] double? AutomatedScore,
+    [property: JsonPropertyName("manual_score_boost")] int ManualScoreBoost,
+    [property: JsonPropertyName("legacy_score")] double? LegacyScore,
+    [property: JsonPropertyName("priority_band")] string? PriorityBand,
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("confidence")] string Confidence,
+    [property: JsonPropertyName("source_quality")] string SourceQuality,
+    [property: JsonPropertyName("method_version")] int? MethodVersion,
+    [property: JsonPropertyName("assessed_at")] DateTime? AssessedAt,
+    [property: JsonPropertyName("factors")] IReadOnlyList<ArticleScoreFactorResponse> Factors)
+{
+    public static ArticleScoreAssessmentResponse From(ArticleScoreAssessment? assessment, double? currentScore) => assessment is null
+        ? new ArticleScoreAssessmentResponse(null, 0, currentScore, null, ArticleScoreStatuses.Legacy,
+            ArticleScoreConfidenceLevels.Unknown, "unknown", null, null, [])
+        : new ArticleScoreAssessmentResponse(
+            assessment.AutomatedScore,
+            assessment.ManualScoreBoost,
+            assessment.LegacyScore,
+            assessment.PriorityBand,
+            assessment.Status,
+            assessment.Confidence,
+            assessment.SourceQuality,
+            assessment.MethodVersion,
+            assessment.AssessedAt,
+            assessment.Factors.Select(ArticleScoreFactorResponse.From).ToArray());
+}
+
 public sealed record ThreatArticleResponse(
     [property: JsonPropertyName("id")] int Id,
     [property: JsonPropertyName("title")] string? Title,
@@ -46,7 +85,8 @@ public sealed record ThreatArticleResponse(
     [property: JsonPropertyName("iocs"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ThreatArticleIocResponse>? Iocs,
     [property: JsonPropertyName("is_utility_related"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? IsUtilityRelated,
     [property: JsonPropertyName("is_apt_related"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? IsAptRelated,
-    [property: JsonPropertyName("is_ransomware"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? IsRansomware)
+    [property: JsonPropertyName("is_ransomware"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? IsRansomware,
+    [property: JsonPropertyName("score_assessment")] ArticleScoreAssessmentResponse ScoreAssessment)
 {
     public static ThreatArticleResponse From(ThreatArticle article) => new(
         article.Id,
@@ -73,7 +113,8 @@ public sealed record ThreatArticleResponse(
         null,
         null,
         null,
-        null);
+        null,
+        ArticleScoreAssessmentResponse.From(article.ScoreAssessment, article.Score));
 
     public static ThreatArticleResponse From(ThreatArticleDetail detail) =>
         From(detail.Article) with

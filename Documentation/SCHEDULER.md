@@ -38,6 +38,7 @@ The active scheduler is `SchedulerWorker` in `src/NocIfc.Worker/`. Job definitio
 - Startup jobs are submitted in four ordered groups, separated by 30 seconds. Daily/weekly jobs use `America/Chicago`; `SchedulerScheduleClock` resolves DST gaps/overlaps deterministically.
 - `_running` is keyed by job name: the same job never overlaps itself. Different jobs may run concurrently.
 - A failed job is logged and removed from the running set; the scheduler loop continues. A new persisted settings revision is applied without restarting the Worker.
+- RSS, CISA KEV, and crime fetch commands persist the latest attempt/success, item counts, and bounded failure kind in `threat_source_sync_state`; risk assessments classify these records against the active job interval, so a healthy empty poll is distinct from failure and stale data.
 - `tiered_alert_escalation`, `nws_alerts`, `operational_email_queue`, and `database_backup` cannot be disabled. Registry bounds are enforced before settings are saved.
 
 ## Restore interaction

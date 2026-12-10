@@ -14,7 +14,7 @@ Implements `IDangerZoneStore` with hard-coded table allowlists. `DeleteRecordAsy
 
 | Data | Retention behavior |
 |---|---|
-| Articles | Low-score (<50), unpinned rows older than 3 days; all unpinned rows older than 30 days. |
+| Articles | Scored-low or uncertain-below-50, unpinned rows older than 3 days; all other unpinned rows older than 30 days. |
 | SolarWinds alerts | 60 days. |
 | Regional hazards | Non-active rows older than 48 hours. |
 | Regional outages / BGP anomalies | 12 hours. |

@@ -4,8 +4,8 @@
 
 ## Purpose
 
-Fetches active RSS feeds, scores/categorizes articles, extracts eligible IOCs, persists each feed batch, and performs recent deduplication.
+Fetches active RSS feeds, calculates contextual score assessments, extracts eligible IOCs, persists each feed batch, records source freshness, and assigns non-destructive cross-feed event groups.
 
 ## Parsing and persistence
 
-Feeds are downloaded in groups of five; prior-week links and configured keyword weights are loaded once. Responses above 8 MiB are rejected. XML parsing prohibits DTDs/external resolution; each item/Atom entry resolves a link, skips known/in-feed duplicate links, scores title plus summary, categorizes content, and extracts IOCs only for high-scoring cyber articles. Each successful feed batch is persisted before proceeding to later feeds, limiting cross-feed candidate accumulation; final near-title dedup covers the last 24 hours.
+Feeds are downloaded in groups of five; prior-week links and configured keyword weights are loaded once. Responses above 8 MiB are rejected. XML parsing prohibits DTDs/external resolution; each item/Atom entry resolves a link, skips known/in-feed duplicate links, scores bounded title plus summary with `ArticleScorer`, categorizes content, and extracts IOCs only for scored high-priority cyber articles. An individual scoring failure remains an accepted `unscored` article and does not stop other items. Each successful feed batch is persisted before proceeding to later feeds. Feed-level success, empty results, and bounded failure kinds are recorded in `IThreatSourceSyncStore`; after fetching, recent articles are grouped by shared CVE or qualifying same-category title similarity without deleting group members.

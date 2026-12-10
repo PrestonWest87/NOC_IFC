@@ -44,6 +44,12 @@ public sealed class UnifiedBriefGenerationCommandsTests
         Assert.Contains("Tornado Warning", llm.Calls[1].Messages[1].Content);
         Assert.Contains("router-1 (NX-OS): 2 Matches", llm.Calls[2].Messages[1].Content);
         Assert.Contains("Global OSINT Risk Level:", llm.Calls[2].Messages[1].Content);
+        Assert.Contains("Unified CIS Assessment", result.Brief);
+        Assert.Contains("Score: 2 | Level: YELLOW | Status: complete", result.Brief);
+        Assert.Contains("Global Overall: score 0 | YELLOW", result.Brief);
+        Assert.Contains("Internal: score 2 | YELLOW", result.Brief);
+        Assert.Contains("C=5 L=1", result.Brief);
+        Assert.Contains("C=5 L=3", result.Brief);
         Assert.Equal("complete", progress[^1].Stage);
         Assert.Equal(100, progress[^1].Percent);
         Assert.Equal(new[] { "cyber_map", "phys_map", "synthesizing", "complete" },
@@ -85,6 +91,77 @@ public sealed class UnifiedBriefGenerationCommandsTests
         Assert.Null(dashboardStore.SavedBrief);
     }
 
+    [Fact]
+    public async Task KeepsAvailableGlobalScoreAndMarksMissingInternalComponentPartial()
+    {
+        var dashboardStore = new StubDashboardStore();
+        var command = CreateCommand(
+            dashboardStore,
+            new StubSettingsStore(ActiveSettings()),
+            new StubLlm(
+                new LlmChatCompletionResult(true, "Cyber digest", null),
+                new LlmChatCompletionResult(true, "Physical digest", null),
+                new LlmChatCompletionResult(true, "Executive narrative", null)),
+            new StubExecutiveIntelStore(Inputs()),
+            new StubInternalRiskStore(InternalSnapshot() with { Assessment = null, ScoringDetailsJson = null }));
+
+        var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
+
+        Assert.True(result.Success);
+        Assert.Contains("Unified CIS Assessment", result.Brief);
+        Assert.Contains("Status: partial", result.Brief);
+        Assert.Contains("Internal: score unavailable", result.Brief);
+    }
+
+    [Fact]
+    public async Task RejectsALaterFailedMapChunkAndPreservesTheLastBrief()
+    {
+        var articles = Enumerable.Range(1, 16)
+            .Select(index => Article(index, $"APT29 targets Arkansas utility {index}", "Distinct grid access activity", "Cyber: Malware & Threats", "Threat Intel"))
+            .ToArray();
+        var dashboardStore = new StubDashboardStore();
+        dashboardStore.SeedBrief("last successful brief");
+        var inputs = Inputs() with { CyberCandidates = articles, RecentArticles = articles };
+        var llm = new StubLlm(
+            new LlmChatCompletionResult(true, "first cyber map chunk", null),
+            new LlmChatCompletionResult(false, null, "offline"));
+        var command = CreateCommand(
+            dashboardStore,
+            new StubSettingsStore(ActiveSettings()),
+            llm,
+            new StubExecutiveIntelStore(inputs),
+            new StubInternalRiskStore(InternalSnapshot()));
+
+        var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Equal("Unified brief cyber evidence could not be processed.", result.Message);
+        Assert.Equal("last successful brief", dashboardStore.SavedBrief);
+        Assert.Equal(2, llm.Calls.Count);
+    }
+
+    [Fact]
+    public async Task RejectsNarrativeThatContradictsTheUnifiedCisLevel()
+    {
+        var dashboardStore = new StubDashboardStore();
+        dashboardStore.SeedBrief("last successful brief");
+        var command = CreateCommand(
+            dashboardStore,
+            new StubSettingsStore(ActiveSettings()),
+            new StubLlm(
+                new LlmChatCompletionResult(true, "Cyber digest", null),
+                new LlmChatCompletionResult(true, "Physical digest", null),
+                new LlmChatCompletionResult(true, "Unified CIS risk level is RED.", null)),
+            new StubExecutiveIntelStore(Inputs()),
+            new StubInternalRiskStore(InternalSnapshot()));
+
+        var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Contains("conflicted with the calculated CIS assessment", result.Message);
+        Assert.Equal("last successful brief", dashboardStore.SavedBrief);
+    }
+
     private static UnifiedBriefGenerationCommands CreateCommand(
         StubDashboardStore dashboard,
         StubSettingsStore settings,
@@ -108,11 +185,26 @@ public sealed class UnifiedBriefGenerationCommandsTests
         [Article(2, "Arkansas substation threat", "Risk to the power grid", "Physical Security & Crime", "Local News")],
         [],
         [],
-        0);
+        0,
+        [new FeedSourceEntry(1, "https://example.test/rss", "Example", true)],
+        FreshSourceStates());
 
     private static ThreatArticle Article(int id, string title, string summary, string category, string source) => new(
         id, title, null, summary, DateTime.UtcNow, source, 90, category, [], false, null,
-        null, null, false, DateTime.UtcNow, null, null, null, null);
+        null, null, false, DateTime.UtcNow, null, null, null, null,
+        new ArticleScoreAssessment(90, 0, null, ArticleScoreBands.Critical, ArticleScoreStatuses.Scored,
+            ArticleScoreConfidenceLevels.High, "medium", 2, DateTime.UtcNow, [], ["example.test"]));
+
+    private static IReadOnlyList<ThreatSourceSyncState> FreshSourceStates()
+    {
+        var now = DateTime.UtcNow;
+        return
+        [
+            new(ThreatSourceKeys.RssFeed(1), ThreatSourceKinds.RssFeed, now, now, null, 200, 5, 1, 1),
+            new(ThreatSourceKeys.CisaKev, ThreatSourceKinds.CisaKev, now, now, null, 200, 5, 0, 0),
+            new(ThreatSourceKeys.Crime, ThreatSourceKinds.Crime, now, now, null, 200, 5, 0, 0),
+        ];
+    }
 
     private static DashboardRegionalHazard Hazard(string title, string location) => new(
         1, "hazard-1", "Tornado Warning", "Severe", title, "Rotating storm", location,
@@ -123,9 +215,16 @@ public sealed class UnifiedBriefGenerationCommandsTests
     {
         using var hardware = JsonDocument.Parse("[{\"Identifier\":\"router-1\",\"OS\":\"NX-OS\",\"OSINT Threat Matches\":2,\"Top Threat Reference\":\"CVE-2026-1234\"}]");
         using var software = JsonDocument.Parse("[]");
+        var now = DateTime.UtcNow;
+        var assessment = new CisRiskAssessment(
+            CisRiskAssessmentScopes.Internal, 2, "YELLOW", CisRiskAssessmentStatuses.Complete, now,
+            [new CisRiskEvidence("kev", "CVE-2026-1234", "Version-specific match")],
+            [new CisRiskComponent("internal", 5, 3, 5, 3, 2, "YELLOW", InputCount: 2,
+                QualifyingEventGroupCount: 2, CriticalEventGroupCount: 1, PercentAssetsAtRisk: 50)],
+            [new CisRiskAdjustment("internal", "auto", 3, 3, null, null, 0)]);
         return new InternalRiskSnapshotEntry(
-            1, DateTime.UtcNow, 50, "ORANGE", 2, 2, 1,
-            hardware.RootElement.Clone(), software.RootElement.Clone(), "auto");
+            1, now, 2, "YELLOW", 2, 2, 1,
+            hardware.RootElement.Clone(), software.RootElement.Clone(), "auto", "{}", assessment);
     }
 
     private static AiSmtpSettings ActiveSettings() => new(
@@ -136,6 +235,7 @@ public sealed class UnifiedBriefGenerationCommandsTests
     {
         public IReadOnlyList<DashboardRegionalHazard> Hazards { get; init; } = [];
         public string? SavedBrief { get; private set; }
+        public void SeedBrief(string content) => SavedBrief = content;
         public Task<DashboardMetrics> GetMetricsAsync(DateTime sinceUtc, DateTime nowUtc, CancellationToken cancellationToken) =>
             Task.FromResult(new DashboardMetrics(0, 0, 0, 0));
         public Task RecordMetricSampleAsync(DateTime hourUtc, DashboardMetrics metrics, CancellationToken cancellationToken) =>

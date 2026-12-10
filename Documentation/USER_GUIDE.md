@@ -24,15 +24,15 @@ The status bar at the top shows two health metrics. **Cloud** (if you can see Th
 
 Shows 24-hour high-threat article, regional-hazard, and cloud-outage counts and active CISA KEVs (remediation due date today or later), then the NOC IFS brief (the rolling shift handoff). **Refresh brief** regenerates it with `Action: Generate Reports`; **Audit stack vs 30-day KEVs** (`Action: Run RCA Analysis`) opens the security-audit report in a dialog. Below are the Live feed and Pinned intel article lists, followed by CISA KEVs, Cloud outages (both need the matching Threat Telemetry tab grants), and Regional hazards.
 
-Article actions are Pin/Unpin (`Action: Pin Articles`) and Boost score +15 (`Action: Boost Threat Score`). Article scoring is keyword-weight based; Keep/Dismiss feedback and classifier training have been retired.
+Article actions are Pin/Unpin (`Action: Pin Articles`) and Boost score +15 (`Action: Boost Threat Score`). RSS scores now combine contextual relevance, severity/local impact, evidence strength, feed reliability, and freshness; keyword weights are one input, not a stand-alone priority score. Keep/Dismiss feedback and classifier training have been retired.
 
 ### Global Risk
 
-Displays the current external cyber/physical CIS posture (the **CIS levels** button explains each level), a 14-day score trend, signals by domain, physical and cyber evidence, and the Global Threat Brief. The brief is generated daily at 02:00 Central by default and can be regenerated on demand with `Action: Generate Reports`. It combines OSINT, CISA KEVs, cloud/hazard context, and nearby headquarters-relative crime data. A brief is external-intelligence correlation, not evidence of an internal compromise.
+Displays the calculated Global Cyber, Global Physical, and overall CIS scores/levels, source completeness, component evidence and adjustments, a 14-day trend, and the Global Threat Brief. A `partial` or `unavailable` status identifies missing/stale required inputs; missing data is never displayed as zero risk. The brief is generated daily at 02:00 Central by default and can be regenerated on demand with `Action: Generate Reports`. It combines OSINT, CISA KEVs, cloud/hazard context, and nearby headquarters-relative crime data. A brief is external-intelligence correlation, not evidence of an internal compromise.
 
 ### Internal Risk
 
-Displays the latest asset-risk snapshot, hardware/software OSINT matches, score history, and the Internal Asset Risk Brief. Snapshot calculation runs every two hours by default; the manual calculation requires `Action: Generate Risk Snapshot`. The asset brief runs every three hours by default and requires `Action: Generate Reports` when started manually. If an asset-correlation batch or final LLM synthesis fails, IFC reports the generation error and retains the last successful brief rather than saving incomplete output; check AI settings and LLM endpoint connectivity before retrying.
+Displays the latest asset-risk assessment and its completeness, hardware/software OSINT matches, score history, and the Internal Asset Risk Brief. Article evidence must meet the shared priority policy and a relevant version-aware asset match; an external threat without an asset match does not assert internal exposure. Snapshot calculation runs every two hours by default; the manual calculation requires `Action: Generate Risk Snapshot`. The asset brief runs every three hours by default and requires `Action: Generate Reports` when started manually. If an asset-correlation batch or final LLM synthesis fails, IFC reports the generation error and retains the last successful brief rather than saving incomplete output; check AI settings and LLM endpoint connectivity before retrying.
 
 ### Unified Brief
 
@@ -44,7 +44,7 @@ Risk-scoring controls are in **Administration > Application settings**, not on t
 
 ### RSS Triage
 
-Choose the Live, Pinned, or Low score feed, filter by category, or type in the search box to search all articles (with an optional minimum score). Select an article to see its BLUF, score breakdown, matched keyword weights, extracted IOCs, and content; on wide screens this opens beside the list. Pin, Boost +15, and Generate BLUF need their own action grants plus Global Dashboards Operational access. **Fetch feeds** requires `Action: Manually Sync Data`.
+Choose Live, Pinned, Low score, or Unscored; filter by category, or search all articles with an optional minimum score. Priority bands are Low 0–39, Watch 40–49, High 50–79, and Critical 80–100. Select an article to see its status, confidence, source tier, factor explanations/evidence, legacy score, boost, BLUF, matched keyword weights, IOCs, and content; on wide screens this opens beside the list. Pin, Boost +15, and Generate BLUF need their own action grants plus Global Dashboards Operational access. **Fetch feeds** requires `Action: Manually Sync Data`.
 
 The category dropdown uses the same labels as the backend categorizer, including `Cloud & IT Infrastructure`, `Physical Security & Crime`, `Severe Weather & Natural Hazards`, and `Data Breach & Privacy`.
 
@@ -213,7 +213,7 @@ Facilities & sites (locations), Resource Allocation (techs and equipment), Email
 
 - **Locations** (`name, loc_type, district, priority, lat, lon`): choose Add new only, Update existing, or Replace all, as for JSON files. Sites match by name.
 - **Internal assets**: importing replaces the whole software or hardware inventory, so export first to keep a copy.
-- **RSS keywords** (`word, weight`) and **feeds** (`url, name`): new rows are added, an existing word gets the new weight, an existing URL gets the new name; nothing is deleted.
+- **RSS keywords** (`word, weight`) and **feeds** (`url, name, reliability_tier`): new rows are added, an existing word gets the new weight, and an existing URL gets the new name/tier when supplied; an omitted tier preserves the existing value. Nothing is deleted. Unknown tier is neutral until reviewed.
 - **Risk scoring** (`setting, value`): filled values are saved together; blank ones keep their saved values.
 - **Scheduler timing** (`key, label, schedule_type, every_value, unit, run_at, weekday, enabled`): rows match jobs by key, blank cells keep the current value, and only changed jobs are saved. Times are 24-hour `HH:MM`, Central.
 

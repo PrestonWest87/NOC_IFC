@@ -8,4 +8,4 @@ Read/write port for article browsing and the authorized pin, score, and BLUF act
 
 ## Contract
 
-Read methods cover pinned/live/internal-risk articles, filtered pagination, detail, and ID selection. Mutation methods persist a BLUF, toggle a pin, or apply a bounded score boost. Request validation, permissions, category filters, and response shaping remain in application/API layers.
+Read methods cover pinned/live/internal-risk articles, filtered pagination (including explicit Unscored/legacy rows), detail, and ID selection with `ArticleScoreAssessment`. Mutation methods persist a BLUF, toggle a pin, or apply a bounded manual boost while updating the effective score. Request validation, permissions, category filters, and response shaping remain in application/API layers.

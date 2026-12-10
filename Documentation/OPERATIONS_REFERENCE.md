@@ -110,13 +110,15 @@ The WebSocket dashboard broadcaster is independent of the scheduler and broadcas
 
 These persisted controls are managed through Settings. Current implementation details are tracked in `README_DEV_C.md`; the Python runtime modules have been removed from this branch.
 
-- Keyword weights: `Keyword.weight`; validated by the keyword routes and applied by `KeywordScorer`.
-- Scoring mode and CIS overrides: `scoring_mode`, criticality/lethality overrides, and risk offsets.
+- Article score: `Article.Score` is the effective 0–100 score; `ScoreBase`, `ManualScoreBoost`, `LegacyScore`, `ScoreStatus`, `ScoreMethodVersion`, and `ScoreDetailsJson` preserve the automated assessment, user boost, provenance, and explanations. Bands are Low 0–39, Watch 40–49, High 50–79, Critical 80–100.
+- Keyword weights: `Keyword.weight`; they contribute to contextual scoring through `KeywordScorer` and do not independently determine article priority.
+- Feed reliability: `FeedSource.ReliabilityTier` is `unknown`, `low`, `medium`, or `high`; unknown is neutral.
+- CIS scoring mode and overrides: `scoring_mode`, criticality/lethality overrides, countermeasures, and risk offsets. Global, Internal, and Unified expose score, level, status, evidence, components, and adjustments.
 - LLM provider/model/context: `SystemConfig` LLM fields; provider-aware context limits are applied by the C# application/infrastructure services.
 - Notification destinations and Elastic URL/key/TLS/query bounds: Settings > Application Settings; null overrides use the matching environment value.
 - SMTP host, port, credentials, sender, and recipients: `SystemConfig`; the C# email sender delivers messages.
 - SMTP relay settings: `SystemConfig`; the C# email sender reads them for every message.
-- RSS sources: `FeedSource` rows managed from Settings.
+- RSS sources: `FeedSource` rows managed from Settings; latest RSS/CISA/crime poll outcomes are stored in `threat_source_sync_state` and freshness is derived from the scheduled job interval.
 
 ## Safe Database Actions
 

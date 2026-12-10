@@ -199,8 +199,8 @@ public sealed class ThreatController(
         {
             var result = await rssSync.ExecuteAsync(cancellationToken);
             logger.LogInformation(
-                "Manual RSS fetch added {Added} articles, failed feeds {Failed}, removed duplicates {Duplicates}.",
-                result.AddedCount, result.FailedFeeds, result.RemovedDuplicates);
+                "Manual RSS fetch added {Added} articles, failed feeds {Failed}, grouped events {GroupedEvents}.",
+                result.AddedCount, result.FailedFeeds, result.GroupedEvents);
             return Ok(new { status = "ok", message = "Feeds fetched successfully." });
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

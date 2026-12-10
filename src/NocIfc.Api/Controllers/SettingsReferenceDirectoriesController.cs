@@ -71,6 +71,36 @@ public sealed class SettingsReferenceDirectoriesAdminController(
     public Task<IActionResult> ImportFeeds([FromBody] SettingsDirectoryCsvImportRequest request, CancellationToken cancellationToken) =>
         Imported(() => rssSettings.ImportFeedsCsvAsync(request.CsvText ?? "", cancellationToken));
 
+    [HttpPatch("feeds/{feedId:int}")]
+    [RequireAdministrator]
+    public async Task<IActionResult> UpdateFeedReliabilityTier(
+        int feedId,
+        [FromBody] FeedReliabilityTierUpdateRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (request.ReliabilityTier is null)
+        {
+            return BadRequest(new { detail = "reliability_tier is required." });
+        }
+        try
+        {
+            return Ok(FeedSourceResponse.From(await rssSettings.UpdateFeedReliabilityTierAsync(
+                feedId, request.ReliabilityTier, cancellationToken)));
+        }
+        catch (ArgumentOutOfRangeException exception)
+        {
+            return UnprocessableEntity(new { detail = exception.Message });
+        }
+        catch (ArgumentException exception)
+        {
+            return UnprocessableEntity(new { detail = exception.Message });
+        }
+        catch (KeyNotFoundException exception)
+        {
+            return NotFound(new { detail = exception.Message });
+        }
+    }
+
     private async Task<IActionResult> Imported(Func<Task<ResourceImportResult>> import)
     {
         try

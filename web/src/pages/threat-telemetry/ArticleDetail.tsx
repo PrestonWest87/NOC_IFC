@@ -63,8 +63,9 @@ export function ArticleDetail({ article, actions, onClose }: { article: Article;
   });
 
   const detail = detailQuery.data;
-  const score = article.score ?? 0;
-  const tone = scoreTone(score);
+  const score = article.score;
+  const assessment = detail?.score_assessment ?? article.score_assessment;
+  const tone = score == null ? "neutral" : scoreTone(score);
   const content = detail?.full_content || article.summary;
 
   return (
@@ -86,12 +87,37 @@ export function ArticleDetail({ article, actions, onClose }: { article: Article;
 
       <section aria-label="Score breakdown">
         <div className="flex items-center gap-3">
-          <span className={cx("font-mono text-2xl font-semibold", TONE_TEXT[tone])}>{Math.round(score)}</span>
-          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-raised">
+          <span className={cx("font-mono text-2xl font-semibold", TONE_TEXT[tone])}>{score == null ? "—" : Math.round(score)}</span>
+          {score != null && <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-raised">
             <div className={cx("h-full rounded-full transition-[width] duration-500", SCORE_BAR[tone])} style={{ width: `${Math.min(100, score)}%` }} />
-          </div>
-          {detail?.total_keyword_score != null && <span className="text-[11px] text-fg-muted">Keyword total {detail.total_keyword_score}</span>}
+          </div>}
+          {detail?.total_keyword_score != null && <span className="text-[11px] text-fg-muted">Legacy keyword signal {detail.total_keyword_score}</span>}
         </div>
+        {assessment && <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-fg-muted">
+          <Badge tone={assessment.status === "scored" ? "success" : assessment.status === "uncertain" ? "warning" : "neutral"}>{assessment.status}</Badge>
+          <span>Confidence: {assessment.confidence}</span>
+          <span>· Source: {assessment.source_quality}</span>
+          <span>· Method v{assessment.method_version ?? "—"}</span>
+          <span>· Automated {assessment.automated_score ?? "—"}</span>
+          <span>· Boost +{assessment.manual_score_boost}</span>
+          {assessment.legacy_score != null && <span>· Legacy {assessment.legacy_score}</span>}
+          {assessment.priority_band && <Badge tone={score == null ? "neutral" : scoreTone(score)}>{assessment.priority_band}</Badge>}
+        </div>}
+        {assessment?.factors && assessment.factors.length > 0 ? (
+          <ul className="mt-3 divide-y divide-line border-y border-line" aria-label="Score factors">
+            {assessment.factors.map((factor, index) => (
+              <li key={`${factor.name}-${index}`} className="py-2">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <strong className="text-fg">{factor.name.replace(/_/g, " ")}</strong>
+                  <Badge tone={factor.effect === "increases" ? "success" : factor.effect === "decreases" ? "warning" : "neutral"}>{factor.effect}</Badge>
+                  {factor.value != null && <span className="font-mono text-fg-muted">{Math.round(factor.value)}/100</span>}
+                </div>
+                <p className="mt-1 text-xs leading-5 text-fg-secondary">{factor.reason}</p>
+                {factor.evidence.length > 0 && <p className="mt-1 text-[11px] leading-4 text-fg-muted">Evidence: {factor.evidence.join(" · ")}</p>}
+              </li>
+            ))}
+          </ul>
+        ) : <p className="mt-2 text-[11px] text-fg-muted">No new-method score factors are available.</p>}
         {detailQuery.isLoading ? <Skeleton className="mt-3 h-6" /> : (detail?.keywords_with_weights?.length ?? 0) > 0 ? (
           <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Matched keywords">
             {detail!.keywords_with_weights!.map(keyword => (

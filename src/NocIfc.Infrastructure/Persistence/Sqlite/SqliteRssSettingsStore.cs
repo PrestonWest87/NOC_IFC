@@ -27,7 +27,7 @@ public sealed class SqliteRssSettingsStore(SqliteConnectionFactory connections) 
         var feeds = new List<FeedSourceEntry>();
         await using (var command = connection.CreateCommand())
         {
-            command.CommandText = "SELECT id, url, name, is_active FROM feed_sources";
+            command.CommandText = "SELECT id, url, name, is_active, reliability_tier FROM feed_sources";
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
             {
@@ -35,7 +35,8 @@ public sealed class SqliteRssSettingsStore(SqliteConnectionFactory connections) 
                     reader.GetInt32(0),
                     ReadString(reader, 1),
                     ReadString(reader, 2),
-                    reader.IsDBNull(3) ? null : reader.GetBoolean(3)));
+                    reader.IsDBNull(3) ? null : reader.GetBoolean(3),
+                    ReadString(reader, 4) ?? "unknown"));
             }
         }
         return new RssSettingsCatalog(keywords, feeds);
@@ -69,9 +70,11 @@ public sealed class SqliteRssSettingsStore(SqliteConnectionFactory connections) 
         {
             await using var command = connection.CreateCommand();
             command.Transaction = transaction;
-            command.CommandText = "INSERT OR IGNORE INTO feed_sources (url, name, is_active) VALUES ($url, $name, 1)";
+            command.CommandText = "INSERT OR IGNORE INTO feed_sources (url, name, is_active, reliability_tier) VALUES ($url, $name, 1, $tier)";
             command.Parameters.AddWithValue("$url", (object?)feed.Url ?? DBNull.Value);
             command.Parameters.AddWithValue("$name", (object?)feed.Name ?? DBNull.Value);
+            var tier = ValidateTier(feed.ReliabilityTier ?? "unknown");
+            command.Parameters.AddWithValue("$tier", tier);
             await command.ExecuteNonQueryAsync(cancellationToken);
         }
         transaction.Commit();
@@ -84,12 +87,70 @@ public sealed class SqliteRssSettingsStore(SqliteConnectionFactory connections) 
             "INSERT INTO keywords (word, weight) VALUES ($key, $value) ON CONFLICT(word) DO UPDATE SET weight = excluded.weight",
             cancellationToken);
 
-    public Task<int> UpsertFeedsAsync(IReadOnlyList<FeedSourceEntry> feeds, CancellationToken cancellationToken) =>
-        UpsertAsync(
-            feeds.Select(feed => ((object)feed.Url!, (object?)feed.Name)).ToArray(),
-            "SELECT 1 FROM feed_sources WHERE url = $key",
-            "INSERT INTO feed_sources (url, name, is_active) VALUES ($key, $value, 1) ON CONFLICT(url) DO UPDATE SET name = excluded.name",
-            cancellationToken);
+    public async Task<int> UpsertFeedsAsync(IReadOnlyList<FeedSourceEntry> feeds, CancellationToken cancellationToken)
+    {
+        await using var connection = connections.Create();
+        await connection.OpenAsync(cancellationToken);
+        using var transaction = connection.BeginTransaction();
+        var added = 0;
+        foreach (var feed in feeds)
+        {
+            var tier = feed.ReliabilityTier is null ? null : ValidateTier(feed.ReliabilityTier);
+            await using (var exists = connection.CreateCommand())
+            {
+                exists.Transaction = transaction;
+                exists.CommandText = "SELECT 1 FROM feed_sources WHERE url = $url";
+                exists.Parameters.AddWithValue("$url", feed.Url!);
+                if (await exists.ExecuteScalarAsync(cancellationToken) is null) added++;
+            }
+            await using var upsert = connection.CreateCommand();
+            upsert.Transaction = transaction;
+            upsert.CommandText = """
+                INSERT INTO feed_sources (url, name, is_active, reliability_tier)
+                VALUES ($url, $name, 1, COALESCE($tier, 'unknown'))
+                ON CONFLICT(url) DO UPDATE SET
+                    name = excluded.name,
+                    reliability_tier = CASE WHEN $tier IS NULL THEN feed_sources.reliability_tier ELSE excluded.reliability_tier END
+                """;
+            upsert.Parameters.AddWithValue("$url", feed.Url!);
+            upsert.Parameters.AddWithValue("$name", (object?)feed.Name ?? DBNull.Value);
+            upsert.Parameters.AddWithValue("$tier", (object?)tier ?? DBNull.Value);
+            await upsert.ExecuteNonQueryAsync(cancellationToken);
+        }
+        transaction.Commit();
+        return added;
+    }
+
+    public async Task<FeedSourceEntry?> UpdateFeedReliabilityTierAsync(
+        int feedId,
+        string reliabilityTier,
+        CancellationToken cancellationToken)
+    {
+        var tier = ValidateTier(reliabilityTier);
+        await using var connection = connections.Create();
+        await connection.OpenAsync(cancellationToken);
+        using var transaction = connection.BeginTransaction();
+        await using (var update = connection.CreateCommand())
+        {
+            update.Transaction = transaction;
+            update.CommandText = "UPDATE feed_sources SET reliability_tier = $tier WHERE id = $id";
+            update.Parameters.AddWithValue("$tier", tier);
+            update.Parameters.AddWithValue("$id", feedId);
+            if (await update.ExecuteNonQueryAsync(cancellationToken) == 0) return null;
+        }
+        await using var read = connection.CreateCommand();
+        read.Transaction = transaction;
+        read.CommandText = "SELECT id, url, name, is_active, reliability_tier FROM feed_sources WHERE id = $id";
+        read.Parameters.AddWithValue("$id", feedId);
+        await using var reader = await read.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken)) return null;
+        var feed = new FeedSourceEntry(
+            reader.GetInt32(0), ReadString(reader, 1), ReadString(reader, 2),
+            reader.IsDBNull(3) ? null : reader.GetBoolean(3), ReadString(reader, 4) ?? "unknown");
+        await reader.DisposeAsync();
+        transaction.Commit();
+        return feed;
+    }
 
     /// <summary>Runs <paramref name="upsertSql"/> for each row in one transaction; counts rows that did not exist before.</summary>
     private async Task<int> UpsertAsync(
@@ -169,4 +230,12 @@ public sealed class SqliteRssSettingsStore(SqliteConnectionFactory connections) 
 
     private static string? ReadString(SqliteDataReader reader, int ordinal) =>
         reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
+
+    private static string ValidateTier(string value)
+    {
+        var tier = value.Trim().ToLowerInvariant();
+        return tier is "unknown" or "low" or "medium" or "high"
+            ? tier
+            : throw new ArgumentException("reliability_tier must be unknown, low, medium, or high.");
+    }
 }
