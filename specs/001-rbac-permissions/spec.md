@@ -158,6 +158,7 @@ An operator sees the same allow/deny result whether they act through a page, the
 - **FR-020**: The upgrade MUST stop with a clear error, leaving the database unchanged, if conversion would leave no account with full administrative access or if any stored grant string is neither mapped nor listed as retired.
 - **FR-021**: Role and role-assignment changes MUST be recorded in the audit log with actor, target, and the permissions added or removed.
 - **FR-023**: Authorized users MUST be able to delete a custom role with a dedicated permission (`identity.roles.delete`), separate from editing roles. Deletion MUST be refused while any user is assigned the role or a pending invitation names it, for built-in roles the system recreates at startup, and (for non-administrators) for roles with full administrative access; it MUST be audited. (Added 2026-12-10 at user request.)
+- **FR-024**: Role creation MUST be a step-by-step dialog: name, pages, then for each selected page its tabs and the actions that affect it, then remaining permissions and site types, ending with a summary the user reviews before the role is created. Every step MUST offer cancel, which discards the draft. (Added 2026-12-10 at user request.)
 - **FR-022**: Every denied authorization decision MUST be written to the application log with the user, the missing permission identifier, and the route or live-connection message; denials MUST NOT be written to the audit log.
 
 ### Key Entities

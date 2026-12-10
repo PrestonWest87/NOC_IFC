@@ -45,7 +45,7 @@ External feeds, LLM responses, SMTP delivery, and runtime credentials are enviro
 | Check | Result |
 |---|---|
 | C# per-file coverage | 361 of 364 hand-written `.cs` files across the seven `src/NocIfc.*` projects have a matching page under `Documentation/src/` (re-checked 2026-12-10 for the RBAC rewrite, which added pages for `EffectiveAccess`, `RbacLegacyPermissionMap`, `SqliteRoleAssignments`, `LastAdministratorException`, and `LastAdministratorExceptionFilter`). Pre-existing gaps: `SystemStatusController`, `CrimeDataCertificatePolicy`, `FavoriteView`. The 90 entity and generated migration files are covered by their folder pages. No orphan pages. |
-| Frontend per-file coverage | Passed: all 44 tracked TS/TSX/JS/JSX/CSS files under `web/src/` have a matching page under `Documentation/web/src/`. |
+| Frontend per-file coverage | Passed: tracked TS/TSX/JS/JSX/CSS files under `web/src/` have a matching page or folder-page section under `Documentation/web/src/` (`RoleWizard.tsx` and `RoleGrants.tsx` added 2026-12-10 to the `pages/admin/` folder page). |
 | API/scheduler/schema inventory | Current guides describe 214 C# HTTP operations, all 21 scheduler jobs, and all 47 shared SQLite tables. |
 | Local Markdown paths | Passed for `Documentation/`, `README.md`, `README_DEV_C.md`, `AGENTS.md`, and `CHANGELOG.md`, including archived main records. Preserved untracked working notes were excluded from link rewriting/validation by owner direction. |
 | Local Markdown heading links | Passed for the same tracked documentation/index files and archived main records. |

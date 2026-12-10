@@ -37,7 +37,7 @@ type UserRecord = {
 type Invitation = { id: number; username: string; email: string; role: string; expires_at?: string | null };
 type ResetRequest = { id: number; user_id: number; username: string; full_name?: string | null; account_type: string; email?: string | null; email_verified: boolean };
 type EmailRequest = { id: number; user_id: number; username: string; full_name?: string | null; current_email?: string | null; requested_email: string };
-type AdminUser = PermissionUser & { id?: number };
+type AdminUser = PermissionUser & { id?: number; allowed_site_types?: string[] };
 
 const when = (value?: string | null) => value ? formatInChicago(value) : "Not recorded";
 
@@ -93,7 +93,11 @@ export function UsersSection({ user }: { user: AdminUser | null }) {
       {canManageUsers && <Directory user={user} roles={roles} />}
       {canManageUsers && <Invitations />}
       {(canReviewRecovery || canApproveEmail) && <SecurityRequests user={user} canReviewRecovery={canReviewRecovery} canApproveEmail={canApproveEmail} />}
-      {canManageRoles && <RoleEditor roles={roles} canDelete={hasActionPermission(user, "identity.roles.delete")} />}
+      {canManageRoles && (
+        <RoleEditor roles={roles} canDelete={hasActionPermission(user, "identity.roles.delete")}
+          grantable={isAdministrator(user) ? null : new Set(user?.permissions ?? [])}
+          grantableSites={isAdministrator(user) ? null : new Set(user?.allowed_site_types ?? [])} />
+      )}
     </div>
   );
 }
