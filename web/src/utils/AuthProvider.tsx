@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import axios from "axios";
 import api from "./api";
+import { clearShadow } from "./shadow";
 import { AUTH_USER_REFRESH_STORAGE_KEY, AuthContext, type User } from "./AuthContext";
 
 /** Keep session state in sessionStorage and refresh grants on mount/cross-tab changes. */
@@ -13,6 +14,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   /** Exchange credentials for a server session and cache the public user/token for this tab. */
   const login = useCallback(async (username: string, password: string) => {
+    clearShadow();
     const { data } = await api.post("/auth/login", { username, password });
     sessionStorage.setItem("noc_token", data.token);
     sessionStorage.setItem("noc_user", JSON.stringify(data.user));
@@ -65,6 +67,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   /** Revoke the current server session best-effort and clear local state immediately. */
   const logout = useCallback(() => {
     api.post("/auth/logout").catch(() => {});
+    clearShadow();
     sessionStorage.removeItem("noc_token");
     sessionStorage.removeItem("noc_user");
     setUser(null);

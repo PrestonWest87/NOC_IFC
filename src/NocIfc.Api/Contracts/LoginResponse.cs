@@ -25,8 +25,20 @@ public sealed record LoginUserResponse(
     [property: JsonPropertyName("pending_email")] string? PendingEmail,
     [property: JsonPropertyName("permissions")] IReadOnlyList<string> Permissions,
     [property: JsonPropertyName("allowed_site_types")] IReadOnlyList<string> AllowedSiteTypes,
-    [property: JsonPropertyName("favorites")] IReadOnlyList<FavoriteViewBody> Favorites)
+    [property: JsonPropertyName("favorites")] IReadOnlyList<FavoriteViewBody> Favorites,
+    [property: JsonPropertyName("shadow")] bool Shadow = false)
 {
+    // While an administrator shadows roles, roles and grants reflect the shadowed access, not the account's own.
+    public LoginUserResponse WithAccess(AuthenticatedUser user) => user.IsShadow
+        ? this with
+        {
+            Roles = user.Roles,
+            Permissions = user.Access.Permissions.Order(StringComparer.Ordinal).ToArray(),
+            AllowedSiteTypes = user.Access.SiteTypes.Order(StringComparer.Ordinal).ToArray(),
+            Shadow = true,
+        }
+        : this;
+
     public static LoginUserResponse From(LoginUser user) => new(
         user.Id,
         user.Username,

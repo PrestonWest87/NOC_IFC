@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { Menu as HMenu, MenuButton, MenuItem, MenuItems } from "@headlessui/react";
-import { ChevronDown, GripVertical, LogOut, Map as MapIcon, Menu, PanelLeftClose, PanelLeftOpen, Star, UserRound, X } from "lucide-react";
+import { ChevronDown, Eye, GripVertical, LogOut, Map as MapIcon, Menu, PanelLeftClose, PanelLeftOpen, Star, UserRound, X } from "lucide-react";
 import { useAuth } from "../utils/AuthContext";
 import { hasActionPermission, hasPagePermission } from "../utils/permissions";
 import { ACCOUNT_PATH, NAV_GROUPS, PAGE_PERMISSION_MAP, PAGE_ROUTES, ROUTE_TITLES, type PageRoute } from "../utils/routeConfig";
@@ -18,6 +18,7 @@ import { CloudWidget } from "./widgets/CloudWidget";
 import { CoreServicesWidget } from "./widgets/CoreServicesWidget";
 import { SystemMarquee } from "./SystemMarquee";
 import { dismissToast, toast } from "../utils/toast";
+import { getShadowRoles, stopShadow } from "../utils/shadow";
 
 const RECOVERY_PROMPT_STATES = ["missing", "unverified", "pending_approval", "pending_verification"];
 
@@ -311,6 +312,16 @@ export function Layout({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
+        {getShadowRoles().length > 0 && (
+          <div role="status" className="flex shrink-0 items-center gap-3 border-b border-accent-yellow/40 bg-accent-yellow/10 px-4 py-1.5 text-xs text-fg sm:px-6">
+            <Eye className="size-4 shrink-0 text-accent-yellow" aria-hidden />
+            <span className="min-w-0 truncate">
+              {user?.shadow ? <>Previewing as <strong>{(user.roles ?? []).join(", ") || "no roles"}</strong>. Actions still run as you, limited to this access.</>
+                : <>Preview requested for <strong>{getShadowRoles().join(", ")}</strong> but not applied: only full administrators can preview roles.</>}
+            </span>
+            <Button size="sm" className="ml-auto shrink-0" onClick={stopShadow}>Stop preview</Button>
+          </div>
+        )}
         <SystemMarquee />
         {/* Status bar: where you are, platform health, and the clock. */}
         <header className="flex h-14 shrink-0 cursor-default items-center gap-3 border-b border-line bg-surface select-none px-4 sm:px-6 3xl:h-16 3xl:px-10 4xl:px-16">

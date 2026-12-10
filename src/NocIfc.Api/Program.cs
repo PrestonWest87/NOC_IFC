@@ -257,6 +257,7 @@ builder.Services.AddScoped<ILlmChatCompletionClient>(services =>
 builder.Services.AddScoped<IRoleDirectory, SqliteRoleDirectory>();
 builder.Services.AddScoped<IRoleWriter, SqliteRoleDirectory>();
 builder.Services.AddScoped<RoleQueries>();
+builder.Services.AddScoped<ShadowAccess>();
 builder.Services.AddScoped<RoleCommands>();
 builder.Services.AddScoped<IUserDirectory, SqliteUserDirectory>();
 builder.Services.AddScoped<UserDirectoryQueries>();

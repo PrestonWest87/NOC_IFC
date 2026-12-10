@@ -3,6 +3,7 @@ import { triggerCriticalNotification } from "../utils/notifications";
 import { useAppStore, type DashboardPayload } from "../store/useAppStore";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../utils/AuthContext";
+import { shadowParam } from "../utils/shadow";
 import { hasActionPermission, hasPagePermission } from "../utils/permissions";
 
 /**
@@ -47,7 +48,7 @@ export function useAIOpsWebSocket() {
       if (stopped || !token || !canConnect) return;
       const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
       const host = window.location.host;
-      const ws = new WebSocket(`${protocol}//${host}/ws?token=${encodeURIComponent(token)}`);
+      const ws = new WebSocket(`${protocol}//${host}/ws?token=${encodeURIComponent(token)}${shadowParam() ? `&shadow=${encodeURIComponent(shadowParam())}` : ""}`);
       wsRef.current = ws;
 
       ws.onopen = () => {

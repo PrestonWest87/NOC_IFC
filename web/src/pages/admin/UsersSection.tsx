@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
-import { Check, Copy, KeyRound, LogOut, Mail, Pencil, Power, RefreshCw, Search, ShieldCheck, UserPlus, Users, X } from "lucide-react";
+import { Check, Copy, Eye, KeyRound, LogOut, Mail, Pencil, Power, RefreshCw, Search, ShieldCheck, UserPlus, Users, X } from "lucide-react";
 import { SectionHeader } from "../../components/ui/SectionNav";
 import { Panel } from "../../components/ui/PageShell";
 import { Button } from "../../components/ui/Button";
@@ -13,6 +13,7 @@ import api, { getApiErrorMessage } from "../../utils/api";
 import { formatInChicago } from "../../utils/timezone";
 import { hasActionPermission, isAdministrator, type PermissionUser } from "../../utils/permissions";
 import { toast } from "../../utils/toast";
+import { startShadow } from "../../utils/shadow";
 import { SearchableMultiSelect } from "../../components/SearchableMultiSelect";
 import { RoleEditor, type RoleRecord } from "./RoleEditor";
 import type { Catalog } from "./RoleGrants";
@@ -101,12 +102,30 @@ export function UsersSection({ user }: { user: AdminUser | null }) {
       {(canManageUsers || canModerate) && <Directory user={user} roles={rolesQuery.data || []} assignOnly={!canManageUsers} />}
       {canManageUsers && <Invitations />}
       {(canReviewRecovery || canApproveEmail) && <SecurityRequests user={user} canReviewRecovery={canReviewRecovery} canApproveEmail={canApproveEmail} />}
+      {isAdministrator(user) && <PreviewAsRoles roles={roles} />}
       {canManageRoles && (
         <RoleEditor roles={roles} canDelete={hasActionPermission(user, "identity.roles.delete")}
           grantable={isAdministrator(user) ? null : new Set((user?.permissions ?? []).filter(id => !elevated.has(id)))}
           grantableSites={isAdministrator(user) ? null : new Set(user?.allowed_site_types ?? [])} />
       )}
     </div>
+  );
+}
+
+/** Full administrators preview the app as any combination of roles without creating an account. */
+function PreviewAsRoles({ roles }: { roles: RoleRecord[] }) {
+  const [selected, setSelected] = useState<string[]>([]);
+  return (
+    <Panel title={<span className="inline-flex items-center gap-2"><Eye className="size-4 text-fg-muted" aria-hidden />Preview as roles</span>}
+      description="See navigation, pages, and actions exactly as a user holding these roles would. Actions you take still run as you, limited to that access; stop from the banner.">
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="w-full max-w-md">
+          <SearchableMultiSelect label="Roles to preview" value={selected} placeholder="Choose roles"
+            options={roles.map(role => ({ value: role.name, label: role.name }))} onChange={setSelected} />
+        </div>
+        <Button variant="primary" icon={Eye} disabled={!selected.length} onClick={() => startShadow(selected)}>Start preview</Button>
+      </div>
+    </Panel>
   );
 }
 

@@ -41,7 +41,7 @@ Public body: `{token, password, full_name, job_title, contact_info, default_shif
 
 ### GET /auth/me
 
-Returns the authenticated user object. Send `Authorization: Bearer <session-token>`. Access fields: `roles` (assigned role names), `permissions` (effective permission IDs; administrators receive every catalog ID including `system.admin`), and `allowed_site_types`. The login and registration responses use the same user shape.
+Returns the authenticated user object. Send `Authorization: Bearer <session-token>`. Access fields: `roles` (assigned role names), `permissions` (effective permission IDs; administrators receive every catalog ID including `system.admin`), and `allowed_site_types`. The login and registration responses use the same user shape. A `system.admin` session that sends `X-Shadow-Roles` gets the shadowed roles and grants with `shadow: true` (see [role shadowing](PERMISSIONS.md#role-shadowing-preview)); the header applies to every API route and is ignored for other sessions.
 
 ### POST /auth/logout
 

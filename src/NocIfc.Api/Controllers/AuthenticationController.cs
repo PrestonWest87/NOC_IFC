@@ -59,7 +59,7 @@ public sealed class AuthenticationController(
         var profile = await authentication.GetCurrentUserAsync(user.Id, cancellationToken);
         return profile is null
             ? Unauthorized(new { detail = new { code = "unauthenticated", message = "Not authenticated" } })
-            : Ok(LoginUserResponse.From(profile));
+            : Ok(LoginUserResponse.From(profile).WithAccess(user));
     }
 
     [HttpPost("login")]

@@ -144,6 +144,10 @@ An **area role** is a role whose permissions are all in one area (or shared), wi
 
 `reports.generate`, `reports.dispatch`, and `email.send` cover both dashboard briefs and the report builder, so they stay outside every area until they are split (which needs new IDs and a data migration); a briefs area does not exist yet.
 
+### Role shadowing (preview)
+
+A `system.admin` holder can preview the application as the union of chosen roles without an account holding them. The SPA sends `X-Shadow-Roles: <comma-separated, URI-escaped role names>` on every API request and `shadow=<same>` on the `/ws` connection; `ShadowAccess` replaces the session's roles, permissions, and site types with those roles' grants (unknown names are ignored). The header is ignored for sessions without `system.admin`, so it can only narrow access. Requests still run as the administrator's own user ID, so anything done while previewing is audited as the administrator, limited to the previewed access. `GET /auth/me` returns the shadowed `roles`, `permissions`, and `allowed_site_types` with `shadow: true`. Nothing is stored server-side; the roles live in the browser tab's sessionStorage until the preview banner's **Stop preview**, sign-in, or sign-out.
+
 ## Default roles
 
 `DatabaseSeeder` creates missing built-in roles and never overwrites operator edits, except that `admin` always keeps `system.admin`:
