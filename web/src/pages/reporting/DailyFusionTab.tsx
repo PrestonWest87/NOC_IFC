@@ -11,6 +11,7 @@ import { formatInChicago } from "../../utils/timezone";
 import { toast } from "../../utils/toast";
 import { EmailForm, ReportBody, type StatusReply } from "./shared";
 import { AI_OFF, useIntegrations } from "../../hooks/useSystemStatus";
+import { AiOffState } from "../../components/AiOffState";
 
 /** One `/reporting/daily-briefings` row, newest report date first. */
 type Briefing = { id: number; report_date: string | null; content: string | null; created_at: string | null };
@@ -63,9 +64,9 @@ export function DailyFusionTab({ canGenerate, canDispatch }: { canGenerate: bool
   if (!selected) {
     return (
       <Panel>
-        <EmptyState icon={CalendarDays} title="No Daily Fusion reports yet"
+        {!ai ? <AiOffState /> : <EmptyState icon={CalendarDays} title="No Daily Fusion reports yet"
           description={canGenerate ? "Generate yesterday's report to start the archive. Reports are also generated on the scheduler." : "Reports appear here once the scheduler generates them."}
-          action={generateButton} />
+          action={generateButton} />}
       </Panel>
     );
   }

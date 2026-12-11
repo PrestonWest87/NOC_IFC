@@ -18,6 +18,8 @@ import { safeUrl } from "../threat-hunting/iocs";
 import { MetricSparkline } from "./MetricSparkline";
 import { activeIncidents, useActiveCloudOutages } from "../threat-telemetry/cloud";
 import { markdownPlainText } from "../../utils/markdown";
+import { AI_OFF, useIntegrations } from "../../hooks/useSystemStatus";
+import { AiOffState } from "../../components/AiOffState";
 
 type Metrics = { rss_count?: number; cve_count?: number; hazard_count?: number; cloud_count?: number };
 type MetricKey = keyof Metrics;
@@ -96,6 +98,7 @@ export function OperationalTab({ briefs, permissions }: { briefs?: Briefs; permi
 function HandoffBrief({ briefs, permissions }: { briefs?: Briefs; permissions: OperationalPermissions }) {
   const queryClient = useQueryClient();
   const [audit, setAudit] = useState<string | null>(null);
+  const { ai } = useIntegrations();
 
   const refresh = useMutation({
     mutationFn: () => api.post<{ status?: string; message?: string }>("/dashboard/generate-rolling-summary").then(r => r.data),
@@ -119,14 +122,14 @@ function HandoffBrief({ briefs, permissions }: { briefs?: Briefs; permissions: O
       description={<span className="inline-flex items-center gap-1.5"><Clock className="size-3.5" aria-hidden />Shift handoff synthesis · last sync {briefs?.rolling_summary_time ? formatInChicago(briefs.rolling_summary_time) : "not yet"}</span>}
       action={
         <div className="flex flex-wrap justify-end gap-2">
-          {permissions.canRunAudit && <Button size="sm" variant="ghost" icon={ScanSearch} loading={runAudit.isPending} onClick={() => runAudit.mutate()}>Audit stack vs 30-day KEVs</Button>}
-          {permissions.canGenerateReports && <Button size="sm" icon={RefreshCw} loading={refresh.isPending} onClick={() => refresh.mutate()}>Refresh brief</Button>}
+          {permissions.canRunAudit && <Button size="sm" variant="ghost" icon={ScanSearch} loading={runAudit.isPending} disabled={!ai} title={ai ? undefined : AI_OFF} onClick={() => runAudit.mutate()}>Audit stack vs 30-day KEVs</Button>}
+          {permissions.canGenerateReports && <Button size="sm" icon={RefreshCw} loading={refresh.isPending} disabled={!ai} title={ai ? undefined : AI_OFF} onClick={() => refresh.mutate()}>Refresh brief</Button>}
         </div>
       }
     >
       {briefs?.rolling_summary ? (
         <div className="max-w-[1100px] text-[13px] leading-6 text-fg-secondary [&_strong]:text-fg"><MarkdownContent content={briefs.rolling_summary} /></div>
-      ) : <p className="text-xs text-fg-muted">The automated NOC handoff brief is initializing.</p>}
+      ) : ai ? <p className="text-xs text-fg-muted">The automated NOC handoff brief is initializing.</p> : <AiOffState inline />}
       <Dialog open={audit !== null} onClose={() => setAudit(null)} size="lg" title="Security audit" description="Internal stack cross-referenced against the last 30 days of CISA KEVs."
         footer={<Button variant="ghost" onClick={() => setAudit(null)}>Close</Button>}>
         {audit && <div className="text-[13px] leading-6 text-fg-secondary [&_strong]:text-fg"><MarkdownContent content={audit} /></div>}

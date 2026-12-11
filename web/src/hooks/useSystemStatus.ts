@@ -27,7 +27,7 @@ export function useSystemStatus() {
   });
 }
 
-export const AI_OFF = "AI is off. An administrator can turn it on in Administration → AI & integrations.";
+export const AI_OFF = "AI is disabled.";
 export const EMAIL_OFF = "Outbound email (SMTP) is off. An administrator can turn it on in Administration → AI & integrations.";
 
 /** Whether AI and outbound email are switched on. Unknown counts as on, so a status hiccup never blocks an action. */

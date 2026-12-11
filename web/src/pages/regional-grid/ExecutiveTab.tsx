@@ -12,6 +12,7 @@ import { toast } from "../../utils/toast";
 import { LEVEL_FILL, p1SiteCount, type Json } from "./geo";
 import type { RegionalData } from "./useRegionalData";
 import { AI_OFF, EMAIL_OFF, useIntegrations } from "../../hooks/useSystemStatus";
+import { AiOffState } from "../../components/AiOffState";
 
 const TOOLTIP = { contentStyle: { background: "var(--bg-card)", border: "1px solid var(--border-primary)", borderRadius: 4, fontSize: 12, color: "var(--text-primary)" } };
 const LEGEND = { wrapperStyle: { fontSize: 11, color: "var(--text-secondary)" } };
@@ -71,6 +72,7 @@ export function ExecutiveTab({ data, briefing, setBriefing, canGenerate, canSend
         action={canGenerate && <Button size="sm" icon={Sparkles} loading={generate.isPending} disabled={!ai} title={ai ? undefined : AI_OFF} onClick={() => generate.mutate()}>{briefing ? "Regenerate" : "Generate briefing"}</Button>}>
         {briefing
           ? <div className="max-w-[900px] text-[13px] leading-6 text-fg-secondary [&_h2]:text-fg [&_h3]:text-fg [&_strong]:text-fg"><MarkdownContent content={briefing} /></div>
+          : !ai ? <AiOffState inline />
           : <p className="text-xs text-fg-muted">{canGenerate ? "Generate a briefing to synthesize the current telemetry." : "No briefing has been generated in this session."}</p>}
       </Panel>
 

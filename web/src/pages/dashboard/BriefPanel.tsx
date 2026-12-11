@@ -12,6 +12,7 @@ import { formatInChicago } from "../../utils/timezone";
 import { toast } from "../../utils/toast";
 import { BRIEFS_KEY } from "./briefs";
 import { AI_OFF, EMAIL_OFF, useIntegrations } from "../../hooks/useSystemStatus";
+import { AiOffState } from "../../components/AiOffState";
 
 type Progress = { stage?: string; status?: string; message?: string; percent?: number; processed_items?: number; total_items?: number };
 type Kind = "unified" | "global" | "internal" | "readiness";
@@ -132,7 +133,7 @@ export function BriefPanel({ kind, title, description, eyebrow, content, generat
               <MarkdownContent content={content} />
             </div>
           </>
-        ) : !generation.running && <EmptyState title="No brief yet" description={emptyMessage} />}
+        ) : !generation.running && (ai ? <EmptyState title="No brief yet" description={emptyMessage} /> : <AiOffState />)}
       </Panel>
       {canBroadcast && broadcastEndpoint && content && <BroadcastForm endpoint={broadcastEndpoint} label={generation.config.label} />}
     </div>

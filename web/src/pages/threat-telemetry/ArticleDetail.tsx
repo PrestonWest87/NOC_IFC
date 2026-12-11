@@ -12,6 +12,7 @@ import { TONE_TEXT } from "../../components/ui/tones";
 import { cx } from "../../utils/cx";
 import { truncate, type Article, type ArticleActions } from "./types";
 import { AI_OFF, useIntegrations } from "../../hooks/useSystemStatus";
+import { AiOffState } from "../../components/AiOffState";
 import { MarkdownContent } from "../../components/MarkdownContent";
 
 type Detail = Article & {
@@ -81,6 +82,7 @@ export function ArticleDetail({ article, actions, onClose }: { article: Article;
         {onClose && <Button size="icon-sm" variant="ghost" icon={X} aria-label="Close article" onClick={onClose} />}
       </div>
 
+      {!article.ai_bluf && actions.canBluf && !ai && <AiOffState inline />}
       {article.ai_bluf && (
         <section aria-label="BLUF" className="rounded-sm border border-accent-green/30 bg-accent-green/8 px-3 py-2 text-xs leading-5 text-fg-secondary">
           <span className="mb-1 block text-[10px] font-semibold tracking-[.12em] text-accent-green uppercase">BLUF</span>

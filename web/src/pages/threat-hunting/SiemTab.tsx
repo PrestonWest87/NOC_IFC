@@ -11,6 +11,7 @@ import api, { getApiErrorMessage } from "../../utils/api";
 import { formatInChicago } from "../../utils/timezone";
 import { toast } from "../../utils/toast";
 import { AI_OFF, useIntegrations } from "../../hooks/useSystemStatus";
+import { AiOffState } from "../../components/AiOffState";
 
 type SiemEvent = { id?: number | string; timestamp?: string; index_name?: string; severity?: string; message?: string; source_ip?: string; event_category?: string };
 type EventsPage = { items?: SiemEvent[]; total?: number; page?: number; page_size?: number; hours_back?: number };
@@ -71,6 +72,7 @@ export function SiemTab({ canSync, canTriage }: { canSync: boolean; canTriage: b
         </div>
       </section>
 
+      {canTriage && !ai && !triage && <AiOffState inline />}
       {triage && (
         <Panel title={<span className="inline-flex items-center gap-2"><Brain className="size-4 text-accent-cyan" aria-hidden />SIEM triage summary</span>}
           description={`AI summary of the ${Math.min(events.length, TRIAGE_LIMIT)} most recent events`}>

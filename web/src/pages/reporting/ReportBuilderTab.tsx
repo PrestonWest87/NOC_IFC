@@ -13,6 +13,7 @@ import { formatDateInChicago, formatInChicago } from "../../utils/timezone";
 import { toast } from "../../utils/toast";
 import { EmailForm, ReportBody, type StatusReply } from "./shared";
 import { AI_OFF, useIntegrations } from "../../hooks/useSystemStatus";
+import { AiOffState } from "../../components/AiOffState";
 
 /** One `/reporting/search-articles` match (the server returns the top 30, summaries cut to 300 characters). */
 type Article = { id: number; title: string; source: string; score: number; published_date: string | null; summary: string; category: string };
@@ -185,6 +186,7 @@ function Builder({ canGenerate, onFinished }: { canGenerate: boolean; onFinished
           <Field label="Objective" hint={objective.length > 3600 ? `${objective.length.toLocaleString()} / 4,000` : undefined}>
             <Textarea value={objective} onChange={e => setObjective(e.target.value)} rows={6} maxLength={4000} />
           </Field>
+          {canGenerate && !ai && <AiOffState inline />}
           {canGenerate
             ? (
               <Button type="submit" variant="primary" icon={Sparkles} loading={generate.isPending} disabled={selected.size === 0 || !ai} title={ai ? undefined : AI_OFF}>
