@@ -3,7 +3,7 @@ import { Trash2 } from "lucide-react";
 import { Badge } from "../../components/ui/Badge";
 import { ConfirmButton } from "../../components/ui/ConfirmButton";
 import { Dialog } from "../../components/ui/Dialog";
-import { MarkdownContent } from "../../components/MarkdownContent";
+import { MarkdownContent, MarkdownPreview } from "../../components/MarkdownContent";
 import api, { getApiErrorMessage } from "../../utils/api";
 import { useAuth } from "../../utils/AuthContext";
 import { hasActionPermission, isAdministrator } from "../../utils/permissions";
@@ -26,7 +26,7 @@ export function EntryList({ entries, onSelect }: { entries: ShiftLogEntry[]; onS
                 {entry.shift_period && <Badge tone={shiftTone(entry.shift_period)}>{entry.shift_period}</Badge>}
                 {entry.author_role && <span className="text-[10px] tracking-[.08em] text-fg-muted uppercase">{entry.author_role}</span>}
               </div>
-              <p className="mt-1 line-clamp-2 text-xs leading-5 whitespace-pre-line text-fg-secondary">{entry.content}</p>
+              <p className="mt-1 line-clamp-2 text-xs leading-5 text-fg-secondary [&_strong]:text-fg"><MarkdownPreview content={entry.content ?? ""} /></p>
             </div>
           </button>
         </li>
