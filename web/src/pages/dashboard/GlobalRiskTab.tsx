@@ -29,6 +29,9 @@ type ExecutiveIntel = {
   recent_crimes?: Crime[];
   evidence_log?: string[];
 };
+const SEVERITY_HINT = "CIS severity on a −8 to +8 scale; 0 sits in the middle of Elevated (YELLOW)";
+const signed = (value?: number) => value == null ? "—" : value > 0 ? `+${value}` : value < 0 ? `−${-value}` : "0";
+
 type TrendPoint = { record_date?: string; cyber_points?: number; physical_points?: number };
 
 /** CIS-scored global posture: unified level, 14-day trend, physical and cyber detail, and the global threat brief. */
@@ -62,8 +65,8 @@ export function GlobalRiskTab({ briefs, canGenerate, canBroadcast }: { briefs?: 
         </div>
         <div className="flex items-center gap-4">
           <div className="flex divide-x divide-line text-right">
-            <div className="px-4"><span className="block text-[10px] tracking-wide text-fg-muted uppercase">Cyber</span><span className="mt-1 inline-flex items-center gap-2 font-mono text-sm text-fg">{intel?.current_cyber_pts ?? "—"}<RiskBadge level={intel?.cyber_score} /></span></div>
-            <div className="pl-4"><span className="block text-[10px] tracking-wide text-fg-muted uppercase">Physical</span><span className="mt-1 inline-flex items-center gap-2 font-mono text-sm text-fg">{intel?.current_phys_pts ?? "—"}<RiskBadge level={intel?.physical_score} /></span></div>
+            <div className="px-4"><span className="block text-[10px] tracking-wide text-fg-muted uppercase">Cyber</span><span className="mt-1 inline-flex items-center gap-2 font-mono text-sm text-fg" title={SEVERITY_HINT}>{signed(intel?.current_cyber_pts)}<RiskBadge level={intel?.cyber_score} /></span></div>
+            <div className="pl-4"><span className="block text-[10px] tracking-wide text-fg-muted uppercase">Physical</span><span className="mt-1 inline-flex items-center gap-2 font-mono text-sm text-fg" title={SEVERITY_HINT}>{signed(intel?.current_phys_pts)}<RiskBadge level={intel?.physical_score} /></span></div>
           </div>
           <Button size="sm" variant="ghost" icon={Info} onClick={() => setLegendOpen(true)}>CIS levels</Button>
         </div>
@@ -134,7 +137,7 @@ export function GlobalRiskTab({ briefs, canGenerate, canBroadcast }: { briefs?: 
         emptyMessage="The background scheduler generates this brief daily. Check back shortly or regenerate it now."
       />
 
-      <Dialog open={legendOpen} onClose={() => setLegendOpen(false)} title="CIS threat levels" description="MS-ISAC / CIS alert levels. Severity = (Criticality + Lethality) − (System + Network countermeasures)."
+      <Dialog open={legendOpen} onClose={() => setLegendOpen(false)} title="CIS threat levels" description="MS-ISAC / CIS alert levels. Severity = (Criticality + Lethality) − (System + Network countermeasures), from −8 to +8: threat raises it, defenses lower it, so 0 means they balance and reads as Elevated."
         footer={<Button variant="ghost" onClick={() => setLegendOpen(false)}>Close</Button>}>
         <ul className="grid gap-3">
           {RISK_LEVELS.map(level => (

@@ -34,6 +34,9 @@ public sealed class ExecutiveIntelQueriesTests
         Assert.Equal(20, report.BaselineCyber);
         Assert.Equal(25, report.BaselinePhysical);
         Assert.Contains("1 CVEs", report.CyberBrief, StringComparison.Ordinal);
+        Assert.StartsWith("**CIS severity +4 (ORANGE)** on a −8 to +8 scale = Criticality ", report.CyberBrief, StringComparison.Ordinal);
+        Assert.Contains("− System countermeasures 3 − Network countermeasures 3 |", report.CyberBrief, StringComparison.Ordinal);
+        Assert.StartsWith("**CIS severity +1 (YELLOW)**", report.PhysicalBrief, StringComparison.Ordinal);
         var cyber = Assert.Single(report.RawCyberArticles);
         Assert.True(cyber.IsUtilityRelated);
         Assert.True(cyber.IsAptRelated);

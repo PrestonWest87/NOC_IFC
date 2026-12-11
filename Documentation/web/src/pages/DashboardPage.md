@@ -26,7 +26,7 @@ Global Dashboards page at `#/` (page permission `Global Dashboards`).
 
 ## Global risk
 
-- Posture strip: unified CIS level from `/dashboard/executive-intel` (60 s), with cyber and physical points and levels. **CIS levels** opens the legend (formula and score ranges, defined in `dashboard/risk.ts`).
+- Posture strip: unified CIS level from `/dashboard/executive-intel` (60 s), with cyber and physical severity shown signed (`+1`, a tooltip names the −8 to +8 scale) and levels. **CIS levels** opens the legend (formula, scale, and score ranges, defined in `dashboard/risk.ts`).
 - **CIS alert trend**: `/dashboard/threat-trends?days=14` (120 s), cyber and physical daily points (`dashboard/TrendChart.tsx`, theme-colored Recharts).
 - **Signals by domain**: level bars for cyber, physical, and unified.
 - **Physical & perimeter** (brief plus up to five grid-relevant incidents) and **Cyber & SCADA** (brief plus evidence log).

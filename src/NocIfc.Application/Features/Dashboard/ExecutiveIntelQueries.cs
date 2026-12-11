@@ -243,9 +243,9 @@ public sealed class ExecutiveIntelQueries(IExecutiveIntelStore intel)
             FormatCentralTime(now),
             unifiedLevel,
             physicalLevel,
-            $"**CIS Score: {physicalScorePoints}** | C={physicalCriticality}, L={physicalLethality}, S={systemCountermeasures}, N={networkCountermeasures} | {personCrimes} violent, {propertyCrimes} property, {purePhysical.Count} OSINT, {inputs.ActiveWarningCount} alerts",
+            $"{CisLine(physicalScorePoints, physicalLevel, physicalCriticality, physicalLethality, systemCountermeasures, networkCountermeasures, scoringMode == "hybrid" ? globalOffset : 0)} | {personCrimes} violent, {propertyCrimes} property, {purePhysical.Count} OSINT, {inputs.ActiveWarningCount} alerts",
             cyberLevel,
-            $"**CIS Score: {cyberScorePoints}** | C={cyberCriticality}, L={cyberLethality}, S={systemCountermeasures}, N={networkCountermeasures} | {pureCyber.Count} threats, {icsAdvisories.Length} ICS, {cveCount} CVEs",
+            $"{CisLine(cyberScorePoints, cyberLevel, cyberCriticality, cyberLethality, systemCountermeasures, networkCountermeasures, scoringMode == "hybrid" ? globalOffset : 0)} | {pureCyber.Count} threats, {icsAdvisories.Length} ICS, {cveCount} CVEs",
             cyberScorePoints,
             classifiedCrimes,
             pureCyber,
@@ -338,6 +338,15 @@ public sealed class ExecutiveIntelQueries(IExecutiveIntelStore intel)
         (value ?? "").Contains(term, StringComparison.OrdinalIgnoreCase);
 
     private static int ClampOverride(int? value) => Math.Clamp(value ?? 0, 1, 5);
+
+    /// <summary>The CIS severity spelled out: signed score, level, and the terms that produce it.</summary>
+    internal static string CisLine(int score, string level, int criticality, int lethality, int system, int network, int offset)
+    {
+        var offsetText = offset == 0 ? "" : $" {(offset > 0 ? "+" : "−")} offset {Math.Abs(offset)}";
+        return $"**CIS severity {Signed(score)} ({level})** on a −8 to +8 scale = Criticality {criticality} + Lethality {lethality} − System countermeasures {system} − Network countermeasures {network}{offsetText}";
+    }
+
+    private static string Signed(int value) => value > 0 ? $"+{value}" : value < 0 ? $"−{-value}" : "0";
 
     private static string ScoreLevel(int score) => score switch
     {
