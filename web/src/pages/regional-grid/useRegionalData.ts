@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import api from "../../utils/api";
 import { isCurrentNws, STALE_STATUSES, type AffectedSite, type Json, type Location } from "./geo";
@@ -16,7 +16,8 @@ function included(values: string[], excluded: Set<string>) {
 
 /**
  * Regional data shared by the tabs. Queries run only for tabs that use them; NWS and SPC/USGS layers are requested by
- * name and (on the Geospatial tab) scoped to the map viewport. `/regional/compile-map` returns the positional payload
+ * name for the whole region, never scoped to the map viewport, so panning or zooming does not drop layers or impacted
+ * sites. `/regional/compile-map` returns the positional payload
  * `[processedGeo, {}, diagnostics, toggledSites, masterAffectedSites, analytics]`; expired or not-yet-effective CAP
  * messages are dropped client-side against the server clock so expiry applies between polls.
  */
@@ -25,25 +26,11 @@ export function useRegionalData(tab: TabId) {
   const [excludedEvents, setExcludedEvents] = useState<Set<string>>(new Set());
   const [excludedTypes, setExcludedTypes] = useState<Set<string>>(new Set());
   const [excludedPriorities, setExcludedPriorities] = useState<Set<string>>(new Set());
-  const [viewport, setViewport] = useState<[number, number, number, number] | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const viewportTimer = useRef<number | null>(null);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 10000);
-    return () => {
-      window.clearInterval(timer);
-      if (viewportTimer.current != null) window.clearTimeout(viewportTimer.current);
-    };
-  }, []);
-
-  const onViewportChange = useCallback((bounds: [number, number, number, number]) => {
-    const rounded = bounds.map(value => Number(value.toFixed(3))) as [number, number, number, number];
-    if (viewportTimer.current != null) window.clearTimeout(viewportTimer.current);
-    viewportTimer.current = window.setTimeout(() => {
-      setViewport(current => current && current.every((value, index) => value === rounded[index]) ? current : rounded);
-      viewportTimer.current = null;
-    }, 250);
+    return () => window.clearInterval(timer);
   }, []);
 
   const geospatial = tab === "geospatial";
@@ -51,7 +38,6 @@ export function useRegionalData(tab: TabId) {
   const locationsEnabled = tab !== "alerts";
   const geoMapEnabled = geospatial || analyticsView || tab === "atmos";
   const nwsEnabled = tab !== "matrix";
-  const viewportParam = geospatial && viewport ? viewport.join(",") : "";
 
   const nwsLayers = useMemo(() => {
     const names = new Set<string>();
@@ -77,18 +63,18 @@ export function useRegionalData(tab: TabId) {
     refetchInterval: 120000, staleTime: 60000, refetchOnWindowFocus: false, enabled: locationsEnabled,
   });
   const nwsQuery = useQuery({
-    queryKey: ["regional-nws-layers", nwsLayers, viewportParam],
-    queryFn: () => api.get<Json>("/regional/geojson", { params: { layers: nwsLayers, ...(viewportParam ? { bbox: viewportParam } : {}) } }).then(r => r.data),
+    queryKey: ["regional-nws-layers", nwsLayers],
+    queryFn: () => api.get<Json>("/regional/geojson", { params: { layers: nwsLayers } }).then(r => r.data),
     refetchInterval: 15000, staleTime: 5000, refetchOnWindowFocus: false, placeholderData: keepPreviousData, enabled: nwsEnabled,
   });
   const otherQuery = useQuery({
-    queryKey: ["regional-other-layers", otherLayers, viewportParam],
-    queryFn: () => api.get<Json>("/regional/geojson", { params: { layers: otherLayers, ...(viewportParam ? { bbox: viewportParam } : {}) } }).then(r => r.data),
+    queryKey: ["regional-other-layers", otherLayers],
+    queryFn: () => api.get<Json>("/regional/geojson", { params: { layers: otherLayers } }).then(r => r.data),
     refetchInterval: 120000, staleTime: 60000, refetchOnWindowFocus: false, placeholderData: keepPreviousData, enabled: geoMapEnabled && otherLayers.length > 0,
   });
   const wildfiresQuery = useQuery({
-    queryKey: ["regional-wildfires", viewportParam],
-    queryFn: () => api.get<Json>("/regional/wildfires", { params: viewportParam ? { bbox: viewportParam } : {} }).then(r => r.data),
+    queryKey: ["regional-wildfires"],
+    queryFn: () => api.get<Json>("/regional/wildfires").then(r => r.data),
     refetchInterval: 300000, staleTime: 120000, refetchOnWindowFocus: false, placeholderData: keepPreviousData, enabled: geospatial && toggles.active_wildfires,
   });
 
@@ -120,7 +106,6 @@ export function useRegionalData(tab: TabId) {
     events: [...selectedEvents].sort(),
     include_analytics: analyticsView,
     feed_versions: Object.fromEntries(Object.entries(geojson?.meta || {}).map(([name, value]) => [name, (value as Json)?.updated_at])),
-    viewport: geospatial ? viewportParam : null,
     sites: sites.map(site => [site.id, site.name, site.lat, site.lon, site.priority]),
   });
   const compileQuery = useQuery({
@@ -129,13 +114,13 @@ export function useRegionalData(tab: TabId) {
       toggles,
       selected_events: selectedEvents,
       include_analytics: analyticsView,
-      viewport_bounds: geospatial ? viewport : undefined,
       map_df: sites.map(site => ({
         Name: site.name, Type: site.loc_type, District: site.district || "Central",
         Priority: site.priority, Lat: site.lat, Lon: site.lon, current_spc_risk: site.current_spc_risk,
       })),
     }).then(r => r.data),
-    enabled: geoMapEnabled && (analyticsView || (geospatial && hasHazardLayer)) && sites.length > 0,
+    // Hazard polygons come from this compile too, so it runs once locations load even when there are no sites.
+    enabled: geoMapEnabled && (analyticsView || (geospatial && hasHazardLayer)) && locationsQuery.isSuccess,
     refetchInterval: geospatial && (toggles.warn || toggles.watch || toggles.oos) ? 15000 : analyticsView ? 30000 : 120000,
     staleTime: 60000, refetchOnWindowFocus: false, placeholderData: keepPreviousData,
   });
@@ -173,7 +158,6 @@ export function useRegionalData(tab: TabId) {
     eventTypes, selectedEvents, toggleEvent: toggleSet(setExcludedEvents),
     types, selectedTypes: included(types, excludedTypes), toggleType: toggleSet(setExcludedTypes),
     priorities, selectedPriorities: included(priorities, excludedPriorities), togglePriority: toggleSet(setExcludedPriorities),
-    onViewportChange,
     locationsLoading: locationsQuery.isLoading,
     sites, geojson, currentTimeMs,
     wildfires: wildfiresQuery.data, wildfiresError: wildfiresQuery.isError, refetchWildfires: wildfiresQuery.refetch,

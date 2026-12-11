@@ -100,7 +100,6 @@ type DeckOverlayProps = Pick<
 >;
 
 interface ConusMapProps extends DeckOverlayProps {
-  onViewportChange?: (bounds: [number, number, number, number]) => void;
   initialViewState?: MapViewState;
   /** Fly the camera here whenever the value changes (initialViewState only applies on mount). */
   focus?: { longitude: number; latitude: number; zoom: number } | null;
@@ -177,7 +176,6 @@ export function ConusMap({
   onHover,
   getTooltip,
   getCursor,
-  onViewportChange,
   initialViewState = DEFAULT_VIEW,
   focus,
   style,
@@ -186,13 +184,6 @@ export function ConusMap({
   const radar = useRadarLayer(useContext(MapRadarContext));
   // Radar is drawn first so the page's layers stay on top.
   const allLayers = useMemo(() => radar ? [radar, ...layers] : layers, [radar, layers]);
-  const reportViewport = (event: { target: MaplibreMap }) => {
-    if (!onViewportChange) return;
-    const bounds = event.target.getBounds();
-    onViewportChange([
-      bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth(),
-    ]);
-  };
   return (
     <MapLibreMap
       // One MapLibre instance moves between pages: a removed map stayed in memory (~10 MB each) and the basemap was re-parsed per visit.
@@ -203,8 +194,6 @@ export function ConusMap({
       renderWorldCopies={false}
       minZoom={3}
       maxZoom={16}
-      onLoad={reportViewport}
-      onMoveEnd={reportViewport}
       style={{ width: "100%", height: "100%", ...style }}
     >
       <DeckGLOverlay layers={allLayers} onClick={onClick} onHover={onHover} getTooltip={getTooltip} getCursor={getCursor} />

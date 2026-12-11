@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { GeoJsonLayer, ScatterplotLayer } from "@deck.gl/layers";
 import type { MapViewState, PickingInfo } from "@deck.gl/core";
-import { CheckCircle2, Layers, MapPin } from "lucide-react";
+import { CheckCircle2, ChevronDown, Layers, MapPin } from "lucide-react";
 import { Panel } from "../../components/ui/PageShell";
 import { Badge } from "../../components/ui/Badge";
 import { EmptyState } from "../../components/ui/Data";
@@ -11,9 +11,11 @@ import { formatInChicago } from "../../utils/timezone";
 import { cx } from "../../utils/cx";
 import { buildFeatureIndex, formatFireDate, plainText, pointInPolygon, priorityTier, SPC_FILL, type Json, type RGBA } from "./geo";
 import type { LayerKey, RegionalData } from "./useRegionalData";
+import { Button } from "../../components/ui/Button";
 
 // Fills the viewport below the status bar, so scrolling past the controls leaves only the map and impacted sites on screen.
 const MAP_HEIGHT = "max(460px, calc(100dvh - 6.5rem))";
+const CONTROLS_OPEN_KEY = "noc_regional_layers_open";
 const INITIAL_VIEW: MapViewState = { latitude: 34.8, longitude: -92.2, zoom: 5.5, pitch: 0 };
 /** Map layer toggles. `swatch` is a CSS background approximating the layer's colors on the map (NWS fills vary by event). */
 type LayerOption = { key: LayerKey; label: string; hint: string; swatch: string };
@@ -34,7 +36,14 @@ export function GeospatialTab({ data }: { data: RegionalData }) {
   const { toggles, geojson, processedGeo, affectedSites, wildfires, sites } = data;
   const spcDay1 = geojson?.spc_day1;
   const [radarLoop, setRadarLoop] = useState(false);
-  const activeLayers = [...WEATHER_LAYERS, ...FIRE_LAYERS].filter(layer => toggles[layer.key]).length;
+  const onLayers = [...WEATHER_LAYERS, ...FIRE_LAYERS].filter(layer => toggles[layer.key]);
+  const activeLayers = onLayers.length;
+  // Collapsed state is remembered per browser.
+  const [controlsOpen, setControlsOpen] = useState(() => localStorage.getItem(CONTROLS_OPEN_KEY) !== "0");
+  const toggleControls = () => {
+    localStorage.setItem(CONTROLS_OPEN_KEY, controlsOpen ? "0" : "1");
+    setControlsOpen(!controlsOpen);
+  };
 
   const earthquakes = useMemo(() => {
     const seen = new Set<string>();
@@ -201,30 +210,39 @@ export function GeospatialTab({ data }: { data: RegionalData }) {
             <LayerToggle label="Precipitation loop" hint="Animated RainViewer radar panel below the map" swatch="linear-gradient(90deg, rgb(115 189 179), rgb(131 169 202))"
               checked={radarLoop} onChange={() => setRadarLoop(value => !value)} />
             <Badge tone={activeLayers ? "info" : "neutral"}>{activeLayers} on</Badge>
+            <Button size="icon-sm" variant="ghost" aria-expanded={controlsOpen} aria-controls="regional-layer-controls"
+              aria-label={controlsOpen ? "Collapse layers and filters" : "Expand layers and filters"} onClick={toggleControls}
+              icon={ChevronDown} className={cx("transition-transform", controlsOpen && "rotate-180")} />
           </div>
         }>
-        <div className="flex flex-wrap gap-x-6 gap-y-3">
-          <LayerGroup title="Weather" layers={WEATHER_LAYERS} data={data} />
-          <LayerGroup title="Fire and geologic" layers={FIRE_LAYERS} data={data} />
-        </div>
-        {(toggles.active_wildfires || toggles.earthquakes) && (
-          <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[11px] text-fg-secondary">
-            {toggles.active_wildfires && <li>Solid red outlines are reported fire perimeters; dashed orange areas are estimated satellite footprints.</li>}
-            {toggles.earthquakes && <li>Earthquakes: blue M2–3, yellow M3–4, orange M4–5, red M5+.</li>}
-          </ul>
+        {!controlsOpen ? (
+          <p className="text-[11px] text-fg-muted">{activeLayers ? `On: ${onLayers.map(layer => layer.label).join(", ")}` : "No map layers on."}</p>
+        ) : (
+          <div id="regional-layer-controls">
+            <div className="flex flex-wrap gap-x-6 gap-y-3">
+              <LayerGroup title="Weather" layers={WEATHER_LAYERS} data={data} />
+              <LayerGroup title="Fire and geologic" layers={FIRE_LAYERS} data={data} />
+            </div>
+            {(toggles.active_wildfires || toggles.earthquakes) && (
+              <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[11px] text-fg-secondary">
+                {toggles.active_wildfires && <li>Solid red outlines are reported fire perimeters; dashed orange areas are estimated satellite footprints.</li>}
+                {toggles.earthquakes && <li>Earthquakes: blue M2–3, yellow M3–4, orange M4–5, red M5+.</li>}
+              </ul>
+            )}
+            <div className="mt-4 grid gap-4 border-t border-line pt-4 md:grid-cols-3">
+              <ChipGroup label="Hazard types" values={data.eventTypes} selected={data.selectedEvents} onToggle={data.toggleEvent} empty="No active hazards to filter." />
+              <ChipGroup label="Facility types" values={data.types} selected={data.selectedTypes} onToggle={data.toggleType} />
+              <ChipGroup label="Priority" values={data.priorities} selected={data.selectedPriorities} onToggle={data.togglePriority} format={value => `P${value.replace(/^P/i, "")}`} />
+            </div>
+          </div>
         )}
-        <div className="mt-4 grid gap-4 border-t border-line pt-4 md:grid-cols-3">
-          <ChipGroup label="Hazard types" values={data.eventTypes} selected={data.selectedEvents} onToggle={data.toggleEvent} empty="No active hazards to filter." />
-          <ChipGroup label="Facility types" values={data.types} selected={data.selectedTypes} onToggle={data.toggleType} />
-          <ChipGroup label="Priority" values={data.priorities} selected={data.selectedPriorities} onToggle={data.togglePriority} format={value => `P${value.replace(/^P/i, "")}`} />
-        </div>
       </Panel>
 
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px] 3xl:grid-cols-[minmax(0,1fr)_380px]" style={{ "--map-h": MAP_HEIGHT } as React.CSSProperties}>
         <div className="grid min-w-0 gap-4">
           <div className="relative">
             <MapContainer height={MAP_HEIGHT} radar>
-              <ConusMap layers={layers} initialViewState={INITIAL_VIEW} onHover={onHover} onViewportChange={data.onViewportChange} />
+              <ConusMap layers={layers} initialViewState={INITIAL_VIEW} onHover={onHover} />
               {hover && (
                 <div className="pointer-events-none absolute z-30 grid max-h-72 max-w-80 gap-0.5 overflow-hidden rounded-sm border border-line bg-card px-3 py-2 text-[11px] text-fg shadow-lg"
                   style={{ left: hover.x + 12, top: hover.y - 8 }}>
