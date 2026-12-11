@@ -56,19 +56,22 @@ export function EmailContactsSection({ canManage }: { canManage: boolean }) {
 function Directories({ data, canManage }: { data: ContactsResponse; canManage: boolean }) {
   const [fiber, setFiber] = useState(() => normalizeFiber(data.fiber || []));
   const [onpage, setOnpage] = useState(() => data.onpage || []);
+  // Save is offered only when a table differs from what the server last returned.
+  const [savedFiber, setSavedFiber] = useState(fiber);
+  const [savedOnpage, setSavedOnpage] = useState(onpage);
 
   const fiberSave = useMutation({
     mutationFn: (rows: FiberContact[]) => api.put<{ contacts: FiberContact[] }>("/admin/email-contacts/fiber", {
       contacts: rows.map(({ name, company, email, phone }) => ({ name, company, email, phone: phone || null })),
     }).then(response => response.data),
-    onSuccess: result => { setFiber(normalizeFiber(result.contacts)); toast({ tone: "success", title: "Fiber contacts saved" }); },
+    onSuccess: result => { setFiber(normalizeFiber(result.contacts)); setSavedFiber(normalizeFiber(result.contacts)); toast({ tone: "success", title: "Fiber contacts saved" }); },
     onError: failed("Fiber contacts not saved"),
   });
   const onpageSave = useMutation({
     mutationFn: (rows: OnpageContact[]) => api.put<{ contacts: OnpageContact[] }>("/admin/email-contacts/onpage", {
       contacts: rows.map(({ department, email }) => ({ department, email })),
     }).then(response => response.data),
-    onSuccess: result => { setOnpage(result.contacts); toast({ tone: "success", title: "ONPAGE contacts saved" }); },
+    onSuccess: result => { setOnpage(result.contacts); setSavedOnpage(result.contacts); toast({ tone: "success", title: "ONPAGE contacts saved" }); },
     onError: failed("ONPAGE contacts not saved"),
   });
   const fiberImport = useMutation({
@@ -76,6 +79,7 @@ function Directories({ data, canManage }: { data: ContactsResponse; canManage: b
       api.post<ImportResult<FiberContact>>("/admin/email-contacts/fiber/import", { csv_text: csvText, mode }).then(response => response.data),
     onSuccess: result => {
       setFiber(normalizeFiber(result.rows));
+      setSavedFiber(normalizeFiber(result.rows));
       toast({ tone: "success", title: "Fiber CSV imported", message: importSummary(result) });
     },
     onError: failed("Fiber CSV not imported"),
@@ -85,6 +89,7 @@ function Directories({ data, canManage }: { data: ContactsResponse; canManage: b
       api.post<ImportResult<OnpageContact>>("/admin/email-contacts/onpage/import", { csv_text: csvText, mode }).then(response => response.data),
     onSuccess: result => {
       setOnpage(result.rows);
+      setSavedOnpage(result.rows);
       toast({ tone: "success", title: "ONPAGE CSV imported", message: importSummary(result) });
     },
     onError: failed("ONPAGE CSV not imported"),
@@ -103,6 +108,7 @@ function Directories({ data, canManage }: { data: ContactsResponse; canManage: b
         canManage={canManage}
         pending={fiberSave.isPending || fiberImport.isPending}
         onSave={() => fiberSave.mutate(fiber)}
+        dirty={JSON.stringify(fiber) !== JSON.stringify(savedFiber)}
         csv={{ filename: "fiber-email-contacts", headers: ["name", "company", "email", "phone"] }}
         onExport={() => downloadCsv("fiber-email-contacts.csv", ["name", "company", "email", "phone"], fiber.map(row => [row.name, row.company, row.email, row.phone]))}
         onImport={(csvText, mode) => fiberImport.mutate({ csvText, mode })}
@@ -118,6 +124,7 @@ function Directories({ data, canManage }: { data: ContactsResponse; canManage: b
         canManage={canManage}
         pending={onpageSave.isPending || onpageImport.isPending}
         onSave={() => onpageSave.mutate(onpage)}
+        dirty={JSON.stringify(onpage) !== JSON.stringify(savedOnpage)}
         csv={{ filename: "onpage-email-contacts", headers: ["department", "email"] }}
         onExport={() => downloadCsv("onpage-email-contacts.csv", ["department", "email"], onpage.map(row => [row.department, row.email]))}
         onImport={(csvText, mode) => onpageImport.mutate({ csvText, mode })}
@@ -131,7 +138,7 @@ function importSummary(result: { mode: CsvImportMode; total: number; added: numb
 }
 
 /** Editable contact table; inputs are read-only for viewers. */
-function ContactTable<T extends { id?: number }>({ title, description, emptyMessage, columns, rows, setRows, blank, canManage, pending, onSave, csv, onExport, onImport }: {
+function ContactTable<T extends { id?: number }>({ title, description, emptyMessage, columns, rows, setRows, blank, canManage, pending, onSave, dirty, csv, onExport, onImport }: {
   title: string;
   description: string;
   emptyMessage: string;
@@ -142,6 +149,7 @@ function ContactTable<T extends { id?: number }>({ title, description, emptyMess
   canManage: boolean;
   pending: boolean;
   onSave: () => void;
+  dirty: boolean;
   /** CSV file name stem and import columns, for the blank template. */
   csv: { filename: string; headers: string[] };
   onExport: () => void;
@@ -167,7 +175,7 @@ function ContactTable<T extends { id?: number }>({ title, description, emptyMess
         <div className="flex flex-wrap gap-2 border-b border-line px-5 py-3">
           {/* New rows go first so they appear next to the button on a long list. */}
           <Button size="sm" icon={Plus} disabled={pending} onClick={() => setRows(current => [{ ...blank }, ...current])}>Add contact</Button>
-          <Button size="sm" variant="primary" icon={Save} loading={pending} onClick={onSave}>Save contacts</Button>
+          <Button size="sm" variant="primary" icon={Save} loading={pending} disabled={!dirty} onClick={onSave}>Save contacts</Button>
         </div>
       )}
       <Table minWidth={560}>

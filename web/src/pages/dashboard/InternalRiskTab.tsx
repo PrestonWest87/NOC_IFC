@@ -51,6 +51,8 @@ export function InternalRiskTab({ briefs, canGenerateSnapshot, canGenerateBrief,
 
   const level = asRiskLevel(risk?.risk_level);
   const empty = !risk || risk.status === "empty";
+  // With no inventory the score is only the baseline (often negative on the signed CIS scale), so do not show it.
+  const noAssets = !empty && (risk.total_assets ?? 0) === 0;
   const history = (historyQuery.data ?? []).map(point => ({ time: point.timestamp ? chicagoDateString(new Date(point.timestamp)) : "", score: point.score ?? 0 }));
   const recalc = canGenerateSnapshot && <Button size="sm" icon={RotateCw} loading={generate.isPending} onClick={() => generate.mutate()}>Recalculate</Button>;
 
@@ -69,11 +71,18 @@ export function InternalRiskTab({ briefs, canGenerateSnapshot, canGenerateBrief,
             <div className="flex items-center gap-5">
               <div>
                 <span className="text-[10px] font-semibold tracking-[.12em] text-fg-muted uppercase">Internal asset posture · CIS</span>
-                <div className="mt-1 flex items-baseline gap-2">
-                  <strong className={cx("text-2xl font-semibold tracking-tight", level ? RISK_TEXT[level] : "text-fg")}>{risk.risk_level ?? "Unknown"}</strong>
-                  {level && <span className="text-xs text-fg-secondary">{RISK_INFO[level].name}</span>}
-                  <span className="font-mono text-sm text-fg-secondary">[{risk.score}]</span>
-                </div>
+                {noAssets ? (
+                  <div className="mt-1">
+                    <strong className="text-lg font-semibold text-fg">No assets loaded</strong>
+                    <p className="text-xs text-fg-secondary">Import hardware and software inventory in Administration → Internal assets.</p>
+                  </div>
+                ) : (
+                  <div className="mt-1 flex items-baseline gap-2">
+                    <strong className={cx("text-2xl font-semibold tracking-tight", level ? RISK_TEXT[level] : "text-fg")}>{risk.risk_level ?? "Unknown"}</strong>
+                    {level && <span className="text-xs text-fg-secondary">{RISK_INFO[level].name}</span>}
+                    <span className="font-mono text-sm text-fg-secondary">[{risk.score}]</span>
+                  </div>
+                )}
               </div>
               <span className="hidden h-10 w-px bg-line lg:block" aria-hidden />
               <p className="inline-flex items-center gap-1.5 text-xs text-fg-secondary"><Clock className="size-3.5" aria-hidden />Updated {formatInChicago(risk.timestamp)} · recalculated every 2 hours</p>
@@ -88,11 +97,11 @@ export function InternalRiskTab({ briefs, canGenerateSnapshot, canGenerateBrief,
             </div>
           </section>
 
-          <Panel title={<span className="inline-flex items-center gap-2"><TrendingUp className="size-4 text-fg-muted" aria-hidden />Risk score history</span>} description="CIS risk score · last 28 days">
+          {!noAssets && <Panel title={<span className="inline-flex items-center gap-2"><TrendingUp className="size-4 text-fg-muted" aria-hidden />Risk score history</span>} description="CIS risk score · last 28 days">
             {historyQuery.isLoading ? <Skeleton className="h-60" /> : history.length === 0
               ? <EmptyState icon={TrendingUp} title="No history yet" />
               : <TrendChart data={history} xKey="time" series={[{ key: "score", name: "CIS risk score", color: "var(--accent-red)" }]} height={240} />}
-          </Panel>
+          </Panel>}
 
           <div className="grid gap-5 2xl:grid-cols-2">
             <AssetTable kind="hardware" data={risk.hw_data} />

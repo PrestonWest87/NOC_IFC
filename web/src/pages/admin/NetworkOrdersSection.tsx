@@ -60,6 +60,9 @@ export function NetworkOrdersSection({ canManage }: { canManage: boolean }) {
 
 function Records({ initial, canManage }: { initial: NetworkOrderRow[]; canManage: boolean }) {
   const [records, setRecords] = useState(initial);
+  // Save is offered only when the rows differ from what the server last returned.
+  const [saved, setSaved] = useState(initial);
+  const dirty = JSON.stringify(records) !== JSON.stringify(saved);
 
   const save = useMutation({
     mutationFn: (rows: NetworkOrderRow[]) => api.put<{ records: NetworkOrderRow[] }>("/admin/network-orders", {
@@ -67,7 +70,7 @@ function Records({ initial, canManage }: { initial: NetworkOrderRow[]; canManage
         a_location, z_location, circuit_network_order_id, company, associated_circuit_network_order_ids,
       })),
     }).then(response => response.data),
-    onSuccess: result => { setRecords(result.records); toast({ tone: "success", title: "Network orders and circuits saved" }); },
+    onSuccess: result => { setRecords(result.records); setSaved(result.records); toast({ tone: "success", title: "Network orders and circuits saved" }); },
     onError: error => toast({ tone: "danger", title: "Records not saved", message: getApiErrorMessage(error) }),
   });
   const importCsv = useMutation({
@@ -75,6 +78,7 @@ function Records({ initial, canManage }: { initial: NetworkOrderRow[]; canManage
       api.post<ImportResult>("/admin/network-orders/import", { csv_text: csvText, mode }).then(response => response.data),
     onSuccess: result => {
       setRecords(result.rows);
+      setSaved(result.rows);
       toast({ tone: "success", title: "CSV imported", message: result.mode === "replace" ? `Replaced with ${result.total} rows.` : `${result.added} added, ${result.updated} updated.` });
     },
     onError: error => toast({ tone: "danger", title: "CSV not imported", message: getApiErrorMessage(error) }),
@@ -169,7 +173,7 @@ function Records({ initial, canManage }: { initial: NetworkOrderRow[]; canManage
         <div className="flex flex-wrap gap-2 border-b border-line px-5 py-3">
           {/* New rows go first so they appear next to the button on a long list. */}
           <Button size="sm" icon={Plus} disabled={pending} onClick={() => setRecords(rows => [{ ...EMPTY_ROW }, ...rows])}>Add record</Button>
-          <Button size="sm" variant="primary" icon={Save} loading={save.isPending} disabled={importCsv.isPending} onClick={() => save.mutate(records)}>Save records</Button>
+          <Button size="sm" variant="primary" icon={Save} loading={save.isPending} disabled={importCsv.isPending || !dirty} onClick={() => save.mutate(records)}>Save records</Button>
         </div>
       )}
       <Table minWidth={1100} compact>

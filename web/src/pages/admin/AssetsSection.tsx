@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Cpu, Download, Server, type LucideIcon } from "lucide-react";
 import { SectionHeader } from "../../components/ui/SectionNav";
 import { Panel } from "../../components/ui/PageShell";
 import { Button } from "../../components/ui/Button";
-import { Notice } from "../../components/ui/Badge";
+import { Badge, Notice } from "../../components/ui/Badge";
 import { CsvImportControl } from "../../components/CsvImportControl";
 import api, { getApiErrorMessage } from "../../utils/api";
 import { csvSafe, downloadCsv } from "../../utils/csv";
@@ -48,11 +48,13 @@ function AssetCsv({ icon: Icon, title, kind, endpoint, columns, requirement, exp
   exportRows: () => Promise<[string, string[], unknown[][]]>;
 }) {
   const queryClient = useQueryClient();
+  const inventory = useQuery({ queryKey: ["admin-assets", endpoint], queryFn: () => api.get<unknown[]>(endpoint).then(response => response.data) });
   const upload = useMutation({
     mutationFn: (csvText: string) => api.post<{ message?: string }>(endpoint, { csv_body: csvText }),
     onSuccess: response => {
       toast({ tone: "success", title: `${kind} assets imported`, message: response.data?.message });
       queryClient.invalidateQueries({ queryKey: ["settings-config"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-assets", endpoint] });
     },
     onError: error => toast({ tone: "danger", title: `${kind} assets not imported`, message: getApiErrorMessage(error) }),
   });
@@ -67,7 +69,8 @@ function AssetCsv({ icon: Icon, title, kind, endpoint, columns, requirement, exp
 
   return (
     <Panel title={<span className="inline-flex items-center gap-2"><Icon className="size-4 text-fg-muted" aria-hidden />{title}</span>}
-      description={<>CSV with {requirement}. Importing replaces the whole {kind.toLowerCase()} inventory; export first to keep a copy.</>}>
+      description={<>CSV with {requirement}. Importing replaces the whole {kind.toLowerCase()} inventory; export first to keep a copy.</>}
+      action={inventory.data && <Badge tone={inventory.data.length ? "info" : "neutral"}>{inventory.data.length} loaded</Badge>}>
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" icon={Download} onClick={() => { void exportCsv(); }} className="h-9">Export CSV</Button>
         <CsvImportControl label={`${kind} assets`} mergeOnly pending={upload.isPending} onImport={csvText => upload.mutate(csvText)}
