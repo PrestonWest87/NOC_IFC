@@ -166,6 +166,6 @@ public sealed class AiopsTicketCommandsTests
         public Task<IReadOnlyList<MonitoredLocationContactEntry>?> GetSiteContactsAsync(int locationId, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<MonitoredLocationContactEntry>?>(null);
         public Task<IReadOnlyList<MonitoredLocationContactEntry>?> ReplaceSiteContactsAsync(int locationId, IReadOnlyList<MonitoredLocationContactValue> contacts, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<MonitoredLocationContactEntry>?>(null);
         public Task<int> ImportLocationsAsync(IReadOnlyList<MonitoredLocationImportRow> locations, string mode, AuthenticatedUser actor, CancellationToken cancellationToken) => Task.FromResult(0);
-        public Task UpdateLocationsAsync(IReadOnlyList<MonitoredLocationEditRow> locations, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task UpdateLocationsAsync(IReadOnlyList<MonitoredLocationEditRow> locations, IReadOnlyCollection<int> removeIds, AuthenticatedUser actor, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 }

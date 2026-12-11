@@ -175,31 +175,73 @@ public sealed class SqliteFacilityDirectoryStore(SqliteConnectionFactory connect
                 lookup.Parameters.AddWithValue("$name", name);
                 id = Convert.ToInt32(await lookup.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
             }
-            await SqliteResourceStore.ReturnSiteReferencesToHomeBaseAsync(
-                connection, transaction, id, $"site \"{name}\" was removed by a site import", actor, cancellationToken);
-            await using var delete = connection.CreateCommand();
-            delete.Transaction = transaction;
-            delete.CommandText = """
-                DELETE FROM monitored_location_contacts WHERE monitored_location_id = $id;
-                DELETE FROM resource_site_statuses WHERE site_id = $id;
-                DELETE FROM monitored_locations WHERE id = $id;
-                """;
-            delete.Parameters.AddWithValue("$id", id);
-            await delete.ExecuteNonQueryAsync(cancellationToken);
+            await DeleteSiteAsync(connection, transaction, id, "was removed by a site import", actor, cancellationToken);
         }
+    }
+
+    /// <summary>Returns the site's equipment and personnel to home base (audited), then deletes its contacts, status, and row.</summary>
+    private static async Task DeleteSiteAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        int id,
+        string reason,
+        AuthenticatedUser actor,
+        CancellationToken cancellationToken)
+    {
+        object? found;
+        await using (var lookup = connection.CreateCommand())
+        {
+            lookup.Transaction = transaction;
+            lookup.CommandText = "SELECT name FROM monitored_locations WHERE id = $id";
+            lookup.Parameters.AddWithValue("$id", id);
+            found = await lookup.ExecuteScalarAsync(cancellationToken);
+        }
+        if (found is null) return;
+        await SqliteResourceStore.ReturnSiteReferencesToHomeBaseAsync(
+            connection, transaction, id, $"site \"{found as string}\" {reason}", actor, cancellationToken);
+        await using var delete = connection.CreateCommand();
+        delete.Transaction = transaction;
+        delete.CommandText = """
+            DELETE FROM monitored_location_contacts WHERE monitored_location_id = $id;
+            DELETE FROM resource_site_statuses WHERE site_id = $id;
+            DELETE FROM monitored_locations WHERE id = $id;
+            """;
+        delete.Parameters.AddWithValue("$id", id);
+        await delete.ExecuteNonQueryAsync(cancellationToken);
     }
 
     public async Task UpdateLocationsAsync(
         IReadOnlyList<MonitoredLocationEditRow> locations,
+        IReadOnlyCollection<int> removeIds,
+        AuthenticatedUser actor,
         CancellationToken cancellationToken)
     {
         await using var connection = connections.Create();
         await connection.OpenAsync(cancellationToken);
         using var transaction = connection.BeginTransaction();
+        foreach (var id in removeIds.Distinct())
+        {
+            await DeleteSiteAsync(connection, transaction, id, "was removed in Facilities", actor, cancellationToken);
+        }
         foreach (var update in locations)
         {
             if (update.Id is null)
             {
+                var newName = update.Name!.Trim();
+                await using (var exists = connection.CreateCommand())
+                {
+                    exists.Transaction = transaction;
+                    exists.CommandText = "SELECT 1 FROM monitored_locations WHERE name = $name";
+                    exists.Parameters.AddWithValue("$name", newName);
+                    if (await exists.ExecuteScalarAsync(cancellationToken) is not null)
+                    {
+                        throw new ArgumentException($"A location named \"{newName}\" already exists.");
+                    }
+                }
+                await InsertLocationAsync(
+                    connection, transaction, newName, update.Latitude!.Value, update.Longitude!.Value,
+                    FirstTruthy(update.LocationType, update.Type) ?? "General", FirstTruthy(update.District) ?? "Central",
+                    FirstTruthy(update.Priority) ?? "P3-Moderate", cancellationToken);
                 continue;
             }
             string? name;

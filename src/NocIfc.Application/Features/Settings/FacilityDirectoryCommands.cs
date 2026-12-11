@@ -83,14 +83,20 @@ public sealed class FacilityDirectoryCommands(IFacilityDirectoryStore facilities
 
     public Task UpdateLocationsAsync(
         IReadOnlyList<MonitoredLocationEditRow> locations,
+        IReadOnlyCollection<int> removeIds,
+        AuthenticatedUser actor,
         CancellationToken cancellationToken)
     {
         for (var index = 0; index < locations.Count; index++)
         {
             var row = locations[index];
             LocationRules.Validate(index, row.Name, row.Latitude, row.Longitude, row.Priority);
+            if (row.Id is null && (string.IsNullOrWhiteSpace(row.Name) || row.Latitude is null || row.Longitude is null))
+            {
+                throw new ArgumentException($"Row {index + 1}: a new location needs a name, latitude, and longitude.");
+            }
         }
-        return facilities.UpdateLocationsAsync(locations, cancellationToken);
+        return facilities.UpdateLocationsAsync(locations, removeIds, actor, cancellationToken);
     }
 }
 

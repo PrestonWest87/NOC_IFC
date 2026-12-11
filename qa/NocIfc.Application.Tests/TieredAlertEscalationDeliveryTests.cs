@@ -127,7 +127,7 @@ public sealed class TieredAlertEscalationDeliveryTests
             Task.FromResult<IReadOnlyList<MonitoredLocationContactEntry>?>(null);
         public Task<int> ImportLocationsAsync(IReadOnlyList<MonitoredLocationImportRow> locations, string mode, AuthenticatedUser actor, CancellationToken cancellationToken) =>
             Task.FromResult(0);
-        public Task UpdateLocationsAsync(IReadOnlyList<MonitoredLocationEditRow> locations, CancellationToken cancellationToken) =>
+        public Task UpdateLocationsAsync(IReadOnlyList<MonitoredLocationEditRow> locations, IReadOnlyCollection<int> removeIds, AuthenticatedUser actor, CancellationToken cancellationToken) =>
             Task.CompletedTask;
     }
 

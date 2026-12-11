@@ -196,6 +196,8 @@ public sealed class WfcaWildfireClientTests
             CancellationToken cancellationToken) => Task.FromResult(0);
         public Task UpdateLocationsAsync(
             IReadOnlyList<MonitoredLocationEditRow> locations,
+            IReadOnlyCollection<int> removeIds,
+            AuthenticatedUser actor,
             CancellationToken cancellationToken) => Task.CompletedTask;
     }
 }

@@ -562,8 +562,8 @@ Administrator-only CSV import with JSON body `{csv_text,mode?}` (`merge` by Circ
 ### POST /admin/location/import?mode=add|upsert|replace
 Body: array of location dicts (the Facilities & sites page also builds this array from a CSV with columns `name, loc_type, district, priority, lat, lon`). Sites are matched by exact name. `add` inserts new names only; `upsert` also updates matching sites. `replace` upserts the file and then deletes only the sites whose names are missing from it: surviving sites keep their IDs, contacts, maintenance state, and Resource Management links, and contacts of removed sites are deleted. Equipment and techs at a removed site return to the Resource Management home base (deployed equipment goes into `MAINTENANCE`), and a removed home-base site resets the home base to LR Campus; each move is audited. Rows without a name or coordinates are skipped (and therefore count as missing in `replace`). Returns `{status, mode, count}`.
 
-### PUT /admin/location
-Body: array of edited location records (`list[dict]`).
+### PUT /admin/location?remove={id}&remove={id}
+Body: array of location records. Rows with an `id` are updated; rows without one are inserted and need `name`, `lat`, and `lon` (missing type, district, and priority default to `General`, `Central`, `P3-Moderate`; a name that already exists returns `400`). Each `remove` id is deleted the way a `replace` import deletes a missing site: its contacts and Resource Allocation status go, and equipment and techs there return to the home base (audited). Inserts, updates, and removals run in one transaction.
 
 Both location writes validate every row before saving anything: `lat` must be within -90..90, `lon` within -180..180, and a non-empty `priority` must start with `P1`–`P5` (labels such as `P3-Moderate` are kept as typed). The first failing row returns `400` with `detail` naming the row, for example `Row 2 (Site B): latitude must be between -90 and 90.` The Facilities editor applies the same rules, marks the bad cells, and does not submit.
 

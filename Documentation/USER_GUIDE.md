@@ -211,6 +211,8 @@ Shown in the sidebar to administrators and to roles with the `Settings & Admin` 
 
 Facilities & sites (locations), Resource Allocation (techs and equipment), Email contacts, Network orders & circuits, Internal assets, RSS sources (keywords and feeds), and Application settings (risk scoring and scheduler timing) each have **Export CSV**, **Import CSV**, and **Template**. **Template** downloads a blank file with the right columns; for risk scoring and scheduler timing it lists every setting or job so you only fill in the values to change. An export can be edited in a spreadsheet and imported back. If a row is invalid the import stops and names the row.
 
+In Facilities & sites, **Edit locations** also adds a single site (**Add location**: a name, latitude, and longitude are required) and removes sites with each row's trash button (the undo button keeps the row). Nothing changes until **Save changes**; when sites are removed, saving asks for confirmation first because their contacts are deleted and equipment and techs there return to the home base.
+
 - **Locations** (`name, loc_type, district, priority, lat, lon`): choose Add new only, Update existing, or Replace all, as for JSON files. Sites match by name.
 - **Internal assets**: importing replaces the whole software or hardware inventory, so export first to keep a copy.
 - **RSS keywords** (`word, weight`) and **feeds** (`url, name`): new rows are added, an existing word gets the new weight, an existing URL gets the new name; nothing is deleted.

@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ScatterplotLayer } from "@deck.gl/layers";
 import type { PickingInfo } from "@deck.gl/core";
-import { ArrowDown, ArrowUp, ArrowUpDown, Download, FileDown, MapPin, RefreshCw, Save, Search, Undo2, Upload, Users, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Download, FileDown, MapPin, Plus, RefreshCw, Save, Search, Trash2, Undo2, Upload, Users, X } from "lucide-react";
 import { ConusMap } from "../../components/ConusMap";
 import { SectionHeader } from "../../components/ui/SectionNav";
 import { Panel } from "../../components/ui/PageShell";
@@ -210,8 +210,14 @@ const NUMERIC_SORT = new Set<SortKey>(["lat", "lon", "id"]);
 const text = (value: unknown) => String(value ?? "").trim();
 /** Priority as a number ("P1", "1" → 1); blank sorts last. */
 /** Mirrors the server's LocationRules so bad cells are flagged before saving. */
-function locationErrors(row: Location): Partial<Record<"lat" | "lon" | "priority", string>> {
-  const errors: Partial<Record<"lat" | "lon" | "priority", string>> = {};
+function locationErrors(row: Location): Partial<Record<"name" | "lat" | "lon" | "priority", string>> {
+  const errors: Partial<Record<"name" | "lat" | "lon" | "priority", string>> = {};
+  if (row.id == null) {
+    // A new location is inserted only with a name and coordinates (the server checks the same).
+    if (!text(row.name).trim()) errors.name = "A new location needs a name.";
+    if (row.lat == null) errors.lat = "A new location needs a latitude.";
+    if (row.lon == null) errors.lon = "A new location needs a longitude.";
+  }
   const lat = row.lat == null ? null : Number(row.lat);
   const lon = row.lon == null ? null : Number(row.lon);
   if (lat != null && !(lat >= -90 && lat <= 90)) errors.lat = "Latitude must be between -90 and 90.";
@@ -250,8 +256,11 @@ function EditTable({ initial }: { initial: Location[] }) {
   const [coordinates, setCoordinates] = useState<"all" | "missing" | "present">("all");
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "name", dir: 1 });
 
+  const [removed, setRemoved] = useState<Set<number>>(() => new Set());
   const save = useMutation({
-    mutationFn: (data: Location[]) => api.put("/admin/location", data),
+    // `remove=1&remove=2`: the API binds repeated keys, not axios's default `remove[]`.
+    mutationFn: (data: { rows: Location[]; remove: number[] }) =>
+      api.put("/admin/location", data.rows, { params: { remove: data.remove }, paramsSerializer: { indexes: null } }),
     onSuccess: () => {
       toast({ tone: "success", title: "Locations saved" });
       queryClient.invalidateQueries({ queryKey: ["admin-locations"] });
@@ -261,12 +270,23 @@ function EditTable({ initial }: { initial: Location[] }) {
 
   const update = (index: number, field: keyof Location, value: unknown) =>
     setRows(current => current.map((row, i) => i === index ? { ...row, [field]: value } : row));
-  const isChanged = (index: number) => JSON.stringify(rows[index]) !== JSON.stringify(initial[index]);
+  const isChanged = (index: number) => removed.has(index) || JSON.stringify(rows[index]) !== JSON.stringify(initial[index]);
   const changedCount = rows.filter((_row, index) => isChanged(index)).length;
-  const errors = useMemo(() => rows.map(locationErrors), [rows]);
+  const errors = useMemo(() => rows.map((row, index) => removed.has(index) ? {} : locationErrors(row)), [rows, removed]);
+  const removeIds = [...removed].map(index => rows[index].id).filter((id): id is number => id != null);
+  const toggleRemoved = (index: number) => setRemoved(current => {
+    const next = new Set(current);
+    if (!next.delete(index)) next.add(index);
+    return next;
+  });
+  const addRow = () => {
+    clearFilters();
+    setSort({ key: "name", dir: 1 });
+    setRows(current => [...current, { name: "", loc_type: "", district: "", priority: "", lat: null, lon: null }]);
+  };
   const submit = () => {
     const index = errors.findIndex(error => Object.keys(error).length > 0);
-    if (index < 0) return save.mutate(rows);
+    if (index < 0) return save.mutate({ rows: rows.filter((_row, i) => !removed.has(i)), remove: removeIds });
     const row = rows[index];
     toast({ tone: "danger", title: "Locations not saved", message: `Row ${index + 1}${row.name ? ` (${row.name})` : ""}: ${Object.values(errors[index])[0]}` });
   };
@@ -284,7 +304,8 @@ function EditTable({ initial }: { initial: Location[] }) {
         && (!priority || text(row.priority) === priority)
         && (coordinates === "all" || (coordinates === "present") === hasCoordinates);
     });
-    return shown.sort((a, b) => compareRows(rows[a], rows[b], sort.key) * sort.dir || a - b);
+    const isNew = (index: number) => (rows[index].id == null ? 0 : 1);
+    return shown.sort((a, b) => isNew(a) - isNew(b) || compareRows(rows[a], rows[b], sort.key) * sort.dir || a - b);
   }, [search, siteType, district, priority, coordinates, sort, rows.length]);
 
   const filtered = Boolean(search || siteType || district || priority || coordinates !== "all");
@@ -292,8 +313,8 @@ function EditTable({ initial }: { initial: Location[] }) {
   const toggleSort = (key: SortKey) => setSort(current => current.key === key ? { key, dir: current.dir === 1 ? -1 : 1 } : { key, dir: 1 });
 
   return (
-    <Panel flush title="Edit locations" description="Adjust names, types, districts, priorities, and coordinates, then save. Select a column heading to sort.">
-      {rows.length === 0 ? <EmptyState title="No locations loaded yet" description="Import a CSV or JSON file to add locations." /> : (
+    <Panel flush title="Edit locations" description="Add, remove, or adjust locations, then save. New rows sort to the top. Select a column heading to sort.">
+      {rows.length === 0 ? <EmptyState title="No locations loaded yet" description="Add a location here, or import a CSV or JSON file." action={<Button size="sm" icon={Plus} onClick={addRow}>Add location</Button>} /> : (
         <>
           <div className="grid gap-3 border-b border-line px-5 py-3">
             <div className="flex flex-wrap items-end gap-2">
@@ -324,9 +345,14 @@ function EditTable({ initial }: { initial: Location[] }) {
               <span className="text-[11px] text-fg-muted" role="status">Showing {view.length} of {rows.length}</span>
               {changedCount > 0 && <Badge tone="warning">{changedCount} unsaved</Badge>}
               <div className="ml-auto flex gap-2">
+                <Button size="sm" icon={Plus} onClick={addRow}>Add location</Button>
                 <Button size="sm" variant="ghost" icon={Undo2} disabled={changedCount === 0 || save.isPending}
-                  onClick={() => setRows(initial.map(location => ({ ...location })))}>Revert</Button>
-                <Button size="sm" variant="primary" icon={Save} loading={save.isPending} disabled={changedCount === 0} onClick={submit}>Save changes</Button>
+                  onClick={() => { setRows(initial.map(location => ({ ...location }))); setRemoved(new Set()); }}>Revert</Button>
+                {removeIds.length > 0
+                  ? <ConfirmButton size="sm" variant="danger" icon={Save} loading={save.isPending} onConfirm={submit}
+                    confirmTitle={`Delete ${removeIds.length} ${removeIds.length === 1 ? "location" : "locations"}?`} confirmLabel="Save and delete"
+                    confirmDescription="Saving deletes the removed locations and their contacts. Equipment and techs at them return to the home base. This cannot be undone.">Save changes</ConfirmButton>
+                  : <Button size="sm" variant="primary" icon={Save} loading={save.isPending} disabled={changedCount === 0} onClick={submit}>Save changes</Button>}
               </div>
             </div>
           </div>
@@ -347,19 +373,20 @@ function EditTable({ initial }: { initial: Location[] }) {
                     </th>
                   ))}
                   <Th>Contacts</Th>
+                  <Th><span className="sr-only">Remove</span></Th>
                 </tr>
               </thead>
               <tbody>
                 {view.length === 0 && (
-                  <tr><Td colSpan={EDIT_COLUMNS.length + 1} className="py-8 text-center text-fg-muted">No locations match these filters.</Td></tr>
+                  <tr><Td colSpan={EDIT_COLUMNS.length + 2} className="py-8 text-center text-fg-muted">No locations match these filters.</Td></tr>
                 )}
                 {view.map(index => {
                   const row = rows[index];
                   const coordinate = (value: string) => value === "" ? null : Number(value);
                   return (
-                    <tr key={row.id ?? `new-${index}`} className={isChanged(index) ? "bg-accent-yellow/5" : undefined}>
+                    <tr key={row.id ?? `new-${index}`} className={cx(isChanged(index) && "bg-accent-yellow/5", removed.has(index) && "opacity-50 [&_input]:line-through")}>
                       <Td className={cx("py-2", isChanged(index) && "shadow-[inset_2px_0_0_var(--accent-yellow)]")}>
-                        <Input aria-label={`Name ${index + 1}`} className="h-8 min-w-56" value={row.name || ""} onChange={e => update(index, "name", e.target.value)} />
+                        <Input aria-label={`Name ${index + 1}`} className="h-8 min-w-56" invalid={Boolean(errors[index].name)} title={errors[index].name} placeholder={row.id == null ? "New location name" : undefined} value={row.name || ""} onChange={e => update(index, "name", e.target.value)} />
                       </Td>
                       <Td className="py-2"><Input aria-label={`Site type ${index + 1}`} className="h-8 min-w-28" value={row.loc_type || ""} onChange={e => update(index, "loc_type", e.target.value)} /></Td>
                       <Td className="py-2"><Input aria-label={`District ${index + 1}`} className="h-8 min-w-28" value={row.district || ""} onChange={e => update(index, "district", e.target.value)} /></Td>
@@ -370,6 +397,11 @@ function EditTable({ initial }: { initial: Location[] }) {
                       <Td className="py-2">
                         <Button size="sm" icon={Users} disabled={row.id == null} aria-label={`Manage contacts for ${row.name || "site"}`}
                           onClick={() => setContactsSite({ id: Number(row.id), name: String(row.name || "Unnamed site") })}>Manage</Button>
+                      </Td>
+                      <Td className="py-2">
+                        {removed.has(index)
+                          ? <Button size="icon-sm" variant="ghost" icon={Undo2} aria-label={`Keep ${row.name || "this location"}`} onClick={() => toggleRemoved(index)} />
+                          : <Button size="icon-sm" variant="ghost" icon={Trash2} aria-label={`Remove ${row.name || "this location"}`} onClick={() => toggleRemoved(index)} />}
                       </Td>
                     </tr>
                   );

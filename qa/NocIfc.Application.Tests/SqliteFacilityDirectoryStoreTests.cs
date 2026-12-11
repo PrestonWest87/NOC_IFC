@@ -103,7 +103,7 @@ public sealed class SqliteFacilityDirectoryStoreTests
 
             await store.UpdateLocationsAsync(
                 [new MonitoredLocationEditRow(updated.Id, "Renamed Site", "FIBER", null, "West", "P3", 0, -85)],
-                CancellationToken.None);
+                [], Admin, CancellationToken.None);
             var edited = (await store.GetLocationsAsync(CancellationToken.None)).Single(location => location.Id == updated.Id);
             Assert.Equal("Renamed Site", edited.Name);
             Assert.Equal("FIBER", edited.LocationType);
@@ -111,6 +111,18 @@ public sealed class SqliteFacilityDirectoryStoreTests
             Assert.Equal("P3", edited.Priority);
             Assert.Equal((double?)40, edited.Latitude);
             Assert.Equal((double?)-85, edited.Longitude);
+
+            // A row without an id is inserted; listed ids are removed with their contacts.
+            await store.UpdateLocationsAsync(
+                [new MonitoredLocationEditRow(null, "Added Site", null, null, null, null, 35.1, -92.2)],
+                [updated.Id], Admin, CancellationToken.None);
+            var afterAdd = await store.GetLocationsAsync(CancellationToken.None);
+            Assert.DoesNotContain(afterAdd, location => location.Id == updated.Id);
+            var added = Assert.Single(afterAdd, location => location.Name == "Added Site");
+            Assert.Equal("P3-Moderate", added.Priority);
+            Assert.Empty(await store.GetSiteContactsAsync(updated.Id, CancellationToken.None) ?? []);
+            await Assert.ThrowsAsync<ArgumentException>(() => store.UpdateLocationsAsync(
+                [new MonitoredLocationEditRow(null, "Added Site", null, null, null, null, 35, -92)], [], Admin, CancellationToken.None));
         }
         finally
         {
