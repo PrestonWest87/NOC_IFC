@@ -102,6 +102,10 @@ function EquipmentTypesPanel() {
 
   return (
     <Panel flush title="Equipment types" description="Types for Resource Allocation equipment. Renaming keeps every item's type; a type in use cannot be deleted.">
+      <form className="flex flex-wrap items-end gap-2 border-b border-line px-5 py-3" onSubmit={event => { event.preventDefault(); if (label.trim()) create.mutate(); }}>
+        <Field label="New type" className="min-w-64 flex-1"><Input maxLength={64} value={label} placeholder="Fuel trailer" onChange={event => setLabel(event.target.value)} /></Field>
+        <Button type="submit" size="sm" icon={Plus} loading={create.isPending} disabled={!label.trim() || pending} className="h-9">Add type</Button>
+      </form>
       {types.isPending ? <div className="p-5"><Skeleton className="h-32" /></div>
         : types.isError ? <div className="p-5"><Notice tone="danger">{getApiErrorMessage(types.error, "Equipment types could not be loaded.")}</Notice></div> : (
         <Table minWidth={560} compact>
@@ -133,10 +137,6 @@ function EquipmentTypesPanel() {
           </tbody>
         </Table>
       )}
-      <form className="flex flex-wrap items-end gap-2 border-t border-line px-5 py-3" onSubmit={event => { event.preventDefault(); if (label.trim()) create.mutate(); }}>
-        <Field label="New type" className="min-w-64 flex-1"><Input maxLength={64} value={label} placeholder="Fuel trailer" onChange={event => setLabel(event.target.value)} /></Field>
-        <Button type="submit" size="sm" icon={Plus} loading={create.isPending} disabled={!label.trim() || pending} className="h-9">Add type</Button>
-      </form>
     </Panel>
   );
 }

@@ -5,7 +5,6 @@ import { CheckCircle2, Layers, MapPin } from "lucide-react";
 import { Panel } from "../../components/ui/PageShell";
 import { Badge } from "../../components/ui/Badge";
 import { EmptyState } from "../../components/ui/Data";
-import { Checkbox } from "../../components/ui/Form";
 import { MapContainer } from "../../components/MapContainer";
 import { ConusMap } from "../../components/ConusMap";
 import { formatInChicago } from "../../utils/timezone";
@@ -14,15 +13,17 @@ import { buildFeatureIndex, formatFireDate, plainText, pointInPolygon, priorityT
 import type { LayerKey, RegionalData } from "./useRegionalData";
 
 const INITIAL_VIEW: MapViewState = { latitude: 34.8, longitude: -92.2, zoom: 5.5, pitch: 0 };
-const WEATHER_LAYERS: { key: LayerKey; label: string }[] = [
-  { key: "warn", label: "Warnings (AR)" },
-  { key: "watch", label: "Watches and advisories (AR)" },
-  { key: "oos", label: "Out-of-state border strip" },
-  { key: "spc", label: "SPC convective outlook" },
+/** Map layer toggles. `swatch` is a CSS background approximating the layer's colors on the map (NWS fills vary by event). */
+type LayerOption = { key: LayerKey; label: string; hint: string; swatch: string };
+const WEATHER_LAYERS: LayerOption[] = [
+  { key: "warn", label: "Warnings", hint: "Arkansas NWS warnings", swatch: "rgb(223 116 120)" },
+  { key: "watch", label: "Watches and advisories", hint: "Arkansas NWS watches, advisories, PDS", swatch: "rgb(215 168 102)" },
+  { key: "oos", label: "Border strip", hint: "Alerts within 50 mi outside Arkansas", swatch: "repeating-linear-gradient(-45deg, rgb(131 169 202) 0 3px, transparent 3px 6px)" },
+  { key: "spc", label: "SPC convective outlook", hint: "Day 1 categorical risk", swatch: "linear-gradient(90deg, rgb(124 205 124), rgb(246 246 123), rgb(230 153 0), rgb(255 0 0))" },
 ];
-const FIRE_LAYERS: { key: LayerKey; label: string }[] = [
-  { key: "active_wildfires", label: "Active wildfires (WFCA)" },
-  { key: "earthquakes", label: "Earthquakes (USGS)" },
+const FIRE_LAYERS: LayerOption[] = [
+  { key: "active_wildfires", label: "Active wildfires", hint: "WFCA perimeters and satellite footprints", swatch: "rgb(255 120 0)" },
+  { key: "earthquakes", label: "Earthquakes", hint: "USGS, magnitude 2 and up", swatch: "linear-gradient(90deg, rgb(131 169 202), rgb(215 168 102), rgb(223 116 120))" },
 ];
 const normalizeId = (value: unknown) => String(value || "").trim().replace(/[{}]/g, "").toLowerCase();
 
@@ -31,6 +32,7 @@ export function GeospatialTab({ data }: { data: RegionalData }) {
   const { toggles, geojson, processedGeo, affectedSites, wildfires, sites } = data;
   const spcDay1 = geojson?.spc_day1;
   const [radarLoop, setRadarLoop] = useState(false);
+  const activeLayers = [...WEATHER_LAYERS, ...FIRE_LAYERS].filter(layer => toggles[layer.key]).length;
 
   const earthquakes = useMemo(() => {
     const seen = new Set<string>();
@@ -191,11 +193,16 @@ export function GeospatialTab({ data }: { data: RegionalData }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[240px_minmax(0,1fr)] 3xl:grid-cols-[250px_minmax(0,1fr)_320px]">
       <aside className="grid gap-4 lg:sticky lg:top-4" aria-label="Layers and filters">
-        <Panel title={<span className="inline-flex items-center gap-2"><Layers className="size-4 text-fg-muted" aria-hidden />Layers</span>}>
+        <Panel title={<span className="inline-flex items-center gap-2"><Layers className="size-4 text-fg-muted" aria-hidden />Layers</span>}
+          action={<Badge tone={activeLayers ? "info" : "neutral"}>{activeLayers} on</Badge>}>
           <div className="grid gap-4">
             <LayerGroup title="Weather" layers={WEATHER_LAYERS} data={data} />
-            <Checkbox label="Precipitation loop panel" checked={radarLoop} onChange={checked => setRadarLoop(checked)} />
             <LayerGroup title="Fire and geologic" layers={FIRE_LAYERS} data={data} />
+            <fieldset className="grid min-w-0 gap-1">
+              <legend className="mb-1.5 text-[10px] font-semibold tracking-[.12em] text-fg-muted uppercase">Panels</legend>
+              <LayerToggle label="Precipitation loop" hint="Animated radar below the map" swatch="linear-gradient(90deg, rgb(115 189 179), rgb(131 169 202))"
+                checked={radarLoop} onChange={() => setRadarLoop(value => !value)} />
+            </fieldset>
             {(toggles.active_wildfires || toggles.earthquakes) && (
               <ul className="grid gap-1 rounded-sm border border-line bg-canvas/40 p-2.5 text-[11px] text-fg-secondary">
                 {toggles.active_wildfires && <li>Solid red outlines are reported fire perimeters; dashed orange areas are estimated satellite footprints.</li>}
@@ -259,12 +266,33 @@ export function GeospatialTab({ data }: { data: RegionalData }) {
   );
 }
 
-function LayerGroup({ title, layers, data }: { title: string; layers: { key: LayerKey; label: string }[]; data: RegionalData }) {
+function LayerGroup({ title, layers, data }: { title: string; layers: LayerOption[]; data: RegionalData }) {
   return (
-    <fieldset className="grid gap-2">
-      <legend className="mb-1 text-[10px] font-semibold tracking-[.12em] text-fg-muted uppercase">{title}</legend>
-      {layers.map(layer => <Checkbox key={layer.key} label={layer.label} checked={data.toggles[layer.key]} onChange={() => data.toggleLayer(layer.key)} />)}
+    <fieldset className="grid min-w-0 gap-1">
+      <legend className="mb-1.5 text-[10px] font-semibold tracking-[.12em] text-fg-muted uppercase">{title}</legend>
+      {layers.map(layer => (
+        <LayerToggle key={layer.key} label={layer.label} hint={layer.hint} swatch={layer.swatch}
+          checked={data.toggles[layer.key]} onChange={() => data.toggleLayer(layer.key)} />
+      ))}
     </fieldset>
+  );
+}
+
+/** One layer row: color swatch, name and description, and a switch. The whole row toggles. */
+function LayerToggle({ label, hint, swatch, checked, onChange }: { label: string; hint: string; swatch: string; checked: boolean; onChange: () => void }) {
+  return (
+    <button type="button" role="switch" aria-checked={checked} onClick={onChange}
+      className={cx("group flex w-full min-w-0 items-center gap-3 rounded-md border px-2.5 py-2 text-left transition-colors",
+        checked ? "border-accent-cyan/40 bg-accent-cyan/8" : "border-transparent hover:bg-surface-raised/70")}>
+      <span aria-hidden className={cx("size-3 shrink-0 rounded-[3px] ring-1 ring-white/15 transition-opacity", !checked && "opacity-45 group-hover:opacity-80")} style={{ background: swatch }} />
+      <span className="min-w-0 flex-1">
+        <span className={cx("block text-[13px] leading-tight", checked ? "font-medium text-fg" : "text-fg-secondary")}>{label}</span>
+        <span className="mt-0.5 block text-[11px] leading-tight text-fg-muted">{hint}</span>
+      </span>
+      <span aria-hidden className={cx("relative h-4 w-7 shrink-0 rounded-full transition-colors", checked ? "bg-accent-cyan" : "bg-line")}>
+        <span className={cx("absolute top-0.5 left-0.5 size-3 rounded-full shadow-sm transition-[translate,background-color] duration-200 ease-snappy", checked ? "translate-x-3 bg-canvas" : "bg-fg-muted")} />
+      </span>
+    </button>
   );
 }
 

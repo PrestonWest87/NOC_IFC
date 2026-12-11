@@ -163,6 +163,13 @@ function ContactTable<T extends { id?: number }>({ title, description, emptyMess
         </div>
       }
     >
+      {canManage && (
+        <div className="flex flex-wrap gap-2 border-b border-line px-5 py-3">
+          {/* New rows go first so they appear next to the button on a long list. */}
+          <Button size="sm" icon={Plus} disabled={pending} onClick={() => setRows(current => [{ ...blank }, ...current])}>Add contact</Button>
+          <Button size="sm" variant="primary" icon={Save} loading={pending} onClick={onSave}>Save contacts</Button>
+        </div>
+      )}
       <Table minWidth={560}>
         <thead>
           <tr>
@@ -198,12 +205,6 @@ function ContactTable<T extends { id?: number }>({ title, description, emptyMess
           {rows.length === 0 && <tr><Td colSpan={columns.length + (canManage ? 1 : 0)} className="py-8 text-center text-fg-muted">{emptyMessage}</Td></tr>}
         </tbody>
       </Table>
-      {canManage && (
-        <div className="flex flex-wrap gap-2 border-t border-line px-5 py-3">
-          <Button size="sm" icon={Plus} disabled={pending} onClick={() => setRows(current => [...current, { ...blank }])}>Add contact</Button>
-          <Button size="sm" variant="primary" icon={Save} loading={pending} onClick={onSave}>Save contacts</Button>
-        </div>
-      )}
     </Panel>
   );
 }
