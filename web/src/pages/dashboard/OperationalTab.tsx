@@ -144,7 +144,8 @@ function ArticleFeed({ title, description, queryKey, endpoint, refreshMs, icon: 
   const queryClient = useQueryClient();
   const articles = useQuery({ queryKey: [queryKey], queryFn: () => api.get<Article[]>(endpoint).then(r => r.data), refetchInterval: refreshMs });
   const refresh = () => ARTICLE_KEYS.forEach(key => queryClient.invalidateQueries({ queryKey: key }));
-  const pin = useMutation({ mutationFn: (id: number) => api.post("/dashboard/articles/toggle-pin", null, { params: { article_id: id } }), onSuccess: refresh,
+  const pin = useMutation({ mutationFn: (article: Article) => api.post("/dashboard/articles/toggle-pin", null, { params: { article_id: article.id } }),
+    onSuccess: (_, article) => { refresh(); toast({ tone: "success", title: article.is_pinned ? "Article unpinned" : "Article pinned" }); },
     onError: error => toast({ tone: "danger", title: "Pin not changed", message: getApiErrorMessage(error) }) });
   const boost = useMutation({ mutationFn: (id: number) => api.post("/dashboard/articles/boost-score", null, { params: { article_id: id, amount: 15 } }),
     onSuccess: () => { refresh(); toast({ tone: "success", title: "Score boosted by 15" }); },
@@ -170,7 +171,7 @@ function ArticleFeed({ title, description, queryKey, endpoint, refreshMs, icon: 
                 {(permissions.canPin || permissions.canBoost) && (
                   <div className="flex shrink-0 gap-0.5 opacity-100 transition-opacity lg:opacity-60 lg:group-hover:opacity-100 lg:focus-within:opacity-100">
                     {permissions.canPin && <Button size="icon-sm" variant="ghost" icon={article.is_pinned ? PinOff : Pin} aria-label={article.is_pinned ? `Unpin ${article.title}` : `Pin ${article.title}`}
-                      tooltip={article.is_pinned ? "Unpin" : "Pin"} className={cx(article.is_pinned && "text-accent-cyan")} onClick={() => pin.mutate(article.id)} />}
+                      tooltip={article.is_pinned ? "Unpin" : "Pin"} className={cx(article.is_pinned && "text-accent-cyan")} onClick={() => pin.mutate(article)} />}
                     {permissions.canBoost && <Button size="icon-sm" variant="ghost" icon={TrendingUp} aria-label={`Boost score of ${article.title} by 15`} tooltip="Boost score +15" onClick={() => boost.mutate(article.id)} />}
                   </div>
                 )}

@@ -180,7 +180,11 @@ function RecentArticles() {
     refetchInterval: 60000,
   });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ARTICLES_KEY });
-  const togglePin = useMutation({ mutationFn: (id: number) => api.post("/dashboard/articles/toggle-pin", null, { params: { article_id: id } }), onSuccess: refresh, onError: failed("Pin not changed") });
+  const togglePin = useMutation({
+    mutationFn: (article: Article) => api.post("/dashboard/articles/toggle-pin", null, { params: { article_id: article.id } }),
+    onSuccess: (_, article) => { refresh(); toast({ tone: "success", title: article.is_pinned ? "Article unpinned" : "Article pinned" }); },
+    onError: failed("Pin not changed"),
+  });
   const boost = useMutation({
     mutationFn: (id: number) => api.post("/dashboard/articles/boost-score", null, { params: { article_id: id, amount: 15 } }),
     onSuccess: () => { refresh(); toast({ tone: "success", title: "Score boosted by 15" }); },
@@ -202,7 +206,7 @@ function RecentArticles() {
                 <p className="mt-0.5 text-[11px] text-fg-muted">{article.source} · Score {article.score ?? "?"} · {article.category}</p>
               </div>
               <div className="flex shrink-0 gap-1">
-                <Button size="sm" variant={article.is_pinned ? "secondary" : "ghost"} icon={article.is_pinned ? PinOff : Pin} onClick={() => togglePin.mutate(article.id)}>{article.is_pinned ? "Unpin" : "Pin"}</Button>
+                <Button size="sm" variant={article.is_pinned ? "secondary" : "ghost"} icon={article.is_pinned ? PinOff : Pin} onClick={() => togglePin.mutate(article)}>{article.is_pinned ? "Unpin" : "Pin"}</Button>
                 <Button size="sm" variant="ghost" icon={TrendingUp} onClick={() => boost.mutate(article.id)}>+15</Button>
               </div>
             </li>
