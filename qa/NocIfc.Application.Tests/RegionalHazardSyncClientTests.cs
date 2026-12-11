@@ -67,6 +67,40 @@ public sealed class RegionalHazardSyncClientTests
     }
 
     [Fact]
+    public async Task ZoneAlertsListingOnlyCountiesOutsideTheBorderStripAreExcluded()
+    {
+        var (path, connections) = await CreateDatabaseAsync();
+        try
+        {
+            var now = DateTime.UtcNow;
+            JsonObject ZoneAlert(string id, string sameCode)
+            {
+                var alert = Alert(id, 0, 0, now);
+                alert["geometry"] = null;
+                ((JsonObject)alert["properties"]!)["geocode"] = new JsonObject { ["SAME"] = new JsonArray(sameCode) };
+                return alert;
+            }
+            var body = new JsonObject
+            {
+                ["type"] = "FeatureCollection",
+                // Cocke County, TN (East Tennessee) and Shelby County, TN (Memphis, inside the 50-mile strip).
+                ["features"] = new JsonArray(ZoneAlert("east-tn", "047029"), ZoneAlert("memphis", "047157")),
+            }.ToJsonString();
+            var store = new SqliteRegionalHazardSyncStore(connections);
+            var client = Client(new NwsHandler(body), store, ArkansasFireCoverage.LoadBundled());
+
+            await client.SyncNwsAlertsAsync(CancellationToken.None);
+
+            var layers = await ReadLayersAsync(connections);
+            Assert.Equal(new[] { "memphis" }, FeatureIds(layers["nws_oos"]));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public async Task RefreshesSpcAndUsgsFeedsAndSendsDeduplicatedProximityAlerts()
     {
         var (path, connections) = await CreateDatabaseAsync();
