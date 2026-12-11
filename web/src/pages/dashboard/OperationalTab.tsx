@@ -16,6 +16,7 @@ import { scoreTone } from "../../utils/score";
 import { BRIEFS_KEY, type Briefs } from "./briefs";
 import { safeUrl } from "../threat-hunting/iocs";
 import { MetricSparkline } from "./MetricSparkline";
+import { activeIncidents, useActiveCloudOutages } from "../threat-telemetry/cloud";
 
 type Metrics = { rss_count?: number; cve_count?: number; hazard_count?: number; cloud_count?: number };
 type MetricKey = keyof Metrics;
@@ -24,7 +25,6 @@ type MetricSample = Required<Metrics> & { hour: string };
 const HISTORY_HOURS = 168;
 type Article = { id: number; title: string; link?: string; source?: string; category?: string; score?: number | null; summary?: string | null; ai_bluf?: string | null; is_pinned?: boolean };
 type Cve = { id?: number; cve_id: string; vendor?: string; product?: string; vulnerability_name?: string };
-type Outage = { id: number; provider?: string; title?: string; link?: string; description?: string };
 type Hazard = { id: number; severity?: string; title?: string; location?: string };
 
 export type OperationalPermissions = {
@@ -208,7 +208,9 @@ function KevList() {
 }
 
 function OutageList() {
-  const query = useQuery({ queryKey: ["outages-dash"], queryFn: () => api.get<Outage[]>("/threat/cloud-outages", { params: { active_only: true } }).then(r => r.data), refetchInterval: 120000 });
+  // Same query and active-incident rule as the Cloud services tab and status bar, so the three agree.
+  const outages = useActiveCloudOutages();
+  const query = { isLoading: outages.isLoading, isError: outages.isError, error: outages.error, data: outages.data && activeIncidents(outages.data) };
   return (
     <StatusList title="Cloud outages" description="Active provider incidents" icon={CloudOff} query={query} clearMessage="All monitored cloud providers are clear."
       render={outage => (

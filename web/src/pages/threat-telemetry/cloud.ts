@@ -7,7 +7,7 @@ export type Outage = { id: number; provider?: string; service?: string; title?: 
 /** Today's date in the formats provider notices use ("dec 4", "december 4", "2026-12-04", "12/04/2026"). */
 function todayFormats() {
   const now = chicagoNow();
-  const parts = (month: "short" | "long") => new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month, day: "numeric" }).formatToParts(now).map(part => part.value).join(" ").toLowerCase();
+  const parts = (month: "short" | "long") => new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month, day: "numeric" }).formatToParts(now).map(part => part.value).join("").toLowerCase();
   return [parts("short"), parts("long"), chicagoDateString(now), `${String(now.getMonth() + 1).padStart(2, "0")}/${String(now.getDate()).padStart(2, "0")}/${now.getFullYear()}`];
 }
 
