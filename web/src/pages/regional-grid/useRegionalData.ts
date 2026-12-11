@@ -8,6 +8,17 @@ export type LayerKey = "spc" | "warn" | "watch" | "oos" | "active_wildfires" | "
 export type Toggles = Record<LayerKey, boolean>;
 
 const NO_LAYERS: Toggles = { spc: false, warn: false, watch: false, oos: false, active_wildfires: false, earthquakes: false };
+const LAYERS_KEY = "regional-grid-layers";
+
+/** The layer switches as last left in this browser; unknown or missing keys stay off. */
+function savedLayers(): Toggles {
+  try {
+    const saved = JSON.parse(localStorage.getItem(LAYERS_KEY) || "{}") as Partial<Toggles>;
+    return Object.fromEntries(Object.keys(NO_LAYERS).map(key => [key, saved[key as LayerKey] === true])) as Toggles;
+  } catch {
+    return NO_LAYERS;
+  }
+}
 
 /** Values not in `excluded`, so newly appearing values start selected. */
 function included(values: string[], excluded: Set<string>) {
@@ -22,7 +33,8 @@ function included(values: string[], excluded: Set<string>) {
  * messages are dropped client-side against the server clock so expiry applies between polls.
  */
 export function useRegionalData(tab: TabId) {
-  const [toggles, setToggles] = useState<Toggles>(NO_LAYERS);
+  const [toggles, setToggles] = useState<Toggles>(savedLayers);
+  useEffect(() => { localStorage.setItem(LAYERS_KEY, JSON.stringify(toggles)); }, [toggles]);
   const [excludedEvents, setExcludedEvents] = useState<Set<string>>(new Set());
   const [excludedTypes, setExcludedTypes] = useState<Set<string>>(new Set());
   const [excludedPriorities, setExcludedPriorities] = useState<Set<string>>(new Set());

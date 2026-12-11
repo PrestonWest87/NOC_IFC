@@ -106,6 +106,8 @@ interface ConusMapProps extends DeckOverlayProps {
   /** Fly the camera here whenever the value changes (initialViewState only applies on mount). */
   focus?: { longitude: number; latitude: number; zoom: number } | null;
   style?: React.CSSProperties;
+  /** MapLibre children, such as a `Popup`. */
+  children?: React.ReactNode;
 }
 
 /** Ease the camera to `focus` when its coordinates or zoom change. */
@@ -200,6 +202,7 @@ export function ConusMap({
   initialViewState = DEFAULT_VIEW,
   focus,
   style,
+  children,
 }: ConusMapProps) {
   // Radar is switched on by the enclosing MapContainer's controls.
   const radar = useRadarLayer(useContext(MapRadarContext));
@@ -221,6 +224,7 @@ export function ConusMap({
       <ViewControls view={initialViewState} />
       <FocusCamera focus={focus} />
       <ResizeMap />
+      {children}
     </MapLibreMap>
   );
 }

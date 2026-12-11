@@ -9,7 +9,7 @@ import { MapContainer } from "../../components/MapContainer";
 import { ConusMap } from "../../components/ConusMap";
 import { formatInChicago } from "../../utils/timezone";
 import { cx } from "../../utils/cx";
-import { buildFeatureIndex, formatFireDate, plainText, pointInPolygon, priorityTier, SPC_FILL, type Json, type RGBA } from "./geo";
+import { buildFeatureIndex, formatFireDate, hazardText, plainText, pointInPolygon, priorityTier, SPC_FILL, type Json, type RGBA } from "./geo";
 import type { LayerKey, RegionalData } from "./useRegionalData";
 import { Button } from "../../components/ui/Button";
 
@@ -146,7 +146,7 @@ export function GeospatialTab({ data }: { data: RegionalData }) {
       const props = object.properties || {};
       if (layerId === "facilities") {
         lines.push(`${plainText(object.name)} · Priority ${plainText(object.priority)}`);
-        for (const site of affectedSites) if (site["Monitored Site"] === object.name && site.Hazard && !alerts.includes(plainText(site.Hazard))) alerts.push(plainText(site.Hazard));
+        for (const site of affectedSites) if (site["Monitored Site"] === object.name && site.Hazard && !alerts.includes(hazardText(site.Hazard))) alerts.push(hazardText(site.Hazard));
       } else if (layerId === "spc") {
         alerts.push(`SPC: ${plainText(props.LABEL || props.info || "Unknown")}`);
       } else if (layerId === "wildfires") {
@@ -274,7 +274,7 @@ export function GeospatialTab({ data }: { data: RegionalData }) {
                         <Badge tone={priorityTier(site.priority) === 1 ? "danger" : "neutral"}>P{priorityTier(site.priority)}</Badge>
                       </div>
                       <p className="mt-0.5 text-[11px] text-fg-muted">{[site.district, site.type].filter(Boolean).join(" · ")}</p>
-                      <ul className="mt-1.5 grid gap-0.5">{site.hazards.map(hazard => <li key={hazard} className="text-[11px] text-accent-orange">{plainText(hazard)}</li>)}</ul>
+                      <ul className="mt-1.5 grid gap-0.5">{site.hazards.map(hazard => <li key={hazard} className="text-[11px] text-accent-orange">{hazardText(hazard)}</li>)}</ul>
                     </li>
                   ))}
                 </ul>

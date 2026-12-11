@@ -22,6 +22,7 @@ Shared MapLibre and deck.gl map component for all operational map surfaces. It u
 | `initialViewState` | `MapViewState` | Initial center, zoom, pitch, and bearing for the MapLibre camera. |
 | `focus` | `{ longitude, latitude, zoom } \| null` | Optional. The camera flies here whenever the coordinates or zoom change (`initialViewState` applies only on mount). |
 | `onClick` | deck.gl picking callback | Optional layer-picking handler. |
+| `children` | `ReactNode` | Optional MapLibre children, such as a `Popup` (themed in `styles/index.css`). |
 | `onHover` | deck.gl picking callback | Optional layer-hover handler. |
 | `getTooltip` | deck.gl tooltip callback | Optional tooltip renderer for picked features. |
 | `getCursor` | deck.gl cursor callback | Optional cursor renderer for map interactions. |

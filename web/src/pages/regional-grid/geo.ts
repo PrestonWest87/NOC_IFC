@@ -57,6 +57,11 @@ export function plainText(value: unknown): string {
   return String(value ?? "").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
 }
 
+/** A hazard label for display: the server's `[OOS]` and `EQ (OOS)` tags (kept in the data for filtering) read "out of state". */
+export function hazardText(value: unknown): string {
+  return plainText(value).replace(/\[OOS\]\s*/g, "Out of state · ").replace("EQ (OOS)", "EQ (out of state)");
+}
+
 export function formatDt(value: unknown) {
   const text = String(value ?? "");
   if (!text || text === "N/A") return "N/A";

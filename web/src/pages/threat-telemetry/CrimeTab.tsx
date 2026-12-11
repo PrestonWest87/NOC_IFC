@@ -10,6 +10,7 @@ import { EmptyState, Skeleton } from "../../components/ui/Data";
 import { Select } from "../../components/ui/Form";
 import type { Tone } from "../../components/ui/tones";
 import { MapContainer } from "../../components/MapContainer";
+import { Popup } from "@vis.gl/react-maplibre";
 import { ConusMap } from "../../components/ConusMap";
 import api, { getApiErrorMessage } from "../../utils/api";
 import { formatInChicago } from "../../utils/timezone";
@@ -61,13 +62,13 @@ export function CrimeTab({ canSync }: { canSync: boolean }) {
     queryFn: () => api.get<Crime[]>("/threat/crime-incidents", { params: { hours_back: 168, max_distance: radius } }).then(r => r.data),
     refetchInterval: 180000,
   });
-  const sync = useSourceSync("/threat/fetch-crime-data", "LRPD fetch", [["crimes"]]);
+  const sync = useSourceSync("/threat/fetch-crime-data", "Crime data refresh", [["crimes"]]);
 
   const crimes = useMemo(() => [...(query.data ?? [])].sort((a, b) =>
     timestamp(b) - timestamp(a) || (a.distance_miles ?? Infinity) - (b.distance_miles ?? Infinity)), [query.data]);
   const selected = crimes.find(crime => crime.id === selectedId) ?? null;
   const focus = selected?.lat != null && selected.lon != null
-    ? { longitude: selected.lon, latitude: selected.lat, zoom: 14.5 }
+    ? { longitude: selected.lon, latitude: selected.lat, zoom: Math.max(ZOOM[radius], 13) }
     : { longitude: HQ[0], latitude: HQ[1], zoom: ZOOM[radius] };
 
   const layers = useMemo(() => {
@@ -108,7 +109,7 @@ export function CrimeTab({ canSync }: { canSync: boolean }) {
           <Select value={radius} onChange={e => { setRadius(Number(e.target.value)); setSelectedId(null); }} aria-label="Geofence radius" className="h-8 w-32 text-xs">
             {RADII.map(miles => <option key={miles} value={miles}>{miles} mile{miles > 1 ? "s" : ""}</option>)}
           </Select>
-          {canSync && <Button size="sm" icon={RefreshCw} loading={sync.pending} onClick={sync.run}>Fetch LRPD</Button>}
+          {canSync && <Button size="sm" icon={RefreshCw} loading={sync.pending} onClick={sync.run} tooltip="Fetch the latest incidents from the Little Rock Police Department (LRPD)">Refresh crime data</Button>}
         </div>
       </section>
 
@@ -118,7 +119,18 @@ export function CrimeTab({ canSync }: { canSync: boolean }) {
         <div className="grid gap-2">
           <MapContainer height={MAP_HEIGHT} radar>
             <ConusMap layers={layers} initialViewState={{ ...focus, pitch: 0 }} focus={focus} getTooltip={tooltip}
-              onClick={({ object, layer }) => { if (layer?.id === "crime-scatter" && object) setSelectedId((object as Crime).id); }} />
+              onClick={({ object, layer }) => { if (layer?.id === "crime-scatter" && object) setSelectedId((object as Crime).id); }}>
+              {selected?.lat != null && selected.lon != null && (
+                <Popup longitude={selected.lon} latitude={selected.lat} anchor="bottom" offset={14} closeOnClick={false} onClose={() => setSelectedId(null)} maxWidth="280px">
+                  <div className="grid gap-1 text-xs">
+                    <Badge tone={KINDS[kindOf(selected.category)].tone} className="justify-self-start">{selected.category || KINDS[kindOf(selected.category)].label}</Badge>
+                    {selected.raw_title && <p className="font-medium text-fg">{selected.raw_title}</p>}
+                    <p className="text-fg-secondary">{formatInChicago(selected.timestamp, undefined, "Time unknown")}</p>
+                    {selected.distance_miles != null && <p className="text-fg-secondary">{selected.distance_miles.toFixed(1)} mi from HQ</p>}
+                  </div>
+                </Popup>
+              )}
+            </ConusMap>
           </MapContainer>
           <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-fg-secondary" aria-label="Map legend">
             {Object.values(KINDS).map(kind => <li key={kind.label} className="flex items-center gap-1.5"><span className={cx("size-2 rounded-full", kind.dot)} aria-hidden />{kind.label}</li>)}

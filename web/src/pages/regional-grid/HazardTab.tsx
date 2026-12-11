@@ -8,7 +8,7 @@ import { EmptyState, Skeleton, Stat, Table, Td, Th } from "../../components/ui/D
 import { Field, Input } from "../../components/ui/Form";
 import api, { getApiErrorMessage } from "../../utils/api";
 import { toast } from "../../utils/toast";
-import { formatDt, plainText, priorityTier, type AffectedSite } from "./geo";
+import { formatDt, hazardText, priorityTier, type AffectedSite } from "./geo";
 import type { RegionalData } from "./useRegionalData";
 import { EMAIL_OFF, useIntegrations } from "../../hooks/useSystemStatus";
 
@@ -61,7 +61,7 @@ export function HazardTab({ data, canSendEmail }: { data: RegionalData; canSendE
                       <Td><Badge tone={priorityTier(row.Priority) === 1 ? "danger" : priorityTier(row.Priority) === 2 ? "alert" : "neutral"}>P{priorityTier(row.Priority)}</Badge></Td>
                       <Td>{row.District || "—"}</Td>
                       <Td>{row.Type || "—"}</Td>
-                      <Td className="max-w-[320px] text-fg">{plainText(row.Hazard)}</Td>
+                      <Td className="max-w-[320px] text-fg">{hazardText(row.Hazard)}</Td>
                       <Td>{row.Severity || "—"}</Td>
                       <Td className="whitespace-nowrap">{row.HazardExpires ? formatDt(row.HazardExpires) : "—"}</Td>
                     </tr>
