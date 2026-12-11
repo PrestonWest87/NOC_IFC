@@ -17,6 +17,7 @@ import { BRIEFS_KEY, type Briefs } from "./briefs";
 import { safeUrl } from "../threat-hunting/iocs";
 import { MetricSparkline } from "./MetricSparkline";
 import { activeIncidents, useActiveCloudOutages } from "../threat-telemetry/cloud";
+import { markdownPlainText } from "../../utils/markdown";
 
 type Metrics = { rss_count?: number; cve_count?: number; hazard_count?: number; cloud_count?: number };
 type MetricKey = keyof Metrics;
@@ -160,7 +161,7 @@ function ArticleFeed({ title, description, queryKey, endpoint, refreshMs, icon: 
                     <span className="line-clamp-2">{article.title}</span><ExternalLink className="mt-1 size-3 shrink-0 text-fg-muted" aria-hidden />
                   </a>
                   <p className="mt-0.5 text-[11px] text-fg-muted">{article.source} · {article.category}</p>
-                  {article.ai_bluf ? <p className="mt-1 text-xs text-accent-green"><span className="font-semibold">BLUF</span> {article.ai_bluf}</p>
+                  {article.ai_bluf ? <p className="mt-1 text-xs text-accent-green"><span className="font-semibold">BLUF</span> {markdownPlainText(article.ai_bluf)}</p>
                     : article.summary && <p className="mt-1 line-clamp-2 text-xs text-fg-secondary">{article.summary}</p>}
                 </div>
                 {(permissions.canPin || permissions.canBoost) && (

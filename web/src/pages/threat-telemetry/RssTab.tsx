@@ -13,6 +13,7 @@ import { cx } from "../../utils/cx";
 import { ArticleDetail } from "./ArticleDetail";
 import { useSourceSync } from "./sync";
 import { truncate, type Article, type ArticleActions } from "./types";
+import { markdownPlainText } from "../../utils/markdown";
 
 const CATEGORIES = [
   "All", "Cyber: Exploits & Vulns", "Cyber: Malware & Threats", "ICS/OT & SCADA", "Cloud & IT Infrastructure",
@@ -116,7 +117,7 @@ export function RssTab({ actions, canSync }: { actions: ArticleActions; canSync:
                           <span className="line-clamp-2 text-[13px] font-medium text-fg">{article.title}</span>
                           <span className="mt-1 block text-[11px] text-fg-muted">{article.source} · {article.category} · {formatShortInChicago(article.published_date, "Unknown date")}{article.is_pinned && " · Pinned"}</span>
                           {article.ai_bluf
-                            ? <span className="mt-1 line-clamp-2 block text-xs text-accent-green"><span className="font-semibold">BLUF</span> {article.ai_bluf}</span>
+                            ? <span className="mt-1 line-clamp-2 block text-xs text-accent-green"><span className="font-semibold">BLUF</span> {markdownPlainText(article.ai_bluf)}</span>
                             : article.summary && <span className="mt-1 line-clamp-2 block text-xs text-fg-secondary">{truncate(article.summary)}</span>}
                         </span>
                       </button>

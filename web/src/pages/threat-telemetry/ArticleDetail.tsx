@@ -12,6 +12,7 @@ import { TONE_TEXT } from "../../components/ui/tones";
 import { cx } from "../../utils/cx";
 import { truncate, type Article, type ArticleActions } from "./types";
 import { AI_OFF, useIntegrations } from "../../hooks/useSystemStatus";
+import { MarkdownContent } from "../../components/MarkdownContent";
 
 type Detail = Article & {
   keywords_with_weights?: { word: string; weight: number }[];
@@ -81,9 +82,10 @@ export function ArticleDetail({ article, actions, onClose }: { article: Article;
       </div>
 
       {article.ai_bluf && (
-        <p className="rounded-sm border border-accent-green/30 bg-accent-green/8 px-3 py-2 text-xs leading-5 text-fg-secondary">
-          <span className="mr-1.5 font-semibold text-accent-green">BLUF</span>{article.ai_bluf}
-        </p>
+        <section aria-label="BLUF" className="rounded-sm border border-accent-green/30 bg-accent-green/8 px-3 py-2 text-xs leading-5 text-fg-secondary">
+          <span className="mb-1 block text-[10px] font-semibold tracking-[.12em] text-accent-green uppercase">BLUF</span>
+          <MarkdownContent content={article.ai_bluf} />
+        </section>
       )}
 
       <section aria-label="Score breakdown">
