@@ -186,7 +186,10 @@ function FullBackups({ status, encryptionReady }: { status?: BackupStatus; encry
       action={<Button size="sm" variant="primary" icon={HardDrive} disabled={!encryptionReady} loading={create.isPending} onClick={() => create.mutate()}>Create full backup</Button>}>
       {!encryptionReady && status && (
         <div className="border-b border-line px-5 py-3">
-          <Notice tone="warning">Set <code className="font-mono">BACKUP_ENCRYPTION_KEYS</code> and <code className="font-mono">BACKUP_ENCRYPTION_ACTIVE_KEY_ID</code> in the deployment environment before creating or staging encrypted backups.</Notice>
+          <Notice tone="warning">
+            Backups are turned off because the server has no encryption key. Whoever deploys the server needs to add one; then you can create and restore backups here.
+            <span className="mt-1 block text-[11px] text-fg-muted">Deployment settings: <code className="font-mono">BACKUP_ENCRYPTION_KEYS</code>, <code className="font-mono">BACKUP_ENCRYPTION_ACTIVE_KEY_ID</code></span>
+          </Notice>
         </div>
       )}
       {backupsQuery.isLoading ? <div className="p-5"><Skeleton className="h-32" /></div> : backups.length === 0 ? (

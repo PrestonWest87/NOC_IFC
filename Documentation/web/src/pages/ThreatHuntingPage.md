@@ -30,5 +30,5 @@ Threat Hunting & IOCs page at `#/threat-hunting` (page permission `Threat Huntin
 ## Elastic SIEM
 
 - `GET /hunting/elastic-events?hours_back=24&page=1&page_size=100` (2 min): locally cached high-severity events, with total count, unique source IPs, and critical/high share.
-- **Sync from Elastic** (`Action: Manually Sync Data`): `POST /hunting/sync-elastic-cache?hours_back=24`; failures arrive as HTTP 502/503 and show as error toasts.
+- **Sync from Elastic** (`Action: Manually Sync Data`): `POST /hunting/sync-elastic-cache?hours_back=24`; failures arrive as HTTP 502/503 and show as error toasts. When `GET /hunting/elastic-status` reports `configured: false`, the button is disabled and an empty event list shows "Elasticsearch is not set up".
 - **AI triage** (`Action: Trigger AI Functions`): `POST /hunting/generate-siem-triage` with the 50 most recent events; the summary renders as Markdown.

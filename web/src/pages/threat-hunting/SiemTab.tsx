@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, Brain, RefreshCw } from "lucide-react";
+import { Activity, Brain, DatabaseZap, RefreshCw } from "lucide-react";
 import { Panel } from "../../components/ui/PageShell";
 import { Button } from "../../components/ui/Button";
 import { Badge, Notice } from "../../components/ui/Badge";
@@ -38,6 +38,8 @@ export function SiemTab({ canSync, canTriage }: { canSync: boolean; canTriage: b
     refetchInterval: 120000, retry: 1,
   });
   const events = useMemo(() => query.data?.items ?? [], [query.data]);
+  const elastic = useQuery({ queryKey: ["elastic-status"], queryFn: () => api.get<{ configured: boolean }>("/hunting/elastic-status").then(r => r.data) });
+  const notConfigured = elastic.data?.configured === false;
 
   const sync = useMutation({
     mutationFn: () => api.post<{ result?: { imported?: number } }>("/hunting/sync-elastic-cache", null, { params: { hours_back: 24 } }).then(r => r.data),
@@ -68,7 +70,7 @@ export function SiemTab({ canSync, canTriage }: { canSync: boolean; canTriage: b
         </div>
         <div className="flex gap-2">
           {canTriage && <Button size="sm" icon={Brain} loading={runTriage.isPending} disabled={events.length === 0 || !ai} title={ai ? undefined : AI_OFF} onClick={() => runTriage.mutate()}>AI triage</Button>}
-          {canSync && <Button size="sm" icon={RefreshCw} loading={sync.isPending} onClick={() => sync.mutate()}>Sync from Elastic</Button>}
+          {canSync && <Button size="sm" icon={RefreshCw} loading={sync.isPending} disabled={notConfigured} title={notConfigured ? "Elasticsearch is not set up." : undefined} onClick={() => sync.mutate()}>Sync from Elastic</Button>}
         </div>
       </section>
 
@@ -84,6 +86,7 @@ export function SiemTab({ canSync, canTriage }: { canSync: boolean; canTriage: b
         action={query.data && <Badge>{events.length}{query.data.total && query.data.total > events.length ? ` of ${query.data.total}` : ""}</Badge>}>
         {query.isLoading ? <div className="p-5"><Skeleton className="h-72" /></div>
           : query.isError ? <div className="p-5"><Notice tone="danger">{getApiErrorMessage(query.error, "Elastic events could not be loaded.")}</Notice></div>
+          : events.length === 0 && notConfigured ? <EmptyState icon={DatabaseZap} title="Elasticsearch is not set up" description="No Elasticsearch server address is configured, so there are no SIEM events to show or sync." />
           : events.length === 0 ? <EmptyState icon={Activity} title="No events in the last 24 hours" description={canSync ? "Sync from Elastic to refresh the local cache, or check that the Elastic worker job is running." : "Check that the Elastic worker job is running."} />
           : (
             <div className="max-h-[620px] overflow-y-auto">

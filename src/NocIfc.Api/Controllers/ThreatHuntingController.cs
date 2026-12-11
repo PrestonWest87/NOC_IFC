@@ -74,6 +74,11 @@ public sealed class ThreatHuntingController(
         }
     }
 
+    [HttpGet("elastic-status")]
+    [RequireAction("Tab: Reporting -> Elastic SIEM Report")]
+    public async Task<IActionResult> GetElasticStatus(CancellationToken cancellationToken) =>
+        Ok(new { configured = await commands.IsElasticConfiguredAsync(cancellationToken) });
+
     [HttpPost("sync-elastic-cache")]
     [RequireAction("Tab: Reporting -> Elastic SIEM Report")]
     [RequireAction("Action: Manually Sync Data")]

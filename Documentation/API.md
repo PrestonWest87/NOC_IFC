@@ -219,6 +219,10 @@ Manually triggers RSS feed fetch cycle.
 
 Returns a success result with the imported-event count; returns HTTP 502 for a sync failure and HTTP 503 when sync is skipped because Elastic is not configured. The Threat Hunting UI uses `/hunting/sync-elastic-cache`.
 
+### GET /hunting/elastic-status
+
+Requires `Tab: Reporting -> Elastic SIEM Report`. Returns `{"configured": bool}`: whether an Elasticsearch server address is set (Administration override or environment fallback). The Elastic SIEM tab uses it to show a "not set up" state and disable Sync.
+
 ### POST /threat/generate-siem-triage
 Body expects `.events` key. Returns AI-generated SIEM triage summary.
 

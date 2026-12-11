@@ -317,7 +317,7 @@ function SchedulerPanel() {
                     <p className="mt-0.5 text-[11px] text-fg-muted">{job.description}</p>
                     {job.startup_run && <p className="mt-0.5 text-[11px] text-fg-secondary">Also runs at worker startup</p>}
                     {job.key === "database_backup" && backupKeysMissing && schedule.enabled && (
-                      <p className="mt-0.5 text-[11px] text-accent-yellow">Backup encryption keys are not set, so this job cannot run. See Backup & restore.</p>
+                      <p className="mt-0.5 text-[11px] text-accent-yellow">This job cannot run: the server has no backup encryption key.</p>
                     )}
                   </Td>
                   <Td>
