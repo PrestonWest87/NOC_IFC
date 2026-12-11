@@ -2,7 +2,7 @@ import { MapLibreOverlay } from "@deck.gl/maplibre";
 import type { MapLibreOverlayProps } from "@deck.gl/maplibre";
 import { useContext, useEffect, useMemo } from "react";
 import { Map as MapLibreMap, useMap } from "@vis.gl/react-maplibre";
-import type { MapViewState } from "@deck.gl/core";
+import type { Deck, MapViewState } from "@deck.gl/core";
 import { setWorkerUrl, type Map as MaplibreMap, type StyleSpecification } from "maplibre-gl";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -147,9 +147,19 @@ function DeckGLOverlay({ layers, onClick, onHover, getTooltip, getCursor }: Deck
     if (!map) return;
     let overlay = overlays.get(map);
     if (!overlay) {
-      overlay = new MapLibreOverlay({ interleaved: true });
-      map.addControl(overlay);
-      overlays.set(map, overlay);
+      const created = new MapLibreOverlay({ interleaved: true });
+      map.addControl(created);
+      overlays.set(map, created);
+      // luma attaches to MapLibre's context with autoResize off and copies canvas.width/height when its own
+      // ResizeObserver fires, which can run before MapLibre resizes the canvas. A stale drawing buffer drew every deck
+      // layer scaled into a corner after moving to a larger map, so re-sync after MapLibre has resized.
+      map.on("resize", () => {
+        const deck = (created as unknown as { _deck?: Deck })._deck;
+        const canvas = map.getCanvas();
+        deck?.getCanvasContext()?.setDrawingBufferSize(canvas.width, canvas.height);
+        map.triggerRepaint();
+      });
+      overlay = created;
     }
     overlay.setProps({ layers, onClick: onClick ?? noop, onHover: onHover ?? noop, getTooltip: getTooltip ?? null, getCursor: getCursor ?? defaultCursor });
   });
