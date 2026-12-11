@@ -237,6 +237,13 @@ function SchedulerPanel() {
     queryFn: () => api.get<SchedulerResponse>("/application-settings/scheduler").then(r => r.data),
     refetchInterval: 30000,
   });
+  // Backup status needs the Backup tab grant; without it the warning is simply not shown.
+  const backupStatus = useQuery({
+    queryKey: ["admin-backups-status"],
+    queryFn: () => api.get<{ encryption_configured?: boolean }>("/admin/backups/status").then(r => r.data),
+    retry: false,
+  });
+  const backupKeysMissing = backupStatus.data?.encryption_configured === false;
   // Edited jobs only; every other job shows the latest server schedule from the 30-second refresh.
   const [drafts, setDrafts] = useState<Record<string, Schedule>>({});
 
@@ -308,25 +315,30 @@ function SchedulerPanel() {
                   <Td>
                     <p className="font-medium text-fg">{job.label}{dirty && <Badge tone="warning" className="ml-2">Unsaved</Badge>}</p>
                     <p className="mt-0.5 text-[11px] text-fg-muted">{job.description}</p>
-                    {job.startup_run && <p className="mt-0.5 text-[11px] text-accent-yellow">Also runs at worker startup</p>}
+                    {job.startup_run && <p className="mt-0.5 text-[11px] text-fg-secondary">Also runs at worker startup</p>}
+                    {job.key === "database_backup" && backupKeysMissing && schedule.enabled && (
+                      <p className="mt-0.5 text-[11px] text-accent-yellow">Backup encryption keys are not set, so this job cannot run. See Backup & restore.</p>
+                    )}
                   </Td>
                   <Td>
-                    {schedule.schedule_type === "interval" ? (
+                    {schedule.schedule_type === "interval" && job.min_value === job.max_value ? (
+                      <span className="text-xs text-fg-secondary">Every {job.min_value} {schedule.unit} (fixed)</span>
+                    ) : schedule.schedule_type === "interval" ? (
                       <Input aria-label={`${job.label} interval`} type="number" min={job.min_value} max={job.max_value} value={schedule.every_value ?? ""} className="h-8 w-28"
                         onChange={e => edit(job, { every_value: Number(e.target.value) })} />
                     ) : (
                       <div className="flex gap-2">
                         {schedule.schedule_type === "weekly" && (
-                          <Select aria-label={`${job.label} weekday`} value={schedule.weekday} onChange={e => edit(job, { weekday: e.target.value })} className="w-36">
+                          <Select aria-label={`${job.label} weekday`} value={schedule.weekday} onChange={e => edit(job, { weekday: e.target.value })} className="w-36 shrink-0">
                             {WEEKDAYS.map(day => <option key={day} value={day} className="capitalize">{day[0].toUpperCase() + day.slice(1)}</option>)}
                           </Select>
                         )}
-                        <Input aria-label={`${job.label} time`} type="time" value={schedule.run_at ?? ""} className="h-9 w-32" onChange={e => edit(job, { run_at: e.target.value })} />
+                        <Input aria-label={`${job.label} time`} type="time" value={schedule.run_at ?? ""} className="h-9 w-32 shrink-0" onChange={e => edit(job, { run_at: e.target.value })} />
                       </div>
                     )}
                   </Td>
                   <Td className="text-[11px] whitespace-nowrap">
-                    {schedule.schedule_type === "interval" ? `${schedule.unit} · ${job.min_value}–${job.max_value}` : "America/Chicago"}
+                    {schedule.schedule_type === "interval" ? (job.min_value === job.max_value ? schedule.unit : `${schedule.unit} · ${job.min_value}–${job.max_value}`) : "America/Chicago"}
                   </Td>
                   <Td>
                     <Checkbox label={<span className="sr-only">{job.label} enabled</span>} checked={schedule.enabled} disabled={!job.can_disable}

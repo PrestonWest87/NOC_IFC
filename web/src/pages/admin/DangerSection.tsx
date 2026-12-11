@@ -53,7 +53,7 @@ export function DangerSection({ isAdmin }: { isAdmin: boolean }) {
       <SectionHeader title="Danger zone" description="Irreversible data operations." />
       {!isAdmin ? <Notice>Destructive database and alert actions are reserved for administrators.</Notice> : (
         <>
-          <Notice tone="danger">These actions cannot be undone. Take an encrypted full backup in Backup & restore first.</Notice>
+          <Notice tone="danger">These actions cannot be undone. Take an encrypted full backup in Backup & restore first (it needs the backup encryption keys set in the deployment environment).</Notice>
           <ClearTables />
           <Panel flush title="Clear operational data">
             <ul className="divide-y divide-line">
