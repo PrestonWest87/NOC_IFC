@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ScatterplotLayer } from "@deck.gl/layers";
 import type { PickingInfo } from "@deck.gl/core";
-import { Download, FileDown, MapPin, RefreshCw, Save, Upload, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Download, FileDown, MapPin, RefreshCw, Save, Search, Undo2, Upload, Users, X } from "lucide-react";
 import { ConusMap } from "../../components/ConusMap";
 import { SectionHeader } from "../../components/ui/SectionNav";
 import { Panel } from "../../components/ui/PageShell";
@@ -14,6 +14,7 @@ import { EmptyState, Skeleton, Table, Td, Th } from "../../components/ui/Data";
 import { Dialog } from "../../components/ui/Dialog";
 import api, { getApiErrorMessage } from "../../utils/api";
 import { toast } from "../../utils/toast";
+import { cx } from "../../utils/cx";
 import { csvSafe, downloadCsv, parseCsvRecords } from "../../utils/csv";
 import { SiteContactsDialog } from "./SiteContactsDialog";
 
@@ -102,7 +103,7 @@ function FacilityMap({ locations, loading }: { locations: Location[]; loading: b
 
   return (
     <Panel flush title="Facility map" description={`${sites.length} site${sites.length === 1 ? "" : "s"} with coordinates · select a marker for details`}>
-      <div className="relative aspect-[2/1] min-h-[320px] max-h-[560px]">
+      <div className="relative h-[clamp(320px,55dvh,620px)] w-full">
         {loading ? <Skeleton className="absolute inset-0 rounded-none" /> : sites.length === 0 ? (
           <EmptyState icon={MapPin} title="No mapped sites" description="No facility locations with coordinates are loaded." className="h-full justify-center" />
         ) : (
@@ -200,10 +201,43 @@ function ImportPanel({ locations }: { locations: Location[] }) {
   );
 }
 
+type SortKey = "name" | "loc_type" | "district" | "priority" | "lat" | "lon" | "id";
+const EDIT_COLUMNS: { key: SortKey; label: string }[] = [
+  { key: "name", label: "Name" }, { key: "loc_type", label: "Site type" }, { key: "district", label: "District" },
+  { key: "priority", label: "Priority" }, { key: "lat", label: "Latitude" }, { key: "lon", label: "Longitude" }, { key: "id", label: "ID" },
+];
+const NUMERIC_SORT = new Set<SortKey>(["lat", "lon", "id"]);
+const text = (value: unknown) => String(value ?? "").trim();
+/** Priority as a number ("P1", "1" → 1); blank sorts last. */
+const priorityRank = (value: unknown) => Number(text(value).match(/\d+/)?.[0] ?? Infinity);
+
+function compareRows(a: Location, b: Location, key: SortKey) {
+  if (key === "priority") return priorityRank(a.priority) - priorityRank(b.priority);
+  if (NUMERIC_SORT.has(key)) {
+    const x = Number(a[key]), y = Number(b[key]);
+    const xMissing = a[key] == null || Number.isNaN(x), yMissing = b[key] == null || Number.isNaN(y);
+    return xMissing || yMissing ? Number(xMissing) - Number(yMissing) : x - y;
+  }
+  const x = text(a[key]), y = text(b[key]);
+  // Blank values sort after filled ones.
+  if (!x || !y) return Number(!x) - Number(!y);
+  return x.localeCompare(y, undefined, { numeric: true, sensitivity: "base" });
+}
+
+/** Distinct non-blank values of a field, naturally sorted, for a filter menu. */
+const distinct = (rows: Location[], field: "loc_type" | "district" | "priority") =>
+  [...new Set(rows.map(row => text(row[field])).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+
 function EditTable({ initial }: { initial: Location[] }) {
   const queryClient = useQueryClient();
   const [rows, setRows] = useState(() => initial.map(location => ({ ...location })));
   const [contactsSite, setContactsSite] = useState<{ id: number; name: string } | null>(null);
+  const [search, setSearch] = useState("");
+  const [siteType, setSiteType] = useState("");
+  const [district, setDistrict] = useState("");
+  const [priority, setPriority] = useState("");
+  const [coordinates, setCoordinates] = useState<"all" | "missing" | "present">("all");
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "name", dir: 1 });
 
   const save = useMutation({
     mutationFn: (data: Location[]) => api.put("/admin/location", data),
@@ -216,37 +250,114 @@ function EditTable({ initial }: { initial: Location[] }) {
 
   const update = (index: number, field: keyof Location, value: unknown) =>
     setRows(current => current.map((row, i) => i === index ? { ...row, [field]: value } : row));
+  const isChanged = (index: number) => JSON.stringify(rows[index]) !== JSON.stringify(initial[index]);
+  const changedCount = rows.filter((_row, index) => isChanged(index)).length;
+
+  // Indices of the rows to show, in order. Recomputed when the filters or sort change, not on every keystroke, so a
+  // row being edited never jumps to a new position or disappears because its new value no longer matches a filter.
+  const view = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    const shown = rows.map((_row, index) => index).filter(index => {
+      const row = rows[index];
+      const hasCoordinates = row.lat != null && row.lon != null && !Number.isNaN(Number(row.lat)) && !Number.isNaN(Number(row.lon));
+      return (!needle || [row.name, row.loc_type, row.district, row.priority, row.id].some(value => text(value).toLowerCase().includes(needle)))
+        && (!siteType || text(row.loc_type) === siteType)
+        && (!district || text(row.district) === district)
+        && (!priority || text(row.priority) === priority)
+        && (coordinates === "all" || (coordinates === "present") === hasCoordinates);
+    });
+    return shown.sort((a, b) => compareRows(rows[a], rows[b], sort.key) * sort.dir || a - b);
+  }, [search, siteType, district, priority, coordinates, sort, rows.length]);
+
+  const filtered = Boolean(search || siteType || district || priority || coordinates !== "all");
+  const clearFilters = () => { setSearch(""); setSiteType(""); setDistrict(""); setPriority(""); setCoordinates("all"); };
+  const toggleSort = (key: SortKey) => setSort(current => current.key === key ? { key, dir: current.dir === 1 ? -1 : 1 } : { key, dir: 1 });
 
   return (
-    <Panel flush title="Edit locations" description="Adjust names, types, districts, priorities, and coordinates, then save.">
+    <Panel flush title="Edit locations" description="Adjust names, types, districts, priorities, and coordinates, then save. Select a column heading to sort.">
       {rows.length === 0 ? <EmptyState title="No locations loaded yet" description="Import a CSV or JSON file to add locations." /> : (
         <>
-          <div className="max-h-[560px] overflow-y-auto">
+          <div className="grid gap-3 border-b border-line px-5 py-3">
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="relative w-full sm:w-64">
+                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted" aria-hidden />
+                <Input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name, type, district, ID" aria-label="Search locations" className="pl-9" />
+              </label>
+              <Select aria-label="Filter by site type" value={siteType} onChange={e => setSiteType(e.target.value)} className="w-40">
+                <option value="">All site types</option>
+                {distinct(rows, "loc_type").map(value => <option key={value}>{value}</option>)}
+              </Select>
+              <Select aria-label="Filter by district" value={district} onChange={e => setDistrict(e.target.value)} className="w-40">
+                <option value="">All districts</option>
+                {distinct(rows, "district").map(value => <option key={value}>{value}</option>)}
+              </Select>
+              <Select aria-label="Filter by priority" value={priority} onChange={e => setPriority(e.target.value)} className="w-36">
+                <option value="">All priorities</option>
+                {distinct(rows, "priority").map(value => <option key={value}>{value}</option>)}
+              </Select>
+              <Select aria-label="Filter by coordinates" value={coordinates} onChange={e => setCoordinates(e.target.value as typeof coordinates)} className="w-44">
+                <option value="all">Any coordinates</option>
+                <option value="missing">Missing coordinates</option>
+                <option value="present">Has coordinates</option>
+              </Select>
+              {filtered && <Button size="sm" variant="ghost" icon={X} onClick={clearFilters}>Clear filters</Button>}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] text-fg-muted" role="status">Showing {view.length} of {rows.length}</span>
+              {changedCount > 0 && <Badge tone="warning">{changedCount} unsaved</Badge>}
+              <div className="ml-auto flex gap-2">
+                <Button size="sm" variant="ghost" icon={Undo2} disabled={changedCount === 0 || save.isPending}
+                  onClick={() => setRows(initial.map(location => ({ ...location })))}>Revert</Button>
+                <Button size="sm" variant="primary" icon={Save} loading={save.isPending} disabled={changedCount === 0} onClick={() => save.mutate(rows)}>Save changes</Button>
+              </div>
+            </div>
+          </div>
+          <div className="max-h-[620px] overflow-y-auto">
             <Table minWidth={960}>
               <thead className="sticky top-0 z-10 bg-card">
-                <tr><Th>Name</Th><Th>Site type</Th><Th>District</Th><Th>Priority</Th><Th>Latitude</Th><Th>Longitude</Th><Th>ID</Th><Th>Contacts</Th></tr>
+                <tr>
+                  {EDIT_COLUMNS.map(column => (
+                    <th key={column.key} aria-sort={sort.key === column.key ? (sort.dir === 1 ? "ascending" : "descending") : "none"}
+                      className="p-0 text-[10px] font-medium tracking-[.08em] text-fg-muted">
+                      <button type="button" onClick={() => toggleSort(column.key)}
+                        className={cx("inline-flex w-full items-center gap-1 px-5 py-3 text-left uppercase hover:text-fg", sort.key === column.key && "text-fg")}>
+                        {column.label}
+                        {sort.key === column.key
+                          ? (sort.dir === 1 ? <ArrowUp className="size-3" aria-hidden /> : <ArrowDown className="size-3" aria-hidden />)
+                          : <ArrowUpDown className="size-3 opacity-40" aria-hidden />}
+                      </button>
+                    </th>
+                  ))}
+                  <Th>Contacts</Th>
+                </tr>
               </thead>
               <tbody>
-                {rows.map((row, index) => (
-                  <tr key={row.id ?? index}>
-                    <Td className="py-2"><Input aria-label={`Name ${index + 1}`} className="h-8 min-w-36" value={row.name || ""} onChange={e => update(index, "name", e.target.value)} /></Td>
-                    <Td className="py-2"><Input aria-label={`Site type ${index + 1}`} className="h-8 min-w-28" value={row.loc_type || ""} onChange={e => update(index, "loc_type", e.target.value)} /></Td>
-                    <Td className="py-2"><Input aria-label={`District ${index + 1}`} className="h-8 min-w-28" value={row.district || ""} onChange={e => update(index, "district", e.target.value)} /></Td>
-                    <Td className="py-2"><Input aria-label={`Priority ${index + 1}`} className="h-8 w-24" value={row.priority ?? ""} onChange={e => update(index, "priority", e.target.value)} /></Td>
-                    <Td className="py-2"><Input aria-label={`Latitude ${index + 1}`} className="h-8 w-28 font-mono" type="number" step="any" value={row.lat ?? ""} onChange={e => update(index, "lat", Number(e.target.value))} /></Td>
-                    <Td className="py-2"><Input aria-label={`Longitude ${index + 1}`} className="h-8 w-28 font-mono" type="number" step="any" value={row.lon ?? ""} onChange={e => update(index, "lon", Number(e.target.value))} /></Td>
-                    <Td className="py-2 font-mono text-[11px] text-fg-muted">{row.id}</Td>
-                    <Td className="py-2">
-                      <Button size="sm" icon={Users} disabled={row.id == null} aria-label={`Manage contacts for ${row.name || "site"}`}
-                        onClick={() => setContactsSite({ id: Number(row.id), name: String(row.name || "Unnamed site") })}>Manage</Button>
-                    </Td>
-                  </tr>
-                ))}
+                {view.length === 0 && (
+                  <tr><Td colSpan={EDIT_COLUMNS.length + 1} className="py-8 text-center text-fg-muted">No locations match these filters.</Td></tr>
+                )}
+                {view.map(index => {
+                  const row = rows[index];
+                  const coordinate = (value: string) => value === "" ? null : Number(value);
+                  return (
+                    <tr key={row.id ?? `new-${index}`} className={isChanged(index) ? "bg-accent-yellow/5" : undefined}>
+                      <Td className={cx("py-2", isChanged(index) && "shadow-[inset_2px_0_0_var(--accent-yellow)]")}>
+                        <Input aria-label={`Name ${index + 1}`} className="h-8 min-w-56" value={row.name || ""} onChange={e => update(index, "name", e.target.value)} />
+                      </Td>
+                      <Td className="py-2"><Input aria-label={`Site type ${index + 1}`} className="h-8 min-w-28" value={row.loc_type || ""} onChange={e => update(index, "loc_type", e.target.value)} /></Td>
+                      <Td className="py-2"><Input aria-label={`District ${index + 1}`} className="h-8 min-w-28" value={row.district || ""} onChange={e => update(index, "district", e.target.value)} /></Td>
+                      <Td className="py-2"><Input aria-label={`Priority ${index + 1}`} className="h-8 w-24" value={row.priority ?? ""} onChange={e => update(index, "priority", e.target.value)} /></Td>
+                      <Td className="py-2"><Input aria-label={`Latitude ${index + 1}`} className="h-8 w-28 font-mono" type="number" step="any" value={row.lat ?? ""} onChange={e => update(index, "lat", coordinate(e.target.value))} /></Td>
+                      <Td className="py-2"><Input aria-label={`Longitude ${index + 1}`} className="h-8 w-28 font-mono" type="number" step="any" value={row.lon ?? ""} onChange={e => update(index, "lon", coordinate(e.target.value))} /></Td>
+                      <Td className="py-2 font-mono text-[11px] text-fg-muted">{row.id}</Td>
+                      <Td className="py-2">
+                        <Button size="sm" icon={Users} disabled={row.id == null} aria-label={`Manage contacts for ${row.name || "site"}`}
+                          onClick={() => setContactsSite({ id: Number(row.id), name: String(row.name || "Unnamed site") })}>Manage</Button>
+                      </Td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </Table>
-          </div>
-          <div className="border-t border-line px-5 py-3">
-            <Button size="sm" variant="primary" icon={Save} loading={save.isPending} onClick={() => save.mutate(rows)}>Save changes</Button>
           </div>
         </>
       )}

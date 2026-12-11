@@ -208,7 +208,7 @@ function SpcOutlooks({ geojson }: { geojson: Json }) {
       action={<SegmentedControl label="Outlook day" options={SPC_DAYS} value={day} onChange={setDay} />}>
       {!outlook?.features?.length
         ? <EmptyState icon={CheckCircle2} title="No convective risk" description="SPC expects no categorical convective risk for this period." />
-        : <div className="relative aspect-[2/1] min-h-[320px] max-h-[600px]"><ConusMap layers={layers} initialViewState={SPC_VIEW} style={{ position: "absolute", inset: 0 }} /></div>}
+        : <div className="relative aspect-[2/1] min-h-[320px] max-h-[600px] w-full"><ConusMap layers={layers} initialViewState={SPC_VIEW} style={{ position: "absolute", inset: 0 }} /></div>}
     </Panel>
   );
 }
