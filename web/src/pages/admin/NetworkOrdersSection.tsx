@@ -165,6 +165,13 @@ function Records({ initial, canManage }: { initial: NetworkOrderRow[]; canManage
         </div>
       }
     >
+      {canManage && (
+        <div className="flex flex-wrap gap-2 border-b border-line px-5 py-3">
+          {/* New rows go first so they appear next to the button on a long list. */}
+          <Button size="sm" icon={Plus} disabled={pending} onClick={() => setRecords(rows => [{ ...EMPTY_ROW }, ...rows])}>Add record</Button>
+          <Button size="sm" variant="primary" icon={Save} loading={save.isPending} disabled={importCsv.isPending} onClick={() => save.mutate(records)}>Save records</Button>
+        </div>
+      )}
       <Table minWidth={1100} compact>
         <thead>
           <tr>
@@ -207,12 +214,6 @@ function Records({ initial, canManage }: { initial: NetworkOrderRow[]; canManage
           {records.length === 0 && <tr><Td colSpan={COLUMNS.length + 1 + (canManage ? 1 : 0)} className="py-8 text-center text-fg-muted">No network orders or circuits are configured.</Td></tr>}
         </tbody>
       </Table>
-      {canManage && (
-        <div className="flex flex-wrap gap-2 border-t border-line px-5 py-3">
-          <Button size="sm" icon={Plus} disabled={pending} onClick={() => setRecords(rows => [...rows, { ...EMPTY_ROW }])}>Add record</Button>
-          <Button size="sm" variant="primary" icon={Save} loading={save.isPending} disabled={importCsv.isPending} onClick={() => save.mutate(records)}>Save records</Button>
-        </div>
-      )}
     </Panel>
   );
 }

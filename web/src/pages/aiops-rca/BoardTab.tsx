@@ -1,13 +1,11 @@
 import { useMemo, useState } from "react";
 import type { MapViewState, PickingInfo } from "@deck.gl/core";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { Activity, CheckCircle2, Clock, CloudRain, Radio, Send, TriangleAlert, Wrench } from "lucide-react";
+import { Activity, CheckCircle2, Clock, Radio, Send, TriangleAlert, Wrench } from "lucide-react";
 import { MapContainer } from "../../components/MapContainer";
 import { ConusMap } from "../../components/ConusMap";
 import { Panel } from "../../components/ui/PageShell";
 import { Notice } from "../../components/ui/Badge";
-import { Button } from "../../components/ui/Button";
-import { useRadarLayer } from "../regional-grid/geo";
 import { EmptyState, Skeleton, Stat } from "../../components/ui/Data";
 import { getApiErrorMessage } from "../../utils/api";
 import { formatTimeInChicago } from "../../utils/timezone";
@@ -25,10 +23,7 @@ export function BoardTab({ data, permissions, canAnalyze }: {
 }) {
   const [managing, setManaging] = useState<string | null>(null);
   const [hover, setHover] = useState<{ x: number; y: number; lines: string[] } | null>(null);
-  const [radar, setRadar] = useState(false);
-  const radarLayer = useRadarLayer(radar);
-  // Radar is drawn first so sites stay on top.
-  const layers = useMemo(() => [...(radarLayer ? [radarLayer] : []), ...siteLayers(data.sites)], [data.sites, radarLayer]);
+  const layers = useMemo(() => siteLayers(data.sites), [data.sites]);
   const site = managing ? data.sites.find(entry => entry.name === managing) : undefined;
   const fleet = data.analysis.data?.fleet_outages ?? [];
 
@@ -69,11 +64,9 @@ export function BoardTab({ data, permissions, canAnalyze }: {
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px] 3xl:grid-cols-[minmax(0,1fr)_400px]">
         <div className="relative min-w-0">
           <MapContainer height="clamp(560px, calc(100dvh - 300px), 1000px)">
-            <ConusMap layers={layers} initialViewState={INITIAL_VIEW} onHover={onHover}
+            <ConusMap layers={layers} initialViewState={INITIAL_VIEW} onHover={onHover} radarToggle
               onClick={(info: PickingInfo<SitePoint>) => { if (info.object && info.layer?.id === "sites") setManaging(info.object.name); }}
               getCursor={({ isDragging, isHovering }) => isDragging ? "grabbing" : isHovering ? "pointer" : "grab"} />
-            <Button size="sm" icon={CloudRain} aria-pressed={radar} onClick={() => setRadar(value => !value)}
-              className="absolute top-2 left-2 z-20 shadow-md">{radar ? "Hide radar" : "Show radar"}</Button>
             {hover && (
               <div className="pointer-events-none absolute z-30 grid max-w-72 gap-0.5 rounded-sm border border-line bg-card px-3 py-2 text-[11px] text-fg-secondary shadow-lg"
                 style={{ left: hover.x + 12, top: hover.y - 8 }}>

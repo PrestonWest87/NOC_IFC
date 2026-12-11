@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import api from "../../utils/api";
 import { isCurrentNws, STALE_STATUSES, type AffectedSite, type Json, type Location } from "./geo";
 
@@ -79,17 +79,17 @@ export function useRegionalData(tab: TabId) {
   const nwsQuery = useQuery({
     queryKey: ["regional-nws-layers", nwsLayers, viewportParam],
     queryFn: () => api.get<Json>("/regional/geojson", { params: { layers: nwsLayers, ...(viewportParam ? { bbox: viewportParam } : {}) } }).then(r => r.data),
-    refetchInterval: 15000, staleTime: 5000, refetchOnWindowFocus: false, enabled: nwsEnabled,
+    refetchInterval: 15000, staleTime: 5000, refetchOnWindowFocus: false, placeholderData: keepPreviousData, enabled: nwsEnabled,
   });
   const otherQuery = useQuery({
     queryKey: ["regional-other-layers", otherLayers, viewportParam],
     queryFn: () => api.get<Json>("/regional/geojson", { params: { layers: otherLayers, ...(viewportParam ? { bbox: viewportParam } : {}) } }).then(r => r.data),
-    refetchInterval: 120000, staleTime: 60000, refetchOnWindowFocus: false, enabled: geoMapEnabled && otherLayers.length > 0,
+    refetchInterval: 120000, staleTime: 60000, refetchOnWindowFocus: false, placeholderData: keepPreviousData, enabled: geoMapEnabled && otherLayers.length > 0,
   });
   const wildfiresQuery = useQuery({
     queryKey: ["regional-wildfires", viewportParam],
     queryFn: () => api.get<Json>("/regional/wildfires", { params: viewportParam ? { bbox: viewportParam } : {} }).then(r => r.data),
-    refetchInterval: 300000, staleTime: 120000, refetchOnWindowFocus: false, enabled: geospatial && toggles.active_wildfires,
+    refetchInterval: 300000, staleTime: 120000, refetchOnWindowFocus: false, placeholderData: keepPreviousData, enabled: geospatial && toggles.active_wildfires,
   });
 
   const locations = useMemo(() => locationsQuery.data ?? [], [locationsQuery.data]);
@@ -137,7 +137,7 @@ export function useRegionalData(tab: TabId) {
     }).then(r => r.data),
     enabled: geoMapEnabled && (analyticsView || (geospatial && hasHazardLayer)) && sites.length > 0,
     refetchInterval: geospatial && (toggles.warn || toggles.watch || toggles.oos) ? 15000 : analyticsView ? 30000 : 120000,
-    staleTime: 60000, refetchOnWindowFocus: false,
+    staleTime: 60000, refetchOnWindowFocus: false, placeholderData: keepPreviousData,
   });
 
   const compiled = Array.isArray(compileQuery.data) ? compileQuery.data : null;
@@ -145,9 +145,10 @@ export function useRegionalData(tab: TabId) {
   const processedGeo: Json = useMemo(() => Object.fromEntries(
     Object.entries(compiled?.[0] || {}).map(([name, collection]) => {
       const data = collection as Json;
-      return [name, Array.isArray(data?.features)
-        ? { ...data, features: data.features.filter((feature: Json) => isCurrentNws(feature.properties, currentTimeMs)) }
-        : data];
+      if (!Array.isArray(data?.features)) return [name, data];
+      const features = data.features.filter((feature: Json) => isCurrentNws(feature.properties, currentTimeMs));
+      // Same object when nothing expired, so deck.gl does not re-tessellate the layer on every 10 s clock tick.
+      return [name, features.length === data.features.length ? data : { ...data, features }];
     }),
   ), [compiled, currentTimeMs]);
   const affectedSites: AffectedSite[] = useMemo(() => ((compiled?.[4] || []) as AffectedSite[]).filter(site =>
@@ -176,7 +177,7 @@ export function useRegionalData(tab: TabId) {
     locationsLoading: locationsQuery.isLoading,
     sites, geojson, currentTimeMs,
     wildfires: wildfiresQuery.data, wildfiresError: wildfiresQuery.isError, refetchWildfires: wildfiresQuery.refetch,
-    compileLoading: compileQuery.isLoading, compileError: compileQuery.isError, refetchCompile: compileQuery.refetch,
+    compileLoading: compileQuery.isLoading || compileQuery.isPlaceholderData, compileError: compileQuery.isError, refetchCompile: compileQuery.refetch,
     processedGeo, affectedSites, analytics,
     unresolvedAlerts: diagnostics.filter(message => String(message).startsWith("[ZONE ALERT]")),
     feed: {

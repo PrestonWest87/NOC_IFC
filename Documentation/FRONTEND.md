@@ -88,7 +88,7 @@ Elastic SIEM displays a local cache of high-severity events. Manual synchronizat
 
 ### AIOps RCA
 
-Rebuilt in `pages/aiops-rca/` (see [AiopsRcaPage](web/src/pages/AiopsRcaPage.md)). URL-backed tabs Active board (`?tab=board`), Predictive analytics (`patterns`), and Global correlation (`global`) follow the catalog grants `Tab: AIOps RCA -> Active Board`, `... -> Predictive Analytics`, and `... -> Global Correlation`. While Live is on, board polling is ten seconds and analysis polling sixty; analysis runs only with `Action: Run RCA Analysis`. AIOps sockets additionally require Active Board access. The board map's Show/Hide radar button uses `useRadarLayer()` from `regional-grid/geo.ts`, shared with the Regional Grid overlay: an IEM WMS NEXRAD image re-fetched every 2.5 minutes while shown (independent of Live/Paused), drawn beneath sites.
+Rebuilt in `pages/aiops-rca/` (see [AiopsRcaPage](web/src/pages/AiopsRcaPage.md)). URL-backed tabs Active board (`?tab=board`), Predictive analytics (`patterns`), and Global correlation (`global`) follow the catalog grants `Tab: AIOps RCA -> Active Board`, `... -> Predictive Analytics`, and `... -> Global Correlation`. While Live is on, board polling is ten seconds and analysis polling sixty; analysis runs only with `Action: Run RCA Analysis`. AIOps sockets additionally require Active Board access. The board map's Show/Hide radar button is `ConusMap`'s `radarToggle` (also on the Threat Telemetry crime map) and uses `useRadarLayer()` from `regional-grid/geo.ts`, shared with the Regional Grid overlay: an IEM WMS NEXRAD image re-fetched every 2.5 minutes while shown (independent of Live/Paused), drawn beneath sites.
 
 The map distinguishes:
 

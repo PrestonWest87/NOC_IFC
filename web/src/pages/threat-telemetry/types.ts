@@ -18,3 +18,6 @@ export type Article = {
  * page access and `Tab: Dashboards -> Operational`.
  */
 export type ArticleActions = { canPin: boolean; canBoost: boolean; canBluf: boolean };
+
+/** Feed text cut to `max` characters with a trailing "...". */
+export const truncate = (text: string, max = 300) => text.length > max ? `${text.slice(0, max).trimEnd()}...` : text;

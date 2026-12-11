@@ -10,7 +10,7 @@ import { toast } from "../../utils/toast";
 import { scoreTone } from "../../utils/score";
 import { TONE_TEXT } from "../../components/ui/tones";
 import { cx } from "../../utils/cx";
-import type { Article, ArticleActions } from "./types";
+import { truncate, type Article, type ArticleActions } from "./types";
 
 type Detail = Article & {
   keywords_with_weights?: { word: string; weight: number }[];
@@ -126,7 +126,7 @@ export function ArticleDetail({ article, actions, onClose }: { article: Article;
       {content && (
         <section aria-label={detail?.full_content ? "Content preview" : "Summary"}>
           <h4 className="mb-2 text-[10px] font-semibold tracking-[.12em] text-fg-muted uppercase">{detail?.full_content ? "Content preview" : "Summary"}</h4>
-          <p className="max-h-72 overflow-y-auto text-xs leading-6 whitespace-pre-wrap text-fg-secondary">{content.length > 2000 ? `${content.slice(0, 2000)}…` : content}</p>
+          <p className="max-h-72 overflow-y-auto text-xs leading-6 whitespace-pre-wrap text-fg-secondary">{truncate(content)}</p>
         </section>
       )}
 

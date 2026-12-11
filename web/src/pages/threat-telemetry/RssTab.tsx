@@ -12,7 +12,7 @@ import { scoreTone } from "../../utils/score";
 import { cx } from "../../utils/cx";
 import { ArticleDetail } from "./ArticleDetail";
 import { useSourceSync } from "./sync";
-import type { Article, ArticleActions } from "./types";
+import { truncate, type Article, type ArticleActions } from "./types";
 
 const CATEGORIES = [
   "All", "Cyber: Exploits & Vulns", "Cyber: Malware & Threats", "ICS/OT & SCADA", "Cloud & IT Infrastructure",
@@ -117,7 +117,7 @@ export function RssTab({ actions, canSync }: { actions: ArticleActions; canSync:
                           <span className="mt-1 block text-[11px] text-fg-muted">{article.source} · {article.category} · {formatShortInChicago(article.published_date, "Unknown date")}{article.is_pinned && " · Pinned"}</span>
                           {article.ai_bluf
                             ? <span className="mt-1 line-clamp-2 block text-xs text-accent-green"><span className="font-semibold">BLUF</span> {article.ai_bluf}</span>
-                            : article.summary && <span className="mt-1 line-clamp-2 block text-xs text-fg-secondary">{article.summary}</span>}
+                            : article.summary && <span className="mt-1 line-clamp-2 block text-xs text-fg-secondary">{truncate(article.summary)}</span>}
                         </span>
                       </button>
                       {active && <div className="border-t border-line bg-canvas/40 px-5 py-4 xl:hidden"><ArticleDetail article={article} actions={actions} /></div>}

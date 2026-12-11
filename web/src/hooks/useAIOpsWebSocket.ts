@@ -92,11 +92,14 @@ export function useAIOpsWebSocket() {
              });
            }
 
+           // Only the IDs in the latest alert list are kept, so the set does not grow for the life of the tab.
+           const seen = knownAlertIds.current;
+           if (Array.isArray(payload.alerts)) knownAlertIds.current = new Set();
            for (const alert of payload.alerts ?? []) {
             const a = alert as Record<string, unknown>;
             const id = String(a.id ?? "");
-            if (id && !knownAlertIds.current.has(id)) {
-              knownAlertIds.current.add(id);
+            if (id) knownAlertIds.current.add(id);
+            if (id && !seen.has(id)) {
               if (a.severity === "CRITICAL" || a.severity === "HIGH") {
                 triggerCriticalNotification(
                   id,

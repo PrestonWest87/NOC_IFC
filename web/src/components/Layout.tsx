@@ -201,7 +201,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <aside
         id="app-nav"
         aria-label="Workspace navigation"
-        className={`fixed inset-y-0 left-0 z-50 flex w-[min(17rem,85vw)] shrink-0 cursor-default flex-col select-none border-r border-line bg-surface px-4 py-5 transition-[translate,visibility] duration-300 ease-snappy lg:static lg:visible lg:translate-x-0 ${collapsed ? "lg:w-16 lg:px-2" : "lg:w-58 3xl:w-63 4xl:w-70"} ${navOpen ? "translate-x-0" : "invisible -translate-x-full"}`}
+        className={`fixed inset-y-0 left-0 z-50 flex w-[min(17rem,85vw)] shrink-0 cursor-default flex-col select-none overflow-x-clip border-r border-line bg-surface px-4 py-5 transition-[translate,visibility,width,padding] duration-300 ease-snappy lg:static lg:visible lg:translate-x-0 ${collapsed ? "lg:w-16 lg:px-2" : "lg:w-58 3xl:w-63 4xl:w-70"} ${navOpen ? "translate-x-0" : "invisible -translate-x-full"}`}
       >
         <div className={`flex items-center gap-3 px-2 ${collapsed ? "lg:justify-center lg:px-0" : ""}`}>
           <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-accent-cyan/40 text-accent-cyan">
