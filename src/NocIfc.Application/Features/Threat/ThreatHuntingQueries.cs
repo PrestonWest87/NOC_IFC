@@ -44,38 +44,30 @@ public sealed class ThreatHuntingQueries(IThreatHuntingStore hunting)
 
         var rows = await hunting.GetRecentIocsAsync(
             DateTime.UtcNow.AddDays(-daysBack), limit, cancellationToken);
-        var nonCve = new List<ThreatHuntingIoc>();
-        var cveGroups = new Dictionary<string, (string? Indicator, string Context, string Detected, string Source, List<ThreatHuntingSource> Sources)>(StringComparer.Ordinal);
+        // One row per indicator (type + case-insensitive value), newest first, listing every source article.
+        var groups = new Dictionary<string, (string Type, string? Indicator, string? Context, string Detected, string Source, List<ThreatHuntingSource> Sources)>(StringComparer.Ordinal);
+        var order = new List<string>();
         foreach (var row in rows)
         {
             var sourceLink = row.SourceLink ?? "Unknown";
             var sourceTitle = row.SourceTitle ?? "Unknown";
-            var detected = FormatCentral(row.DetectedAt);
-            if (row.IndicatorType == "CVE")
+            var type = row.IndicatorType ?? "";
+            var key = $"{type}\0{row.IndicatorValue?.ToLowerInvariant()}";
+            if (!groups.TryGetValue(key, out var group))
             {
-                var key = row.IndicatorValue ?? "\0";
-                if (!cveGroups.TryGetValue(key, out var group))
-                {
-                    group = (row.IndicatorValue, IocContextText.Normalize(row.Context) ?? "Context unavailable.", detected, sourceLink, []);
-                }
-                group.Sources.Add(new ThreatHuntingSource(sourceLink, sourceTitle));
-                cveGroups[key] = group;
+                var context = IocContextText.Normalize(row.Context);
+                group = (type, row.IndicatorValue, type == "CVE" ? context ?? "Context unavailable." : context, FormatCentral(row.DetectedAt), sourceLink, []);
+                groups[key] = group;
+                order.Add(key);
             }
-            else
+            if (!group.Sources.Any(source => source.Link == sourceLink && source.Title == sourceTitle))
             {
-                nonCve.Add(new ThreatHuntingIoc(
-                    row.IndicatorType ?? "",
-                    row.IndicatorValue,
-                    IocContextText.Normalize(row.Context),
-                    detected,
-                    sourceLink,
-                    [new ThreatHuntingSource(sourceLink, sourceTitle)],
-                    1));
+                group.Sources.Add(new ThreatHuntingSource(sourceLink, sourceTitle));
             }
         }
-        nonCve.AddRange(cveGroups.Values.Select(group => new ThreatHuntingIoc(
-            "CVE", group.Indicator, group.Context, group.Detected, group.Source, group.Sources, group.Sources.Count)));
-        return nonCve;
+        return order.Select(key => groups[key])
+            .Select(group => new ThreatHuntingIoc(group.Type, group.Indicator, group.Context, group.Detected, group.Source, group.Sources, group.Sources.Count))
+            .ToList();
     }
 
     public async Task<IReadOnlyList<ThreatArticle>> SearchArticlesAsync(

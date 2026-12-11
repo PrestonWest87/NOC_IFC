@@ -8,7 +8,7 @@ namespace NocIfc.Application.Tests;
 public sealed class ThreatHuntingQueriesTests
 {
     [Fact]
-    public async Task GroupsRepeatedCvesAndLeavesOtherIndicatorsAsIndividualRows()
+    public async Task GroupsRepeatedIndicatorsOfEveryTypeNewestFirst()
     {
         var now = DateTime.UtcNow;
         var store = new StubStore
@@ -18,19 +18,20 @@ public sealed class ThreatHuntingQueriesTests
                 new(1, "CVE", "CVE-2026-1234", null, now, "https://example.test/one", "First source"),
                 new(2, "IPv4", "192.0.2.10", "Host indicator", now.AddMinutes(-1), null, null),
                 new(3, "CVE", "CVE-2026-1234", "Second context", now.AddMinutes(-2), "https://example.test/two", "Second source"),
+                new(4, "Domain", "Evil.example", "c2", now.AddMinutes(-3), "https://example.test/one", "First source"),
+                new(5, "Domain", "evil.example", "c2 again", now.AddMinutes(-4), "https://example.test/two", "Second source"),
             ],
         };
         var queries = new ThreatHuntingQueries(store);
 
         var result = await queries.GetIocsAsync(3, 1000, CancellationToken.None);
 
-        Assert.Equal("IPv4", result[0].Type);
-        Assert.Equal("192.0.2.10", result[0].Indicator);
-        Assert.Equal("Unknown", result[0].SourceArticle);
-        Assert.Equal("CVE", result[1].Type);
-        Assert.Equal("Context unavailable.", result[1].Context);
-        Assert.Equal(2, result[1].ArticleCount);
-        Assert.Equal(new[] { "First source", "Second source" }, result[1].Sources.Select(source => source.Title));
+        Assert.Equal(new[] { "CVE", "IPv4", "Domain" }, result.Select(ioc => ioc.Type));
+        Assert.Equal("Context unavailable.", result[0].Context);
+        Assert.Equal(2, result[0].ArticleCount);
+        Assert.Equal(new[] { "First source", "Second source" }, result[0].Sources.Select(source => source.Title));
+        Assert.Equal("Unknown", result[1].SourceArticle);
+        Assert.Equal(2, result[2].ArticleCount);
         Assert.InRange(store.IocCutoffDays, 3, 3);
         Assert.Equal(1000, store.IocLimit);
     }

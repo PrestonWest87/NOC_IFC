@@ -43,7 +43,7 @@ public static class EnterpriseIocExtractor
         IPNetwork.Parse("f000::/5"), IPNetwork.Parse("f800::/6"), IPNetwork.Parse("fe00::/9"),
     ];
     private static readonly HashSet<string> IgnoreDomains = new(
-        ["example.com", "google.com", "microsoft.com", "apple.com", "amazon.com", "github.com", "mitre.org", "nist.gov", "virustotal.com", "shodan.io", "schema.org", "w3.org", "wikipedia.org", "iana.org"],
+        ["example.com", "google.com", "microsoft.com", "apple.com", "amazon.com", "github.com", "mitre.org", "nist.gov", "virustotal.com", "shodan.io", "schema.org", "w3.org", "wikipedia.org", "iana.org", "cisa.gov", "us-cert.gov", "ic3.gov"],
         StringComparer.Ordinal);
     private static readonly HashSet<string> IgnoreIps = new(
         ["0.0.0.0", "255.255.255.255", "1.1.1.1", "1.0.0.1", "8.8.8.8", "8.8.4.4"],
@@ -107,6 +107,7 @@ public static class EnterpriseIocExtractor
                 }
                 else if (rule.Type == "Email")
                 {
+                    if (IgnoreDomains.Contains(normalized[(normalized.LastIndexOf('@') + 1)..])) continue;
                     value = normalized;
                 }
                 results.Add(new RssArticleIoc(rule.Category, rule.Type, value, Context(text, match)));
@@ -131,8 +132,10 @@ public static class EnterpriseIocExtractor
         value = Regex.Replace(value, @"\[\.\]|\(\.\)|\{\.\}|\[dot\]|\(dot\)", ".", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         value = Regex.Replace(value, @"\[:\]|\(\:\)", ":");
         value = Regex.Replace(value, @"\[/\]|\(\/\)", "/");
-        value = Regex.Replace(value, @"\[@\]|\(@\)| AT ", "@", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        return Regex.Replace(value, " DOT ", ".", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        value = Regex.Replace(value, @"\[@\]|\(@\)|\[at\]|\(at\)", "@", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        // Spelled-out defangs only in upper case: a case-insensitive " at " turned prose like "webpage at cisa.gov" into an email.
+        value = value.Replace(" AT ", "@", StringComparison.Ordinal);
+        return value.Replace(" DOT ", ".", StringComparison.Ordinal);
     }
 
     private static string Context(string text, Match match)

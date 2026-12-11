@@ -37,4 +37,15 @@ public sealed class EnterpriseIocExtractorTests
         Assert.DoesNotContain(indicators, item => item.Type == "IPv6" && item.Indicator == teredo);
         Assert.Contains(indicators, item => item.Type == "IPv6" && item.Indicator == globalAnycast);
     }
+
+    [Fact]
+    public void ReadsOnlyUpperCaseSpelledOutDefangsAndSkipsAdvisoryPublisherDomains()
+    {
+        var indicators = EnterpriseIocExtractor.Extract(
+            "See the ICS webpage at cisa.gov for details. Contact admin AT evil-c2 DOT net or ops[at]bad-actor.ru.");
+
+        Assert.DoesNotContain(indicators, item => item.Indicator!.Contains("cisa.gov", StringComparison.Ordinal));
+        Assert.Contains(indicators, item => item.Type == "Email" && item.Indicator == "admin@evil-c2.net");
+        Assert.Contains(indicators, item => item.Type == "Email" && item.Indicator == "ops@bad-actor.ru");
+    }
 }
