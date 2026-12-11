@@ -40,9 +40,9 @@ One hook owns the shared queries, layer toggles, filters, and derived data. Quer
 
 ## Geospatial overlay
 
-- Left rail: layer switches grouped as weather (AR warnings, AR watches/advisories, out-of-state strip, SPC Day 1), fire and geologic (WFCA wildfires, USGS earthquakes M2+), and panels (RainViewer precipitation loop), then filter chips. Each switch row shows a color swatch approximating the layer on the map and a one-line description; the Layers header counts the layers switched on. All layers start off. The Iowa Mesonet radar overlay is the map's **Show radar** control (`MapControls`), top right beside Fullscreen.
+- Above the map, a **Layers and filters** panel: layer switches grouped as weather (AR warnings, AR watches/advisories, out-of-state strip, SPC Day 1), fire and geologic (WFCA wildfires, USGS earthquakes M2+),, then hazard-type, facility-type, and priority filter chips in three columns. Each switch shows a color swatch approximating the layer on the map and a one-line description; the panel header holds the RainViewer precipitation-loop switch and counts the map layers switched on. All layers start off. The Iowa Mesonet radar overlay is the map's **Show radar** control (`MapControls`), top right beside Fullscreen.
 - Map: `ConusMap` in `MapContainer`, including the shared local Arkansas road overlay. Official fire perimeters and estimated satellite footprints are drawn as areas; fires with neither appear as points. Hovering lists the picked feature plus every visible NWS polygon under the cursor (bounding-box index plus point-in-polygon test).
-- **Impacted sites**: one row per site for the layers switched on, sorted by priority. On wide (`3xl`) screens it is a third column; on phones the map comes first.
+- **Impacted sites**: one row per site for the layers switched on, sorted by priority. From `xl` it sits beside the map (wider at `3xl`); below that it follows the map.
 
 ## Executive dashboard
 

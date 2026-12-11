@@ -68,7 +68,7 @@ Six tabs provide a geospatial overlay, executive dashboard, deep hazard analytic
 
 Active NWS messages automatically leave active views at their CAP `Expires` time or when NWS updates/cancels them. The expected event-ending time is shown separately and does not clear an alert before its CAP expiry.
 
-- On the Geospatial overlay, switch layers on in the left rail (radar is the **Show radar** button on the map); the **Impacted sites** list shows each monitored site the visible layers intersect. Hover the map for alert and feature details. Filter chips narrow hazard types, facility types, and priorities.
+- On the Geospatial overlay, switch layers on in the **Layers and filters** panel above the map (radar is the **Show radar** button on the map); the **Impacted sites** list shows each monitored site the visible layers intersect. Hover the map for alert and feature details. Filter chips narrow hazard types, facility types, and priorities.
 - The Executive dashboard summarizes exposure, can generate an AI weather briefing (`Action: Generate Reports`), and emails an executive SitRep (`Action: Send Email`). Hazard analytics lists every site and hazard pair and can email a priority SitRep.
 - The Weather alerts log lists current NWS alerts; select one for its full description and instructions.
 - WFCA reported perimeters are distinct from FIRMS-derived estimated satellite footprints. Fires at or below one acre are not shown on the map; proximity alerts for those small fires are still sent to sites within one mile. Larger-fire proximity alerts use five miles.
