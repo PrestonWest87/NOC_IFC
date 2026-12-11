@@ -82,9 +82,9 @@ export function Layout({ children }: { children: ReactNode }) {
     return !value;
   });
   const closeNav = () => setNavOpen(false);
-  // Collapsed styling applies only at lg+; the small-screen drawer always shows labels. Labels fade and are clipped by
-  // the narrowing rail instead of being removed, so nothing reflows and the icons stay put while it animates.
-  const hideWhenCollapsed = `transition-opacity duration-200 ${collapsed ? "lg:pointer-events-none lg:opacity-0" : ""}`;
+  // Collapsed styling applies only at lg+; the small-screen drawer always shows labels. Collapse is instant (no width
+  // animation); labels are hidden and clipped rather than removed so the icons keep their position.
+  const hideWhenCollapsed = collapsed ? "lg:pointer-events-none lg:opacity-0" : "";
   const pageTitle = ROUTE_TITLES[pathname] ?? "Workspace";
   const displayName = user?.full_name || user?.username || "";
   const initials = displayName.split(/\s+/).map(part => part[0]).join("").slice(0, 2).toUpperCase();
@@ -206,7 +206,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <aside
         id="app-nav"
         aria-label="Workspace navigation"
-        className={`fixed inset-y-0 left-0 z-50 flex w-[min(17rem,85vw)] shrink-0 cursor-default flex-col select-none overflow-x-clip border-r border-line bg-surface px-4 py-5 transition-[translate,visibility,width] duration-300 ease-snappy lg:static lg:visible lg:translate-x-0 lg:px-2.5 ${collapsed ? "lg:w-16" : "lg:w-58 3xl:w-63 4xl:w-70"} ${navOpen ? "translate-x-0" : "invisible -translate-x-full"}`}
+        className={`fixed inset-y-0 left-0 z-50 flex w-[min(17rem,85vw)] shrink-0 cursor-default flex-col select-none overflow-x-clip border-r border-line bg-surface px-4 py-5 transition-[translate,visibility] duration-300 ease-snappy lg:static lg:visible lg:translate-x-0 lg:px-2.5 ${collapsed ? "lg:w-16" : "lg:w-58 3xl:w-63 4xl:w-70"} ${navOpen ? "translate-x-0" : "invisible -translate-x-full"}`}
       >
         <div className="flex items-center gap-3 px-2 lg:px-1">
           <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-accent-cyan/40 text-accent-cyan">
@@ -281,7 +281,7 @@ export function Layout({ children }: { children: ReactNode }) {
           </HMenu>
           {groups.map(group => (
             <div key={group.label} className="mb-4 border-t border-line pt-4">
-              <p className={`mb-2 max-h-6 overflow-hidden px-3 text-[10px] font-semibold tracking-[.13em] whitespace-nowrap text-fg-muted uppercase transition-[max-height,margin,opacity] duration-300 ease-snappy ${collapsed ? "lg:mb-0 lg:max-h-0 lg:opacity-0" : ""}`}>{group.label}</p>
+              <p className={`mb-2 max-h-6 overflow-hidden px-3 text-[10px] font-semibold tracking-[.13em] whitespace-nowrap text-fg-muted uppercase ${collapsed ? "lg:mb-0 lg:max-h-0 lg:opacity-0" : ""}`}>{group.label}</p>
               {group.routes.map(({ path, page, label: navLabel, icon: Icon, load }) => {
                 const name = navLabel ?? page;
                 const link = (
