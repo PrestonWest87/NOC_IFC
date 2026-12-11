@@ -58,7 +58,7 @@ function RegionalGrid({ tabs }: { tabs: PageTab<TabId>[] }) {
   return (
     <PageShell title="Regional Grid"
       actions={canSync && <Button size="sm" icon={RefreshCw} loading={sync.isPending} onClick={() => sync.mutate()}>Sync hazards</Button>}
-      tabs={tabs} activeTab={tab} onTabChange={setTab} width="full">
+      tabs={tabs} activeTab={tab} onTabChange={setTab}>
       <div className="grid gap-4">
         <FeedNotices tab={tab} data={data} />
         {tab === "geospatial" && <GeospatialTab data={data} />}

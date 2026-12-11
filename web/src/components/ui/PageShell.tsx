@@ -15,8 +15,6 @@ interface PageShellProps<T extends string> {
   tabs?: readonly PageTab<T>[];
   activeTab?: T;
   onTabChange?: (id: T) => void;
-  /** `full` drops the max width for map and board pages that should use the whole screen. */
-  width?: "contained" | "full";
   /** Keep the tab panel mounted across tab changes, so a page can hide (rather than unmount) a tab that holds unsaved work. */
   keepMounted?: boolean;
   children?: ReactNode;
@@ -47,12 +45,12 @@ function TabRow<T extends string>({ tabs, active, onChange, idPrefix, actions }:
 }
 
 /**
- * Standard page frame inside the app shell: a width-scaled container, an optional tab row with the page actions at
+ * Standard page frame inside the app shell: a full-width padded container, an optional tab row with the page actions at
  * its right end, and the page content. There is no visible page header: the status bar names the page, so `title`
  * sets the browser tab title and a visually hidden `h1` for screen readers.
  */
 export function PageShell<T extends string>({
-  title, actions, tabs, activeTab, onTabChange, width = "contained", keepMounted = false, children,
+  title, actions, tabs, activeTab, onTabChange, keepMounted = false, children,
 }: PageShellProps<T>) {
   const idPrefix = useId().replace(/:/g, "");
   const hasTabs = Boolean(tabs?.length && activeTab && onTabChange);
@@ -62,7 +60,7 @@ export function PageShell<T extends string>({
   }, [title]);
 
   return (
-    <div className={`mx-auto w-full px-4 py-5 sm:px-6 lg:px-8 lg:py-7 3xl:px-10 4xl:px-16 ${width === "contained" ? "max-w-[1460px] 3xl:max-w-[1700px] 4xl:max-w-[2100px]" : ""}`}>
+    <div className="w-full px-4 py-5 sm:px-6 lg:px-8 lg:py-7 3xl:px-10 4xl:px-16">
       <h1 className="sr-only">{title}</h1>
       {hasTabs
         ? <TabRow tabs={tabs!} active={activeTab!} onChange={onTabChange!} idPrefix={idPrefix} actions={actions} />

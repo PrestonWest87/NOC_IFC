@@ -36,7 +36,7 @@ function Telemetry({ tabs }: { tabs: PageTab<TabId>[] }) {
 
   return (
     <PageShell title="Threat Telemetry"
-      tabs={tabs} activeTab={tab} onTabChange={setTab} width="full">
+      tabs={tabs} activeTab={tab} onTabChange={setTab}>
       {tab === "rss" && (
         <RssTab canSync={canSync} actions={{
           canPin: dashboardArticles && hasActionPermission(user, "Action: Pin Articles"),

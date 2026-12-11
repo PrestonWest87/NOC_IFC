@@ -51,7 +51,7 @@ function Rca({ tabs }: { tabs: PageTab<TabId>[] }) {
   };
 
   return (
-    <PageShell title="AIOps RCA" width="full"
+    <PageShell title="AIOps RCA"
       tabs={tabs} activeTab={tab} onTabChange={setTab}
       actions={hasBoard && <>
         <StatusDot tone={live ? "success" : "neutral"} pulse={live}>

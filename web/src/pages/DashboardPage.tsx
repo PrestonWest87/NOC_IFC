@@ -43,7 +43,6 @@ function Dashboards({ tabs }: { tabs: PageTab<TabId>[] }) {
       tabs={tabs}
       activeTab={tab}
       onTabChange={setTab}
-      width={tab === "operational" ? "full" : "contained"}
     >
       {tab === "operational" && (
         <OperationalTab briefs={briefs} permissions={{

@@ -28,7 +28,7 @@ function Hunting({ tabs }: { tabs: PageTab<TabId>[] }) {
   const [tab, setTab] = useTabParam(tabs);
   return (
     <PageShell title="Threat Hunting & IOCs"
-      tabs={tabs} activeTab={tab} onTabChange={setTab} width="full">
+      tabs={tabs} activeTab={tab} onTabChange={setTab}>
       {tab === "ioc" && <IocTab />}
       {tab === "hunt" && <HuntTab />}
       {tab === "siem" && (

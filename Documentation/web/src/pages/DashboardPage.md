@@ -6,7 +6,7 @@ Global Dashboards page at `#/` (page permission `Global Dashboards`).
 
 ## Frame
 
-`PageShell` with URL-backed tabs (`?tab=<id>`, via `useTabParam`). Each tab needs its `Tab: Dashboards -> ...` grant (grant ids `0`–`3` in `utils/permissions.ts`); administrators see every tab. With no granted tabs, an empty state asks the user to request access. The Operational tab uses the full page width; the others are contained.
+`PageShell` with URL-backed tabs (`?tab=<id>`, via `useTabParam`). Each tab needs its `Tab: Dashboards -> ...` grant (grant ids `0`–`3` in `utils/permissions.ts`); administrators see every tab. With no granted tabs, an empty state asks the user to request access.
 
 | Tab id | Label | Component | Grant |
 |---|---|---|---|
