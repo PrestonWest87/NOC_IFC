@@ -6,6 +6,7 @@ import { Field, Input } from "../../components/ui/Form";
 import { MarkdownContent } from "../../components/MarkdownContent";
 import api, { getApiErrorMessage } from "../../utils/api";
 import { toast } from "../../utils/toast";
+import { EMAIL_OFF, useIntegrations } from "../../hooks/useSystemStatus";
 
 /** `{ status, message }` replies from the reporting broadcast and generation endpoints. */
 export type StatusReply = { status?: string; message?: string };
@@ -24,6 +25,7 @@ export function ReportBody({ content }: { content: string }) {
  * no line breaks) and formats the HTML email.
  */
 export function EmailForm({ endpoint, payload, label }: { endpoint: string; payload: Record<string, string>; label: string }) {
+  const { email } = useIntegrations();
   const [recipients, setRecipients] = useState("");
   const send = useMutation({
     mutationFn: () => api.post<StatusReply>(endpoint, { ...payload, recipients: recipients.trim() }).then(r => r.data),
@@ -42,7 +44,7 @@ export function EmailForm({ endpoint, payload, label }: { endpoint: string; payl
       <Field label="Email to" hint="Up to 20 addresses, separated by commas or semicolons." className="flex-1">
         <Input value={recipients} onChange={e => setRecipients(e.target.value)} maxLength={2000} placeholder="noc@example.com, director@example.com" autoComplete="email" />
       </Field>
-      <Button type="submit" icon={Send} loading={send.isPending} disabled={!recipients.trim()} className="sm:mb-[22px]">Send</Button>
+      <Button type="submit" icon={Send} loading={send.isPending} disabled={!recipients.trim() || !email} title={email ? undefined : EMAIL_OFF} className="sm:mb-[22px]">Send</Button>
     </form>
   );
 }

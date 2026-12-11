@@ -11,6 +11,7 @@ import { scoreTone } from "../../utils/score";
 import { TONE_TEXT } from "../../components/ui/tones";
 import { cx } from "../../utils/cx";
 import { truncate, type Article, type ArticleActions } from "./types";
+import { AI_OFF, useIntegrations } from "../../hooks/useSystemStatus";
 
 type Detail = Article & {
   keywords_with_weights?: { word: string; weight: number }[];
@@ -36,6 +37,7 @@ const ARTICLE_KEYS = [["articles"], ["article-detail"], ["live-articles"], ["pin
 
 /** Score breakdown, IOCs, content preview, and pin / boost / BLUF actions for one article. */
 export function ArticleDetail({ article, actions, onClose }: { article: Article; actions: ArticleActions; onClose?: () => void }) {
+  const { ai } = useIntegrations();
   const queryClient = useQueryClient();
   const detailQuery = useQuery({
     queryKey: ["article-detail", article.id],
@@ -133,7 +135,7 @@ export function ArticleDetail({ article, actions, onClose }: { article: Article;
       <div className="flex flex-wrap gap-2 border-t border-line pt-3">
         {actions.canPin && <Button size="sm" icon={article.is_pinned ? PinOff : Pin} loading={pin.isPending} onClick={() => pin.mutate()}>{article.is_pinned ? "Unpin" : "Pin"}</Button>}
         {actions.canBoost && <Button size="sm" icon={TrendingUp} loading={boost.isPending} onClick={() => boost.mutate()}>Boost +15</Button>}
-        {actions.canBluf && !article.ai_bluf && <Button size="sm" icon={Brain} loading={bluf.isPending} onClick={() => bluf.mutate()}>Generate BLUF</Button>}
+        {actions.canBluf && !article.ai_bluf && <Button size="sm" icon={Brain} loading={bluf.isPending} disabled={!ai} title={ai ? undefined : AI_OFF} onClick={() => bluf.mutate()}>Generate BLUF</Button>}
         {article.link && (
           <a href={article.link} target="_blank" rel="noopener noreferrer"
             className="inline-flex h-8 items-center gap-1.5 rounded-sm px-2.5 text-xs font-medium text-accent-cyan hover:bg-surface-raised">

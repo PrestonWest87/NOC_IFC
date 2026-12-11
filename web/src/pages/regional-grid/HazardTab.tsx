@@ -10,6 +10,7 @@ import api, { getApiErrorMessage } from "../../utils/api";
 import { toast } from "../../utils/toast";
 import { formatDt, plainText, priorityTier, type AffectedSite } from "./geo";
 import type { RegionalData } from "./useRegionalData";
+import { EMAIL_OFF, useIntegrations } from "../../hooks/useSystemStatus";
 
 const SITREP_LIMIT = 50;
 
@@ -78,6 +79,7 @@ export function HazardTab({ data, canSendEmail }: { data: RegionalData; canSendE
 
 /** HTML SitRep of the top intersections (priority order), built by the server. */
 function HazardSitrepForm({ rows }: { rows: AffectedSite[] }) {
+  const { email } = useIntegrations();
   const [to, setTo] = useState("");
   const send = useMutation({
     mutationFn: () => api.post<{ status?: string; message?: string }>("/email/hazard-sitrep", {
@@ -94,7 +96,7 @@ function HazardSitrepForm({ rows }: { rows: AffectedSite[] }) {
       description={`Emails an HTML summary of the first ${SITREP_LIMIT} intersections in priority order.`}>
       <form className="flex max-w-3xl flex-col gap-3 sm:flex-row sm:items-end" onSubmit={(event: FormEvent) => { event.preventDefault(); send.mutate(); }}>
         <Field label="Recipients" hint="Separate multiple addresses with commas." className="flex-1"><Input value={to} onChange={e => setTo(e.target.value)} placeholder="leadership@example.com" required /></Field>
-        <Button type="submit" variant="primary" icon={Send} loading={send.isPending} disabled={!to.trim()} className="sm:mb-[22px]">Send SitRep</Button>
+        <Button type="submit" variant="primary" icon={Send} loading={send.isPending} disabled={!to.trim() || !email} title={email ? undefined : EMAIL_OFF} className="sm:mb-[22px]">Send SitRep</Button>
       </form>
     </Panel>
   );

@@ -10,6 +10,7 @@ import { MarkdownContent } from "../../components/MarkdownContent";
 import api, { getApiErrorMessage } from "../../utils/api";
 import { formatInChicago } from "../../utils/timezone";
 import { toast } from "../../utils/toast";
+import { AI_OFF, useIntegrations } from "../../hooks/useSystemStatus";
 
 type SiemEvent = { id?: number | string; timestamp?: string; index_name?: string; severity?: string; message?: string; source_ip?: string; event_category?: string };
 type EventsPage = { items?: SiemEvent[]; total?: number; page?: number; page_size?: number; hours_back?: number };
@@ -27,6 +28,7 @@ function severityTone(severity = ""): Tone {
 
 /** High-severity Elastic events cached locally over the last 24 hours, with cache sync and AI triage. */
 export function SiemTab({ canSync, canTriage }: { canSync: boolean; canTriage: boolean }) {
+  const { ai } = useIntegrations();
   const queryClient = useQueryClient();
   const [triage, setTriage] = useState<string | null>(null);
   const query = useQuery({
@@ -64,7 +66,7 @@ export function SiemTab({ canSync, canTriage }: { canSync: boolean; canTriage: b
           <Stat className="sm:pl-5" label="Critical / high share" value={query.isLoading ? "—" : `${stats.density}%`} tone={stats.severe ? "danger" : "neutral"} />
         </div>
         <div className="flex gap-2">
-          {canTriage && <Button size="sm" icon={Brain} loading={runTriage.isPending} disabled={events.length === 0} onClick={() => runTriage.mutate()}>AI triage</Button>}
+          {canTriage && <Button size="sm" icon={Brain} loading={runTriage.isPending} disabled={events.length === 0 || !ai} title={ai ? undefined : AI_OFF} onClick={() => runTriage.mutate()}>AI triage</Button>}
           {canSync && <Button size="sm" icon={RefreshCw} loading={sync.isPending} onClick={() => sync.mutate()}>Sync from Elastic</Button>}
         </div>
       </section>

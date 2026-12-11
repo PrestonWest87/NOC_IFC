@@ -12,6 +12,7 @@ import { scoreTone } from "../../utils/score";
 import { formatDateInChicago, formatInChicago } from "../../utils/timezone";
 import { toast } from "../../utils/toast";
 import { EmailForm, ReportBody, type StatusReply } from "./shared";
+import { AI_OFF, useIntegrations } from "../../hooks/useSystemStatus";
 
 /** One `/reporting/search-articles` match (the server returns the top 30, summaries cut to 300 characters). */
 type Article = { id: number; title: string; source: string; score: number; published_date: string | null; summary: string; category: string };
@@ -44,6 +45,7 @@ export function ReportBuilderTab({ canGenerate, canDispatch }: { canGenerate: bo
 }
 
 function Builder({ canGenerate, onFinished }: { canGenerate: boolean; onFinished: (content: string) => void }) {
+  const { ai } = useIntegrations();
   const { user } = useAuth();
   const [target, setTarget] = useState("");
   const [days, setDays] = useState<string>("7");
@@ -185,7 +187,7 @@ function Builder({ canGenerate, onFinished }: { canGenerate: boolean; onFinished
           </Field>
           {canGenerate
             ? (
-              <Button type="submit" variant="primary" icon={Sparkles} loading={generate.isPending} disabled={selected.size === 0}>
+              <Button type="submit" variant="primary" icon={Sparkles} loading={generate.isPending} disabled={selected.size === 0 || !ai} title={ai ? undefined : AI_OFF}>
                 {selected.size ? `Generate from ${selected.size} ${selected.size === 1 ? "article" : "articles"}` : "Select articles to generate"}
               </Button>
             )

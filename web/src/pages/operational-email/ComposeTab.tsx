@@ -18,6 +18,7 @@ import {
   type ContactOption, type EmailAttachment, type EmailSignature, type EmailTemplate, type ReferenceData, type SourceNotice,
   type TemplateCatalog, type TemplateField,
 } from "./email";
+import { EMAIL_OFF, useIntegrations } from "../../hooks/useSystemStatus";
 
 const FIBER_BCC_TEMPLATE_KEYS = new Set(["fiber_outage", "fiber_outage_resolution"]);
 const MAINTENANCE_FOLLOW_UPS = ["maintenance_start", "maintenance_complete"];
@@ -62,6 +63,7 @@ function Composer({ template: selectedTemplate, templates, catalog, onSelectTemp
   delivery: Delivery;
   setDelivery: Dispatch<SetStateAction<Delivery>>;
 }) {
+  const { email } = useIntegrations();
   const queryClient = useQueryClient();
   const selectedKey = selectedTemplate.key;
   const [fields, setFields] = useState<Record<string, string>>(() => Object.fromEntries(selectedTemplate.fields.map(field => [
@@ -613,7 +615,9 @@ function Composer({ template: selectedTemplate, templates, catalog, onSelectTemp
               </ul>
             )}
 
-            <Button variant="primary" icon={delivery.mode === "send" ? Send : CalendarClock} loading={busy} onClick={submit}>
+            {/* Schedules may be saved while SMTP is off; they send once it is on. */}
+            <Button variant="primary" icon={delivery.mode === "send" ? Send : CalendarClock} loading={busy} disabled={delivery.mode === "send" && !email}
+              title={delivery.mode === "send" && !email ? EMAIL_OFF : undefined} onClick={submit}>
               {sendMutation.isPending ? "Sending…" : scheduleMutation.isPending ? "Scheduling…" : delivery.mode === "send" ? "Send email" : "Save schedule"}
             </Button>
             <p className="text-[11px] leading-5 text-fg-muted">Sent from the Global From address. Template and signature changes apply to new messages, not saved schedules.</p>
