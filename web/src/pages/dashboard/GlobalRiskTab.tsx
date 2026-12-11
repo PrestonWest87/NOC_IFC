@@ -58,7 +58,7 @@ export function GlobalRiskTab({ briefs, canGenerate, canBroadcast }: { briefs?: 
             )}
           </div>
           <span className="hidden h-10 w-px bg-line lg:block" aria-hidden />
-          <p className="max-w-md text-xs leading-5 text-fg-secondary">Physical and cyber telemetry measured against a 14-day baseline.{intel?.timestamp && <> Updated {formatInChicago(intel.timestamp)}.</>}</p>
+          <p className="max-w-md text-xs leading-5 text-fg-secondary">Physical and cyber telemetry measured against a 14-day baseline.{/* The API already sends Central clock time ("08:51:12 CST"), not a parseable timestamp. */}{intel?.timestamp && <> Updated {intel.timestamp}.</>}</p>
         </div>
         <div className="flex items-center gap-4">
           <div className="flex divide-x divide-line text-right">
