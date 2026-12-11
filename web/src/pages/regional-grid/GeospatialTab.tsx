@@ -12,6 +12,8 @@ import { cx } from "../../utils/cx";
 import { buildFeatureIndex, formatFireDate, plainText, pointInPolygon, priorityTier, SPC_FILL, type Json, type RGBA } from "./geo";
 import type { LayerKey, RegionalData } from "./useRegionalData";
 
+// Fills the viewport below the status bar, so scrolling past the controls leaves only the map and impacted sites on screen.
+const MAP_HEIGHT = "max(460px, calc(100dvh - 6.5rem))";
 const INITIAL_VIEW: MapViewState = { latitude: 34.8, longitude: -92.2, zoom: 5.5, pitch: 0 };
 /** Map layer toggles. `swatch` is a CSS background approximating the layer's colors on the map (NWS fills vary by event). */
 type LayerOption = { key: LayerKey; label: string; hint: string; swatch: string };
@@ -218,10 +220,10 @@ export function GeospatialTab({ data }: { data: RegionalData }) {
         </div>
       </Panel>
 
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px] 3xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px] 3xl:grid-cols-[minmax(0,1fr)_380px]" style={{ "--map-h": MAP_HEIGHT } as React.CSSProperties}>
         <div className="grid min-w-0 gap-4">
           <div className="relative">
-            <MapContainer height="clamp(460px, calc(100dvh - 330px), 820px)" radar>
+            <MapContainer height={MAP_HEIGHT} radar>
               <ConusMap layers={layers} initialViewState={INITIAL_VIEW} onHover={onHover} onViewportChange={data.onViewportChange} />
               {hover && (
                 <div className="pointer-events-none absolute z-30 grid max-h-72 max-w-80 gap-0.5 overflow-hidden rounded-sm border border-line bg-card px-3 py-2 text-[11px] text-fg shadow-lg"
@@ -240,13 +242,13 @@ export function GeospatialTab({ data }: { data: RegionalData }) {
           )}
         </div>
 
-        <div className="xl:sticky xl:top-4">
-          <Panel flush title={<span className="inline-flex items-center gap-2"><MapPin className="size-4 text-fg-muted" aria-hidden />Impacted sites</span>}
+        <div className="xl:h-(--map-h)">
+          <Panel flush className="flex h-full flex-col [&>div:last-child]:flex [&>div:last-child]:min-h-0 [&>div:last-child]:flex-1 [&>div:last-child]:flex-col" title={<span className="inline-flex items-center gap-2"><MapPin className="size-4 text-fg-muted" aria-hidden />Impacted sites</span>}
             description="Sites intersecting the layers switched on" action={<Badge tone={impacted.length ? "warning" : "success"}>{impacted.length}</Badge>}>
             {impacted.length === 0
-              ? <EmptyState icon={CheckCircle2} title="No impacted sites" description="No monitored site intersects the hazard layers currently on the map." />
+              ? <div className="grid min-h-0 flex-1 place-content-center"><EmptyState icon={CheckCircle2} title="No impacted sites" description="No monitored site intersects the hazard layers currently on the map." /></div>
               : (
-                <ul className="max-h-[560px] divide-y divide-line overflow-y-auto">
+                <ul className="max-h-[560px] min-h-0 flex-1 divide-y divide-line overflow-y-auto xl:max-h-none">
                   {impacted.map(site => (
                     <li key={site.name} className="px-5 py-3">
                       <div className="flex items-center justify-between gap-2">
