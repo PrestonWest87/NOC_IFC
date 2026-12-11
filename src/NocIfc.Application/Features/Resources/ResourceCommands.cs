@@ -252,7 +252,10 @@ public sealed class ResourceCommands(IResourceStore store)
         // The type must exist in equipment_categories; the store checks that inside the write.
         var category = Required("category", input.Category, 32).ToUpperInvariant();
         var status = OneOf("status", input.Status, EquipmentStatuses);
-        var description = Required("status_description", input.StatusDescription, MaxDescriptionLength);
+        // Ready equipment needs no explanation; every other status says why (the column is NOT NULL, so blank is "").
+        var description = status == "READY" && string.IsNullOrWhiteSpace(input.StatusDescription)
+            ? ""
+            : Required("status_description", input.StatusDescription, MaxDescriptionLength);
         var kind = string.IsNullOrWhiteSpace(input.LocationKind)
             ? Campus
             : OneOf("location_kind", input.LocationKind, EquipmentLocationKinds);

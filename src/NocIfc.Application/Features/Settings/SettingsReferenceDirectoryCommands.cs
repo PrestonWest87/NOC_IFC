@@ -177,13 +177,13 @@ public sealed class SettingsReferenceDirectoryCommands(ISettingsReferenceDirecto
     private static List<FiberEmailContactValue> NormalizeFiberContacts(IReadOnlyList<FiberEmailContactInput> contacts)
     {
         ValidateRows(contacts.Count, "Fiber contacts");
-        return contacts.Select(NormalizeFiber).ToList();
+        return contacts.Select((contact, index) => InRow(index, () => NormalizeFiber(contact))).ToList();
     }
 
     private static List<OnpageEmailContactValue> NormalizeOnpageContacts(IReadOnlyList<OnpageEmailContactInput> contacts)
     {
         ValidateRows(contacts.Count, "ONPAGE contacts");
-        return contacts.Select(NormalizeOnpage).ToList();
+        return contacts.Select((contact, index) => InRow(index, () => NormalizeOnpage(contact))).ToList();
     }
 
     private static List<NetworkOrderCircuitValue> NormalizeNetworkOrders(IReadOnlyList<NetworkOrderCircuitInput> records)
@@ -235,6 +235,19 @@ public sealed class SettingsReferenceDirectoryCommands(ISettingsReferenceDirecto
             normalized[rowIndex] = row with { AssociatedCircuitNetworkOrderIds = associations };
         }
         return normalized;
+    }
+
+    /// <summary>Prefixes a validation failure with its 1-based row ("Row 3: …"), which the editor uses to mark the row.</summary>
+    private static T InRow<T>(int index, Func<T> normalize)
+    {
+        try
+        {
+            return normalize();
+        }
+        catch (ArgumentException exception)
+        {
+            throw new ArgumentException($"Row {index + 1}: {exception.Message}", exception);
+        }
     }
 
     private static FiberEmailContactValue NormalizeFiber(FiberEmailContactInput contact) => new(

@@ -95,7 +95,9 @@ public sealed class ResourceCommandsTests
     {
         Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizeEquipment(Equipment() with { Name = " " }));
         Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizeEquipment(Equipment() with { Name = new string('x', 129) }));
-        Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizeEquipment(Equipment() with { StatusDescription = null }));
+        // Only READY equipment may leave the status description blank.
+        Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizeEquipment(Equipment("FAILED") with { StatusDescription = null }));
+        Assert.Equal("", ResourceCommands.NormalizeEquipment(Equipment() with { StatusDescription = " " }).StatusDescription);
         // Unknown types are rejected by the store (see EquipmentTypesAreDataThatEquipmentMustReference); here only blank or oversized.
         Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizeEquipment(Equipment() with { Category = " " }));
         Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizeEquipment(Equipment() with { Category = new string('X', 33) }));

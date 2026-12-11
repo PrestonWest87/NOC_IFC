@@ -1029,7 +1029,7 @@ Resource Management equipment. The location is one of four kinds; equipment held
 | `name` | String(128) | NO | — | — |
 | `category` | String(32) | NO | — | Index; FK to `equipment_categories.key` `ON DELETE RESTRICT` (replaced the old CHECK on three fixed types) |
 | `status` | String(16) | NO | — | CHECK: `READY`, `DEPLOYED`, `MAINTENANCE`, `FAILED`, `UNAVAILABLE` (`NOT_READY` was removed by `RemoveEquipmentNotReady`; `FAILED`/`UNAVAILABLE` added by `AddEquipmentFailedUnavailable`) |
-| `status_description` | Text | NO | — | Reason for the status |
+| `status_description` | Text | NO | — | Reason for the status; empty string allowed for `READY` |
 | `location_kind` | String(16) | NO | `CAMPUS` (app) | CHECK: `CAMPUS` (the home base, see `system_config.resource_home_base_site_id`), `SITE`, `TECH`, `OFFSITE` |
 | `site_id` | Integer | YES | NULL | Index; FK to `monitored_locations.id` `ON DELETE RESTRICT`; set exactly when `location_kind = 'SITE'` |
 | `tech_id` | Integer | YES | NULL | Index; FK to `personnel.id` `ON DELETE RESTRICT`; set exactly when `location_kind = 'TECH'` |

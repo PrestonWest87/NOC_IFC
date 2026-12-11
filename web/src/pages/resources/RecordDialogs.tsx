@@ -25,10 +25,25 @@ function useSave(path: string, noun: string, queryKeys: string[][], onDone: () =
   });
 }
 
-function SitePicker({ sites, value, onChange }: { sites: ResourceSite[]; value: string; onChange: (value: string) => void }) {
+type Errors = Partial<Record<string, string>>;
+
+/**
+ * Field errors to show: the form's own checks once a save was attempted, plus a server rejection that names one of
+ * `fields` ("Contact phone must…", "status_description is required.") on that field. Anything else goes in `general`.
+ */
+function useFieldErrors(local: Errors, saveError: unknown, fallback: string, fields: string[]) {
+  const [attempted, setAttempted] = useState(false);
+  const server = saveError ? getApiErrorMessage(saveError, fallback) : "";
+  const serverField = server ? fields.find(field => new RegExp(`\\b${field}\\b`, "i").test(server)) : undefined;
+  const errors: Errors = attempted ? { ...local } : {};
+  if (serverField && !errors[serverField]) errors[serverField] = server;
+  return { errors, general: serverField ? "" : server, attempt: () => { setAttempted(true); return Object.keys(local).length === 0; } };
+}
+
+function SitePicker({ sites, value, onChange, error }: { sites: ResourceSite[]; value: string; onChange: (value: string) => void; error?: string }) {
   return (
-    <Field label="Site" required>
-      <Select required value={value} onChange={event => onChange(event.target.value)}>
+    <Field label="Site" required error={error}>
+      <Select value={value} onChange={event => onChange(event.target.value)}>
         <option value="">Select a site…</option>
         {sites.map(site => <option key={site.id} value={site.id}>{site.name}</option>)}
       </Select>
@@ -67,9 +82,18 @@ export function EquipmentDialog({ item, categories, sites, techs, home, onClose 
     `${EQUIPMENT_STATUSES[form.status].label} equipment must be ${allowedKinds.map(kind => kinds[kind].toLowerCase()).join(" or ")}`
     + (form.status === "MAINTENANCE" ? ", or permanently installed at its site." : ".");
 
+  const local: Errors = {};
+  if (!form.name.trim()) local.name = "Enter a name.";
+  if (form.status !== "READY" && !form.status_description.trim()) local.status_description = "Say why the equipment has this status.";
+  if (form.location_kind === "SITE" && !form.site_id) local.site_id = "Select a site.";
+  if (form.location_kind === "TECH" && !form.tech_id) local.tech_id = "Select a tech.";
+  if (form.location_kind === "OFFSITE" && !form.offsite_custodian.trim()) local.offsite_custodian = "Enter who holds it.";
+  const { errors, general, attempt } = useFieldErrors(local, save.error, "Equipment could not be saved.",
+    ["name", "status_description", "site_id", "tech_id", "offsite_custodian"]);
+
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (locationError) return;
+    if (!attempt() || locationError) return;
     save.mutate({ id: item?.id, body: {
       name: form.name, category: form.category, status: form.status, status_description: form.status_description,
       location_kind: form.location_kind,
@@ -82,8 +106,8 @@ export function EquipmentDialog({ item, categories, sites, techs, home, onClose 
 
   return (
     <Dialog open onClose={onClose} title={item ? `Edit ${item.name}` : "Add equipment"} footer={<SaveFooter formId={formId} pending={save.isPending} onClose={onClose} />}>
-      <form id={formId} onSubmit={submit} className="grid gap-3">
-        <Field label="Name" required><Input required maxLength={128} value={form.name} onChange={event => set("name")(event.target.value)} /></Field>
+      <form id={formId} onSubmit={submit} noValidate className="grid gap-3">
+        <Field label="Name" required error={errors.name}><Input maxLength={128} value={form.name} onChange={event => set("name")(event.target.value)} /></Field>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Category">
             <Select value={form.category} onChange={event => set("category")(event.target.value)}>
@@ -96,8 +120,9 @@ export function EquipmentDialog({ item, categories, sites, techs, home, onClose 
             </Select>
           </Field>
         </div>
-        <Field label="Status description" hint="The reason for the status." required>
-          <Textarea required maxLength={4000} rows={3} value={form.status_description} onChange={event => set("status_description")(event.target.value)} />
+        <Field label="Status description" hint={form.status === "READY" ? "Optional for Ready equipment." : "The reason for the status."}
+          required={form.status !== "READY"} error={errors.status_description}>
+          <Textarea maxLength={4000} rows={3} value={form.status_description} onChange={event => set("status_description")(event.target.value)} />
         </Field>
         <Field label="Location" error={locationError || undefined}>
           <Select value={form.location_kind} onChange={event => set("location_kind")(event.target.value)}>
@@ -106,24 +131,24 @@ export function EquipmentDialog({ item, categories, sites, techs, home, onClose 
         </Field>
         {form.location_kind === "SITE" && (
           <>
-            <SitePicker sites={sites} value={form.site_id} onChange={set("site_id")} />
+            <SitePicker sites={sites} value={form.site_id} onChange={set("site_id")} error={errors.site_id} />
             <Checkbox label="Permanently installed at this site" checked={permanent} onChange={checked => setPermanent(checked)} />
           </>
         )}
         {form.location_kind === "TECH" && (
-          <Field label="Tech" hint="The equipment follows the tech's site." required>
-            <Select required value={form.tech_id} onChange={event => set("tech_id")(event.target.value)}>
+          <Field label="Tech" hint="The equipment follows the tech's site." required error={errors.tech_id}>
+            <Select value={form.tech_id} onChange={event => set("tech_id")(event.target.value)}>
               <option value="">Select a tech…</option>
               {techs.map(tech => <option key={tech.id} value={tech.id}>{tech.name} — {tech.site_name}</option>)}
             </Select>
           </Field>
         )}
         {form.location_kind === "OFFSITE" && (
-          <Field label="Custodian" hint="Who controls it, such as a vendor or owner." required>
-            <Input required maxLength={255} value={form.offsite_custodian} onChange={event => set("offsite_custodian")(event.target.value)} />
+          <Field label="Custodian" hint="Who controls it, such as a vendor or owner." required error={errors.offsite_custodian}>
+            <Input maxLength={255} value={form.offsite_custodian} onChange={event => set("offsite_custodian")(event.target.value)} />
           </Field>
         )}
-        {save.isError && <Notice tone="danger">{getApiErrorMessage(save.error, "Equipment could not be saved.")}</Notice>}
+        {general && <Notice tone="danger">{general}</Notice>}
       </form>
     </Dialog>
   );
@@ -141,18 +166,26 @@ export function PersonnelDialog({ item, sites, home, onClose }: {
   const save = useSave("/resources/personnel", "Tech", [PERSONNEL_KEY, EQUIPMENT_KEY, SITES_KEY], onClose);
   const set = (key: keyof typeof form) => (value: string) => setForm(current => ({ ...current, [key]: value }));
 
+  const local: Errors = {};
+  if (!form.name.trim()) local.name = "Enter a name.";
+  if (!form.email.trim() && !form.phone.trim()) local.email = local.phone = "Enter an email or a phone number.";
+  else if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) local.email = "Enter a valid email address.";
+  if (form.site_kind === "SITE" && !form.site_id) local.site_id = "Select a site.";
+  const { errors, general, attempt } = useFieldErrors(local, save.error, "Tech could not be saved.", ["name", "email", "phone", "site_id"]);
+
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (!attempt()) return;
     save.mutate({ id: item?.id, body: { ...form, email: form.email || null, phone: form.phone || null, site_id: form.site_kind === "SITE" ? Number(form.site_id) : null } });
   };
 
   return (
     <Dialog open onClose={onClose} title={item ? `Edit ${item.name}` : "Add tech"} footer={<SaveFooter formId={formId} pending={save.isPending} onClose={onClose} />}>
-      <form id={formId} onSubmit={submit} className="grid gap-3">
-        <Field label="Name" required><Input required maxLength={128} value={form.name} onChange={event => set("name")(event.target.value)} /></Field>
+      <form id={formId} onSubmit={submit} noValidate className="grid gap-3">
+        <Field label="Name" required error={errors.name}><Input maxLength={128} value={form.name} onChange={event => set("name")(event.target.value)} /></Field>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Email" hint="Email or phone is required."><Input type="email" maxLength={254} required={!form.phone.trim()} autoComplete="off" value={form.email} onChange={event => set("email")(event.target.value)} /></Field>
-          <Field label="Phone" hint="Digits, +, separators, optional ext."><Input type="tel" maxLength={64} required={!form.email.trim()} autoComplete="off" value={form.phone} onChange={event => set("phone")(event.target.value)} /></Field>
+          <Field label="Email" hint="Email or phone is required." error={errors.email}><Input type="email" maxLength={254} autoComplete="off" value={form.email} onChange={event => set("email")(event.target.value)} /></Field>
+          <Field label="Phone" hint="Digits, +, separators, optional ext." error={errors.phone}><Input type="tel" maxLength={64} autoComplete="off" value={form.phone} onChange={event => set("phone")(event.target.value)} /></Field>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Status">
@@ -167,8 +200,8 @@ export function PersonnelDialog({ item, sites, home, onClose }: {
             </Select>
           </Field>
         </div>
-        {form.site_kind === "SITE" && <SitePicker sites={sites} value={form.site_id} onChange={set("site_id")} />}
-        {save.isError && <Notice tone="danger">{getApiErrorMessage(save.error, "Tech could not be saved.")}</Notice>}
+        {form.site_kind === "SITE" && <SitePicker sites={sites} value={form.site_id} onChange={set("site_id")} error={errors.site_id} />}
+        {general && <Notice tone="danger">{general}</Notice>}
       </form>
     </Dialog>
   );
