@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, Paperclip, Send, X } from "lucide-react";
 import { Panel } from "../../components/ui/PageShell";
 import { Button } from "../../components/ui/Button";
+import { Dialog } from "../../components/ui/Dialog";
 import { Notice } from "../../components/ui/Badge";
 import { SegmentedControl } from "../../components/ui/Data";
 import { Field, FileInput, Input, Select, Textarea } from "../../components/ui/Form";
@@ -82,6 +83,8 @@ function Composer({ template: selectedTemplate, templates, catalog, onSelectTemp
   const [maintenanceSourceGrouped, setMaintenanceSourceGrouped] = useState(false);
   const [fiberOutageSourceGrouped, setFiberOutageSourceGrouped] = useState(false);
   const [signatureChoice, setSignatureChoice] = useState("default");
+  const edited = useRef(false);
+  const [pendingTemplate, setPendingTemplate] = useState<string | null>(null);
   const [selectedNetworkOrderRootIds, setSelectedNetworkOrderRootIds] = useState<string[]>([]);
   const [selectedNetworkOrderIds, setSelectedNetworkOrderIds] = useState<string[]>([]);
   const [excludedNetworkOrderIds, setExcludedNetworkOrderIds] = useState<string[]>([]);
@@ -441,10 +444,18 @@ function Composer({ template: selectedTemplate, templates, catalog, onSelectTemp
   const groupedSourceCount = maintenanceSourceGrouped ? maintenanceSource?.company_count || 1 : fiberOutageSource?.company_count || 1;
   const visibleFields = selectedTemplate.fields.filter(field => field.visible !== false);
   const busy = sendMutation.isPending || scheduleMutation.isPending;
+  const chooseTemplate = (key: string) => edited.current ? setPendingTemplate(key) : onSelectTemplate(key);
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
-      <div className="grid gap-5">
+      <Dialog open={pendingTemplate !== null} onClose={() => setPendingTemplate(null)} size="sm" title="Discard this draft?"
+        description="Changing the template starts a new draft. Your edits to this message will be lost."
+        footer={<>
+          <Button variant="ghost" onClick={() => setPendingTemplate(null)}>Keep editing</Button>
+          <Button variant="danger" onClick={() => pendingTemplate && onSelectTemplate(pendingTemplate)}>Discard and switch</Button>
+        </>} />
+      {/* Any change event in the draft column marks it edited; the template picker sits outside it. */}
+      <div className="grid gap-5" onChange={() => { edited.current = true; }}>
         {MAINTENANCE_FOLLOW_UPS.includes(selectedKey) && (
           <SourcePanel label="Sent Maintenance or Fiber Maintenance notification" query={maintenanceQuery} value={maintenanceNoticeId} onChange={selectMaintenanceNotice}
             empty="No successfully sent maintenance or Fiber Maintenance notifications are available."
@@ -556,7 +567,7 @@ function Composer({ template: selectedTemplate, templates, catalog, onSelectTemp
       <div className="grid gap-5 xl:sticky xl:top-5">
         <Panel title="Template">
           <div className="grid gap-2">
-            <Select value={selectedKey} onChange={event => onSelectTemplate(event.target.value)} aria-label="Email template">
+            <Select value={selectedKey} onChange={event => chooseTemplate(event.target.value)} aria-label="Email template">
               {templates.map(template => <option key={template.key} value={template.key}>{template.label}</option>)}
             </Select>
             <p className="text-[11px] leading-5 text-fg-muted">{selectedTemplate.description}</p>
