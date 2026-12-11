@@ -33,7 +33,7 @@ public sealed class RssFeedFetchCommandsTests
             ["https://source.example.test/feed"] = feed,
             ["https://failed.example.test/feed"] = null,
             ["https://second.example.test/feed"] = Encoding.UTF8.GetBytes(
-                "<rss><channel><item><title>Second article</title><link>https://second.example.test/new</link></item></channel></rss>"),
+                "<rss><channel><item><title>Second <![CDATA[<b>article</b>]]></title><link>https://second.example.test/new</link><description><![CDATA[<p>Patch&nbsp;<a href=\"x\">now</a></p><script>alert(1)</script>]]></description></item></channel></rss>"),
         });
         var store = new StubIngestionStore(["https://source.example.test/known"]);
 
@@ -58,7 +58,9 @@ public sealed class RssFeedFetchCommandsTests
         Assert.Equal(new[] { "cve", "ransomware" }, article.KeywordsFound);
         Assert.Contains(article.Iocs, ioc => ioc.Type == "CVE" && ioc.Indicator == "CVE-2026-12345");
         Assert.Contains(article.Iocs, ioc => ioc.Type == "IPv4" && ioc.Indicator == "1.2.3.4");
-        Assert.Contains(store.Inserted, item => item.Link == "https://second.example.test/new");
+        var second = Assert.Single(store.Inserted, item => item.Link == "https://second.example.test/new");
+        Assert.Equal("Second article", second.Title);
+        Assert.Equal("Patch now", second.Summary);
         Assert.InRange(store.RecentLinksAfter, DateTime.UtcNow.AddDays(-7).AddSeconds(-2), DateTime.UtcNow.AddDays(-7).AddSeconds(1));
         Assert.InRange(store.DeduplicateAfter, DateTime.UtcNow.AddHours(-24).AddSeconds(-2), DateTime.UtcNow.AddHours(-24).AddSeconds(1));
     }

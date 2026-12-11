@@ -7,6 +7,7 @@ using System.Text.Json;
 using NocIfc.Application.Abstractions.Email;
 using NocIfc.Application.Abstractions.Settings;
 using NocIfc.Application.Abstractions.Threat;
+using NocIfc.Application.Features.Threat;
 using NocIfc.Domain.Threat;
 using NocIfc.Infrastructure.Persistence.Sqlite;
 
@@ -259,7 +260,7 @@ public sealed class CrimeDataSyncClient(
     {
         if (!source.TryGetProperty(property, out var value)) return defaultValue;
         if (value.ValueKind == JsonValueKind.Null) return null;
-        if (value.ValueKind == JsonValueKind.String) return value.GetString();
+        if (value.ValueKind == JsonValueKind.String) return FeedText.ToPlainText(value.GetString());
         throw new InvalidDataException($"CAD field '{property}' must be text.");
     }
 

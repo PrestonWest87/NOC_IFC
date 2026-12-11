@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using NocIfc.Application.Abstractions.Threat;
+using NocIfc.Application.Features.Threat;
 using NocIfc.Domain.Threat;
 
 namespace NocIfc.Infrastructure.Integrations.Threat;
@@ -67,7 +68,7 @@ public sealed class CisaKevCatalogClient(HttpClient httpClient) : ICisaKevCatalo
     {
         if (!source.TryGetProperty(property, out var value)) return missingValue;
         if (value.ValueKind == JsonValueKind.Null) return null;
-        if (value.ValueKind == JsonValueKind.String) return value.GetString();
+        if (value.ValueKind == JsonValueKind.String) return FeedText.ToPlainText(value.GetString());
         throw new InvalidDataException($"CISA KEV field '{property}' must be a string.");
     }
 
