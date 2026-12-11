@@ -74,7 +74,7 @@ export function InternalRiskTab({ briefs, canGenerateSnapshot, canGenerateBrief,
                 {noAssets ? (
                   <div className="mt-1">
                     <strong className="text-lg font-semibold text-fg">No assets loaded</strong>
-                    <p className="text-xs text-fg-secondary">Import hardware and software inventory in Administration → Internal assets.</p>
+                    <p className="text-xs text-fg-secondary">No hardware or software inventory is tracked yet.</p>
                   </div>
                 ) : (
                   <div className="mt-1 flex items-baseline gap-2">
@@ -175,8 +175,7 @@ function AssetTable({ kind, data }: { kind: "hardware" | "software"; data: unkno
       description={rows.length === 0 ? undefined : atRisk > 0 ? `${atRisk} of ${rows.length} exposed to recent OSINT intelligence` : `All ${rows.length} clear of recent OSINT correlations`}
       action={rows.length > 0 && <Badge tone={atRisk > 0 ? "warning" : "success"}>{atRisk > 0 ? `${atRisk} at risk` : "Clear"}</Badge>}>
       {rows.length === 0 ? (
-        <EmptyState title={hardware ? "No hardware assets loaded" : "No software exposure"}
-          description={hardware ? "Import the inventory in Administration → Internal assets." : "All tracked software assets are clear of recent OSINT correlations."} />
+        <EmptyState title={hardware ? "No hardware tracked" : "No software tracked"} />
       ) : (
         <div className="max-h-[440px] overflow-y-auto">
           <Table minWidth={hardware ? 640 : 360} compact>
