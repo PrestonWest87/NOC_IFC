@@ -1,13 +1,12 @@
 import { MapLibreOverlay } from "@deck.gl/maplibre";
 import type { MapLibreOverlayProps } from "@deck.gl/maplibre";
-import { useEffect, useMemo, useState } from "react";
-import { CloudRain } from "lucide-react";
+import { useContext, useEffect, useMemo } from "react";
 import { Map as MapLibreMap, useControl, useMap } from "@vis.gl/react-maplibre";
 import type { MapViewState } from "@deck.gl/core";
 import { setWorkerUrl, type Map as MaplibreMap, type StyleSpecification } from "maplibre-gl";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { Button } from "./ui/Button";
+import { MapRadarContext } from "./MapContainer";
 import { useRadarLayer } from "../pages/regional-grid/geo";
 
 setWorkerUrl(maplibreWorkerUrl);
@@ -106,8 +105,6 @@ interface ConusMapProps extends DeckOverlayProps {
   /** Fly the camera here whenever the value changes (initialViewState only applies on mount). */
   focus?: { longitude: number; latitude: number; zoom: number } | null;
   style?: React.CSSProperties;
-  /** Show a Show/Hide radar button (top left) that draws the NEXRAD overlay beneath `layers`. */
-  radarToggle?: boolean;
 }
 
 /** Ease the camera to `focus` when its coordinates or zoom change. */
@@ -161,10 +158,9 @@ export function ConusMap({
   initialViewState = DEFAULT_VIEW,
   focus,
   style,
-  radarToggle = false,
 }: ConusMapProps) {
-  const [radarOn, setRadarOn] = useState(false);
-  const radar = useRadarLayer(radarToggle && radarOn);
+  // Radar is switched on by the enclosing MapContainer's controls.
+  const radar = useRadarLayer(useContext(MapRadarContext));
   // Radar is drawn first so the page's layers stay on top.
   const allLayers = useMemo(() => radar ? [radar, ...layers] : layers, [radar, layers]);
   const reportViewport = (event: { target: MaplibreMap }) => {
@@ -175,7 +171,6 @@ export function ConusMap({
     ]);
   };
   return (
-    <>
     <MapLibreMap
       // One MapLibre instance moves between pages: a removed map stayed in memory (~10 MB each) and the basemap was re-parsed per visit.
       reuseMaps
@@ -193,10 +188,5 @@ export function ConusMap({
       <FocusCamera focus={focus} />
       <ResizeMap />
     </MapLibreMap>
-    {radarToggle && (
-      <Button size="sm" icon={CloudRain} aria-pressed={radarOn} onClick={() => setRadarOn(value => !value)}
-        className="absolute top-2 left-2 z-20 shadow-md">{radarOn ? "Hide radar" : "Show radar"}</Button>
-    )}
-    </>
   );
 }

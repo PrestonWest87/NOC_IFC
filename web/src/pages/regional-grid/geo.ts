@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { COORDINATE_SYSTEM } from "@deck.gl/core";
 import { BitmapLayer } from "@deck.gl/layers";
 import type { Tone } from "../../components/ui/tones";
 import { formatInChicago } from "../../utils/timezone";
@@ -20,7 +19,10 @@ export type AffectedSite = {
 };
 
 // IEM WMS of the NEXRAD base-reflectivity composite: transparent where there is no echo (the static USCOMP PNG is opaque black).
-const RADAR_URL = "https://mesonet.agron.iastate.edu/cgi-bin/wms/nexrad/n0q.cgi?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=nexrad-n0q-900913&STYLES=&FORMAT=image/png&TRANSPARENT=true&SRS=EPSG:4326&BBOX=-126,21,-66,50&WIDTH=2400&HEIGHT=1160";
+// Requested in Web Mercator (EPSG:3857 metres for lon -126..-66, lat 21..50) so BitmapLayer can stretch it linearly over
+// RADAR_BOUNDS; an EPSG:4326 image needed per-pixel reprojection in the shader, which skewed when zoomed in.
+const RADAR_BOUNDS: [number, number, number, number] = [-126, 21, -66, 50];
+const RADAR_URL = "https://mesonet.agron.iastate.edu/cgi-bin/wms/nexrad/n0q.cgi?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=nexrad-n0q-900913&STYLES=&FORMAT=image/png&TRANSPARENT=true&SRS=EPSG:3857&BBOX=-14026256,2391879,-7347086,6446276&WIDTH=2400&HEIGHT=1457";
 
 // Upstream updates every 5 minutes; polling at half that keeps the overlay at most ~2.5 minutes behind it.
 const RADAR_POLL_MS = 150_000;
@@ -37,8 +39,7 @@ export function useRadarLayer(enabled: boolean) {
 }
 
 const radarLayer = (fetchedAt: number) => new BitmapLayer({
-  id: "radar", image: `${RADAR_URL}&_=${fetchedAt}`, bounds: [-126, 21, -66, 50], opacity: 0.7,
-  _imageCoordinateSystem: COORDINATE_SYSTEM.LNGLAT, // the image is EPSG:4326, not Web Mercator
+  id: "radar", image: `${RADAR_URL}&_=${fetchedAt}`, bounds: RADAR_BOUNDS, opacity: 0.7,
 });
 
 /** Numeric priority tier from values like "P1", "1", or 1 (default 3). */

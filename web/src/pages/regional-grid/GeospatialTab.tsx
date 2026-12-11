@@ -10,7 +10,7 @@ import { MapContainer } from "../../components/MapContainer";
 import { ConusMap } from "../../components/ConusMap";
 import { formatInChicago } from "../../utils/timezone";
 import { cx } from "../../utils/cx";
-import { buildFeatureIndex, useRadarLayer, formatFireDate, plainText, pointInPolygon, priorityTier, SPC_FILL, type Json, type RGBA } from "./geo";
+import { buildFeatureIndex, formatFireDate, plainText, pointInPolygon, priorityTier, SPC_FILL, type Json, type RGBA } from "./geo";
 import type { LayerKey, RegionalData } from "./useRegionalData";
 
 const INITIAL_VIEW: MapViewState = { latitude: 34.8, longitude: -92.2, zoom: 5.5, pitch: 0 };
@@ -19,7 +19,6 @@ const WEATHER_LAYERS: { key: LayerKey; label: string }[] = [
   { key: "watch", label: "Watches and advisories (AR)" },
   { key: "oos", label: "Out-of-state border strip" },
   { key: "spc", label: "SPC convective outlook" },
-  { key: "radar", label: "Radar overlay" },
 ];
 const FIRE_LAYERS: { key: LayerKey; label: string }[] = [
   { key: "active_wildfires", label: "Active wildfires (WFCA)" },
@@ -64,10 +63,8 @@ export function GeospatialTab({ data }: { data: RegionalData }) {
     };
   }, [wildfires]);
 
-  const radar = useRadarLayer(toggles.radar);
   const layers = useMemo(() => {
     const result = [];
-    if (radar) result.push(radar);
     if (toggles.spc && spcDay1?.features?.length) {
       result.push(new GeoJsonLayer({
         id: "spc", data: spcDay1, pickable: true, stroked: true, filled: true, lineWidthMinPixels: 1,
@@ -119,7 +116,7 @@ export function GeospatialTab({ data }: { data: RegionalData }) {
       }));
     }
     return result;
-  }, [toggles, radar, spcDay1, processedGeo, fires, earthquakes, sites]);
+  }, [toggles, spcDay1, processedGeo, fires, earthquakes, sites]);
 
   // Hover: the picked object plus every visible NWS polygon under the cursor.
   const featureIndex = useMemo(() => buildFeatureIndex(processedGeo, toggles), [processedGeo, toggles]);
@@ -218,7 +215,7 @@ export function GeospatialTab({ data }: { data: RegionalData }) {
 
       <div className="grid min-w-0 gap-4 max-lg:order-first">
         <div className="relative">
-          <MapContainer height="clamp(460px, calc(100dvh - 330px), 820px)">
+          <MapContainer height="clamp(460px, calc(100dvh - 330px), 820px)" radar>
             <ConusMap layers={layers} initialViewState={INITIAL_VIEW} onHover={onHover} onViewportChange={data.onViewportChange} />
             {hover && (
               <div className="pointer-events-none absolute z-30 grid max-h-72 max-w-80 gap-0.5 overflow-hidden rounded-sm border border-line bg-card px-3 py-2 text-[11px] text-fg shadow-lg"

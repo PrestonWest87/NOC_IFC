@@ -181,7 +181,7 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="relative min-w-0">
-          <MapContainer height={MAP_HEIGHT}>
+          <MapContainer height={MAP_HEIGHT} radar>
             <ConusMap layers={layers} initialViewState={ARKANSAS_VIEW} onHover={onHover}
               onClick={(info: PickingInfo<ResourceSite>) => { if (info.object && info.layer?.id === "resource-sites") setManaging(info.object.id); }}
               getCursor={({ isDragging, isHovering }) => isDragging ? "grabbing" : isHovering ? "pointer" : "grab"} />

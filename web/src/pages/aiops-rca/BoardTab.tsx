@@ -63,8 +63,8 @@ export function BoardTab({ data, permissions, canAnalyze }: {
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px] 3xl:grid-cols-[minmax(0,1fr)_400px]">
         <div className="relative min-w-0">
-          <MapContainer height="clamp(560px, calc(100dvh - 300px), 1000px)">
-            <ConusMap layers={layers} initialViewState={INITIAL_VIEW} onHover={onHover} radarToggle
+          <MapContainer height="clamp(560px, calc(100dvh - 300px), 1000px)" radar>
+            <ConusMap layers={layers} initialViewState={INITIAL_VIEW} onHover={onHover}
               onClick={(info: PickingInfo<SitePoint>) => { if (info.object && info.layer?.id === "sites") setManaging(info.object.name); }}
               getCursor={({ isDragging, isHovering }) => isDragging ? "grabbing" : isHovering ? "pointer" : "grab"} />
             {hover && (

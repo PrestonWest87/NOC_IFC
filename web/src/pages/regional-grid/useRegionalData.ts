@@ -4,10 +4,10 @@ import api from "../../utils/api";
 import { isCurrentNws, STALE_STATUSES, type AffectedSite, type Json, type Location } from "./geo";
 
 export type TabId = "geospatial" | "executive" | "hazard" | "matrix" | "alerts" | "atmos";
-export type LayerKey = "radar" | "spc" | "warn" | "watch" | "oos" | "active_wildfires" | "earthquakes";
+export type LayerKey = "spc" | "warn" | "watch" | "oos" | "active_wildfires" | "earthquakes";
 export type Toggles = Record<LayerKey, boolean>;
 
-const NO_LAYERS: Toggles = { radar: false, spc: false, warn: false, watch: false, oos: false, active_wildfires: false, earthquakes: false };
+const NO_LAYERS: Toggles = { spc: false, warn: false, watch: false, oos: false, active_wildfires: false, earthquakes: false };
 
 /** Values not in `excluded`, so newly appearing values start selected. */
 function included(values: string[], excluded: Set<string>) {

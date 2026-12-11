@@ -116,8 +116,8 @@ export function CrimeTab({ canSync }: { canSync: boolean }) {
 
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(340px,.75fr)]">
         <div className="grid gap-2">
-          <MapContainer height={MAP_HEIGHT}>
-            <ConusMap layers={layers} initialViewState={{ ...focus, pitch: 0 }} focus={focus} getTooltip={tooltip} radarToggle
+          <MapContainer height={MAP_HEIGHT} radar>
+            <ConusMap layers={layers} initialViewState={{ ...focus, pitch: 0 }} focus={focus} getTooltip={tooltip}
               onClick={({ object, layer }) => { if (layer?.id === "crime-scatter" && object) setSelectedId((object as Crime).id); }} />
           </MapContainer>
           <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-fg-secondary" aria-label="Map legend">
