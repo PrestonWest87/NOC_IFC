@@ -277,7 +277,7 @@ export function Layout({ children }: { children: ReactNode }) {
           </HMenu>
           {groups.map(group => (
             <div key={group.label} className="mb-4 border-t border-line pt-4">
-              <p className={`mb-2 px-3 text-[10px] font-semibold tracking-[.13em] whitespace-nowrap text-fg-muted uppercase ${hideWhenCollapsed}`}>{group.label}</p>
+              <p className={`mb-2 max-h-6 overflow-hidden px-3 text-[10px] font-semibold tracking-[.13em] whitespace-nowrap text-fg-muted uppercase transition-[max-height,margin,opacity] duration-300 ease-snappy ${collapsed ? "lg:mb-0 lg:max-h-0 lg:opacity-0" : ""}`}>{group.label}</p>
               {group.routes.map(({ path, page, label: navLabel, icon: Icon, load }) => {
                 const name = navLabel ?? page;
                 const link = (
@@ -304,9 +304,9 @@ export function Layout({ children }: { children: ReactNode }) {
         </nav>
 
         <div className="border-t border-line pt-4">
-          <div className={`flex items-center gap-1 ${collapsed ? "lg:flex-col" : ""}`}>
+          <div className={`flex items-center gap-1 ${collapsed ? "lg:flex-col lg:items-stretch" : ""}`}>
             {collapsed ? <Tooltip content={`${displayName} · Account settings`} side="right">{accountLink}</Tooltip> : accountLink}
-            <Button variant="ghost" size="icon-sm" icon={LogOut} onClick={logout} aria-label="Log out" />
+            <Button variant="ghost" size="icon-sm" icon={LogOut} onClick={logout} aria-label="Log out" className={collapsed ? "lg:self-center" : undefined} />
           </div>
         </div>
       </aside>
