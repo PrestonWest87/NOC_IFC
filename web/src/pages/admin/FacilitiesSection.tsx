@@ -209,6 +209,17 @@ const EDIT_COLUMNS: { key: SortKey; label: string }[] = [
 const NUMERIC_SORT = new Set<SortKey>(["lat", "lon", "id"]);
 const text = (value: unknown) => String(value ?? "").trim();
 /** Priority as a number ("P1", "1" → 1); blank sorts last. */
+/** Mirrors the server's LocationRules so bad cells are flagged before saving. */
+function locationErrors(row: Location): Partial<Record<"lat" | "lon" | "priority", string>> {
+  const errors: Partial<Record<"lat" | "lon" | "priority", string>> = {};
+  const lat = row.lat == null ? null : Number(row.lat);
+  const lon = row.lon == null ? null : Number(row.lon);
+  if (lat != null && !(lat >= -90 && lat <= 90)) errors.lat = "Latitude must be between -90 and 90.";
+  if (lon != null && !(lon >= -180 && lon <= 180)) errors.lon = "Longitude must be between -180 and 180.";
+  if (text(row.priority).trim() && !/^\s*P[1-5](?![0-9])/i.test(text(row.priority))) errors.priority = "Priority must start with P1 to P5, for example P3 or P3-Moderate.";
+  return errors;
+}
+
 const priorityRank = (value: unknown) => Number(text(value).match(/\d+/)?.[0] ?? Infinity);
 
 function compareRows(a: Location, b: Location, key: SortKey) {
@@ -252,6 +263,13 @@ function EditTable({ initial }: { initial: Location[] }) {
     setRows(current => current.map((row, i) => i === index ? { ...row, [field]: value } : row));
   const isChanged = (index: number) => JSON.stringify(rows[index]) !== JSON.stringify(initial[index]);
   const changedCount = rows.filter((_row, index) => isChanged(index)).length;
+  const errors = useMemo(() => rows.map(locationErrors), [rows]);
+  const submit = () => {
+    const index = errors.findIndex(error => Object.keys(error).length > 0);
+    if (index < 0) return save.mutate(rows);
+    const row = rows[index];
+    toast({ tone: "danger", title: "Locations not saved", message: `Row ${index + 1}${row.name ? ` (${row.name})` : ""}: ${Object.values(errors[index])[0]}` });
+  };
 
   // Indices of the rows to show, in order. Recomputed when the filters or sort change, not on every keystroke, so a
   // row being edited never jumps to a new position or disappears because its new value no longer matches a filter.
@@ -308,7 +326,7 @@ function EditTable({ initial }: { initial: Location[] }) {
               <div className="ml-auto flex gap-2">
                 <Button size="sm" variant="ghost" icon={Undo2} disabled={changedCount === 0 || save.isPending}
                   onClick={() => setRows(initial.map(location => ({ ...location })))}>Revert</Button>
-                <Button size="sm" variant="primary" icon={Save} loading={save.isPending} disabled={changedCount === 0} onClick={() => save.mutate(rows)}>Save changes</Button>
+                <Button size="sm" variant="primary" icon={Save} loading={save.isPending} disabled={changedCount === 0} onClick={submit}>Save changes</Button>
               </div>
             </div>
           </div>
@@ -345,9 +363,9 @@ function EditTable({ initial }: { initial: Location[] }) {
                       </Td>
                       <Td className="py-2"><Input aria-label={`Site type ${index + 1}`} className="h-8 min-w-28" value={row.loc_type || ""} onChange={e => update(index, "loc_type", e.target.value)} /></Td>
                       <Td className="py-2"><Input aria-label={`District ${index + 1}`} className="h-8 min-w-28" value={row.district || ""} onChange={e => update(index, "district", e.target.value)} /></Td>
-                      <Td className="py-2"><Input aria-label={`Priority ${index + 1}`} className="h-8 w-24" value={row.priority ?? ""} onChange={e => update(index, "priority", e.target.value)} /></Td>
-                      <Td className="py-2"><Input aria-label={`Latitude ${index + 1}`} className="h-8 w-28 font-mono" type="number" step="any" value={row.lat ?? ""} onChange={e => update(index, "lat", coordinate(e.target.value))} /></Td>
-                      <Td className="py-2"><Input aria-label={`Longitude ${index + 1}`} className="h-8 w-28 font-mono" type="number" step="any" value={row.lon ?? ""} onChange={e => update(index, "lon", coordinate(e.target.value))} /></Td>
+                      <Td className="py-2"><Input aria-label={`Priority ${index + 1}`} className="h-8 w-24" invalid={Boolean(errors[index].priority)} title={errors[index].priority} value={row.priority ?? ""} onChange={e => update(index, "priority", e.target.value)} /></Td>
+                      <Td className="py-2"><Input aria-label={`Latitude ${index + 1}`} className="h-8 w-28 font-mono" invalid={Boolean(errors[index].lat)} title={errors[index].lat} type="number" step="any" value={row.lat ?? ""} onChange={e => update(index, "lat", coordinate(e.target.value))} /></Td>
+                      <Td className="py-2"><Input aria-label={`Longitude ${index + 1}`} className="h-8 w-28 font-mono" invalid={Boolean(errors[index].lon)} title={errors[index].lon} type="number" step="any" value={row.lon ?? ""} onChange={e => update(index, "lon", coordinate(e.target.value))} /></Td>
                       <Td className="py-2 font-mono text-[11px] text-fg-muted">{row.id}</Td>
                       <Td className="py-2">
                         <Button size="sm" icon={Users} disabled={row.id == null} aria-label={`Manage contacts for ${row.name || "site"}`}

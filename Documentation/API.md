@@ -559,6 +559,8 @@ Body: array of location dicts (the Facilities & sites page also builds this arra
 ### PUT /admin/location
 Body: array of edited location records (`list[dict]`).
 
+Both location writes validate every row before saving anything: `lat` must be within -90..90, `lon` within -180..180, and a non-empty `priority` must start with `P1`–`P5` (labels such as `P3-Moderate` are kept as typed). The first failing row returns `400` with `detail` naming the row, for example `Row 2 (Site B): latitude must be between -90 and 90.` The Facilities editor applies the same rules, marks the bad cells, and does not submit.
+
 ### GET /admin/backups/status
 Returns whether encrypted backups are configured, the byte limit, and the scheduled-retention policy. Key material is never returned.
 

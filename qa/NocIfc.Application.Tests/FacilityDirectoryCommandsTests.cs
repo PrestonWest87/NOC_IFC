@@ -52,6 +52,38 @@ public sealed class FacilityDirectoryCommandsTests
         Assert.Equal(0, store.ImportCalls);
     }
 
+    [Theory]
+    [InlineData(999, -92.0, "P3", "latitude")]
+    [InlineData(34.7, -181, "P3", "longitude")]
+    [InlineData(34.7, -92.0, "urgent", "priority")]
+    [InlineData(34.7, -92.0, "P6", "priority")]
+    public async Task RejectsOutOfRangeCoordinatesAndUnknownPriorityBeforeWriting(double lat, double lon, string priority, string field)
+    {
+        var store = new StubStore();
+        var commands = new FacilityDirectoryCommands(store);
+        var edit = await Assert.ThrowsAsync<ArgumentException>(() => commands.UpdateLocationsAsync(
+            [new MonitoredLocationEditRow(1, "Site A", "NOC", null, "Central", priority, lat, lon)], CancellationToken.None));
+        Assert.Contains(field, edit.Message);
+        Assert.Contains("Row 1 (Site A)", edit.Message);
+        await Assert.ThrowsAsync<ArgumentException>(() => commands.ImportLocationsAsync(
+            [new MonitoredLocationImportRow("Site A", lat, lon, null, "NOC", "Central", priority)], "add",
+            new AuthenticatedUser(1, "admin", "admin", [], [], []), CancellationToken.None));
+        Assert.Equal(0, store.ImportCalls);
+    }
+
+    [Fact]
+    public async Task AcceptsPriorityLabelsAndMissingCoordinates()
+    {
+        var commands = new FacilityDirectoryCommands(new StubStore());
+        await commands.UpdateLocationsAsync(
+            [
+                new MonitoredLocationEditRow(1, "A", "NOC", null, "Central", "P3-Moderate", 34.7, -92.0),
+                new MonitoredLocationEditRow(2, "B", "NOC", null, "Central", "p1 - critical", null, null),
+                new MonitoredLocationEditRow(3, "C", "NOC", null, "Central", "", -90, 180),
+            ],
+            CancellationToken.None);
+    }
+
     private sealed class StubStore : IFacilityDirectoryStore
     {
         public int ContactReplaceCalls { get; private set; }
