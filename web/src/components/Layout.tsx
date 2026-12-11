@@ -82,8 +82,9 @@ export function Layout({ children }: { children: ReactNode }) {
     return !value;
   });
   const closeNav = () => setNavOpen(false);
-  // Collapsed styling applies only at lg+; the small-screen drawer always shows labels.
-  const hideWhenCollapsed = collapsed ? "lg:hidden" : "";
+  // Collapsed styling applies only at lg+; the small-screen drawer always shows labels. Labels fade and are clipped by
+  // the narrowing rail instead of being removed, so nothing reflows and the icons stay put while it animates.
+  const hideWhenCollapsed = `transition-opacity duration-200 ${collapsed ? "lg:pointer-events-none lg:opacity-0" : ""}`;
   const pageTitle = ROUTE_TITLES[pathname] ?? "Workspace";
   const displayName = user?.full_name || user?.username || "";
   const initials = displayName.split(/\s+/).map(part => part[0]).join("").slice(0, 2).toUpperCase();
@@ -201,26 +202,26 @@ export function Layout({ children }: { children: ReactNode }) {
       <aside
         id="app-nav"
         aria-label="Workspace navigation"
-        className={`fixed inset-y-0 left-0 z-50 flex w-[min(17rem,85vw)] shrink-0 cursor-default flex-col select-none overflow-x-clip border-r border-line bg-surface px-4 py-5 transition-[translate,visibility,width,padding] duration-300 ease-snappy lg:static lg:visible lg:translate-x-0 ${collapsed ? "lg:w-16 lg:px-2" : "lg:w-58 3xl:w-63 4xl:w-70"} ${navOpen ? "translate-x-0" : "invisible -translate-x-full"}`}
+        className={`fixed inset-y-0 left-0 z-50 flex w-[min(17rem,85vw)] shrink-0 cursor-default flex-col select-none overflow-x-clip border-r border-line bg-surface px-4 py-5 transition-[translate,visibility,width] duration-300 ease-snappy lg:static lg:visible lg:translate-x-0 lg:px-2.5 ${collapsed ? "lg:w-16" : "lg:w-58 3xl:w-63 4xl:w-70"} ${navOpen ? "translate-x-0" : "invisible -translate-x-full"}`}
       >
-        <div className={`flex items-center gap-3 px-2 ${collapsed ? "lg:justify-center lg:px-0" : ""}`}>
+        <div className="flex items-center gap-3 px-2 lg:px-1">
           <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-accent-cyan/40 text-accent-cyan">
             <MapIcon className="size-5" strokeWidth={1.7} aria-hidden />
           </span>
-          <span className={`min-w-0 leading-tight ${hideWhenCollapsed}`}>
+          <span className={`min-w-0 leading-tight whitespace-nowrap ${hideWhenCollapsed}`}>
             <strong className="block text-sm font-bold tracking-[.08em]">NOC INTELLIGENCE</strong>
             <span className="mt-0.5 block text-[10px] tracking-[.13em] text-fg-muted">FUSION CENTER</span>
           </span>
           <Button variant="ghost" size="icon-sm" icon={X} onClick={closeNav} aria-label="Close navigation" className="ml-auto lg:hidden" />
         </div>
 
-        <nav className="-mx-1 mt-6 min-h-0 flex-1 overflow-y-auto px-1">
+        <nav className="-mx-1 mt-6 min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-1">
           {/* One Starred entry: a dropdown of starred views, so it takes one row in the drawer and one icon in the rail. */}
           <HMenu as="div" className="mb-4 border-t border-line pt-4">
             {({ open }) => {
               const button = (
                 <MenuButton aria-label={collapsed ? `Starred (${favorites.length})` : undefined}
-                  className={`flex h-10 w-full items-center gap-3 rounded-md border-l-2 px-3 text-[13px] transition-[color,background-color,border-color] duration-150 ${collapsed ? "lg:justify-center lg:px-0" : ""} ${favorites.some(favorite => favorite.to === currentTo)
+                  className={`flex h-10 w-full items-center gap-3 rounded-md border-l-2 px-3 text-[13px] transition-[color,background-color,border-color] duration-150 ${favorites.some(favorite => favorite.to === currentTo)
                     ? "border-accent-cyan bg-surface-raised font-semibold text-fg"
                     : "border-transparent text-fg-secondary hover:bg-surface-raised hover:text-fg"} ${open ? "bg-surface-raised text-fg" : ""}`}>
                   <Star className="size-[17px] shrink-0" strokeWidth={1.7} aria-hidden />
@@ -276,7 +277,7 @@ export function Layout({ children }: { children: ReactNode }) {
           </HMenu>
           {groups.map(group => (
             <div key={group.label} className="mb-4 border-t border-line pt-4">
-              <p className={`mb-2 px-3 text-[10px] font-semibold tracking-[.13em] text-fg-muted uppercase ${hideWhenCollapsed}`}>{group.label}</p>
+              <p className={`mb-2 px-3 text-[10px] font-semibold tracking-[.13em] whitespace-nowrap text-fg-muted uppercase ${hideWhenCollapsed}`}>{group.label}</p>
               {group.routes.map(({ path, page, label: navLabel, icon: Icon, load }) => {
                 const name = navLabel ?? page;
                 const link = (
@@ -288,7 +289,7 @@ export function Layout({ children }: { children: ReactNode }) {
                     onClick={closeNav}
                     onMouseEnter={() => void load()}
                     onFocus={() => void load()}
-                    className={({ isActive }) => `group flex h-10 items-center gap-3 rounded-md border-l-2 px-3 text-[13px] transition-[color,background-color,border-color] duration-150 ${collapsed ? "lg:justify-center lg:px-0" : ""} ${isActive
+                    className={({ isActive }) => `group flex h-10 items-center gap-3 rounded-md border-l-2 px-3 text-[13px] transition-[color,background-color,border-color] duration-150 ${isActive
                       ? "border-accent-cyan bg-surface-raised font-semibold text-fg"
                       : "border-transparent text-fg-secondary hover:bg-surface-raised hover:text-fg"}`}
                   >
