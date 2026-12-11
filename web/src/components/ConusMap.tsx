@@ -1,7 +1,7 @@
 import { MapLibreOverlay } from "@deck.gl/maplibre";
 import type { MapLibreOverlayProps } from "@deck.gl/maplibre";
 import { useContext, useEffect, useMemo } from "react";
-import { Map as MapLibreMap, useControl, useMap } from "@vis.gl/react-maplibre";
+import { Map as MapLibreMap, useMap } from "@vis.gl/react-maplibre";
 import type { MapViewState } from "@deck.gl/core";
 import { setWorkerUrl, type Map as MaplibreMap, type StyleSpecification } from "maplibre-gl";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
@@ -129,21 +129,34 @@ function ResizeMap() {
   return null;
 }
 
+const noop = () => {};
+const defaultCursor: NonNullable<MapLibreOverlayProps["getCursor"]> = ({ isDragging }) => isDragging ? "grabbing" : "grab";
+/** One overlay per MapLibre instance; with `reuseMaps` that is one for the app's lifetime. */
+const overlays = new WeakMap<MaplibreMap, MapLibreOverlay>();
+
 /**
  * Draw deck.gl inside MapLibre's WebGL context, above every basemap layer (no `beforeId`). A separate overlay canvas
- * would open a second context per map, and those pile up toward the browser's context limit as pages remount maps.
+ * would open a second context per map. The overlay stays attached to the reused map and only its layers and handlers
+ * change per page: a deck created for a reused map reads a stale canvas size (luma caches its context on the WebGL
+ * context), which drew markers offset from the basemap.
  */
-function DeckGLOverlay(props: DeckOverlayProps) {
-  const overlayProps: MapLibreOverlayProps = {
-    interleaved: true,
-    layers: props.layers,
-    ...(props.onClick !== undefined ? { onClick: props.onClick } : {}),
-    ...(props.onHover !== undefined ? { onHover: props.onHover } : {}),
-    ...(props.getTooltip !== undefined ? { getTooltip: props.getTooltip } : {}),
-    ...(props.getCursor !== undefined ? { getCursor: props.getCursor } : {}),
-  };
-  const overlay = useControl<MapLibreOverlay>(() => new MapLibreOverlay(overlayProps));
-  overlay.setProps(overlayProps);
+function DeckGLOverlay({ layers, onClick, onHover, getTooltip, getCursor }: DeckOverlayProps) {
+  const { current: mapRef } = useMap();
+  const map = mapRef?.getMap();
+  useEffect(() => {
+    if (!map) return;
+    let overlay = overlays.get(map);
+    if (!overlay) {
+      overlay = new MapLibreOverlay({ interleaved: true });
+      map.addControl(overlay);
+      overlays.set(map, overlay);
+    }
+    overlay.setProps({ layers, onClick: onClick ?? noop, onHover: onHover ?? noop, getTooltip: getTooltip ?? null, getCursor: getCursor ?? defaultCursor });
+  });
+  // Leaving the page clears its layers and handlers from the shared overlay.
+  useEffect(() => () => {
+    if (map) overlays.get(map)?.setProps({ layers: [], onClick: noop, onHover: noop, getTooltip: null, getCursor: defaultCursor });
+  }, [map]);
   return null;
 }
 
