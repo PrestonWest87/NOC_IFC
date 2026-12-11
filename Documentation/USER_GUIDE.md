@@ -233,7 +233,7 @@ Invite an individual by email or create a display account separately. The direct
 
 ### Audit Log
 
-Administrators can view all retained audit events. Other users need both the `Settings & Admin` page and `Tab: Settings -> Audit Log`. It records the pages and sub-tabs users open, along with existing audited account, resource, settings, and Operational Email changes. Search loaded events by user, page, tab, or event; **Load older events** pages through the retained history.
+Administrators can view all retained audit events. Other users need both the `Settings & Admin` page and `Tab: Settings -> Audit Log`. It records the pages and sub-tabs users open, along with existing audited account, resource, settings, and Operational Email changes. Category chips choose which events load; page views are hidden until you select **Page views**. Pick a user to see only their events. Repeated events by one user (for example a run of page views) collapse into one row with a count; expand it to see each event. Search loaded events by user, page, tab, or event; **Load older events** pages through the retained history.
 
 ### Application Settings
 

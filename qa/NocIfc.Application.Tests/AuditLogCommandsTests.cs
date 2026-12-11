@@ -92,7 +92,7 @@ public sealed class AuditLogCommandsTests
             return Task.CompletedTask;
         }
 
-        public Task<AuditLogPage> GetPageAsync(int? beforeId, int pageSize, CancellationToken cancellationToken) =>
+        public Task<AuditLogPage> GetPageAsync(int? beforeId, int pageSize, AuditLogFilter filter, CancellationToken cancellationToken) =>
             Task.FromResult(new AuditLogPage([], null));
     }
 }

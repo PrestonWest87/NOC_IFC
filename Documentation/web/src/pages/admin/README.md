@@ -66,7 +66,7 @@ Capabilities are checked separately: `Action: Manage Users`, `Action: Manage Rol
 
 ## `AuditLogSection.tsx`
 
-Loads the newest `account_audit_events` records from `GET /audit-log` in 100-event cursor pages, with search over actor, page/tab, event type, and details. A disclosure shows each structured detail object without rendering it as HTML. Page/sub-tab visits are recorded by `Layout` through `POST /audit-log/access`; the API validates the authenticated user's page and restricted-tab grants. The section requires the dedicated Audit Log tab grant or the administrator override.
+Loads the newest `account_audit_events` records from `GET /audit-log` in 100-event cursor pages. Category chips (Account, Settings, Resources, Email, Page views; Page views off by default) and a user select filter on the server, so paging skips hidden events; the user list comes from loaded events and is held while a user is selected. Search covers actor, page/tab, event type, and details of loaded events. Consecutive events by the same user and of the same type within 30 minutes collapse into one expandable row showing the count, time range, and up to three pages. A disclosure shows each structured detail object without rendering it as HTML. Page/sub-tab visits are recorded by `Layout` through `POST /audit-log/access`; the API validates the authenticated user's page and restricted-tab grants. The section requires the dedicated Audit Log tab grant or the administrator override.
 
 ## `BackupSection.tsx`
 
