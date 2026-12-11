@@ -582,6 +582,9 @@ The Global Dashboards Operational trendlines. The `dashboard_metric_history` Wor
 | `updated_at` | DateTime | YES | — | YES | — |
 | `external_id` | String(255) | YES | NULL | Composite UNIQUE with `provider` | Stable source ID when the provider supplies one |
 | `status_code` | String(64) | YES | NULL | — | Structured provider incident status, used for Microsoft 365 |
+| `is_maintenance` | Boolean | NO | `False` | — | Provider maintenance notice, not an incident (`AddCloudMaintenanceWindow`) |
+| `window_start` | DateTime | YES | NULL | — | Maintenance window start (UTC), when the notice states one |
+| `window_end` | DateTime | YES | NULL | — | Maintenance window end (UTC); maintenance ended before the purge cutoff is deleted by the sync |
 
 ### 2.20 `bgp_anomalies` — BGP Hijack/Downtime Events
 

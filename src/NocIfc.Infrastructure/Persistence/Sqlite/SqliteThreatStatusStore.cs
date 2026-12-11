@@ -16,14 +16,16 @@ public sealed class SqliteThreatStatusStore(SqliteConnectionFactory connections)
         await connection.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
         var activeFilter = activeOnly ? " AND is_resolved = 0" : "";
+        // Maintenance is kept while its window is still open, however long ago the notice was posted.
         command.CommandText = $"""
             SELECT id, provider, service, title, description, link, is_resolved,
-                   updated_at, external_id, status_code
+                   updated_at, external_id, status_code, is_maintenance, window_start, window_end
             FROM cloud_outages
-            WHERE updated_at >= $updated_after{activeFilter}
+            WHERE (updated_at >= $updated_after OR (is_maintenance = 1 AND window_end >= $now)){activeFilter}
             ORDER BY updated_at DESC
             """;
         command.Parameters.AddWithValue("$updated_after", FormatDate(updatedAfterUtc));
+        command.Parameters.AddWithValue("$now", FormatDate(DateTime.UtcNow));
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         var outages = new List<CloudOutageEntry>();
         while (await reader.ReadAsync(cancellationToken))
@@ -138,7 +140,10 @@ public sealed class SqliteThreatStatusStore(SqliteConnectionFactory connections)
         reader.IsDBNull(6) ? null : reader.GetBoolean(6),
         ReadDateTime(reader, 7),
         ReadString(reader, 8),
-        ReadString(reader, 9));
+        ReadString(reader, 9),
+        reader.FieldCount > 10 && !reader.IsDBNull(10) && reader.GetBoolean(10),
+        reader.FieldCount > 11 ? ReadDateTime(reader, 11) : null,
+        reader.FieldCount > 12 ? ReadDateTime(reader, 12) : null);
 
     private static string FormatDate(DateTime value) =>
         value.ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture);

@@ -23,7 +23,7 @@ public sealed class SqliteThreatStatusStoreTests
                     CREATE TABLE cloud_outages (
                         id INTEGER PRIMARY KEY, provider TEXT, service TEXT, title TEXT,
                         description TEXT, link TEXT, is_resolved INTEGER, updated_at DATETIME,
-                        external_id TEXT, status_code TEXT
+                        external_id TEXT, status_code TEXT, is_maintenance INTEGER NOT NULL DEFAULT 0, window_start DATETIME, window_end DATETIME
                     );
                     CREATE TABLE crime_incidents (
                         id TEXT PRIMARY KEY, category TEXT, raw_title TEXT, timestamp DATETIME,

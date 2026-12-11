@@ -145,6 +145,14 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "column users.favorites type=TEXT notnull=0 default=null pk=0",
     ];
 
+    // AddCloudMaintenanceWindow: provider maintenance notices and their windows.
+    private static readonly string[] CloudMaintenanceLines =
+    [
+        "column cloud_outages.is_maintenance type=BOOLEAN notnull=1 default=0 pk=0",
+        "column cloud_outages.window_end type=DATETIME notnull=0 default=null pk=0",
+        "column cloud_outages.window_start type=DATETIME notnull=0 default=null pk=0",
+    ];
+
     private static IReadOnlyList<string> LatestSchema() => SchemaSnapshot.AlembicBaseline()
         .Where(line => !RemovedGmailColumns.Any(column => line.StartsWith($"column system_config.{column} ", StringComparison.Ordinal)))
         .Concat(ResourceManagementLines)
@@ -155,6 +163,7 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         .Concat(UserClockLines)
         .Concat(SapStatusFeedLines)
         .Concat(UserFavoritesLines)
+        .Concat(CloudMaintenanceLines)
         .Order(StringComparer.Ordinal)
         .ToArray();
 

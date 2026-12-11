@@ -30,7 +30,7 @@ public sealed class CloudStatusSyncClientTests
                 setup.CommandText = """
                     CREATE TABLE cloud_outages (
                         id INTEGER PRIMARY KEY, provider TEXT, service TEXT, title TEXT, description TEXT,
-                        link TEXT, is_resolved INTEGER, updated_at DATETIME, external_id TEXT, status_code TEXT
+                        link TEXT, is_resolved INTEGER, updated_at DATETIME, external_id TEXT, status_code TEXT, is_maintenance INTEGER NOT NULL DEFAULT 0, window_start DATETIME, window_end DATETIME
                     );
                     CREATE UNIQUE INDEX uq_cloud_outages_provider_external_id ON cloud_outages(provider, external_id);
                     CREATE TABLE microsoft_365_status_state (
@@ -45,7 +45,7 @@ public sealed class CloudStatusSyncClientTests
             var awsFeed = $"""
                 <rss><channel>
                   <item><title>Amazon EC2 - API outage [Resolved] us-east-1</title><link>https://aws.example.test/1</link><description>Resolved incident</description><pubDate>{published}</pubDate><guid>aws-incident-1</guid></item>
-                  <item><title>AWS - Scheduled maintenance us-east-1</title><description>Upcoming update</description><pubDate>{published}</pubDate></item>
+                  <item><title>AWS - Scheduled maintenance us-east-1</title><description>THIS IS A SCHEDULED EVENT Jan 5 , 2099 , 02:00 - 04:00 UTC</description><pubDate>{published}</pubDate></item>
                   <item><title>AWS - Singapore outage</title><description>Regional incident</description><pubDate>{published}</pubDate></item>
                 </channel></rss>
                 """;
@@ -66,21 +66,29 @@ public sealed class CloudStatusSyncClientTests
 
             var first = await client.SyncAsync(CancellationToken.None);
 
-            Assert.Equal(3, first.AddedCount);
+            // Maintenance is kept (flagged, with its window) instead of filtered out.
+            Assert.Equal(4, first.AddedCount);
             Assert.Equal(0, first.ResolvedCount);
-            Assert.Equal(2, first.FilteredCount);
+            Assert.Equal(1, first.FilteredCount);
             Assert.Empty(first.FailedProviders);
             await using (var connection = connections.Create())
             {
                 await connection.OpenAsync();
                 await using var outages = connection.CreateCommand();
-                outages.CommandText = "SELECT provider, service, description, is_resolved, external_id, status_code FROM cloud_outages ORDER BY provider";
+                outages.CommandText = "SELECT provider, service, description, is_resolved, external_id, status_code, is_maintenance, window_start, window_end FROM cloud_outages ORDER BY provider, id";
                 await using var reader = await outages.ExecuteReaderAsync();
                 Assert.True(await reader.ReadAsync());
                 Assert.Equal("AWS", reader.GetString(0));
                 Assert.Equal("Amazon EC2 [US-East (N. Virginia)]", reader.GetString(1));
                 Assert.True(reader.GetBoolean(3));
                 Assert.Equal("", reader.GetString(5));
+                Assert.False(reader.GetBoolean(6));
+                Assert.True(await reader.ReadAsync());
+                Assert.Equal("AWS", reader.GetString(0));
+                Assert.False(reader.GetBoolean(3));
+                Assert.True(reader.GetBoolean(6));
+                Assert.Equal(new DateTime(2099, 1, 5, 2, 0, 0), reader.GetDateTime(7));
+                Assert.Equal(new DateTime(2099, 1, 5, 4, 0, 0), reader.GetDateTime(8));
                 Assert.True(await reader.ReadAsync());
                 Assert.Equal("Microsoft 365", reader.GetString(0));
                 Assert.Equal("Microsoft 365 Service Health", reader.GetString(1));

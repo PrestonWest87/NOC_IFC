@@ -19,7 +19,7 @@ public sealed class SqliteAiopsRcaAnalysisStore(SqliteConnectionFactory connecti
         var cloudOutages = new List<AiopsCloudOutageEntry>();
         await using (var command = connection.CreateCommand())
         {
-            command.CommandText = "SELECT provider FROM cloud_outages WHERE is_resolved = 0 ORDER BY id";
+            command.CommandText = "SELECT provider FROM cloud_outages WHERE is_resolved = 0 AND is_maintenance = 0 ORDER BY id";
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
             {

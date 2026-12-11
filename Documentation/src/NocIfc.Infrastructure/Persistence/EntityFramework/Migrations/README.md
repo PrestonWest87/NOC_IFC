@@ -23,6 +23,7 @@ EF Core migrations are the only schema history on `dev` and `dev-c`; Alembic and
 | `*_ExpandPersonnelStatusConstraint.cs` | Temporarily allows both the old and new personnel statuses; `Down` maps `COMMITTED` back to `ON_SITE` before restoring the old CHECK. |
 | `*_ReplacePersonnelStatuses.cs` | Converts existing `ON_SITE` to `COMMITTED` and `RETURNING` to `AVAILABLE`, preserving site associations, then narrows the personnel CHECK. `Down` widens the CHECK; the preceding migration handles the reverse status mapping. |
 | `*_AddUserFavorites.cs` | Adds nullable `users.favorites` (TEXT, a JSON array of starred views) with plain `ADD COLUMN`. Generated unedited. `Down` drops the column. |
+| `*_AddCloudMaintenanceWindow.cs` | Adds `cloud_outages.is_maintenance` (BOOLEAN NOT NULL, default `false`), `window_start`, and `window_end` (DATETIME) with plain `ADD COLUMN`. Generated unedited. `Down` drops the columns. |
 | `*.Designer.cs`, `NocIfcDbContextModelSnapshot.cs` | EF-generated model snapshots used to compute the next migration. |
 | `alembic_20261125_0025.schema` | Embedded normalized snapshot of the Alembic schema; see [`SchemaSnapshot`](../SchemaSnapshot.md). |
 

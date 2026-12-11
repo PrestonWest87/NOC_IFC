@@ -20,7 +20,7 @@ public sealed class SqliteAiopsRcaAnalysisStoreTests
                 await connection.OpenAsync();
                 await using var setup = connection.CreateCommand();
                 setup.CommandText = """
-                    CREATE TABLE cloud_outages (id INTEGER PRIMARY KEY, provider TEXT, is_resolved INTEGER);
+                    CREATE TABLE cloud_outages (id INTEGER PRIMARY KEY, provider TEXT, is_resolved INTEGER, is_maintenance INTEGER NOT NULL DEFAULT 0);
                     CREATE TABLE regional_hazards (
                         id INTEGER PRIMARY KEY, hazard_type TEXT, location TEXT, status TEXT,
                         expires_at DATETIME, effective_at DATETIME
@@ -34,7 +34,7 @@ public sealed class SqliteAiopsRcaAnalysisStoreTests
                 await setup.ExecuteNonQueryAsync();
                 await using var insert = connection.CreateCommand();
                 insert.CommandText = """
-                    INSERT INTO cloud_outages VALUES (1,'Azure',0),(2,'Old Provider',1);
+                    INSERT INTO cloud_outages VALUES (1,'Azure',0,0),(2,'Old Provider',1,0),(3,'Zoom',0,1);
                     INSERT INTO regional_hazards VALUES
                         (1,'Tornado Warning','Central District','active',NULL,NULL),
                         (2,'Expired Warning','Central District','active',$expired,NULL),

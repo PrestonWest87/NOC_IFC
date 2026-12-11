@@ -27,7 +27,7 @@ public sealed class SqliteAiopsSitrepActionStoreTests
                         effective_at DATETIME, severity TEXT, title TEXT, location TEXT, description TEXT
                     );
                     CREATE TABLE cloud_outages (
-                        id INTEGER PRIMARY KEY, updated_at DATETIME, provider TEXT, service TEXT, title TEXT
+                        id INTEGER PRIMARY KEY, updated_at DATETIME, provider TEXT, service TEXT, title TEXT, is_maintenance INTEGER NOT NULL DEFAULT 0, window_start DATETIME, window_end DATETIME
                     );
                     CREATE TABLE system_config (id INTEGER PRIMARY KEY, rolling_summary TEXT, rolling_summary_time DATETIME);
                     INSERT INTO system_config VALUES (1,NULL,NULL);
@@ -46,8 +46,9 @@ public sealed class SqliteAiopsSitrepActionStoreTests
                         (3,$now,'active',NULL,$future,'Severe','Future Warning','Central County','Details'),
                         (4,$old,'active',NULL,NULL,'Severe','Old Warning','Central County','Details');
                     INSERT INTO cloud_outages VALUES
-                        (1,$now,'Azure','Compute','Active cloud issue'),
-                        (2,$old,'Old Provider','Compute','Old cloud issue');
+                        (1,$now,'Azure','Compute','Active cloud issue',0,NULL,NULL),
+                        (2,$old,'Old Provider','Compute','Old cloud issue',0,NULL,NULL),
+                        (3,$now,'Zoom','Support','Planned maintenance',1,NULL,NULL);
                     """;
                 insert.Parameters.AddWithValue("$now", Format(now));
                 insert.Parameters.AddWithValue("$old", Format(now.AddDays(-2)));

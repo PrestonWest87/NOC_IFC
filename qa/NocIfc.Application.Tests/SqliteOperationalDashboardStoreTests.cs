@@ -30,7 +30,7 @@ public sealed class SqliteOperationalDashboardStoreTests
                         onset_at DATETIME, expires_at DATETIME, event_ending_at DATETIME,
                         message_type TEXT, references_json TEXT, coverage_scope TEXT, coverage_precision TEXT
                     );
-                    CREATE TABLE cloud_outages (id INTEGER PRIMARY KEY, updated_at DATETIME, is_resolved INTEGER);
+                    CREATE TABLE cloud_outages (id INTEGER PRIMARY KEY, updated_at DATETIME, is_resolved INTEGER, is_maintenance INTEGER NOT NULL DEFAULT 0);
                     CREATE TABLE daily_threat_scores (
                         id INTEGER PRIMARY KEY, record_date DATETIME, cyber_points REAL,
                         physical_points REAL, cyber_baseline REAL, physical_baseline REAL
@@ -52,7 +52,7 @@ public sealed class SqliteOperationalDashboardStoreTests
                         (2, 'haz-2', 'Watch', 'Moderate', 'Expired warning', 'Description', 'County', $recent, $recent, 'active', $recent, $past, NULL, $past, NULL, 'Alert', '[]', 'state', 'county'),
                         (3, 'haz-3', 'Watch', 'Moderate', 'Future warning', 'Description', 'County', $recent, $recent, 'active', $recent, $future, NULL, $future, NULL, 'Alert', '[]', 'state', 'county'),
                         (4, 'haz-4', 'Watch', 'Moderate', 'Old warning', 'Description', 'County', $old, $old, 'active', $old, $past, NULL, $future, NULL, 'Alert', '[]', 'state', 'county');
-                    INSERT INTO cloud_outages VALUES (1, $recent, 0), (2, $recent, 1);
+                    INSERT INTO cloud_outages VALUES (1, $recent, 0, 0), (2, $recent, 1, 0), (3, $recent, 0, 1);
                     INSERT INTO daily_threat_scores VALUES (1, $old, 1, 2, 3, 4), (2, $recent, 5, 6, 7, 8);
                     INSERT INTO system_config VALUES (1, 'shift', $recent, 'global', $recent, 'internal', $recent, 'unified', $recent, 'ORANGE', 'RED');
                     """;

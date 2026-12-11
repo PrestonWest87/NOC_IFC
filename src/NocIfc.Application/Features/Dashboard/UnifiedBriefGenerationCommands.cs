@@ -59,6 +59,7 @@ public sealed class UnifiedBriefGenerationCommands(
             .Take(30)
             .ToArray();
         var outages = (await threatStatus.GetCloudOutagesAsync(false, 1, cancellationToken))
+            .Where(outage => !outage.IsMaintenance)
             .Take(20)
             .ToArray();
 

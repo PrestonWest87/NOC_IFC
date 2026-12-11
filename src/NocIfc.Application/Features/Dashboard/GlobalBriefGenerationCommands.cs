@@ -98,7 +98,7 @@ public sealed class GlobalBriefGenerationCommands(
         var intel = await executiveIntel.GetAsync(cancellationToken);
         var articles = await executiveIntel.GetRecentScoredArticlesAsync(24, 250, cancellationToken);
         var cves = await cisaKev.GetRecentAsync(300, since, cancellationToken);
-        var outages = (await threatStatus.GetCloudOutagesAsync(false, 1, cancellationToken)).Take(30).ToArray();
+        var outages = (await threatStatus.GetCloudOutagesAsync(false, 1, cancellationToken)).Where(outage => !outage.IsMaintenance).Take(30).ToArray();
         var hazards = (await dashboard.GetHazardsAsync(100, cancellationToken))
             .Where(hazard => hazard.UpdatedAt >= since && IsArkansasHazard(hazard.Location))
             .Take(30)

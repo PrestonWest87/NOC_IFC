@@ -37,7 +37,7 @@ public sealed class SqliteDailyFusionStoreTests
                         updated_at DATETIME, status TEXT, expires_at DATETIME, effective_at DATETIME
                     );
                     CREATE TABLE cloud_outages (
-                        id INTEGER PRIMARY KEY, provider TEXT, service TEXT, title TEXT, updated_at DATETIME
+                        id INTEGER PRIMARY KEY, provider TEXT, service TEXT, title TEXT, updated_at DATETIME, is_maintenance INTEGER NOT NULL DEFAULT 0, window_start DATETIME, window_end DATETIME
                     );
                     CREATE TABLE daily_briefings (
                         id INTEGER PRIMARY KEY, report_date DATETIME UNIQUE, content TEXT, created_at DATETIME
@@ -60,8 +60,9 @@ public sealed class SqliteDailyFusionStoreTests
                         (2,'Severe','Expired Warning','Central','Expired',$start,'active',$expired,NULL),
                         (3,'Severe','Future Warning','Central','Future',$start,'active',NULL,$future);
                     INSERT INTO cloud_outages VALUES
-                        (1,'Azure','Compute','Region issue',$start),
-                        (2,'Old Provider','Storage','Old issue',$old);
+                        (1,'Azure','Compute','Region issue',$start,0,NULL,NULL),
+                        (2,'Old Provider','Storage','Old issue',$old,0,NULL,NULL),
+                        (3,'Zoom','Support','Planned maintenance',$start,1,NULL,NULL);
                     """;
                 insert.Parameters.AddWithValue("$start", Format(start.AddHours(1)));
                 insert.Parameters.AddWithValue("$old", Format(start.AddDays(-1)));

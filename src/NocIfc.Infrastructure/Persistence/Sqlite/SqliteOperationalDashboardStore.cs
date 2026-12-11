@@ -24,7 +24,7 @@ public sealed class SqliteOperationalDashboardStore(SqliteConnectionFactory conn
                     WHERE updated_at >= $since AND status = 'active'
                       AND (expires_at IS NULL OR expires_at > $now)
                       AND (effective_at IS NULL OR effective_at <= $now)),
-                (SELECT COUNT(*) FROM cloud_outages WHERE updated_at >= $since AND is_resolved = 0)
+                (SELECT COUNT(*) FROM cloud_outages WHERE updated_at >= $since AND is_resolved = 0 AND is_maintenance = 0)
             """;
         command.Parameters.AddWithValue("$since", FormatDate(sinceUtc));
         command.Parameters.AddWithValue("$now", FormatDate(nowUtc));

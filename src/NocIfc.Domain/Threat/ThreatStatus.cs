@@ -10,7 +10,10 @@ public sealed record CloudOutageEntry(
     bool? IsResolved,
     DateTime? UpdatedAt,
     string? ExternalId,
-    string? StatusCode);
+    string? StatusCode,
+    bool IsMaintenance = false,
+    DateTime? WindowStart = null,
+    DateTime? WindowEnd = null);
 
 public sealed record CrimeIncidentEntry(
     string Id,

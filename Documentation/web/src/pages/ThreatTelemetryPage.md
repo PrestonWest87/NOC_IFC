@@ -35,8 +35,9 @@ Every tab's sync button needs `Action: Manually Sync Data` and uses `useSourceSy
 ## Cloud services
 
 - **Microsoft 365 service health** (`GET /threat/microsoft-365-status`, 2 min): per-service status with active incident links, feed status, last successful poll, latest poll error, and a note that public notices do not verify tenant connectivity.
-- **Active provider incidents** (`GET /threat/cloud-outages?active_only=true`, 2 min) with a provider filter. Scheduled-maintenance notices that are neither in progress nor dated today are hidden; Microsoft 365 items always count as active. Titles and descriptions arrive as plain text (the API cleans feed HTML with `FeedText`, as Threat Hunting does for IOC contexts) and React renders them as text; incident links are shown only for http(s) URLs (`safeUrl`). The dashboard's Cloud outages list uses the same `safeUrl` check.
-- **Resolved incidents** (collapsed): `GET /threat/cloud-outages?active_only=false&days_back=3`, filtered to resolved items, matching the "last 72 hours" label.
+- **Active provider incidents** (`GET /threat/cloud-outages?active_only=true`, 2 min) with a provider filter. Provider maintenance (`is_maintenance`) is left out of this list and every incident count. Titles and descriptions arrive as plain text (the API cleans feed HTML with `FeedText`, as Threat Hunting does for IOC contexts) and React renders them as text; incident links are shown only for http(s) URLs (`safeUrl`). The dashboard's Cloud outages list uses the same `safeUrl` check.
+- **Provider maintenance**: from the same query, Ongoing (`maintenance_status: in_progress`) and Planned (`planned`) groups, soonest window first, each row showing its window in Central time or "Window not stated in the notice".
+- **Resolved incidents** (collapsed): `GET /threat/cloud-outages?active_only=false&days_back=3`, filtered to resolved non-maintenance items, matching the "last 72 hours" label.
 
 ## Perimeter crime
 

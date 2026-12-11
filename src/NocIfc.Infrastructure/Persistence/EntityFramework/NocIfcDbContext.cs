@@ -273,6 +273,9 @@ public partial class NocIfcDbContext : DbContext
             entity.Property(e => e.ExternalId)
                 .HasColumnType("VARCHAR(255)")
                 .HasColumnName("external_id");
+            entity.Property(e => e.IsMaintenance)
+                .HasColumnType("BOOLEAN")
+                .HasColumnName("is_maintenance");
             entity.Property(e => e.IsResolved)
                 .HasColumnType("BOOLEAN")
                 .HasColumnName("is_resolved");
@@ -282,6 +285,12 @@ public partial class NocIfcDbContext : DbContext
             entity.Property(e => e.Provider)
                 .HasColumnType("VARCHAR")
                 .HasColumnName("provider");
+            entity.Property(e => e.WindowEnd)
+                .HasColumnType("DATETIME")
+                .HasColumnName("window_end");
+            entity.Property(e => e.WindowStart)
+                .HasColumnType("DATETIME")
+                .HasColumnName("window_start");
             entity.Property(e => e.Service)
                 .HasColumnType("VARCHAR")
                 .HasColumnName("service");

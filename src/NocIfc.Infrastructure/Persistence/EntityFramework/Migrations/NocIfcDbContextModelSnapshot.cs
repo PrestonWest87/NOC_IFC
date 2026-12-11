@@ -224,6 +224,10 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                         .HasColumnType("VARCHAR(255)")
                         .HasColumnName("external_id");
 
+                    b.Property<bool>("IsMaintenance")
+                        .HasColumnType("BOOLEAN")
+                        .HasColumnName("is_maintenance");
+
                     b.Property<bool?>("IsResolved")
                         .HasColumnType("BOOLEAN")
                         .HasColumnName("is_resolved");
@@ -251,6 +255,14 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                     b.Property<string>("UpdatedAt")
                         .HasColumnType("DATETIME")
                         .HasColumnName("updated_at");
+
+                    b.Property<string>("WindowEnd")
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("window_end");
+
+                    b.Property<string>("WindowStart")
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("window_start");
 
                     b.HasKey("Id");
 
