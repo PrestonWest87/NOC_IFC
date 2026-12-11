@@ -6,7 +6,9 @@ import type { Deck, MapViewState } from "@deck.gl/core";
 import { setWorkerUrl, type Map as MaplibreMap, type StyleSpecification } from "maplibre-gl";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { Locate, Minus, Plus } from "lucide-react";
 import { MapRadarContext } from "./MapContainer";
+import { Button } from "./ui/Button";
 import { useRadarLayer } from "../pages/regional-grid/geo";
 
 setWorkerUrl(maplibreWorkerUrl);
@@ -116,6 +118,25 @@ function FocusCamera({ focus }: { focus?: ConusMapProps["focus"] }) {
   return null;
 }
 
+/**
+ * Put the camera at this page's starting view on mount, and offer zoom and reset buttons. The MapLibre instance is
+ * reused across pages (`reuseMaps`), so without the jump a page opened wherever the previous map was left.
+ */
+function ViewControls({ view }: { view: MapViewState }) {
+  const { current: map } = useMap();
+  const reset = (duration: number) => map?.easeTo({ center: [view.longitude, view.latitude], zoom: view.zoom, pitch: view.pitch ?? 0, bearing: view.bearing ?? 0, duration });
+  // Mount only: a page's later view changes go through `focus`.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { reset(0); }, [map]);
+  return (
+    <div role="toolbar" aria-label="Zoom" className="absolute top-2 left-2 z-20 flex flex-col gap-1">
+      <Button size="icon-sm" icon={Plus} aria-label="Zoom in" className="shadow-md" onClick={() => map?.zoomIn()} />
+      <Button size="icon-sm" icon={Minus} aria-label="Zoom out" className="shadow-md" onClick={() => map?.zoomOut()} />
+      <Button size="icon-sm" icon={Locate} aria-label="Reset view" className="shadow-md" onClick={() => reset(600)} />
+    </div>
+  );
+}
+
 /** Keep MapLibre's canvas in sync with its element when a page or fullscreen layout resizes. */
 function ResizeMap() {
   const { current: map } = useMap();
@@ -197,6 +218,7 @@ export function ConusMap({
       style={{ width: "100%", height: "100%", ...style }}
     >
       <DeckGLOverlay layers={allLayers} onClick={onClick} onHover={onHover} getTooltip={getTooltip} getCursor={getCursor} />
+      <ViewControls view={initialViewState} />
       <FocusCamera focus={focus} />
       <ResizeMap />
     </MapLibreMap>
