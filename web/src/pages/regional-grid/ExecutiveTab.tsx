@@ -50,7 +50,7 @@ export function ExecutiveTab({ data, briefing, setBriefing, canGenerate, canSend
   if (!analytics) {
     return data.locationsLoading || data.compileLoading
       ? <Skeleton className="h-96" />
-      : <EmptyState icon={CheckCircle2} title="No analytics yet" description={data.sites.length ? "Regional analytics are compiling." : "No monitored locations match the current filters."} />;
+      : <EmptyState icon={CheckCircle2} title="No analytics yet" description={data.sites.length ? "Regional analytics are compiling." : "No monitored locations to show. Add sites in Administration → Facilities & sites, or widen the facility filters on the Geospatial overlay."} />;
   }
 
   return (

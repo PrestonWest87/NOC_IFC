@@ -60,9 +60,9 @@ export function HistoryTab({ isAdmin }: { isAdmin: boolean }) {
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-muted" aria-hidden />
           <Input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search analyst, notes, or shift" aria-label="Search entries" className="pl-9" />
         </label>
-        <Input type="date" value={from} max={to} onChange={e => e.target.value && setFrom(e.target.value)} aria-label="From date" className="w-auto" />
+        <div className="w-40"><Input type="date" value={from} max={to} onChange={e => e.target.value && setFrom(e.target.value)} aria-label="From date" /></div>
         <span className="text-[11px] text-fg-muted">to</span>
-        <Input type="date" value={to} min={from} max={today} onChange={e => e.target.value && setTo(e.target.value)} aria-label="To date" className="w-auto" />
+        <div className="w-40"><Input type="date" value={to} min={from} max={today} onChange={e => e.target.value && setTo(e.target.value)} aria-label="To date" /></div>
         <SegmentedControl label="Date range" options={RANGES} value={range ?? ""} onChange={setRange} />
         {isAdmin && (
           <Select value={role} onChange={e => setRole(e.target.value)} aria-label="Role" className="w-36">

@@ -95,6 +95,10 @@ export function Layout({ children }: { children: ReactNode }) {
   const auditTabPermission = auditTab ? tabPermissionFor(pathname, auditTab.id) : null;
   const auditVisitKey = user && auditPage ? `${user.username}:${pathname}:${auditTab?.id ?? ""}` : null;
   const lastAuditVisit = useRef<string | null>(null);
+  // A new page or tab starts at the top; the shared scroller otherwise kept the previous view's position.
+  const mainRef = useRef<HTMLElement>(null);
+  const tabParam = new URLSearchParams(search).get("tab");
+  useEffect(() => { mainRef.current?.scrollTo({ top: 0 }); }, [pathname, tabParam]);
 
   useEffect(() => {
     if (!user || !auditPage || !auditVisitKey || lastAuditVisit.current === auditVisitKey) return;
@@ -341,7 +345,7 @@ export function Layout({ children }: { children: ReactNode }) {
         </header>
 
         {/* relative: absolutely positioned descendants (sr-only labels) stay inside this scroller instead of growing the document. */}
-        <main className="relative min-h-0 flex-1 overflow-auto">
+        <main ref={mainRef} className="relative min-h-0 flex-1 overflow-auto">
           {user && <RecoveryEmailReminder user={user} />}
           {paletteOpen && <Suspense fallback={null}><CommandPalette onClose={() => setPaletteOpen(false)} items={paletteItems} /></Suspense>}
           {children}

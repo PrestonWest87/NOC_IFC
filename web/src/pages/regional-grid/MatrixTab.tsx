@@ -26,7 +26,7 @@ export function MatrixTab({ sites, loading }: { sites: Location[]; loading: bool
         </label>
       }>
       {loading ? <div className="p-5"><Skeleton className="h-72" /></div>
-        : rows.length === 0 ? <EmptyState icon={MapPin} title="No locations" description={sites.length ? "Nothing matches this filter." : "No monitored locations match the current filters."} />
+        : rows.length === 0 ? <EmptyState icon={MapPin} title="No locations" description={sites.length ? "Nothing matches this filter." : "No monitored locations to show. Add sites in Administration → Facilities & sites, or widen the facility filters on the Geospatial overlay."} />
         : (
           <Table minWidth={560} compact>
             <thead><tr><Th>Name</Th><Th>Type</Th><Th>District</Th><Th>Priority</Th><Th>SPC risk</Th></tr></thead>

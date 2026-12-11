@@ -158,7 +158,7 @@ function Forecast({ sites }: { sites: Location[] }) {
           {names.map(name => <option key={name} value={name}>{name}</option>)}
         </Select>
       )}>
-      {!site ? <p className="text-xs text-fg-muted">No monitored locations match the current filters.</p>
+      {!site ? <p className="text-xs text-fg-muted">No monitored locations to show. Add sites in Administration → Facilities & sites, or widen the facility filters on the Geospatial overlay.</p>
         : !hasCoordinates ? <Notice tone="warning">This facility has no saved latitude/longitude. Update it in Administration → Facilities & sites.</Notice>
         : !valid ? <Notice tone="warning">This facility has invalid coordinates. Latitude must be -90–90 and longitude -180–180.</Notice>
         : query.isLoading ? <Skeleton className="h-44" />

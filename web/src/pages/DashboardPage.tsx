@@ -61,7 +61,7 @@ function Dashboards({ tabs }: { tabs: PageTab<TabId>[] }) {
           canGenerateBrief={canGenerateReports} canBroadcast={canBroadcast} />
       )}
       {tab === "brief" && (
-        <div className="max-w-[1100px]">
+        <div>
           <BriefPanel
             kind="unified"
             eyebrow="Executive summary"
