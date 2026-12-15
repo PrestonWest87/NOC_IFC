@@ -1,6 +1,6 @@
 # Operations and Configuration Quick Reference
 
-This is the fast lookup for the default C# `dev` stack. Scheduler definitions live in `src/NocIfc.Application/Features/Settings/SchedulerSettingsCommands.cs` and run in `src/NocIfc.Worker/SchedulerWorker.cs`.
+This is the fast lookup for the default C# `main` stack. Scheduler definitions live in `src/NocIfc.Application/Features/Settings/SchedulerSettingsCommands.cs` and run in `src/NocIfc.Worker/SchedulerWorker.cs`.
 
 ## Service Commands
 
@@ -14,20 +14,20 @@ docker compose logs -f webhook
 docker compose logs -f web
 docker compose restart api
 docker compose up --build -d --force-recreate web
-curl -fsS http://localhost:8102/health
-curl -fsS http://localhost:8102/ready
+curl -fsS http://localhost:8101/health
+curl -fsS http://localhost:8101/ready
 ```
 
 ## Ports
 
 | Port | Service | Check |
 |---:|---|---|
-| 8099 | C# webhook (container 8100) | `curl http://localhost:8099/health` |
-| 8102 | C# API and WebSocket (container 8101) | `/health`, `/ready`, `/ws?token=...` |
-| 8503 | Production web (container 5173) | Browser or `curl` |
-| 5174 | Vite dev web (container 5173) | Browser when `dev` profile is active |
+| 8100 | C# webhook (container 8100) | `curl http://localhost:8100/health` |
+| 8101 | C# API and WebSocket (container 8101) | `/health`, `/ready`, `/ws?token=...` |
+| 8501 | Production web (container 5173) | Browser or `curl` |
+| 5173 | Vite dev web (container 5173) | Browser when `dev` profile is active |
 
-The default C# `dev` Compose project is named `noc-ifc-dev`, uses `./data-dev`, and attaches containers to Docker's built-in `bridge` network without allocating a new subnet. Nginx and Vite route to the API through the `noc-ifc-dev-api` host-gateway alias.
+The default C# `main` Compose project is named `noc_ifc`, uses `./data`, and attaches containers to Docker's built-in `bridge` network without allocating a new subnet. Nginx and Vite route to the API through the `noc-ifc-api` host-gateway alias.
 
 ## Operational Email
 

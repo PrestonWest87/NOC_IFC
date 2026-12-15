@@ -1,6 +1,6 @@
 # Code Reference and Documentation Standard
 
-This guide maps the `dev` source tree to its documentation and sets the rules for keeping the two in step. Executable code and tracked configuration are authoritative; a page that disagrees with the code is a documentation defect.
+This guide maps the `main` v3.0.0 source tree to its documentation and sets the rules for keeping the two in step. Executable code and tracked configuration are authoritative; a page that disagrees with the code is a documentation defect.
 
 ## Backend source
 

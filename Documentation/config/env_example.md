@@ -2,11 +2,11 @@
 
 **Path:** `.env.example`
 
-This is the single reference for every variable in the environment template for the C# API, Worker, Webhook, and migrator; other guides link here instead of repeating it. Copy the template to `.env` (`cp .env.example .env`); Compose injects the values into the backend containers. Configuration keys are case-insensitive, so the code may read `nws_api_user_agent` for `NWS_API_USER_AGENT`. Frontend-only `VITE_API_URL` values are defined in `compose.dev-c.yaml`.
+This is the single reference for every variable in the environment template for the C# API, Worker, Webhook, and migrator; other guides link here instead of repeating it. Copy the template to `.env` (`cp .env.example .env`); Compose injects the values into the backend containers. Configuration keys are case-insensitive, so the code may read `nws_api_user_agent` for `NWS_API_USER_AGENT`. Frontend-only `VITE_API_URL` values are defined in the included Compose file `compose.dev-c.yaml`.
 
 | Variable | Required | Default in template | Read by | Purpose |
 |---|---|---|---|---|
-| `DATABASE_URL` | No | SQLite container path `/app/data/noc_fusion.db` | C# hosts | Shared SQLite file; Compose maps `/app/data` to isolated `./data-dev` |
+| `DATABASE_URL` | No | SQLite container path `/app/data/noc_fusion.db` | C# hosts | Shared SQLite file; Compose maps `/app/data` to the v2-compatible `./data` |
 | `DEMO_SEED_DATA` | No | `false` | C# `DatabaseSeeder` | Enable synthetic assets, resources, and dashboard trend history only for disposable databases |
 | `DEFAULT_ADMIN_PASSWORD` | First boot | change-me placeholder | C# `DatabaseSeeder` | Initial admin password when preparing a fresh database |
 | `DEFAULT_ADMIN_EMAIL` | Optional | empty | C# `DatabaseSeeder` | Trusted verified mailbox for the initial administrator |
@@ -30,9 +30,9 @@ This is the single reference for every variable in the environment template for 
 | `WEBHOOK_MAX_BODY_BYTES` | No | `1048576` | C# Webhook | Maximum request body size |
 | `WEBSOCKET_MAX_MESSAGE_BYTES` | No | `65536` | C# API | Maximum client WebSocket message |
 | `ALLOW_PRIVATE_LLM_ENDPOINTS` | No | `false` | C# LLM settings | Permit private targets for generic OpenAI-compatible connection tests; selected Ollama/vLLM providers can use validated local targets |
-| `CORS_ORIGINS` | No | `http://localhost:8503,http://localhost:5174,http://localhost:5173` | C# API | Comma-separated browser origin allowlist |
+| `CORS_ORIGINS` | No | `http://localhost:8501,http://localhost:5173` | C# API | Comma-separated browser origin allowlist |
 | `ALLOW_UNSIGNED_WEBHOOKS` | No | `false` | C# Webhook | Controlled unsigned-webhook migration exception |
-| `PUBLIC_APP_URL` | No | `http://localhost:8503` | C# API | Registration link base URL |
+| `PUBLIC_APP_URL` | No | `http://localhost:8501` | C# API | Registration link base URL |
 | `NWS_API_USER_AGENT` | No | `NOC-IFC/2.0 (https://test.weasts.net)` | C# API (forecast) and Worker (alerts) | Identifies NWS requests; set the deployed public URL. `DEFAULT_ADMIN_EMAIL`, when set, is appended as the contact |
 | `REGISTRATION_INVITE_TTL_HOURS` | No | `72` | C# API | Default invite lifetime |
 | `BACKUP_ENCRYPTION_ACTIVE_KEY_ID` | For backups | `primary` | C# backup service | Active key ID for new encrypted full backups |

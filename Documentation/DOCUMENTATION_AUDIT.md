@@ -1,7 +1,7 @@
-# Documentation Audit — `dev`
+# Documentation Audit — v3.0.0 Source
 
 **Audit date:** 2026-12-15
-**Branch:** `dev`
+**Source branch:** `dev` (the audited source tree was promoted to `main` for v3.0.0)
 **Scope:** Every guide and per-file reference under `Documentation/`, checked against the current source as the source of truth: inventories, per-file behavior, coverage, duplicate topics, and links. The coverage rules this audit applies are in [Code Reference](CODE_REFERENCE.md).
 
 ## Runtime inventory (verified against source)
@@ -30,7 +30,7 @@
 ### Corrected to match the code
 
 - **Inventories:** API operation counts (214 → 252) in API and Architecture; `compile-map` first element described as `layers`; scheduler pages gain `dashboard_metric_history`; entity folder page 49 → 50 tables.
-- **Stale runtime claims:** Database Schema's Python-era SQLite tuning section (`init_db`, NullPool, pragmas) replaced with the C# behavior (migrator WAL, `Pooling=false`, backup `busy_timeout`, `PRAGMA optimize` in database maintenance); Permissions no longer cites removed Python modules; Git Operations names `dev` instead of the absent `architecture/monolith-to-decoupled`; references to the retired `dev-c` branch and its Compose project were removed from current guidance (`compose.dev-c.yaml` keeps its file name, and `README_DEV_C.md` and `CHANGELOG.md` keep their dated history).
+- **Stale runtime claims:** Database Schema's Python-era SQLite tuning section (`init_db`, NullPool, pragmas) replaced with the C# behavior (migrator WAL, `Pooling=false`, backup `busy_timeout`, `PRAGMA optimize` in database maintenance); Permissions no longer cites removed Python modules; Git Operations records the current main/dev/archive/tag states; deployment guidance matches main's v2.0.0-final data path and ports. `compose.dev-c.yaml`, `README_DEV_C.md`, and `CHANGELOG.md` retain their historical names and context where relevant.
 - **Per-file pages whose source changed after the page (89 updated):** the full list is in the change set. Notable behavior now recorded: audit-log category/user filters (invalid values → 422); favorites and 24-hour clock on login/profile; cloud planned-maintenance windows and their exclusion from briefs, Daily Fusion, rolling summary, RCA root causes, and dashboard counts; whole-word keyword scoring with simple suffixes; feed text converted to plain text (RSS, CISA KEV, CAD); manual AIOps tickets always go to the Remedyforce address; facilities site insert/remove and home-base reset; backup active marker and staged-preparation fields; backup-upload binding diagnostics; SAP status feed URL rules; asset CSV export; RSS CSV upsert; inline field errors on Resource Allocation forms; WebSocket reconnect on grant change and bounded alert-ID memory; Markdown preview helpers and browser CSV parsing; email-off button rules.
 - **Shared map warnings (`78c40a4`, rebased onto):** the new `GET /maps/high-alert-weather-warnings` is in the counts and in Permissions; `RegionalMapQueries`, `ConusMap`, and the Regional Grid page now record its shared compile cache, single shared query, layer order, and that page switches do not hide it.
 - **Corrected claims:** the CAD certificate pin does not retire itself after the provider renews (see Known issues); clearing a facility coordinate does not clear it on the server; `App.tsx` error handling is `ErrorBoundary` with `PageErrorPage`/`AppCrashScreen`, not `PageErrorBoundary`.

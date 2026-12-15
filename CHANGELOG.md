@@ -4,11 +4,12 @@ All notable changes to the NOC Intelligence Fusion Center application are docume
 
 ---
 
-## Unreleased
+## v3.0.0 — 2026-12-15
 
 ### C# runtime and documentation
 - EF Core migrations now own the SQLite schema, and the repository contains no Python. A one-shot `migrate` Compose service (`NocIfc.Migrator`) creates new databases, adopts existing Alembic `20261125_0025` databases in place (schema verified, no data or schema changes), applies EF migrations, and seeds defaults before the API, Worker, and Webhook start. Restore migrates staged packages, so Python-era backups restore directly; `migrate restore <package> --maintenance-confirmed` replaces the offline Python restore tool.
-- `dev` now runs the .NET 10 API, Worker, and SolarWinds Webhook with the existing React frontend; the former Python application runtime and container dependencies are removed from this branch.
+- `main` now runs the .NET 10 API, Worker, and SolarWinds Webhook with the existing React frontend; the former Python application runtime and container dependencies are removed from this branch.
+- The main Compose setup preserves v2.0.0-final's `noc_ifc` project identity, `./data` database path, and host ports 8101/8100/8501/5173. The Migrator adopts supported Alembic `20261125_0025` databases before starting the C# hosts.
 - C# full backups protect the complete SQLite database; new packages omit the retired classifier, while legacy optional model entries are verified and ignored on restore.
 - The local scikit-learn training/scoring and Keep/Dismiss feature are retired; deterministic keyword scoring and operator-managed weights remain.
 - Commit `fad0e93` hardens password-hash work factor, webhook resolution detection, interrupted Operational Email delivery history, RSS persistence/deduplication, and DI registration.
@@ -35,7 +36,7 @@ All notable changes to the NOC Intelligence Fusion Center application are docume
 - Reconciled user, API, permission, scheduler, data-flow, database, deployment, and module-reference guides against the checked-out implementation.
 - Maintained the source-to-documentation audit record, permission reference, and in-code docstring/comment plan; the latest audit refreshed stale source claims and added local contracts to undocumented helpers without changing runtime behavior.
 
-> The complete current `dev` behavior is documented in [`Documentation/`](Documentation/). The `v2.0.0` section below is a historical release snapshot, not a current runtime specification.
+> The complete current `main` behavior is documented in [`Documentation/`](Documentation/). The `v2.0.0` section below is a historical release snapshot, not a current runtime specification.
 
 ## v2.0.0 — 2026-07-01
 

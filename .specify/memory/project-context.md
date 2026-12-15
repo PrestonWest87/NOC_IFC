@@ -1,6 +1,6 @@
 # NOC Intelligence Fusion Center — Spec Kit Project Context
 
-**Context snapshot:** 2026-12-09. The worktree was on `dev`; verify the current branch and
+**Context snapshot:** 2026-12-15. The v3.0.0 C# runtime is on `main`; verify the current branch and
 source before applying branch-specific details.
 
 ## Product purpose
@@ -18,19 +18,19 @@ operational messages.
   React frontend and SQLite. It covered RSS/OSINT, weather, crime, AIOps correlation, risk
   scoring, reporting, operational email, and backup/restore.
 - `architecture/monolith-to-decoupled` retains the separate FastAPI + React SPA architecture.
-- The C# backend conversion was developed on a separate branch and merged into `dev` at the user's
-  direction on 2026-12-01. The active C# runtime retains the React/Vite frontend and uses a
+- The C# backend conversion was developed on a separate branch, merged into `dev` on 2026-12-01,
+  and promoted to `main` for v3.0.0 on 2026-12-15. The active C# runtime retains the React/Vite frontend and uses a
   modular monolith split across API, Worker, Webhook, and Migrator hosts.
 - EF Core is the schema authority for the C# runtime. The migrator can adopt a compatible
   Python-era SQLite database at Alembic revision `20261125_0025`; the hand-checked baseline
   migration and normalized adoption schema are immutable. The legacy Python runtime and
-  migration tooling are not active on `dev`.
+  migration tooling are not active on `main`.
 - The local article-classifier and Keep/Dismiss feedback feature were retired on the C#
   branches. Historical feedback values are inert; deterministic keyword scoring remains.
 
 ## Current runtime and branch boundaries
 
-The active runtime on `dev` is .NET 10/C# with a React/Vite web client and SQLite.
+The active runtime on `main` is .NET 10/C# with a React/Vite web client and SQLite.
 The backend follows Domain → Application → Infrastructure dependency direction; API, Worker,
 Webhook, and Migrator are host/composition roots. The API exposes REST and authenticated
 WebSocket operations, the Worker runs 22 registry-managed jobs, and the Webhook receives
@@ -38,27 +38,27 @@ SolarWinds alerts.
 
 | Branch | Runtime at snapshot | Compose project and database |
 |---|---|---|
-| `dev` | C# hosts + React/Vite | `noc-ifc-dev`, `./data-dev` |
+| `main` | C# hosts + React/Vite | `noc_ifc`, `./data` (v2-compatible ports 8101/8100/8501/5173) |
+| `dev` | C# hosts + React/Vite | `noc-ifc-dev`, `./data-dev` (isolated ports 8102/8099/8503/5174) |
 | `architecture/monolith-to-decoupled` | Historical FastAPI + React SPA | Separate branch/runtime; verify its own guidance |
 
-Keep branch-specific Compose projects, ports, and SQLite directories isolated. Do not assume
-that `main` or another branch has the `dev` runtime; inspect its current instructions and
-source first.
+Keep branch-specific Compose projects and SQLite directories isolated. `main` uses the v2.0.0-final
+data path and published ports for C# compatibility; `dev` retains its separate development mapping.
+Inspect the checked-out branch instructions before starting services.
 
 ## Current project status
 
-- Current worktree branch at the snapshot is `dev`. The source-aligned C# documentation under
+- Current worktree branch at the snapshot is `main`. The source-aligned C# documentation under
   `Documentation/` describes the active runtime; `README_DEV_C.md` records the conversion.
-- The active tracked implementation plan in `AGENTS.md` is Operational Email Simplification,
-  GitHub issue #3. Phases 1–5 and 7–8 are marked complete. Phase 6 remains blocked pending a
-  read-only production check of `operational_emails.fields_json`; local databases contain no
-  linked Operational Email history. Do not infer the production data shape or perform this
-  migration from local data.
+- The Email Simplification plan for GitHub issue #3 originated on `dev` and was promoted to
+  `main` for v3.0.0. Phase 6 remains blocked pending a read-only production check of
+  `operational_emails.fields_json`; local databases contain no linked Operational Email history.
+  Do not infer the production data shape or perform this migration from local data.
 - Phase 8 moved linked follow-up fields onto template definitions. Merging the source-list
   endpoints and extracting the composer follow-up hook were explicitly deferred; they require
   a justified need and browser verification before being reconsidered.
-- The active plan's per-phase verification and commit checklist remains open in `AGENTS.md`.
-  Do not treat historical test/build results as proof that the current worktree has passed.
+- Historical per-phase verification and commit notes remain in `AGENTS.md`. Do not treat their
+  test/build results as proof that new work in the current worktree has passed.
 - Other completed work is recorded in `AGENTS.md`, including EF Core ownership, account and
   permission administration, encrypted backup/restore, scheduler settings, regional data,
   Operational Email, contacts, and Network Orders/Circuits.

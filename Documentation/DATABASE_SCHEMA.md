@@ -2,7 +2,7 @@
 
 > **Schema authority:** EF Core migrations under `src/NocIfc.Infrastructure/Persistence/EntityFramework/Migrations/`, applied by the `migrate` service; baseline `Baseline_Alembic_20261125_0025` reproduces the retired Alembic head `20261125_0025`
 > **Active runtime:** C# API/Worker/Webhook over SQLite through raw-SQL stores in `NocIfc.Infrastructure.Persistence.Sqlite` and the EF Core model `NocIfcDbContext`
-> **Last aligned with dev runtime:** 2026-12-15 (50 tables, through migration `AddCloudMaintenanceWindow`)
+> **Last aligned with main runtime:** 2026-12-15 (50 tables, through migration `AddCloudMaintenanceWindow`)
 
 The 50-table inventory and column names reflect the shared SQLite schema used by the C# runtime. EF migrations define the persisted schema. The EF entity model mirrors it, and the raw-SQL stores issue explicit SQL against the same tables.
 
@@ -341,7 +341,7 @@ The schema EF adopted is Alembic head `20261125_0025`; revisions `20261111_0012`
 | `alerted_wildfire_ids` | Text | YES | `"[]"` | — |
 | `wildfire_proximity_state` | Text | YES | `"{}"` | — |
 | `llm_context_window` | Integer | YES | `128000` | — |
-| `public_app_url` | String | YES | `"http://localhost:8503"` | — |
+| `public_app_url` | String | YES | `"http://localhost:8501"` | — |
 | `risk_alert_recipients` | Text | YES | NULL | — | Database override; NULL uses `RISK_ALERT_RECIPIENTS` environment fallback |
 | `remedyforce_ticket_email` | Text | YES | NULL | — | Database override; NULL uses `REMEDYFORCE_TICKET_EMAIL` |
 | `noc_notify_email` | Text | YES | NULL | — | Database override; NULL uses `NOC_NOTIFY_EMAIL` |
@@ -1218,7 +1218,7 @@ The migrator runs `PRAGMA journal_mode=WAL` once after migrating; WAL mode persi
 
 ## 5. Startup Migration and Bootstrap Sequence
 
-On `dev`, the one-shot `migrate` service runs before the C# hosts on every `docker compose up`; the API, Worker, Webhook, and `restore-preparer` start only if it exits 0. During coordinated restore, the API, Worker, and Webhook pause or gate writers until restore recovery lets them resume; the preparer finishes or stops claiming jobs before the live database is replaced.
+On `main`, the one-shot `migrate` service runs before the C# hosts on every `docker compose up`; the API, Worker, Webhook, and `restore-preparer` start only if it exits 0. During coordinated restore, the API, Worker, and Webhook pause or gate writers until restore recovery lets them resume; the preparer finishes or stops claiming jobs before the live database is replaced.
 
 ### Phase 1 — Create, adopt, or migrate
 

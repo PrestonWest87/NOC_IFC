@@ -1,6 +1,6 @@
 # Configuration: `web/nginx.conf`
 
-This is the active `dev` production Nginx server block, copied into the web image by `web/Dockerfile`. Compose adds the `noc-ifc-dev-api` host-gateway alias so Nginx can proxy to the C# API on host port 8102.
+This is the production Nginx server block, copied into the web image by `web/Dockerfile`. The main Compose setup adds the `noc-ifc-api` host-gateway alias so Nginx can proxy to the C# API on port 8101.
 
 ## Server and static assets
 
@@ -10,7 +10,7 @@ The root SPA location has an `allow 10.0.0.0/8` directive but no matching `deny 
 
 ## API, backup, and WebSocket proxying
 
-`/api/`, the more-specific backup upload/download route, and `/ws` proxy to `http://noc-ifc-dev-api:8102`. The backup route disables request and response buffering and sets one-hour timeouts for large encrypted package transfers. `/ws` enables HTTP/1.1 upgrade headers.
+`/api/`, the more-specific backup upload/download route, and `/ws` proxy to `http://noc-ifc-api:8101`. The backup route disables request and response buffering and sets one-hour timeouts for large encrypted package transfers. `/ws` enables HTTP/1.1 upgrade headers.
 
 The Vite development service uses its own proxy from `vite.config.ts`; the Python runtime proxy and duplicate Nginx configuration have been removed.
 

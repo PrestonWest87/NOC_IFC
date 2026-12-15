@@ -2,7 +2,7 @@
 
 **Source:** [`src/NocIfc.Infrastructure/Persistence/EntityFramework/Migrations/`](../../../../../../src/NocIfc.Infrastructure/Persistence/EntityFramework/Migrations/)
 
-EF Core migrations are the only schema history on `dev`; Alembic and its Python revisions are retired.
+EF Core migrations are the only schema history on `main`; Alembic and its Python revisions are retired.
 
 | File | Role |
 |---|---|

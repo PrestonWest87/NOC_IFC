@@ -1,6 +1,6 @@
-# Active Architecture — `dev`
+# Active Architecture — `main`
 
-This page describes the code and deployment that are active on `dev`. The old Python API, scheduler, webhook, and service layer are not runtime components on this branch. No Python remains in the repository.
+This page describes the code and deployment that are active on `main` (v3.0.0). The old Python API, scheduler, webhook, and service layer are not runtime components on this branch. No Python remains in the repository.
 
 ## Runtime shape
 
@@ -14,7 +14,7 @@ The system is a modular C# monolith split into three process hosts. They share t
 | Migrator | `src/NocIfc.Migrator/` | One-shot EF migration/adoption and seeding before the other hosts start; offline restore | — |
 | Web | `web/` | Existing React/Vite application, production Nginx image, and optional Vite HMR | 5173 |
 
-`compose.yaml` includes `compose.dev-c.yaml`. On `dev`, the Compose project is `noc-ifc-dev`, with database and backups under `./data-dev`. Nginx and Vite reach the API through the host-gateway route on Docker's built-in `bridge` network. The `dev` host ports are 8102 (API), 8099 (webhook), 8503 (web), and 5174 (Vite HMR).
+`compose.yaml` includes the legacy-named `compose.dev-c.yaml`, whose `main` configuration preserves v2.0.0-final's project name `noc_ifc`, database and backup path `./data`, and host ports 8101 (API), 8100 (webhook), 8501 (web), and 5173 (Vite HMR). Nginx and Vite reach the API through the `noc-ifc-api` host-gateway alias on Docker's built-in `bridge` network. The `dev` branch retains its isolated data directory and shifted ports.
 
 ## Code boundaries
 
@@ -24,7 +24,7 @@ Browser
   └─ UI assets ─────────────────────────> React + Nginx/Vite
 
 SolarWinds ──> NocIfc.Webhook ──┐
-                                ├──> shared SQLite file in ./data-dev
+                                ├──> shared SQLite file in ./data
 NocIfc.Worker ──────────────────┘
 ```
 
@@ -66,4 +66,4 @@ See [Data Flows](DATA_FLOWS.md), [Trigger and Action Flows](TRIGGER_ACTION_FLOWS
 
 ## Native compute decision
 
-There is no C++ project or native runtime dependency on `dev`. C++ remains optional until representative C# profiles identify a CPU bottleneck and a native benchmark demonstrates a material improvement. No performance baseline or C++ benchmark is currently recorded.
+There is no C++ project or native runtime dependency on `main`. C++ remains optional until representative C# profiles identify a CPU bottleneck and a native benchmark demonstrates a material improvement. No performance baseline or C++ benchmark is currently recorded.

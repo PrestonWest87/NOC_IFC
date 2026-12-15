@@ -11,8 +11,8 @@ Git uses this file to hide matching untracked paths from normal status/add opera
 | `.env` | Local environment/secrets file. `.env.example` is not ignored and is the checked-in template. |
 | `.env.dev` | Optional local dev environment file; keep runtime credentials out of version control. |
 | `docker-compose.yml` | Prevents a local legacy Python Compose file from being re-added; the tracked Python runtime Compose file has been removed. |
-| `data/` | Runtime SQLite database, backup packages, and cached data. |
-| `data-dev/` | Active `dev` SQLite database, encrypted backups, staged restores, and runtime cache data. |
+| `data/` | Main runtime SQLite database, encrypted backup packages, staged restores, and cached data. |
+| `data-dev/` | Isolated `dev` SQLite database, encrypted backups, staged restores, and runtime cache data. |
 | `data-dev-c/` | Data directory left from a retired branch (SQLite database, backups, runtime cache); still ignored so local copies are never committed. |
 | `src/__pycache__/`, `__pycache__/`, `*.pyc`, `*.pyo` | Python bytecode and cache directories/files. |
 | `.vscode/`, `.idea/` | Local editor/workspace configuration. |

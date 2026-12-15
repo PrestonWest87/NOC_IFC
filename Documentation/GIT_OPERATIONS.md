@@ -6,10 +6,14 @@ This guide covers the normal Git and GitHub workflow for the NOC Intelligence Fu
 
 | Branch or tag | Purpose |
 |---|---|
-| `main` | GitHub default and production release branch. Changes here should be reviewed and deployable. |
-| `dev` | Integration branch for the C# API/Worker/Webhook runtime and React frontend. Feature branches (`dev-*`) start here and merge back by pull request. |
-| `original-main` | Read-only archive of the pre-migration `main` branch. Do not develop here. |
-| `v2.0.0` | Production release tag for the current baseline. |
+| `main` | GitHub default and production release branch for the C# v3.0.0 runtime. The default Compose setup preserves v2.0.0-final's `./data` path and 8101/8100/8501/5173 ports. |
+| `dev` | Isolated development branch for the C# API/Worker/Webhook runtime and React frontend. Its Compose project remains `noc-ifc-dev` with `./data-dev` and shifted ports. |
+| `v1-final` | Archive of the former `original-main` codebase. Do not develop here. |
+| `v2-final` | Snapshot of the former `main` codebase preserved for the `v2.0.0-final` release. |
+| `v2.0.0-final` | Published final Python/FastAPI release tag; its database head is Alembic `20261125_0025`. |
+| `v3.0.0` | Published C# release tag on the current `main` tree. |
+| `original-main` | Remote branch deleted after its commit was preserved in `v1-final`. |
+| `v2.0.0` | Earlier historical release tag. |
 | `pre-main-switch-2026-09-10` | Rollback tag for the pre-migration branch state. |
 
 Start new work from an updated `main` branch:
@@ -21,7 +25,7 @@ $ git pull --ff-only origin main
 $ git switch -c feature/short-description
 ```
 
-Do not work directly on `original-main`. It is preserved for historical comparison and recovery.
+The remote `original-main` branch was deleted after its code was preserved in `v1-final`. Keep the `v1-final` and `v2-final` archive branches and the `v2.0.0-final` tag intact for rollback and comparison.
 
 ## First-Time Identity Setup
 
@@ -300,7 +304,7 @@ $ git switch -c recovery/lost-work <commit-sha>
 $ git show --stat --oneline <commit-sha>
 ```
 
-The project preserves `origin/original-main` and the `pre-main-switch-2026-09-10` tag. Do not delete either without an explicit backup-retention decision.
+The project preserves `v1-final`, `v2-final`, and the `pre-main-switch-2026-09-10` tag. The old remote `original-main` name is retired; its commit remains reachable from `v1-final`.
 
 ## Tags and Releases
 
@@ -446,16 +450,17 @@ Never delete or rewrite the branch until the intended replacement and recovery p
 ```bash
 $ git fetch origin --prune
 $ git ls-remote --symref origin HEAD
-$ git ls-remote --heads origin main dev original-main
-$ git ls-remote --tags origin v2.0.0 v2.0.0^{}
+$ git ls-remote --heads origin main dev v1-final v2-final
+$ git ls-remote --tags origin v2.0.0-final v3.0.0
 ```
 
 Expected current state:
 
-- `main` is the GitHub default and production branch.
-- `dev` carries the C# runtime work that has not yet been released to `main`.
-- `original-main` preserves the pre-migration branch.
-- `v2.0.0` identifies the production release baseline.
+- `main` is the GitHub default and production branch for v3.0.0.
+- `dev` remains the isolated C# development branch.
+- `v1-final` preserves the former `original-main` code; `v2-final` preserves the former `main` snapshot.
+- `v2.0.0-final` pins the pre-promotion Python release; `v3.0.0` pins the current C# release.
+- The remote `original-main` branch is deleted.
 
 ## Safe Command Rules
 
