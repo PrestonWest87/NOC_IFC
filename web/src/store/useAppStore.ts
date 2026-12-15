@@ -26,11 +26,11 @@ interface AppState {
   dashboard: DashboardPayload | null;
   connected: boolean;
   investigatingSites: string[];
-  sendMessage: (msg: any) => void;
+  sendMessage: (msg: unknown) => void;
   setDashboard: (data: DashboardPayload) => void;
   setConnected: (connected: boolean) => void;
   setInvestigatingSite: (site: string, isInvestigating: boolean) => void;
-  setSendMessage: (fn: (msg: any) => void) => void;
+  setSendMessage: (fn: (msg: unknown) => void) => void;
 }
 
 /** In-memory Zustand state for realtime dashboard data and outbound socket commands. */

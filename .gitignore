@@ -4,11 +4,13 @@
 
 docker-compose.yml
 
-src/ml_model.pkl
-
 # Runtime data
 data/
 data-dev/
+data-dev-c/
+tools/offline-python/.venv/
+bin/
+obj/
 
 # Python bytecode
 src/__pycache__/
@@ -19,6 +21,7 @@ __pycache__/
 # IDE
 .vscode/
 .idea/
+*DotSettings.user
 
 debug_raw_payloads.json
 export_payloads.py
@@ -34,6 +37,7 @@ web/dist/
 web/public/maps/*-v1.geojson
 !web/public/maps/conus-states-v1.geojson
 !web/public/maps/arkansas-border-counties-v1.geojson
+!web/public/maps/arkansas-major-roads-v1.geojson
 *.tsbuildinfo
 
 # Automated test suites are maintained locally and intentionally not tracked.

@@ -1,0 +1,21 @@
+# `NocIfc.Api/Controllers/FacilitiesController.cs`
+
+**Source:** [`src/NocIfc.Api/Controllers/FacilitiesController.cs`](../../../../src/NocIfc.Api/Controllers/FacilitiesController.cs)
+
+## Two route groups in one file
+
+### `FacilitiesController` — `/api/v1/settings`
+
+Class requires Settings & Admin page. `GET /facilities` additionally requires `Tab: Settings -> Facility Locations`; it passes the authenticated user to `FacilityDirectoryCommands.GetLocationsAsync`, which filters sites by the user's allowed site types, then maps to `MonitoredLocationResponse`.
+
+### `FacilitiesAdminController` — `/api/v1/admin`
+
+Every action has `RequireAdministrator`:
+
+- `GET /location` returns full administrator facility rows.
+- `GET /location/{locationId}/contacts` returns contact rows or 404 for missing site.
+- `PUT /location/{locationId}/contacts` validates/replaces ordered contacts; invalid contacts return 422.
+- `PUT /location?remove={id}&remove={id}` saves the editor in one transaction: rows with an `id` are updated, rows without one are added (name, latitude, and longitude required), and each `remove` ID is deleted with its contacts and status after its equipment and techs return to the home base. Validation errors and duplicate names return 400.
+- `POST /location/import?mode=add|upsert|replace` imports a site list and returns count/mode; an invalid mode, coordinate, or priority returns 400 and nothing is imported. In `replace`, equipment and techs at removed sites return to the Resource Allocation home base, audited under the calling administrator.
+
+Contact validation and preservation-on-same-name replace imports are in the feature command/store. Automatic ONPAGE uses these site contacts as reference text, not recipients. The admin path is explicitly administrator-only rather than relying on a tab grant. See [Facilities API](../../../API.md) and [site-contact operations](../../../USER_GUIDE.md).

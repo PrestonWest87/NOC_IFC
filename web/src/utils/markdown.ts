@@ -1,4 +1,4 @@
-/** Safe, parsed inline Markdown nodes shared by the React and email renderers. */
+/** Safe, parsed inline Markdown nodes rendered by MarkdownContent. */
 export type MarkdownInline =
   | { type: "text"; value: string }
   | { type: "strong"; children: MarkdownInline[] }
@@ -39,7 +39,7 @@ function closingDelimiter(value: string, delimiter: string, start: number): numb
 /** Permit relative, HTTP(S), and mailto URLs; reject empty, protocol-relative, control-character, and other-scheme values. */
 export function safeMarkdownHref(value: string): string | null {
   const href = value.trim();
-  if (!href || href.startsWith("//") || /[\u0000-\u0020]/.test(href)) return null;
+  if (!href || href.startsWith("//") || Array.from(href).some(ch => ch.charCodeAt(0) <= 0x20)) return null;
   const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(href)?.[1]?.toLowerCase();
   return scheme && !["http", "https", "mailto"].includes(scheme) ? null : href;
 }
@@ -316,44 +316,17 @@ export function parseMarkdown(content: string, depth = 0): MarkdownBlock[] {
   return blocks;
 }
 
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, character => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-  })[character] || character);
-}
-
-function renderInlineHtml(nodes: MarkdownInline[]): string {
-  return nodes.map(node => {
-    if (node.type === "text") return escapeHtml(node.value);
-    if (node.type === "break") return "<br>";
-    if (node.type === "code") return `<code style="font-family:monospace;background:#f3f4f6;padding:1px 3px;border-radius:3px;">${escapeHtml(node.value)}</code>`;
-    if (node.type === "strong") return `<strong>${renderInlineHtml(node.children)}</strong>`;
-    if (node.type === "emphasis") return `<em>${renderInlineHtml(node.children)}</em>`;
-    return `<a href="${escapeHtml(node.href)}" style="color:#2563eb;text-decoration:underline;">${renderInlineHtml(node.children)}</a>`;
-  }).join("");
-}
-
-function renderBlockHtml(block: MarkdownBlock): string {
-  if (block.type === "paragraph") return `<p style="margin:0 0 12px;line-height:1.6;">${renderInlineHtml(block.children)}</p>`;
-  if (block.type === "heading") return `<h${block.level} style="color:#111827;margin:20px 0 10px;">${renderInlineHtml(block.children)}</h${block.level}>`;
-  if (block.type === "code-block") {
-    const language = block.language && /^[\w+-]+$/.test(block.language) ? ` class="language-${block.language}"` : "";
-    return `<pre style="overflow:auto;white-space:pre-wrap;background:#f3f4f6;padding:12px;border-radius:4px;"><code${language}>${escapeHtml(block.value)}</code></pre>`;
-  }
-  if (block.type === "quote") return `<blockquote style="margin:12px 0;padding:4px 14px;border-left:3px solid #94a3b8;color:#475569;">${block.children.map(renderBlockHtml).join("")}</blockquote>`;
-  if (block.type === "rule") return "<hr style=\"border:0;border-top:1px solid #cbd5e1;margin:18px 0;\">";
-  if (block.type === "list") {
-    const tag = block.ordered ? "ol" : "ul";
-    const start = block.ordered && block.start !== 1 ? ` start="${block.start}"` : "";
-    const items = block.items.map(item => `<li>${renderInlineHtml(item.content)}${item.children.map(renderBlockHtml).join("")}</li>`).join("");
-    return `<${tag}${start} style="margin:0 0 12px;padding-left:24px;">${items}</${tag}>`;
-  }
-  const header = block.header.map(cell => `<th style="text-align:left;border:1px solid #cbd5e1;padding:6px;background:#f8fafc;">${renderInlineHtml(cell)}</th>`).join("");
-  const rows = block.rows.map(row => `<tr>${block.header.map((_cell, index) => `<td style="vertical-align:top;border:1px solid #cbd5e1;padding:6px;">${renderInlineHtml(row[index] || [])}</td>`).join("")}</tr>`).join("");
-  return `<div style="overflow-x:auto;"><table style="border-collapse:collapse;margin:12px 0;width:100%;"><thead><tr>${header}</tr></thead><tbody>${rows}</tbody></table></div>`;
-}
-
-/** Render parsed Markdown to email-friendly HTML with all source text escaped. */
-export function markdownToHtml(content: string): string {
-  return parseMarkdown(content).map(renderBlockHtml).join("");
+/** Markdown as one line of plain text (markers removed), for clamped previews of content rendered elsewhere. */
+export function markdownPlainText(content: string): string {
+  const inline = (nodes: MarkdownInline[]): string => nodes.map(node =>
+    node.type === "text" || node.type === "code" ? node.value : node.type === "break" ? " " : inline(node.children)).join("");
+  const blocks = (items: MarkdownBlock[]): string[] => items.flatMap(block => {
+    if (block.type === "paragraph" || block.type === "heading") return [inline(block.children)];
+    if (block.type === "code-block") return [block.value];
+    if (block.type === "quote") return blocks(block.children);
+    if (block.type === "list") return block.items.flatMap(item => [inline(item.content), ...blocks(item.children)]);
+    if (block.type === "table") return [...block.header, ...block.rows.flat()].map(inline);
+    return [];
+  });
+  return blocks(parseMarkdown(content)).filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
 }

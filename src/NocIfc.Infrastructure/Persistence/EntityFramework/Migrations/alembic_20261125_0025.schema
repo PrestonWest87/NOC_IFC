@@ -1,0 +1,738 @@
+column account_audit_events.actor_user_id type=INTEGER notnull=0 default=null pk=0
+column account_audit_events.created_at type=DATETIME notnull=1 default=null pk=0
+column account_audit_events.event_detail type=JSON notnull=1 default=null pk=0
+column account_audit_events.event_type type=VARCHAR(64) notnull=1 default=null pk=0
+column account_audit_events.id type=INTEGER notnull=1 default=null pk=1
+column account_audit_events.subject_user_id type=INTEGER notnull=0 default=null pk=0
+column articles.ai_bluf type=TEXT notnull=0 default=null pk=0
+column articles.category type=VARCHAR notnull=0 default=null pk=0
+column articles.enrichment_attempts type=INTEGER notnull=0 default=null pk=0
+column articles.enrichment_status type=VARCHAR notnull=0 default=null pk=0
+column articles.full_content type=TEXT notnull=0 default=null pk=0
+column articles.human_feedback type=INTEGER notnull=0 default=null pk=0
+column articles.id type=INTEGER notnull=1 default=null pk=1
+column articles.ingested_at type=DATETIME notnull=0 default=null pk=0
+column articles.is_bubbled type=BOOLEAN notnull=0 default=null pk=0
+column articles.is_pinned type=BOOLEAN notnull=0 default=null pk=0
+column articles.keywords_found type=JSON notnull=0 default=null pk=0
+column articles.last_enriched_at type=DATETIME notnull=0 default=null pk=0
+column articles.last_enrichment_error type=TEXT notnull=0 default=null pk=0
+column articles.link type=VARCHAR notnull=0 default=null pk=0
+column articles.published_date type=DATETIME notnull=0 default=null pk=0
+column articles.score type=FLOAT notnull=0 default=null pk=0
+column articles.source type=VARCHAR notnull=0 default=null pk=0
+column articles.story_group type=VARCHAR notnull=0 default=null pk=0
+column articles.summary type=TEXT notnull=0 default=null pk=0
+column articles.title type=VARCHAR notnull=0 default=null pk=0
+column bgp_anomalies.asn type=VARCHAR notnull=0 default=null pk=0
+column bgp_anomalies.description type=TEXT notnull=0 default=null pk=0
+column bgp_anomalies.detected_at type=DATETIME notnull=0 default=null pk=0
+column bgp_anomalies.event_type type=VARCHAR notnull=0 default=null pk=0
+column bgp_anomalies.id type=INTEGER notnull=1 default=null pk=1
+column bgp_anomalies.is_resolved type=BOOLEAN notnull=0 default=null pk=0
+column cloud_outages.description type=TEXT notnull=0 default=null pk=0
+column cloud_outages.external_id type=VARCHAR(255) notnull=0 default=null pk=0
+column cloud_outages.id type=INTEGER notnull=1 default=null pk=1
+column cloud_outages.is_resolved type=BOOLEAN notnull=0 default=null pk=0
+column cloud_outages.link type=VARCHAR notnull=0 default=null pk=0
+column cloud_outages.provider type=VARCHAR notnull=0 default=null pk=0
+column cloud_outages.service type=VARCHAR notnull=0 default=null pk=0
+column cloud_outages.status_code type=VARCHAR(64) notnull=0 default=null pk=0
+column cloud_outages.title type=VARCHAR notnull=0 default=null pk=0
+column cloud_outages.updated_at type=DATETIME notnull=0 default=null pk=0
+column crime_incidents.category type=VARCHAR notnull=0 default=null pk=0
+column crime_incidents.distance_miles type=FLOAT notnull=0 default=null pk=0
+column crime_incidents.id type=VARCHAR notnull=1 default=null pk=1
+column crime_incidents.is_alert_dispatched type=BOOLEAN notnull=0 default=null pk=0
+column crime_incidents.lat type=FLOAT notnull=0 default=null pk=0
+column crime_incidents.lon type=FLOAT notnull=0 default=null pk=0
+column crime_incidents.raw_title type=VARCHAR notnull=0 default=null pk=0
+column crime_incidents.severity type=VARCHAR notnull=0 default=null pk=0
+column crime_incidents.timestamp type=DATETIME notnull=0 default=null pk=0
+column cve_items.cve_id type=VARCHAR notnull=0 default=null pk=0
+column cve_items.date_added type=DATETIME notnull=0 default=null pk=0
+column cve_items.description type=TEXT notnull=0 default=null pk=0
+column cve_items.due_date type=VARCHAR notnull=0 default=null pk=0
+column cve_items.id type=INTEGER notnull=1 default=null pk=1
+column cve_items.product type=VARCHAR notnull=0 default=null pk=0
+column cve_items.required_action type=TEXT notnull=0 default=null pk=0
+column cve_items.vendor type=VARCHAR notnull=0 default=null pk=0
+column cve_items.vulnerability_name type=VARCHAR notnull=0 default=null pk=0
+column daily_briefings.content type=TEXT notnull=0 default=null pk=0
+column daily_briefings.created_at type=DATETIME notnull=0 default=null pk=0
+column daily_briefings.id type=INTEGER notnull=1 default=null pk=1
+column daily_briefings.report_date type=DATETIME notnull=0 default=null pk=0
+column daily_threat_scores.cyber_baseline type=FLOAT notnull=0 default=null pk=0
+column daily_threat_scores.cyber_points type=FLOAT notnull=0 default=null pk=0
+column daily_threat_scores.id type=INTEGER notnull=1 default=null pk=1
+column daily_threat_scores.physical_baseline type=FLOAT notnull=0 default=null pk=0
+column daily_threat_scores.physical_points type=FLOAT notnull=0 default=null pk=0
+column daily_threat_scores.record_date type=DATETIME notnull=0 default=null pk=0
+column elastic_events.event_category type=VARCHAR notnull=0 default=null pk=0
+column elastic_events.id type=VARCHAR notnull=1 default=null pk=1
+column elastic_events.index_name type=VARCHAR notnull=0 default=null pk=0
+column elastic_events.message type=VARCHAR notnull=0 default=null pk=0
+column elastic_events.severity type=VARCHAR notnull=0 default=null pk=0
+column elastic_events.source_ip type=VARCHAR notnull=0 default=null pk=0
+column elastic_events.timestamp type=DATETIME notnull=0 default=null pk=0
+column email_change_requests.decision_reason type=TEXT notnull=0 default=null pk=0
+column email_change_requests.id type=INTEGER notnull=1 default=null pk=1
+column email_change_requests.requested_at type=DATETIME notnull=1 default=null pk=0
+column email_change_requests.requested_email type=VARCHAR(254) notnull=1 default=null pk=0
+column email_change_requests.requested_email_normalized type=VARCHAR(254) notnull=1 default=null pk=0
+column email_change_requests.reviewed_at type=DATETIME notnull=0 default=null pk=0
+column email_change_requests.reviewed_by_id type=INTEGER notnull=0 default=null pk=0
+column email_change_requests.status type=VARCHAR(32) notnull=1 default=null pk=0
+column email_change_requests.user_id type=INTEGER notnull=1 default=null pk=0
+column email_change_requests.verification_expires_at type=DATETIME notnull=0 default=null pk=0
+column email_change_requests.verification_token_hash type=VARCHAR(64) notnull=0 default=null pk=0
+column email_change_requests.verified_at type=DATETIME notnull=0 default=null pk=0
+column extracted_iocs.article_id type=INTEGER notnull=0 default=null pk=0
+column extracted_iocs.context type=TEXT notnull=0 default=null pk=0
+column extracted_iocs.detected_at type=DATETIME notnull=0 default=null pk=0
+column extracted_iocs.id type=INTEGER notnull=1 default=null pk=1
+column extracted_iocs.indicator_type type=VARCHAR notnull=0 default=null pk=0
+column extracted_iocs.indicator_value type=VARCHAR notnull=0 default=null pk=0
+column failed_login_attempts.attempted_at type=DATETIME notnull=1 default=null pk=0
+column failed_login_attempts.id type=INTEGER notnull=1 default=null pk=1
+column failed_login_attempts.source_ip type=VARCHAR(64) notnull=0 default=null pk=0
+column failed_login_attempts.username type=VARCHAR(128) notnull=1 default=null pk=0
+column feed_sources.id type=INTEGER notnull=1 default=null pk=1
+column feed_sources.is_active type=BOOLEAN notnull=0 default=null pk=0
+column feed_sources.name type=VARCHAR notnull=0 default=null pk=0
+column feed_sources.url type=VARCHAR notnull=0 default=null pk=0
+column fiber_email_contacts.company type=VARCHAR(200) notnull=1 default=null pk=0
+column fiber_email_contacts.email type=VARCHAR(254) notnull=1 default=null pk=0
+column fiber_email_contacts.id type=INTEGER notnull=1 default=null pk=1
+column fiber_email_contacts.name type=VARCHAR(128) notnull=1 default=null pk=0
+column fiber_email_contacts.phone type=VARCHAR(64) notnull=0 default=null pk=0
+column fiber_email_contacts.sort_order type=INTEGER notnull=1 default=0 pk=0
+column geojson_cache.coverage_summary type=JSON notnull=0 default=null pk=0
+column geojson_cache.data type=JSON notnull=0 default=null pk=0
+column geojson_cache.etag type=VARCHAR(512) notnull=0 default=null pk=0
+column geojson_cache.feature_count type=INTEGER notnull=0 default=null pk=0
+column geojson_cache.feed_name type=VARCHAR notnull=1 default=null pk=1
+column geojson_cache.last_attempt_at type=DATETIME notnull=0 default=null pk=0
+column geojson_cache.last_duration_ms type=INTEGER notnull=0 default=null pk=0
+column geojson_cache.last_error type=TEXT notnull=0 default=null pk=0
+column geojson_cache.last_http_status type=INTEGER notnull=0 default=null pk=0
+column geojson_cache.last_modified type=VARCHAR(128) notnull=0 default=null pk=0
+column geojson_cache.last_success_at type=DATETIME notnull=0 default=null pk=0
+column geojson_cache.retry_after_at type=DATETIME notnull=0 default=null pk=0
+column geojson_cache.updated_at type=DATETIME notnull=0 default=null pk=0
+column hardware_assets.asset_name type=VARCHAR notnull=0 default=null pk=0
+column hardware_assets.critical_instances type=INTEGER notnull=0 default=null pk=0
+column hardware_assets.critical_vulnerabilities type=INTEGER notnull=0 default=null pk=0
+column hardware_assets.exploit_count type=INTEGER notnull=0 default=null pk=0
+column hardware_assets.host_type type=VARCHAR notnull=0 default=null pk=0
+column hardware_assets.id type=INTEGER notnull=1 default=null pk=1
+column hardware_assets.instances type=INTEGER notnull=0 default=null pk=0
+column hardware_assets.ip_address type=VARCHAR notnull=1 default=null pk=0
+column hardware_assets.ip_addresses type=TEXT notnull=0 default=null pk=0
+column hardware_assets.last_updated type=DATETIME notnull=0 default=null pk=0
+column hardware_assets.malware_count type=INTEGER notnull=0 default=null pk=0
+column hardware_assets.moderate_instances type=INTEGER notnull=0 default=null pk=0
+column hardware_assets.moderate_vulnerabilities type=INTEGER notnull=0 default=null pk=0
+column hardware_assets.operating_system type=VARCHAR notnull=0 default=null pk=0
+column hardware_assets.os_architecture type=VARCHAR notnull=0 default=null pk=0
+column hardware_assets.os_family type=VARCHAR notnull=0 default=null pk=0
+column hardware_assets.os_product type=VARCHAR notnull=0 default=null pk=0
+column hardware_assets.os_vendor type=VARCHAR notnull=0 default=null pk=0
+column hardware_assets.os_version type=VARCHAR notnull=0 default=null pk=0
+column hardware_assets.raw_risk_score type=FLOAT notnull=0 default=null pk=0
+column hardware_assets.risk_score type=FLOAT notnull=0 default=null pk=0
+column hardware_assets.severe_instances type=INTEGER notnull=0 default=null pk=0
+column hardware_assets.severe_vulnerabilities type=INTEGER notnull=0 default=null pk=0
+column hardware_assets.vulnerabilities type=INTEGER notnull=0 default=null pk=0
+column internal_risk_snapshots.critical_osint_hits type=INTEGER notnull=0 default=null pk=0
+column internal_risk_snapshots.hw_data_json type=TEXT notnull=0 default=null pk=0
+column internal_risk_snapshots.id type=INTEGER notnull=1 default=null pk=1
+column internal_risk_snapshots.risk_level type=VARCHAR notnull=0 default=null pk=0
+column internal_risk_snapshots.score type=FLOAT notnull=0 default=null pk=0
+column internal_risk_snapshots.sw_data_json type=TEXT notnull=0 default=null pk=0
+column internal_risk_snapshots.timestamp type=DATETIME notnull=0 default=null pk=0
+column internal_risk_snapshots.total_assets type=INTEGER notnull=0 default=null pk=0
+column internal_risk_snapshots.total_osint_hits type=INTEGER notnull=0 default=null pk=0
+column keywords.id type=INTEGER notnull=1 default=null pk=1
+column keywords.weight type=INTEGER notnull=0 default=null pk=0
+column keywords.word type=VARCHAR notnull=0 default=null pk=0
+column microsoft_365_status_state.id type=INTEGER notnull=1 default=null pk=1
+column microsoft_365_status_state.last_attempt_at type=DATETIME notnull=0 default=null pk=0
+column microsoft_365_status_state.last_duration_ms type=INTEGER notnull=0 default=null pk=0
+column microsoft_365_status_state.last_error type=VARCHAR(500) notnull=0 default=null pk=0
+column microsoft_365_status_state.last_http_status type=INTEGER notnull=0 default=null pk=0
+column microsoft_365_status_state.last_success_at type=DATETIME notnull=0 default=null pk=0
+column monitored_location_contacts.email type=VARCHAR(254) notnull=0 default=null pk=0
+column monitored_location_contacts.id type=INTEGER notnull=1 default=null pk=1
+column monitored_location_contacts.monitored_location_id type=INTEGER notnull=1 default=null pk=0
+column monitored_location_contacts.name type=VARCHAR(128) notnull=0 default=null pk=0
+column monitored_location_contacts.phone type=VARCHAR(64) notnull=0 default=null pk=0
+column monitored_location_contacts.sort_order type=INTEGER notnull=1 default=0 pk=0
+column monitored_locations.current_spc_risk type=VARCHAR notnull=0 default=null pk=0
+column monitored_locations.district type=VARCHAR notnull=0 default=null pk=0
+column monitored_locations.id type=INTEGER notnull=1 default=null pk=1
+column monitored_locations.last_auto_dispatch type=DATETIME notnull=0 default=null pk=0
+column monitored_locations.last_auto_ticket type=DATETIME notnull=0 default=null pk=0
+column monitored_locations.last_escalation_dispatch type=DATETIME notnull=0 default=null pk=0
+column monitored_locations.last_escalation_ticket type=DATETIME notnull=0 default=null pk=0
+column monitored_locations.last_updated type=DATETIME notnull=0 default=null pk=0
+column monitored_locations.lat type=FLOAT notnull=0 default=null pk=0
+column monitored_locations.loc_type type=VARCHAR notnull=0 default=null pk=0
+column monitored_locations.lon type=FLOAT notnull=0 default=null pk=0
+column monitored_locations.maintenance_etr type=DATETIME notnull=0 default=null pk=0
+column monitored_locations.maintenance_reason type=TEXT notnull=0 default=null pk=0
+column monitored_locations.name type=VARCHAR notnull=0 default=null pk=0
+column monitored_locations.priority type=VARCHAR notnull=0 default=null pk=0
+column monitored_locations.status_modified_at type=DATETIME notnull=0 default=null pk=0
+column monitored_locations.status_modified_by type=VARCHAR notnull=0 default=null pk=0
+column monitored_locations.under_maintenance type=BOOLEAN notnull=0 default=null pk=0
+column network_order_circuits.a_location type=VARCHAR(250) notnull=1 default=null pk=0
+column network_order_circuits.associated_circuit_network_order_ids type=JSON notnull=1 default='[]' pk=0
+column network_order_circuits.circuit_network_order_id type=VARCHAR(200) notnull=1 default=null pk=0
+column network_order_circuits.company type=VARCHAR(200) notnull=1 default=null pk=0
+column network_order_circuits.id type=INTEGER notnull=1 default=null pk=1
+column network_order_circuits.sort_order type=INTEGER notnull=1 default=0 pk=0
+column network_order_circuits.z_location type=VARCHAR(250) notnull=1 default=null pk=0
+column node_aliases.confidence_score type=FLOAT notnull=0 default=null pk=0
+column node_aliases.id type=INTEGER notnull=1 default=null pk=1
+column node_aliases.is_verified type=BOOLEAN notnull=0 default=null pk=0
+column node_aliases.mapped_location_name type=VARCHAR notnull=0 default=null pk=0
+column node_aliases.node_pattern type=VARCHAR notnull=0 default=null pk=0
+column onpage_email_contacts.department type=VARCHAR(128) notnull=1 default=null pk=0
+column onpage_email_contacts.email type=VARCHAR(254) notnull=1 default=null pk=0
+column onpage_email_contacts.id type=INTEGER notnull=1 default=null pk=1
+column onpage_email_contacts.sort_order type=INTEGER notnull=1 default=0 pk=0
+column operational_email_attachments.content type=BLOB notnull=1 default=null pk=0
+column operational_email_attachments.content_type type=VARCHAR(100) notnull=1 default=null pk=0
+column operational_email_attachments.filename type=VARCHAR(120) notnull=1 default=null pk=0
+column operational_email_attachments.id type=INTEGER notnull=1 default=null pk=1
+column operational_email_attachments.operational_email_id type=INTEGER notnull=1 default=null pk=0
+column operational_email_attachments.size_bytes type=INTEGER notnull=1 default=null pk=0
+column operational_email_deliveries.attachment_names type=JSON notnull=1 default=null pk=0
+column operational_email_deliveries.attempted_at type=DATETIME notnull=1 default=null pk=0
+column operational_email_deliveries.bcc_recipients type=JSON notnull=1 default=null pk=0
+column operational_email_deliveries.body type=TEXT notnull=1 default=null pk=0
+column operational_email_deliveries.cc_recipients type=JSON notnull=1 default=null pk=0
+column operational_email_deliveries.error_message type=TEXT notnull=0 default=null pk=0
+column operational_email_deliveries.fields_json type=JSON notnull=1 default=null pk=0
+column operational_email_deliveries.id type=INTEGER notnull=1 default=null pk=1
+column operational_email_deliveries.operational_email_id type=INTEGER notnull=1 default=null pk=0
+column operational_email_deliveries.sender_address type=VARCHAR(254) notnull=0 default=null pk=0
+column operational_email_deliveries.sent_at type=DATETIME notnull=0 default=null pk=0
+column operational_email_deliveries.signature_id type=INTEGER notnull=0 default=null pk=0
+column operational_email_deliveries.signature_name type=VARCHAR(100) notnull=0 default=null pk=0
+column operational_email_deliveries.smtp_provider type=VARCHAR(16) notnull=0 default=null pk=0
+column operational_email_deliveries.status type=VARCHAR(16) notnull=1 default=null pk=0
+column operational_email_deliveries.subject type=VARCHAR(500) notnull=1 default=null pk=0
+column operational_email_deliveries.to_recipients type=JSON notnull=1 default=null pk=0
+column operational_email_signatures.content type=TEXT notnull=1 default=null pk=0
+column operational_email_signatures.created_at type=DATETIME notnull=1 default=null pk=0
+column operational_email_signatures.created_by_user_id type=INTEGER notnull=0 default=null pk=0
+column operational_email_signatures.id type=INTEGER notnull=1 default=null pk=1
+column operational_email_signatures.is_active type=BOOLEAN notnull=1 default=null pk=0
+column operational_email_signatures.is_default type=BOOLEAN notnull=1 default=null pk=0
+column operational_email_signatures.name type=VARCHAR(100) notnull=1 default=null pk=0
+column operational_email_signatures.updated_at type=DATETIME notnull=1 default=null pk=0
+column operational_email_signatures.updated_by_user_id type=INTEGER notnull=0 default=null pk=0
+column operational_email_templates.created_at type=DATETIME notnull=1 default=null pk=0
+column operational_email_templates.default_bcc type=TEXT notnull=1 default=null pk=0
+column operational_email_templates.default_body type=TEXT notnull=1 default=null pk=0
+column operational_email_templates.default_cc type=TEXT notnull=1 default=null pk=0
+column operational_email_templates.default_subject type=VARCHAR(500) notnull=1 default=null pk=0
+column operational_email_templates.default_to type=TEXT notnull=1 default=null pk=0
+column operational_email_templates.description type=TEXT notnull=1 default=null pk=0
+column operational_email_templates.id type=INTEGER notnull=1 default=null pk=1
+column operational_email_templates.label type=VARCHAR(128) notnull=1 default=null pk=0
+column operational_email_templates.template_key type=VARCHAR(64) notnull=1 default=null pk=0
+column operational_email_templates.updated_at type=DATETIME notnull=1 default=null pk=0
+column operational_email_templates.updated_by_user_id type=INTEGER notnull=0 default=null pk=0
+column operational_emails.bcc_copy_only type=BOOLEAN notnull=1 default=0 pk=0
+column operational_emails.bcc_recipients type=JSON notnull=1 default=null pk=0
+column operational_emails.body type=TEXT notnull=1 default=null pk=0
+column operational_emails.cc_recipients type=JSON notnull=1 default=null pk=0
+column operational_emails.created_at type=DATETIME notnull=1 default=null pk=0
+column operational_emails.created_by_user_id type=INTEGER notnull=0 default=null pk=0
+column operational_emails.fields_json type=JSON notnull=1 default=null pk=0
+column operational_emails.group_company type=VARCHAR(200) notnull=0 default=null pk=0
+column operational_emails.group_id type=VARCHAR(36) notnull=0 default=null pk=0
+column operational_emails.id type=INTEGER notnull=1 default=null pk=1
+column operational_emails.last_error type=TEXT notnull=0 default=null pk=0
+column operational_emails.last_sent_at type=DATETIME notnull=0 default=null pk=0
+column operational_emails.next_run_at type=DATETIME notnull=0 default=null pk=0
+column operational_emails.parent_email_id type=INTEGER notnull=0 default=null pk=0
+column operational_emails.processing_started_at type=DATETIME notnull=0 default=null pk=0
+column operational_emails.recurrence_time type=VARCHAR(5) notnull=0 default=null pk=0
+column operational_emails.recurrence_weekday type=INTEGER notnull=0 default=null pk=0
+column operational_emails.schedule_type type=VARCHAR(16) notnull=1 default=null pk=0
+column operational_emails.scheduled_at type=DATETIME notnull=0 default=null pk=0
+column operational_emails.signature_content type=TEXT notnull=0 default=null pk=0
+column operational_emails.signature_id type=INTEGER notnull=0 default=null pk=0
+column operational_emails.signature_name type=VARCHAR(100) notnull=0 default=null pk=0
+column operational_emails.status type=VARCHAR(24) notnull=1 default=null pk=0
+column operational_emails.subject type=VARCHAR(500) notnull=1 default=null pk=0
+column operational_emails.template_key type=VARCHAR(64) notnull=1 default=null pk=0
+column operational_emails.timezone type=VARCHAR(64) notnull=1 default=null pk=0
+column operational_emails.to_recipients type=JSON notnull=1 default=null pk=0
+column operational_emails.updated_at type=DATETIME notnull=1 default=null pk=0
+column password_reset_requests.decision_reason type=TEXT notnull=0 default=null pk=0
+column password_reset_requests.id type=INTEGER notnull=1 default=null pk=1
+column password_reset_requests.identifier_hash type=VARCHAR(64) notnull=1 default=null pk=0
+column password_reset_requests.requested_at type=DATETIME notnull=1 default=null pk=0
+column password_reset_requests.requester_ip type=VARCHAR(64) notnull=0 default=null pk=0
+column password_reset_requests.reset_email_sent_at type=DATETIME notnull=0 default=null pk=0
+column password_reset_requests.reviewed_at type=DATETIME notnull=0 default=null pk=0
+column password_reset_requests.reviewed_by_id type=INTEGER notnull=0 default=null pk=0
+column password_reset_requests.status type=VARCHAR(32) notnull=1 default=null pk=0
+column password_reset_requests.user_id type=INTEGER notnull=0 default=null pk=0
+column password_reset_tokens.created_at type=DATETIME notnull=1 default=null pk=0
+column password_reset_tokens.expires_at type=DATETIME notnull=1 default=null pk=0
+column password_reset_tokens.id type=INTEGER notnull=1 default=null pk=1
+column password_reset_tokens.request_id type=INTEGER notnull=1 default=null pk=0
+column password_reset_tokens.token_hash type=VARCHAR(64) notnull=1 default=null pk=0
+column password_reset_tokens.used_at type=DATETIME notnull=0 default=null pk=0
+column password_reset_tokens.user_id type=INTEGER notnull=1 default=null pk=0
+column regional_hazards.coverage_precision type=VARCHAR(32) notnull=0 default=null pk=0
+column regional_hazards.coverage_scope type=VARCHAR(24) notnull=0 default=null pk=0
+column regional_hazards.description type=TEXT notnull=0 default=null pk=0
+column regional_hazards.effective_at type=DATETIME notnull=0 default=null pk=0
+column regional_hazards.event_ending_at type=DATETIME notnull=0 default=null pk=0
+column regional_hazards.expires_at type=DATETIME notnull=0 default=null pk=0
+column regional_hazards.hazard_id type=VARCHAR notnull=0 default=null pk=0
+column regional_hazards.hazard_type type=VARCHAR notnull=0 default=null pk=0
+column regional_hazards.id type=INTEGER notnull=1 default=null pk=1
+column regional_hazards.last_seen_at type=DATETIME notnull=0 default=null pk=0
+column regional_hazards.location type=VARCHAR notnull=0 default=null pk=0
+column regional_hazards.message_type type=VARCHAR(16) notnull=0 default=null pk=0
+column regional_hazards.onset_at type=DATETIME notnull=0 default=null pk=0
+column regional_hazards.references_json type=JSON notnull=0 default=null pk=0
+column regional_hazards.sent_at type=DATETIME notnull=0 default=null pk=0
+column regional_hazards.severity type=VARCHAR notnull=0 default=null pk=0
+column regional_hazards.status type=VARCHAR(24) notnull=1 default='unknown' pk=0
+column regional_hazards.title type=VARCHAR notnull=0 default=null pk=0
+column regional_hazards.updated_at type=DATETIME notnull=0 default=null pk=0
+column regional_outages.affected_area type=VARCHAR notnull=0 default=null pk=0
+column regional_outages.description type=TEXT notnull=0 default=null pk=0
+column regional_outages.detected_at type=DATETIME notnull=0 default=null pk=0
+column regional_outages.id type=INTEGER notnull=1 default=null pk=1
+column regional_outages.is_resolved type=BOOLEAN notnull=0 default=null pk=0
+column regional_outages.lat type=FLOAT notnull=0 default=null pk=0
+column regional_outages.lon type=FLOAT notnull=0 default=null pk=0
+column regional_outages.outage_type type=VARCHAR notnull=0 default=null pk=0
+column regional_outages.provider type=VARCHAR notnull=0 default=null pk=0
+column regional_outages.radius_km type=FLOAT notnull=0 default=null pk=0
+column registration_invites.account_type type=VARCHAR(20) notnull=1 default=null pk=0
+column registration_invites.created_at type=DATETIME notnull=1 default=null pk=0
+column registration_invites.created_by type=VARCHAR notnull=1 default=null pk=0
+column registration_invites.email type=VARCHAR(254) notnull=1 default=null pk=0
+column registration_invites.email_normalized type=VARCHAR(254) notnull=1 default=null pk=0
+column registration_invites.expires_at type=DATETIME notnull=1 default=null pk=0
+column registration_invites.id type=INTEGER notnull=1 default=null pk=1
+column registration_invites.revoked_at type=DATETIME notnull=0 default=null pk=0
+column registration_invites.role type=VARCHAR notnull=1 default=null pk=0
+column registration_invites.token_hash type=VARCHAR notnull=1 default=null pk=0
+column registration_invites.used_at type=DATETIME notnull=0 default=null pk=0
+column registration_invites.username type=VARCHAR notnull=1 default=null pk=0
+column roles.allowed_actions type=JSON notnull=0 default=null pk=0
+column roles.allowed_pages type=JSON notnull=0 default=null pk=0
+column roles.allowed_site_types type=JSON notnull=0 default=null pk=0
+column roles.id type=INTEGER notnull=1 default=null pk=1
+column roles.name type=VARCHAR notnull=0 default=null pk=0
+column saved_reports.author type=VARCHAR notnull=0 default=null pk=0
+column saved_reports.content type=TEXT notnull=0 default=null pk=0
+column saved_reports.created_at type=DATETIME notnull=0 default=null pk=0
+column saved_reports.id type=INTEGER notnull=1 default=null pk=1
+column saved_reports.title type=VARCHAR notnull=0 default=null pk=0
+column scheduler_job_config.enabled type=BOOLEAN notnull=1 default=null pk=0
+column scheduler_job_config.every_value type=INTEGER notnull=0 default=null pk=0
+column scheduler_job_config.id type=INTEGER notnull=1 default=null pk=1
+column scheduler_job_config.job_key type=VARCHAR(80) notnull=1 default=null pk=0
+column scheduler_job_config.run_at type=VARCHAR(5) notnull=0 default=null pk=0
+column scheduler_job_config.schedule_type type=VARCHAR(16) notnull=1 default=null pk=0
+column scheduler_job_config.timezone type=VARCHAR(64) notnull=1 default=null pk=0
+column scheduler_job_config.unit type=VARCHAR(16) notnull=0 default=null pk=0
+column scheduler_job_config.updated_at type=DATETIME notnull=1 default=null pk=0
+column scheduler_job_config.updated_by type=VARCHAR(128) notnull=0 default=null pk=0
+column scheduler_job_config.weekday type=VARCHAR(12) notnull=0 default=null pk=0
+column shift_logs.analyst type=VARCHAR notnull=0 default=null pk=0
+column shift_logs.author_role type=VARCHAR notnull=0 default=null pk=0
+column shift_logs.content type=TEXT notnull=0 default=null pk=0
+column shift_logs.created_at type=DATETIME notnull=0 default=null pk=0
+column shift_logs.id type=INTEGER notnull=1 default=null pk=1
+column shift_logs.is_deleted type=BOOLEAN notnull=0 default=null pk=0
+column shift_logs.shift_date type=DATETIME notnull=0 default=null pk=0
+column shift_logs.shift_period type=VARCHAR notnull=0 default=null pk=0
+column software_assets.id type=INTEGER notnull=1 default=null pk=1
+column software_assets.last_updated type=DATETIME notnull=0 default=null pk=0
+column software_assets.name type=VARCHAR notnull=0 default=null pk=0
+column solarwinds_alerts.acknowledged_at type=DATETIME notnull=0 default=null pk=0
+column solarwinds_alerts.acknowledged_by type=VARCHAR notnull=0 default=null pk=0
+column solarwinds_alerts.ai_root_cause type=TEXT notnull=0 default=null pk=0
+column solarwinds_alerts.details type=TEXT notnull=0 default=null pk=0
+column solarwinds_alerts.device_type type=VARCHAR notnull=0 default=null pk=0
+column solarwinds_alerts.dispatched_at type=DATETIME notnull=0 default=null pk=0
+column solarwinds_alerts.dispatched_by type=VARCHAR notnull=0 default=null pk=0
+column solarwinds_alerts.event_category type=VARCHAR notnull=0 default=null pk=0
+column solarwinds_alerts.event_type type=VARCHAR notnull=0 default=null pk=0
+column solarwinds_alerts.id type=INTEGER notnull=1 default=null pk=1
+column solarwinds_alerts.ip_address type=VARCHAR notnull=0 default=null pk=0
+column solarwinds_alerts.is_correlated type=BOOLEAN notnull=0 default=null pk=0
+column solarwinds_alerts.is_dispatched type=BOOLEAN notnull=0 default=null pk=0
+column solarwinds_alerts.is_ticketed type=BOOLEAN notnull=0 default=null pk=0
+column solarwinds_alerts.mapped_location type=VARCHAR notnull=0 default=null pk=0
+column solarwinds_alerts.needs_dispatch type=BOOLEAN notnull=1 default=0 pk=0
+column solarwinds_alerts.node_link type=VARCHAR notnull=0 default=null pk=0
+column solarwinds_alerts.node_name type=VARCHAR notnull=0 default=null pk=0
+column solarwinds_alerts.onpage_sent_at type=DATETIME notnull=0 default=null pk=0
+column solarwinds_alerts.raw_payload type=JSON notnull=0 default=null pk=0
+column solarwinds_alerts.received_at type=DATETIME notnull=0 default=null pk=0
+column solarwinds_alerts.resolved_at type=DATETIME notnull=0 default=null pk=0
+column solarwinds_alerts.severity type=VARCHAR notnull=0 default=null pk=0
+column solarwinds_alerts.status type=VARCHAR notnull=0 default=null pk=0
+column solarwinds_alerts.sw_timestamp type=VARCHAR notnull=0 default=null pk=0
+column system_config.active_smtp_provider type=VARCHAR(16) notnull=1 default='smtp' pk=0
+column system_config.alerted_eq_ids type=TEXT notnull=0 default=null pk=0
+column system_config.alerted_wildfire_ids type=TEXT notnull=0 default=null pk=0
+column system_config.baseline_override_cyber type=FLOAT notnull=0 default=null pk=0
+column system_config.baseline_override_phys type=FLOAT notnull=0 default=null pk=0
+column system_config.crime_alert_email type=TEXT notnull=0 default=null pk=0
+column system_config.crime_alert_sms type=TEXT notnull=0 default=null pk=0
+column system_config.cyber_criticality_override type=INTEGER notnull=0 default=null pk=0
+column system_config.cyber_lethality_override type=INTEGER notnull=0 default=null pk=0
+column system_config.elastic_api_key type=TEXT notnull=0 default=null pk=0
+column system_config.elastic_ca_certs type=TEXT notnull=0 default=null pk=0
+column system_config.elastic_max_results type=INTEGER notnull=0 default=null pk=0
+column system_config.elastic_request_timeout type=FLOAT notnull=0 default=null pk=0
+column system_config.elastic_url type=TEXT notnull=0 default=null pk=0
+column system_config.elastic_verify_certs type=BOOLEAN notnull=0 default=null pk=0
+column system_config.failed_login_alert_enabled type=BOOLEAN notnull=1 default=null pk=0
+column system_config.failed_login_alert_last_sent type=DATETIME notnull=0 default=null pk=0
+column system_config.failed_login_alert_recipients type=TEXT notnull=1 default=null pk=0
+column system_config.failed_login_alert_threshold type=INTEGER notnull=1 default=null pk=0
+column system_config.failed_login_alert_window_minutes type=INTEGER notnull=1 default=null pk=0
+column system_config.global_brief type=TEXT notnull=0 default=null pk=0
+column system_config.global_brief_time type=DATETIME notnull=0 default=null pk=0
+column system_config.global_risk_offset type=INTEGER notnull=0 default=null pk=0
+column system_config.gmail_smtp_client_id type=VARCHAR(255) notnull=0 default=null pk=0
+column system_config.gmail_smtp_client_secret type=TEXT notnull=0 default=null pk=0
+column system_config.gmail_smtp_enabled type=BOOLEAN notnull=1 default=0 pk=0
+column system_config.gmail_smtp_password type=TEXT notnull=0 default=null pk=0
+column system_config.gmail_smtp_refresh_token type=TEXT notnull=0 default=null pk=0
+column system_config.gmail_smtp_sender type=VARCHAR(254) notnull=0 default=null pk=0
+column system_config.gmail_smtp_username type=VARCHAR(254) notnull=0 default=null pk=0
+column system_config.id type=INTEGER notnull=1 default=null pk=1
+column system_config.internal_brief type=TEXT notnull=0 default=null pk=0
+column system_config.internal_brief_time type=DATETIME notnull=0 default=null pk=0
+column system_config.internal_criticality_override type=INTEGER notnull=0 default=null pk=0
+column system_config.internal_lethality_override type=INTEGER notnull=0 default=null pk=0
+column system_config.internal_risk_offset type=INTEGER notnull=0 default=null pk=0
+column system_config.is_active type=BOOLEAN notnull=0 default=null pk=0
+column system_config.itnetwork_onpage_email type=TEXT notnull=0 default=null pk=0
+column system_config.last_global_risk type=VARCHAR notnull=0 default=null pk=0
+column system_config.last_internal_risk type=VARCHAR notnull=0 default=null pk=0
+column system_config.last_risk_alert_time type=DATETIME notnull=0 default=null pk=0
+column system_config.llm_api_key type=VARCHAR notnull=0 default=null pk=0
+column system_config.llm_context_window type=INTEGER notnull=0 default=null pk=0
+column system_config.llm_endpoint type=VARCHAR notnull=0 default=null pk=0
+column system_config.llm_model_name type=VARCHAR notnull=0 default=null pk=0
+column system_config.llm_provider type=VARCHAR(32) notnull=1 default='openai_compatible' pk=0
+column system_config.monitored_asns type=VARCHAR notnull=0 default=null pk=0
+column system_config.net_countermeasures type=INTEGER notnull=0 default=null pk=0
+column system_config.noc_notify_email type=TEXT notnull=0 default=null pk=0
+column system_config.noc_onpage_email type=TEXT notnull=0 default=null pk=0
+column system_config.permission_catalog_version type=INTEGER notnull=1 default=null pk=0
+column system_config.physical_criticality_override type=INTEGER notnull=0 default=null pk=0
+column system_config.physical_lethality_override type=INTEGER notnull=0 default=null pk=0
+column system_config.public_app_url type=VARCHAR notnull=0 default=null pk=0
+column system_config.remedyforce_ticket_email type=TEXT notnull=0 default=null pk=0
+column system_config.risk_alert_recipients type=TEXT notnull=0 default=null pk=0
+column system_config.rolling_summary type=TEXT notnull=0 default=null pk=0
+column system_config.rolling_summary_time type=DATETIME notnull=0 default=null pk=0
+column system_config.scheduler_applied_revision type=INTEGER notnull=1 default=null pk=0
+column system_config.scheduler_revision type=INTEGER notnull=1 default=null pk=0
+column system_config.scoring_mode type=VARCHAR notnull=0 default=null pk=0
+column system_config.smtp_enabled type=BOOLEAN notnull=0 default=null pk=0
+column system_config.smtp_password type=VARCHAR notnull=0 default=null pk=0
+column system_config.smtp_port type=INTEGER notnull=0 default=null pk=0
+column system_config.smtp_recipient type=VARCHAR notnull=0 default=null pk=0
+column system_config.smtp_sender type=VARCHAR notnull=0 default=null pk=0
+column system_config.smtp_server type=VARCHAR notnull=0 default=null pk=0
+column system_config.smtp_username type=VARCHAR notnull=0 default=null pk=0
+column system_config.sys_countermeasures type=INTEGER notnull=0 default=null pk=0
+column system_config.tech_stack type=TEXT notnull=0 default=null pk=0
+column system_config.unified_brief type=TEXT notnull=0 default=null pk=0
+column system_config.unified_brief_time type=DATETIME notnull=0 default=null pk=0
+column system_config.wildfire_proximity_state type=TEXT notnull=0 default=null pk=0
+column timeline_events.event_type type=VARCHAR notnull=0 default=null pk=0
+column timeline_events.id type=INTEGER notnull=1 default=null pk=1
+column timeline_events.message type=VARCHAR notnull=0 default=null pk=0
+column timeline_events.site_name type=VARCHAR(255) notnull=0 default=null pk=0
+column timeline_events.source type=VARCHAR notnull=0 default=null pk=0
+column timeline_events.timestamp type=DATETIME notnull=0 default=null pk=0
+column user_sessions.created_at type=DATETIME notnull=1 default=null pk=0
+column user_sessions.id type=INTEGER notnull=1 default=null pk=1
+column user_sessions.token type=VARCHAR notnull=1 default=null pk=0
+column user_sessions.user_id type=INTEGER notnull=1 default=null pk=0
+column user_weather_prefs.alert_type type=VARCHAR notnull=0 default=null pk=0
+column user_weather_prefs.id type=INTEGER notnull=1 default=null pk=1
+column user_weather_prefs.username type=VARCHAR notnull=0 default=null pk=0
+column users.account_type type=VARCHAR(20) notnull=1 default=null pk=0
+column users.contact_info type=VARCHAR notnull=0 default=null pk=0
+column users.created_at type=DATETIME notnull=1 default=null pk=0
+column users.default_shift type=VARCHAR notnull=0 default=null pk=0
+column users.email type=VARCHAR(254) notnull=0 default=null pk=0
+column users.email_normalized type=VARCHAR(254) notnull=0 default=null pk=0
+column users.email_verified_at type=DATETIME notnull=0 default=null pk=0
+column users.full_name type=VARCHAR notnull=0 default=null pk=0
+column users.id type=INTEGER notnull=1 default=null pk=1
+column users.is_active type=BOOLEAN notnull=1 default=null pk=0
+column users.job_title type=VARCHAR notnull=0 default=null pk=0
+column users.last_activity_at type=DATETIME notnull=0 default=null pk=0
+column users.last_login_at type=DATETIME notnull=0 default=null pk=0
+column users.password_hash type=VARCHAR notnull=0 default=null pk=0
+column users.role type=VARCHAR notnull=0 default=null pk=0
+column users.session_token type=VARCHAR notnull=0 default=null pk=0
+column users.theme type=VARCHAR notnull=0 default=null pk=0
+column users.username type=VARCHAR notnull=0 default=null pk=0
+fk account_audit_events(actor_user_id) -> users(id) on_update=NO ACTION on_delete=NO ACTION
+fk account_audit_events(subject_user_id) -> users(id) on_update=NO ACTION on_delete=NO ACTION
+fk email_change_requests(reviewed_by_id) -> users(id) on_update=NO ACTION on_delete=NO ACTION
+fk email_change_requests(user_id) -> users(id) on_update=NO ACTION on_delete=NO ACTION
+fk monitored_location_contacts(monitored_location_id) -> monitored_locations(id) on_update=NO ACTION on_delete=CASCADE
+fk operational_email_attachments(operational_email_id) -> operational_emails(id) on_update=NO ACTION on_delete=CASCADE
+fk operational_email_deliveries(operational_email_id) -> operational_emails(id) on_update=NO ACTION on_delete=CASCADE
+fk operational_email_deliveries(signature_id) -> operational_email_signatures(id) on_update=NO ACTION on_delete=NO ACTION
+fk operational_email_signatures(created_by_user_id) -> users(id) on_update=NO ACTION on_delete=NO ACTION
+fk operational_email_signatures(updated_by_user_id) -> users(id) on_update=NO ACTION on_delete=NO ACTION
+fk operational_email_templates(updated_by_user_id) -> users(id) on_update=NO ACTION on_delete=NO ACTION
+fk operational_emails(created_by_user_id) -> users(id) on_update=NO ACTION on_delete=NO ACTION
+fk operational_emails(parent_email_id) -> operational_emails(id) on_update=NO ACTION on_delete=NO ACTION
+fk operational_emails(signature_id) -> operational_email_signatures(id) on_update=NO ACTION on_delete=NO ACTION
+fk password_reset_requests(reviewed_by_id) -> users(id) on_update=NO ACTION on_delete=NO ACTION
+fk password_reset_requests(user_id) -> users(id) on_update=NO ACTION on_delete=NO ACTION
+fk password_reset_tokens(request_id) -> password_reset_requests(id) on_update=NO ACTION on_delete=NO ACTION
+fk password_reset_tokens(user_id) -> users(id) on_update=NO ACTION on_delete=NO ACTION
+fk user_sessions(user_id) -> users(id) on_update=NO ACTION on_delete=NO ACTION
+index account_audit_events(actor_user_id) unique=0 origin=c
+index account_audit_events(created_at) unique=0 origin=c
+index account_audit_events(event_type) unique=0 origin=c
+index account_audit_events(id) unique=0 origin=c
+index account_audit_events(subject_user_id) unique=0 origin=c
+index articles(category) unique=0 origin=c
+index articles(enrichment_status) unique=0 origin=c
+index articles(id) unique=0 origin=c
+index articles(ingested_at) unique=0 origin=c
+index articles(is_pinned) unique=0 origin=c
+index articles(link) unique=1 origin=c
+index articles(published_date) unique=0 origin=c
+index articles(published_date,score,is_pinned) unique=0 origin=c
+index articles(score) unique=0 origin=c
+index articles(source) unique=0 origin=c
+index bgp_anomalies(asn) unique=0 origin=c
+index bgp_anomalies(id) unique=0 origin=c
+index bgp_anomalies(is_resolved) unique=0 origin=c
+index cloud_outages(id) unique=0 origin=c
+index cloud_outages(is_resolved) unique=0 origin=c
+index cloud_outages(is_resolved,updated_at) unique=0 origin=c
+index cloud_outages(provider) unique=0 origin=c
+index cloud_outages(provider,external_id) unique=1 origin=c
+index cloud_outages(updated_at) unique=0 origin=c
+index crime_incidents(id) unique=0 origin=c
+index crime_incidents(id) unique=1 origin=pk
+index crime_incidents(is_alert_dispatched) unique=0 origin=c
+index crime_incidents(timestamp) unique=0 origin=c
+index crime_incidents(timestamp,category,distance_miles) unique=0 origin=c
+index cve_items(cve_id) unique=1 origin=c
+index cve_items(date_added) unique=0 origin=c
+index cve_items(id) unique=0 origin=c
+index cve_items(product) unique=0 origin=c
+index cve_items(vendor) unique=0 origin=c
+index daily_briefings(id) unique=0 origin=c
+index daily_briefings(report_date) unique=1 origin=c
+index daily_threat_scores(id) unique=0 origin=c
+index daily_threat_scores(record_date) unique=1 origin=c
+index elastic_events(id) unique=1 origin=pk
+index elastic_events(severity) unique=0 origin=c
+index elastic_events(timestamp) unique=0 origin=c
+index email_change_requests(id) unique=0 origin=c
+index email_change_requests(requested_at) unique=0 origin=c
+index email_change_requests(requested_email_normalized) unique=0 origin=c
+index email_change_requests(status) unique=0 origin=c
+index email_change_requests(user_id) unique=0 origin=c
+index email_change_requests(user_id,status) unique=0 origin=c
+index email_change_requests(verification_token_hash) unique=1 origin=c
+index extracted_iocs(article_id) unique=0 origin=c
+index extracted_iocs(detected_at) unique=0 origin=c
+index extracted_iocs(id) unique=0 origin=c
+index extracted_iocs(indicator_type) unique=0 origin=c
+index extracted_iocs(indicator_value) unique=0 origin=c
+index failed_login_attempts(attempted_at) unique=0 origin=c
+index failed_login_attempts(id) unique=0 origin=c
+index feed_sources(id) unique=0 origin=c
+index feed_sources(url) unique=1 origin=c
+index fiber_email_contacts(id) unique=1 origin=c
+index geojson_cache(feed_name) unique=0 origin=c
+index geojson_cache(feed_name) unique=1 origin=pk
+index hardware_assets(asset_name) unique=0 origin=c
+index hardware_assets(id) unique=0 origin=c
+index hardware_assets(ip_address) unique=0 origin=c
+index internal_risk_snapshots(id) unique=0 origin=c
+index internal_risk_snapshots(timestamp) unique=0 origin=c
+index keywords(id) unique=0 origin=c
+index keywords(word) unique=1 origin=c
+index monitored_location_contacts(monitored_location_id) unique=0 origin=c
+index monitored_locations(district) unique=0 origin=c
+index monitored_locations(id) unique=0 origin=c
+index monitored_locations(loc_type) unique=0 origin=c
+index monitored_locations(name) unique=1 origin=c
+index monitored_locations(priority) unique=0 origin=c
+index network_order_circuits(id) unique=1 origin=c
+index node_aliases(id) unique=0 origin=c
+index node_aliases(node_pattern) unique=0 origin=c
+index onpage_email_contacts(id) unique=1 origin=c
+index operational_email_attachments(id) unique=1 origin=c
+index operational_email_attachments(operational_email_id) unique=0 origin=c
+index operational_email_deliveries(attempted_at) unique=0 origin=c
+index operational_email_deliveries(id) unique=1 origin=c
+index operational_email_deliveries(operational_email_id) unique=0 origin=c
+index operational_email_deliveries(sent_at) unique=0 origin=c
+index operational_email_deliveries(signature_id) unique=0 origin=c
+index operational_email_deliveries(status) unique=0 origin=c
+index operational_email_signatures(id) unique=1 origin=c
+index operational_email_signatures(is_active) unique=0 origin=c
+index operational_email_signatures(is_default) unique=0 origin=c
+index operational_email_signatures(name) unique=1 origin=c
+index operational_email_signatures(name) unique=1 origin=u
+index operational_email_templates(id) unique=1 origin=c
+index operational_email_templates(template_key) unique=1 origin=c
+index operational_email_templates(template_key) unique=1 origin=u
+index operational_emails(created_at) unique=0 origin=c
+index operational_emails(created_by_user_id) unique=0 origin=c
+index operational_emails(group_id) unique=0 origin=c
+index operational_emails(id) unique=1 origin=c
+index operational_emails(next_run_at) unique=0 origin=c
+index operational_emails(parent_email_id) unique=0 origin=c
+index operational_emails(schedule_type) unique=0 origin=c
+index operational_emails(signature_id) unique=0 origin=c
+index operational_emails(status) unique=0 origin=c
+index operational_emails(status,next_run_at) unique=0 origin=c
+index operational_emails(template_key) unique=0 origin=c
+index password_reset_requests(id) unique=0 origin=c
+index password_reset_requests(identifier_hash) unique=0 origin=c
+index password_reset_requests(requested_at) unique=0 origin=c
+index password_reset_requests(requester_ip) unique=0 origin=c
+index password_reset_requests(requester_ip,requested_at) unique=0 origin=c
+index password_reset_requests(status) unique=0 origin=c
+index password_reset_requests(user_id) unique=0 origin=c
+index password_reset_tokens(expires_at) unique=0 origin=c
+index password_reset_tokens(id) unique=0 origin=c
+index password_reset_tokens(request_id) unique=0 origin=c
+index password_reset_tokens(token_hash) unique=1 origin=c
+index password_reset_tokens(user_id) unique=0 origin=c
+index regional_hazards(expires_at) unique=0 origin=c
+index regional_hazards(hazard_id) unique=1 origin=c
+index regional_hazards(id) unique=0 origin=c
+index regional_hazards(last_seen_at) unique=0 origin=c
+index regional_hazards(status) unique=0 origin=c
+index regional_hazards(status,expires_at) unique=0 origin=c
+index regional_hazards(updated_at) unique=0 origin=c
+index regional_outages(id) unique=0 origin=c
+index regional_outages(is_resolved) unique=0 origin=c
+index regional_outages(outage_type) unique=0 origin=c
+index registration_invites(email_normalized) unique=0 origin=c
+index registration_invites(expires_at) unique=0 origin=c
+index registration_invites(id) unique=0 origin=c
+index registration_invites(token_hash) unique=1 origin=c
+index registration_invites(username) unique=0 origin=c
+index roles(id) unique=0 origin=c
+index roles(name) unique=1 origin=c
+index saved_reports(created_at) unique=0 origin=c
+index saved_reports(id) unique=0 origin=c
+index saved_reports(title) unique=0 origin=c
+index scheduler_job_config(id) unique=0 origin=c
+index scheduler_job_config(job_key) unique=1 origin=c
+index shift_logs(analyst) unique=0 origin=c
+index shift_logs(author_role) unique=0 origin=c
+index shift_logs(id) unique=0 origin=c
+index shift_logs(is_deleted) unique=0 origin=c
+index shift_logs(is_deleted,created_at) unique=0 origin=c
+index shift_logs(shift_date) unique=0 origin=c
+index software_assets(id) unique=0 origin=c
+index software_assets(name) unique=0 origin=c
+index solarwinds_alerts(device_type) unique=0 origin=c
+index solarwinds_alerts(event_type) unique=0 origin=c
+index solarwinds_alerts(id) unique=0 origin=c
+index solarwinds_alerts(is_correlated) unique=0 origin=c
+index solarwinds_alerts(is_dispatched) unique=0 origin=c
+index solarwinds_alerts(is_ticketed) unique=0 origin=c
+index solarwinds_alerts(mapped_location) unique=0 origin=c
+index solarwinds_alerts(node_name) unique=0 origin=c
+index solarwinds_alerts(node_name,is_ticketed,received_at) unique=0 origin=c
+index solarwinds_alerts(received_at) unique=0 origin=c
+index solarwinds_alerts(resolved_at) unique=0 origin=c
+index solarwinds_alerts(status) unique=0 origin=c
+index solarwinds_alerts(status,received_at) unique=0 origin=c
+index system_config(id) unique=0 origin=c
+index timeline_events(event_type) unique=0 origin=c
+index timeline_events(id) unique=0 origin=c
+index timeline_events(site_name) unique=0 origin=c
+index timeline_events(source) unique=0 origin=c
+index timeline_events(timestamp) unique=0 origin=c
+index user_sessions(id) unique=0 origin=c
+index user_sessions(token) unique=1 origin=c
+index user_sessions(user_id) unique=0 origin=c
+index user_weather_prefs(id) unique=0 origin=c
+index user_weather_prefs(username) unique=0 origin=c
+index users(account_type) unique=0 origin=c
+index users(email_normalized) unique=1 origin=c
+index users(id) unique=0 origin=c
+index users(is_active) unique=0 origin=c
+index users(last_activity_at) unique=0 origin=c
+index users(last_login_at) unique=0 origin=c
+index users(role) unique=0 origin=c
+index users(session_token) unique=0 origin=c
+index users(username) unique=1 origin=c
+table account_audit_events
+table articles
+table bgp_anomalies
+table cloud_outages
+table crime_incidents
+table cve_items
+table daily_briefings
+table daily_threat_scores
+table elastic_events
+table email_change_requests
+table extracted_iocs
+table failed_login_attempts
+table feed_sources
+table fiber_email_contacts
+table geojson_cache
+table hardware_assets
+table internal_risk_snapshots
+table keywords
+table microsoft_365_status_state
+table monitored_location_contacts
+table monitored_locations
+table network_order_circuits
+table node_aliases
+table onpage_email_contacts
+table operational_email_attachments
+table operational_email_deliveries
+table operational_email_signatures
+table operational_email_templates
+table operational_emails
+table password_reset_requests
+table password_reset_tokens
+table regional_hazards
+table regional_outages
+table registration_invites
+table roles
+table saved_reports
+table scheduler_job_config
+table shift_logs
+table software_assets
+table solarwinds_alerts
+table system_config
+table timeline_events
+table user_sessions
+table user_weather_prefs
+table users

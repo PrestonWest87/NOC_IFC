@@ -1,0 +1,72 @@
+# RegionalGridPage.tsx
+
+**Source:** [`web/src/pages/RegionalGridPage.tsx`](../../../../web/src/pages/RegionalGridPage.tsx) and [`web/src/pages/regional-grid/`](../../../../web/src/pages/regional-grid/)
+
+Regional Grid page at `#/regional-grid` (page permission `Regional Grid`). Covers Arkansas and the 50-mile outward border strip in its six neighboring states.
+
+## Frame
+
+`PageShell` with URL-backed tabs (`?tab=<id>`, via `useTabParam`). Tab ids are the `Tab: Regional Grid -> ...` grant ids in `utils/permissions.ts`; administrators see every tab. With no granted tabs, an empty state asks the user to request access.
+
+| Tab id | Label | Component |
+|---|---|---|
+| `geospatial` | Geospatial overlay | `regional-grid/GeospatialTab.tsx` |
+| `executive` | Executive dashboard | `regional-grid/ExecutiveTab.tsx` |
+| `hazard` | Hazard analytics | `regional-grid/HazardTab.tsx` |
+| `matrix` | Location matrix | `regional-grid/MatrixTab.tsx` |
+| `alerts` | Weather alerts log | `regional-grid/AlertsTab.tsx` |
+| `atmos` | Atmos weather | `regional-grid/AtmosTab.tsx` |
+
+**Sync hazards** (header) posts `/regional/sync-hazards`. It appears on the Geospatial, Executive, and Hazard tabs (the grants that endpoint accepts) with `Action: Manually Sync Data`, and refreshes every `regional-*` query.
+
+`FeedNotices` states feed problems above every tab so a failed or stale feed never reads as "no alerts": NWS feed stale/error/missing (with last success, latest error, and retry time), NWS or SPC/USGS request failures, NWS and USGS coverage fallbacks, and on the Geospatial tab stale non-NWS feeds, WFCA wildfire status or request failure, compile failure (with retry), and alerts without a drawable boundary.
+
+## Data (`useRegionalData`)
+
+One hook owns the shared queries, layer toggles, filters, and derived data. Queries run only for the tabs that use them:
+
+| Query | Endpoint | Refresh | Used by |
+|---|---|---|---|
+| `regional-locations` | `GET /regional/locations` | 2 min | all but Alerts |
+| `regional-nws-layers` | `GET /regional/geojson?layers=nws_ar,nws_oos` (or `summary`) | 15 s | all but Matrix |
+| `regional-other-layers` | `GET /regional/geojson?layers=spc_day1…,usgs_ar,usgs_oos` | 2 min | Geospatial (when toggled), Executive, Hazard, Atmos (SPC Day 1–3) |
+| `regional-wildfires` | `GET /regional/wildfires` | 5 min | Geospatial, when Active wildfires is on |
+| `regional-compile-map` | `POST /regional/compile-map` | 15 s with NWS layers on, 30 s analytics, else 2 min | Geospatial (with a hazard layer on), Executive, Hazard |
+
+- GeoJSON, wildfire, and compile requests are not scoped to the map viewport (no `bbox` / `viewport_bounds`), so every layer and impacted site stays in view-independent results.
+- The compile response is positional: `[processedGeo, {}, diagnostics, toggledSites, masterAffectedSites, analytics]`. The page reads positions 0, 2, 4, and 5 and derives the visible-site list itself.
+- Expiry: CAP messages that are cancellations, expired, or not yet effective are dropped from processed geometry, affected sites, the log, and watched alerts. "Now" is the server time from the NWS response plus local elapsed time, ticking every 10 s.
+- Filters (hazard event types, facility types, priorities) are stored as exclusions, so newly appearing values start selected. The site filter feeds the compile request, the map, the matrix, and the Atmos site list.
+
+## Geospatial overlay
+
+- Above the map, a collapsible **Layers and filters** panel (chevron in its header; collapsed it lists the layers that are on, and the state is remembered per browser): layer switches grouped as weather (AR warnings, AR watches/advisories, out-of-state strip, SPC Day 1), fire and geologic (WFCA wildfires, USGS earthquakes M2+),, then hazard-type, facility-type, and priority filter chips in three columns. Each switch shows a color swatch approximating the layer on the map and a one-line description; the panel header holds the RainViewer precipitation-loop switch and counts the map layers switched on. Layers start off on first visit; the switches are remembered per browser (`localStorage` key `regional-grid-layers`). Hazard labels show the server's `[OOS]` / `EQ (OOS)` tags as "Out of state" (`hazardText` in `geo.ts`); the tags stay in the data, where layer filtering matches them. The Iowa Mesonet radar overlay is the map's **Show radar** control (`MapControls`), top right beside Fullscreen. Like every shared map, this one always draws current Tornado and Severe Thunderstorm Warning polygons from [`ConusMap`](../components/ConusMap.md), even with the warning switches off.
+- Map: `ConusMap` in `MapContainer`, including the shared local Arkansas road overlay. Official fire perimeters and estimated satellite footprints are drawn as areas; fires with neither appear as points. Hovering lists the picked feature plus every visible NWS polygon under the cursor (bounding-box index plus point-in-polygon test).
+- **Impacted sites**: one row per site for the layers switched on, sorted by priority. From `xl` it sits beside the map at the same height (wider at `3xl`) and scrolls its own list; below that it follows the map. The map fills the viewport below the status bar (at least 460px), so scrolling past the controls leaves only the map and impacted sites in view.
+
+## Executive dashboard
+
+- KPIs from compile analytics: tracked assets, sites in risk zones (and percent), unique P1 sites at risk, sites under warnings and watches, districts exposed.
+- **AI executive weather briefing**: `POST /llm/executive-weather-brief` with the analytics and P1 count (`Tab: Regional Grid -> Executive Dash` and `Action: Generate Reports`). Rendered as Markdown; kept at page level so it survives tab switches.
+- SPC and NWS donuts and a district exposure bar chart (stacked by risk level when the district matrix is present).
+- **Executive SitRep** (`Action: Send Email`): `POST /email/regional-sitrep` with recipients, analytics, P1 count, the briefing (empty if none was generated), and analyst notes.
+- Raw priority, district, and facility-type matrices (collapsed).
+
+## Hazard analytics
+
+Counts (sites impacted, P1 and P2 sites, unique hazards) and a table of every unique site and hazard pair, sorted by priority, severity, then site, with expiry times. **Priority hazard SitRep** (`Action: Send Email`) posts the first 50 rows to `/email/hazard-sitrep`.
+
+## Location matrix
+
+All filtered sites with type, district, priority, and current SPC risk, sorted by risk then priority, with a text filter.
+
+## Weather alerts log
+
+`GET /regional/weather-alerts-log` (15 s), filtered to current messages. Selecting an alert shows its message type, severity and certainty, issued / effective / expires / expected end times, description, and instructions. A failed request or stale feed is stated instead of showing "no alerts".
+
+## Atmos weather
+
+- **Watch list**: NWS event types (a fixed list plus active events) saved per user with `GET` / `POST /regional/weather-prefs`. Edits stay local until saved; **Browser notifications** requests notification permission.
+- **Watched alerts**: current NWS features matching the watch list (up to 20 shown).
+- **7-day site forecast**: `GET /regional/forecast?lat&lon` (5 min) for a filtered site, defaulting to `LR - Campus`, with a collapsible detailed forecast. Missing/out-of-range coordinates are called out separately; an NWS lookup failure is not presented as a coordinate error.
+- **SPC convective outlooks** Day 1–3 on a map, and a Windy.com live radar embed.

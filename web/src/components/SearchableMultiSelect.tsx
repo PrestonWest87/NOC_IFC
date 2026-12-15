@@ -1,10 +1,14 @@
-import { useId, useState } from "react";
+import { useState } from "react";
+import { Combobox, ComboboxButton, ComboboxInput, ComboboxOption, ComboboxOptions } from "@headlessui/react";
 import { Check, ChevronDown, X } from "lucide-react";
 
 /** One selectable item; value is the selected identifier and label is shown and searched. */
 export type SearchableMultiSelectOption = { value: string; label: string };
 
-/** Searchable checkbox multi-select that returns selected values and renders removable chips. */
+/**
+ * Searchable multi-select on Headless UI's Combobox: type to filter, arrow keys and Enter to toggle options, Escape
+ * to close. Selected items show as removable chips below. Inside a `Field`, the field's label names the input.
+ */
 export function SearchableMultiSelect({
   label, options, value, onChange, disabled = false, placeholder = "Choose items", noOptionsMessage = "No matching items.",
 }: {
@@ -16,87 +20,61 @@ export function SearchableMultiSelect({
   placeholder?: string;
   noOptionsMessage?: string;
 }) {
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  const panelId = useId();
-  const selected = new Set(value);
-  const optionsByValue = new Map(options.map(option => [option.value, option] as const));
-  const searchText = search.trim().toLocaleLowerCase();
-  const visibleOptions = options.filter(option => !searchText
-    || option.label.toLocaleLowerCase().includes(searchText));
+  const [query, setQuery] = useState("");
+  const labels = new Map(options.map(option => [option.value, option.label] as const));
+  const needle = query.trim().toLocaleLowerCase();
+  const visible = needle ? options.filter(option => option.label.toLocaleLowerCase().includes(needle)) : options;
+  const remove = (item: string) => onChange(value.filter(entry => entry !== item));
 
-  const toggle = (item: string) => onChange(selected.has(item)
-    ? value.filter(valueItem => valueItem !== item)
-    : [...value, item]);
-
-  return <div style={{ display: "grid", gap: 6, minWidth: 0 }}>
-    <button
-      type="button"
-      aria-expanded={open}
-      aria-controls={open ? panelId : undefined}
-      disabled={disabled}
-      onClick={() => setOpen(current => !current)}
-      style={{
-        display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8,
-        width: "100%", padding: "0.5rem 0.6rem", border: "1px solid var(--border-primary)",
-        borderRadius: "var(--radius-sm)", background: "var(--bg-input)", color: "var(--text-primary)",
-        font: "inherit", fontSize: "0.78rem", textAlign: "left", opacity: disabled ? 0.75 : 1,
-      }}
-    >
-      <span>{value.length ? `${value.length} selected` : placeholder}</span>
-      <ChevronDown size={15} aria-hidden="true" />
-    </button>
-
-    {!!value.length && <div aria-label={`${label} selected items`} style={{
-      display: "flex", flexWrap: "wrap", gap: 5, maxHeight: 76, overflowY: "auto",
-    }}>
-      {value.map(item => {
-        const option = optionsByValue.get(item);
-        return <span key={item} style={{
-          display: "inline-flex", alignItems: "center", gap: 5, maxWidth: "100%",
-          padding: "0.2rem 0.35rem 0.2rem 0.5rem", borderRadius: 12,
-          background: "var(--bg-tertiary)", color: "var(--text-primary)", fontSize: "0.72rem",
-        }}>
-          <span title={option?.label || item} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            {option?.label || item}
-          </span>
-          {!disabled && <button
-            type="button"
-            aria-label={`Remove ${option?.label || item}`}
-            onClick={() => toggle(item)}
-            style={{ display: "inline-flex", padding: 0, border: 0, background: "transparent", color: "var(--text-secondary)" }}
-          ><X size={12} aria-hidden="true" /></button>}
-        </span>;
-      })}
-    </div>}
-
-    {open && <div id={panelId} style={{ display: "grid", gap: 6, padding: 8, border: "1px solid var(--border-primary)", borderRadius: "var(--radius-sm)", background: "var(--bg-card)" }}>
-      <input
-        type="search"
-        aria-label={`Search ${label}`}
-        placeholder={`Search ${label.toLocaleLowerCase()}`}
-        value={search}
-        onChange={event => setSearch(event.target.value)}
-        style={{ width: "100%", boxSizing: "border-box", padding: "0.4rem 0.5rem", borderRadius: 5, border: "1px solid var(--border-primary)", background: "var(--bg-input)", color: "var(--text-primary)", font: "inherit", fontSize: "0.76rem" }}
-      />
-      <div role="group" aria-label={`${label} options`} style={{ display: "grid", gap: 2, maxHeight: 240, overflowY: "auto" }}>
-        {visibleOptions.map(option => <label key={option.value} style={{
-          display: "flex", alignItems: "center", gap: 8, padding: "0.35rem 0.4rem",
-          borderRadius: 4, background: selected.has(option.value) ? "var(--bg-tertiary)" : "transparent",
-          color: "var(--text-primary)", fontSize: "0.76rem", cursor: "pointer",
-        }}>
-          <input
-            className="searchable-multi-select-checkbox"
-            type="checkbox"
-            checked={selected.has(option.value)}
-            disabled={disabled}
-            onChange={() => toggle(option.value)}
+  return (
+    <div className="grid min-w-0 gap-1.5">
+      <Combobox multiple immediate value={value} onChange={next => { onChange(next); setQuery(""); }} onClose={() => setQuery("")} disabled={disabled}>
+        <div className="relative">
+          <ComboboxInput
+            aria-label={label}
+            placeholder={value.length ? `${value.length} selected · search to add` : placeholder}
+            value={query}
+            onChange={event => setQuery(event.target.value)}
+            className="h-9 w-full rounded-sm border border-line bg-field pr-8 pl-3 text-[13px] text-fg transition-[border-color,box-shadow] duration-150 placeholder:text-fg-muted focus:border-accent-cyan focus:ring-2 focus:ring-accent-cyan/25 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
           />
-          <span style={{ overflowWrap: "anywhere" }}>{option.label}</span>
-          {selected.has(option.value) && <Check size={14} aria-hidden="true" style={{ marginLeft: "auto", flex: "0 0 auto", color: "var(--accent-green)" }} />}
-        </label>)}
-        {!visibleOptions.length && <small style={{ padding: "0.5rem", color: "var(--text-muted)" }}>{noOptionsMessage}</small>}
-      </div>
-    </div>}
-  </div>;
+          <ComboboxButton aria-label={`Show ${label} options`} className="group absolute inset-y-0 right-0 grid w-8 place-items-center text-fg-muted disabled:opacity-50">
+            <ChevronDown className="size-4 transition-transform group-data-open:rotate-180" aria-hidden />
+          </ComboboxButton>
+        </div>
+        <ComboboxOptions anchor={{ to: "bottom start", gap: 4 }} transition
+          className="z-[1200] grid max-h-64 w-(--input-width) gap-0.5 overflow-y-auto rounded-sm border border-line bg-card p-1 shadow-lg transition duration-100 ease-out empty:invisible data-closed:opacity-0">
+          {visible.length === 0
+            ? <p className="px-2 py-1.5 text-xs text-fg-muted">{noOptionsMessage}</p>
+            : visible.map(option => (
+              <ComboboxOption key={option.value} value={option.value}
+                className="group flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-xs text-fg data-focus:bg-surface-raised">
+                <span className="grid size-4 shrink-0 place-items-center rounded-[3px] border border-line group-data-selected:border-accent-cyan group-data-selected:bg-accent-cyan">
+                  <Check className="size-3 text-canvas opacity-0 group-data-selected:opacity-100" strokeWidth={3} aria-hidden />
+                </span>
+                <span className="[overflow-wrap:anywhere]">{option.label}</span>
+              </ComboboxOption>
+            ))}
+        </ComboboxOptions>
+      </Combobox>
+
+      {value.length > 0 && (
+        <ul aria-label={`${label} selected`} className="flex max-h-20 flex-wrap gap-1 overflow-y-auto">
+          {value.map(item => {
+            const text = labels.get(item) || item;
+            return (
+              <li key={item} className="inline-flex max-w-full items-center gap-1 rounded-full bg-surface-raised py-0.5 pr-1 pl-2 text-[11px] text-fg">
+                <span title={text} className="truncate">{text}</span>
+                {!disabled && (
+                  <button type="button" aria-label={`Remove ${text}`} onClick={() => remove(item)}
+                    className="grid size-4 place-items-center rounded-full text-fg-secondary hover:bg-card-hover hover:text-fg">
+                    <X className="size-3" aria-hidden />
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
 }

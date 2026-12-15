@@ -1,0 +1,33 @@
+# Module: `web/src/utils/routeConfig.ts`
+
+Defines the protected pages: route, backend page-permission key, navigation icon, navigation group, and lazy module loader.
+
+## `NAV_GROUPS` / `PAGE_ROUTES`
+
+`NAV_GROUPS` lists the pages in navigation order under three groups; `PAGE_ROUTES` is the flattened list. `App.tsx` builds its lazy routes from `PAGE_ROUTES`, and `Layout` calls a route's `load()` on link hover/focus to preload its chunk.
+
+| Group | Route | Permission | Icon |
+|---|---|---|---|
+| Situational awareness | `/` | `Global Dashboards` | `LayoutDashboard` |
+| | `/threat-telemetry` | `Threat Telemetry` | `Globe` |
+| | `/regional-grid` | `Regional Grid` | `Map` |
+| | `/resources` | `Resource Allocation` | `Boxes` |
+| Operations | `/threat-hunting` | `Threat Hunting & IOCs` | `ShieldCheck` |
+| | `/aiops-rca` | `AIOps RCA` | `Radio` |
+| | `/shift-logbook` | `Shift Logbook` | `BookOpen` |
+| | `/reporting` | `Reporting & Briefings` | `FileText` |
+| | `/operational-email` | `Operational Email` | `Mail` |
+| Analysis & administration | `/keyword-analysis` | `Keyword Analysis` | `ChartLine` |
+| | `/admin` | `Settings & Admin` (label **Administration**; shown only when `canOpenAdmin`) | `Settings` |
+
+A route may set `label` (navigation and header text, when it differs from the permission key) and `visible(user)` (an extra navigation condition beyond the page grant).
+
+## `ACCOUNT_PATH` / `ROUTE_TITLES`
+
+`ACCOUNT_PATH` is `/account`, the personal Account settings page; it is not a permission-gated page and is reached from the sidebar user card. `ROUTE_TITLES` maps each route (including `/account` and the dev-only `/ui-kit`) to its header title.
+
+## `PAGE_PERMISSION_MAP` / `PAGE_ROUTE_MAP`
+
+Path → permission and permission → path lookups derived from `PAGE_ROUTES`. `homePath(user)` returns the route of the user's first granted page, or `/`; sign-in and the status pages' **Go to …** button use it.
+
+Permission spelling is an integration contract. Change the backend role seed, this module, and Settings role controls together.

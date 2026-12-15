@@ -1,0 +1,630 @@
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.Logging.Abstractions;
+using NocIfc.Infrastructure.Persistence.EntityFramework;
+using NocIfc.Infrastructure.Persistence.EntityFramework.Entities;
+using Xunit;
+
+namespace NocIfc.Application.Tests;
+
+public sealed class EntityFrameworkMigrationTests : IDisposable
+{
+    private readonly string _directory = Directory.CreateTempSubdirectory("noc-ifc-migrate-").FullName;
+
+    public void Dispose() => Directory.Delete(_directory, true);
+
+    [Fact]
+    public void BaselineMigrationMatchesAlembicBaselineSchema()
+    {
+        var path = NewPath();
+        TestDatabases.CreateBaseline(path);
+        var expected = SchemaSnapshot.AlembicBaseline();
+        var actual = SchemaSnapshot.Read(path);
+        Assert.True(expected.SequenceEqual(actual), SchemaSnapshot.Diff(expected, actual));
+    }
+
+    // Every change after the baseline is listed here, so a migration cannot alter the schema
+    // (for example through an EF table rebuild) beyond what it intends.
+    [Fact]
+    public void FreshDatabaseIsBaselineWithOnlyIntendedLaterChanges()
+    {
+        var path = NewPath();
+        Assert.Equal([DatabaseMigrator.LatestMigrationId], DatabaseMigrator.Migrate(path).TakeLast(1));
+        var actual = SchemaSnapshot.Read(path);
+        Assert.True(LatestSchema().SequenceEqual(actual), SchemaSnapshot.Diff(LatestSchema(), actual));
+    }
+
+    private static readonly string[] RemovedGmailColumns =
+    [
+        "active_smtp_provider", "gmail_smtp_client_id", "gmail_smtp_client_secret", "gmail_smtp_enabled",
+        "gmail_smtp_password", "gmail_smtp_refresh_token", "gmail_smtp_sender", "gmail_smtp_username",
+    ];
+
+    // AddResourceManagement: equipment and personnel with RESTRICT foreign keys to sites and techs.
+    // ResourcePermanentInstallAndHomeBase: equipment.is_permanent and system_config.resource_home_base_site_id.
+    // SplitPersonnelContact: personnel.contact became optional personnel.email and personnel.phone.
+    private static readonly string[] ResourceManagementLines =
+    [
+        "autoincrement equipment",
+        "autoincrement personnel",
+        "column equipment.category type=VARCHAR(32) notnull=1 default=null pk=0",
+        "column equipment.created_at type=DATETIME notnull=1 default=null pk=0",
+        "column equipment.id type=INTEGER notnull=1 default=null pk=1",
+        "column equipment.is_permanent type=BOOLEAN notnull=1 default=0 pk=0",
+        "column equipment.location_kind type=VARCHAR(16) notnull=1 default=null pk=0",
+        "column equipment.name type=VARCHAR(128) notnull=1 default=null pk=0",
+        "column equipment.offsite_custodian type=VARCHAR(255) notnull=0 default=null pk=0",
+        "column equipment.site_id type=INTEGER notnull=0 default=null pk=0",
+        "column equipment.status type=VARCHAR(16) notnull=1 default=null pk=0",
+        "column equipment.status_description type=TEXT notnull=1 default=null pk=0",
+        "column equipment.tech_id type=INTEGER notnull=0 default=null pk=0",
+        "column equipment.updated_at type=DATETIME notnull=1 default=null pk=0",
+        "column equipment.updated_by type=VARCHAR notnull=0 default=null pk=0",
+        "column personnel.email type=VARCHAR(254) notnull=0 default=null pk=0",
+        "column personnel.phone type=VARCHAR(64) notnull=0 default=null pk=0",
+        "column personnel.created_at type=DATETIME notnull=1 default=null pk=0",
+        "column personnel.id type=INTEGER notnull=1 default=null pk=1",
+        "column personnel.name type=VARCHAR(128) notnull=1 default=null pk=0",
+        "column personnel.site_id type=INTEGER notnull=0 default=null pk=0",
+        "column personnel.site_kind type=VARCHAR(16) notnull=1 default=null pk=0",
+        "column personnel.status type=VARCHAR(16) notnull=1 default=null pk=0",
+        "column personnel.updated_at type=DATETIME notnull=1 default=null pk=0",
+        "column personnel.updated_by type=VARCHAR notnull=0 default=null pk=0",
+        "fk equipment(site_id) -> monitored_locations(id) on_update=NO ACTION on_delete=RESTRICT",
+        "fk equipment(tech_id) -> personnel(id) on_update=NO ACTION on_delete=RESTRICT",
+        "fk personnel(site_id) -> monitored_locations(id) on_update=NO ACTION on_delete=RESTRICT",
+        "index equipment(site_id) unique=0 origin=c",
+        "index equipment(tech_id) unique=0 origin=c",
+        "index personnel(site_id) unique=0 origin=c",
+        "table equipment",
+        "table personnel",
+        "column system_config.resource_home_base_site_id type=INTEGER notnull=0 default=null pk=0",
+    ];
+
+    // AddDashboardMetricHistory: hourly peaks of the Operational dashboard metrics.
+    private static readonly string[] DashboardMetricHistoryLines =
+    [
+        "autoincrement dashboard_metric_history",
+        "column dashboard_metric_history.cloud_count type=INTEGER notnull=1 default=0 pk=0",
+        "column dashboard_metric_history.cve_count type=INTEGER notnull=1 default=0 pk=0",
+        "column dashboard_metric_history.hazard_count type=INTEGER notnull=1 default=0 pk=0",
+        "column dashboard_metric_history.id type=INTEGER notnull=1 default=null pk=1",
+        "column dashboard_metric_history.recorded_hour type=DATETIME notnull=1 default=null pk=0",
+        "column dashboard_metric_history.rss_count type=INTEGER notnull=1 default=0 pk=0",
+        "index dashboard_metric_history(recorded_hour) unique=1 origin=c",
+        "table dashboard_metric_history",
+    ];
+
+    // AddResourceSiteStatus: Resource Allocation's own per-site status, deleted with its site.
+    private static readonly string[] ResourceSiteStatusLines =
+    [
+        "column resource_site_statuses.site_id type=INTEGER notnull=1 default=null pk=1",
+        "column resource_site_statuses.status type=VARCHAR(16) notnull=1 default=null pk=0",
+        "column resource_site_statuses.updated_at type=DATETIME notnull=1 default=null pk=0",
+        "column resource_site_statuses.updated_by type=VARCHAR notnull=0 default=null pk=0",
+        "fk resource_site_statuses(site_id) -> monitored_locations(id) on_update=NO ACTION on_delete=CASCADE",
+        "table resource_site_statuses",
+    ];
+
+    // AddReadinessBrief: the latest Resource Allocation readiness brief and its time.
+    private static readonly string[] ReadinessBriefLines =
+    [
+        "column system_config.readiness_brief type=TEXT notnull=0 default=null pk=0",
+        "column system_config.readiness_brief_time type=DATETIME notnull=0 default=null pk=0",
+    ];
+
+    // AddEquipmentCategories: administrator-managed equipment types replace the category CHECK.
+    private static readonly string[] EquipmentCategoryLines =
+    [
+        "column equipment_categories.key type=VARCHAR(32) notnull=1 default=null pk=1",
+        "column equipment_categories.label type=VARCHAR(64) notnull=1 default=null pk=0",
+        "column equipment_categories.sort_order type=INTEGER notnull=1 default=null pk=0",
+        "fk equipment(category) -> equipment_categories(key) on_update=NO ACTION on_delete=RESTRICT",
+        "index equipment(category) unique=0 origin=c",
+        "index equipment_categories(key) unique=1 origin=pk",
+        "table equipment_categories",
+    ];
+
+    // AddUserClock24h: each user's starting status-bar clock format.
+    private static readonly string[] UserClockLines =
+    [
+        "column users.clock_24h type=BOOLEAN notnull=1 default=0 pk=0",
+    ];
+
+    // AddSapStatusFeedUrl: administrator override for the SAP tenant status feed.
+    private static readonly string[] SapStatusFeedLines =
+    [
+        "column system_config.sap_status_feed_url type=TEXT notnull=0 default=null pk=0",
+    ];
+
+    // AddUserFavorites: each user's sidebar-starred pages and tabs.
+    private static readonly string[] UserFavoritesLines =
+    [
+        "column users.favorites type=TEXT notnull=0 default=null pk=0",
+    ];
+
+    // AddCloudMaintenanceWindow: provider maintenance notices and their windows.
+    private static readonly string[] CloudMaintenanceLines =
+    [
+        "column cloud_outages.is_maintenance type=BOOLEAN notnull=1 default=0 pk=0",
+        "column cloud_outages.window_end type=DATETIME notnull=0 default=null pk=0",
+        "column cloud_outages.window_start type=DATETIME notnull=0 default=null pk=0",
+    ];
+
+    private static IReadOnlyList<string> LatestSchema() => SchemaSnapshot.AlembicBaseline()
+        .Where(line => !RemovedGmailColumns.Any(column => line.StartsWith($"column system_config.{column} ", StringComparison.Ordinal)))
+        .Concat(ResourceManagementLines)
+        .Concat(DashboardMetricHistoryLines)
+        .Concat(ResourceSiteStatusLines)
+        .Concat(ReadinessBriefLines)
+        .Concat(EquipmentCategoryLines)
+        .Concat(UserClockLines)
+        .Concat(SapStatusFeedLines)
+        .Concat(UserFavoritesLines)
+        .Concat(CloudMaintenanceLines)
+        .Order(StringComparer.Ordinal)
+        .ToArray();
+
+    [Fact]
+    public void AlembicDatabaseIsAdoptedWithoutSchemaChangesAndIdempotently()
+    {
+        var path = AlembicDatabase();
+        using (var context = NocIfcDbContext.Create(path))
+        {
+            context.Keywords.Add(new Keyword { Word = "existing", Weight = 42 });
+            context.SaveChanges();
+        }
+
+        DatabaseMigrator.Migrate(path);
+        Assert.Empty(DatabaseMigrator.Migrate(path));
+
+        Assert.Equal(LatestSchema(), SchemaSnapshot.Read(path));
+        Assert.Equal(DatabaseMigrator.AdoptedAlembicRevision, Scalar(path, "SELECT version_num FROM alembic_version"));
+        Assert.Equal(42L, Scalar(path, "SELECT weight FROM keywords WHERE word = 'existing'"));
+        Assert.Equal(DatabaseMigrator.LatestMigrationId, Scalar(path, "SELECT max(MigrationId) FROM __EFMigrationsHistory"));
+    }
+
+    [Fact]
+    public void RealDatabaseCopyIsAdopted()
+    {
+        var source = EntityFrameworkSchemaCompatibilityTests.DatabasePath();
+        if (source is null || Scalar(source, "SELECT count(*) FROM sqlite_master WHERE name = 'alembic_version'") is 0L)
+        {
+            return; // No Alembic-managed database available locally.
+        }
+        var path = NewPath();
+        using (var from = new SqliteConnection($"Data Source={source};Mode=ReadOnly;Pooling=False"))
+        using (var to = new SqliteConnection($"Data Source={path};Pooling=False"))
+        {
+            from.Open();
+            to.Open();
+            from.BackupDatabase(to);
+        }
+        if (Scalar(path, "SELECT count(*) FROM sqlite_master WHERE name = '__EFMigrationsHistory'") is 0L)
+        {
+            DatabaseMigrator.Migrate(path);
+            Assert.Equal(LatestSchema(), SchemaSnapshot.Read(path));
+        }
+    }
+
+    [Fact]
+    public void UnsupportedAlembicRevisionIsRefusedUnchanged()
+    {
+        var path = AlembicDatabase();
+        Execute(path, "UPDATE alembic_version SET version_num = '20261123_0023'");
+        var error = Assert.Throws<InvalidOperationException>(() => DatabaseMigrator.Migrate(path));
+        Assert.Contains("20261123_0023", error.Message);
+        Assert.Equal(0L, Scalar(path, "SELECT count(*) FROM sqlite_master WHERE name = '__EFMigrationsHistory'"));
+    }
+
+    [Fact]
+    public void AlembicDatabaseWithDifferentSchemaIsRefusedWithDiff()
+    {
+        var path = AlembicDatabase();
+        Execute(path, "ALTER TABLE keywords ADD COLUMN surprise TEXT");
+        var error = Assert.Throws<InvalidOperationException>(() => DatabaseMigrator.Migrate(path));
+        Assert.Contains("+ column keywords.surprise", error.Message);
+        Assert.Equal(0L, Scalar(path, "SELECT count(*) FROM sqlite_master WHERE name = '__EFMigrationsHistory'"));
+    }
+
+    [Fact]
+    public void KnownLegacyAlembicShapeIsRepairedWithoutDroppingData()
+    {
+        var path = AlembicDatabase();
+        Execute(path, """
+            INSERT INTO crime_incidents (id, severity, is_alert_dispatched) VALUES ('crime-1', 'High', 0);
+            INSERT INTO node_aliases (node_pattern, mapped_location_name) VALUES ('router-*', 'Main Office');
+            CREATE TABLE jms_crime_incidents (id INTEGER PRIMARY KEY, message TEXT);
+            INSERT INTO jms_crime_incidents VALUES (1, 'keep this legacy row');
+            DROP INDEX ix_crime_incidents_is_alert_dispatched;
+            ALTER TABLE crime_incidents DROP COLUMN is_alert_dispatched;
+            DROP INDEX ix_node_aliases_node_pattern;
+            CREATE UNIQUE INDEX ix_node_aliases_node_pattern ON node_aliases(node_pattern);
+            CREATE INDEX ix_node_aliases_is_verified ON node_aliases(is_verified);
+            CREATE INDEX ix_node_aliases_mapped_location_name ON node_aliases(mapped_location_name);
+            """);
+
+        DatabaseMigrator.Migrate(path);
+
+        var schema = SchemaSnapshot.Read(path);
+        Assert.True(SchemaSnapshot.IsCompatibleLegacyAlembicShape(LatestSchema(), schema),
+            SchemaSnapshot.Diff(LatestSchema(), schema));
+        Assert.Contains("index node_aliases(is_verified) unique=0 origin=c", schema);
+        Assert.Contains("index node_aliases(mapped_location_name) unique=0 origin=c", schema);
+        Assert.Equal("keep this legacy row", Scalar(path, "SELECT message FROM jms_crime_incidents WHERE id = 1"));
+        Assert.Equal(0L, Scalar(path, "SELECT is_alert_dispatched FROM crime_incidents WHERE id = 'crime-1'"));
+        Assert.Equal(0L, Scalar(path,
+            "SELECT \"unique\" FROM pragma_index_list('node_aliases') WHERE name = 'ix_node_aliases_node_pattern'"));
+    }
+
+    [Fact]
+    public void LegacyShapeRecognitionAllowsOnlyKnownMigrationDifferences()
+    {
+        var expected = SchemaSnapshot.AlembicBaseline();
+        var actual = expected.ToList();
+        foreach (var (key, value) in new (string Key, string Value)[]
+        {
+            ("articles.enrichment_attempts", "0"),
+            ("articles.enrichment_status", "'enriched'"),
+            ("crime_incidents.is_alert_dispatched", "0"),
+            ("monitored_locations.district", "'Central'"),
+            ("monitored_locations.under_maintenance", "0"),
+            ("registration_invites.account_type", "'individual'"),
+            ("registration_invites.email", "''"),
+            ("registration_invites.email_normalized", "''"),
+            ("shift_logs.is_deleted", "0"),
+            ("solarwinds_alerts.is_dispatched", "0"),
+            ("solarwinds_alerts.is_ticketed", "0"),
+            ("system_config.alerted_eq_ids", "'[]'"),
+            ("system_config.alerted_wildfire_ids", "'[]'"),
+            ("system_config.baseline_override_cyber", "0.0"),
+            ("system_config.baseline_override_phys", "0.0"),
+            ("system_config.cyber_criticality_override", "0"),
+            ("system_config.cyber_lethality_override", "0"),
+            ("system_config.failed_login_alert_enabled", "FALSE"),
+            ("system_config.failed_login_alert_recipients", "''"),
+            ("system_config.failed_login_alert_threshold", "5"),
+            ("system_config.failed_login_alert_window_minutes", "5"),
+            ("system_config.global_risk_offset", "0"),
+            ("system_config.internal_criticality_override", "0"),
+            ("system_config.internal_lethality_override", "0"),
+            ("system_config.internal_risk_offset", "0"),
+            ("system_config.llm_context_window", "128000"),
+            ("system_config.net_countermeasures", "3"),
+            ("system_config.permission_catalog_version", "0"),
+            ("system_config.physical_criticality_override", "0"),
+            ("system_config.physical_lethality_override", "0"),
+            ("system_config.public_app_url", "'http://localhost:8501'"),
+            ("system_config.scheduler_applied_revision", "0"),
+            ("system_config.scheduler_revision", "0"),
+            ("system_config.scoring_mode", "'auto'"),
+            ("system_config.sys_countermeasures", "3"),
+            ("system_config.wildfire_proximity_state", "'{}'"),
+            ("users.account_type", "'individual'"),
+            ("users.default_shift", "'No Shift'"),
+            ("users.is_active", "TRUE"),
+            ("users.theme", "'standard'"),
+        })
+        {
+            var index = actual.FindIndex(line => line.StartsWith($"column {key} ", StringComparison.Ordinal));
+            Assert.NotEqual(-1, index);
+            actual[index] = actual[index].Replace("default=null", $"default={value}", StringComparison.Ordinal);
+            Assert.True(SchemaSnapshot.IsCompatibleLegacyAlembicShape(expected, actual), $"legacy default: {key}");
+        }
+        Assert.True(SchemaSnapshot.IsCompatibleLegacyAlembicShape(expected, actual), "known legacy server defaults");
+        Replace(actual,
+            "column monitored_locations.priority type=VARCHAR notnull=0 default=null pk=0",
+            "column monitored_locations.priority type=INTEGER notnull=0 default=null pk=0");
+        Assert.True(SchemaSnapshot.IsCompatibleLegacyAlembicShape(expected, actual), "legacy integer priority affinity");
+        Replace(actual,
+            "column users.created_at type=DATETIME notnull=1 default=null pk=0",
+            "column users.created_at type=TIMESTAMP notnull=0 default=null pk=0");
+        Replace(actual,
+            "column users.email_verified_at type=DATETIME notnull=0 default=null pk=0",
+            "column users.email_verified_at type=TIMESTAMP notnull=0 default=null pk=0");
+        Replace(actual,
+            "column users.last_activity_at type=DATETIME notnull=0 default=null pk=0",
+            "column users.last_activity_at type=TIMESTAMP notnull=0 default=null pk=0");
+        Replace(actual,
+            "column users.last_login_at type=DATETIME notnull=0 default=null pk=0",
+            "column users.last_login_at type=TIMESTAMP notnull=0 default=null pk=0");
+        Assert.True(SchemaSnapshot.IsCompatibleLegacyAlembicShape(expected, actual), "legacy timestamp representations");
+        Replace(actual,
+            "index node_aliases(node_pattern) unique=0 origin=c",
+            "index node_aliases(node_pattern) unique=1 origin=c");
+        actual.Add("index node_aliases(is_verified) unique=0 origin=c");
+        actual.Add("index node_aliases(mapped_location_name) unique=0 origin=c");
+
+        Assert.True(SchemaSnapshot.IsCompatibleLegacyAlembicShape(expected, actual));
+
+        var missingCrimeDispatch = actual.ToList();
+        missingCrimeDispatch.Remove("column crime_incidents.is_alert_dispatched type=BOOLEAN notnull=0 default=0 pk=0");
+        missingCrimeDispatch.Remove("index crime_incidents(is_alert_dispatched) unique=0 origin=c");
+        Assert.True(SchemaSnapshot.IsCompatibleLegacyAlembicShape(expected, missingCrimeDispatch));
+
+        var unknownIndex = actual.ToList();
+        unknownIndex.Remove("index node_aliases(mapped_location_name) unique=0 origin=c");
+        unknownIndex.Add("index node_aliases(custom) unique=0 origin=c");
+        Assert.False(SchemaSnapshot.IsCompatibleLegacyAlembicShape(expected, unknownIndex));
+
+        Replace(actual,
+            "column keywords.weight type=INTEGER notnull=0 default=null pk=0",
+            "column keywords.weight type=INTEGER notnull=0 default=1 pk=0");
+        Assert.False(SchemaSnapshot.IsCompatibleLegacyAlembicShape(expected, actual));
+    }
+
+    [Fact]
+    public void UnknownDatabaseIsRefused()
+    {
+        var path = NewPath();
+        Execute(path, "CREATE TABLE something (id INTEGER)");
+        Assert.Throws<InvalidOperationException>(() => DatabaseMigrator.Migrate(path));
+    }
+
+    [Fact]
+    public void SeederCreatesDefaultsOnceAndKeepsOperatorEdits()
+    {
+        var path = NewPath();
+        DatabaseMigrator.Migrate(path);
+        var options = new SeedOptions("correct horse", "Admin@Example.com", DemoData: false);
+        using (var context = NocIfcDbContext.Create(path))
+        {
+            DatabaseSeeder.Seed(context, options, NullLogger.Instance);
+            var keyword = context.Keywords.Single(k => k.Word == "ransomware");
+            keyword.Weight = 5;
+            context.SaveChanges();
+        }
+        using (var context = NocIfcDbContext.Create(path))
+        {
+            DatabaseSeeder.Seed(context, options with { AdminPassword = "different" }, NullLogger.Instance);
+        }
+
+        using var check = NocIfcDbContext.Create(path);
+        Assert.Equal(["admin", "analyst", "user-admin", "viewer"], check.Roles.Select(r => r.Name!).OrderBy(n => n).ToArray());
+        var admin = check.Users.Single();
+        Assert.True(BCrypt.Net.BCrypt.Verify("correct horse", admin.PasswordHash));
+        Assert.Equal("admin@example.com", admin.EmailNormalized);
+        Assert.NotNull(admin.EmailVerifiedAt);
+        Assert.True(admin.IsActive);
+        Assert.Equal(70, check.Keywords.Count());
+        Assert.Equal(5, check.Keywords.Single(k => k.Word == "ransomware").Weight);
+        Assert.Equal(7, check.FeedSources.Count());
+        Assert.Equal(1, check.SystemConfigs.Single().PermissionCatalogVersion);
+        Assert.Empty(check.HardwareAssets);
+    }
+
+    [Fact]
+    public void DemoSeedAddsResourceAllocationDataOnlyToAnEmptyDatabase()
+    {
+        var path = NewPath();
+        DatabaseMigrator.Migrate(path);
+        for (var run = 0; run < 2; run++)
+        {
+            using var context = NocIfcDbContext.Create(path);
+            DatabaseSeeder.Seed(context, new SeedOptions("pw", null, DemoData: true), NullLogger.Instance);
+        }
+
+        using (var check = NocIfcDbContext.Create(path))
+        {
+            Assert.Equal(14, check.MonitoredLocations.Count());
+            Assert.Equal(11, check.MonitoredLocations.Count(site => site.LocType!.ToLower().Contains("fiber")));
+            Assert.Equal(6, check.Personnel.Count());
+            Assert.Equal(10, check.Equipment.Count());
+            var orders = check.NetworkOrderCircuits.ToList().ToDictionary(row => row.CircuitNetworkOrderId,
+                row => System.Text.Json.JsonSerializer.Deserialize<string[]>(row.AssociatedCircuitNetworkOrderIds)!);
+            Assert.Equal(10, orders.Count);
+            Assert.All(orders, pair => Assert.All(pair.Value, other => Assert.Contains(pair.Key, orders[other])));
+            Assert.Equal(["CAMPUS", "OFFSITE", "SITE", "TECH"], check.Equipment.Select(item => item.LocationKind).Distinct().OrderBy(kind => kind).ToArray());
+            Assert.Empty(check.SolarwindsAlerts);
+        }
+
+        // A database that already has sites never gets demo resources.
+        var existing = NewPath();
+        DatabaseMigrator.Migrate(existing);
+        Execute(existing, "INSERT INTO monitored_locations (name, lat, lon) VALUES ('Real Site', 34, -92)");
+        using (var context = NocIfcDbContext.Create(existing))
+        {
+            DatabaseSeeder.Seed(context, new SeedOptions("pw", null, DemoData: true), NullLogger.Instance);
+        }
+        using var untouched = NocIfcDbContext.Create(existing);
+        Assert.Equal(["Real Site"], untouched.MonitoredLocations.Select(site => site.Name!).ToArray());
+        Assert.Empty(untouched.Personnel);
+        Assert.Empty(untouched.Equipment);
+    }
+
+    [Fact]
+    public void DemoSeedAddsSevenDaysOfHourlyMetricHistoryOnlyWhenEmpty()
+    {
+        var path = NewPath();
+        DatabaseMigrator.Migrate(path);
+        var before = DateTime.UtcNow;
+        for (var run = 0; run < 2; run++)
+        {
+            using var context = NocIfcDbContext.Create(path);
+            DatabaseSeeder.Seed(context, new SeedOptions("pw", null, DemoData: true), NullLogger.Instance);
+        }
+        var after = DateTime.UtcNow;
+
+        using (var check = NocIfcDbContext.Create(path))
+        {
+            var hours = check.DashboardMetricHistory.OrderBy(row => row.RecordedHour).Select(row => row.RecordedHour).ToArray();
+            Assert.Equal(168, hours.Length);
+            // Ends at the last full hour, one row per hour with no gaps.
+            Assert.InRange(hours[^1], TruncateToHour(before).AddHours(-1), TruncateToHour(after).AddHours(-1));
+            Assert.All(hours.Zip(hours.Skip(1)), pair => Assert.Equal(TimeSpan.FromHours(1), pair.Second - pair.First));
+            Assert.All(check.DashboardMetricHistory, row => Assert.True(row.RssCount >= 0 && row.CveCount >= 0 && row.HazardCount >= 0 && row.CloudCount >= 0));
+        }
+
+        // Real history is never padded with demo rows.
+        var existing = NewPath();
+        DatabaseMigrator.Migrate(existing);
+        Execute(existing, "INSERT INTO dashboard_metric_history (recorded_hour, rss_count) VALUES ('2026-12-01 10:00:00.000000', 3)");
+        using (var context = NocIfcDbContext.Create(existing))
+        {
+            DatabaseSeeder.Seed(context, new SeedOptions("pw", null, DemoData: true), NullLogger.Instance);
+        }
+        using var untouched = NocIfcDbContext.Create(existing);
+        Assert.Equal(1, untouched.DashboardMetricHistory.Count());
+
+        static DateTime TruncateToHour(DateTime value) => new(value.Year, value.Month, value.Day, value.Hour, 0, 0, value.Kind);
+    }
+
+    [Fact]
+    public void SeederVerifiesEmailLessBootstrapAdminAndResolvesPendingRequests()
+    {
+        var path = NewPath();
+        DatabaseMigrator.Migrate(path);
+        using (var context = NocIfcDbContext.Create(path))
+        {
+            DatabaseSeeder.Seed(context, new SeedOptions("pw", null, false), NullLogger.Instance);
+            var admin = context.Users.Single();
+            context.EmailChangeRequests.AddRange(
+                new EmailChangeRequest { UserId = admin.Id, RequestedEmail = "noc@example.com", RequestedEmailNormalized = "noc@example.com", Status = "pending_review", RequestedAt = DateTime.UtcNow },
+                new EmailChangeRequest { UserId = admin.Id, RequestedEmail = "old@example.com", RequestedEmailNormalized = "old@example.com", Status = "pending_verification", RequestedAt = DateTime.UtcNow });
+            context.SaveChanges();
+        }
+        using (var context = NocIfcDbContext.Create(path))
+        {
+            DatabaseSeeder.Seed(context, new SeedOptions("pw", "NOC@example.com", false), NullLogger.Instance);
+        }
+
+        using var check = NocIfcDbContext.Create(path);
+        Assert.Equal("noc@example.com", check.Users.Single().EmailNormalized);
+        Assert.Equal("completed", check.EmailChangeRequests.Single(r => r.RequestedEmail == "noc@example.com").Status);
+        Assert.Equal("denied", check.EmailChangeRequests.Single(r => r.RequestedEmail == "old@example.com").Status);
+        Assert.Equal("bootstrap_recovery_email_configured", check.AccountAuditEvents.Single().EventType);
+    }
+
+    [Fact]
+    public void SplitPersonnelContactMovesEmailsAndPhones()
+    {
+        var path = NewPath();
+        using (var context = NocIfcDbContext.Create(path))
+        {
+            context.GetService<IMigrator>().Migrate("20261204205248_ResourcePermanentInstallAndHomeBase");
+        }
+        Execute(path, """
+            INSERT INTO personnel (name, contact, status, site_kind, created_at, updated_at) VALUES
+                ('Mail', ' pat@example.com ', 'AVAILABLE', 'CAMPUS', '2026-12-01', '2026-12-01'),
+                ('Phone', '501-555-0101', 'AVAILABLE', 'CAMPUS', '2026-12-01', '2026-12-01');
+            """);
+        DatabaseMigrator.Migrate(path);
+        Assert.Equal("pat@example.com|", Scalar(path, "SELECT coalesce(email, '') || '|' || coalesce(phone, '') FROM personnel WHERE name = 'Mail'"));
+        Assert.Equal("|501-555-0101", Scalar(path, "SELECT coalesce(email, '') || '|' || coalesce(phone, '') FROM personnel WHERE name = 'Phone'"));
+    }
+
+    [Fact]
+    public void RenameResourceManagementGrantKeepsRolePageAccess()
+    {
+        var path = NewPath();
+        using (var context = NocIfcDbContext.Create(path))
+        {
+            context.GetService<IMigrator>().Migrate("20261206213407_SplitPersonnelContact");
+        }
+        Execute(path, """
+            INSERT INTO roles (name, allowed_pages) VALUES
+                ('ops', '["Global Dashboards","Resource Management","Shift Logbook"]'),
+                ('both', '["Resource Allocation","Resource Management"]'),
+                ('none', '["Regional Grid","Threat Hunting \u0026 IOCs"]'),
+                ('empty', NULL);
+            """);
+        DatabaseMigrator.Migrate(path);
+        Assert.Equal("""["Global Dashboards","Resource Allocation","Shift Logbook"]""", Scalar(path, "SELECT allowed_pages FROM roles WHERE name = 'ops'"));
+        Assert.Equal("""["Resource Allocation"]""", Scalar(path, "SELECT allowed_pages FROM roles WHERE name = 'both'"));
+        Assert.Equal("""["Regional Grid","Threat Hunting \u0026 IOCs"]""", Scalar(path, "SELECT allowed_pages FROM roles WHERE name = 'none'"));
+        Assert.Equal(DBNull.Value, Scalar(path, "SELECT allowed_pages FROM roles WHERE name = 'empty'"));
+    }
+
+    [Fact]
+    public void RemoveEquipmentNotReadyConvertsByLocation()
+    {
+        var path = NewPath();
+        using (var context = NocIfcDbContext.Create(path))
+        {
+            context.GetService<IMigrator>().Migrate("20261207185107_AddResourceSiteStatus");
+        }
+        Execute(path, """
+            INSERT INTO monitored_locations (id, name, lat, lon) VALUES (1, 'Hut', 34, -92);
+            INSERT INTO personnel (id, name, phone, status, site_kind, created_at, updated_at) VALUES (1, 'Pat', '501-555-0101', 'AVAILABLE', 'CAMPUS', '2026-12-01', '2026-12-01');
+            INSERT INTO equipment (name, category, status, status_description, location_kind, site_id, tech_id, offsite_custodian, is_permanent, created_at, updated_at) VALUES
+                ('campus', 'MOBILE_GENERATOR', 'NOT_READY', 'x', 'CAMPUS', NULL, NULL, NULL, 0, '2026-12-01', '2026-12-01'),
+                ('offsite', 'MOBILE_GENERATOR', 'NOT_READY', 'x', 'OFFSITE', NULL, NULL, 'Vendor', 0, '2026-12-01', '2026-12-01'),
+                ('site', 'MOBILE_GENERATOR', 'NOT_READY', 'x', 'SITE', 1, NULL, NULL, 0, '2026-12-01', '2026-12-01'),
+                ('installed', 'STATIC_GENERATOR', 'NOT_READY', 'x', 'SITE', 1, NULL, NULL, 1, '2026-12-01', '2026-12-01'),
+                ('tech', 'MOBILE_GENERATOR', 'NOT_READY', 'x', 'TECH', NULL, 1, NULL, 0, '2026-12-01', '2026-12-01'),
+                ('ready', 'MOBILE_GENERATOR', 'READY', 'x', 'CAMPUS', NULL, NULL, NULL, 0, '2026-12-01', '2026-12-01');
+            """);
+        DatabaseMigrator.Migrate(path);
+        Assert.Equal("campus:MAINTENANCE,installed:MAINTENANCE,offsite:MAINTENANCE,ready:READY,site:DEPLOYED,tech:DEPLOYED",
+            Scalar(path, "SELECT group_concat(name || ':' || status, ',') FROM (SELECT name, status FROM equipment ORDER BY name)"));
+        Assert.Throws<SqliteException>(() => Execute(path, "UPDATE equipment SET status = 'NOT_READY' WHERE name = 'ready'"));
+    }
+
+    [Fact]
+    public void ReplacePersonnelStatusesMigratesRowsAndPreservesEquipmentLinks()
+    {
+        var path = NewPath();
+        using (var context = NocIfcDbContext.Create(path))
+        {
+            context.GetService<IMigrator>().Migrate("20261207220011_AddEquipmentFailedUnavailable");
+        }
+        Execute(path, """
+            INSERT INTO monitored_locations (id, name, lat, lon) VALUES (1, 'Hut', 34, -92);
+            INSERT INTO personnel (id, name, email, status, site_kind, site_id, created_at, updated_at) VALUES
+                (1, 'On site', 'onsite@example.com', 'ON_SITE', 'SITE', 1, '2026-12-01', '2026-12-01'),
+                (2, 'Returning', 'returning@example.com', 'RETURNING', 'SITE', 1, '2026-12-01', '2026-12-01');
+            INSERT INTO equipment (name, category, status, status_description, location_kind, tech_id, created_at, updated_at)
+                VALUES ('Radio', 'MOBILE_GENERATOR', 'DEPLOYED', 'With tech', 'TECH', 1, '2026-12-01', '2026-12-01');
+            """);
+
+        DatabaseMigrator.Migrate(path);
+
+        Assert.Equal("COMMITTED", Scalar(path, "SELECT status FROM personnel WHERE id = 1"));
+        Assert.Equal("AVAILABLE", Scalar(path, "SELECT status FROM personnel WHERE id = 2"));
+        Assert.Equal("SITE|1", Scalar(path, "SELECT site_kind || '|' || site_id FROM personnel WHERE id = 2"));
+        Assert.Equal(1L, Scalar(path, "SELECT count(*) FROM equipment WHERE tech_id = 1"));
+        Assert.Throws<SqliteException>(() => Execute(path, "UPDATE personnel SET status = 'ON_SITE' WHERE id = 1"));
+        Assert.Throws<SqliteException>(() => Execute(path, "UPDATE personnel SET status = 'RETURNING' WHERE id = 2"));
+    }
+
+    // A database shaped like one Alembic left at 20261125_0025: the baseline schema plus
+    // alembic_version, without EF history.
+    private string AlembicDatabase()
+    {
+        var path = NewPath();
+        TestDatabases.CreateBaseline(path);
+        Execute(path, "DROP TABLE __EFMigrationsHistory; DROP TABLE IF EXISTS __EFMigrationsLock; "
+                      + "CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL, CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num)); "
+                      + $"INSERT INTO alembic_version VALUES ('{DatabaseMigrator.AdoptedAlembicRevision}');");
+        return path;
+    }
+
+    private string NewPath() => Path.Combine(_directory, $"{Guid.NewGuid():N}.db");
+
+    private static void Execute(string path, string sql)
+    {
+        using var connection = new SqliteConnection($"Data Source={path};Pooling=False");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
+    private static void Replace(List<string> lines, string oldLine, string newLine)
+    {
+        var index = lines.IndexOf(oldLine);
+        Assert.NotEqual(-1, index);
+        lines[index] = newLine;
+    }
+
+    private static object? Scalar(string path, string sql)
+    {
+        using var connection = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        return command.ExecuteScalar();
+    }
+}

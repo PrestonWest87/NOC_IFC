@@ -21,13 +21,17 @@ export function useAIOpsWebSocket() {
   const setInvestigatingSite = useAppStore((s) => s.setInvestigatingSite);
   const setSendMessage = useAppStore((s) => s.setSendMessage);
   
+  const canConnect = hasPagePermission(user, "AIOps RCA");
+  // Reconnect when the role or page grants change, so the server re-applies site filtering.
+  const grantsKey = `${user?.role}|${user?.allowed_pages?.join(",")}`;
+
   const wsRef = useRef<WebSocket | null>(null);
   const retryRef = useRef(0);
   const knownAlertIds = useRef(new Set<string>());
 
   useEffect(() => {
     // Expose the send method globally so pages can broadcast
-    const sendMessage = (msg: any) => {
+    const sendMessage = (msg: unknown) => {
       if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
         wsRef.current.send(JSON.stringify(msg));
       }
@@ -39,7 +43,7 @@ export function useAIOpsWebSocket() {
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
     function connect() {
-      if (stopped || !token || !hasPagePermission(user, "AIOps RCA")) return;
+      if (stopped || !token || !canConnect) return;
       const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
       const host = window.location.host;
       const ws = new WebSocket(`${protocol}//${host}/ws?token=${encodeURIComponent(token)}`);
@@ -74,7 +78,7 @@ export function useAIOpsWebSocket() {
            // Keep the AIOps query cache in sync with the push channel. This
            // also works in background tabs where browser timers are throttled.
            if (payload.type === "dashboard_update") {
-             queryClient.setQueryData(["rca-dashboard"], (current: any) => {
+             queryClient.setQueryData<DashboardPayload>(["rca-dashboard"], (current) => {
                // The push payload does not contain locations. Do not create a
                // partial query result before the page's initial GET completes.
                 if (!current) return current;
@@ -88,11 +92,14 @@ export function useAIOpsWebSocket() {
              });
            }
 
+           // Only the IDs in the latest alert list are kept, so the set does not grow for the life of the tab.
+           const seen = knownAlertIds.current;
+           if (Array.isArray(payload.alerts)) knownAlertIds.current = new Set();
            for (const alert of payload.alerts ?? []) {
             const a = alert as Record<string, unknown>;
             const id = String(a.id ?? "");
-            if (id && !knownAlertIds.current.has(id)) {
-              knownAlertIds.current.add(id);
+            if (id) knownAlertIds.current.add(id);
+            if (id && !seen.has(id)) {
               if (a.severity === "CRITICAL" || a.severity === "HIGH") {
                 triggerCriticalNotification(
                   id,
@@ -135,7 +142,7 @@ export function useAIOpsWebSocket() {
         wsRef.current.close();
       }
     };
-  }, [token, user?.role, user?.allowed_pages?.join(","), setStoreDashboard, setStoreConnected, setSendMessage, setInvestigatingSite, queryClient]);
+  }, [token, canConnect, grantsKey, setStoreDashboard, setStoreConnected, setSendMessage, setInvestigatingSite, queryClient]);
 
   return { data, connected };
 }

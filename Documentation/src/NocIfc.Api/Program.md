@@ -1,0 +1,29 @@
+# `NocIfc.Api/Program.cs`
+
+**Source:** [`src/NocIfc.Api/Program.cs`](../../../src/NocIfc.Api/Program.cs)
+
+## Runtime role
+
+This is the ASP.NET Core API composition root. It registers MVC controllers, OpenAPI, CORS, the full application/infrastructure graph, singleton WebSocket/restore coordinators, HTTP clients, and SQLite. `DATABASE_URL` is mandatory. The API does not run schema migrations; readiness requires the latest EF migration, applied beforehand by [`NocIfc.Migrator`](../NocIfc.Migrator/Program.md).
+
+## HTTP pipeline
+
+Controller model-validation failures are mapped through [`FastApiValidationResponseFactory`](Validation/FastApiValidationResponseFactory.md) to a compatibility-shaped 422. CORS origins come from `CORS_ORIGINS` or default to localhost production/dev UI origins; credentials, methods, and headers are allowed for those explicit origins. Pipeline order is forwarded headers, WebSockets, routing, rate limiter, CORS, [`SessionAuthenticationMiddleware`](Middleware/SessionAuthenticationMiddleware.md), controllers, `/ws`, and `/openapi/v1.json`.
+
+`UseForwardedHeaders` applies `X-Forwarded-For` only from `172.16.0.0/12` (nginx reaches the API through the Docker bridge gateway) and loopback, so `RemoteIpAddress` is the real client for failed-login evidence, reset rate limiting, and the login limiter. `X-Forwarded-Proto` is left unprocessed because `BackupRestoreController` reads it directly. The `login` rate-limit policy is a fixed window of 10 requests per minute per client IP; rejections return `429` with `{detail:{code:"rate_limited",message}}`.
+
+## Service registration
+
+The audit feature registers `AuditLogCommands` and `AuditLogQueries` with `IAuditLogStore` backed by `SqliteAuditLogStore`; page/tab access records and the existing feature-change events share `account_audit_events`.
+
+The host registers feature commands/queries as scoped services with their SQLite port implementations, typed external clients with explicit timeouts, shared `SqliteConnectionFactory`, backup encryption settings/manager, and singleton restore control/coordinator. `SqliteEmailSender` is exposed through both normal and Operational Email sender interfaces. `ProviderAwareLlmClient` backs both LLM chat and connection-test ports. `ArkansasFireCoverage` is loaded from its required embedded resource during startup; missing geometry prevents API startup.
+
+`DashboardBriefGenerationState` and `CustomReportGenerationState` hold asynchronous progress in process memory. `AiopsWebSocketHub` is a hosted background service that sends dashboard snapshots and revalidates connected sessions. `RestoreCoordinator` resumes an active marker after API restart and gates API/background writers before restore.
+
+## Environment parsing and configuration boundary
+
+Integration destinations and Elastic options are captured as environment fallbacks and then resolved dynamically against database overrides. `ALLOW_PRIVATE_LLM_ENDPOINTS` is a startup-snapshotted boolean and defaults false. Elastic request timeout must be finite `(0,120]`; max results must be 1–5,000; malformed values fail startup. OpenAPI is available at `/openapi/v1.json` for route-contract checks.
+
+## Adding a route or service
+
+Keep controller actions thin: bind/validate HTTP inputs, apply page/action/admin attributes, call one application use case, and map a DTO result. New persistence or provider behavior belongs in a port plus infrastructure adapter; add the DI registration here and update the matching API/page reference. [API inventory](../../API.md), [permissions](../../PERMISSIONS.md), and [architecture](../../ARCHITECTURE.md) are the cross-feature references.

@@ -1,0 +1,34 @@
+# `NocIfc.Application/Features/Resources/ResourceCommands.cs`
+
+**Source:** [`src/NocIfc.Application/Features/Resources/ResourceCommands.cs`](../../../../../src/NocIfc.Application/Features/Resources/ResourceCommands.cs)
+
+## Purpose
+
+Use cases for the Resource Allocation page: list, create, update, and delete equipment and field technicians, apply allocation assignments, and read or set the home base. Authorization belongs to the caller ([`ResourcesController`](../../../NocIfc.Api/Controllers/ResourcesController.md)): reads need the `Resource Allocation` page grant, record edits `Action: Manage Resources`, assignments `Action: Allocate Resources` or `Action: Manage Resources`, and the home base an administrator.
+
+## Validation and rules
+
+`NormalizeEquipment` and `NormalizePersonnel` are static and pure. They throw `ArgumentException` (422) with the field name.
+
+- `name` (≤ 128) is required and trimmed. `status_description` (≤ 4,000) is required for every status except `READY`, where a blank reason is stored as `""` (the column is `NOT NULL`). Personnel `email` and `phone` are optional, but at least one is required; each is validated by [`SiteContactRules`](../Settings/SiteContactRules.md) (single address; phone digits/separators/extension) and blank becomes null.
+- Category, status, and kind values are matched case-insensitively and stored upper case: the category is an equipment-type key (required, at most 32 characters; the store rejects a key not in `equipment_categories`); equipment statuses `READY`, `DEPLOYED`, `MAINTENANCE`, `FAILED`, `UNAVAILABLE`; personnel statuses `AVAILABLE`, `EN_ROUTE`, `COMMITTED`, `OFF_DUTY`.
+- An equipment location kind defaults to `CAMPUS` (the home base). `SITE` requires `site_id`, `TECH` requires `tech_id`, and `OFFSITE` requires `offsite_custodian` (≤ 255). Fields for other kinds are dropped, so a form can switch kinds without clearing stale values.
+- `is_permanent` (permanently installed) requires `SITE`.
+- `READY` and `FAILED` (degraded past recovery) are allowed at any location. `UNAVAILABLE` (in custodial ownership) requires `OFFSITE`, which carries the custodian. `DEPLOYED` requires `SITE` or `TECH`. `MAINTENANCE` requires `CAMPUS` or `OFFSITE`, or equipment permanently installed at its site (serviced in place).
+- A personnel site kind defaults to `CAMPUS`; `SITE` requires `site_id`.
+- `SetHomeBaseAsync` takes a positive site ID, or `null` for LR Campus.
+- `GetSitesAsync` returns the fiber sites from the store, limited to the user's allowed site types unless they are an administrator, with one status resolved from manual overrides and equipment. A non-null `UpdatedBy` marks a manual override; otherwise onsite `FAILED` equipment or a `DEPLOYED` permanent install derives `DEGRADED`. `SetSiteStatusAsync` accepts `DOWN`, `GOOD`, or `DEGRADED` (`SiteStatuses`, any case), saves the manual value, and throws `KeyNotFoundException` for a site outside that scope. A health-relevant equipment or carried-equipment location change recalculates the same status and clears the manual override. Status never comes from AIOps.
+- Equipment types: `CreateEquipmentCategoryAsync` takes a label (required, at most 64 characters) and derives the key with `CategoryKey`: upper case, every run of characters other than A–Z and 0–9 becomes `_`, trimmed, at most 32 characters. `RenameEquipmentCategoryAsync` changes only the label. `DeleteEquipmentCategoryAsync` throws `KeyNotFoundException` for an unknown key; the store refuses a type in use.
+- `AssignEquipmentAsync` and `AssignPersonnelAsync` change only status and location: they load the current record (404 if missing), keep its name/category/email/phone, and run the normal update validation. `is_permanent` survives only when the equipment stays at the same site.
+
+## CSV import
+
+`ImportEquipmentAsync` and `ImportPersonnelAsync` read CSV text with [`CsvRecordParser.ReadTable`](../Settings/CsvRecordParser.md) (columns `EquipmentCsvColumns` / `PersonnelCsvColumns`, at most 1,000 data rows). Each row is normalized with the rules above. `site` and `tech` names are resolved to IDs (blank or `CAMPUS` site = home base; an unknown name, or a tech name shared by several techs, is an error). The target record is the row's `id`, else a unique case-insensitive name match, else a new record. Each record may appear once per file. A leading apostrophe before `=`, `+`, `-`, or `@` (from the Admin formula-safe export) is removed. All rows are validated before the first write, so a bad row writes nothing; rows are then written one store call (one transaction) each. Nothing is deleted. Returns `ResourceImportResult(ImportedRows, Added, Updated)`.
+
+Whether a referenced site or tech exists is checked by the store inside its write transaction. The SQLite CHECK constraints repeat these rules as a backstop.
+
+## Errors
+
+Update/delete of an unknown ID throws `KeyNotFoundException` (404). Deletes never fail because of references: the store returns stranded equipment and techs to the home base.
+
+Tests: `ResourceCommandsTests`, `SqliteResourceStoreTests`.

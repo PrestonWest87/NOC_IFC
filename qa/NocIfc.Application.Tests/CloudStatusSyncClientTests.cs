@@ -1,0 +1,205 @@
+using System.Globalization;
+using System.Net;
+using System.Text;
+using NocIfc.Application.Abstractions.Settings;
+using NocIfc.Application.Features.Settings;
+using NocIfc.Infrastructure.Integrations.Threat;
+using NocIfc.Infrastructure.Persistence.Sqlite;
+using Xunit;
+
+namespace NocIfc.Application.Tests;
+
+public sealed class CloudStatusSyncClientTests
+{
+    private const string AwsUrl = "https://status.aws.amazon.com/rss/all.rss";
+    private const string MicrosoftUrl = "https://status.cloud.microsoft/api/feed/mac";
+    private const string SapUrl = "https://sap.example.test/feed?token=tenant";
+
+    [Fact]
+    public async Task FetchesFiltersAndReconcilesProviderIncidentsAndMicrosoftFreshness()
+    {
+        var databasePath = Path.Combine(Path.GetTempPath(), $"nocifc-cloud-sync-{Guid.NewGuid():N}.sqlite");
+        using (File.Create(databasePath)) { }
+        try
+        {
+            var connections = new SqliteConnectionFactory($"sqlite:///{databasePath}");
+            await using (var connection = connections.Create())
+            {
+                await connection.OpenAsync();
+                await using var setup = connection.CreateCommand();
+                setup.CommandText = """
+                    CREATE TABLE cloud_outages (
+                        id INTEGER PRIMARY KEY, provider TEXT, service TEXT, title TEXT, description TEXT,
+                        link TEXT, is_resolved INTEGER, updated_at DATETIME, external_id TEXT, status_code TEXT, is_maintenance INTEGER NOT NULL DEFAULT 0, window_start DATETIME, window_end DATETIME
+                    );
+                    CREATE UNIQUE INDEX uq_cloud_outages_provider_external_id ON cloud_outages(provider, external_id);
+                    CREATE TABLE microsoft_365_status_state (
+                        id INTEGER PRIMARY KEY, last_attempt_at DATETIME, last_success_at DATETIME,
+                        last_duration_ms INTEGER, last_http_status INTEGER, last_error TEXT
+                    );
+                    """;
+                await setup.ExecuteNonQueryAsync();
+            }
+
+            var published = DateTimeOffset.UtcNow.ToString("r", CultureInfo.InvariantCulture);
+            var awsFeed = $"""
+                <rss><channel>
+                  <item><title>Amazon EC2 - API outage [Resolved] us-east-1</title><link>https://aws.example.test/1</link><description>Resolved incident</description><pubDate>{published}</pubDate><guid>aws-incident-1</guid></item>
+                  <item><title>AWS - Scheduled maintenance us-east-1</title><description>THIS IS A SCHEDULED EVENT Jan 5 , 2099 , 02:00 - 04:00 UTC</description><pubDate>{published}</pubDate></item>
+                  <item><title>AWS - Singapore outage</title><description>Regional incident</description><pubDate>{published}</pubDate></item>
+                </channel></rss>
+                """;
+            var microsoftFeed = $"""
+                <rss><channel>
+                  <item><title>Exchange Online service degradation</title><link>https://m365.example.test/1</link><description>&lt;p&gt;Service is degraded&lt;/p&gt;</description><pubDate>{published}</pubDate><guid>m365-incident-1</guid><status>Investigating</status></item>
+                </channel></rss>
+                """;
+            // The SAP tenant feed is polled only when configured, and is not dropped for naming a non-US data center.
+            var sapFeed = $"""
+                <rss><channel>
+                  <item><title>SAP S/4HANA Cloud - Degraded performance</title><description>Frankfurt data center</description><pubDate>{published}</pubDate></item>
+                </channel></rss>
+                """;
+            var handler = new FeedHandler(awsFeed, microsoftFeed, sapFeed);
+            using var httpClient = new HttpClient(handler);
+            var client = new CloudStatusSyncClient(httpClient, new SqliteCloudStatusSyncStore(connections), new SapSettings(SapUrl));
+
+            var first = await client.SyncAsync(CancellationToken.None);
+
+            // Maintenance is kept (flagged, with its window) instead of filtered out.
+            Assert.Equal(4, first.AddedCount);
+            Assert.Equal(0, first.ResolvedCount);
+            Assert.Equal(1, first.FilteredCount);
+            Assert.Empty(first.FailedProviders);
+            await using (var connection = connections.Create())
+            {
+                await connection.OpenAsync();
+                await using var outages = connection.CreateCommand();
+                outages.CommandText = "SELECT provider, service, description, is_resolved, external_id, status_code, is_maintenance, window_start, window_end FROM cloud_outages ORDER BY provider, id";
+                await using var reader = await outages.ExecuteReaderAsync();
+                Assert.True(await reader.ReadAsync());
+                Assert.Equal("AWS", reader.GetString(0));
+                Assert.Equal("Amazon EC2 [US-East (N. Virginia)]", reader.GetString(1));
+                Assert.True(reader.GetBoolean(3));
+                Assert.Equal("", reader.GetString(5));
+                Assert.False(reader.GetBoolean(6));
+                Assert.True(await reader.ReadAsync());
+                Assert.Equal("AWS", reader.GetString(0));
+                Assert.False(reader.GetBoolean(3));
+                Assert.True(reader.GetBoolean(6));
+                Assert.Equal(new DateTime(2099, 1, 5, 2, 0, 0), reader.GetDateTime(7));
+                Assert.Equal(new DateTime(2099, 1, 5, 4, 0, 0), reader.GetDateTime(8));
+                Assert.True(await reader.ReadAsync());
+                Assert.Equal("Microsoft 365", reader.GetString(0));
+                Assert.Equal("Microsoft 365 Service Health", reader.GetString(1));
+                Assert.Equal("Service is degraded", reader.GetString(2));
+                Assert.False(reader.GetBoolean(3));
+                Assert.Equal("m365-incident-1", reader.GetString(4));
+                Assert.Equal("investigating", reader.GetString(5));
+                Assert.True(await reader.ReadAsync());
+                Assert.Equal("SAP", reader.GetString(0));
+                Assert.Equal("SAP S/4HANA Cloud", reader.GetString(1));
+                Assert.False(reader.GetBoolean(3));
+                Assert.False(await reader.ReadAsync());
+            }
+
+            var second = await client.SyncAsync(CancellationToken.None);
+            Assert.Equal(0, second.AddedCount);
+            Assert.Equal(0, second.ResolvedCount);
+            handler.MicrosoftFeed = $"""
+                <rss><channel>
+                  <item><title>Exchange Online service restored</title><link>https://m365.example.test/1</link><description>Service restored</description><pubDate>{DateTimeOffset.UtcNow.AddMinutes(1).ToString("r", CultureInfo.InvariantCulture)}</pubDate><guid>m365-incident-1</guid><status>ServiceOperational</status></item>
+                </channel></rss>
+                """;
+            var resolved = await client.SyncAsync(CancellationToken.None);
+            Assert.Equal(0, resolved.AddedCount);
+            Assert.Equal(1, resolved.ResolvedCount);
+            await using (var connection = connections.Create())
+            {
+                await connection.OpenAsync();
+                await using (var incident = connection.CreateCommand())
+                {
+                    incident.CommandText = "SELECT is_resolved, status_code FROM cloud_outages WHERE provider='Microsoft 365' AND external_id='m365-incident-1'";
+                    await using var reader = await incident.ExecuteReaderAsync();
+                    Assert.True(await reader.ReadAsync());
+                    Assert.True(reader.GetBoolean(0));
+                    Assert.Equal("serviceoperational", reader.GetString(1));
+                }
+                await using var state = connection.CreateCommand();
+                state.CommandText = "SELECT last_attempt_at, last_success_at, last_http_status, last_error FROM microsoft_365_status_state WHERE id=1";
+                await using var stateReader = await state.ExecuteReaderAsync();
+                Assert.True(await stateReader.ReadAsync());
+                Assert.False(stateReader.IsDBNull(0));
+                Assert.False(stateReader.IsDBNull(1));
+                Assert.Equal(200, stateReader.GetInt32(2));
+                Assert.True(stateReader.IsDBNull(3));
+            }
+
+            handler.MicrosoftFeed = $"""
+                <rss><channel>
+                  <item><title>Microsoft Admin Center</title><link>https://status.cloud.microsoft/</link><description>This site is updated when service issues are preventing tenant administrators from accessing Service health in the Microsoft 365 admin center.</description><pubDate>{DateTimeOffset.UtcNow.ToString("r", CultureInfo.InvariantCulture)}</pubDate><guid>mac-status-1</guid><status>Investigating</status></item>
+                </channel></rss>
+                """;
+            var adminCenterOutage = await client.SyncAsync(CancellationToken.None);
+            Assert.Equal(1, adminCenterOutage.AddedCount);
+            Assert.Equal(0, adminCenterOutage.ResolvedCount);
+
+            handler.MicrosoftFeed = $"""
+                <rss><channel>
+                  <item><title>Microsoft Admin Center</title><link>https://status.cloud.microsoft/</link><description>This site is updated when service issues are preventing tenant administrators from accessing Service health in the Microsoft 365 admin center.</description><pubDate>{DateTimeOffset.UtcNow.AddMinutes(1).ToString("r", CultureInfo.InvariantCulture)}</pubDate><guid>mac-status-1</guid><status>Available</status></item>
+                </channel></rss>
+                """;
+            var adminCenterAvailable = await client.SyncAsync(CancellationToken.None);
+            Assert.Equal(0, adminCenterAvailable.AddedCount);
+            Assert.Equal(1, adminCenterAvailable.ResolvedCount);
+            await using (var connection = connections.Create())
+            {
+                await connection.OpenAsync();
+                await using var incident = connection.CreateCommand();
+                incident.CommandText = "SELECT is_resolved, status_code FROM cloud_outages WHERE provider='Microsoft 365' AND external_id='mac-status-1'";
+                await using var reader = await incident.ExecuteReaderAsync();
+                Assert.True(await reader.ReadAsync());
+                Assert.True(reader.GetBoolean(0));
+                Assert.Equal("available", reader.GetString(1));
+            }
+        }
+        finally
+        {
+            File.Delete(databasePath);
+        }
+    }
+
+    private sealed class SapSettings(string sapFeedUrl) : IOperationalIntegrationSettingsStore
+    {
+        public Task<OperationalIntegrationSettings> GetAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(new OperationalIntegrationSettings(
+                "", "", "", "", "", "", false, true, "", 15, 500, "", "", sapFeedUrl, new Dictionary<string, string>()));
+
+        public Task<ElasticClientSettings> GetElasticClientSettingsAsync(CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task SaveAsync(OperationalIntegrationSettingsUpdate update, int actorUserId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+    }
+
+    private sealed class FeedHandler(string awsFeed, string microsoftFeed, string sapFeed) : HttpMessageHandler
+    {
+        public string MicrosoftFeed { get; set; } = microsoftFeed;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var url = request.RequestUri?.ToString();
+            var body = url switch
+            {
+                AwsUrl => awsFeed,
+                MicrosoftUrl => MicrosoftFeed,
+                SapUrl => sapFeed,
+                _ => "<rss><channel /></rss>",
+            };
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/rss+xml"),
+            });
+        }
+    }
+}

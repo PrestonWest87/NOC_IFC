@@ -1,0 +1,28 @@
+# `NocIfc.Infrastructure/Persistence/EntityFramework/NocIfcDbContext.cs`
+
+**Source:** [`src/NocIfc.Infrastructure/Persistence/EntityFramework/NocIfcDbContext.cs`](../../../../../src/NocIfc.Infrastructure/Persistence/EntityFramework/NocIfcDbContext.cs)
+
+## Purpose
+
+The EF Core context for the shared SQLite database: one `DbSet` per application table (50) and the table, column, index, and relationship mapping. It was scaffolded from the Alembic `20261125_0025` schema and is now maintained by hand alongside migrations. Scaffolding it again would overwrite those edits.
+
+Behavior corrections that make EF match the existing data live in the partial class [`NocIfcDbContext.SqlAlchemyCompatibility.cs`](NocIfcDbContext.SqlAlchemyCompatibility.md). Entity classes are under [`Entities/`](Entities/README.md), and migrations under [`Migrations/`](Migrations/README.md).
+
+## Hand-maintained mapping decisions
+
+These were added after scaffolding and are not obvious from the entity classes:
+
+- `equipment.category` is a foreign key to `equipment_categories.key` with `ON DELETE RESTRICT`. Equipment types are administrator-managed data, so a type that is in use cannot be deleted (this replaced a fixed `CHECK`).
+- `equipment` CHECK constraints tie status to location: `MAINTENANCE` needs `CAMPUS`/`OFFSITE` or a permanent install, `DEPLOYED` needs `SITE`/`TECH`, `UNAVAILABLE` needs `OFFSITE`, and `is_permanent` needs `SITE`.
+- `resource_site_statuses` is keyed by `site_id` (not generated) and cascades on site delete. It is separate from AIOps site health.
+- `system_config.resource_home_base_site_id` is a logical reference to `monitored_locations.id` with no foreign key, because adding one would rebuild `system_config`. [`SqliteResourceStore`](../Sqlite/SqliteResourceStore.md) resets the home base when Facilities removes that site, and reads any other dangling ID as the default home base.
+- `dashboard_metric_history.recorded_hour` has a unique index: one row per hour, updated in place.
+
+## Adding or changing schema
+
+1. Edit the entity class and its mapping here (or add a new entity).
+2. Run `dotnet ef migrations add <Name> --project src/NocIfc.Infrastructure --startup-project src/NocIfc.Infrastructure --output-dir Persistence/EntityFramework/Migrations`.
+3. Review the generated SQL. SQLite rebuilds a table for most column changes, so check large tables and foreign keys.
+4. If the column needs an application-side default, add it to `contracts/column_defaults.json` (or to [`EntityDefaults.cs`](EntityDefaults.md) for a non-nullable value column whose default is not 0/false).
+
+The existing raw-SQL stores under `Persistence/Sqlite/` still read and write the same tables. Keep their SQL in step with any schema change until they move to EF.

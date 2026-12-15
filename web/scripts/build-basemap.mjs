@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { feature } from "topojson-client";
@@ -87,6 +87,12 @@ if (states.features.length !== CONTIGUOUS_STATE_FIPS.size || counties.features.l
   throw new Error(`Unexpected basemap feature counts: ${states.features.length} states, ${counties.features.length} counties.`);
 }
 
+const roads = JSON.parse(await readFile(resolve(outputDirectory, "arkansas-major-roads-v1.geojson"), "utf8"));
+if (roads.type !== "FeatureCollection" || roads.features.length < 5000
+  || roads.features.some(({ properties }) => !["S1100", "S1200"].includes(properties?.mtfcc))) {
+  throw new Error("Unexpected Arkansas major-road GeoJSON.");
+}
+
 await mkdir(outputDirectory, { recursive: true });
 await writeFile(
   resolve(outputDirectory, "conus-states-v1.geojson"),
@@ -96,4 +102,4 @@ await writeFile(
   resolve(outputDirectory, "arkansas-border-counties-v1.geojson"),
   JSON.stringify({ ...counties, source: SOURCE }),
 );
-console.log(`Built local basemap: ${states.features.length} contiguous states/DC, ${counties.features.length} Arkansas-border counties.`);
+console.log(`Built local basemap: ${states.features.length} contiguous states/DC, ${counties.features.length} Arkansas-border counties, ${roads.features.length} Arkansas primary/secondary road segments.`);

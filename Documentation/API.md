@@ -1,0 +1,828 @@
+# NOC Intelligence Fusion Center — API Reference
+
+Base URL: `http://localhost:8102/api/v1`
+WebSocket: `ws://localhost:8102/ws`
+C# OpenAPI schema: `http://localhost:8102/openapi/v1.json`
+
+The API controllers declare 252 HTTP operations: 250 under `/api/v1` plus `GET /health` and `GET /ready`. Every one is listed below (verified against the controller route attributes on 2026-12-15). Some paths are compatibility aliases kept from the Python API, for example `/rca/*` beside `/aiops/*` and the `/admin/*` user and role routes beside `/user-admin/*`. The WebSocket `/ws` is a minimal-API endpoint, not a controller operation. See [`README_DEV_C.md`](../README_DEV_C.md) for conversion history and [`CODE_REFERENCE.md`](CODE_REFERENCE.md) for the source map.
+
+## Authentication
+
+The API installs `authentication_middleware` for `/api/v1/*`. Login, invitation validation/registration, password-reset request/completion, and recovery-email verification are public. Protected routes require `Authorization: Bearer <session-token>`; query-string tokens are rejected. Sessions expire 24 hours after sign-in. Route dependencies enforce page, tab, action, role, and site-type permissions.
+
+401 responses mean the session is missing, invalid, revoked, or belongs to an inactive account; 403 responses preserve the session and return a structured permission error, for example `detail.code = "permission_denied"` with the missing `permission`. Site-scope denials use `detail.code = "site_scope_denied"`. Request binding/validation failures return HTTP 422 with a FastAPI-style `detail` error list.
+
+### GET /health and GET /ready
+
+These unauthenticated checks are mounted outside `/api/v1`. `/health` reports process liveness. `/ready` checks database readiness and returns `503` if the database cannot be queried.
+
+The C# API groups its operations into feature-scoped MVC controllers covering identity/recovery, settings, threat/regional data, dashboards/AIOps, reporting/email, Operational Email, backup/restore, and diagnostics. See [`CODE_REFERENCE.md`](CODE_REFERENCE.md) and [`src/NocIfc.Api/`](src/NocIfc.Api/) for the controller and per-file references.
+
+### POST /auth/login
+
+Request body:
+```json
+{"username": "admin", "password": "<value configured in DEFAULT_ADMIN_PASSWORD>"}
+```
+Response (200):
+```json
+{"user": {"id": 1, "username": "admin", ...}, "token": "<43-character random token>"}
+```
+
+When failed-login alerts are enabled in Settings > Application Settings, validly configured failed credentials are counted across users. Reaching the configured threshold in its 1–60 minute window claims one alert and queues a background email. Login failures return the generic `401` body `{detail:{code:"invalid_credentials",message:"Invalid credentials"}}`. More than 10 login requests per minute from one client IP return `429` with `{detail:{code:"rate_limited",message}}`.
+
+### GET /auth/register/validate?token=
+
+Public invitation validation. Returns the pending invitation details or `400` for an invalid, expired, used, or revoked token.
+
+### POST /auth/register
+
+Public body: `{token, password, full_name, job_title, contact_info, default_shift, theme}`. Password must be at least 12 characters. Completes the email-bound invitation and returns the public user object plus a new database-backed session token.
+
+### GET /auth/me
+
+Returns the authenticated user object with permissions attached. Send `Authorization: Bearer <session-token>`.
+
+### POST /auth/logout
+
+Revokes the authenticated session used for the request.
+
+### POST /auth/update-profile
+
+Body: `{full_name, job_title, contact_info, default_shift, old_password, new_password}`. The user identity comes from the authenticated session.
+
+Returns `{"status": "ok", "message": "..."}`
+
+### POST /auth/update-theme
+
+Authenticated body: `{"theme":"<supported theme name>"}`. Updates the current user's theme; invalid theme names return `400`.
+
+### POST /auth/update-clock-format
+
+Authenticated body: `{"clock_24h": true}`. Saves the current user's starting status-bar clock format (`false` is 12-hour, the default). `GET /auth/me` and login return it as `clock_24h`.
+
+### POST /auth/update-favorites
+
+Authenticated body: `{"favorites": [{"to": "/regional-grid?tab=hazards", "path": "/regional-grid", "tab": "Hazards"}]}`. Replaces the current user's sidebar **Starred** list, in order. `path` must be an app route (`/…`, not `//…`, no `?` or `#`, at most 100 characters); `to` must equal `path` or be `path?…` (at most 300); `tab` is optional (at most 100). At most 50 entries, no duplicate `to`. Invalid input returns 400 and leaves the saved list unchanged. `GET /auth/me` and login return the list as `favorites` (empty when none are saved).
+
+### POST /auth/request-recovery-email
+
+Authenticated users submit `{ "email": "person@example.com" }`. The address remains pending until a user administrator approves the request and the user verifies mailbox ownership.
+
+### POST /auth/resend-recovery-email-verification
+
+Authenticated users can request a replacement verification message for their pending recovery address. A non-pending request or resend during the five-minute cooldown returns `409`.
+
+### POST /auth/request-password-reset
+
+Public body: `{ "identifier": "username-or-approved-email" }`. Always returns a generic accepted response. Matching requests are placed in the user-administrator review queue; an approved request sends a one-hour, single-use reset link to the verified recovery email. Rate limits are 10 requests per source IP/hour and 5 per normalized identifier/hour; a matching pending request less than 30 minutes old is reused.
+
+### POST /auth/reset-password
+
+Public body: `{ "token": "...", "new_password": "..." }`. Requires at least 12 characters. Successful reset revokes all existing sessions; reset tokens are hashed, expiring, and single-use.
+
+### GET /auth/verify-recovery-email?token=
+
+Verifies an administrator-approved pending recovery-email change.
+
+## Permission Catalog (`/permissions`)
+
+### GET /permissions/catalog
+
+Returns the canonical page, tab, action, and description catalog to any authenticated caller. The Users & Roles UI loads it for role editors; role-write endpoints enforce `Action: Manage Roles` separately.
+
+## Audit Log (`/audit-log`)
+
+- `POST /audit-log/access` — authenticated SPA access event. Body: `{page, route, tab_id, tab_label, tab_permission}`; nullable tab fields are omitted for pages without tabs. The server validates that the route matches the catalog page and that the caller may open the page and any separately permissioned tab, then records `page_viewed` with the authenticated actor. Invalid route/tab data returns **422**; missing page/tab permission returns structured **403**.
+- `GET /audit-log?before_id=&limit=100&category=&actor_user_id=` — requires the `Settings & Admin` page and `Tab: Settings -> Audit Log`; built-in administrators have the normal override. Returns `{events, next_before_id}` newest first, including actor/subject identity and the structured event details. `limit` is 1–200; `before_id` is the event ID cursor returned for loading older records. `category` may repeat and keeps events in any listed category; omitted means all. Categories match event-type prefixes (`AuditLogFilter.CategoryPrefixes`): `page_views` (`page_viewed`), `email` (`operational_email_`), `resources` (`resource_`), `settings` (scheduler, operational settings/integrations, facility, asset, and email-contact/network-order directory events), and `account`, which is every other type, so new event types are never hidden. `actor_user_id` keeps one actor's events. An unknown category or non-positive ID returns **422**.
+
+The tab displays SPA-reported page/sub-tab navigation events together with existing account, recovery, resource, settings, and Operational Email change events from `account_audit_events`. Navigation telemetry records route/tab changes, not each underlying polling/API read; the actor identity always comes from the authenticated session.
+
+## User Administration (`/user-admin`)
+
+User-management routes require the Settings page, Users & Roles tab, and `Action: Manage Users`; role editing requires `Action: Manage Roles`; reset review and recovery-email approval have separate permissions. Built-in administrators retain the full-access override.
+
+- `GET /user-admin/users` — directory data including account type, email/recovery status, active state, last sign-in, and last activity.
+- `GET /user-admin/roles` — roles assignable to accounts.
+- `GET /user-admin/site-types` — current site-type choices; requires `Action: Manage Roles`.
+- `POST /user-admin/display-accounts` — email-optional display account with administrator-selected password and role.
+- `POST /user-admin/invitations` — email-required individual invitation delivered to that address.
+- `GET /user-admin/invitations`, `POST /user-admin/invitations/{invite_id}/resend`, and `DELETE /user-admin/invitations/{invite_id}` — manage pending invitations.
+- `PUT /user-admin/users/{username}/profile`
+- `PUT /user-admin/users/{username}/role`
+- `PATCH /user-admin/users/{username}/status`
+- `PATCH /user-admin/users/{username}/account-type`
+- `POST /user-admin/users/{username}/administrator-reset` — delegated managers may reset display accounts; only built-in administrators may perform assisted resets for individual accounts, including email-less individuals.
+- `POST /user-admin/users/{username}/revoke-sessions`
+- `GET /user-admin/recovery-requests` and `POST /user-admin/recovery-requests/{request_id}/decision` — decision body `{approve, reason}`.
+- `GET /user-admin/email-change-requests` and `POST /user-admin/email-change-requests/{request_id}/decision` — decision body `{approve, reason}`.
+- `GET /user-admin/role-definitions`, `POST /user-admin/roles`, and `PUT /user-admin/roles/{name}` — require `Action: Manage Roles` in addition to the router-level page/tab grants.
+
+Non-administrator role editors cannot grant pages, actions, or site types that their own role does not have and cannot assign the built-in administrator role. When updating a legacy role, existing site types that have left the live catalog can be retained or removed; new site-type grants must be current.
+
+## Dashboard Endpoints (/dashboard)
+
+### GET /dashboard/metrics
+Returns counts: high-score articles (24h), active CISA KEVs (remediation due date today or later), active hazards, unresolved cloud outages.
+
+### GET /dashboard/metric-history
+Hourly history of the four `/dashboard/metrics` values for the Operational trendlines, oldest first: `[{hour, rss_count, cve_count, hazard_count, cloud_count}]`, where `hour` is the UTC hour start (ISO 8601 with `Z`) and each count is the highest value recorded in that hour. `hours` (query, default 168, 1–720) sets the window; out of range returns 422. Needs `Tab: Dashboards -> Operational`. Hours the Worker did not sample are absent; rows are kept for 30 days.
+
+### GET /dashboard/pinned-articles
+All pinned articles, newest first.
+
+### GET /dashboard/live-articles?limit=15
+Articles with score >= 50 from last 24h, ordered by score desc.
+
+### GET /dashboard/hazards?limit=15
+
+### GET /dashboard/threat-trends?days=14
+Historical DailyThreatScore records.
+
+### GET /dashboard/internal-risk
+Latest InternalRiskSnapshot with deserialized JSON data.
+
+### GET /dashboard/internal-risk/history?days=28
+
+### GET /dashboard/executive-intel
+Runs the full CIS scoring algorithm and returns the executive grid intel.
+
+### POST /dashboard/generate-internal-risk
+Generates and saves a new InternalRiskSnapshot.
+
+### POST /dashboard/generate-unified-brief
+Spawns background thread to generate Unified Risk Brief. Returns `{"status": "started", "generation_id": "uuid"}`.
+
+### GET /dashboard/brief-generation-status?generation_id=
+Returns progress: `{stage, message, total_items, processed_items, percent}` or `{"status": "unknown"}`.
+Stage values: starting, gathering, cyber_map, phys_map, synthesizing, complete, error.
+
+### POST /dashboard/generate-global-brief and GET /dashboard/global-brief-generation-status?generation_id=
+
+Starts the US critical-infrastructure brief asynchronously and returns a generation ID. The status endpoint returns its progress record or `{"status": "unknown"}`.
+
+### POST /dashboard/generate-internal-brief and GET /dashboard/internal-brief-generation-status?generation_id=
+
+Starts the internal asset-risk brief asynchronously and returns a generation ID. The status endpoint returns its progress record or `{"status": "unknown"}`. Every asset-correlation map batch and final synthesis must succeed; failures report an error and leave the last successful brief unchanged. Previously saved failure/skeleton notices are hidden from dashboard reads and rejected by the internal-brief broadcast endpoint.
+
+### GET /dashboard/briefs
+Returns only saved dashboard briefs whose tabs the caller is allowed to view. Recognized internal-risk batch-failure/skeleton text from older generations is withheld with its timestamp.
+
+### POST /dashboard/generate-rolling-summary
+
+### POST /dashboard/generate-scoring-rationale
+Body: `{intel_data...}`
+
+### POST /dashboard/articles/toggle-pin?article_id=
+
+### POST /dashboard/articles/boost-score?article_id=&amount=15
+
+### POST /dashboard/articles/generate-bluf?article_id=
+Generates an AI BLUF summary for an article.
+
+## Threat Endpoints (/threat)
+
+### GET /threat/cves?limit=50&days_back=30
+
+### GET /threat/cloud-outages?active_only=true&days_back=7
+
+Requires `Tab: Threat Telemetry -> Cloud Services`. Returns provider status rows updated within `days_back` (1–90, else 422), plus maintenance whose window has not ended however long ago it was posted; `active_only` keeps unresolved rows. Each row has `id, provider, service, title, description, link, is_resolved, updated_at, external_id, status_code, is_maintenance, window_start, window_end, maintenance_status`. Window times are UTC (null when the notice states none). `maintenance_status` is `planned`, `in_progress`, or `completed` for maintenance and null for incidents. Maintenance is not an incident: the dashboard count, AIOps context, SitRep, Daily Fusion report, and brief inputs leave it out.
+
+### GET /threat/microsoft-365-status
+
+Requires `Tab: Threat Telemetry -> Cloud Services`. Returns public-feed freshness plus incident status for Outlook/Exchange Online, Teams, SharePoint, OneDrive, Microsoft 365 Apps, Admin Center, Entra ID, Defender, and Power Platform. A service without a matching active notice is labeled “No active incident reported”; this is not a tenant-specific connectivity check.
+
+### GET /threat/cloud-provider-config
+
+Requires `Tab: Threat Telemetry -> Cloud Services`. Returns `{"sap_configured": bool}`: whether an SAP tenant status feed is configured. The URL itself is returned only by the integration settings endpoint.
+
+### GET /threat/crime-incidents?hours_back=24&max_distance=1.0
+
+### GET /threat/articles?category=live&cat_filter=All&page=1&page_size=20&search_term=&min_score=0
+Returns `{items, total, total_pages, page}`.
+Category enum: live, pinned, low, search.
+
+### GET /threat/articles/{article_id}
+
+Returns the selected article detail. When no article exists, the handler currently returns `{"error":"Article not found"}`.
+
+### POST /threat/fetch-feeds
+Manually triggers RSS feed fetch cycle.
+
+### POST /threat/sync-cisa-kev
+
+### POST /threat/sync-cloud-status
+
+### POST /threat/fetch-crime-data
+
+### POST /threat/sync-elastic-cache?hours_back=24
+
+Returns a success result with the imported-event count; returns HTTP 502 for a sync failure and HTTP 503 when sync is skipped because Elastic is not configured. The Threat Hunting UI uses `/hunting/sync-elastic-cache`.
+
+### GET /hunting/elastic-status
+
+Requires `Tab: Reporting -> Elastic SIEM Report`. Returns `{"configured": bool}`: whether an Elasticsearch server address is set (Administration override or environment fallback). The Elastic SIEM tab uses it to show a "not set up" state and disable Sync.
+
+### POST /threat/generate-siem-triage
+Body expects `.events` key. Returns AI-generated SIEM triage summary.
+
+## Keyword Analysis Endpoints (`/keyword-analysis`)
+
+All keyword-analysis endpoints require the exact page permission `Keyword Analysis`. `POST /keyword-analysis/recategorize` also requires `Action: Trigger AI Functions`. The C# implementation on `dev` reads persisted SQLite analytics through `KeywordAnalysisController`; recategorization uses the shared C# article categorizer.
+
+### GET /keyword-analysis/overview
+
+Returns total keyword and article counts, average/minimum/maximum weights, used/unused keyword counts, and article match counts.
+
+### GET /keyword-analysis/keyword-stats?sort_by=trigger_count&order=desc&search=&limit=100
+
+Returns each matching keyword with configured weight, trigger count, and calculated score contribution. `sort_by` accepts `weight`, `trigger_count`, or `avg_score_contribution`.
+
+### GET /keyword-analysis/category-distribution?days=0
+
+Returns article counts, percentages, and average scores by category. `days=0` includes all stored articles.
+
+### GET /keyword-analysis/timeline?keyword=&days=30&interval=day
+
+Returns total articles, matched articles, match rate, and average score grouped by day or week. `days=0` includes all stored articles, matching the frontend's All Time option.
+
+### GET /keyword-analysis/keyword-articles?keyword=<word>&limit=50
+
+Returns recent articles whose persisted `keywords_found` list contains the requested keyword.
+
+### GET /keyword-analysis/score-distribution?days=0&bucket_size=10
+
+Returns score buckets and the most common category in each bucket.
+
+### GET /keyword-analysis/category-keyword-matrix?top_n=20
+
+Returns category names, the most frequently occurring keywords, and their occurrence matrix.
+
+### GET /keyword-analysis/category-details?category=<name>&days=0
+
+Returns category totals, average score, top keywords, top sources, and recent matching articles.
+
+### POST /keyword-analysis/recategorize
+
+Re-runs the article categorizer against every stored article and returns `{status, total, changed}`. Requires `Action: Trigger AI Functions`.
+
+## Regional Endpoints (/regional)
+
+### GET /regional/locations
+Cached list of all MonitoredLocation records.
+
+### GET /regional/geojson
+Returns cached GeoJSON layers plus active NWS event names and per-feed health metadata. Optional `layers` is a comma-separated subset of `spc_day1`, `spc_day2`, `spc_day3`, `nws_ar`, `nws_oos`, `usgs_ar`, and `usgs_oos`; `layers=summary` returns metadata/event names without geometry, and omitting `layers` preserves the all-layers compatibility response. Optional `bbox=west,south,east,north` scopes geometries to the WGS84 viewport while retaining complete intersecting alert polygons. CAP-expired and not-yet-effective NWS messages are omitted from active layers.
+
+### GET /regional/wildfires
+
+Returns active wildfire incidents, reported perimeters, and recent FIRMS satellite-footprint polygons from the [WFCA Fire Map](https://wfca.com/fire-map/arkansas) GeoServer, independently of the regional weather-feed response. Satellite footprints are estimated detection areas, not reported fire perimeters. Data is limited to non-stale wildfires inside Arkansas plus a projected 50-mile buffer across Louisiana, Texas, Mississippi, Missouri, Oklahoma, and Tennessee; prescribed fires are excluded. Fires at or below one acre (and their perimeters and footprints) are omitted from this response and the map; proximity alerts for those small fires are still sent to sites within one mile. The service refreshes its in-memory cache every five minutes; optional `bbox` limits returned features to the current map viewport.
+
+### POST /regional/compile-map
+Body keys: `toggles`, `selected_events`, `map_df`, optional `include_analytics`, and optional `viewport_bounds=[west,south,east,north]`. The server reads only the cached feeds needed for selected layers; full analytics requests use the full operating region. Legacy raw feed keys remain accepted for compatibility.
+Returns a 6-element array: `[layers, {}, diagnostics, toggled_affected_sites, master_affected_sites, analytics]`. Position 1 is an always-empty placeholder kept so the frontend can read the other positions by index.
+
+### GET /regional/weather-prefs
+
+### POST /regional/weather-prefs
+Authenticated body is a JSON array of alert-type strings, for example `["Tornado Warning", "Severe Thunderstorm Warning"]`. The username is taken from the session.
+
+### GET /regional/forecast?lat=34.8&lon=-92.2
+
+Requires `Tab: Regional Grid -> Atmos Weather`. `lat` and `lon` must be finite WGS84 numbers in `[-90,90]` and `[-180,180]`; invalid ranges return 422. Returns forecast periods or JSON `null` if the NWS point/forecast lookup is unavailable. Failed NWS lookups are logged and are not cached.
+
+### GET /regional/weather-alerts-log
+
+### GET /regional/site-types
+Merges default site types with DB `loc_type` values.
+
+### POST /regional/sync-hazards
+Manually triggers one centralized NWS alert poll and the slower regional hazard jobs, then clears derived caches. The response includes per-feed results; HTTP 502 indicates at least one provider failed. An NWS request inside the last 60 seconds or an active provider `Retry-After` window is reported as deferred without making another upstream request.
+
+## Shared Map Endpoints (/maps)
+
+### GET /maps/high-alert-weather-warnings
+
+Requires any page used by a map: Threat Telemetry, Regional Grid, AIOps RCA, Resource Allocation, or Settings & Admin. Returns a GeoJSON FeatureCollection of current Tornado Warning and Severe Thunderstorm Warning polygons across Arkansas and the 50-mile border corridor. Missing CAP geometry is reconstructed from county geocodes. The shared `ConusMap` overlay refreshes every 30 seconds and draws these warnings on every map.
+
+## Hunting Endpoints (/hunting)
+
+### GET /hunting/iocs?days_back=3
+Returns list of extracted IOCs with source article links.
+
+### GET /hunting/osint-pivot?ioc_type=&ioc_value=
+Returns external pivot URL (VirusTotal, Shodan, NVD, MITRE).
+
+### GET /hunting/search-articles?target=&days_back=3
+Searches article title, summary, and full content by target string. Results are deterministically ordered and capped at 30 articles.
+
+### GET /hunting/elastic-events?hours_back=24&page=1&page_size=100
+Returns a paginated view of locally cached high-severity Elastic events. Requires the Threat Hunting page and Elastic SIEM tab permission.
+
+### POST /hunting/sync-elastic-cache?hours_back=24
+Synchronizes high-severity Elastic events into the local cache. Requires the Threat Hunting page and manual sync action permission.
+
+### POST /hunting/generate-siem-triage
+Generates an AI triage summary from up to 50 bounded, flat SIEM events. Requires the Threat Hunting page and AI action permission.
+
+## RCA Endpoints (/rca)
+
+Every route requires the `AIOps RCA` page permission. Endpoints additionally require the tab and action grants listed below; site-scoped operations validate the caller's site-type access.
+
+### GET /rca/dashboard
+Requires the Active Board tab. Returns alerts, events, grid, locations, site-scoped investigation state, and per-site unresolved-alert counts. The health counts include acknowledged alerts so the map does not show a still-unresolved outage as clear.
+
+### POST /rca/investigate
+Requires: `Tab: AIOps RCA -> Active Board` and `Action: Dispatch RCA Tickets`.
+Body: `{site, is_investigating}`
+
+### POST /rca/needs-dispatch
+Requires `Tab: AIOps RCA -> Active Board` and `Action: Dispatch RCA Tickets`. Body: `{site, needs_dispatch}`. Applies or clears the persisted Needs Dispatch state on the site's active, uncorrelated alerts; setting it requires at least one active alert.
+
+### POST /rca/analyze
+Requires `Tab: AIOps RCA -> Active Board` and `Action: Run RCA Analysis`. Runs EnterpriseAIOpsEngine analysis on the caller's site-scoped alert set and returns scoped clusters, fleet events, and root causes. The global 60-day chronic-insight aggregate is included only for callers with access to all current site types.
+
+### POST /rca/acknowledge
+Body: `[alert_id, ...]`. Requires `Tab: AIOps RCA -> Active Board` and `Action: Acknowledge RCA Alerts`; the normal bearer session authorizes the request and the backend checks site scope.
+
+### POST /rca/dispatch
+Requires `Tab: AIOps RCA -> Active Board` and `Action: Dispatch RCA Tickets`. Body: `{alert_ids, is_dispatched}`; the server checks that all affected alerts are in the caller's site scope.
+
+### POST /rca/site-maintenance
+Requires `Tab: AIOps RCA -> Active Board` and `Action: Manage Site Maintenance`. Body: `{site_name, is_maint, etr, reason}` with an explicit boolean `is_maint`; when enabling, `etr` is an ISO calendar date (`YYYY-MM-DD`). The server checks site scope. Clearing maintenance also clears the stored ETR and reason.
+
+### POST /rca/generate-ticket
+Requires the Active Board tab and `Action: Dispatch RCA Tickets`. Body: `{site, priority, patient_zero, root_cause, cluster}`. Returns generated ticket text after site-scope validation.
+
+### POST /rca/send-ticket
+Requires the Active Board tab and `Action: Dispatch RCA Tickets`. Body: `{site, ticket_text, alert_ids, priority, district, sla}`; validates site and alert scope, then sends to the configured Remedyforce ticket email (Settings > Application Settings > Notification destinations). A client-supplied `recipient` is ignored; an unset ticket email returns `status: "error"` without sending. The site is marked dispatched only after successful email delivery.
+
+### GET /rca/sitrep
+Requires the Global Correlation tab, report-generation action, and access to all site types. Returns the current generated global SITREP.
+
+### POST /rca/sitrep
+Body: `{action: "refresh_briefing" | "scoring_rationale" | "security_audit"}`. Each action has a separate report/AI/RCA action grant; scoring rationale and security audit also require access to all site types.
+
+### POST /rca/clear-events
+Requires the AIOps RCA page, `Tab: Settings -> Danger Zone`, and `Action: Clear AIOps Data`. Deletes all timeline events. The Settings UI currently presents this control only to administrators; the route enforces the listed page/tab/action grants.
+
+### POST /rca/nuke-alerts
+Requires the AIOps RCA page, `Tab: Settings -> Danger Zone`, and `Action: Clear AIOps Data`. Deletes all SolarWinds alert records. The Settings UI currently presents this control only to administrators; the route enforces the listed page/tab/action grants.
+
+### POST /rca/resolve-alert?alert_id=&node_name=
+Requires the Active Board tab and `Action: Acknowledge RCA Alerts`; verifies access to the alert's site. `alert_id` selects the record to resolve; optional `node_name` is included in the operator timeline message.
+
+### POST /rca/resolve-site
+Requires the Active Board tab and `Action: Acknowledge RCA Alerts`. Body: `{site_name}`; verifies site scope, resolves every unresolved alert at the site, records the operator action when alerts were resolved, clears stale Needs Dispatch state, clears the in-memory investigating marker, and broadcasts an AIOps update. Returns a zero count when the site exists but has no unresolved alerts.
+
+## AIOps Endpoints (/aiops)
+
+Every route requires the `AIOps RCA` page permission.
+
+### GET /aiops/dashboard
+Requires the Active Board tab. Returns alerts, timeline events, and grid payload filtered by the caller's allowed site types.
+
+### GET /aiops/sitrep
+Requires the Global Correlation tab, `Action: Generate Reports`, and access to all site types. Returns a generated global SITREP.
+
+### GET /aiops/sites
+Requires the Active Board tab. Returns monitored locations with maintenance status, filtered by the caller's allowed site types (administrators receive all).
+
+### PATCH /aiops/sites/{site_id}/acknowledge
+Requires the Active Board tab and `Action: Acknowledge RCA Alerts`; acknowledges uncorrelated, unresolved alerts for the site after site-scope validation. Send the session using the normal bearer header; the middleware retains legacy query-token compatibility.
+
+## Logbook Endpoints (/logbook)
+
+### GET /logbook/roles
+
+Returns available role names for shift-logbook filters.
+
+### GET /logbook/entries?role_filter=All&start_date=&end_date=
+
+### POST /logbook/entries?role=analyst&shift_period=Morning&content=&custom_date=
+Requires Active Shift tab and `Action: Submit Shift Log`. Accepted `shift_period` values are Morning, Afternoon, Evening, or No Shift; content must be non-empty and at most 20,000 characters. The server derives author identity from the session and forces non-admin role to the caller's role.
+
+### PATCH /logbook/entries/{entry_id}
+Body: `{"is_deleted": true|false}`. Soft delete/restore; only the author, an administrator, or a caller with `Action: Manage Shift Logs` may change another user's entry.
+
+### POST /logbook/generate-summary
+Requires Active Shift tab and `Action: Generate Reports`. Body: `{role_filter, shift_period, timeframe_label, auto_append, timeframe}`. Supported timeframes are `shift`, `fullday`, and `week`; end-of-day and end-of-week include all shift periods and omit prior generated rollups. The service reads at most 200 non-deleted entries, waits up to 30 seconds for a complete LLM summary, then returns a deterministic source-based fallback with `used_fallback` and a message if the provider fails, returns partial batches, or times out.
+
+## Reporting Endpoints (/reporting)
+
+### GET /reporting/executive-intel
+Requires `Tab: Reporting -> Daily Fusion`.
+
+### GET /reporting/saved-reports
+Requires `Tab: Reporting -> Shared Library`.
+
+### GET /reporting/daily-briefings
+Requires `Tab: Reporting -> Daily Fusion`.
+
+### POST /reporting/generate-daily
+Requires Daily Fusion tab and `Action: Generate Reports`. Generates the previous-local-day fusion report via LLM and returns it; the worker's scheduled job also archives that day's report.
+
+### POST /reporting/broadcast
+Requires Daily Fusion tab and `Action: Dispatch Exec Report`. Body: `{report_date, content, recipients}`; recipient addresses are validated, comma/semicolon separated, and limited to 20.
+
+### POST /reporting/broadcast-custom
+
+Body: `{title, content, recipients}`. Requires the Report Builder tab and `Action: Dispatch Exec Report`; recipients are validated and limited to 20 addresses.
+
+### POST /reporting/save-report
+Requires Report Builder tab and `Action: Dispatch Exec Report`. Body: `{title, author, content}`.
+
+### DELETE /reporting/saved-reports/{report_id}
+Requires Shared Library tab and `Action: Dispatch Exec Report`.
+
+### POST /reporting/generate-custom
+Requires Report Builder tab and `Action: Generate Reports`. Body: `{target, days_back, objective, analyst}`.
+
+Optional `article_ids` may be provided to use selected articles instead of a text search. A successful start returns a `generation_id`.
+
+### GET /reporting/generate-custom-status?generation_id=
+
+Requires Report Builder tab. Returns custom-report progress or the completed result for the supplied generation ID. The completed/error result is removed after it is read once; state is in API-process memory.
+
+### POST /reporting/search-articles
+
+Requires Report Builder tab. Body: `{target, days_back}`. Searches up to 30 articles in title, summary, or full content; parsed terms are ORed. `days_back` must be from 1 through 30.
+
+## Settings Endpoints (/settings)
+
+### GET /settings/config
+Returns LLM and email-sender configuration. Requires the Settings page and AI & SMTP tab. It includes the SMTP relay's non-secret fields and a `smtp_password_configured` flag; the SMTP password is never returned.
+
+### GET /settings/users
+Compatibility endpoint for the user directory; requires `Tab: Settings -> Users & Roles` and `Action: Manage Users`. Unlike the newer `/user-admin/users` route it does not declare an additional router-level Settings page dependency.
+
+### GET /settings/facilities and GET /settings/rss
+
+`/settings/facilities` returns locations filtered by the current user's allowed site types (administrators receive all). `/settings/rss` returns keyword and feed data for the RSS settings view; it does not return the legacy user list.
+
+### GET /settings/email-contacts and GET /settings/network-orders
+
+Both reads require the Settings & Admin page plus their corresponding tab grant. Email Contacts returns `{fiber:[{id,name,company,email,phone,sort_order}],onpage:[{id,department,email,sort_order}]}`. Network Orders returns `{records:[{id,a_location,z_location,circuit_network_order_id,company,associated_circuit_network_order_ids,sort_order}]}`.
+
+Associated circuit IDs must reference one existing Network Orders & Circuits row. Settings replacements normalize links reciprocally; for Operational Email selection, each explicitly selected record includes only its immediate associations.
+
+## Application Settings (`/application-settings`)
+
+- `GET /application-settings` and `PUT /application-settings` — global application defaults and failed-login alert settings.
+- `GET /application-settings/integrations` — requires `Action: Manage Application Settings`; returns effective notification, Elastic, and SAP status feed (`sap_status_feed_url`) settings plus environment/database source markers. The Elastic API key value is never returned.
+- `PUT /application-settings/integrations` — saves alert destinations, Elastic settings, and the SAP status feed URL (HTTP(S), no credentials or fragment; a query string such as a tenant token is kept); writes require `Action: Manage Application Settings`. Explicit `null` resets a field to its environment value, while blank optional values disable that override.
+- `GET /application-settings/risk-scoring` and `PUT /application-settings/risk-scoring` — writes require `Action: Adjust Risk Scoring Overrides`.
+- `GET /application-settings/scheduler` — registered jobs, defaults, bounds, and current schedules.
+- `PATCH /application-settings/scheduler/jobs/{job_key}` — writes require `Action: Manage Scheduler Settings`; settings are bounded and reloaded by the worker without restart.
+
+## Admin Endpoints (/admin)
+
+### GET /admin/lists
+Returns keywords, feeds, users.
+
+### POST /admin/keywords/bulk?raw_text=
+Bulk add keywords (one per line: "word, weight").
+
+### POST /admin/feeds/bulk?raw_text=
+Bulk add feeds (one per line: "url, name").
+
+### POST /admin/keywords/import
+Administrator-only. Body: `{csv_text}` with columns `word` (required; `keyword` also accepted) and optional `weight`. Adds new words and updates the weight of existing ones (matched after lower-casing); nothing is deleted. A blank weight is 10; anything else must be a whole number from 1 to 100. Duplicate words, unknown columns, and bad rows return 422 naming the row, and nothing is saved. At most 5,000 rows. Returns `{imported_rows, added, updated}`.
+
+### POST /admin/feeds/import
+Administrator-only. Body: `{csv_text}` with columns `url` (required, HTTP(S), no credentials) and optional `name` (blank is `New Feed`). Adds new URLs and renames existing ones; nothing is deleted. Errors and limits as for keywords. Returns `{imported_rows, added, updated}`.
+
+### PATCH /admin/keywords/{keyword_id}
+Body: `{weight: N}`. Validates 1-100, force-reloads scorer.
+
+### DELETE /admin/keywords/{keyword_id}
+
+### DELETE /admin/feeds/{feed_id}
+
+### POST /admin/config
+Administrator-only compatibility endpoint for allowlisted editable `SystemConfig` fields. It saves the SMTP relay that sends all mail. The SMTP password is write-only; omit it to retain the saved value. The retired Gmail and `active_smtp_provider` fields are rejected as unsupported. It cannot write system-maintained brief/risk-state fields; the current UI uses category-specific `/application-settings/*` routes for risk scoring, application defaults, and scheduler changes.
+
+### POST /admin/config/test-email
+Body: `{"recipient":"operator@example.com"}`. Sends a short test through the saved active sender profile; requires administrator access and returns HTTP 502 when delivery fails.
+
+### GET /admin/assets/software
+Administrator-only. Returns `[{name}]`, sorted by name.
+
+### GET /admin/assets/hardware
+Administrator-only. Returns every hardware asset as an object of the importable columns (`ip_address` … `last_updated`), sorted by IP address.
+
+### POST /admin/assets/software
+Body: `{csv_body: "..."}`. Replaces all software assets. A file without a `name` column or rows returns 422 `{detail}` and changes nothing.
+
+### POST /admin/assets/hardware
+Body: `{csv_body: "..."}`. Replaces all hardware assets. A file without an `IP Address` column, without rows, or with a bad number or date returns 422 `{detail}` naming the row and changes nothing.
+
+### GET /admin/roles
+
+### POST /admin/roles
+Body: `{name, allowed_pages, allowed_actions, allowed_site_types}`
+
+### PUT /admin/roles/{name}
+Body: `{allowed_pages, allowed_actions, allowed_site_types}`
+
+### POST /admin/users
+Administrator-only compatibility path for creating a display account without email. New UI uses `/user-admin/display-accounts`.
+
+### POST /admin/registration-invites
+Body: `{username, email, role, ttl_hours}`. Email is required; the invitation is delivered to that address.
+
+### PUT /admin/users/{username}/role
+Body: `{role}`
+
+### POST /admin/users/{username}/reset-password
+Body: `{new_password}`
+
+### GET /admin/location
+
+Returns the administrator's site registry. Contact records are managed separately and are not included in this general location payload.
+
+### GET /admin/location/{location_id}/contacts
+
+Returns `{"contacts":[...]}` for the requested site; a missing site returns `404`. The route is administrator-only.
+
+### PUT /admin/location/{location_id}/contacts
+
+Administrator-only replacement request: `{"contacts":[{"name":"Duty Manager","phone":"+1 (501) 555-0100 ext 4","email":"duty@example.com"}]}`. Contact entries support up to 50 rows, with each name, phone, and email optional. Values are trimmed; fully blank entries are omitted. A blank or `null` phone/email is allowed, while nonblank emails must be one valid address (max 254 characters) and nonblank phones must use a supported international-style number format, 7–15 digits, and an optional extension. Names are limited to 128 characters and phone values to 64. Invalid fields return `422`; an empty contacts list clears the site's contacts. Contact emails remain reference text and are never selected as mail recipients.
+
+### PUT /admin/email-contacts/fiber and PUT /admin/email-contacts/onpage
+
+Administrator-only replacement endpoints for the Email Contacts tab. Fiber body: `{contacts:[{name,company,email,phone?}]}`. ONPAGE body: `{contacts:[{department,email}]}`. Each list accepts up to 250 rows, trims text, validates one email address per row and validates optional Fiber phone numbers. A rejected row returns `422` with `detail` starting `Row N:` (1-based), which the editor uses to mark that row and field. Empty lists clear that section. Successful changes create audit entries with the saved count, not contact details.
+
+### POST /admin/email-contacts/fiber/import and POST /admin/email-contacts/onpage/import
+
+Administrator-only CSV imports with JSON body `{csv_text,mode?}` (`mode` defaults to `merge`; `replace` replaces all rows in that directory). Fiber headers are `name,company,email` with optional `phone`; ONPAGE headers are `department,email`. Header names are case-insensitive. Merge updates Fiber contacts by email and ONPAGE contacts by department, preserving existing order and appending new entries. If a Fiber CSV omits the phone column, matching contacts keep their current phone; a blank phone cell clears it. CSV parsing reports row-level validation errors.
+
+### PUT /admin/network-orders
+
+Administrator-only replacement endpoint for Network Orders & Circuits. Body: `{records:[{a_location,z_location,circuit_network_order_id,company,associated_circuit_network_order_ids?}]}`; up to 250 complete rows are accepted. Associations reference other table rows by circuit/network-order ID, are reciprocal, and must point to an existing, unambiguous ID. Text is trimmed and bounded, and an empty list clears the directory.
+
+### POST /admin/network-orders/import
+
+Administrator-only CSV import with JSON body `{csv_text,mode?}` (`merge` by Circuit/Network Order ID by default, or `replace` all rows). Required headers are `a_location,z_location,circuit_network_order_id,company`; optional `Associated Circuit/Network Order IDs` contains semicolon-separated IDs. Merge preserves existing associations when the optional column is omitted. Display headers such as `A location`, `Z location`, and `Circuit/Network Order ID` are accepted. Imports are limited to 1 MB and 250 data rows.
+
+### POST /admin/location/import?mode=add|upsert|replace
+Body: array of location dicts (the Facilities & sites page also builds this array from a CSV with columns `name, loc_type, district, priority, lat, lon`). Sites are matched by exact name. `add` inserts new names only; `upsert` also updates matching sites. `replace` upserts the file and then deletes only the sites whose names are missing from it: surviving sites keep their IDs, contacts, maintenance state, and Resource Management links, and contacts of removed sites are deleted. Equipment and techs at a removed site return to the Resource Management home base (deployed equipment goes into `MAINTENANCE`), and a removed home-base site resets the home base to LR Campus; each move is audited. Rows without a name or coordinates are skipped (and therefore count as missing in `replace`). Returns `{status, mode, count}`.
+
+### PUT /admin/location?remove={id}&remove={id}
+Body: array of location records. Rows with an `id` are updated; rows without one are inserted and need `name`, `lat`, and `lon` (missing type, district, and priority default to `General`, `Central`, `P3-Moderate`; a name that already exists returns `400`). Each `remove` id is deleted the way a `replace` import deletes a missing site: its contacts and Resource Allocation status go, and equipment and techs there return to the home base (audited). Inserts, updates, and removals run in one transaction.
+
+Both location writes validate every row before saving anything: `lat` must be within -90..90, `lon` within -180..180, and a non-empty `priority` must start with `P1`–`P5` (labels such as `P3-Moderate` are kept as typed). The first failing row returns `400` with `detail` naming the row, for example `Row 2 (Site B): latitude must be between -90 and 90.` The Facilities editor applies the same rules, marks the bad cells, and does not submit.
+
+### GET /admin/backups/status
+Returns whether encrypted backups are configured, the byte limit, and the scheduled-retention policy. Key material is never returned.
+
+### GET /admin/backups
+Returns encrypted full-backup filename, kind (`Manual`, `Pre-restore safety`, or `Scheduled`), creation time, and size metadata. New pre-restore snapshots receive their own filename/category; older packages retain their original label until reclassified.
+
+### POST /admin/backups
+Creates and returns a manual encrypted full SQLite snapshot of every SQLite table. Legacy packages may contain a retired classifier artifact; it is validated but never restored. Stored database credentials are encrypted with the package; `.env` and environment variables are not included.
+
+### GET /admin/backups/{backup_id}/download
+Streams the selected encrypted `.nocbackup` package with `Cache-Control: no-store`.
+
+### POST /admin/backups/{backup_id}/download-link
+Creates a 60-second, path-scoped HttpOnly download cookie and returns a same-origin streaming URL. This lets the browser download large packages without buffering the entire backup in JavaScript or placing the session token in a URL.
+
+### DELETE /admin/backups/{backup_id}
+Deletes a manual or pre-restore safety backup. Scheduled backups are managed by the three-package retention policy and cannot be deleted through this endpoint.
+
+### GET /admin/backups/staged
+Lists encrypted staged packages with preparation state (`queued`, `preparing`, `ready`, or `error`), current preparation message/percent, and error detail when one occurs.
+
+### POST /admin/backups/staged
+Multipart upload with form field `file`, streamed without request buffering. Optional `X-Backup-Upload-Id` correlates browser diagnostics with server logs. Returns HTTP 202 after the encrypted package is saved and queued. The dedicated `restore-preparer` migrator container authenticates/decrypts it, validates the manifest/checksums/archive/SQLite integrity, applies schema migration, invalidates restored credentials in the staged copy, and persists the prepared database. The response and staged-list endpoint expose preparation progress. The database must be at Alembic head `20261125_0025` with either the canonical schema or the recognized legacy shape described in [Migration Compatibility](MIGRATION_COMPATIBILITY.md); older packages must be upgraded with the final Python-era release before migration to C#. Upload/preparation does not replace the active database.
+
+### DELETE /admin/backups/staged/{stage_id}
+Deletes a staged encrypted restore package.
+
+### POST /admin/backups/staged/{stage_id}/restore
+Starts a UI-managed restore for a prepared stage and returns HTTP 202 with a random `restore_id`. The service records durable status, announces a global restore notice, waits for backup/preparation file operations to finish, gates API requests, drains worker/webhook writes, closes WebSocket clients, creates a pre-restore safety backup, and atomically installs the prepared database. Restore phase messages and percentages are reported while the operation proceeds. On success the service removes only the restored staged package; other queued stages remain. A stage still preparing returns HTTP 409.
+
+### GET /restore-status/active
+Public status for the current restore notice. Returns `{ "active": false }` when idle; while a restore is active, returns only its state, message, and percent (no user or package details). The SPA's global restore banner uses this endpoint to show the notice to every connected user, including users who are not administrators. It checks once on page load, on window focus (at most every 30 seconds), and immediately when any API call returns `503` with `code: "restore_in_progress"`; it polls every 1.5 seconds only while a restore is active, so idle tabs do not repeatedly call this endpoint.
+
+### POST /restore-status
+Body: `{"restore_id":"<value returned by the restore request>"}`. Returns restore state and progress for up to 24 hours. The random ID is a status capability so progress remains available after the restored database revokes the caller's prior session. It exposes status only, not database contents or package paths.
+
+The `database_backup` scheduler job creates a full encrypted snapshot every Sunday at 00:00 `America/Chicago` and keeps the latest three scheduled snapshots. Backup-management and restore-start operations are administrator-only. See [Maintenance](MAINTENANCE.md#restore-and-disaster-recovery) for the UI workflow and offline fallback.
+
+### GET /admin/backup
+Returns the legacy configuration backup containing keywords, feeds, monitored locations, and node aliases. This is a four-collection logical backup, not a full database snapshot.
+
+### POST /admin/restore
+Body: legacy backup data dict. Adds records that are not already present for those four collections.
+
+### GET /admin/export-all
+Exports the supported application-model subset, including site contacts. It excludes session, failed-login, invitation, recovery-request/token, account-audit, and scheduler-job configuration tables, so it is not a complete database backup. The export is administrator-only and may contain password hashes, site contact details, and stored integration credentials; protect it as sensitive data.
+
+### POST /admin/import-all
+Body: JSON export data for supported models; set `"_merge": true` in the body to skip duplicate IDs. With the default `"_merge": false`, non-empty supported tables are cleared before inserting their supplied rows.
+
+### POST /admin/upload-db
+Accepts a `.db` upload and imports table rows into the current database. It does not replace the SQLite database file; make a file-level backup and stop other writers before using this administrative import.
+
+### DELETE /admin/record?model_name=&record_id=
+Generic record deletion.
+
+### POST /admin/nuke
+Body: `{tables: ["CloudOutage", "MonitoredLocation", "Article", "ExtractedIOC", "FeedSource", "Keyword"]}`. Other names are ignored by the service. This is a limited table-clear helper, not a full database reset. Clearing `MonitoredLocation` returns Resource Management equipment and techs at those sites to the home base and resets the home base to LR Campus, as for a replace import.
+
+### POST /admin/nuke/crime
+Deletes all crime data.
+
+### POST /admin/nuke/weather
+Wipes all weather/hazard/GeoJSON data.
+
+### POST /admin/maintenance
+Runs database maintenance (dedup, purge old data).
+
+## LLM Endpoints (/llm)
+
+### POST /llm/test-connection
+Body: `{llm_provider, llm_endpoint, llm_api_key?, llm_model_name}`. Tests the selected OpenAI-compatible, Ollama OpenAI-compatible, Ollama native, or vLLM provider using its corresponding request and response format. The test is administrator-only and uses a 30-second timeout. A blank API key reuses the saved key only when the selected provider matches the saved provider.
+
+### POST /llm/executive-weather-brief
+Body: `{analytics, p1_at_risk}`. Generates weather brief.
+
+## Operational Email Endpoints (/operational-email)
+
+Every route requires the `Operational Email` page grant. That page grant covers template use, immediate sending, scheduling/cancellation, and delivery history. Updating shared template defaults and managing signatures additionally requires the built-in administrator role. All sends use the configured active global sender profile; callers cannot supply a From address.
+
+### GET /operational-email/templates
+
+Returns the eleven templates, message fields, saved defaults, each template's `routing` (`manual`, `to_only`, `onpage_directory`, `company_contacts`, `fiber_outage`, `fiber_follow_up`, or `maintenance_follow_up`) and `circuit_scoped_bcc` flag, sender address, active sender provider/readiness (`smtp_provider`, `smtp_enabled`), current Central abbreviation, latest Global Dashboard shift analysis and timestamp, and attachment limits. Templates include Maintenance Notification, Fiber Maintenance Notification, Maintenance Start, Maintenance Complete, technician dispatch, Fiber Outage, Fiber Outage ONPAGE, linked follow-up/resolution, After-Hours ONPAGE, and Morning Report.
+
+### GET /operational-email/reference-data
+
+Returns Fiber contacts and Network Orders/Circuit IDs by default. Add `include_onpage=true` only for the After-Hours ONPAGE or Fiber Outage ONPAGE composer to include ONPAGE department contacts. This route requires the `Operational Email` page grant.
+
+### PUT /operational-email/templates/{template_key}
+
+Administrator-only update of `default_subject`, `default_body`, `default_to`, `default_cc`, and `default_bcc` for Operational Email templates. Fiber Outage without selected circuits defaults To to the active Global From address; selected circuits route each company's mapped Fiber contacts to To and Global From to Cc. Grouped outage follow-ups use each successful source company's recipients; single-message sources retain Global From To behavior. Fiber Maintenance To is company-matched Fiber contacts; Global From is always included in Cc alongside the editable administrator default and per-message Cc. Fiber Outage ONPAGE Cc uses Global From and its To list comes from ONPAGE contacts, so those routing defaults cannot be edited here. Maintenance Complete and Maintenance Start have administrator-configurable Cc defaults, combined with source Cc on linked compositions and editable by the sender. Template text accepts only placeholders defined for that template. Morning Report body is fixed to the live shift-analysis source. Page-authorized users can still edit other composed messages without changing shared defaults.
+
+### GET /operational-email/signatures
+
+Lists active administrator-configured signatures so page users can choose an active signature, the administrator default, or no signature.
+
+### GET /operational-email/signatures/manage
+
+Administrator-only list of active and inactive signatures for signature management and reactivation.
+
+### POST /operational-email/signatures
+
+Administrator-only create operation: `{name, content, is_active?, is_default?}`. Signature content is plain text, at most 4,000 characters, and can be selected by Operational Email page users.
+
+### PUT /operational-email/signatures/{signature_id} and DELETE /operational-email/signatures/{signature_id}
+
+Administrator-only update of signature name/text/active/default state. DELETE deactivates the signature; it does not remove existing message records. Selecting a new default clears the prior default.
+
+### POST /operational-email/send
+
+Body: `{template_key, to, cc?, bcc?, subject?, body?, fields?, attachments?, maintenance_notice_id?, source_email_id?, signature_id?, use_default_signature?}`. Sends are snapshotted with delivery outcome. Fiber Maintenance and selected-circuit Fiber Outage sends return aggregate status and per-company delivery results; those schedules create one schedule per selected company. BCC is supported by all templates except After-Hours ONPAGE and Fiber Maintenance. The searchable Fiber-contact BCC selector appears only on Fiber Outage and Fiber Outage Resolution. For Fiber Outage, ONPAGE, and linked outage messages, BCC copies include circuit/network-order details only when the recipient's Fiber-contact company matches the circuit company. Other BCC recipients receive a separate copy with those fields blank and the rest of the message retained; this applies to immediate and scheduled delivery. Mapped contacts route to company-specific To and are not automatically copied to BCC. Fiber Maintenance requires selected configured Network Order/Circuit records and a Fiber contact for each selected company; it creates one message per company, puts only that company's mapped contacts in To, always copies active Global From on Cc, adds configured default Cc, and allows per-message Cc edits. Each message includes only that company's selected circuits, with each ID paired on its line with the A/Z locations. Contact names/phones are not automatically inserted into message text. The same company-specific snapshots are created for scheduled sends. Fiber Maintenance and selected-circuit Fiber Outage previews are read-only and rendered separately per company from shared defaults. Fiber Outage requires an operator-entered Location; Network Orders/Circuit IDs are optional. Without configured circuits, its To defaults to Global From. Fiber Outage ONPAGE sends selected ONPAGE contacts to To and the active Global From address on Cc. BCC addresses are SMTP envelope recipients and do not appear in visible headers. Attachments are accepted only for Morning Report, up to five files, 5 MiB per file, and 20 MiB combined.
+
+Maintenance Start and Maintenance Complete require a successfully sent Maintenance Notification or Fiber Maintenance Notification via `source_email_id` (Maintenance Complete also accepts legacy `maintenance_notice_id`). Linked start/complete messages inherit source details and recipients, with editable Cc and preserved BCC. Maintenance Complete carries Network Orders/Circuit IDs and paired A/Z locations from Fiber Maintenance into its fields and message. A grouped Fiber Maintenance source appears once and creates one Start/Complete message per company with a successful original delivery. Fiber follow-up and resolution templates accept `source_email_id` for a successfully sent Fiber Outage message. Fiber Outage ONPAGE is a one-shot page and cannot be a source; earlier follow-ups already linked to an ONPAGE message remain in history. A grouped Fiber Outage source appears once and creates one update/resolution per company with a successful original delivery, retaining each company's source recipients and circuit subset. Single-message source routing remains unchanged.
+
+Circuit-filtered BCC-only copies use the active Global From address in To; selected BCC recipients remain hidden in the SMTP envelope. Circuit-free copies are consolidated to one per BCC address per grouped send occurrence, including linked follow-ups. Company-scoped circuit filtering also applies to grouped Fiber Maintenance Start/Complete BCC copies, retaining MOP and other non-circuit details.
+
+The HTML alternative bolds Network Orders/Circuit IDs found in structured message fields; the plain-text alternative is preserved.
+
+Operational Email date/time fields are exposed as calendar controls. Maintenance notifications include a ticket title, date/time pickers, Risk (`None`, `Low`, `Medium`, or `High`), Disruption (`Non-Disruptive`, `Potentially Disruptive`, or `Disruptive`), a required Department performing the change selector (`IT Network` or `The Network Operations Center`), and one optional Expected impact field combining operational and departmental effects. Planned maintenance windows use `MM/DD/YY HH:MM AM/PM` in the application timezone with the current CST/CDT label; other date/time fields use that format and append a timezone suffix where their template includes one. Fiber Maintenance includes MOP Type (`Demand`, `Standard`, or `Emergency`) and Expected impact. Fiber Outage requires an operator-entered Location; Network Orders/Circuit IDs are optional. Application Timezone is set automatically and is not an editable compose field. Fiber Maintenance and Maintenance Start label their combined details field Network Orders/Circuit IDs and A/Z locations; other Fiber templates use Network Orders/Circuit IDs. Fiber Outage no longer asks for Estimated restoration or Requested action; follow-up messages may still include an updated restoration estimate.
+
+Fiber outage updates and resolution messages may be sent repeatedly and remain linked to their original ticket. Grouped Maintenance and Fiber Outage sources are listed once; linked messages fan out once per company with a successful original delivery. Linked outage BCC copies preserve circuit details only for matching contact companies and retain the remaining message for other contacts. Fiber Maintenance and its linked Maintenance Start/Complete messages keep each circuit ID paired with its A/Z locations on a separate line. Other templates offer multi-select contact lookup plus editable recipient fields. After-Hours ONPAGE offers multi-select ONPAGE contacts for To and has no Cc/Bcc fields. Morning Report body is the latest `SystemConfig.rolling_summary` shift analysis from Global Dashboards, refreshed before delivery; it is sent as stored, without a date, window, title, or executive-summary wrapper.
+
+Selecting a Network Order/Circuit includes only that record's immediate associated circuits; associations of auto-included circuits are not followed. Operators can unselect an immediate association or select another circuit explicitly to include its own direct associations. Matching configured IDs pasted into the details field follow the same one-level rule.
+
+Fiber Outage ONPAGE accepts optional free-text `rcount`, `maps_url`, and `closest_hand_hole` fields; their values appear in the message body. Fiber Outage Follow-up and Resolution no longer ask for Current status or Current service status.
+
+Selected signature name/content, recipients, message fields, and attachments are snapshotted when a send or schedule is created. A scheduled Morning Report refreshes only its shift-analysis source at delivery time.
+
+### POST /operational-email/schedule
+
+Same message body as `/send`, plus `schedule`:
+
+- One-time: `{schedule_type: "once", scheduled_at: "<timezone-aware ISO 8601>"}`.
+- Daily: `{schedule_type: "daily", recurrence_time: "HH:MM", timezone: "America/Chicago"}`.
+- Weekly: `{schedule_type: "weekly", recurrence_time: "HH:MM", recurrence_weekday: 0..6, timezone: "America/Chicago"}`, where Monday is 0 and Sunday is 6.
+
+The server stores a message/signature/attachment snapshot. The worker processes schedules every minute; recurrence uses Central wall-clock time and observes daylight-saving changes. A scheduled Morning Report refreshes only its source shift analysis at delivery time; its signature and other scheduled content remain snapshotted.
+
+### GET /operational-email/scheduled
+
+Lists pending, recurring, and currently processing email schedules.
+
+### DELETE /operational-email/scheduled/{email_id}
+
+Cancels a pending one-time or recurring send. A delivery attempt already in progress returns `409`.
+
+### GET /operational-email/history?limit=100
+
+Returns recent delivery attempts, outcomes, recipients, subject, sender, and attachment names. `limit` is bounded to 1–250.
+
+### GET /operational-email/history/{delivery_id}
+
+Returns the full stored message and recipient snapshot for one delivery attempt.
+
+### GET /operational-email/maintenance-notices?limit=100
+
+Lists successfully sent Maintenance and Fiber Maintenance notifications available to Maintenance Start and Maintenance Complete compositions; each grouped Fiber Maintenance delivery batch appears once.
+
+### GET /operational-email/fiber-outages?limit=100
+
+Lists successfully sent Fiber Outage records available as sources for linked progress updates and resolution notices; each grouped Fiber Outage batch appears once.
+
+## Resource Allocation Endpoints (/resources)
+
+Equipment (mobile generators, static generators, replacement equipment), field technicians, fiber sites, and the home base. Every route requires the `Resource Allocation` page grant. Create, update, and delete require `Action: Manage Resources`; the `/assignment` routes require `Action: Allocate Resources` or `Action: Manage Resources`; setting the home base requires the built-in administrator role. Every write is time-stamped (`updated_at`, `updated_by`) and recorded in `account_audit_events` with the before and after values (`resource_equipment_created|updated|deleted|returned`, `resource_personnel_created|updated|deleted|returned`, `resource_home_base_updated`). Errors: **404** unknown ID, **422** invalid body or unknown `site_id`/`tech_id`. Request bodies reject unknown fields. Enum values are case-insensitive and returned upper case. Timestamps are UTC ISO-8601.
+
+The `CAMPUS` location kind means the **home base**: the monitored site an administrator selects, or LR Campus when none is set. Responses resolve it to the current home base name.
+
+### GET /resources/home-base and PUT /resources/home-base
+GET returns `{site_id, name}` (`site_id` null and `name` `LR Campus` when unset). PUT (administrator) takes `{site_id}`, a monitored site ID or `null` to reset to LR Campus, and returns the same shape. If the home-base site is later removed by a site import or Danger Zone clear, the setting resets to LR Campus.
+
+### GET /resources/sites
+Fiber sites for the allocation map and site pickers: monitored sites whose `loc_type` contains `fiber` (case-insensitive), limited to the caller's allowed site types (administrators see all) and ordered by name. Each row is `{id, name, lat, lon, loc_type, status, status_updated_at, status_updated_by}`. `status` is the single current Resource Allocation site status (`DOWN`, `GOOD`, or `DEGRADED`). An operator-set status overrides equipment-derived status until a health-relevant equipment or carried-equipment location change; that change recalculates the same status from onsite `FAILED` equipment and `DEPLOYED` permanent installs. `status_updated_by` is the operator for a manual override and null for an automatic recalculation; a site with no status row and no equipment trigger reads as `GOOD`. Resource Allocation never reads AIOps alerts, priorities, or maintenance, and AIOps never reads this status.
+
+### PUT /resources/sites/{id}/status
+`Action: Allocate Resources` or `Action: Manage Resources`. Body `{status}`: `DOWN`, `GOOD`, or `DEGRADED` (any case). Sets the single status manually, overriding equipment-derived status until a relevant equipment change recalculates it. Returns the site row above. 404 when the site is not a fiber site the caller can see; 422 for any other status. Each change is audited (`resource_site_status_updated`).
+
+### GET /resources/equipment-categories
+Page grant. Equipment types in list order: `[{key, label, sort_order, item_count}]`. Equipment stores the `key`; every picker, filter, breakdown, and the readiness brief show the `label`.
+
+### POST /resources/equipment-categories, PUT /resources/equipment-categories/{key}, DELETE /resources/equipment-categories/{key}
+Administrator. `POST` body `{label}` (required, at most 64 characters) adds a type at the end of the list and returns 201 with the type. Its key is derived from the label: upper case, other characters as `_`, at most 32 characters. `PUT` body `{label}` renames a type; the key stays, so items keep their type. `DELETE` removes a type no equipment uses. 422 for a duplicate key or label (any case), a label with no letter or digit, or deleting a type in use; 404 for an unknown key. Each change is audited.
+
+### GET /resources/readiness-brief
+Page grant. Returns `{content, generated_at}`: the latest readiness brief as Markdown and when it was generated, both `null` before the first one.
+
+### POST /resources/readiness-brief/generate and GET /resources/readiness-brief/status
+`POST` needs `Action: Allocate Resources` or `Action: Manage Resources`. It starts an LLM readiness brief in the background ([`ReadinessBriefCommands`](src/NocIfc.Application/Features/Resources/ReadinessBriefCommands.md)) and returns `{status: "started", generation_id}`. `GET .../status?generation_id=` (page grant) returns the progress record `{stage, message, total_items, processed_items, percent, error}` (stages `gathering`, `synthesizing`, then `complete` or `error`), or `{status: "unknown"}`. The brief covers all equipment, all techs, and every fiber site. Generation fails when AI is disabled, when there is nothing to report, or when the model returns an error or nothing; a failure keeps the previous brief. A database restore in progress also refuses to start one.
+
+### PUT /resources/equipment/{id}/assignment and PUT /resources/personnel/{id}/assignment
+Allocation changes; `Action: Allocate Resources` or `Action: Manage Resources`. Equipment body: `{status, status_description, location_kind?, site_id?, tech_id?, offsite_custodian?}`; personnel body: `{status, site_kind?, site_id?}`. Name, category, email, and phone stay as recorded, and the same validation as the full update applies. Equipment keeps `is_permanent` only while it stays at the same site; moving it elsewhere clears the flag. Returns the updated record.
+
+### GET /resources/equipment
+Returns every equipment item ordered by name: `{id, name, category, status, status_description, is_permanent, location, created_at, updated_at, updated_by}`. `location` is `{kind, label, site_kind, site_id, site_name, tech_id, tech_name, offsite_custodian}`:
+
+| `kind` | Meaning | Filled fields |
+|---|---|---|
+| `CAMPUS` | At the home base | `site_kind: "CAMPUS"`, `site_id` (home-base site, or null for LR Campus), `site_name` (home base name) |
+| `SITE` | At a monitored site | `site_id`, `site_name` |
+| `TECH` | Held by a tech | `tech_id`, `tech_name`, and the tech's **current** `site_kind`/`site_id`/`site_name`, resolved at read time |
+| `OFFSITE` | Controlled by someone else (vendor, other owner) | `offsite_custodian` |
+
+`label` is display text such as `LR Campus`, `Pine Bluff Sub`, `Pine Bluff Sub (permanently installed)`, `With Pat Tech (LR Campus)`, or `Offsite: Acme Rental`.
+
+### POST /resources/equipment and PUT /resources/equipment/{id}
+`Action: Manage Resources`. Body: `{name, category, status, status_description, location_kind?, site_id?, tech_id?, offsite_custodian?, is_permanent?}`. `category` is an equipment-type key (any case); an unknown type is 422. `location_kind` defaults to `CAMPUS`. Only the field for the chosen kind is kept (`site_id` for `SITE`, `tech_id` for `TECH`, `offsite_custodian` for `OFFSITE`) and it is required. `is_permanent` marks equipment permanently installed at its site and requires `SITE`. `status` is `READY`, `DEPLOYED`, `MAINTENANCE`, `FAILED` (degraded past recovery), or `UNAVAILABLE` (in an outside custodian's ownership). `READY` and `FAILED` are allowed anywhere; `DEPLOYED` requires `SITE` or `TECH`; `MAINTENANCE` requires `CAMPUS` or `OFFSITE`, or a permanent install (serviced in place); `UNAVAILABLE` requires `OFFSITE`. `name` ≤ 128, `status_description` ≤ 4,000, `offsite_custodian` ≤ 255 characters. `status_description` is required except for `READY`, where a blank value is stored as an empty string. POST returns **201** with the equipment item; PUT returns 200.
+
+### DELETE /resources/equipment/{id}
+`Action: Manage Resources`. Returns `{status: "ok"}`.
+
+### GET /resources/personnel
+Returns every tech ordered by name: `{id, name, email, phone, status, site_kind, site_id, site_name, created_at, updated_at, updated_by}`. For `CAMPUS`, `site_name` is the home base name and `site_id` the home-base site (null for LR Campus).
+
+### POST /resources/personnel and PUT /resources/personnel/{id}
+`Action: Manage Resources`. Body: `{name, email?, phone?, status, site_kind?, site_id?}`. `status` is `AVAILABLE`, `EN_ROUTE`, `COMMITTED`, or `OFF_DUTY`. `site_kind` (`CAMPUS`, the home base, by default; or `SITE`) and `site_id` identify the tech's associated location; changing status does not change location. `site_id` is required for `SITE` and dropped otherwise. `name` ≤ 128 characters. At least one of `email` (a single address, ≤ 254) and `phone` (digits, optional leading `+`, common separators, 7–15 digits, optional extension, ≤ 64) is required; blank values are stored as null. Moving a tech moves the reported location of all equipment they hold.
+
+### POST /resources/equipment/import and POST /resources/personnel/import
+`Action: Manage Resources`. Body: `{csv_text}` (≤ 1,000,000 characters, ≤ 1,000 data rows, with a header row). Adds and updates records; nothing is deleted. An equipment row whose `category` is not an existing type key rejects the whole file. Equipment columns: `id, name, category, status, status_description, location_kind, site, tech, offsite_custodian, is_permanent` (`name`, `category`, `status`, `status_description` required). Personnel columns: `id, name, email, phone, status, site` (`name`, `status` required). Columns may appear in any order; headers ignore case and fold punctuation to `_`; unknown or duplicate columns are refused. `site` and `tech` are names (any case); a blank or `CAMPUS` site is the home base. `is_permanent` takes `true/false`, `yes/no`, or `1/0`. A row with an `id` updates that record; otherwise a unique name match (any case) updates it and no match adds one. A record may appear once per file. A leading apostrophe before `=`, `+`, `-`, or `@` (added by the Admin export) is removed. Every row is validated, with the same rules as the create/update routes, and its site and tech resolved before anything is written; the first bad row rejects the file with **422** `CSV row N: …`. Returns `{imported_rows, added, updated}`. Administration → Facilities & sites → **Resource Allocation data** exports these columns, so an exported file re-imports as updates.
+
+### DELETE /resources/personnel/{id}
+`Action: Manage Resources`. Equipment the tech holds returns to the home base first: deployed items go into `MAINTENANCE` with an explanatory status description, other statuses are kept, and each move is audited as `resource_equipment_returned`.
+
+## Email Endpoints (/email)
+
+### POST /email/regional-sitrep
+Body: `{to, analytics, p1_at_risk, briefing, analyst_notes}`. Sends the Regional Grid Executive SitRep. `analytics` is the compile-map analytics object (at most 50,000 characters); the server builds the HTML body and the `weather-posture.svg` and `weather-breakdown.csv` attachments, HTML-encodes supplied labels, and renders `briefing` (≤ 20,000 characters) and `analyst_notes` (≤ 10,000) as safe Markdown. Up to 20 recipients. Requires the Regional Grid page and `Action: Send Email`. Returns `{status, message}`; validation failures return 422.
+
+### POST /email/hazard-sitrep
+Body: `{to, sites: [{site, priority, hazard, severity}]}` with at most 50 rows. Sends the server-built severe-weather hazard table to up to 20 recipients. Requires the Regional Grid page and `Action: Send Email`.
+
+The former generic `POST /email/send`, which accepted caller-built HTML and attachment bytes, was removed.
+
+### POST /email/broadcast-brief
+Body: `{email}`. Sends the current unified brief via email; requires the Global Dashboards or Reporting page and `Action: Dispatch Exec Report`.
+
+### POST /email/broadcast-global-brief
+Body: `{email}`. Sends the current global threat brief via email (red header, US CI focus); requires either the Global Dashboards or Reporting & Briefings page and `Action: Dispatch Exec Report`.
+
+### POST /email/broadcast-internal-brief
+Body: `{email}`. Sends the last complete internal asset risk brief via email (purple header, asset risk focus); known batch-failure/skeleton output is rejected. Requires either the Global Dashboards or Reporting & Briefings page and `Action: Dispatch Exec Report`.
+
+## WebSocket
+
+Connect to `ws://localhost:8102/ws?token=<session-token>` (or `wss` through HTTPS). The user must have the `AIOps RCA` page and `Tab: AIOps RCA -> Active Board` grants. Dashboard pushes are filtered by allowed site types, and the connection is periodically revalidated so revoked sessions or grants are closed.
+
+Receives JSON messages with type `dashboard_update` every 10 seconds containing alerts, timeline events, grid outages, per-site unresolved-alert counts, and alert count.
+
+Send only authorized JSON object commands. `INVESTIGATING_UPDATE` and `RCA_UPDATE` both require `Action: Dispatch RCA Tickets`; investigating-site commands are additionally checked against sender and recipient site scope. The server treats `RCA_UPDATE` as a resynchronization request, not a database action.
+
+
+## `GET /api/v1/system/status`
+
+Signed-in session required. Returns `checked_at`, `maintenance`, `database` (`ok`/`unavailable`), `worker` and `webhook` (`{ status: ok|paused|stale|unknown, state, updated_at }` from the heartbeats those processes publish; stale after 30 s), `websocket_clients`, and `backup`: `null`, or `{ kind: manual|scheduled|pre-restore, started_at }` while any process writes a full backup, plus `ai_enabled` and `email_enabled` (the AI & integrations switches; `null` when the database is unavailable). Used by the frontend status bar and backup marquee, and by pages that disable AI-generation and email-send buttons (with an explanatory tooltip) while those switches are off; Operational Email schedules can still be saved.
