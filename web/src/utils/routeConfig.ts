@@ -1,5 +1,5 @@
 import {
-  BookOpen, Boxes, ChartLine, FileText, Globe, LayoutDashboard, Mail, Map, Radio, Settings, ShieldCheck,
+  BookOpen, Boxes, Cable, ChartLine, FileText, Globe, LayoutDashboard, Mail, Map, Radio, Settings, ShieldCheck,
   type LucideIcon,
 } from "lucide-react";
 
@@ -35,6 +35,7 @@ export const NAV_GROUPS: { label: string; routes: PageRoute[] }[] = [
     routes: [
       { path: "/threat-hunting", page: "Threat Hunting & IOCs", icon: ShieldCheck, load: () => import("../pages/ThreatHuntingPage").then(m => ({ default: m.ThreatHuntingPage })) },
       { path: "/aiops-rca", page: "AIOps RCA", icon: Radio, load: () => import("../pages/AiopsRcaPage").then(m => ({ default: m.AiopsRcaPage })) },
+      { path: "/fiber-incidents", page: "Fiber Incident Console", icon: Cable, load: () => import("../pages/FiberIncidentPage").then(m => ({ default: m.FiberIncidentPage })) },
       { path: "/shift-logbook", page: "Shift Logbook", icon: BookOpen, load: () => import("../pages/ShiftLogbookPage").then(m => ({ default: m.ShiftLogbookPage })) },
       { path: "/reporting", page: "Reporting & Briefings", icon: FileText, load: () => import("../pages/ReportingPage").then(m => ({ default: m.ReportingPage })) },
       { path: "/operational-email", page: "Operational Email", icon: Mail, load: () => import("../pages/OperationalEmailPage").then(m => ({ default: m.OperationalEmailPage })) },

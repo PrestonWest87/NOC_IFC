@@ -1,3 +1,6 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using NocIfc.Application.Abstractions.FiberIncidents;
 using NocIfc.Application.Abstractions.Settings;
 using NocIfc.Application.Features.Identity;
 
@@ -60,6 +63,27 @@ public sealed record OperationalIntegrationSettingsUpdate(
     string? CrimeAlertEmail,
     string? SapStatusFeedUrl,
     IReadOnlySet<string> ProvidedFields);
+
+public sealed record GisLinkDefinition(string Id, string Name, string EndpointUrl, string SchemaJson);
+
+public sealed record GisLinkSettingsStorage(string? LinksJson, bool SharedCredentialConfigured);
+
+public sealed record GisLinkSettingsUpdate(
+    IReadOnlyList<GisLinkDefinition> Links,
+    string? SharedCredentialJson,
+    bool CredentialProvided);
+
+public sealed record GisLinkSettingsEntry(
+    string Id,
+    string Name,
+    string EndpointUrl,
+    string SchemaJson,
+    bool IsEnabled,
+    FiberNetworkLinkStatus Status);
+
+public sealed record GisLinkSettingsView(
+    IReadOnlyList<GisLinkSettingsEntry> Links,
+    bool SharedCredentialConfigured);
 
 public sealed class OperationalIntegrationSettingsCommands(IOperationalIntegrationSettingsStore settings)
 {
@@ -228,4 +252,232 @@ public sealed class OperationalIntegrationSettingsCommands(IOperationalIntegrati
             throw new ArgumentException($"{field} must be no longer than {maximum} characters.");
         }
     }
+}
+
+public sealed class GisLinkSettingsCommands(
+    IOperationalIntegrationSettingsStore settings,
+    IGisLinkStatusStore linkStatuses)
+{
+    public const int MaximumLinksJsonLength = 1_000_000;
+    public const int MaximumCredentialJsonLength = 8_192;
+
+    private static readonly string[] AllowedFeatureEndpoints =
+    [
+        "https://gis.aecc.com/arcgis/rest/services/Fiber/CrescentLink_Layer/FeatureServer/3",
+        "https://gis.aecc.com/arcgis/rest/services/Fiber/CrescentLink_Layer/FeatureServer/0",
+    ];
+
+    public async Task<GisLinkSettingsView> GetAsync(CancellationToken cancellationToken)
+    {
+        var stored = await settings.GetGisLinkSettingsAsync(cancellationToken);
+        var links = DeserializeLinks(stored.LinksJson);
+        var statuses = linkStatuses.GetStatuses(links.Select(link => link.Id))
+            .ToDictionary(status => status.LinkId, StringComparer.Ordinal);
+        var entries = links.Select(link => new GisLinkSettingsEntry(
+            link.Id,
+            link.Name,
+            link.EndpointUrl,
+            link.SchemaJson,
+            IsEnabled: true,
+            statuses.GetValueOrDefault(link.Id) ?? NotVerified(link.Id))).ToArray();
+        return new GisLinkSettingsView(entries, stored.SharedCredentialConfigured);
+    }
+
+    public Task<string?> GetCredentialJsonForProviderAsync(CancellationToken cancellationToken) =>
+        settings.GetGisCredentialJsonAsync(cancellationToken);
+
+    public async Task SaveAsync(
+        GisLinkSettingsUpdate update,
+        int actorUserId,
+        string updatedBy,
+        CancellationToken cancellationToken)
+    {
+        var links = ValidateLinks(update.Links);
+        var linksJson = SerializeLinks(links);
+        if (linksJson.Length > MaximumLinksJsonLength)
+        {
+            throw new ArgumentException($"gis_links_json must be no longer than {MaximumLinksJsonLength} characters.");
+        }
+
+        var credentialJson = update.CredentialProvided
+            ? ValidateCredentialJson(update.SharedCredentialJson)
+            : null;
+        await settings.SaveGisLinkSettingsAsync(
+            linksJson,
+            credentialJson,
+            update.CredentialProvided,
+            updatedBy,
+            actorUserId,
+            cancellationToken);
+
+        foreach (var link in links)
+        {
+            linkStatuses.Reset(link.Id);
+        }
+    }
+
+    private static IReadOnlyList<GisLinkDefinition> ValidateLinks(IReadOnlyList<GisLinkDefinition> links)
+    {
+        if (links.Count > AllowedFeatureEndpoints.Length)
+        {
+            throw new ArgumentException("No more than two GIS feature links are allowed.");
+        }
+
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var endpoints = new HashSet<string>(StringComparer.Ordinal);
+        var normalized = new List<GisLinkDefinition>(links.Count);
+        foreach (var link in links)
+        {
+            var id = link.Id.Trim();
+            var name = link.Name.Trim();
+            var endpointUrl = link.EndpointUrl.Trim();
+            if (id.Length == 0 || name.Length == 0)
+            {
+                throw new ArgumentException("Each GIS link requires an id and display name.");
+            }
+            if (!ids.Add(id))
+            {
+                throw new ArgumentException("GIS link ids must be unique.");
+            }
+            if (!AllowedFeatureEndpoints.Contains(endpointUrl, StringComparer.Ordinal))
+            {
+                throw new ArgumentException("GIS feature endpoint must exactly match an approved v1 HTTPS layer URL.");
+            }
+            if (!endpoints.Add(endpointUrl))
+            {
+                throw new ArgumentException("Each approved GIS feature endpoint may appear only once.");
+            }
+
+            var normalizedLink = link with { Id = id, Name = name, EndpointUrl = endpointUrl };
+            ValidateSchema(normalizedLink);
+            normalized.Add(normalizedLink);
+        }
+        return normalized;
+    }
+
+    private static void ValidateSchema(GisLinkDefinition link)
+    {
+        using var document = ParseJson(link.SchemaJson, "schemaJson");
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object
+            || !root.TryGetProperty("sourceWkid", out var sourceWkid)
+            || sourceWkid.ValueKind != JsonValueKind.Number
+            || !sourceWkid.TryGetInt32(out var wkid)
+            || wkid != 26915
+            || !root.TryGetProperty("fields", out var fields)
+            || fields.ValueKind != JsonValueKind.Object)
+        {
+            throw new ArgumentException("schemaJson must contain sourceWkid 26915 and a fields object.");
+        }
+
+        var roles = link.EndpointUrl.EndsWith("/3", StringComparison.Ordinal)
+            ? new[] { "featureId", "displayName", "pointKind" }
+            : new[] { "featureId", "spanId", "displayName", "measuredLengthM" };
+        foreach (var role in roles)
+        {
+            if (!fields.TryGetProperty(role, out var sourceField)
+                || sourceField.ValueKind != JsonValueKind.String
+                || string.IsNullOrWhiteSpace(sourceField.GetString()))
+            {
+                throw new ArgumentException($"schemaJson.fields.{role} must name a source field.");
+            }
+        }
+
+        if (link.EndpointUrl.EndsWith("/3", StringComparison.Ordinal))
+        {
+            if (!root.TryGetProperty("pointKindValues", out var pointKindValues)
+                || pointKindValues.ValueKind != JsonValueKind.Object
+                || !pointKindValues.EnumerateObject().Any())
+            {
+                throw new ArgumentException("schemaJson.pointKindValues must map owner-confirmed source subtype codes.");
+            }
+            foreach (var mapping in pointKindValues.EnumerateObject())
+            {
+                if (mapping.Value.ValueKind != JsonValueKind.String
+                    || mapping.Value.GetString() is not ("SPLICE_POINT" or "HANDHOLE"))
+                {
+                    throw new ArgumentException("schemaJson.pointKindValues values must be SPLICE_POINT or HANDHOLE.");
+                }
+            }
+        }
+        else if (fields.GetProperty("measuredLengthM").GetString() != "meters")
+        {
+            throw new ArgumentException("The sdm_Cable measuredLengthM mapping must use the authoritative meters field.");
+        }
+    }
+
+    private static string? ValidateCredentialJson(string? value)
+    {
+        if (value is null)
+        {
+            return null;
+        }
+        if (value.Length > MaximumCredentialJsonLength)
+        {
+            throw new ArgumentException($"gis_credential_json must be no longer than {MaximumCredentialJsonLength} characters.");
+        }
+        using var document = ParseJson(value, "sharedCredentialJson");
+        if (document.RootElement.ValueKind != JsonValueKind.Object)
+        {
+            throw new ArgumentException("sharedCredentialJson must be a JSON object or null.");
+        }
+        return document.RootElement.GetRawText();
+    }
+
+    private static JsonDocument ParseJson(string value, string field)
+    {
+        try
+        {
+            return JsonDocument.Parse(value);
+        }
+        catch (JsonException)
+        {
+            throw new ArgumentException($"{field} must contain valid JSON.");
+        }
+    }
+
+    private static string SerializeLinks(IReadOnlyList<GisLinkDefinition> links)
+    {
+        var stored = links.Select(link => new StoredGisLink(
+            link.Id,
+            link.Name,
+            link.EndpointUrl,
+            ParseJsonElement(link.SchemaJson))).ToArray();
+        return JsonSerializer.Serialize(stored);
+    }
+
+    private static JsonElement ParseJsonElement(string value)
+    {
+        using var document = JsonDocument.Parse(value);
+        return document.RootElement.Clone();
+    }
+
+    private static IReadOnlyList<GisLinkDefinition> DeserializeLinks(string? linksJson)
+    {
+        if (string.IsNullOrWhiteSpace(linksJson))
+        {
+            return [];
+        }
+        if (linksJson.Length > MaximumLinksJsonLength)
+        {
+            throw new InvalidOperationException("Stored GIS link configuration exceeds its size limit.");
+        }
+
+        var stored = JsonSerializer.Deserialize<List<StoredGisLink>>(linksJson)
+            ?? throw new InvalidOperationException("Stored GIS link configuration is invalid.");
+        return stored.Select(link => new GisLinkDefinition(
+            link.Id,
+            link.Name,
+            link.EndpointUrl,
+            link.Schema.GetRawText())).ToArray();
+    }
+
+    private static FiberNetworkLinkStatus NotVerified(string linkId) =>
+        new(linkId, GisLinkStatus.NotVerified, null, null, null, null);
+
+    private sealed record StoredGisLink(
+        [property: JsonPropertyName("id")] string Id,
+        [property: JsonPropertyName("name")] string Name,
+        [property: JsonPropertyName("endpoint_url")] string EndpointUrl,
+        [property: JsonPropertyName("schema")] JsonElement Schema);
 }

@@ -14,6 +14,7 @@ public sealed class ApplicationSettingsController(
     ApplicationSettingsCommands settings,
     RiskScoringCommands riskScoring,
     OperationalIntegrationSettingsCommands integrations,
+    GisLinkSettingsCommands gisLinks,
     SchedulerSettingsCommands scheduler) : ControllerBase
 {
     [HttpGet]
@@ -99,6 +100,40 @@ public sealed class ApplicationSettingsController(
         catch (ArgumentException exception)
         {
             return BadRequest(new { detail = exception.Message });
+        }
+    }
+
+    [HttpGet("gis-links")]
+    public async Task<IActionResult> GetGisLinks(CancellationToken cancellationToken)
+    {
+        var user = AuthenticatedUserContext.GetUser(HttpContext);
+        if (user is null)
+        {
+            return Unauthorized(new { detail = new { code = "unauthenticated", message = "Not authenticated" } });
+        }
+
+        return Ok(GisLinkSettingsResponse.From(await gisLinks.GetAsync(cancellationToken)));
+    }
+
+    [HttpPut("gis-links")]
+    [RequireAction("Action: Manage Application Settings")]
+    public async Task<IActionResult> UpdateGisLinks(
+        [FromBody] GisLinksUpdateRequest request,
+        CancellationToken cancellationToken)
+    {
+        var user = AuthenticatedUserContext.GetUser(HttpContext);
+        if (user is null)
+        {
+            return Unauthorized(new { detail = new { code = "unauthenticated", message = "Not authenticated" } });
+        }
+        try
+        {
+            await gisLinks.SaveAsync(request.ToUpdate(), user.Id, user.Username, cancellationToken);
+            return Ok(new { status = "updated" });
+        }
+        catch (ArgumentException exception)
+        {
+            return UnprocessableEntity(new { detail = exception.Message });
         }
     }
 

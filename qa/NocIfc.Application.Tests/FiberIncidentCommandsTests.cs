@@ -1,0 +1,253 @@
+using NocIfc.Application.Abstractions.FiberIncidents;
+using NocIfc.Application.Abstractions.Settings;
+using NocIfc.Application.Features.FiberIncidents;
+using NocIfc.Domain.FiberIncidents;
+using NocIfc.Domain.Identity;
+using NocIfc.Domain.Settings;
+using Xunit;
+
+namespace NocIfc.Application.Tests;
+
+public sealed class FiberIncidentCommandsTests
+{
+    [Fact]
+    public async Task UnavailableGisCreatesPendingIncidentWithCircuitAndCrewSnapshots()
+    {
+        var store = new CaptureIncidentStore();
+        var provider = new StubNetworkProvider(FiberNetworkFixtures.UnavailableRoute());
+        var command = CreateCommands(store, provider);
+
+        await command.CreateAsync(ValidInput(), Actor(), CancellationToken.None);
+
+        Assert.Equal(1, store.CreateCount);
+        Assert.Equal("PENDING", store.Incident!.RouteState);
+        Assert.Equal("PENDING", store.Route!.RouteState);
+        Assert.Equal(new DateTime(2026, 12, 15, 15, 0, 0, DateTimeKind.Utc), store.Incident.StartedAtUtc);
+        Assert.Equal("SPL-100", store.Incident.StartSpliceId);
+        Assert.Equal("SPL-220", store.Incident.EndSpliceId);
+        Assert.Equal("NO-22", Assert.Single(store.Circuits).CircuitNetworkOrderId);
+        var crew = Assert.Single(store.Crews);
+        Assert.Equal("CONTRACTOR", crew.CrewType);
+        Assert.Equal("FiberCo", crew.CompanyName);
+        Assert.Equal("Lead 7", crew.LeadName);
+        Assert.Equal("lead@fiber.example", crew.Email);
+    }
+
+    [Theory]
+    [InlineData(FiberNetworkFailure.InvalidRoute)]
+    [InlineData(FiberNetworkFailure.Disconnected)]
+    [InlineData(FiberNetworkFailure.Ambiguous)]
+    public async Task ConfirmedInvalidOrAmbiguousRouteIsNotSaved(FiberNetworkFailure failure)
+    {
+        var store = new CaptureIncidentStore();
+        var provider = new StubNetworkProvider(FiberNetworkResult<FiberNetworkRoute>.Failed(failure, "route_invalid"));
+        var command = CreateCommands(store, provider);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => command.CreateAsync(ValidInput(), Actor(), CancellationToken.None));
+
+        Assert.Equal(0, store.CreateCount);
+    }
+
+    [Fact]
+    public async Task ConnectedRouteSnapshotsProvenanceAndRejectsBrokenSpanOrder()
+    {
+        var store = new CaptureIncidentStore();
+        var route = FiberNetworkFixtures.ConnectedRoute();
+        var command = CreateCommands(store, new StubNetworkProvider(FiberNetworkResult<FiberNetworkRoute>.Success(route)));
+
+        await command.CreateAsync(ValidInput(), Actor(), CancellationToken.None);
+
+        Assert.Equal("READY", store.Incident!.RouteState);
+        Assert.Equal("fixture-revision-1", store.Incident.RouteSourceRevision);
+        Assert.Equal(2, route.Spans.Count);
+        Assert.Equal(4_000, store.Route!.TotalMeasuredLengthM);
+
+        var brokenRoute = route with { Spans = [route.Spans[0], route.Spans[1] with { FromNodeId = "OTHER" }] };
+        var brokenStore = new CaptureIncidentStore();
+        var brokenCommand = CreateCommands(brokenStore,
+            new StubNetworkProvider(FiberNetworkResult<FiberNetworkRoute>.Success(brokenRoute)));
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => brokenCommand.CreateAsync(ValidInput(), Actor(), CancellationToken.None));
+        Assert.Equal(0, brokenStore.CreateCount);
+    }
+
+    [Fact]
+    public async Task ContactMethodAndPhoneAreValidatedBeforeCallingGis()
+    {
+        var provider = new StubNetworkProvider(FiberNetworkFixtures.UnavailableRoute());
+        var command = CreateCommands(new CaptureIncidentStore(), provider);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => command.CreateAsync(
+            ValidInput() with { OnSiteContactPhone = null, OnSiteContactEmail = null }, Actor(), CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => command.CreateAsync(
+            ValidInput() with { OnSiteContactPhone = "not a phone" }, Actor(), CancellationToken.None));
+
+        Assert.Equal(0, provider.TraceCalls);
+    }
+
+    [Fact]
+    public async Task CrewCreationRequiresKnownTypeAndContractorCompany()
+    {
+        var commands = new FiberIncidentResponseCommands(new CaptureIncidentStore(),
+            new StubNetworkProvider(FiberNetworkFixtures.UnavailableRoute()));
+
+        await Assert.ThrowsAsync<ArgumentException>(() => commands.CreateCrewIdentityAsync(
+            new CreateIncidentCrewIdentityInput("UNKNOWN", null, "Crew", null, null, null), Actor(), CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => commands.CreateCrewIdentityAsync(
+            new CreateIncidentCrewIdentityInput("CONTRACTOR", " ", "Crew", null, null, null), Actor(), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task AdditionalRouteStaysUnavailableUntilGisIsVerified()
+    {
+        var commands = new FiberIncidentResponseCommands(new CaptureIncidentStore(),
+            new StubNetworkProvider(FiberNetworkFixtures.UnavailableRoute()));
+
+        var error = await Assert.ThrowsAsync<FiberIncidentUnavailableException>(() => commands.AddRouteAsync(
+            1, "SPL-100", "SPL-220", Actor(), CancellationToken.None));
+
+        Assert.Equal("gis_unavailable", error.ErrorCode);
+    }
+
+    [Fact]
+    public async Task TimelineCommandRejectsEmptyOrOversizedNotes()
+    {
+        var commands = new FiberIncidentTimelineCommands(new CaptureIncidentStore());
+
+        await Assert.ThrowsAsync<ArgumentException>(() => commands.AddNoteAsync(1, "  ", Actor(), CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => commands.AddNoteAsync(1, new string('x', 20_001), Actor(), CancellationToken.None));
+    }
+
+    private static FiberIncidentCommands CreateCommands(CaptureIncidentStore store, StubNetworkProvider provider) =>
+        new(store, provider, new StubDirectoryStore());
+
+    private static CreateFiberIncidentInput ValidInput() => new(
+        new DateTimeOffset(2026, 12, 15, 9, 0, 0, TimeSpan.FromHours(-6)),
+        "North Substation",
+        "River Crossing",
+        "SPL-100",
+        "SPL-220",
+        "NOC Operator",
+        "501-555-0101",
+        null,
+        [3],
+        [new InitialIncidentCrewInput("CONTRACTOR", "FiberCo", "Crew 7", "Lead 7", "lead@fiber.example", "501-555-0102")]);
+
+    private static AuthenticatedUser Actor() => new(5, "operator", "analyst", [], [], []);
+
+    private sealed class StubNetworkProvider(FiberNetworkResult<FiberNetworkRoute> result) : IFiberNetworkProvider
+    {
+        public int TraceCalls { get; private set; }
+        public Task<FiberNetworkResult<FiberNetworkRoute>> TraceRouteAsync(FiberRouteQuery query, CancellationToken cancellationToken)
+        {
+            TraceCalls++;
+            return Task.FromResult(result);
+        }
+        public Task<FiberNetworkResult<FiberNetworkLayer>> GetLayerAsync(FiberNetworkBounds bounds, CancellationToken cancellationToken) =>
+            Task.FromResult(FiberNetworkResult<FiberNetworkLayer>.Failed(FiberNetworkFailure.Unavailable, "fixture_no_layer"));
+        public IReadOnlyList<FiberNetworkLinkStatus> GetLinkStatuses() => [];
+    }
+
+    private sealed class CaptureIncidentStore : IFiberIncidentStore
+    {
+        public int CreateCount { get; private set; }
+        public FiberIncident? Incident { get; private set; }
+        public IncidentRouteSnapshot? Route { get; private set; }
+        public IReadOnlyList<IncidentCircuitSnapshot> Circuits { get; private set; } = [];
+        public IReadOnlyList<IncidentCrewIdentity> Crews { get; private set; } = [];
+
+        public Task<FiberIncidentDetail?> GetAsync(int incidentId, CancellationToken cancellationToken) =>
+            Task.FromResult<FiberIncidentDetail?>(null);
+
+        public Task<IReadOnlyList<FiberIncidentBoardRecord>> GetActiveBoardAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<FiberIncidentBoardRecord>>([]);
+
+        public Task<IReadOnlyList<IncidentCrewIdentity>> GetCrewIdentitiesAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<IncidentCrewIdentity>>([]);
+
+        public Task<IncidentCrewIdentity> CreateCrewIdentityAsync(IncidentCrewIdentity crew, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task<FiberIncidentDetail> AssignCrewAsync(int incidentId, int crewIdentityId, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task<FiberIncidentDetail> UpdateCrewMilestoneAsync(int incidentId, int assignmentId, string milestone, DateTime milestoneAtUtc, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task<FiberIncidentDetail> AddRouteAsync(int incidentId, IncidentRouteSnapshot route, FiberNetworkRoute networkRoute, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task<FiberIncidentDetail> RestoreRangeAsync(int incidentId, int routeSnapshotId, string startSpliceId, string endSpliceId, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task<FiberIncidentDetail> AddNoteAsync(int incidentId, string body, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task<IReadOnlyList<IncidentCommunicationDetail>> GetCommunicationsAsync(int incidentId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<IncidentCommunicationDetail>>([]);
+
+        public Task<IncidentCommunicationDetail?> GetCommunicationAsync(int incidentId, int communicationId, CancellationToken cancellationToken) =>
+            Task.FromResult<IncidentCommunicationDetail?>(null);
+
+        public Task<IncidentCommunicationDetail> CreateCommunicationAsync(IncidentCommunication communication, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task<IncidentCommunicationDetail> UpdateCommunicationAsync(int incidentId, IncidentCommunication communication, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task<IReadOnlyList<IncidentCommunicationDelivery>> BeginCommunicationSendAsync(int incidentId, int communicationId, IReadOnlyList<IncidentCommunicationDelivery> deliveries, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task<IncidentCommunicationDetail> CompleteCommunicationDeliveryAsync(int incidentId, int communicationId, int communicationDeliveryId, string status, int? operationalEmailId, int? deliveryId, DateTime? sentAtUtc, string? failureDetail, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task<IReadOnlyList<FiberIncident>> GetHistoryAsync(int? beforeId, int limit, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<FiberIncident>>([]);
+
+        public Task<IncidentArtifact?> GetArtifactAsync(int incidentId, CancellationToken cancellationToken) =>
+            Task.FromResult<IncidentArtifact?>(null);
+
+        public Task<FiberIncidentDetail> CloseIncidentAsync(int incidentId, DateTime expectedUpdatedAtUtc, bool confirmUnrestored, string? closureReason, string closureBrief, DateTime closedAtUtc, IncidentArtifact artifact, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task<IncidentArtifact> SaveArtifactRetryAsync(int incidentId, IncidentArtifact artifact, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task RecordArtifactRetryUnavailableAsync(int incidentId, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task<FiberIncidentDetail> CreateAsync(
+            FiberIncident incident,
+            IReadOnlyList<IncidentCircuitSnapshot> circuits,
+            IReadOnlyList<IncidentCrewIdentity> initialCrewIdentities,
+            IncidentRouteSnapshot initialRoute,
+            FiberNetworkRoute? route,
+            AuthenticatedUser actor,
+            CancellationToken cancellationToken)
+        {
+            CreateCount++;
+            Incident = incident;
+            Route = initialRoute;
+            Circuits = circuits;
+            Crews = initialCrewIdentities;
+            return Task.FromResult(new FiberIncidentDetail(incident, [initialRoute], [], [], [], circuits, [], []));
+        }
+    }
+
+    private sealed class StubDirectoryStore : ISettingsReferenceDirectoryStore
+    {
+        public Task<IReadOnlyList<NetworkOrderCircuitEntry>> GetNetworkOrdersAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<NetworkOrderCircuitEntry>>(
+                [new NetworkOrderCircuitEntry(3, "North Substation", "River Crossing", "NO-22", "FiberCo", [], 0)]);
+        public Task<IReadOnlyList<FiberEmailContactEntry>> GetFiberAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<FiberEmailContactEntry>>([]);
+        public Task<IReadOnlyList<FiberEmailContactEntry>> ReplaceFiberAsync(IReadOnlyList<FiberEmailContactValue> contacts, int actorUserId, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<OnpageEmailContactEntry>> GetOnpageAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<OnpageEmailContactEntry>>([]);
+        public Task<IReadOnlyList<OnpageEmailContactEntry>> ReplaceOnpageAsync(IReadOnlyList<OnpageEmailContactValue> contacts, int actorUserId, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<NetworkOrderCircuitEntry>> ReplaceNetworkOrdersAsync(IReadOnlyList<NetworkOrderCircuitValue> records, int actorUserId, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+    }
+}

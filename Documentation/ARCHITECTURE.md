@@ -46,7 +46,7 @@ The API uses MVC controllers grouped by feature and `[ApiController]` validation
 
 The authenticated WebSocket is `/ws`. It checks AIOps Active Board permission at connection time and revalidates the session and grants while connected. The browser currently passes its session token in the query string for the WebSocket handshake; operators must account for URL logging in the surrounding proxy configuration.
 
-The current route comparison reports 214 C# operations against 219 historical Python operations. The five removed operations belong to the retired classifier/feedback feature; there are no other method/path gaps.
+The OpenAPI schema is generated from the currently registered C# controllers. The historical route comparison against Python is a one-time conversion record; its comparator was removed with the retired Python tooling.
 
 ## Worker scheduling
 
@@ -61,6 +61,8 @@ The webhook host bounds payload size and validates configured HMAC/timestamp hea
 ## External integrations and data flow
 
 The Worker polls RSS feeds, CISA KEV, Microsoft/cloud status, crime, NWS/SPC/USGS/wildfire sources, telemetry, and Elastic. The API and Worker share provider-aware LLM and email implementations through `NocIfc.Infrastructure`. Saved source values and database overrides are resolved centrally; secrets are written through settings APIs and are not returned in normal settings reads.
+
+Fiber Incident Console adds incident-scoped SQLite snapshots, a three-second active-board query, a viewport-scoped roadless fiber map, company-grouped Operational Email updates, and closure/KMZ archives. Its GIS settings and adapter remain fail-closed until the GIS owner confirms authentication, approved network destinations, and authoritative route tracing; the current unverified provider makes no outbound requests.
 
 See [Data Flows](DATA_FLOWS.md), [Trigger and Action Flows](TRIGGER_ACTION_FLOWS.md), and the source-mirrored pages under `Documentation/src/` for the detailed callers and side effects.
 

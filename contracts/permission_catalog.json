@@ -46,6 +46,11 @@
       "description": "Allocation board and equipment/field technician tracking."
     },
     {
+      "key": "Fiber Incident Console",
+      "route": "/fiber-incidents",
+      "description": "Coordinate fiber outages, restoration, and incident history."
+    },
+    {
       "key": "Settings & Admin",
       "route": "/admin",
       "description": "Application administration, user access, and audit history."
@@ -136,6 +141,26 @@
       "key": "Action: Manage Resources",
       "group": "Resource Allocation",
       "description": "Add, edit, and delete equipment and technician records."
+    },
+    {
+      "key": "Action: Create Fiber Incidents",
+      "group": "Fiber Incident Console",
+      "description": "Open a fiber incident and record its initial route and contacts."
+    },
+    {
+      "key": "Action: Manage Fiber Incidents",
+      "group": "Fiber Incident Console",
+      "description": "Coordinate crews, update incidents, and record fiber restoration."
+    },
+    {
+      "key": "Action: Close Fiber Incidents",
+      "group": "Fiber Incident Console",
+      "description": "Close incidents and retry closure artifact generation."
+    },
+    {
+      "key": "Action: Send Fiber Incident Updates",
+      "group": "Fiber Incident Console",
+      "description": "Prepare, review, and send incident updates to affected parties."
     },
     {
       "key": "Action: Adjust Risk Scoring Overrides",

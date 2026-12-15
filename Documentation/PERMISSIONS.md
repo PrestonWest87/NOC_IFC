@@ -21,6 +21,7 @@ The built-in `admin` and `administrator` role names receive the administrator ov
 | `Regional Grid` | `/regional-grid` | Regional map, weather, and hazard analytics |
 | `Threat Hunting & IOCs` | `/threat-hunting` | IOC search, article pivots, and cached Elastic events |
 | `AIOps RCA` | `/aiops-rca` | Infrastructure alerts, correlation, and response |
+| `Fiber Incident Console` | `/fiber-incidents` | Fiber outage response, crews, restoration, updates, and archive |
 | `Shift Logbook` | `/shift-logbook` | Shift notes and handoff history |
 | `Reporting & Briefings` | `/reporting` | Reports, briefings, and report library |
 | `Operational Email` | `/operational-email` | Operational email templates, sends, schedules, and history |
@@ -94,6 +95,10 @@ The built-in `admin` and `administrator` role names receive the administrator ov
 | `Action: Manage Roles` | Create roles and edit permission grants |
 | `Action: Review Account Recovery Requests` | Approve or deny password-reset requests |
 | `Action: Approve Recovery Email Changes` | Approve or deny recovery-email changes |
+| `Action: Create Fiber Incidents` | Create an active fiber incident |
+| `Action: Manage Fiber Incidents` | Assign crews, record milestones/notes, add connected routes, and restore spans |
+| `Action: Send Fiber Incident Updates` | Create, review, and send company-scoped incident updates |
+| `Action: Close Fiber Incidents` | Close incidents and retry KMZ generation |
 | `Action: Trigger AI Functions` | **Legacy compatibility grant.** New operations use narrower action grants where available. |
 
 `Action: Trigger AI Functions` remains a recognized legacy key. Current routes still use it for BLUF generation, SIEM triage, keyword recategorization, and scoring-rationale actions. It does not replace the narrower `Action: Generate Reports`, email, scheduler, risk, user, or recovery grants.
@@ -105,6 +110,7 @@ Bootstrap behavior is defined in `src/core/bootstrap.py`:
 - **`admin`** receives all page, action, and tab keys plus the current default/database site-type catalog. The runtime administrator override also applies to the `administrator` role name.
 - **`analyst`** is seeded with operational pages except Settings & Admin and Operational Email, the non-Settings operational tab grants, a selected operational action set, and the current site-type catalog. The one-time permission-catalog migration resets the built-in analyst role to this baseline and conservatively replaces the legacy AI grant on other roles; later startups do not union grants.
 - **`viewer`** receives Global Dashboards and Regional Grid, with the Operational dashboard and Geospatial Map tabs, and the current site-type catalog.
+- **`analyst`** and existing custom roles do not receive Fiber Incident Console or its mutation actions automatically; administrators assign the page and the specific create/manage/send/close actions needed.
 - **`user-admin`** receives Settings & Admin, the Users & Roles tab, user management, password-reset review, and recovery-email approval grants; it has no site-type grants or Audit Log access unless an administrator grants that tab.
 
 Custom roles are not broadened on normal startup. Role creation validates grants against the current catalog. Delegated role editors cannot grant permissions or site types they do not hold, cannot assign administrator/elevated user-administration roles, and cannot edit the built-in administrator role. Existing legacy site-type grants can be retained or removed during an edit; new site-type grants must be in the live catalog.
@@ -121,6 +127,7 @@ Custom roles are not broadened on normal startup. Role creation validates grants
 | Page/tab/action | Router and handler dependencies check exact catalog keys. A 401 means no valid active session; a 403 means the session is valid but a required grant is missing. |
 | Operational Email | Every `/operational-email/*` route requires the `Operational Email` page grant. Shared template-default updates also require an administrator role; sending, scheduling, cancellation, and message-level edits have no separate action grant. |
 | Resource Allocation | Every `/resources/*` route requires the `Resource Allocation` page grant. Equipment and personnel create/update/delete require `Action: Manage Resources`; the `/assignment` routes require `Action: Allocate Resources` or `Action: Manage Resources`; `PUT /resources/home-base` requires an administrator role. |
+| Fiber Incident Console | Every `/fiber-incidents/*` route requires the Fiber Incident Console page grant. Create, manage-response, send-update, and close/retry routes additionally require their respective action grants. AIOps and Operational Email page grants do not substitute for these feature grants. |
 | Email Contacts | Directory reads require the Settings & Admin page and `Tab: Settings -> Email Contacts`; Fiber/ONPAGE contact replacements require an administrator role. |
 | Network Orders & Circuits | Directory reads require the Settings & Admin page and `Tab: Settings -> Network Orders & Circuits`; table replacement requires an administrator role. |
 | Legacy administrator API | The `/api/v1/admin/*` router requires the built-in administrator role. New delegated user and application-settings routes use finer-grained grants. |

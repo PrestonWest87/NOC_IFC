@@ -12,7 +12,7 @@ This guide explains the current browser workspace. Available pages, tabs, site t
 
 ## Navigation
 
-The sidebar contains up to ten pages: Global Dashboards, Threat Telemetry, Regional Grid, Threat Hunting & IOCs, AIOps RCA, Shift Logbook, Reporting & Briefings, Operational Email, Keyword Analysis, and Settings & Admin. The sidebar hides pages not granted to your account. Pages can also contain tabs that are separately permissioned.
+The sidebar lists the workspace pages granted to your account, including Global Dashboards, Threat Telemetry, Regional Grid, Threat Hunting & IOCs, AIOps RCA, Fiber Incident Console, Resource Allocation, Shift Logbook, Reporting & Briefings, Operational Email, Keyword Analysis, and Settings & Admin. Pages can also contain tabs that are separately permissioned.
 
 Select the star beside the page title to add the current page or tab to **Starred** at the top of the sidebar; select it again to remove it. Starred views are saved on your account. To reorder them, open **Starred** and drag a star onto another, or highlight one with the arrow keys and press Alt+↑ or Alt+↓. Press **Ctrl+K** (**⌘K** on a Mac) anywhere to open quick search: type part of a page, tab, or starred view name (for example `grid haz` or `users`), use the arrow keys, and press Enter to go there. It lists only the pages and tabs your account can open.
 
@@ -112,6 +112,18 @@ Acknowledgement marks alerts correlated and removes them from the uncorrelated a
 
 Available controls are separately permissioned: RCA analysis, acknowledgement/Mark Site Up, dispatch/ticket email, investigation, and maintenance. An acknowledged alert is not the same as a resolved alert. Root-cause analysis needs `Action: Run RCA Analysis`; without it, incidents show their alerts and status but no root cause. The map offsets co-located sites with connector spokes.
 
+## Fiber Incident Console (`#/fiber-incidents`)
+
+Fiber Incident Console requires the `Fiber Incident Console` page grant. Use **Add incident** to capture the start time, A/Z locations and splice IDs, an on-site contact method, optional Network Orders/Circuits, and optional initial crews. The incident is saved even when GIS is unavailable; its route is marked pending and no route is inferred from proximity.
+
+The active board refreshes every 3 seconds. Summary cards show active incidents, unique active-span length (in miles and kilometers), measurement completeness, and deployed/dispatched crews. The selected incident rotates every 10 seconds; select a row or map span to focus/open the incident details. Map colors show unrepaired (red), partially restored (yellow), and fully restored (green) work. Overlapping incidents can be selected independently from the board rows.
+
+- **Manage response** (`Action: Manage Fiber Incidents`): create/assign stable AECC or contractor identities, record dispatch/on-site/work milestones in Central time, add an additional GIS-confirmed connected route, restore a splice-to-splice range, and append timeline notes. Milestone timestamps must be nondecreasing. Circuit and GIS span values are snapshotted for history.
+- **Send updates** (`Action: Send Fiber Incident Updates`): create and edit a factual draft, review each company-specific message and recipient group, then send through the shared Operational Email sender. Each company receives only its own circuit details. Partial/failed groups remain in delivery history and only failed groups are retried.
+- **Close** (`Action: Close Fiber Incidents`): close an incident with all spans restored, or explicitly confirm unresolved work and enter a closure reason. Closure saves a factual brief and KMZ state; a GIS/export failure does not undo closure. Closed incidents move to **Incident History**. Download a ready KMZ or ask an authorized closer to retry an unavailable/failed artifact.
+
+GIS links are configured in Administration → Application settings. Settings saves do not contact GIS. Live GIS calls remain disabled until the GIS owner confirms authentication, approved destinations, and authoritative route tracing; until then the map reports unavailable and new incidents remain pending.
+
 ## Shift Logbook (`#/shift-logbook`)
 
 **Active shift** shows today's log. Add notes with Morning, Afternoon, Evening, or No shift (which takes a date); Ctrl+Enter adds the entry. Identity comes from the signed-in user and non-administrators cannot assign another role. **Draft from AIOps** appends a line for each active correlated outage. **History** (separate grant) searches a date range, grouped by day; administrators can filter by role and export the visible entries as CSV.
@@ -141,6 +153,8 @@ Circuit-filtered BCC copies use the configured Global From address in To; the se
 The same company match applies to linked Fiber Maintenance Start/Complete notices: other or unlisted BCC contacts keep the message and MOP information, but receive no circuit/network-order details.
 
 For company-grouped sends and schedules, circuit-free copies are consolidated so each unmatched BCC address receives one copy per occurrence, not one per company.
+
+**Fiber Incident Update** is the shared Operational Email sender template used by the Fiber Incident Console. Create and send it from the incident's update panel so company grouping, exact recipient snapshots, the incident timeline, and retryable delivery outcomes stay linked to that incident.
 
 - **Maintenance Notification** records a ticket title, site/service, planned-work window, Risk (None/Low/Medium/High), Disruption (Non-Disruptive/Potentially Disruptive/Disruptive), a required Department performing the change (`IT Network` or `The Network Operations Center`), and one optional Expected impact box for operational and departmental effects. Maintenance start and expected completion use date/time pickers.
 - **Fiber Maintenance Notification** adds an MOP Type dropdown (`Demand`, `Standard`, or `Emergency`), Expected impact, and a searchable multi-select Network Orders/Circuit IDs picker. Selecting a circuit automatically selects its direct associations only; it does not continue down their links. Select additional circuits explicitly or uncheck immediate associations not affected by the work. Each company then gets a separate email to its mapped Fiber contacts, Cc'ing Global From plus any administrator-configured default or sender-entered Cc recipients, with only its circuits and A/Z locations. Contact names and phone numbers are not filled into the message automatically. Each circuit is shown on its own line with its Network Order/Circuit ID and paired A-to-Z locations. Every selected company must have a configured Fiber email contact. Scheduled Fiber Maintenance is split the same way. The subject/message previews show the full selection and are read-only so company-specific emails can be safely rendered from shared template defaults.

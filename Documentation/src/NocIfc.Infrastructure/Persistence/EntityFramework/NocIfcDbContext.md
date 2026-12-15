@@ -4,9 +4,11 @@
 
 ## Purpose
 
-The EF Core context for the shared SQLite database: one `DbSet` per application table (47) and the table, column, index, and relationship mapping. It was scaffolded from the Alembic `20261125_0025` schema and is now maintained by hand alongside migrations. Scaffolding it again would overwrite those edits.
+The EF Core context for the shared SQLite database: one `DbSet` per application table (62) and the table, column, index, and relationship mapping. It was scaffolded from the Alembic `20261125_0025` schema and is now maintained by hand alongside migrations. Scaffolding it again would overwrite those edits.
 
 Behavior corrections that make EF match the existing data live in the partial class [`NocIfcDbContext.SqlAlchemyCompatibility.cs`](NocIfcDbContext.SqlAlchemyCompatibility.md). Entity classes are under [`Entities/`](Entities/README.md), and migrations under [`Migrations/`](Migrations/README.md).
+
+Fiber Incident Console adds forward-only tables for incident/circuit/route/span/point snapshots, reusable crew identities and incident assignments, timeline rows, company-scoped communication drafts/deliveries, and the KMZ artifact. GIS link mappings/shared credential and update metadata are nullable `system_config` columns. Raw-SQL feature stores use the same names/types; the GIS credential is write-only at the API boundary.
 
 ## Adding or changing schema
 

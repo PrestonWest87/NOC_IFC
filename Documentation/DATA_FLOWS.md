@@ -32,6 +32,16 @@ The API reads unresolved alerts and site metadata through `AiopsDashboardQueries
 
 Global Risk combines article categories, CISA, crime, warning counts, history, and configured scoring overrides, then persists daily scores. Internal Risk correlates hardware/software inventory with recent articles and CISA, serializes annotated asset data, and saves a snapshot. Unified, Global, Internal, Daily Fusion, custom, and handoff reports call the configured provider-aware LLM client with bounded inputs and token budgets; incomplete map/reduce responses are rejected instead of replacing the last successful brief.
 
+## Fiber Incident Console
+
+The React page reads the compact active board every 3 seconds and requests a viewport-scoped roadless fiber layer from the API. `SqliteFiberIncidentStore` snapshots Network Order/Circuit rows, route provenance, ordered sections/points, crew assignments, and timeline/audit changes in SQLite transactions. Unknown source lengths stay null; board totals deduplicate stable GIS span IDs and flag missing/conflicting measurements.
+
+GIS settings are stored through the existing Application Settings path with separate mappings and a write-only shared credential. Reads/saves never probe upstream. `UnverifiedFiberNetworkProvider` currently returns an unavailable result without HTTP/DNS activity until the GIS owner confirms token exchange, destination/DNS rules, and authoritative route tracing. New incidents therefore save as `PENDING`; the map never draws a line between unconfirmed endpoints.
+
+Incident updates create editable company-group drafts from saved circuit snapshots and Fiber contact suggestions. Preview/send preserves each company's circuit details, snapshots recipient groups before delivery, and calls the existing Operational Email composition/sender/history command. Each operational email/delivery ID is linked to an incident communication delivery; non-sensitive incident timeline/audit events record outcomes without copying recipient lists or message bodies into the global audit.
+
+Closure checks unresolved spans and requires a reason when any remain. It creates a deterministic factual brief and bounded `doc.kml`-rooted KMZ from saved 2D WGS 84 geometry, then atomically stores closure, timeline/audit, and artifact state. An unavailable artifact does not undo closure. An authorized KMZ retry uses saved geometry first; if absent, it requires the currently verified GIS trace and stores a separate artifact without changing closed incident or restoration state.
+
 ## Operational Email and backups
 
 Operational Email composition validates template fields/recipients/attachments and stores an immutable message/signature snapshot. Immediate sends record a delivery snapshot before invoking SMTP; scheduled messages are claimed by the Worker, delivered, and recorded before recurring schedules advance. Linked updates read only successfully sent source messages and retain company/circuit recipient scoping.

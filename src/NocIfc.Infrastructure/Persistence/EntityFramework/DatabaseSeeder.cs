@@ -105,7 +105,7 @@ public static partial class DatabaseSeeder
             .Where(group => group.Name != "settings")
             .SelectMany(group => group.Value.EnumerateArray().Select(tab => tab.GetProperty("key").GetString()!));
         // Operational Email can reach external recipients and is granted explicitly, not by default.
-        var operationalPages = PermissionCatalog.PageKeys.Where(p => p is not ("Settings & Admin" or "Operational Email")).ToList();
+        var operationalPages = PermissionCatalog.PageKeys.Where(p => p is not ("Settings & Admin" or "Operational Email" or "Fiber Incident Console")).ToList();
         var analystActions = new List<string>
         {
             "Action: Pin Articles", "Action: Boost Threat Score", "Action: Manually Sync Data",

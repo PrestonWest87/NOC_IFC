@@ -38,6 +38,10 @@ If the legacy crime-dispatch column is missing, adoption adds it, marks existing
 | `AddCloudMaintenanceWindow` | Adds `cloud_outages.is_maintenance` (BOOLEAN NOT NULL, default `false`) and nullable `window_start`/`window_end` (DATETIME). | Additive only; existing rows read as incidents until the next cloud status sync reclassifies them. `Down` drops the columns. |
 | `ExpandPersonnelStatusConstraint` | Temporarily allows both the old and new personnel statuses. | No row changes. `Down` maps `COMMITTED` to `ON_SITE` before restoring the old CHECK. |
 | `ReplacePersonnelStatuses` | Maps `ON_SITE` to `COMMITTED`, `RETURNING` to `AVAILABLE`, then narrows the personnel CHECK to `AVAILABLE`, `EN_ROUTE`, `COMMITTED`, and `OFF_DUTY`. | Site associations and equipment links are preserved. `Down` widens the CHECK; the preceding migration maps `COMMITTED` back to `ON_SITE`. The old `RETURNING` distinction is not recoverable. |
+| `AddFiberIncidentGisSettings` | Adds nullable `system_config.gis_links_json`, `gis_credential_json`, `updated_at_utc`, and `updated_by`. | Additive only; links/credentials remain unset until configured. No endpoint is probed during migration or settings save. |
+| `FiberIncidentCore` | Creates incident, circuit/span/route/point snapshot, crew identity/assignment, and timeline tables with their indexes and cascade/restrict foreign keys. | Additive only; existing application tables and rows are untouched. |
+| `AddFiberIncidentCommunications` | Creates incident update draft and company delivery-history tables. | Additive only; sent Operational Email records remain in their existing tables. |
+| `AddFiberIncidentArtifacts` | Creates the one-per-incident/type archived artifact table, including bounded KMZ BLOB metadata. | Additive only; no existing rows or backup conventions change. |
 
 A test pins the fresh schema to the Alembic baseline plus exactly the changes in this table.
 

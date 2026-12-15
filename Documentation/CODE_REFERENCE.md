@@ -4,7 +4,7 @@ This guide maps the active `dev` source tree to its per-file documentation. It d
 
 ## Backend source
 
-`Documentation/src/` mirrors the six C# projects under `src/`:
+`Documentation/src/` mirrors the seven C# projects under `src/`:
 
 | Source project | Responsibility |
 |---|---|
@@ -30,6 +30,7 @@ Scaffolded EF entity classes and generated migration files are documented per fo
 |---|---|
 | `contracts/permission_catalog.json` | [Permissions](PERMISSIONS.md) |
 | `src/NocIfc.Api/Controllers/` | [API](API.md) |
+| `src/NocIfc.Application/Features/FiberIncidents/`, `src/NocIfc.Infrastructure/Integrations/FiberIncidents/` | [Fiber Incident Console API](API.md#fiber-incident-console-fiber-incidents), [Data Flows](DATA_FLOWS.md#fiber-incident-console), and [Database Schema](DATABASE_SCHEMA.md) |
 | `src/NocIfc.Worker/` | [Scheduler](SCHEDULER.md) |
 | `src/NocIfc.Webhook/` | [Webhook](WEBHOOK.md) |
 | SQLite migrations and schema | [Database Schema](DATABASE_SCHEMA.md), [Migration Compatibility](MIGRATION_COMPATIBILITY.md) |

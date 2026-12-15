@@ -43,6 +43,12 @@ Settings > Email Contacts contains separate Fiber company and ONPAGE department 
 
 Fiber Outage ONPAGE adds optional free-text Rcount, Maps URL, and Closest Hand Hole details. Follow-up and resolution messages no longer prompt for current status.
 
+## Fiber Incident Console
+
+The incident page uses separate `Create Fiber Incidents`, `Manage Fiber Incidents`, `Send Fiber Incident Updates`, and `Close Fiber Incidents` action grants in addition to its page grant. Board summaries refresh every three seconds; crew identity/milestone, route restoration, timeline, company-group email, close, KMZ download, and retry behavior is documented in the [User Guide](USER_GUIDE.md).
+
+The GIS Links editor is in Administration → Application settings. It accepts only the two approved FeatureServer layer URLs with separate schema mappings and one shared write-only credential. A settings save never probes the service. Until the GIS owner confirms the token exchange, destination/DNS allowlist, and authoritative route-trace response, the adapter stays unverified and makes no live request; incident creation records a pending route rather than inferring geometry.
+
 ## Environment Variables
 
 The rows below are a selected operations quick reference, not a complete variable inventory. Use [`.env.example`](../.env.example) and the [environment source reference](config/env_example.md) for the full list, defaults, and readers.

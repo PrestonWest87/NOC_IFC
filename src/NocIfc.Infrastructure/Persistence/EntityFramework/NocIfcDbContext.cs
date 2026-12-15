@@ -46,6 +46,30 @@ public partial class NocIfcDbContext : DbContext
 
     public virtual DbSet<FiberEmailContact> FiberEmailContacts { get; set; }
 
+    public virtual DbSet<FiberIncident> FiberIncidents { get; set; }
+
+    public virtual DbSet<IncidentCircuitSnapshot> IncidentCircuitSnapshots { get; set; }
+
+    public virtual DbSet<IncidentSection> IncidentSections { get; set; }
+
+    public virtual DbSet<IncidentRouteSnapshot> IncidentRouteSnapshots { get; set; }
+
+    public virtual DbSet<IncidentRouteSpan> IncidentRouteSpans { get; set; }
+
+    public virtual DbSet<IncidentRoutePoint> IncidentRoutePoints { get; set; }
+
+    public virtual DbSet<IncidentCrewIdentity> IncidentCrewIdentities { get; set; }
+
+    public virtual DbSet<IncidentCrewAssignment> IncidentCrewAssignments { get; set; }
+
+    public virtual DbSet<IncidentTimelineEntry> IncidentTimelineEntries { get; set; }
+
+    public virtual DbSet<IncidentCommunication> IncidentCommunications { get; set; }
+
+    public virtual DbSet<IncidentCommunicationDelivery> IncidentCommunicationDeliveries { get; set; }
+
+    public virtual DbSet<IncidentArtifact> IncidentArtifacts { get; set; }
+
     public virtual DbSet<GeojsonCache> GeojsonCaches { get; set; }
 
     public virtual DbSet<HardwareAsset> HardwareAssets { get; set; }
@@ -1882,6 +1906,18 @@ public partial class NocIfcDbContext : DbContext
             entity.Property(e => e.FailedLoginAlertRecipients).HasColumnName("failed_login_alert_recipients");
             entity.Property(e => e.FailedLoginAlertThreshold).HasColumnName("failed_login_alert_threshold");
             entity.Property(e => e.FailedLoginAlertWindowMinutes).HasColumnName("failed_login_alert_window_minutes");
+            entity.Property(e => e.GisCredentialJson)
+                .HasColumnType("TEXT")
+                .HasColumnName("gis_credential_json");
+            entity.Property(e => e.GisLinksJson)
+                .HasColumnType("TEXT")
+                .HasColumnName("gis_links_json");
+            entity.Property(e => e.UpdatedAtUtc)
+                .HasColumnType("DATETIME")
+                .HasColumnName("updated_at_utc");
+            entity.Property(e => e.UpdatedBy)
+                .HasColumnType("VARCHAR")
+                .HasColumnName("updated_by");
             // Logical reference to monitored_locations.id (no FK: adding one would rebuild system_config).
             entity.Property(e => e.ResourceHomeBaseSiteId).HasColumnName("resource_home_base_site_id");
             entity.Property(e => e.ReadinessBrief).HasColumnName("readiness_brief");
@@ -2139,6 +2175,228 @@ public partial class NocIfcDbContext : DbContext
             entity.Property(e => e.Username)
                 .HasColumnType("VARCHAR")
                 .HasColumnName("username");
+        });
+
+        modelBuilder.Entity<FiberIncident>(entity =>
+        {
+            entity.ToTable("fiber_incidents");
+            entity.HasIndex(e => e.Status, "ix_fiber_incidents_status");
+            entity.HasIndex(e => e.StartedAtUtc, "ix_fiber_incidents_started_at_utc");
+            entity.HasIndex(e => e.ClosedAtUtc, "ix_fiber_incidents_closed_at_utc");
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.Status).HasColumnType("VARCHAR(16)").HasColumnName("status");
+            entity.Property(e => e.StartedAtUtc).HasColumnType("DATETIME").HasColumnName("started_at_utc");
+            entity.Property(e => e.ALocation).HasColumnType("VARCHAR(255)").HasColumnName("a_location");
+            entity.Property(e => e.ZLocation).HasColumnType("VARCHAR(255)").HasColumnName("z_location");
+            entity.Property(e => e.StartSpliceId).HasColumnType("VARCHAR(128)").HasColumnName("start_splice_id");
+            entity.Property(e => e.EndSpliceId).HasColumnType("VARCHAR(128)").HasColumnName("end_splice_id");
+            entity.Property(e => e.OnSiteContactName).HasColumnType("VARCHAR(128)").HasColumnName("on_site_contact_name");
+            entity.Property(e => e.OnSiteContactPhone).HasColumnType("VARCHAR(64)").HasColumnName("on_site_contact_phone");
+            entity.Property(e => e.OnSiteContactEmail).HasColumnType("VARCHAR(254)").HasColumnName("on_site_contact_email");
+            entity.Property(e => e.RouteState).HasColumnType("VARCHAR(16)").HasColumnName("route_state");
+            entity.Property(e => e.RouteRetrievedAtUtc).HasColumnType("DATETIME").HasColumnName("route_retrieved_at_utc");
+            entity.Property(e => e.RouteSourceRevision).HasColumnType("VARCHAR").HasColumnName("route_source_revision");
+            entity.Property(e => e.ClosureReason).HasColumnType("VARCHAR(2000)").HasColumnName("closure_reason");
+            entity.Property(e => e.ClosureBrief).HasColumnType("VARCHAR(20000)").HasColumnName("closure_brief");
+            entity.Property(e => e.ClosureBriefGeneratedAtUtc).HasColumnType("DATETIME").HasColumnName("closure_brief_generated_at_utc");
+            entity.Property(e => e.CreatedAtUtc).HasColumnType("DATETIME").HasColumnName("created_at_utc");
+            entity.Property(e => e.CreatedBy).HasColumnName("created_by");
+            entity.Property(e => e.UpdatedAtUtc).HasColumnType("DATETIME").HasColumnName("updated_at_utc");
+            entity.Property(e => e.ClosedAtUtc).HasColumnType("DATETIME").HasColumnName("closed_at_utc");
+            entity.Property(e => e.ClosedBy).HasColumnName("closed_by");
+        });
+
+        modelBuilder.Entity<IncidentCircuitSnapshot>(entity =>
+        {
+            entity.ToTable("fiber_incident_circuits");
+            entity.HasIndex(e => new { e.IncidentId, e.DisplayOrder }, "ix_fiber_incident_circuits_order");
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.IncidentId).HasColumnName("incident_id");
+            entity.Property(e => e.SourceDirectoryId).HasColumnName("source_directory_id");
+            entity.Property(e => e.CircuitNetworkOrderId).HasColumnType("VARCHAR(200)").HasColumnName("circuit_network_order_id");
+            entity.Property(e => e.Company).HasColumnType("VARCHAR(200)").HasColumnName("company");
+            entity.Property(e => e.ALocation).HasColumnType("VARCHAR(250)").HasColumnName("a_location");
+            entity.Property(e => e.ZLocation).HasColumnType("VARCHAR(250)").HasColumnName("z_location");
+            entity.Property(e => e.DisplayOrder).HasColumnName("display_order");
+            entity.HasOne<FiberIncident>().WithMany().HasForeignKey(e => e.IncidentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<IncidentSection>(entity =>
+        {
+            entity.ToTable("fiber_incident_sections");
+            entity.HasIndex(e => new { e.IncidentId, e.GisSpanId }, "ux_fiber_incident_sections_incident_span").IsUnique();
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.IncidentId).HasColumnName("incident_id");
+            entity.Property(e => e.GisSpanId).HasColumnType("VARCHAR").HasColumnName("gis_span_id");
+            entity.Property(e => e.Name).HasColumnType("VARCHAR(255)").HasColumnName("name");
+            entity.Property(e => e.FromNodeId).HasColumnType("VARCHAR(128)").HasColumnName("from_node_id");
+            entity.Property(e => e.ToNodeId).HasColumnType("VARCHAR(128)").HasColumnName("to_node_id");
+            entity.Property(e => e.GeometryGeoJson).HasColumnType("TEXT").HasColumnName("geometry_geojson");
+            entity.Property(e => e.MeasuredLengthM).HasColumnType("FLOAT").HasColumnName("measured_length_m");
+            entity.Property(e => e.RestorationState).HasColumnType("VARCHAR(16)").HasColumnName("restoration_state");
+            entity.Property(e => e.RestoredAtUtc).HasColumnType("DATETIME").HasColumnName("restored_at_utc");
+            entity.Property(e => e.RestoredBy).HasColumnName("restored_by");
+            entity.Property(e => e.SourceRevision).HasColumnType("VARCHAR").HasColumnName("source_revision");
+            entity.HasOne<FiberIncident>().WithMany().HasForeignKey(e => e.IncidentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<IncidentRouteSnapshot>(entity =>
+        {
+            entity.ToTable("fiber_incident_routes");
+            entity.HasIndex(e => new { e.IncidentId, e.Kind }, "ix_fiber_incident_routes_incident_kind");
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.IncidentId).HasColumnName("incident_id");
+            entity.Property(e => e.Kind).HasColumnType("VARCHAR(16)").HasColumnName("kind");
+            entity.Property(e => e.StartSpliceId).HasColumnType("VARCHAR(128)").HasColumnName("start_splice_id");
+            entity.Property(e => e.EndSpliceId).HasColumnType("VARCHAR(128)").HasColumnName("end_splice_id");
+            entity.Property(e => e.RouteState).HasColumnType("VARCHAR(16)").HasColumnName("route_state");
+            entity.Property(e => e.RetrievedAtUtc).HasColumnType("DATETIME").HasColumnName("retrieved_at_utc");
+            entity.Property(e => e.SourceRevision).HasColumnType("VARCHAR").HasColumnName("source_revision");
+            entity.Property(e => e.SourceLinkId).HasColumnType("VARCHAR").HasColumnName("source_link_id");
+            entity.Property(e => e.SourceLinkNameSnapshot).HasColumnType("VARCHAR(255)").HasColumnName("source_link_name_snapshot");
+            entity.Property(e => e.TotalMeasuredLengthM).HasColumnType("FLOAT").HasColumnName("total_measured_length_m");
+            entity.HasOne<FiberIncident>().WithMany().HasForeignKey(e => e.IncidentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<IncidentRouteSpan>(entity =>
+        {
+            entity.ToTable("fiber_incident_route_spans");
+            entity.HasKey(e => new { e.RouteSnapshotId, e.IncidentSectionId });
+            entity.HasIndex(e => new { e.RouteSnapshotId, e.Sequence }, "ux_fiber_incident_route_spans_sequence").IsUnique();
+            entity.Property(e => e.RouteSnapshotId).HasColumnName("route_snapshot_id");
+            entity.Property(e => e.IncidentSectionId).HasColumnName("incident_section_id");
+            entity.Property(e => e.Sequence).HasColumnName("sequence");
+            entity.HasOne<IncidentRouteSnapshot>().WithMany().HasForeignKey(e => e.RouteSnapshotId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<IncidentSection>().WithMany().HasForeignKey(e => e.IncidentSectionId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<IncidentRoutePoint>(entity =>
+        {
+            entity.ToTable("fiber_incident_route_points");
+            entity.HasIndex(e => new { e.RouteSnapshotId, e.Sequence }, "ix_fiber_incident_route_points_order");
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.RouteSnapshotId).HasColumnName("route_snapshot_id");
+            entity.Property(e => e.IncidentId).HasColumnName("incident_id");
+            entity.Property(e => e.GisFeatureId).HasColumnType("VARCHAR(128)").HasColumnName("gis_feature_id");
+            entity.Property(e => e.Kind).HasColumnType("VARCHAR(16)").HasColumnName("kind");
+            entity.Property(e => e.Name).HasColumnType("VARCHAR(255)").HasColumnName("name");
+            entity.Property(e => e.OnSpanId).HasColumnType("VARCHAR(128)").HasColumnName("on_span_id");
+            entity.Property(e => e.Sequence).HasColumnName("sequence");
+            entity.Property(e => e.GeometryGeoJson).HasColumnType("TEXT").HasColumnName("geometry_geojson");
+            entity.Property(e => e.SourceRevision).HasColumnType("VARCHAR").HasColumnName("source_revision");
+            entity.HasOne<IncidentRouteSnapshot>().WithMany().HasForeignKey(e => e.RouteSnapshotId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<FiberIncident>().WithMany().HasForeignKey(e => e.IncidentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<IncidentCrewIdentity>(entity =>
+        {
+            entity.ToTable("fiber_incident_crew_identities");
+            entity.HasIndex(e => e.CrewType, "ix_fiber_incident_crew_identities_type");
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.CrewType).HasColumnType("VARCHAR(16)").HasColumnName("crew_type");
+            entity.Property(e => e.CompanyName).HasColumnType("VARCHAR(128)").HasColumnName("company_name");
+            entity.Property(e => e.CrewName).HasColumnType("VARCHAR(128)").HasColumnName("crew_name");
+            entity.Property(e => e.LeadName).HasColumnType("VARCHAR(128)").HasColumnName("lead_name");
+            entity.Property(e => e.Email).HasColumnType("VARCHAR(254)").HasColumnName("email");
+            entity.Property(e => e.Phone).HasColumnType("VARCHAR(64)").HasColumnName("phone");
+            entity.Property(e => e.CreatedAtUtc).HasColumnType("DATETIME").HasColumnName("created_at_utc");
+            entity.Property(e => e.CreatedBy).HasColumnName("created_by");
+            entity.Property(e => e.UpdatedAtUtc).HasColumnType("DATETIME").HasColumnName("updated_at_utc");
+        });
+
+        modelBuilder.Entity<IncidentCrewAssignment>(entity =>
+        {
+            entity.ToTable("fiber_incident_crews");
+            entity.HasIndex(e => e.IncidentId, "ix_fiber_incident_crews_incident_id");
+            entity.HasIndex(e => e.CrewIdentityId, "ix_fiber_incident_crews_crew_identity_id");
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.IncidentId).HasColumnName("incident_id");
+            entity.Property(e => e.CrewIdentityId).HasColumnName("crew_identity_id");
+            entity.Property(e => e.CrewType).HasColumnType("VARCHAR(16)").HasColumnName("crew_type");
+            entity.Property(e => e.CompanyName).HasColumnType("VARCHAR(128)").HasColumnName("company_name");
+            entity.Property(e => e.CrewName).HasColumnType("VARCHAR(128)").HasColumnName("crew_name");
+            entity.Property(e => e.LeadName).HasColumnType("VARCHAR(128)").HasColumnName("lead_name");
+            entity.Property(e => e.Email).HasColumnType("VARCHAR(254)").HasColumnName("email");
+            entity.Property(e => e.Phone).HasColumnType("VARCHAR(64)").HasColumnName("phone");
+            entity.Property(e => e.DispatchedAtUtc).HasColumnType("DATETIME").HasColumnName("dispatched_at_utc");
+            entity.Property(e => e.OnSiteAtUtc).HasColumnType("DATETIME").HasColumnName("on_site_at_utc");
+            entity.Property(e => e.WorkStartedAtUtc).HasColumnType("DATETIME").HasColumnName("work_started_at_utc");
+            entity.Property(e => e.WorkCompletedAtUtc).HasColumnType("DATETIME").HasColumnName("work_completed_at_utc");
+            entity.Property(e => e.CreatedAtUtc).HasColumnType("DATETIME").HasColumnName("created_at_utc");
+            entity.Property(e => e.CreatedBy).HasColumnName("created_by");
+            entity.HasOne<FiberIncident>().WithMany().HasForeignKey(e => e.IncidentId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<IncidentCrewIdentity>().WithMany().HasForeignKey(e => e.CrewIdentityId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<IncidentTimelineEntry>(entity =>
+        {
+            entity.ToTable("fiber_incident_timeline");
+            entity.HasIndex(e => new { e.IncidentId, e.EventAtUtc }, "ix_fiber_incident_timeline_incident_event");
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.IncidentId).HasColumnName("incident_id");
+            entity.Property(e => e.EventType).HasColumnType("VARCHAR(32)").HasColumnName("event_type");
+            entity.Property(e => e.Body).HasColumnType("TEXT").HasColumnName("body");
+            entity.Property(e => e.EventAtUtc).HasColumnType("DATETIME").HasColumnName("event_at_utc");
+            entity.Property(e => e.RecordedAtUtc).HasColumnType("DATETIME").HasColumnName("recorded_at_utc");
+            entity.Property(e => e.ActorUserId).HasColumnName("actor_user_id");
+            entity.Property(e => e.ActorDisplayName).HasColumnType("VARCHAR(128)").HasColumnName("actor_display_name");
+            entity.Property(e => e.CrewAssignmentId).HasColumnName("crew_assignment_id");
+            entity.Property(e => e.SectionId).HasColumnName("section_id");
+            entity.Property(e => e.CommunicationId).HasColumnName("communication_id");
+            entity.Property(e => e.RouteSnapshotId).HasColumnName("route_snapshot_id");
+            entity.Property(e => e.RangeStartSpliceId).HasColumnType("VARCHAR(128)").HasColumnName("range_start_splice_id");
+            entity.Property(e => e.RangeEndSpliceId).HasColumnType("VARCHAR(128)").HasColumnName("range_end_splice_id");
+            entity.HasOne<FiberIncident>().WithMany().HasForeignKey(e => e.IncidentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<IncidentCommunication>(entity =>
+        {
+            entity.ToTable("fiber_incident_communications");
+            entity.HasIndex(e => new { e.IncidentId, e.CreatedAtUtc }, "ix_fiber_incident_communications_incident_created");
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.IncidentId).HasColumnName("incident_id");
+            entity.Property(e => e.CreatedBy).HasColumnName("created_by");
+            entity.Property(e => e.CreatedAtUtc).HasColumnType("DATETIME").HasColumnName("created_at_utc");
+            entity.Property(e => e.UpdatedAtUtc).HasColumnType("DATETIME").HasColumnName("updated_at_utc");
+            entity.Property(e => e.Subject).HasColumnType("VARCHAR(250)").HasColumnName("subject");
+            entity.Property(e => e.Body).HasColumnType("TEXT").HasColumnName("body");
+            entity.Property(e => e.RecipientSnapshotJson).HasColumnType("TEXT").HasColumnName("recipient_snapshot_json");
+            entity.Property(e => e.State).HasColumnType("VARCHAR(16)").HasColumnName("state");
+            entity.HasOne<FiberIncident>().WithMany().HasForeignKey(e => e.IncidentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<IncidentCommunicationDelivery>(entity =>
+        {
+            entity.ToTable("fiber_incident_communication_deliveries");
+            entity.HasIndex(e => e.CommunicationId, "ix_fiber_incident_communication_deliveries_communication");
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.CommunicationId).HasColumnName("communication_id");
+            entity.Property(e => e.Company).HasColumnType("VARCHAR(200)").HasColumnName("company");
+            entity.Property(e => e.RecipientSnapshotJson).HasColumnType("TEXT").HasColumnName("recipient_snapshot_json");
+            entity.Property(e => e.OperationalEmailId).HasColumnName("operational_email_id");
+            entity.Property(e => e.DeliveryId).HasColumnName("delivery_id");
+            entity.Property(e => e.Status).HasColumnType("VARCHAR(16)").HasColumnName("status");
+            entity.Property(e => e.SentAtUtc).HasColumnType("DATETIME").HasColumnName("sent_at_utc");
+            entity.Property(e => e.FailureDetail).HasColumnType("VARCHAR(1000)").HasColumnName("failure_detail");
+            entity.HasOne<IncidentCommunication>().WithMany().HasForeignKey(e => e.CommunicationId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<IncidentArtifact>(entity =>
+        {
+            entity.ToTable("fiber_incident_artifacts");
+            entity.HasIndex(e => new { e.IncidentId, e.Type }, "ux_fiber_incident_artifacts_incident_type").IsUnique();
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.IncidentId).HasColumnName("incident_id");
+            entity.Property(e => e.Type).HasColumnType("VARCHAR(16)").HasColumnName("type");
+            entity.Property(e => e.Status).HasColumnType("VARCHAR(16)").HasColumnName("status");
+            entity.Property(e => e.MediaType).HasColumnType("VARCHAR(128)").HasColumnName("media_type");
+            entity.Property(e => e.FileName).HasColumnType("VARCHAR(255)").HasColumnName("filename");
+            entity.Property(e => e.ContentBytes).HasColumnType("BLOB").HasColumnName("content_bytes");
+            entity.Property(e => e.ByteCount).HasColumnName("byte_count");
+            entity.Property(e => e.Sha256).HasColumnType("VARCHAR(64)").HasColumnName("sha256");
+            entity.Property(e => e.GeneratedAtUtc).HasColumnType("DATETIME").HasColumnName("generated_at_utc");
+            entity.Property(e => e.SourceRevision).HasColumnType("VARCHAR").HasColumnName("source_revision");
+            entity.HasOne<FiberIncident>().WithMany().HasForeignKey(e => e.IncidentId).OnDelete(DeleteBehavior.Cascade);
         });
 
         OnModelCreatingPartial(modelBuilder);

@@ -4,7 +4,7 @@ Base URL: `http://localhost:8102/api/v1`
 WebSocket: `ws://localhost:8102/ws`
 C# OpenAPI schema: `http://localhost:8102/openapi/v1.json`
 
-The active C# OpenAPI schema contains 217 HTTP operations. It was compared with the historical Python `origin/dev` baseline at `7ccb0eb` (219 operations); the five removed classifier/feedback operations are intentional and no other method/path gaps remain. That comparison was a one-time conversion check; its Python comparator was removed with the rest of the Python tooling. See [`README_DEV_C.md`](../README_DEV_C.md) for conversion history and [`CODE_REFERENCE.md`](CODE_REFERENCE.md) for the source map.
+The active C# OpenAPI schema is generated from the currently registered MVC controllers at `/openapi/v1.json`. The historical Python comparison was a one-time conversion check; its comparator was removed with the Python tooling. See [`README_DEV_C.md`](../README_DEV_C.md) for conversion history and [`CODE_REFERENCE.md`](CODE_REFERENCE.md) for the source map.
 
 ## Authentication
 
@@ -16,7 +16,7 @@ The API installs `authentication_middleware` for `/api/v1/*`. Login, invitation 
 
 These unauthenticated checks are mounted outside `/api/v1`. `/health` reports process liveness. `/ready` checks database readiness and returns `503` if the database cannot be queried.
 
-The C# API groups its 214 operations into feature-scoped MVC controllers covering identity/recovery, settings, threat/regional data, dashboards/AIOps, reporting/email, Operational Email, backup/restore, and diagnostics. See [`CODE_REFERENCE.md`](CODE_REFERENCE.md) and [`src/NocIfc.Api/`](src/NocIfc.Api/) for the controller and per-file references.
+The C# API groups its operations into feature-scoped MVC controllers covering identity/recovery, settings, threat/regional data, dashboards/AIOps, reporting/email, Operational Email, Fiber Incident Console, backup/restore, and diagnostics. See [`CODE_REFERENCE.md`](CODE_REFERENCE.md) and [`src/NocIfc.Api/`](src/NocIfc.Api/) for the controller and per-file references.
 
 ### POST /auth/login
 
@@ -655,7 +655,7 @@ Every route requires the `Operational Email` page grant. That page grant covers 
 
 ### GET /operational-email/templates
 
-Returns the eleven templates, message fields, saved defaults, each template's `routing` (`manual`, `to_only`, `onpage_directory`, `company_contacts`, `fiber_outage`, `fiber_follow_up`, or `maintenance_follow_up`) and `circuit_scoped_bcc` flag, sender address, active sender provider/readiness (`smtp_provider`, `smtp_enabled`), current Central abbreviation, latest Global Dashboard shift analysis and timestamp, and attachment limits. Templates include Maintenance Notification, Fiber Maintenance Notification, Maintenance Start, Maintenance Complete, technician dispatch, Fiber Outage, Fiber Outage ONPAGE, linked follow-up/resolution, After-Hours ONPAGE, and Morning Report.
+Returns the twelve templates, message fields, saved defaults, each template's `routing` (`manual`, `to_only`, `onpage_directory`, `company_contacts`, `fiber_outage`, `fiber_follow_up`, or `maintenance_follow_up`) and `circuit_scoped_bcc` flag, sender address, active sender provider/readiness (`smtp_provider`, `smtp_enabled`), current Central abbreviation, latest Global Dashboard shift analysis and timestamp, and attachment limits. Templates include the eleven established operational templates plus Fiber Incident Update, which is also used by the incident-scoped sender.
 
 ### GET /operational-email/reference-data
 
@@ -734,6 +734,21 @@ Lists successfully sent Maintenance and Fiber Maintenance notifications availabl
 ### GET /operational-email/fiber-outages?limit=100
 
 Lists successfully sent Fiber Outage records available as sources for linked progress updates and resolution notices; each grouped Fiber Outage batch appears once.
+
+## Fiber Incident Console (`/fiber-incidents`)
+
+Every route requires the exact `Fiber Incident Console` page grant. Mutations additionally require `Action: Create Fiber Incidents`, `Action: Manage Fiber Incidents`, `Action: Send Fiber Incident Updates`, or `Action: Close Fiber Incidents` as listed below. These grants are not added to existing analyst/custom roles automatically. Incident communication routes do not require the broader Operational Email page grant.
+
+- `GET /fiber-incidents/active-board` — compact active-only summaries, dispatched/deployed crew totals, unique active-span length/completeness, restoration metrics, GIS freshness, and span overlays. The React page polls it every 3 seconds; restored spans remain in totals/overlays until the incident closes.
+- `GET /fiber-incidents/network-layer?bbox=west,south,east,north` — viewport-scoped fiber-only `application/geo+json` with `X-Source-Revision` and `X-Source-Retrieved-At`. Bounds must be finite ordered WGS 84 values. Responses are capped at 10 seconds, 20 MiB, and 5,000 features; incomplete responses are rejected rather than rendered partially.
+- `GET /fiber-incidents/reference-data/network-orders` returns reference row IDs and circuit/A/Z/company labels. `GET /fiber-incidents/reference-data/email-contacts?circuitIds=...` requires `Action: Send Fiber Incident Updates` and returns Fiber contacts only for selected circuit companies.
+- `POST /fiber-incidents` requires `Action: Create Fiber Incidents`. `startedAt` must include an ISO-8601 offset; start/end splice IDs and A/Z locations are saved as the original incident endpoints. Selected circuits and initial crews are snapshotted. A confirmed invalid/disconnected/ambiguous GIS route returns 422 without a write; an unverified/unavailable trace still creates a `PENDING` incident.
+- `GET /fiber-incidents/{incidentId}` returns incident snapshots, routes, span geometry/restoration state, circuits, crews, timeline, closure brief/reason, and KMZ status when present. `GET /fiber-incidents/history?beforeId=&limit=100` pages closed incidents newest-first (`limit` 1–250).
+- `GET /fiber-incidents/crew-identities` lists stable crew identities. `POST /crew-identities`, `POST /{incidentId}/crews`, `POST /{incidentId}/crews/{assignmentId}/milestones`, `POST /{incidentId}/routes`, `POST /{incidentId}/sections/restore-range`, and `POST /{incidentId}/timeline` require `Action: Manage Fiber Incidents`. Milestone times are explicit-offset timestamps in nondecreasing order. Additional routes must come from authoritative GIS topology and connect to the incident. Range restoration validates route order and atomically updates every constituent span.
+- `GET /{incidentId}/communications`, `POST /{incidentId}/communications`, `PUT /{incidentId}/communications/{communicationId}`, and `POST /{incidentId}/communications/{communicationId}/send` require `Action: Send Fiber Incident Updates`. Drafts and exact company-recipient snapshots are saved before send. Each company receives only its own circuit details, and each delivery links to the existing Operational Email message/delivery history. Retries append delivery-attempt history and retry only failed groups.
+- `POST /{incidentId}/close` requires `Action: Close Fiber Incidents`; unresolved sections require `{confirmUnrestored: true, closureReason: "..."}`. Closure saves a factual brief and KMZ state atomically; unavailable geometry never rolls back closure. `GET /{incidentId}/artifacts/kmz` downloads a ready archive with `Cache-Control: no-store`; unavailable/failed artifacts return 409. `POST /{incidentId}/artifacts/kmz/retry` is Close-action protected and applies only to closed incidents with unavailable/failed artifacts.
+
+GIS settings reads/saves never probe upstream services. The current provider stays fail-closed (`gis_auth_not_confirmed`) until the GIS owner confirms token exchange, destination/DNS rules, and authoritative trace behavior; no live request has been sent to the supplied URLs. Until then, viewport requests return 503 and incident creation safely records a pending route. See [`specs/002-fiber-incident-console/contracts/fiber-incidents.md`](../specs/002-fiber-incident-console/contracts/fiber-incidents.md) for request/response details.
 
 ## Resource Allocation Endpoints (/resources)
 

@@ -861,6 +861,114 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                     b.ToTable("fiber_email_contacts", (string)null);
                 });
 
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.FiberIncident", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ALocation")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(255)")
+                        .HasColumnName("a_location");
+
+                    b.Property<string>("ClosedAtUtc")
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("closed_at_utc");
+
+                    b.Property<int?>("ClosedBy")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("closed_by");
+
+                    b.Property<string>("ClosureBrief")
+                        .HasColumnType("VARCHAR(20000)")
+                        .HasColumnName("closure_brief");
+
+                    b.Property<string>("ClosureBriefGeneratedAtUtc")
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("closure_brief_generated_at_utc");
+
+                    b.Property<string>("ClosureReason")
+                        .HasColumnType("VARCHAR(2000)")
+                        .HasColumnName("closure_reason");
+
+                    b.Property<string>("CreatedAtUtc")
+                        .IsRequired()
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("EndSpliceId")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(128)")
+                        .HasColumnName("end_splice_id");
+
+                    b.Property<string>("OnSiteContactEmail")
+                        .HasColumnType("VARCHAR(254)")
+                        .HasColumnName("on_site_contact_email");
+
+                    b.Property<string>("OnSiteContactName")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(128)")
+                        .HasColumnName("on_site_contact_name");
+
+                    b.Property<string>("OnSiteContactPhone")
+                        .HasColumnType("VARCHAR(64)")
+                        .HasColumnName("on_site_contact_phone");
+
+                    b.Property<string>("RouteRetrievedAtUtc")
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("route_retrieved_at_utc");
+
+                    b.Property<string>("RouteSourceRevision")
+                        .HasColumnType("VARCHAR")
+                        .HasColumnName("route_source_revision");
+
+                    b.Property<string>("RouteState")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(16)")
+                        .HasColumnName("route_state");
+
+                    b.Property<string>("StartSpliceId")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(128)")
+                        .HasColumnName("start_splice_id");
+
+                    b.Property<string>("StartedAtUtc")
+                        .IsRequired()
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("started_at_utc");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(16)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("UpdatedAtUtc")
+                        .IsRequired()
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<string>("ZLocation")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(255)")
+                        .HasColumnName("z_location");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "ClosedAtUtc" }, "ix_fiber_incidents_closed_at_utc");
+
+                    b.HasIndex(new[] { "StartedAtUtc" }, "ix_fiber_incidents_started_at_utc");
+
+                    b.HasIndex(new[] { "Status" }, "ix_fiber_incidents_status");
+
+                    b.ToTable("fiber_incidents", (string)null);
+                });
+
             modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.GeojsonCache", b =>
                 {
                     b.Property<string>("FeedName")
@@ -1031,6 +1139,608 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                     b.HasIndex(new[] { "IpAddress" }, "ix_hardware_assets_ip_address");
 
                     b.ToTable("hardware_assets", (string)null);
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.IncidentArtifact", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<long?>("ByteCount")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("byte_count");
+
+                    b.Property<byte[]>("ContentBytes")
+                        .HasColumnType("BLOB")
+                        .HasColumnName("content_bytes");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(255)")
+                        .HasColumnName("filename");
+
+                    b.Property<string>("GeneratedAtUtc")
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("generated_at_utc");
+
+                    b.Property<int>("IncidentId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("incident_id");
+
+                    b.Property<string>("MediaType")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(128)")
+                        .HasColumnName("media_type");
+
+                    b.Property<string>("Sha256")
+                        .HasColumnType("VARCHAR(64)")
+                        .HasColumnName("sha256");
+
+                    b.Property<string>("SourceRevision")
+                        .HasColumnType("VARCHAR")
+                        .HasColumnName("source_revision");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(16)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(16)")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "IncidentId", "Type" }, "ux_fiber_incident_artifacts_incident_type")
+                        .IsUnique();
+
+                    b.ToTable("fiber_incident_artifacts", (string)null);
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.IncidentCircuitSnapshot", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ALocation")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(250)")
+                        .HasColumnName("a_location");
+
+                    b.Property<string>("CircuitNetworkOrderId")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(200)")
+                        .HasColumnName("circuit_network_order_id");
+
+                    b.Property<string>("Company")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(200)")
+                        .HasColumnName("company");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("display_order");
+
+                    b.Property<int>("IncidentId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("incident_id");
+
+                    b.Property<int?>("SourceDirectoryId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("source_directory_id");
+
+                    b.Property<string>("ZLocation")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(250)")
+                        .HasColumnName("z_location");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "IncidentId", "DisplayOrder" }, "ix_fiber_incident_circuits_order");
+
+                    b.ToTable("fiber_incident_circuits", (string)null);
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.IncidentCommunication", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("body");
+
+                    b.Property<string>("CreatedAtUtc")
+                        .IsRequired()
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<int>("CreatedBy")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("created_by");
+
+                    b.Property<int>("IncidentId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("incident_id");
+
+                    b.Property<string>("RecipientSnapshotJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("recipient_snapshot_json");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(16)")
+                        .HasColumnName("state");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(250)")
+                        .HasColumnName("subject");
+
+                    b.Property<string>("UpdatedAtUtc")
+                        .IsRequired()
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("updated_at_utc");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "IncidentId", "CreatedAtUtc" }, "ix_fiber_incident_communications_incident_created");
+
+                    b.ToTable("fiber_incident_communications", (string)null);
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.IncidentCommunicationDelivery", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<int>("CommunicationId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("communication_id");
+
+                    b.Property<string>("Company")
+                        .HasColumnType("VARCHAR(200)")
+                        .HasColumnName("company");
+
+                    b.Property<int?>("DeliveryId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("delivery_id");
+
+                    b.Property<string>("FailureDetail")
+                        .HasColumnType("VARCHAR(1000)")
+                        .HasColumnName("failure_detail");
+
+                    b.Property<int?>("OperationalEmailId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("operational_email_id");
+
+                    b.Property<string>("RecipientSnapshotJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("recipient_snapshot_json");
+
+                    b.Property<string>("SentAtUtc")
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("sent_at_utc");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(16)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "CommunicationId" }, "ix_fiber_incident_communication_deliveries_communication");
+
+                    b.ToTable("fiber_incident_communication_deliveries", (string)null);
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.IncidentCrewAssignment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CompanyName")
+                        .HasColumnType("VARCHAR(128)")
+                        .HasColumnName("company_name");
+
+                    b.Property<string>("CreatedAtUtc")
+                        .IsRequired()
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("created_by");
+
+                    b.Property<int>("CrewIdentityId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("crew_identity_id");
+
+                    b.Property<string>("CrewName")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(128)")
+                        .HasColumnName("crew_name");
+
+                    b.Property<string>("CrewType")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(16)")
+                        .HasColumnName("crew_type");
+
+                    b.Property<string>("DispatchedAtUtc")
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("dispatched_at_utc");
+
+                    b.Property<string>("Email")
+                        .HasColumnType("VARCHAR(254)")
+                        .HasColumnName("email");
+
+                    b.Property<int>("IncidentId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("incident_id");
+
+                    b.Property<string>("LeadName")
+                        .HasColumnType("VARCHAR(128)")
+                        .HasColumnName("lead_name");
+
+                    b.Property<string>("OnSiteAtUtc")
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("on_site_at_utc");
+
+                    b.Property<string>("Phone")
+                        .HasColumnType("VARCHAR(64)")
+                        .HasColumnName("phone");
+
+                    b.Property<string>("WorkCompletedAtUtc")
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("work_completed_at_utc");
+
+                    b.Property<string>("WorkStartedAtUtc")
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("work_started_at_utc");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "CrewIdentityId" }, "ix_fiber_incident_crews_crew_identity_id");
+
+                    b.HasIndex(new[] { "IncidentId" }, "ix_fiber_incident_crews_incident_id");
+
+                    b.ToTable("fiber_incident_crews", (string)null);
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.IncidentCrewIdentity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CompanyName")
+                        .HasColumnType("VARCHAR(128)")
+                        .HasColumnName("company_name");
+
+                    b.Property<string>("CreatedAtUtc")
+                        .IsRequired()
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("CrewName")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(128)")
+                        .HasColumnName("crew_name");
+
+                    b.Property<string>("CrewType")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(16)")
+                        .HasColumnName("crew_type");
+
+                    b.Property<string>("Email")
+                        .HasColumnType("VARCHAR(254)")
+                        .HasColumnName("email");
+
+                    b.Property<string>("LeadName")
+                        .HasColumnType("VARCHAR(128)")
+                        .HasColumnName("lead_name");
+
+                    b.Property<string>("Phone")
+                        .HasColumnType("VARCHAR(64)")
+                        .HasColumnName("phone");
+
+                    b.Property<string>("UpdatedAtUtc")
+                        .IsRequired()
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("updated_at_utc");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "CrewType" }, "ix_fiber_incident_crew_identities_type");
+
+                    b.ToTable("fiber_incident_crew_identities", (string)null);
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.IncidentRoutePoint", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("GeometryGeoJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("geometry_geojson");
+
+                    b.Property<string>("GisFeatureId")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(128)")
+                        .HasColumnName("gis_feature_id");
+
+                    b.Property<int>("IncidentId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("incident_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(16)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(255)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("OnSpanId")
+                        .HasColumnType("VARCHAR(128)")
+                        .HasColumnName("on_span_id");
+
+                    b.Property<int>("RouteSnapshotId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("route_snapshot_id");
+
+                    b.Property<int?>("Sequence")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("sequence");
+
+                    b.Property<string>("SourceRevision")
+                        .HasColumnType("VARCHAR")
+                        .HasColumnName("source_revision");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "RouteSnapshotId", "Sequence" }, "ix_fiber_incident_route_points_order");
+
+                    b.ToTable("fiber_incident_route_points", (string)null);
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.IncidentRouteSnapshot", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("EndSpliceId")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(128)")
+                        .HasColumnName("end_splice_id");
+
+                    b.Property<int>("IncidentId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("incident_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(16)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("RetrievedAtUtc")
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("retrieved_at_utc");
+
+                    b.Property<string>("RouteState")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(16)")
+                        .HasColumnName("route_state");
+
+                    b.Property<string>("SourceLinkId")
+                        .HasColumnType("VARCHAR")
+                        .HasColumnName("source_link_id");
+
+                    b.Property<string>("SourceLinkNameSnapshot")
+                        .HasColumnType("VARCHAR(255)")
+                        .HasColumnName("source_link_name_snapshot");
+
+                    b.Property<string>("SourceRevision")
+                        .HasColumnType("VARCHAR")
+                        .HasColumnName("source_revision");
+
+                    b.Property<string>("StartSpliceId")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(128)")
+                        .HasColumnName("start_splice_id");
+
+                    b.Property<double?>("TotalMeasuredLengthM")
+                        .HasColumnType("FLOAT")
+                        .HasColumnName("total_measured_length_m");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "IncidentId", "Kind" }, "ix_fiber_incident_routes_incident_kind");
+
+                    b.ToTable("fiber_incident_routes", (string)null);
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.IncidentRouteSpan", b =>
+                {
+                    b.Property<int>("RouteSnapshotId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("route_snapshot_id");
+
+                    b.Property<int>("IncidentSectionId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("incident_section_id");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("sequence");
+
+                    b.HasKey("RouteSnapshotId", "IncidentSectionId");
+
+                    b.HasIndex(new[] { "RouteSnapshotId", "Sequence" }, "ux_fiber_incident_route_spans_sequence")
+                        .IsUnique();
+
+                    b.ToTable("fiber_incident_route_spans", (string)null);
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.IncidentSection", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("FromNodeId")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(128)")
+                        .HasColumnName("from_node_id");
+
+                    b.Property<string>("GeometryGeoJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("geometry_geojson");
+
+                    b.Property<string>("GisSpanId")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR")
+                        .HasColumnName("gis_span_id");
+
+                    b.Property<int>("IncidentId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("incident_id");
+
+                    b.Property<double?>("MeasuredLengthM")
+                        .HasColumnType("FLOAT")
+                        .HasColumnName("measured_length_m");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(255)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("RestorationState")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(16)")
+                        .HasColumnName("restoration_state");
+
+                    b.Property<string>("RestoredAtUtc")
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("restored_at_utc");
+
+                    b.Property<int?>("RestoredBy")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("restored_by");
+
+                    b.Property<string>("SourceRevision")
+                        .HasColumnType("VARCHAR")
+                        .HasColumnName("source_revision");
+
+                    b.Property<string>("ToNodeId")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(128)")
+                        .HasColumnName("to_node_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "IncidentId", "GisSpanId" }, "ux_fiber_incident_sections_incident_span")
+                        .IsUnique();
+
+                    b.ToTable("fiber_incident_sections", (string)null);
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.IncidentTimelineEntry", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ActorDisplayName")
+                        .HasColumnType("VARCHAR(128)")
+                        .HasColumnName("actor_display_name");
+
+                    b.Property<int?>("ActorUserId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("actor_user_id");
+
+                    b.Property<string>("Body")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("body");
+
+                    b.Property<int?>("CommunicationId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("communication_id");
+
+                    b.Property<int?>("CrewAssignmentId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("crew_assignment_id");
+
+                    b.Property<string>("EventAtUtc")
+                        .IsRequired()
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("event_at_utc");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(32)")
+                        .HasColumnName("event_type");
+
+                    b.Property<int>("IncidentId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("incident_id");
+
+                    b.Property<string>("RangeEndSpliceId")
+                        .HasColumnType("VARCHAR(128)")
+                        .HasColumnName("range_end_splice_id");
+
+                    b.Property<string>("RangeStartSpliceId")
+                        .HasColumnType("VARCHAR(128)")
+                        .HasColumnName("range_start_splice_id");
+
+                    b.Property<string>("RecordedAtUtc")
+                        .IsRequired()
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("recorded_at_utc");
+
+                    b.Property<int?>("RouteSnapshotId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("route_snapshot_id");
+
+                    b.Property<int?>("SectionId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("section_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "IncidentId", "EventAtUtc" }, "ix_fiber_incident_timeline_incident_event");
+
+                    b.ToTable("fiber_incident_timeline", (string)null);
                 });
 
             modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.InternalRiskSnapshot", b =>
@@ -2662,6 +3372,14 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("failed_login_alert_window_minutes");
 
+                    b.Property<string>("GisCredentialJson")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("gis_credential_json");
+
+                    b.Property<string>("GisLinksJson")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("gis_links_json");
+
                     b.Property<string>("GlobalBrief")
                         .HasColumnType("TEXT")
                         .HasColumnName("global_brief");
@@ -2856,6 +3574,14 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                     b.Property<string>("UnifiedBriefTime")
                         .HasColumnType("DATETIME")
                         .HasColumnName("unified_brief_time");
+
+                    b.Property<string>("UpdatedAtUtc")
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("VARCHAR")
+                        .HasColumnName("updated_by");
 
                     b.Property<string>("WildfireProximityState")
                         .HasColumnType("TEXT")
@@ -3131,6 +3857,114 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                     b.Navigation("Site");
 
                     b.Navigation("Tech");
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.IncidentArtifact", b =>
+                {
+                    b.HasOne("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.FiberIncident", null)
+                        .WithMany()
+                        .HasForeignKey("IncidentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.IncidentCircuitSnapshot", b =>
+                {
+                    b.HasOne("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.FiberIncident", null)
+                        .WithMany()
+                        .HasForeignKey("IncidentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.IncidentCommunication", b =>
+                {
+                    b.HasOne("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.FiberIncident", null)
+                        .WithMany()
+                        .HasForeignKey("IncidentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.IncidentCommunicationDelivery", b =>
+                {
+                    b.HasOne("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.IncidentCommunication", null)
+                        .WithMany()
+                        .HasForeignKey("CommunicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.IncidentCrewAssignment", b =>
+                {
+                    b.HasOne("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.IncidentCrewIdentity", null)
+                        .WithMany()
+                        .HasForeignKey("CrewIdentityId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.FiberIncident", null)
+                        .WithMany()
+                        .HasForeignKey("IncidentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.IncidentRoutePoint", b =>
+                {
+                    b.HasOne("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.FiberIncident", null)
+                        .WithMany()
+                        .HasForeignKey("IncidentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.IncidentRouteSnapshot", null)
+                        .WithMany()
+                        .HasForeignKey("RouteSnapshotId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.IncidentRouteSnapshot", b =>
+                {
+                    b.HasOne("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.FiberIncident", null)
+                        .WithMany()
+                        .HasForeignKey("IncidentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.IncidentRouteSpan", b =>
+                {
+                    b.HasOne("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.IncidentSection", null)
+                        .WithMany()
+                        .HasForeignKey("IncidentSectionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.IncidentRouteSnapshot", null)
+                        .WithMany()
+                        .HasForeignKey("RouteSnapshotId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.IncidentSection", b =>
+                {
+                    b.HasOne("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.FiberIncident", null)
+                        .WithMany()
+                        .HasForeignKey("IncidentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.IncidentTimelineEntry", b =>
+                {
+                    b.HasOne("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.FiberIncident", null)
+                        .WithMany()
+                        .HasForeignKey("IncidentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.MonitoredLocationContact", b =>

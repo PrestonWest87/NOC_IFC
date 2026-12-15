@@ -349,6 +349,9 @@ public sealed class RegionalHazardSyncClientTests
                 new Dictionary<string, string>(StringComparer.Ordinal)));
         public Task<ElasticClientSettings> GetElasticClientSettingsAsync(CancellationToken cancellationToken) => throw new NotImplementedException();
         public Task SaveAsync(OperationalIntegrationSettingsUpdate update, int actorUserId, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<GisLinkSettingsStorage> GetGisLinkSettingsAsync(CancellationToken cancellationToken) => Task.FromResult(new GisLinkSettingsStorage(null, false));
+        public Task<string?> GetGisCredentialJsonAsync(CancellationToken cancellationToken) => Task.FromResult<string?>(null);
+        public Task SaveGisLinkSettingsAsync(string linksJson, string? credentialJson, bool credentialProvided, string updatedBy, int actorUserId, CancellationToken cancellationToken) => throw new NotImplementedException();
     }
 
     private sealed class StubWildfires(string json = "{\"meta\":{\"status\":\"error\"},\"incidents\":[],\"perimeters\":[]}") : IRegionalWildfireProvider
