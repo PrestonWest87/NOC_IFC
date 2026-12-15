@@ -32,6 +32,8 @@ The style paints a dark background, contiguous-US states and boundaries, muted l
 
 The component observes its map element and calls MapLibre's `resize()` when its dimensions change, keeping the basemap and deck.gl canvas aligned across responsive layouts and window-fill expansion.
 
+Every shared map polls `/maps/high-alert-weather-warnings` every 30 seconds and draws current Tornado Warning and Severe Thunderstorm Warning polygons above radar and below page-specific symbols. The server compiler reconstructs polygons from county geocodes when NWS CAP geometry is absent.
+
 ## Dependencies
 
 - `@vis.gl/react-maplibre`

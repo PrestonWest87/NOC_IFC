@@ -1,5 +1,7 @@
 import { MapLibreOverlay } from "@deck.gl/maplibre";
 import type { MapLibreOverlayProps } from "@deck.gl/maplibre";
+import { GeoJsonLayer } from "@deck.gl/layers";
+import { useQuery } from "@tanstack/react-query";
 import { useContext, useEffect, useMemo } from "react";
 import { Map as MapLibreMap, useMap } from "@vis.gl/react-maplibre";
 import type { Deck, MapViewState } from "@deck.gl/core";
@@ -9,7 +11,8 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { Locate, Minus, Plus } from "lucide-react";
 import { MapRadarContext } from "./MapContainer";
 import { Button } from "./ui/Button";
-import { useRadarLayer } from "../pages/regional-grid/geo";
+import { useRadarLayer, type Json } from "../pages/regional-grid/geo";
+import api from "../utils/api";
 
 setWorkerUrl(maplibreWorkerUrl);
 
@@ -206,8 +209,29 @@ export function ConusMap({
 }: ConusMapProps) {
   // Radar is switched on by the enclosing MapContainer's controls.
   const radar = useRadarLayer(useContext(MapRadarContext));
-  // Radar is drawn first so the page's layers stay on top.
-  const allLayers = useMemo(() => radar ? [radar, ...layers] : layers, [radar, layers]);
+  const highAlertWarnings = useQuery({
+    queryKey: ["map-high-alert-weather-warnings"],
+    queryFn: () => api.get<Json>("/maps/high-alert-weather-warnings").then(response => response.data),
+    refetchInterval: 30000,
+    staleTime: 5000,
+    refetchOnWindowFocus: false,
+  });
+  const warningLayer = useMemo(() => highAlertWarnings.data?.features?.length ? new GeoJsonLayer({
+    id: "high-alert-weather-warnings",
+    data: highAlertWarnings.data,
+    pickable: false,
+    stroked: true,
+    filled: true,
+    lineWidthMinPixels: 3,
+    getFillColor: (feature: Json) => feature.properties?.fill_color ?? [255, 60, 60, 100],
+    getLineColor: (feature: Json) => feature.properties?.line_color ?? [255, 255, 255, 255],
+  }) : null, [highAlertWarnings.data]);
+  // Radar is beneath the always-on warning layer; each page's symbols stay on top.
+  const allLayers = useMemo(() => [
+    ...(radar ? [radar] : []),
+    ...(warningLayer ? [warningLayer] : []),
+    ...layers,
+  ], [radar, warningLayer, layers]);
   return (
     <MapLibreMap
       // One MapLibre instance moves between pages: a removed map stayed in memory (~10 MB each) and the basemap was re-parsed per visit.

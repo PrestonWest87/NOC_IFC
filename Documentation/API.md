@@ -4,7 +4,7 @@ Base URL: `http://localhost:8102/api/v1`
 WebSocket: `ws://localhost:8102/ws`
 C# OpenAPI schema: `http://localhost:8102/openapi/v1.json`
 
-The active C# OpenAPI schema contains 216 HTTP operations. It was compared with the historical Python `origin/dev` baseline at `7ccb0eb` (219 operations); the five removed classifier/feedback operations are intentional and no other method/path gaps remain. That comparison was a one-time conversion check; its Python comparator was removed with the rest of the Python tooling. See [`README_DEV_C.md`](../README_DEV_C.md) for conversion history and [`CODE_REFERENCE.md`](CODE_REFERENCE.md) for the source map.
+The active C# OpenAPI schema contains 217 HTTP operations. It was compared with the historical Python `origin/dev` baseline at `7ccb0eb` (219 operations); the five removed classifier/feedback operations are intentional and no other method/path gaps remain. That comparison was a one-time conversion check; its Python comparator was removed with the rest of the Python tooling. See [`README_DEV_C.md`](../README_DEV_C.md) for conversion history and [`CODE_REFERENCE.md`](CODE_REFERENCE.md) for the source map.
 
 ## Authentication
 
@@ -298,6 +298,12 @@ Merges default site types with DB `loc_type` values.
 
 ### POST /regional/sync-hazards
 Manually triggers one centralized NWS alert poll and the slower regional hazard jobs, then clears derived caches. The response includes per-feed results; HTTP 502 indicates at least one provider failed. An NWS request inside the last 60 seconds or an active provider `Retry-After` window is reported as deferred without making another upstream request.
+
+## Shared Map Endpoints (/maps)
+
+### GET /maps/high-alert-weather-warnings
+
+Requires any page used by a map: Threat Telemetry, Regional Grid, AIOps RCA, Resource Allocation, or Settings & Admin. Returns a GeoJSON FeatureCollection of current Tornado Warning and Severe Thunderstorm Warning polygons across Arkansas and the 50-mile border corridor. Missing CAP geometry is reconstructed from county geocodes. The shared `ConusMap` overlay refreshes every 30 seconds and draws these warnings on every map.
 
 ## Hunting Endpoints (/hunting)
 

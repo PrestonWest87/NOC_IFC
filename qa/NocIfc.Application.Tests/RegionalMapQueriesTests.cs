@@ -104,6 +104,41 @@ public sealed class RegionalMapQueriesTests
     }
 
     [Fact]
+    public async Task BuildsSharedMapLayerFromCurrentTornadoAndSevereThunderstormPolygons()
+    {
+        var now = DateTime.UtcNow;
+        var polygon = Polygon((-94, 34), (-92, 34), (-92, 36), (-94, 36), (-94, 34));
+        var countyPolygon = Polygon((-93, 34), (-92.5, 34), (-92.5, 34.5), (-93, 34.5), (-93, 34));
+        var tornado = AlertProperties("Tornado Warning", now.AddHours(1), now.AddHours(-1));
+        tornado["geocode"] = new JsonObject { ["SAME"] = new JsonArray("005001") };
+        var store = new StubRegionalDataStore
+        {
+            Layers = new Dictionary<string, string?>(StringComparer.Ordinal)
+            {
+                ["nws_ar"] = Collection(
+                    Feature("tornado", null, tornado),
+                    Feature("watch", (JsonObject)polygon.DeepClone(), AlertProperties("Tornado Watch", now.AddHours(1), now.AddHours(-1))),
+                    Feature("expired", (JsonObject)polygon.DeepClone(), AlertProperties("Severe Thunderstorm Warning", now.AddMinutes(-1), now.AddHours(-1)))),
+                ["nws_oos"] = Collection(
+                    Feature("severe", (JsonObject)polygon.DeepClone(), AlertProperties("Severe Thunderstorm Warning", now.AddHours(1), now.AddHours(-1)))),
+            },
+        };
+        var countyProvider = new StubCountyGeometryProvider(new Dictionary<string, RegionalCountyGeometry>(StringComparer.Ordinal)
+        {
+            ["05001"] = new("05001", "05", countyPolygon),
+        });
+
+        var result = await Queries(store, new StubWildfireProvider("{}"), countyProvider)
+            .GetHighAlertWeatherWarningsAsync(CancellationToken.None);
+
+        var features = Assert.IsType<JsonArray>(result["features"]);
+        Assert.Equal(new[] { "Tornado Warning", "Severe Thunderstorm Warning" },
+            features.Select(feature => feature!["properties"]!["event"]!.GetValue<string>()));
+        Assert.Equal(countyPolygon.ToJsonString(), features[0]!["geometry"]!.ToJsonString());
+        Assert.Equal("FeatureCollection", result["type"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task RejectsInvalidViewportBounds()
     {
         var queries = Queries(new StubRegionalDataStore(), new StubWildfireProvider("{}"));
