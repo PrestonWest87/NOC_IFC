@@ -1,4 +1,5 @@
 /** Load self-hosted fonts and initialize theme before mounting the React application and its style layers. */
+import "./utils/safeConsole";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";

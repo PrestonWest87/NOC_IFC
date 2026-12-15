@@ -2,6 +2,8 @@
 
 This is the production Nginx server block, copied into the web image by `web/Dockerfile`. The main Compose setup adds the `noc-ifc-api` host-gateway alias so Nginx can proxy to the C# API on port 8101.
 
+Nginx access logs retain only timestamp, method, status, response size, and duration; client addresses, forwarded-IP headers, referrers, user-agent strings, paths, and query values are omitted. Nginx error output is disabled because its built-in format can include unredacted peer addresses and request URLs; detailed application failures are recorded by the sanitized API/Worker loggers.
+
 ## Server and static assets
 
 The server listens on container port 5173, serves the Vite production build from `/usr/share/nginx/html`, enables gzip, and serves `/health` locally. Content-hashed Vite files under `/assets/` and versioned `/maps/` GeoJSON get a one-year immutable cache header. `index.html`, including the SPA-route fallback, and the fixed-name MapLibre worker files (`/assets/*.mjs`) are sent with `Cache-Control: no-cache`, so a deploy is picked up on the next page load. Missing `.mjs` files return 404 instead of the SPA shell.

@@ -1,13 +1,18 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Extensions.Logging;
 using NocIfc.Application.Abstractions.AIOps;
 using NocIfc.Application.Abstractions.BackupRestore;
 using NocIfc.Application.Features.AIOps;
 using NocIfc.Infrastructure.BackupRestore;
+using NocIfc.Infrastructure.Logging;
 using NocIfc.Infrastructure.Persistence.Sqlite;
 using NocIfc.Webhook;
 
+SensitiveDataLogSanitizer.InstallConsoleRedaction();
 var builder = WebApplication.CreateBuilder(args);
+builder.Logging.ClearProviders();
+builder.Logging.AddProvider(new SanitizingConsoleLoggerProvider());
 var databaseUrl = builder.Configuration["DATABASE_URL"]
     ?? throw new InvalidOperationException("DATABASE_URL is required.");
 var security = WebhookSecurityOptions.FromConfiguration(builder.Configuration);

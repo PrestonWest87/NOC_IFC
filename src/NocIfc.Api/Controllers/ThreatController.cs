@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Security.Authentication;
 using Microsoft.AspNetCore.Mvc;
 using NocIfc.Api.Authorization;
 using NocIfc.Api.Contracts;
@@ -186,9 +188,27 @@ public sealed class ThreatController(
         catch (Exception exception)
         {
             logger.LogError(exception, "Manual crime data fetch failed.");
-            return Ok(new { status = "error", message = "Crime fetch failed." });
+            return Ok(new { status = "error", message = GetCrimeFetchFailureMessage(exception) });
         }
     }
+
+    private static string GetCrimeFetchFailureMessage(Exception exception) => exception switch
+    {
+        HttpRequestException { StatusCode: { } statusCode } =>
+            $"Crime fetch failed: Little Rock CAD returned HTTP {(int)statusCode}. See sanitized server logs for request-stage details.",
+        HttpRequestException { InnerException: AuthenticationException } =>
+            "Crime fetch failed: Little Rock CAD TLS certificate validation failed. See sanitized server logs for host and validation details.",
+        HttpRequestException =>
+            "Crime fetch failed: could not connect to Little Rock CAD. Check outbound DNS, TLS, and connectivity; see sanitized server logs for details.",
+        OperationCanceledException =>
+            "Crime fetch failed: the crime-data provider timed out. See sanitized server logs for request-stage details.",
+        JsonException =>
+            "Crime fetch failed: Little Rock CAD returned invalid JSON. See sanitized server logs for response-stage details.",
+        InvalidDataException =>
+            "Crime fetch failed: the provider response was oversized or had an unexpected format. See sanitized server logs for response-stage details.",
+        _ =>
+            "Crime fetch failed during processing. See sanitized server logs for the failure stage and exception type.",
+    };
 
     [HttpPost("fetch-feeds")]
     [RequireAction("Tab: Threat Telemetry -> RSS Triage")]

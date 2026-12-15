@@ -41,6 +41,16 @@ docker compose up -d
 
 The RSS path downloads in chunks of five, scores title and summary text, and skips links seen in the last seven days. A feed can be reachable while producing zero new records because all links are duplicates.
 
+## Perimeter Crime Fetch Fails or Adds No Incidents
+
+For a manual refresh, read API logs; for a scheduled run, read Worker logs. The sync records the provider HTTP status, declared and received response size, duration, CAD row counts, invalid/old/duplicate/malformed row counts, geocoding outcomes, and alert-delivery totals. A failure line names the stage (request, response validation/read/parse, persistence, or alert dispatch) and includes the sanitized exception details. The refresh toast distinguishes provider HTTP failures, connectivity/TLS failures, timeouts, invalid JSON, and invalid/oversized responses.
+
+The CAD POST targets `https://web.littlerock.gov/pub/Home/CadEvents` with an explicit empty body. The previous `web.littlerock.state.ar.us` hostname no longer matches the provider's certificate. The client now requires normal TLS hostname/chain validation and logs certificate policy errors when validation fails.
+
+Geocoding errors are non-fatal and use an approximate headquarters-proximate coordinate. A `Crime geocoding used approximate...` warning reports timeout, HTTP-status, empty-candidate, malformed-response, and request-error counts. No source incident addresses, recipient values, or response bodies are logged.
+
+The API, Worker, Webhook, and Migrator redact structured `ILogger` fields before rendering them, then redact direct console output at the process boundary. The React app applies the same protections to browser console methods. Redaction covers IP/MAC addresses, common credential and token formats, credential-like fields and URL parameters, email addresses, phone numbers, and precise coordinate pairs. The web Nginx access log records only timestamp, method, status, response size, and duration; its built-in unsanitizable error format is disabled. Use the stage, status, duration, and aggregate counters for diagnosis rather than adding raw provider data to logs.
+
 ## Elastic Sync Endpoint Returns an Error
 
 Use `POST /api/v1/hunting/sync-elastic-cache?hours_back=24` from the Threat Hunting workspace. A blank effective Elastic URL disables scheduled sync; the manual endpoint reports that configuration state. Check Settings > Application Settings > Notification destinations and Elastic integration first, including whether each value comes from the database or environment. The worker runs a sync every six minutes and logs the endpoint host, page counts, and request errors (never the API key). Check `docker compose logs --tail=300 worker` for connection, authentication, mapping, or database details. In Docker, `localhost` points to the API/worker container, so configure an Elastic URL reachable from both containers. Verify the API key, TLS/CA settings, and network reachability. The sync uses scroll pagination and does not sort on `_id`.

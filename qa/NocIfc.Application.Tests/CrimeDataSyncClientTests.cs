@@ -3,7 +3,7 @@ using System.Net;
 using System.Net.Security;
 using System.Text;
 using System.Text.Json;
-using System.Security.Cryptography.X509Certificates;
+using Microsoft.Extensions.Logging;
 using NocIfc.Application.Abstractions.Email;
 using NocIfc.Application.Abstractions.Settings;
 using NocIfc.Application.Features.Settings;
@@ -17,33 +17,15 @@ namespace NocIfc.Application.Tests;
 public sealed class CrimeDataSyncClientTests
 {
     [Fact]
-    public void ExpiredCertificateExceptionIsPinnedToTheCadHostAndExpiryOnly()
+    public void RejectsCertificateNameAndChainErrorsWithoutAnExpiredCertificateException()
     {
-        const string fingerprint = "028BB20082A15E639730E079C7B5F2CF864725E330533FB4B327AF08A9E10BCA";
-        var chainErrors = new[] { X509ChainStatusFlags.NotTimeValid };
         var policy = new CrimeDataCertificatePolicy();
 
-        Assert.True(policy.ShouldAcceptCertificate(
-            "web.littlerock.state.ar.us", "renewed-valid-certificate", SslPolicyErrors.None, []));
+        Assert.True(policy.ShouldAcceptCertificate(SslPolicyErrors.None));
+        Assert.False(policy.ShouldAcceptCertificate(SslPolicyErrors.RemoteCertificateNameMismatch));
+        Assert.False(policy.ShouldAcceptCertificate(SslPolicyErrors.RemoteCertificateChainErrors));
         Assert.False(policy.ShouldAcceptCertificate(
-            "web.littlerock.state.ar.us", fingerprint, SslPolicyErrors.RemoteCertificateChainErrors, chainErrors));
-        var expiredPolicy = new CrimeDataCertificatePolicy();
-        Assert.True(expiredPolicy.ShouldAcceptCertificate(
-            "web.littlerock.state.ar.us", fingerprint, SslPolicyErrors.RemoteCertificateChainErrors, chainErrors));
-        var geocodePolicy = new CrimeDataCertificatePolicy();
-        Assert.True(geocodePolicy.ShouldAcceptCertificate("geocode.arcgis.com", "valid-geocode-cert", SslPolicyErrors.None, []));
-        Assert.True(geocodePolicy.ShouldAcceptCertificate(
-            "web.littlerock.state.ar.us", fingerprint, SslPolicyErrors.RemoteCertificateChainErrors, chainErrors));
-        Assert.False(new CrimeDataCertificatePolicy().ShouldAcceptCertificate(
-            "geocode.arcgis.com", fingerprint, SslPolicyErrors.RemoteCertificateChainErrors, chainErrors));
-        Assert.False(new CrimeDataCertificatePolicy().ShouldAcceptCertificate(
-            "web.littlerock.state.ar.us", "different-certificate", SslPolicyErrors.RemoteCertificateChainErrors, chainErrors));
-        Assert.False(new CrimeDataCertificatePolicy().ShouldAcceptCertificate(
-            "web.littlerock.state.ar.us", fingerprint,
-            SslPolicyErrors.RemoteCertificateChainErrors | SslPolicyErrors.RemoteCertificateNameMismatch, chainErrors));
-        Assert.False(new CrimeDataCertificatePolicy().ShouldAcceptCertificate(
-            "web.littlerock.state.ar.us", fingerprint, SslPolicyErrors.RemoteCertificateChainErrors,
-            [X509ChainStatusFlags.NotTimeValid, X509ChainStatusFlags.UntrustedRoot]));
+            SslPolicyErrors.RemoteCertificateChainErrors | SslPolicyErrors.RemoteCertificateNameMismatch));
     }
 
     [Fact]
@@ -87,11 +69,14 @@ public sealed class CrimeDataSyncClientTests
             var settings = new StubIntegrationSettingsStore(new OperationalIntegrationSettings(
                 "", "", "", "", "", "", false, true, "", 15, 500,
                 "sms@example.test", "email@example.test", "", new Dictionary<string, string>()));
+            var logger = new CapturingLogger<CrimeDataSyncClient>();
             var client = new CrimeDataSyncClient(
-                httpClient, new SqliteCrimeDataSyncStore(connections), settings, sender);
+                httpClient, new SqliteCrimeDataSyncStore(connections), settings, sender, logger);
 
             var first = await client.SyncAsync(CancellationToken.None);
 
+            Assert.Equal("web.littlerock.gov", handler.CadHost);
+            Assert.Equal(0L, handler.CadContentLength);
             Assert.Equal(2, first.AddedCount);
             Assert.Equal(1, first.AlertsDispatched);
             var sent = Assert.Single(sender.Sent);
@@ -139,14 +124,42 @@ public sealed class CrimeDataSyncClientTests
         }
     }
 
+    [Fact]
+    public async Task LogsProviderStatusAndFailureStageWithoutLoggingResponseBody()
+    {
+        var logger = new CapturingLogger<CrimeDataSyncClient>();
+        var handler = new HttpStatusHandler(HttpStatusCode.ServiceUnavailable, "access_token=do-not-log");
+        using var httpClient = new HttpClient(handler);
+        var databasePath = Path.Combine(Path.GetTempPath(), "nocifc-crime-sync-log-test.sqlite");
+        var connections = new SqliteConnectionFactory($"sqlite:///{databasePath}");
+        var settings = new StubIntegrationSettingsStore(new OperationalIntegrationSettings(
+            "", "", "", "", "", "", false, true, "", 15, 500,
+            "", "", "", new Dictionary<string, string>()));
+        var client = new CrimeDataSyncClient(
+            httpClient, new SqliteCrimeDataSyncStore(connections), settings, new StubEmailSender(), logger);
+
+        var exception = await Assert.ThrowsAsync<HttpRequestException>(
+            () => client.SyncAsync(CancellationToken.None));
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, exception.StatusCode);
+        Assert.Contains(logger.Messages, message => message.Contains("http_status=503", StringComparison.Ordinal));
+        Assert.Contains(logger.Messages, message =>
+            message.Contains("validating the CAD HTTP response", StringComparison.Ordinal));
+        Assert.DoesNotContain(logger.Messages, message => message.Contains("do-not-log", StringComparison.Ordinal));
+    }
+
     private sealed class ArcGisHandler(string cad) : HttpMessageHandler
     {
         public int GeocodeCalls { get; private set; }
+        public string? CadHost { get; private set; }
+        public long? CadContentLength { get; private set; }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             if (request.Method == HttpMethod.Post)
             {
+                CadHost = request.RequestUri?.Host;
+                CadContentLength = request.Content?.Headers.ContentLength;
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = new StringContent(cad, Encoding.UTF8, "application/json"),
@@ -160,6 +173,37 @@ public sealed class CrimeDataSyncClientTests
                     Encoding.UTF8,
                     "application/json"),
             });
+        }
+    }
+
+    private sealed class HttpStatusHandler(HttpStatusCode statusCode, string body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(statusCode)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json"),
+            });
+    }
+
+    private sealed class CapturingLogger<T> : ILogger<T>
+    {
+        public List<string> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => EmptyScope.Instance;
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter) =>
+            Messages.Add(formatter(state, exception));
+
+        private sealed class EmptyScope : IDisposable
+        {
+            public static EmptyScope Instance { get; } = new();
+            public void Dispose() { }
         }
     }
 

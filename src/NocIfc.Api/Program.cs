@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using NocIfc.Api.Validation;
 using NocIfc.Application.Abstractions.Elastic;
 using NocIfc.Application.Abstractions.AIOps;
@@ -37,10 +39,14 @@ using NocIfc.Infrastructure.Integrations.Elastic;
 using NocIfc.Infrastructure.Integrations.Llm;
 using NocIfc.Infrastructure.Integrations.Threat;
 using NocIfc.Infrastructure.Integrations.Weather;
+using NocIfc.Infrastructure.Logging;
 using NocIfc.Infrastructure.Persistence.Sqlite;
 using NocIfc.Infrastructure.Security;
 
+SensitiveDataLogSanitizer.InstallConsoleRedaction();
 var builder = WebApplication.CreateBuilder(args);
+builder.Logging.ClearProviders();
+builder.Logging.AddProvider(new SanitizingConsoleLoggerProvider());
 builder.Services.AddControllers();
 builder.Services.Configure<ApiBehaviorOptions>(options =>
     options.InvalidModelStateResponseFactory = FastApiValidationResponseFactory.Create);
@@ -157,7 +163,8 @@ builder.Services.AddScoped<ICloudStatusSyncProvider>(services =>
 builder.Services.AddScoped<CrimeDataSyncCommands>();
 builder.Services.AddScoped<SqliteCrimeDataSyncStore>();
 builder.Services.AddHttpClient<CrimeDataSyncClient>(client => client.Timeout = TimeSpan.FromSeconds(15))
-    .ConfigurePrimaryHttpMessageHandler(() => new CrimeDataCertificatePolicy().CreateHandler());
+    .ConfigurePrimaryHttpMessageHandler(services =>
+        new CrimeDataCertificatePolicy(services.GetRequiredService<ILogger<CrimeDataCertificatePolicy>>()).CreateHandler());
 builder.Services.AddScoped<ICrimeDataSyncProvider>(services =>
     services.GetRequiredService<CrimeDataSyncClient>());
 builder.Services.AddScoped<RssFeedFetchCommands>();

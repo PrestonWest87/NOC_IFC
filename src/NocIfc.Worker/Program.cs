@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using NocIfc.Application.Abstractions.AIOps;
 using NocIfc.Application.Abstractions.BackupRestore;
 using NocIfc.Application.Abstractions.Dashboard;
@@ -29,10 +30,14 @@ using NocIfc.Infrastructure.Integrations.Elastic;
 using NocIfc.Infrastructure.Integrations.Llm;
 using NocIfc.Infrastructure.Integrations.Threat;
 using NocIfc.Infrastructure.Integrations.Weather;
+using NocIfc.Infrastructure.Logging;
 using NocIfc.Infrastructure.Persistence.Sqlite;
 using NocIfc.Worker;
 
+SensitiveDataLogSanitizer.InstallConsoleRedaction();
 var builder = Host.CreateApplicationBuilder(args);
+builder.Logging.ClearProviders();
+builder.Logging.AddProvider(new SanitizingConsoleLoggerProvider());
 var databaseUrl = builder.Configuration["DATABASE_URL"]
     ?? throw new InvalidOperationException("DATABASE_URL is required.");
 var integrationEnvironment = new IntegrationEnvironmentSettings(
@@ -99,7 +104,8 @@ builder.Services.AddScoped<ICloudStatusSyncProvider>(services => services.GetReq
 builder.Services.AddScoped<CloudStatusSyncCommands>();
 builder.Services.AddScoped<SqliteCrimeDataSyncStore>();
 builder.Services.AddHttpClient<CrimeDataSyncClient>(client => client.Timeout = TimeSpan.FromSeconds(15))
-    .ConfigurePrimaryHttpMessageHandler(() => new CrimeDataCertificatePolicy().CreateHandler());
+    .ConfigurePrimaryHttpMessageHandler(services =>
+        new CrimeDataCertificatePolicy(services.GetRequiredService<ILogger<CrimeDataCertificatePolicy>>()).CreateHandler());
 builder.Services.AddScoped<ICrimeDataSyncProvider>(services => services.GetRequiredService<CrimeDataSyncClient>());
 builder.Services.AddScoped<CrimeDataSyncCommands>();
 

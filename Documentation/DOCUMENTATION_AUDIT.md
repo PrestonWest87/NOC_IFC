@@ -33,7 +33,7 @@
 - **Stale runtime claims:** Database Schema's Python-era SQLite tuning section (`init_db`, NullPool, pragmas) replaced with the C# behavior (migrator WAL, `Pooling=false`, backup `busy_timeout`, `PRAGMA optimize` in database maintenance); Permissions no longer cites removed Python modules; Git Operations records the current main/dev/archive/tag states; deployment guidance matches main's v2.0.0-final data path and ports. `compose.dev-c.yaml`, `README_DEV_C.md`, and `CHANGELOG.md` retain their historical names and context where relevant.
 - **Per-file pages whose source changed after the page (89 updated):** the full list is in the change set. Notable behavior now recorded: audit-log category/user filters (invalid values → 422); favorites and 24-hour clock on login/profile; cloud planned-maintenance windows and their exclusion from briefs, Daily Fusion, rolling summary, RCA root causes, and dashboard counts; whole-word keyword scoring with simple suffixes; feed text converted to plain text (RSS, CISA KEV, CAD); manual AIOps tickets always go to the Remedyforce address; facilities site insert/remove and home-base reset; backup active marker and staged-preparation fields; backup-upload binding diagnostics; SAP status feed URL rules; asset CSV export; RSS CSV upsert; inline field errors on Resource Allocation forms; WebSocket reconnect on grant change and bounded alert-ID memory; Markdown preview helpers and browser CSV parsing; email-off button rules.
 - **Shared map warnings (`78c40a4`, rebased onto):** the new `GET /maps/high-alert-weather-warnings` is in the counts and in Permissions; `RegionalMapQueries`, `ConusMap`, and the Regional Grid page now record its shared compile cache, single shared query, layer order, and that page switches do not hide it.
-- **Corrected claims:** the CAD certificate pin does not retire itself after the provider renews (see Known issues); clearing a facility coordinate does not clear it on the server; `App.tsx` error handling is `ErrorBoundary` with `PageErrorPage`/`AppCrashScreen`, not `PageErrorBoundary`.
+- **Corrected claims:** clearing a facility coordinate does not clear it on the server; `App.tsx` error handling is `ErrorBoundary` with `PageErrorPage`/`AppCrashScreen`, not `PageErrorBoundary`.
 
 ### Added
 
@@ -55,6 +55,4 @@
 External feeds, LLM responses, SMTP delivery, and credentials are environment-dependent; pages describe configured code behavior and failure handling, not provider availability. No live integrations were called.
 
 ## Known issues found (not fixed here)
-
-- **CAD certificate pin:** `CrimeDataCertificatePolicy` is meant to stop accepting the pinned expired certificate once the provider presents a valid one, but that path is unreachable (a valid certificate returns before the disarm, and `IHttpClientFactory` recycles handlers). Remove the pin by hand after the provider renews.
 - **Facility coordinates:** the Facilities editor sends a cleared coordinate as empty, but the store keeps the stored value for empty or zero, so a coordinate cannot be cleared from the UI.

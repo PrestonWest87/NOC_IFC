@@ -5,6 +5,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using NocIfc.Domain.BackupRestore;
 using NocIfc.Infrastructure.BackupRestore;
+using NocIfc.Infrastructure.Logging;
 using NocIfc.Infrastructure.Persistence.EntityFramework;
 using NocIfc.Infrastructure.Persistence.Sqlite;
 
@@ -14,7 +15,10 @@ using NocIfc.Infrastructure.Persistence.Sqlite;
 //   restore <package.nocbackup> --maintenance-confirmed
 // installs an encrypted backup offline (the fallback when the UI restore cannot run).
 // Exits non-zero on failure so dependent services do not start.
+SensitiveDataLogSanitizer.InstallConsoleRedaction();
 var builder = Host.CreateApplicationBuilder(); // configuration from environment variables only
+builder.Logging.ClearProviders();
+builder.Logging.AddProvider(new SanitizingConsoleLoggerProvider());
 using var host = builder.Build();
 var logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("NocIfc.Migrator");
 var configuration = builder.Configuration;
