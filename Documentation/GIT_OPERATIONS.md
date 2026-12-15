@@ -6,8 +6,8 @@ This guide covers the normal Git and GitHub workflow for the NOC Intelligence Fu
 
 | Branch or tag | Purpose |
 |---|---|
-| `main` | Production/default branch. Changes here should be reviewed and deployable. |
-| `architecture/monolith-to-decoupled` | Development and maintenance branch retained as a working alias. |
+| `main` | GitHub default and production release branch. Changes here should be reviewed and deployable. |
+| `dev` | Integration branch for the C# API/Worker/Webhook runtime and React frontend. Feature branches (`dev-*`) start here and merge back by pull request. |
 | `original-main` | Read-only archive of the pre-migration `main` branch. Do not develop here. |
 | `v2.0.0` | Production release tag for the current baseline. |
 | `pre-main-switch-2026-09-10` | Rollback tag for the pre-migration branch state. |
@@ -148,7 +148,7 @@ $ git switch main
 $ git switch -c feature/keyword-reporting
 
 # Local branch tracking a remote branch
-$ git switch --track origin/architecture/monolith-to-decoupled
+$ git switch --track origin/dev
 ```
 
 If local edits would be overwritten, preserve meaningful work on a temporary branch:
@@ -446,14 +446,14 @@ Never delete or rewrite the branch until the intended replacement and recovery p
 ```bash
 $ git fetch origin --prune
 $ git ls-remote --symref origin HEAD
-$ git ls-remote --heads origin main original-main architecture/monolith-to-decoupled
+$ git ls-remote --heads origin main dev original-main
 $ git ls-remote --tags origin v2.0.0 v2.0.0^{}
 ```
 
 Expected current state:
 
 - `main` is the GitHub default and production branch.
-- `architecture/monolith-to-decoupled` points to the same production baseline as `main`.
+- `dev` carries the C# runtime work that has not yet been released to `main`.
 - `original-main` preserves the pre-migration branch.
 - `v2.0.0` identifies the production release baseline.
 

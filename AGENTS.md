@@ -4,17 +4,17 @@
 
 Enterprise intelligence HUD for Network Operations Centers. Ingests RSS feeds, weather/telemetry data, crime incidents, and SolarWinds alerts. Processes through an AI-powered correlation engine with CIS scoring, generates risk briefs, and provides real-time visualization via a React SPA with WebSocket updates.
 
-The decoupled FastAPI + React SPA is on `architecture/monolith-to-decoupled`. The `dev` branch now carries the C# API, Worker, Webhook, EF Core persistence, and React SPA after the user-directed merge of `feature/ef-core-persistence`. The parallel `dev-c` branch retains its own isolated C# Compose project and data directory.
+The decoupled FastAPI + React SPA is on `architecture/monolith-to-decoupled`. The `dev` branch now carries the C# API, Worker, Webhook, EF Core persistence, and React SPA after the user-directed merge of `feature/ef-core-persistence`.
 
 Automated tests under `tests/` are local-only and intentionally excluded from version control by user request. Do not stage or re-add test files unless asked.
 
-## `dev-c` Branch Override
+## C# Runtime on `dev`
 
-When the current branch is `dev-c`, the C# API, Worker, and Webhook plus the React frontend run through tracked `compose.yaml` and `compose.dev-c.yaml`. The legacy Python runtime and migration tooling are removed. EF Core migrations under `src/NocIfc.Infrastructure/Persistence/EntityFramework/Migrations/` own the SQLite schema; the one-shot Compose `migrate` service (`src/NocIfc.Migrator`) creates, adopts (Alembic `20261125_0025`), or migrates the database and seeds defaults before the other hosts start. Never edit or regenerate the baseline migration or `alembic_20261125_0025.schema`. See `README_DEV_C.md` for the conversion record.
+On `dev`, the C# API, Worker, and Webhook plus the React frontend run through tracked `compose.yaml`, which includes `compose.dev-c.yaml` (the file keeps its original name). The legacy Python runtime and migration tooling are removed. EF Core migrations under `src/NocIfc.Infrastructure/Persistence/EntityFramework/Migrations/` own the SQLite schema; the one-shot Compose `migrate` service (`src/NocIfc.Migrator`) creates, adopts (Alembic `20261125_0025`), or migrates the database and seeds defaults before the other hosts start. Never edit or regenerate the baseline migration or `alembic_20261125_0025.schema`. See `README_DEV_C.md` for the conversion record.
 
-On `dev`, the same C# runtime uses project `noc-ifc-dev`, `./data-dev`, and host ports 8102 (API), 8099 (webhook), 8503 (web), and 5174 (Vite HMR). Keep it isolated from `dev-c`'s `noc-ifc-dev-c` project and `./data-dev-c` storage.
+The Compose project is `noc-ifc-dev`, with `./data-dev` storage and host ports 8102 (API), 8099 (webhook), 8503 (web), and 5174 (Vite HMR).
 
-### Completed Implementation Plan — EF Core schema ownership (`feature/ef-core-persistence`, from `dev-c`)
+### Completed Implementation Plan — EF Core schema ownership (`feature/ef-core-persistence`)
 
 - [x] Scaffold the EF Core model from the Alembic `20261125_0025` schema; keep EF writes in the existing storage conventions (date format, app-side defaults from `contracts/column_defaults.json`, on-update timestamps).
 - [x] Add a hand-checked baseline migration that recreates the Alembic schema exactly, with an embedded normalized schema snapshot and adoption of existing Alembic databases without schema or data changes.
@@ -190,7 +190,7 @@ The completed checklists below record the Python-era `dev` work. That runtime wa
 
 ## Completed Implementation Plan — Startup Migrations and Efficiency
 
-**Implementation branch:** `main` (user-directed). The checked-in progress log is `Documentation/history/main/IMPLEMENTATION_LOG_EFFICIENCY_AND_MIGRATIONS.md`. Verified changes are synchronized to `/tmp/opencode/noc-arch` (`architecture/monolith-to-decoupled`) and parity-checked. This historical main-branch plan is not the active C# runtime guide.
+**Implementation branch:** `main` (user-directed). Its progress log was removed from `Documentation/` with the Python runtime; read it at `git show ccb1635:Documentation/history/main/IMPLEMENTATION_LOG_EFFICIENCY_AND_MIGRATIONS.md`. Verified changes are synchronized to `/tmp/opencode/noc-arch` (`architecture/monolith-to-decoupled`) and parity-checked. This historical main-branch plan is not the active C# runtime guide.
 
 - [x] Confirm clean `main` worktree and record the implementation plan/log.
 - [x] Add Alembic startup migration runner, SQLite lock, and legacy adoption revision; run migrations before pragmas, seeds, API readiness, or jobs.
@@ -276,7 +276,7 @@ The completed checklists below record the Python-era `dev` work. That runtime wa
 
 ## Documentation Index
 
-On `dev` and `dev-c`, canonical C# runtime documentation is in [`Documentation/`](Documentation/). Start with [Documentation README](Documentation/README.md), [C# source references](Documentation/src/README.md), and [source-to-doc map](Documentation/CODE_REFERENCE.md). The historical Python runtime reference corpus is not part of the active source tree.
+On `dev`, canonical C# runtime documentation is in [`Documentation/`](Documentation/). Start with [Documentation README](Documentation/README.md), [C# source references](Documentation/src/README.md), and [source-to-doc map](Documentation/CODE_REFERENCE.md). The historical Python runtime reference corpus is not part of the active source tree.
 
 | Document | Contents |
 |----------|----------|
@@ -389,7 +389,7 @@ The complete environment template and source mapping are maintained in [`.env.ex
 
 ## Key Files
 
-On `dev` and `dev-c`, the active backend source is the C# modular monolith; the Python paths in the historical table below are absent. Current source ownership is documented per file under [`Documentation/src/`](Documentation/src/README.md).
+On `dev`, the active backend source is the C# modular monolith; the Python paths in the historical table below are absent. Current source ownership is documented per file under [`Documentation/src/`](Documentation/src/README.md).
 
 | Active C# path | Purpose |
 |---|---|
@@ -409,7 +409,7 @@ On `dev` and `dev-c`, the active backend source is the C# modular monolith; the 
 | `contracts/permission_catalog.json` | Shared page/tab/action permission contract |
 | `contracts/column_defaults.json` | App-side column defaults applied on EF saves |
 
-### Legacy Python path notes (not present on `dev` or `dev-c`)
+### Legacy Python path notes (not present on `dev`)
 
 | File | Purpose |
 |------|---------|
@@ -437,7 +437,7 @@ On `dev` and `dev-c`, the active backend source is the C# modular monolith; the 
 | `src/models/schema.py` | 45 SQLAlchemy models |
 | `contracts/permission_catalog.json` | Shared page, tab, and action permission contract |
 | `src/core/permissions.py` | Python adapter for the shared permission contract |
-| `NocIfc.sln` | C# modular backend solution active on `dev` and `dev-c` |
+| `NocIfc.sln` | C# modular backend solution active on `dev` |
 | `src/NocIfc.Api/Controllers/` | C# MVC API controllers; keep them thin and call application use cases |
 | `src/core/site_contact_validation.py` | Shared server-side validation for optional site contact fields |
 | `src/api/routes/settings.py` | Settings reads, including tab-authorized Email Contacts and Network Orders directories |
@@ -463,15 +463,15 @@ On `dev` and `dev-c`, the active backend source is the C# modular monolith; the 
 
 ## Scheduler Jobs
 
-`dev` and `dev-c` use the C# registry documented in [`Documentation/SCHEDULER.md`](Documentation/SCHEDULER.md). It contains 22 jobs, and the registry/executor mapping is verified at Worker startup. The former Python scheduler is not present on these branches; do not use the historical `src/scheduler.py` list above to change C# timing.
+`dev` uses the C# registry documented in [`Documentation/SCHEDULER.md`](Documentation/SCHEDULER.md). It contains 22 jobs, and the registry/executor mapping is verified at Worker startup. The former Python scheduler is not present on this branch; do not use the historical `src/scheduler.py` list above to change C# timing.
 
 ## Critical Context
 
-- **Keyword scoring**: bootstrap seeds missing default keyword weights without overwriting operator edits. The local article classifier/retraining and Keep/Dismiss feature are retired on `dev` and `dev-c`; historical feedback values are inert.
+- **Keyword scoring**: bootstrap seeds missing default keyword weights without overwriting operator edits. The local article classifier/retraining and Keep/Dismiss feature are retired on `dev`; historical feedback values are inert.
 - **compile-map response format**: `[processed_geo, {}, diagnostics, toggled_affected_sites, master_affected_sites, analytics]` — the frontend consumes the six positions by index.
 - **Web container has source mount with hot reload** in dev mode: changes to `web/` files reflected instantly via Vite HMR.
 - **Brief generation_id persisted in sessionStorage**: survives SPA navigation; polling resumes on return.
-- **Current implementation branches:** `dev` and `dev-c` carry the C# runtime. Keep their Compose projects and SQLite data directories isolated; synchronize later changes only when requested.
+- **Current implementation branch:** `dev` carries the C# runtime. Keep its Compose project and `./data-dev` storage isolated from other stacks; synchronize changes to other branches only when requested.
 
 ## What's Been Done (Changelog)
 
@@ -482,7 +482,7 @@ On `dev` and `dev-c`, the active backend source is the C# modular monolith; the 
 - Restore can run from the UI through coordinated API/worker/webhook maintenance, with an offline CLI fallback, pre-restore safety backup, migration checks, atomic database replacement, and rollback handling. Legacy classifier payloads are validated but ignored.
 - Restored sessions and outstanding registration/reset/recovery-email links are invalidated while request/audit history remains.
 - Administrator APIs/UI manage manual backups, downloads, validated staging, and coordinated UI restore; successful restore clears staged packages, while `docker compose run --rm migrate restore <package> --maintenance-confirmed` is the offline fallback.
-- The dev-c backend rewrite removes scikit-learn/joblib article scoring and Keep/Dismiss feedback; persisted historical labels remain inert until any later data-cleanup migration.
+- The C# backend rewrite removed scikit-learn/joblib article scoring and Keep/Dismiss feedback; persisted historical labels remain inert until any later data-cleanup migration.
 
 ### Brief Generation Progress
 - Async background thread with 5-stage progress (gathering, cyber_map, phys_map, synthesizing, complete)

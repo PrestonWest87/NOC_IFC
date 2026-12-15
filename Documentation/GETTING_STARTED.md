@@ -104,49 +104,9 @@ The C# language server requires the .NET 10 SDK selected by the repository's `gl
 
 ## Environment Configuration
 
-The checked-in `.env.example` is the complete environment template, and [the environment reference](config/env_example.md) maps each variable to its reader and purpose. The API, Worker, and Webhook load `.env` through Docker Compose. The C# API honors `CORS_ORIGINS`; the `web-dev` Vite server uses the Compose `VITE_API_URL` value for its development proxy, while production serves a static bundle and proxies same-origin `/api/` and `/ws` requests through Nginx. The following optional list is a quick selection, not an exhaustive inventory.
+The checked-in `.env.example` is the complete environment template, and [the environment reference](config/env_example.md) maps each variable to its reader and purpose. The API, Worker, and Webhook load `.env` through Docker Compose. The C# API honors `CORS_ORIGINS`; the `web-dev` Vite server uses the Compose `VITE_API_URL` value for its development proxy, while production serves a static bundle and proxies same-origin `/api/` and `/ws` requests through Nginx.
 
-### Database Variable
-
-| Variable | Example | Description |
-|----------|---------|-------------|
-| `DATABASE_URL` | `sqlite:////app/data/noc_fusion.db` | Optional override for the default shared SQLite database file used by the API, worker, and webhook. |
-
-### Optional Variables
-
-| Variable | Purpose | Required For |
-|----------|---------|-------------|
-| `CORS_ORIGINS` | Comma-separated browser origins | CORS allowlist |
-| `RISK_ALERT_RECIPIENTS` | Comma-separated email list for risk alerts | Email risk notifications |
-| `REMEDYFORCE_TICKET_EMAIL` | Primary ticket destination | Tiered alert escalation engine |
-| `NOC_NOTIFY_EMAIL` | NOC notification email (after hours) | After-hours notifications |
-| `NOC_ONPAGE_EMAIL` | On-page destination for NOC devices | Smart on-call paging |
-| `ITNETWORK_ONPAGE_EMAIL` | On-page destination for IT/Network devices | Smart on-call paging |
-| `ELASTIC_URL` | Elasticsearch connection URL | Elastic SIEM integration |
-| `ELASTIC_API_KEY` | Elasticsearch API key | Elastic SIEM integration |
-| `ELASTIC_VERIFY_CERTS` | `true` | Verify Elasticsearch TLS certificates |
-| `ELASTIC_CA_CERTS` | Empty | Optional CA bundle path for Elasticsearch |
-| `ELASTIC_REQUEST_TIMEOUT` | `15` | Elasticsearch request timeout in seconds |
-| `ELASTIC_MAX_RESULTS` | `500` | Maximum results per Elastic query page |
-| `DEMO_SEED_DATA` | `true` only for disposable demos | Synthetic assets, resources, network orders, and dashboard trend history (empty tables only) |
-| `DEFAULT_ADMIN_PASSWORD` | Initial admin password | First boot when no users exist |
-| `DEFAULT_ADMIN_EMAIL` | Optional trusted bootstrap email for the administrator | Initial account recovery/reviewer setup, applied by the `migrate` service |
-| `BACKUP_ENCRYPTION_ACTIVE_KEY_ID` | `primary` | Active key ID for full encrypted database backups; set with `BACKUP_ENCRYPTION_KEYS` to enable backups |
-| `BACKUP_ENCRYPTION_KEYS` | Empty | JSON key-ID map of 32-byte hex encryption keys; keep outside the repository and retain old keys until matching backups expire |
-| `BACKUP_MAX_BYTES` | `10737418240` | Maximum encrypted full-backup and restore-upload size in bytes |
-| `CRIME_ALERT_SMS` | SMS gateway address | Crime notifications |
-| `CRIME_ALERT_EMAIL` | Email address | Crime notifications |
-| `SAP_STATUS_FEED_URL` | RSS/Atom URL | SAP tenant status in Cloud services and Core Services |
-| `WEBHOOK_HMAC_SECRET` | Shared signing secret | Signed SolarWinds webhooks |
-| `WEBHOOK_SIGNATURE_HEADER` | `X-SolarWinds-Signature` | Webhook signature header name |
-| `WEBHOOK_TIMESTAMP_HEADER` | `X-SolarWinds-Timestamp` | Webhook timestamp header name |
-| `WEBHOOK_REPLAY_WINDOW_SECONDS` | `300` | Webhook replay protection window |
-| `WEBHOOK_MAX_BODY_BYTES` | `1048576` | Maximum webhook request body |
-| `WEBSOCKET_MAX_MESSAGE_BYTES` | `65536` | Maximum client WebSocket message |
-| `ALLOW_PRIVATE_LLM_ENDPOINTS` | `false` | Permit private LLM targets for generic OpenAI-compatible tests; explicit Ollama/vLLM provider selections support validated local endpoints |
-| `ALLOW_UNSIGNED_WEBHOOKS` | `false` | Controlled webhook migration exception |
-| `PUBLIC_APP_URL` | `http://localhost:8503` | Registration link base URL |
-| `REGISTRATION_INVITE_TTL_HOURS` | `72` | Registration invite lifetime |
+Every variable, its default, and its reader are in [the environment reference](config/env_example.md). For a first local start, set `DEFAULT_ADMIN_PASSWORD` before the first `docker compose up`; everything else is optional. `DATABASE_URL` must be an absolute `sqlite:///` path (default `sqlite:////app/data/noc_fusion.db`).
 
 ### SMTP Configuration
 
@@ -312,7 +272,7 @@ docker compose up --build -d --force-recreate web
    - Change the admin password
    - Create individual user accounts
 
-2. **Network isolation**: The dev ports are distinct from main and `dev-c`, but are LAN-published for testing. Keep them on a trusted development network and do not expose them publicly.
+2. **Network isolation**: The dev ports are distinct from main's, but are LAN-published for testing. Keep them on a trusted development network and do not expose them publicly.
 
 3. **Secrets management**: Session tokens are database-backed, while integration settings are supplied through the supported environment variables and Settings UI. Keep `.env` out of version control and use a secret manager in production.
 

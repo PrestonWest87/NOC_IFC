@@ -1,6 +1,6 @@
 # Permissions and Authorization
 
-This reference documents the shared permission contract in `contracts/permission_catalog.json`, enforced by backend authorization. The Python adapter is `src/core/permissions.py`; the C# API reads the same catalog. Permission names are exact, case-sensitive strings. Backend enforcement is authoritative; frontend checks control visibility and provide feedback, not security.
+This reference documents the shared permission contract in `contracts/permission_catalog.json`, enforced by backend authorization. The C# adapter is `NocIfc.Application.Features.Identity.PermissionCatalog` ([page](src/NocIfc.Application/Features/Identity/PermissionCatalog.md)); the frontend mirrors the keys in `web/src/utils/permissions.ts`. Permission names are exact, case-sensitive strings. Backend enforcement is authoritative; frontend checks control visibility and provide feedback, not security.
 
 ## Permission layers
 
@@ -100,7 +100,7 @@ The built-in `admin` and `administrator` role names receive the administrator ov
 
 ## Default role behavior
 
-Bootstrap behavior is defined in `src/core/bootstrap.py`:
+Bootstrap behavior is defined in [`DatabaseSeeder`](src/NocIfc.Infrastructure/Persistence/EntityFramework/DatabaseSeeder.md), which the one-shot `migrate` service runs after migrations:
 
 - **`admin`** receives all page, action, and tab keys plus the current default/database site-type catalog. The runtime administrator override also applies to the `administrator` role name.
 - **`analyst`** is seeded with operational pages except Settings & Admin and Operational Email, the non-Settings operational tab grants, a selected operational action set, and the current site-type catalog. The one-time permission-catalog migration resets the built-in analyst role to this baseline and conservatively replaces the legacy AI grant on other roles; later startups do not union grants.
@@ -123,6 +123,7 @@ Custom roles are not broadened on normal startup. Role creation validates grants
 | Resource Allocation | Every `/resources/*` route requires the `Resource Allocation` page grant. Equipment and personnel create/update/delete require `Action: Manage Resources`; the `/assignment` routes require `Action: Allocate Resources` or `Action: Manage Resources`; `PUT /resources/home-base` requires an administrator role. |
 | Email Contacts | Directory reads require the Settings & Admin page and `Tab: Settings -> Email Contacts`; Fiber/ONPAGE contact replacements require an administrator role. |
 | Network Orders & Circuits | Directory reads require the Settings & Admin page and `Tab: Settings -> Network Orders & Circuits`; table replacement requires an administrator role. |
+| Shared map warnings | `GET /maps/high-alert-weather-warnings` requires any one of the pages that render a map: Threat Telemetry, Regional Grid, AIOps RCA, Resource Allocation, or Settings & Admin. No tab or site-type check applies, because the response contains no site data. |
 | Legacy administrator API | The `/api/v1/admin/*` router requires the built-in administrator role. New delegated user and application-settings routes use finer-grained grants. |
 | AIOps site scope | Non-administrators' alert, timeline, grid, location, and WebSocket data are filtered to names whose site type is in `allowed_site_types`. Mutations validate the target site or every alert ID. Global RCA reports require all site types. |
 | WebSocket | Requires an active session, `AIOps RCA` page, and `Tab: AIOps RCA -> Active Board`. Sessions/grants are revalidated; client `INVESTIGATING_UPDATE` and `RCA_UPDATE` commands require `Action: Dispatch RCA Tickets`. |

@@ -1,3 +1,3 @@
 # React frontend source documentation
 
-Each Markdown page under `src/` mirrors a tracked source file under `web/src/`, including Vite ambient types and shared Markdown rendering. These frontend references are intentionally concise; [`../FRONTEND.md`](../FRONTEND.md) describes application-wide routing, state flow, page permissions, and backend interactions.
+Pages under `src/` mirror `web/src/`. Route pages also cover their `pages/<feature>/` folder; `pages/admin/`, `components/ui/`, and `components/widgets/` have folder pages (rules in [Code Reference](../CODE_REFERENCE.md)). These references are concise; [Frontend](../FRONTEND.md) describes application-wide routing, state, page permissions, and backend interactions.

@@ -16,7 +16,7 @@ Validates, renders, groups, snapshots, sends, and schedules all Operational Emai
 - `ResolveRecipients` switches on the template's `Routing` value; each case is pinned by routing tests in `OperationalEmailSendCommandsTests`.
 - Fiber Outage groups selected records by company. Network Order/A/Z details are kept within the matching company's message. Circuit-bearing BCC copies are split by recipient association; unmatched recipients receive circuit-free copies.
 - Fiber Outage ONPAGE validates To against the ONPAGE directory and uses Global From in Cc. After-Hours ONPAGE rejects Cc/Bcc and uses To-only mode.
-- Maintenance Start/Complete and Fiber Outage Update/Resolution require a successfully sent compatible source. Linked groups retain each source company's data and only allow template-specific editable fields.
+- Maintenance Start/Complete and Fiber Outage Update/Resolution require a successfully sent compatible source. When the source is a grouped send, the follow-up fans out to every message in the group; each keeps its source company's data, and the operator may change only the fields in the template definition's `LinkedEditableFields` (none for Maintenance Start).
 - Morning Report uses the latest Global Dashboard shift analysis; queued delivery refreshes it at send time. Signatures and message fields are snapshotted for schedules.
 
 ## Validation and side effects

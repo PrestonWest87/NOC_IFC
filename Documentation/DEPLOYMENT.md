@@ -74,51 +74,17 @@ API readiness is `http://localhost:8102/ready`; webhook liveness is `http://loca
 
 ## 4. Environment Variables (.env)
 
-Create `.env` from the template and configure as needed. `.env.example` and [the environment reference](config/env_example.md) are the authoritative exhaustive variable list and source mapping; the table below is a selected deployment quick reference. Production web traffic is same-origin through Nginx; the C# Vite development service receives `VITE_API_URL` from Compose.
+Create `.env` from the template and configure as needed. `.env.example` is the template. Production web traffic is same-origin through Nginx; the C# Vite development service receives `VITE_API_URL` from Compose.
 
 ```bash
 cp .env.example .env
 ```
 
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| `DATABASE_URL` | No | `sqlite:////app/data/noc_fusion.db` | Optional path override for the shared SQLite database file; non-SQLite URLs are rejected |
-| `DEMO_SEED_DATA` | No | `false` | Seed synthetic assets, resources, network orders, and dashboard trend history into empty tables; use only in disposable environments |
-| `DEFAULT_ADMIN_PASSWORD` | First boot | `.env.example` contains a change-me placeholder; runtime default is empty | Creates the initial admin only when no users exist and the value is non-empty; replace the placeholder before startup |
-| `DEFAULT_ADMIN_EMAIL` | Optional | (empty) | Trusted verified mailbox applied to the initial admin by the `migrate` service |
-| `RISK_ALERT_RECIPIENTS` | For alerts | (empty) | Comma-separated email addresses for risk alerts |
-| `REMEDYFORCE_TICKET_EMAIL` | For RCA | (empty) | Email target for RCA ticket dispatch |
-| `NOC_NOTIFY_EMAIL` | For after-hours | (empty) | NOC team notification email |
-| `NOC_ONPAGE_EMAIL` | For after-hours | (empty) | NOC on-call paging email |
-| `ITNETWORK_ONPAGE_EMAIL` | For after-hours | (empty) | IT Network on-call paging email |
-| `CRIME_ALERT_SMS` | For crime alerts | (empty) | SMS gateway email for crime notifications |
-| `CRIME_ALERT_EMAIL` | For crime alerts | (empty) | Email destination for crime notifications |
-| `SAP_STATUS_FEED_URL` | For SAP status | (empty) | SAP tenant RSS/Atom status feed; overridable in Application settings |
-| `ELASTIC_URL` | Optional | (empty) | Elasticsearch endpoint reachable from API/worker containers; blank disables sync |
-| `ELASTIC_API_KEY` | Optional | (empty) | Elasticsearch read-only API key |
-| `ELASTIC_VERIFY_CERTS` | No | `true` | Verify Elasticsearch TLS certificates |
-| `ELASTIC_CA_CERTS` | No | (empty) | Optional CA bundle path for Elasticsearch |
-| `ELASTIC_REQUEST_TIMEOUT` | No | `15` | Elasticsearch request timeout in seconds |
-| `ELASTIC_MAX_RESULTS` | No | `500` | Maximum results per Elastic query page |
-| `WEBHOOK_HMAC_SECRET` | Optional | (empty) | Shared secret for signed SolarWinds requests |
-| `WEBHOOK_SIGNATURE_HEADER` | No | `X-SolarWinds-Signature` | Webhook signature header |
-| `WEBHOOK_TIMESTAMP_HEADER` | No | `X-SolarWinds-Timestamp` | Webhook timestamp header |
-| `WEBHOOK_REPLAY_WINDOW_SECONDS` | No | `300` | Accepted webhook timestamp age |
-| `WEBHOOK_MAX_BODY_BYTES` | No | `1048576` | Maximum webhook body size |
-| `WEBSOCKET_MAX_MESSAGE_BYTES` | No | `65536` | Maximum WebSocket client message |
-| `ALLOW_PRIVATE_LLM_ENDPOINTS` | No | `false` | Permit private targets for generic OpenAI-compatible connection tests; selected Ollama/vLLM providers can use validated local endpoints |
-| `CORS_ORIGINS` | No | `http://localhost:8503,http://localhost:5174,http://localhost:5173` | Comma-separated allowed browser origins; the C# API applies this policy before session authentication |
-| `ALLOW_UNSIGNED_WEBHOOKS` | No | `false` | Controlled webhook migration exception |
-| `PUBLIC_APP_URL` | No | `http://localhost:8503` | Registration link base URL for the C# dev stack |
-| `NWS_API_USER_AGENT` | No | `NOC-IFC/2.0 (https://test.weasts.net)` | Identifying User-Agent for centralized NWS API requests; set the deployed public URL, and `DEFAULT_ADMIN_EMAIL` is appended as contact when configured |
-| `REGISTRATION_INVITE_TTL_HOURS` | No | `72` | Registration invite lifetime |
-| `BACKUP_ENCRYPTION_ACTIVE_KEY_ID` | For backups | `primary` | Key ID used for newly created encrypted full backups |
-| `BACKUP_ENCRYPTION_KEYS` | For backups | (empty) | JSON map of key IDs to 32-byte hex keys; required to create, validate, or restore packages |
-| `BACKUP_MAX_BYTES` | No | `10737418240` | Maximum encrypted backup/upload size in bytes (10 GiB default, 100 GiB maximum) |
+Every variable, whether it is required, its default, and which host reads it are listed in [the environment reference](config/env_example.md). For a first start you need `DEFAULT_ADMIN_PASSWORD` (new database only) and, to use backups, `BACKUP_ENCRYPTION_KEYS`.
 
 `CORS_ORIGINS` must contain the browser's exact origin, including scheme and published port (for example, `http://<server-ip>:8503`). Recreate the API after changing `.env`.
 
-The notification-destination and Elastic variables above remain environment fallbacks. Their editable database overrides are available in **Settings > Application Settings > Notification destinations and Elastic integration** and are shared dynamically by the API and worker. Blank optional destinations disable them; reset removes the override and uses the environment value. Elastic API keys are never returned by the settings API. Local AI providers are selected in **Settings > AI & SMTP**; use endpoints reachable from the API container (for example, a Docker service name or the host gateway).
+The notification-destination and Elastic variables remain environment fallbacks. Their editable database overrides are available in **Settings > Application Settings > Notification destinations and Elastic integration** and are shared dynamically by the API and worker. Blank optional destinations disable them; reset removes the override and uses the environment value. Elastic API keys are never returned by the settings API. Local AI providers are selected in **Settings > AI & SMTP**; use endpoints reachable from the API container (for example, a Docker service name or the host gateway).
 
 Create a random backup key with `openssl rand -hex 32`, then set `BACKUP_ENCRYPTION_KEYS` to a JSON object such as `{"primary":"<64-hex-character-key>"}`. Keep this secret outside the backup directory and deployment host; losing it makes the encrypted backups unreadable. Retain old key IDs in the JSON map through the lifetime of backups encrypted with them. Full encrypted packages for the C# dev project are stored at `./data-dev/backups`. Copy/download packages to off-host storage for disaster recovery. `.env` and environment-only credentials are never packaged.
 

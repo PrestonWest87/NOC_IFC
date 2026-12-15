@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Defines the 11 shipped Operational Email templates and the metadata consumed by the API/UI/composer.
+Defines the 11 shipped Operational Email templates and the metadata consumed by the API/UI/composer. Registry order is the display order and groups templates by workflow: Maintenance Notification, Fiber Maintenance Notification, Maintenance Start, Maintenance Complete; Outage — Request Technician Dispatch; Fiber Outage, Fiber Outage Follow-up, Fiber Outage Resolution, Fiber Outage ONPAGE; After-Hours ONPAGE; Morning Report.
 
 ## Contract
 

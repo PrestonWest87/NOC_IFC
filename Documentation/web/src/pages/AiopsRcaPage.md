@@ -35,7 +35,7 @@ Mutations patch the `rca-dashboard` cache from the completed write, then refetch
 
 - **Fleet events**: a danger notice per carrier fleet outage (five or more sites on one provider), whose individual root causes the fleet event overrides.
 - **Summary strip**: sites down, unresolved alerts, needs dispatch (flagged plus new, as one figure), investigating, tickets dispatched, under maintenance.
-- **Map** (`siteMap.ts`): one pickable `sites` layer colored by status. Sites with identical coordinates fan out around a shared anchor joined by spokes. Hovering shows a card (status, alert count, dispatch, investigating, maintenance); selecting a site opens the site dialog. A legend sits on the map.
+- **Map** (`siteMap.ts`): one pickable `sites` layer colored by status. Sites with identical coordinates fan out around a shared anchor joined by spokes. Hovering shows a card (status, alert count, dispatch, investigating, maintenance); selecting a site opens the site dialog. A legend sits on the map; the top-right [`MapControls`](../components/MapControls.md) offer the NEXRAD radar overlay and window-fill fullscreen.
 - **Event log**: timeline events, newest first, with Central times.
 - **Incidents** (`IncidentCard`): priority, site, status and maintenance badges, alert count, root cause (or a note when the user cannot run analysis), patient zero, blast radius, who acknowledged and who dispatched, and the maintenance ETR and reason. Actions, each with its grant:
   - **Ticket dispatched** checkbox (`Action: Dispatch RCA Tickets`): `POST /rca/dispatch` for the incident's alerts.

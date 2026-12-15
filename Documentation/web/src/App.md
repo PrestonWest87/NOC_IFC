@@ -44,6 +44,6 @@ Provider hierarchy, from outermost to innermost:
 3. `AuthProvider`.
 4. `ThemeSync` (from `components/ThemeSync.tsx`) and `RestoreMaintenanceNoticeHost` (inside the router, because it reads the route).
 5. `RealtimeBridge`.
-6. `PageErrorBoundary` around `AppRoutes`.
+6. `ErrorBoundary` with the full-screen `AppCrashScreen` around `AppRoutes`.
 
 `HashRouter` allows the nginx static server to serve all client routes without server-side route rewriting.

@@ -2,7 +2,7 @@
 
 ## Current behavior
 
-EF Core migrations own the schema on `dev` and `dev-c`. The one-shot `migrate` service ([`NocIfc.Migrator`](src/NocIfc.Migrator/Program.md)) runs before the API, Worker, and Webhook. Compose starts them only after it exits successfully, and they become ready only at the latest EF migration this build contains. The hosts never migrate.
+EF Core migrations own the schema on `dev`. The one-shot `migrate` service ([`NocIfc.Migrator`](src/NocIfc.Migrator/Program.md)) runs before the API, Worker, and Webhook. Compose starts them only after it exits successfully, and they become ready only at the latest EF migration this build contains. The hosts never migrate.
 
 [`DatabaseMigrator`](src/NocIfc.Infrastructure/Persistence/EntityFramework/DatabaseMigrator.md) accepts four starting points:
 

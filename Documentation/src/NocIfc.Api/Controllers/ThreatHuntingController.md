@@ -12,6 +12,7 @@ Base route `/api/v1/hunting`; class requires Threat Hunting & IOCs page. IOC mat
 - `GET osint-pivot` returns a validated external pivot URL for IOC type/value.
 - `GET search-articles` performs bounded quoted-term search and maps article cards; invalid/empty query returns 422.
 - `GET elastic-events` returns a paged local cache with hours/page/page-size constraints.
+- `GET elastic-status` (Elastic SIEM Report tab) returns `{configured}`: whether an Elasticsearch address is set, so the page can show a "not set up" state before calling the cache.
 - `POST sync-elastic-cache` requires `Action: Manually Sync Data`; provider error/skipped states map to 502/503, bad bounds to 422.
 - `POST generate-siem-triage` requires `Action: Trigger AI Functions`; it accepts 1–50 events with byte bounds and maps overlarge input to 413.
 

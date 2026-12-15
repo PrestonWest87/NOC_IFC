@@ -4,7 +4,7 @@
 
 ## `User`
 
-Optional identity fields include `id`, `full_name`, `job_title`, `contact_info`, `default_shift`, `theme`, and `role`. Permission arrays are `allowed_pages`, `allowed_actions`, and `allowed_site_types`.
+Optional identity fields include `id`, `full_name`, `job_title`, `contact_info`, `default_shift`, `theme`, `clock_24h` (24-hour clock preference), and `role`. Permission arrays are `allowed_pages`, `allowed_actions`, and `allowed_site_types`. `favorites` holds the user's saved views ([`Favorite`](favorites.md)).
 
 ## `AuthContextType`
 

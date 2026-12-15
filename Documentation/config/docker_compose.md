@@ -1,6 +1,6 @@
 # C# Compose Topology
 
-The tracked `compose.yaml` is the only application stack on `dev`; it includes `compose.dev-c.yaml`. The C# dev project is isolated as `noc-ifc-dev` with `./data-dev`; the separate `dev-c` branch uses `noc-ifc-dev-c` and `./data-dev-c`. The Python runtime Compose file has been removed.
+The tracked `compose.yaml` is the only application stack on `dev`; it includes `compose.dev-c.yaml`. The C# dev project is isolated as `noc-ifc-dev` with `./data-dev`. The Python runtime Compose file has been removed.
 
 | Service | Build target | Host port | Storage |
 |---|---|---:|---|

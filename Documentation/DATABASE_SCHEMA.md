@@ -2,7 +2,7 @@
 
 > **Schema authority:** EF Core migrations under `src/NocIfc.Infrastructure/Persistence/EntityFramework/Migrations/`, applied by the `migrate` service; baseline `Baseline_Alembic_20261125_0025` reproduces the retired Alembic head `20261125_0025`
 > **Active runtime:** C# API/Worker/Webhook over SQLite through raw-SQL stores in `NocIfc.Infrastructure.Persistence.Sqlite` and the EF Core model `NocIfcDbContext`
-> **Last aligned with dev runtime:** 2026-12-01
+> **Last aligned with dev runtime:** 2026-12-15 (50 tables, through migration `AddCloudMaintenanceWindow`)
 
 The 50-table inventory and column names reflect the shared SQLite schema used by the C# runtime. EF migrations define the persisted schema. The EF entity model mirrors it, and the raw-SQL stores issue explicit SQL against the same tables.
 
@@ -1041,7 +1041,7 @@ Resource Management equipment. The location is one of four kinds; equipment held
 
 Table CHECK constraints repeat the [`ResourceCommands`](src/NocIfc.Application/Features/Resources/ResourceCommands.md) rules: `MAINTENANCE` requires `CAMPUS` or `OFFSITE` or a permanent install, `DEPLOYED` requires `SITE` or `TECH`, `UNAVAILABLE` requires `OFFSITE` (`ck_equipment_unavailable_location`), and `READY` and `FAILED` are allowed anywhere. When a tech or site is deleted, equipment pointing at it returns to `CAMPUS` (deployed items go into `MAINTENANCE`).
 
-### 2.49 `equipment_categories` — Equipment Types (3 columns)
+### 2.48 `equipment_categories` — Equipment Types (3 columns)
 
 Administrator-managed Resource Allocation equipment types (Administration → Resource Allocation → Equipment types). `AddEquipmentCategories` seeds `MOBILE_GENERATOR`, `STATIC_GENERATOR`, and `REPLACEMENT_EQUIPMENT`. Written by [`SqliteResourceStore`](src/NocIfc.Infrastructure/Persistence/Sqlite/SqliteResourceStore.md) with `resource_equipment_category_*` audit events.
 
@@ -1051,7 +1051,7 @@ Administrator-managed Resource Allocation equipment types (Administration → Re
 | `label` | String(64) | NO | — | Display name; unique in any case (enforced by the store) |
 | `sort_order` | Integer | NO | — | List order; new types go last |
 
-### 2.48 `resource_site_statuses` — Resource Allocation Site Status (4 columns)
+### 2.49 `resource_site_statuses` — Resource Allocation Site Status (4 columns)
 
 The single current Resource Allocation status for a fiber site. It is deliberately separate from AIOps: AIOps alerts, priorities, and maintenance never write or read it, and Resource Allocation never reads AIOps health. A site with no row and no equipment trigger is `GOOD`. Manual writes set `updated_by`; automatic recomputations after health-relevant equipment changes clear it. Writes go through [`SqliteResourceStore`](src/NocIfc.Infrastructure/Persistence/Sqlite/SqliteResourceStore.md) and create a `resource_site_status_updated` audit event.
 
@@ -1204,12 +1204,11 @@ Entries may group independent indexes for brevity; a grouped row does not imply 
 | `equipment` | `tech_id` | B-tree | Tech reference guard / join |
 | `personnel` | `site_id` | B-tree | Site reference guard / join |
 
-### SQLite WAL and Host-Side Connection Tuning
+### SQLite WAL and connection settings
 
-Host-side `init_db()` enables persistent WAL after migrations. Its SQLAlchemy `NullPool` engine applies connection-local pragmas only to migration/bootstrap connections:
+The migrator runs `PRAGMA journal_mode=WAL` once after migrating; WAL mode persists in the database file. No other tuning PRAGMAs (`synchronous`, `cache_size`, `mmap_size`, `temp_store`) are set, so SQLite defaults apply. Runtime connections come from `SqliteConnectionFactory` (read/write, `Pooling=false`); lock waits use Microsoft.Data.Sqlite's default 30-second command timeout. Backup snapshots set `busy_timeout=60000` on their own connection, and `database_maintenance` runs `PRAGMA optimize` plus a passive WAL checkpoint. See [C# SQLite connection ownership](#c-sqlite-connection-ownership).
 
-| PRAGMA | Value | Purpose |
-|---|---|---|
+---|---|---|
 | `synchronous` | NORMAL | Reduced fsync (WAL ensures crash safety) |
 | `cache_size` | -16000 | 16 MB page cache |
 | `temp_store` | MEMORY | Temp tables in RAM |
@@ -1310,7 +1309,7 @@ SQLite stores JSON as TEXT. Queries use string matching, not native JSON operato
 
 ### C# SQLite connection ownership
 
-The active runtime uses `SqliteConnectionFactory` with pooling disabled; each adapter operation opens and disposes its own connection and explicitly scopes transactions around multi-row mutations. API and Worker share the same SQLite file, so writes remain bounded and restore coordination drains application writers before replacing the database. `NullPool` describes only the retained host-side SQLAlchemy migration/bootstrap engine. SQLite is the only supported application database.
+The active runtime uses `SqliteConnectionFactory` with pooling disabled; each adapter operation opens and disposes its own connection and explicitly scopes transactions around multi-row mutations. API and Worker share the same SQLite file, so writes remain bounded and restore coordination drains application writers before replacing the database. SQLite is the only supported application database.
 
 ### String Primary Keys
 

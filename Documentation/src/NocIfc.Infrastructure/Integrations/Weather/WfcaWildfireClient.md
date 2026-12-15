@@ -8,7 +8,7 @@
 
 ## WFS acquisition and bounds
 
-The client requests WFCA WFS layers `WFCA:WFIGS_Incidents`, `WFCA:WFIGS_Perimeters`, and, when incidents exist, `WFCA:FIRMS_Footprints` inside `ArkansasFireCoverage.WfsBounds`. It requests GeoJSON/EPSG:4326, uses stable per-layer ordering, and pages 2,000 features at a time. At most 20 pages/40,000 features and 32 MiB per response are accepted; malformed FeatureCollections, HTTP errors, or pagination overflow fail the refresh. Automatic redirects are disabled by Worker composition.
+The client requests WFCA WFS layers `WFCA:WFIGS_Incidents`, `WFCA:WFIGS_Perimeters`, and, when incidents exist, `WFCA:FIRMS_Footprints` inside `ArkansasFireCoverage.WfsBounds`. Requests send `Accept: application/json` and `User-Agent: NOC-IFC/2.0` (HttpClient sends none by default). It requests GeoJSON/EPSG:4326, uses stable per-layer ordering, and pages 2,000 features at a time. At most 20 pages/40,000 features and 32 MiB per response are accepted; malformed FeatureCollections, HTTP errors, or pagination overflow fail the refresh. Automatic redirects are disabled by Worker composition.
 
 ## Normalization and selection
 

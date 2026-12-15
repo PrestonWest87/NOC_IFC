@@ -34,3 +34,7 @@ Two breakpoints extend the defaults for widescreen operations displays (16:10 at
 ## Motion
 
 A second `@theme` block defines motion tokens: `ease-snappy`, `animate-page-in` (route content rises and fades in), `animate-fade-in`, `animate-icon-swap` (header theme icon), and `animate-progress` (indeterminate page-loading bar). The stylesheet also adds a global `:focus-visible` ring in the accent color, a 0.28s duration for the View Transitions theme cross-fade, and a `prefers-reduced-motion: reduce` rule that cuts all animations and transitions to near zero.
+
+## Map popups
+
+MapLibre popups use the theme's card colors (`--bg-card`, `--text-primary`, `--border-primary`) with a muted close button and a tip in the border color. The selectors carry an extra `.maplibregl-popup` class so they outrank `maplibre-gl.css`, which loads after this stylesheet.

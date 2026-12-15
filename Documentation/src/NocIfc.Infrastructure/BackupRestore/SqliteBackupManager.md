@@ -8,6 +8,7 @@ Implements `IBackupManager` for full SQLite snapshot, encryption, upload staging
 
 - `GetStatus` reports key readiness, effective byte bound, and the Sunday 00:00 `America/Chicago` scheduled policy.
 - `CreateBackup` accepts only `manual`/`scheduled`, takes an online SQLite snapshot, writes a fast-Deflate ZIP containing the full database plus strict manifest, hashes the database during that archive pass, encrypts it, atomically renames the completed file into place, and prunes scheduled backups to the newest three. Manual and pre-restore safety files are not pruned automatically.
+- `GetActiveBackup` reports a backup that any process sharing the backup directory is writing right now (`kind` `manual`/`scheduled`/`pre-restore` and start time), for the status bar. `CreateBackup` writes `.backup-active.json` after taking `.backup.lock` and deletes it before releasing the lock. A marker whose lock is free was therefore left by a crashed process: the read deletes it and returns `null` instead of reporting a phantom backup. A marker caught mid-write reads as an unnamed `backup`.
 - `ListBackups` validates filename/regular-file shape and sorts by timestamp embedded in the name; `OpenBackupRead` streams a validated file path. `DeleteBackup` refuses scheduled packages.
 - `StageUpload` streams the upload to a private temporary file, enforces the byte cap, moves the encrypted package into the staged directory, and returns preparation state `queued`. It does not decrypt or migrate on the API request.
 - `HasPendingStagedBackups` reports whether a queued package still needs preparation (false while one prepared package is waiting to be used), and `StagedDirectory` is the folder the preparer watches.
@@ -37,6 +38,6 @@ If the live DB exists, a separate encrypted pre-restore manual safety snapshot i
 
 ## Failure and operational boundaries
 
-Malformed keys, unsupported schema, wrong key/tag, bad manifest/inventory, oversized/truncated package, checksum mismatch, or SQLite corruption fail with `BackupException` before live replacement. Temporary workspaces delete decrypted/archive/database intermediates on disposal. `SqliteBackupManager` does not itself pause other processes; API/Worker/Webhook coordination is provided by [`SqliteRestoreMaintenanceControl`](SqliteRestoreMaintenanceControl.md) and the API restore coordinator.
+With no encryption key configured, backup operations fail with "Backups are unavailable: the server has no backup encryption key (BACKUP_ENCRYPTION_KEYS)." Malformed keys, unsupported schema, wrong key/tag, bad manifest/inventory, oversized/truncated package, checksum mismatch, or SQLite corruption fail with `BackupException` before live replacement. Temporary workspaces delete decrypted/archive/database intermediates on disposal. `SqliteBackupManager` does not itself pause other processes; API/Worker/Webhook coordination is provided by [`SqliteRestoreMaintenanceControl`](SqliteRestoreMaintenanceControl.md) and the API restore coordinator.
 
 See [backup and restore operations](../../../MAINTENANCE.md#database-backups) and [`IBackupManager`](../../NocIfc.Application/Abstractions/BackupRestore/IBackupManager.md).

@@ -114,7 +114,7 @@ External source availability varies. A source can be temporarily blocked, unavai
 
 ## Runtime Overview
 
-On `dev`, the tracked `compose.yaml` includes `compose.dev-c.yaml` and runs the C# API, Worker, and SolarWinds Webhook with the existing React/Nginx frontend. The Python runtime and migration tooling have been removed. The separate `dev-c` branch retains its own isolated project and database directory.
+On `dev`, the tracked `compose.yaml` includes `compose.dev-c.yaml` and runs the C# API, Worker, and SolarWinds Webhook with the existing React/Nginx frontend. The Python runtime and migration tooling have been removed.
 
 ```text
 Analyst browser
@@ -140,7 +140,7 @@ SolarWinds Orion ---> Webhook gateway host :8099 (container :8100) ---> Same dat
 | `web` | Production React workspace served by nginx | 8503 (container 5173) |
 | `web-dev` | Optional Vite development workspace with hot reload | 5174 (container 5173) |
 
-The C# dev project is named `noc-ifc-dev`; it uses isolated SQLite storage in `./data-dev`. The parallel `dev-c` project uses `noc-ifc-dev-c` and `./data-dev-c`. The frontend and API/WebSocket proxy use Docker's built-in bridge/host-gateway route without allocating another subnet.
+The C# dev project is named `noc-ifc-dev`; it uses isolated SQLite storage in `./data-dev`. The frontend and API/WebSocket proxy use Docker's built-in bridge/host-gateway route without allocating another subnet.
 
 ## Quick Start
 
@@ -345,12 +345,11 @@ The detailed documentation is organized under [`Documentation/`](./Documentation
 | Work with Git and GitHub safely | [Git Operations](./Documentation/GIT_OPERATIONS.md) |
 | Maintain, back up, and recover production | [Maintenance Guide](./Documentation/MAINTENANCE.md) |
 | Follow ingestion and trigger flows | [Data Flows](./Documentation/DATA_FLOWS.md), [Trigger Flows](./Documentation/TRIGGER_ACTION_FLOWS.md) |
-| Find per-file source detail | [Code Reference](./Documentation/CODE_REFERENCE.md) |
+| Find per-file source detail and the documentation standard | [Code Reference](./Documentation/CODE_REFERENCE.md) |
 | Review the documentation audit | [Documentation Audit](./Documentation/DOCUMENTATION_AUDIT.md) |
-| Maintain per-file source documentation | [Source-Documentation Maintenance Standard](./Documentation/IN_CODE_DOCUMENTATION_PLAN.md) |
 | Review changes | [Changelog](./CHANGELOG.md) |
 
-`Documentation/` is the only documentation root. `Documentation/src/` mirrors the active C# backend; `Documentation/web/src/` mirrors the React frontend. Each tracked runtime/support source file has a source-linked page. Scaffolded EF entity and generated migration files are documented per folder; QA tests are excluded from per-file pages. Historical `main` branch engineering records are isolated under [`Documentation/history/main/`](./Documentation/history/main/).
+`Documentation/` is the only documentation root. `Documentation/src/` mirrors the active C# backend; `Documentation/web/src/` mirrors the React frontend. Each tracked runtime/support source file has a source-linked page. Scaffolded EF entity and generated migration files are documented per folder; QA tests are excluded from per-file pages.
 
 ## AI-Generated Project Disclaimer
 

@@ -16,6 +16,7 @@ This internal dispatcher maps the persisted scheduler registry key to one applic
 | `cisa_kev`, `cloud_outages`, `crime_fetch` | Synchronize the CISA KEV catalog, cloud-status feeds, or perimeter incidents. |
 | `nws_alerts`, `regional_hazards`, `telemetry_sync` | Poll NWS alerts, other regional hazards, or power/BGP/IODA telemetry. |
 | `elastic_sync` | Refresh the Elastic event cache over a 24-hour window. |
+| `dashboard_metric_history` | Store the current Operational metrics in this hour's history row (`DashboardQueries.RecordMetricSampleAsync`). |
 | `database_maintenance`, `maintenance_expiry` | Apply bounded retention/maintenance cleanup or clear expired site maintenance. |
 | `tiered_alert_escalation` | Evaluate ticket/page actions; log only when delivery occurred. |
 | `internal_risk`, `rolling_summary` | Persist internal risk scoring or refresh the rolling AIOps briefing. |

@@ -27,7 +27,7 @@ curl -fsS http://localhost:8102/ready
 | 8503 | Production web (container 5173) | Browser or `curl` |
 | 5174 | Vite dev web (container 5173) | Browser when `dev` profile is active |
 
-The default C# `dev` Compose project is named `noc-ifc-dev`, uses `./data-dev`, and attaches containers to Docker's built-in `bridge` network without allocating a new subnet. Nginx and Vite route to the API through the `noc-ifc-dev-api` host-gateway alias. The separate `dev-c` stack uses its own project, data directory, ports, and host-gateway alias.
+The default C# `dev` Compose project is named `noc-ifc-dev`, uses `./data-dev`, and attaches containers to Docker's built-in `bridge` network without allocating a new subnet. Nginx and Vite route to the API through the `noc-ifc-dev-api` host-gateway alias.
 
 ## Operational Email
 
@@ -45,36 +45,7 @@ Fiber Outage ONPAGE adds optional free-text Rcount, Maps URL, and Closest Hand H
 
 ## Environment Variables
 
-The rows below are a selected operations quick reference, not a complete variable inventory. Use [`.env.example`](../.env.example) and the [environment source reference](config/env_example.md) for the full list, defaults, and readers.
-
-| Variable | Default | Change when |
-|---|---|---|
-| `DATABASE_URL` | SQLite in `/app/data` | Selecting the shared SQLite database file |
-| `DEMO_SEED_DATA` | `false` | Only for disposable demonstrations |
-| `DEFAULT_ADMIN_PASSWORD` | empty | Setting the first admin password before first boot |
-| `DEFAULT_ADMIN_EMAIL` | empty | Providing a trusted initial-admin mailbox, applied by the `migrate` service |
-| `RISK_ALERT_RECIPIENTS` | empty | Enabling risk and daily brief recipients |
-| `REMEDYFORCE_TICKET_EMAIL` | empty | Escalation ticket destination |
-| `NOC_NOTIFY_EMAIL` | empty | After-hours NOC notifications |
-| `NOC_ONPAGE_EMAIL` | empty | After-hours NOC paging |
-| `ITNETWORK_ONPAGE_EMAIL` | empty | After-hours IT/network paging |
-| `CRIME_ALERT_SMS`, `CRIME_ALERT_EMAIL` | empty | Enabling perimeter alert destinations |
-| `SAP_STATUS_FEED_URL` | empty | Tracking SAP tenant status (SAP has no public feed) |
-| `ELASTIC_URL`, `ELASTIC_API_KEY` | empty / empty | Enabling Elastic telemetry from an endpoint reachable by the containers |
-| `WEBHOOK_HMAC_SECRET` | empty | Enabling SolarWinds signature validation |
-| `WEBHOOK_SIGNATURE_HEADER` | `X-SolarWinds-Signature` | Matching sender header name |
-| `WEBHOOK_TIMESTAMP_HEADER` | `X-SolarWinds-Timestamp` | Matching sender timestamp header name |
-| `WEBHOOK_REPLAY_WINDOW_SECONDS` | `300` | Tightening or relaxing replay protection |
-| `WEBHOOK_MAX_BODY_BYTES` | `1048576` | Accommodating larger or rejecting oversized webhook bodies |
-| `WEBSOCKET_MAX_MESSAGE_BYTES` | `65536` | Changing WebSocket input limits |
-| `ALLOW_PRIVATE_LLM_ENDPOINTS` | `false` | Allowing private endpoints for generic OpenAI-compatible connection tests; Ollama/vLLM local provider selections support validated private targets |
-| `CORS_ORIGINS` | localhost origins | Restricting browser origins |
-| `ALLOW_UNSIGNED_WEBHOOKS` | `false` | Temporary controlled migration only; do not enable by default |
-| `PUBLIC_APP_URL` | `http://localhost:8503` | Registration links or externally advertised URLs |
-| `NWS_API_USER_AGENT` | `NOC-IFC/2.0 (https://test.weasts.net)` | Identifying NWS API client; set a deployed URL, with `DEFAULT_ADMIN_EMAIL` appended when configured |
-| `REGISTRATION_INVITE_TTL_HOURS` | `72` | Changing invite expiration |
-
-These environment values remain supported as fallback runtime configuration. A database value saved in Settings > Application Settings > Notification destinations and Elastic integration takes precedence; an explicit blank disables an optional destination/integration, and “Reset to environment” restores fallback behavior. Values are read dynamically by API and worker processes. The `.env.example` deliberately contains a change-me placeholder for `DEFAULT_ADMIN_PASSWORD`; replace it before first startup.
+Every variable, its default, its reader, and when it takes effect are in [the environment reference](config/env_example.md). Notification-destination, crime, SAP, and Elastic variables are fallbacks: a value saved in Settings > Application Settings > Notification destinations and Elastic integration takes precedence until **Reset to environment**. Replace the `.env.example` change-me placeholder for `DEFAULT_ADMIN_PASSWORD` before first startup.
 
 ## Frequency Controls
 
@@ -108,7 +79,7 @@ The WebSocket dashboard broadcaster is independent of the scheduler and broadcas
 
 ## Application-Level Controls
 
-These persisted controls are managed through Settings. Current implementation details are tracked in `README_DEV_C.md`; the Python runtime modules have been removed from this branch.
+These persisted controls are managed through Settings.
 
 - Keyword weights: `Keyword.weight`; validated by the keyword routes and applied by `KeywordScorer`.
 - Scoring mode and CIS overrides: `scoring_mode`, criticality/lethality overrides, and risk offsets.

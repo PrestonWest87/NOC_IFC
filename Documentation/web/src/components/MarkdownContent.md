@@ -8,4 +8,8 @@ The parser supports paragraphs, ATX headings, ordered and unordered/nested lists
 
 ## `MarkdownContent({ content })`
 
-Parses content into blocks and inline nodes, then renders semantic React elements with theme-aware styles. It does not use `dangerouslySetInnerHTML` or render raw HTML.
+Parses content into blocks and inline nodes, then renders semantic React elements with theme-aware styles. Lists are styled with explicit `decimal`/`disc` markers because the global CSS reset removes them. It does not use `dangerouslySetInnerHTML` or render raw HTML.
+
+## `MarkdownPreview({ content })`
+
+Renders the same Markdown as one run of inline text for a clamped preview inside a clickable row (Shift Logbook entry list): bold, italics, and code are kept, blocks are joined with spaces, and links render as plain text because a nested link inside a clickable row is invalid.

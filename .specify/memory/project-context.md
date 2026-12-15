@@ -18,19 +18,19 @@ operational messages.
   React frontend and SQLite. It covered RSS/OSINT, weather, crime, AIOps correlation, risk
   scoring, reporting, operational email, and backup/restore.
 - `architecture/monolith-to-decoupled` retains the separate FastAPI + React SPA architecture.
-- The C# backend conversion was developed on `dev-c` and merged into `dev` at the user's
+- The C# backend conversion was developed on a separate branch and merged into `dev` at the user's
   direction on 2026-12-01. The active C# runtime retains the React/Vite frontend and uses a
   modular monolith split across API, Worker, Webhook, and Migrator hosts.
 - EF Core is the schema authority for the C# runtime. The migrator can adopt a compatible
   Python-era SQLite database at Alembic revision `20261125_0025`; the hand-checked baseline
   migration and normalized adoption schema are immutable. The legacy Python runtime and
-  migration tooling are not active on `dev` or `dev-c`.
+  migration tooling are not active on `dev`.
 - The local article-classifier and Keep/Dismiss feedback feature were retired on the C#
   branches. Historical feedback values are inert; deterministic keyword scoring remains.
 
 ## Current runtime and branch boundaries
 
-The active runtime on `dev` and `dev-c` is .NET 10/C# with a React/Vite web client and SQLite.
+The active runtime on `dev` is .NET 10/C# with a React/Vite web client and SQLite.
 The backend follows Domain → Application → Infrastructure dependency direction; API, Worker,
 Webhook, and Migrator are host/composition roots. The API exposes REST and authenticated
 WebSocket operations, the Worker runs 22 registry-managed jobs, and the Webhook receives
@@ -39,7 +39,6 @@ SolarWinds alerts.
 | Branch | Runtime at snapshot | Compose project and database |
 |---|---|---|
 | `dev` | C# hosts + React/Vite | `noc-ifc-dev`, `./data-dev` |
-| `dev-c` | C# hosts + React/Vite | `noc-ifc-dev-c`, `./data-dev-c` |
 | `architecture/monolith-to-decoupled` | Historical FastAPI + React SPA | Separate branch/runtime; verify its own guidance |
 
 Keep branch-specific Compose projects, ports, and SQLite directories isolated. Do not assume
@@ -74,7 +73,7 @@ source first.
 - Before migrations, restore, release, or destructive administrative work, create and verify a
   backup. Keep `.env`, encryption keys, production data, and plaintext database exports out of
   version control.
-- Preserve unrelated worktree changes. Keep `dev`, `dev-c`, and historical branch work
+- Preserve unrelated worktree changes. Keep `dev` and historical branch work
   separate; do not merge, synchronize, commit, or push between branches unless the user asks.
 - `Documentation/` is the canonical current C# reference root. Update affected API, schema,
   permissions, scheduler, deployment, data-flow, UI, and source-reference documentation with

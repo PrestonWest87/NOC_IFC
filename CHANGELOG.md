@@ -6,9 +6,9 @@ All notable changes to the NOC Intelligence Fusion Center application are docume
 
 ## Unreleased
 
-### `dev-c` runtime and documentation
+### C# runtime and documentation
 - EF Core migrations now own the SQLite schema, and the repository contains no Python. A one-shot `migrate` Compose service (`NocIfc.Migrator`) creates new databases, adopts existing Alembic `20261125_0025` databases in place (schema verified, no data or schema changes), applies EF migrations, and seeds defaults before the API, Worker, and Webhook start. Restore migrates staged packages, so Python-era backups restore directly; `migrate restore <package> --maintenance-confirmed` replaces the offline Python restore tool.
-- `dev-c` now runs the .NET 10 API, Worker, and SolarWinds Webhook with the existing React frontend; the former Python application runtime and container dependencies are removed from this branch.
+- `dev` now runs the .NET 10 API, Worker, and SolarWinds Webhook with the existing React frontend; the former Python application runtime and container dependencies are removed from this branch.
 - C# full backups protect the complete SQLite database; new packages omit the retired classifier, while legacy optional model entries are verified and ignored on restore.
 - The local scikit-learn training/scoring and Keep/Dismiss feature are retired; deterministic keyword scoring and operator-managed weights remain.
 - Commit `fad0e93` hardens password-hash work factor, webhook resolution detection, interrupted Operational Email delivery history, RSS persistence/deduplication, and DI registration.
@@ -29,13 +29,13 @@ All notable changes to the NOC Intelligence Fusion Center application are docume
 
 ### Database lifecycle and resilience
 - SQLite is the only supported database backend. The `migrate` service applies EF Core migrations before C# service startup; the C# hosts fail readiness unless the database is at the latest migration.
-- Full backups are online SQLite snapshots authenticated with AES-256-GCM and managed through administrator UI/offline restore workflows. New dev-c packages contain the full database only; legacy classifier payloads are validated but never restored.
+- Full backups are online SQLite snapshots authenticated with AES-256-GCM and managed through administrator UI/offline restore workflows. New C# packages contain the full database only; legacy classifier payloads are validated but never restored.
 
 ### Documentation
 - Reconciled user, API, permission, scheduler, data-flow, database, deployment, and module-reference guides against the checked-out implementation.
 - Maintained the source-to-documentation audit record, permission reference, and in-code docstring/comment plan; the latest audit refreshed stale source claims and added local contracts to undocumented helpers without changing runtime behavior.
 
-> The complete current `dev-c` behavior is documented in [`Documentation/`](Documentation/). The `v2.0.0` section below is a historical release snapshot, not a current runtime specification.
+> The complete current `dev` behavior is documented in [`Documentation/`](Documentation/). The `v2.0.0` section below is a historical release snapshot, not a current runtime specification.
 
 ## v2.0.0 — 2026-07-01
 
@@ -232,7 +232,7 @@ All jobs execute immediately on container start in deterministic order: Escalati
 
 - **89 file docs**: Enterprise-grade function-by-function documentation in `Documentation/`
 - **ARCHITECTURE.md**: Full system architecture, route reference, scheduler jobs, RBAC, engine ontology, deployment
-- **Documentation/** on `dev-c`: GETTING_STARTED.md, USER_GUIDE.md, DEPLOYMENT.md, and the current source/operations references
+- **Documentation/** on `dev`: GETTING_STARTED.md, USER_GUIDE.md, DEPLOYMENT.md, and the current source/operations references
 - **AGENTS.md**: Comprehensive agent instructions for future work
 - **CHANGELOG.md**: Complete release notes (this file)
 - **README.md**: Updated with current status and architecture

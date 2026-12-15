@@ -12,4 +12,9 @@ Names that do not change behavior are excluded: constraint and auto-index names,
 
 ## Contract
 
-A fresh database created by the EF baseline and a canonical Alembic `20261125_0025` database must produce identical snapshots. `IsCompatibleLegacyAlembicShape` additionally recognizes only the known initial-Alembic migration defaults/type/nullability differences, a missing crime-dispatch column/index, and the legacy unique node-alias index. [`DatabaseMigrator`](DatabaseMigrator.md) validates relevant data and repairs the missing column/index and uniqueness difference transactionally; all other differences are refused. The snapshot file is fixed; never regenerate it from an EF-created database.
+A fresh database created by the EF baseline and a canonical Alembic `20261125_0025` database must produce identical snapshots. `IsCompatibleLegacyAlembicShape` additionally recognizes only these differences in older Alembic databases:
+
+- the server defaults, types, and nullability that revision `20261002_0001` added to pre-existing tables (including `monitored_locations.under_maintenance DEFAULT FALSE`); a legacy `FALSE`/`TRUE` default matches `0`/`1`;
+- a missing `crime_incidents.is_alert_dispatched` column or its index (a column of any declared type counts as present);
+- the legacy unique `node_aliases(node_pattern)` index;
+- extra non-unique `node_aliases(is_verified)` and `node_aliases(mapped_location_name)` lookup indexes, which are kept but ignored. [`DatabaseMigrator`](DatabaseMigrator.md) validates relevant data and repairs the missing column/index and uniqueness difference transactionally; all other differences are refused. The snapshot file is fixed; never regenerate it from an EF-created database.

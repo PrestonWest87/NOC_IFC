@@ -11,12 +11,12 @@ This is the Worker composition root. It builds a generic host, requires `DATABAS
 - Singleton infrastructure includes the SQLite connection/readiness services, restore-maintenance control, integration-environment snapshot, backup settings/manager, Arkansas fire-coverage geometry, wildfire snapshot cache, NWS configuration, investigation state, and LLM endpoint policy.
 - Database stores and application commands are scoped so each scheduled execution gets an isolated async DI scope through `SchedulerWorker`.
 - `SqliteEmailSender` is exposed as both `IEmailSender` and `IOperationalEmailSender`; the worker's scheduled email and alert paths use the same persisted SMTP relay settings.
-- Typed HTTP clients set explicit timeouts. LLM, wildfire, regional hazard, and telemetry handlers disable automatic redirects; article-content fetching also has its own public-URL safety boundary.
+- Typed HTTP clients set explicit timeouts. LLM, wildfire, regional hazard, and telemetry handlers disable automatic redirects; the crime client uses [`CrimeDataCertificatePolicy`](../NocIfc.Infrastructure/Integrations/Threat/CrimeDataCertificatePolicy.md) as its primary handler; article-content fetching also has its own public-URL safety boundary.
 - All 22 registry jobs must have a C# handler in `ScheduledJobExecutor`; the Worker fails startup when the settings registry and executor disagree.
 
 ## Configuration parsing
 
-The host reads uppercase environment configuration using .NET's configuration provider. `DATABASE_URL` is mandatory. `ReadBoolean` rejects malformed booleans; `ReadDouble` requires a finite value greater than zero and at most 120; `ReadInteger` accepts 1 through 5,000. Missing values use the documented in-code fallback. The validated values configure Elastic, outbound recipients, backup encryption, LLM endpoint policy, and provider clients before the scheduler starts.
+The host reads uppercase environment configuration using .NET's configuration provider. `DATABASE_URL` is mandatory. `ReadBoolean` rejects malformed booleans; `ReadDouble` requires a finite value greater than zero and at most 120; `ReadInteger` accepts 1 through 5,000. Missing values use the documented in-code fallback. The validated values configure Elastic, outbound recipients, the SAP status feed URL (`IntegrationEnvironmentSettings`), backup encryption, LLM endpoint policy, and provider clients before the scheduler starts.
 
 ## Lifecycle and failure behavior
 

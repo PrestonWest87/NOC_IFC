@@ -4,7 +4,7 @@
 
 ## Background generation tracker
 
-This singleton starts Unified, Global, and Internal Dashboard brief generation outside the request thread. `StartUnified`, `StartGlobal`, and `StartInternal` create a GUID and initial progress record, acquire the restore background-writer gate, then launch the matching scoped application command on `Task.Run`. If restore is active, the GUID still returns with an immediate error progress record and no task starts.
+This singleton starts Unified, Global, and Internal Dashboard brief generation, and the Resource Allocation readiness brief ([`ReadinessBriefCommands`](../../NocIfc.Application/Features/Resources/ReadinessBriefCommands.md)), outside the request thread. `StartUnified`, `StartGlobal`, `StartInternal`, and `StartReadiness` create a GUID and initial progress record, acquire the restore background-writer gate, then launch the matching scoped application command on `Task.Run`. If restore is active, the GUID still returns with an immediate error progress record and no task starts.
 
 Progress callbacks replace the dictionary value with the command's current `BriefGenerationProgress`; `GetProgress` returns the current process-local value or `null`. Failed `BriefGenerationResult` is translated to error state, and thrown exceptions are logged with generation ID/kind but returned as a generic safe failure message. The restore writer count is released in `finally` for every started task.
 

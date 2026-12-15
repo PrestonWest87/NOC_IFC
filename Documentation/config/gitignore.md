@@ -13,7 +13,7 @@ Git uses this file to hide matching untracked paths from normal status/add opera
 | `docker-compose.yml` | Prevents a local legacy Python Compose file from being re-added; the tracked Python runtime Compose file has been removed. |
 | `data/` | Runtime SQLite database, backup packages, and cached data. |
 | `data-dev/` | Active `dev` SQLite database, encrypted backups, staged restores, and runtime cache data. |
-| `data-dev-c/` | Separate `dev-c` SQLite database, encrypted backups, staged restores, and runtime cache data. |
+| `data-dev-c/` | Data directory left from a retired branch (SQLite database, backups, runtime cache); still ignored so local copies are never committed. |
 | `src/__pycache__/`, `__pycache__/`, `*.pyc`, `*.pyo` | Python bytecode and cache directories/files. |
 | `.vscode/`, `.idea/` | Local editor/workspace configuration. |
 | `debug_raw_payloads.json`, `export_payloads.py`, `noc_fusion_MASTER_BACKUP_2026-06-30_13-43.tar.gz` | Named local debug/export/archive artifacts. |

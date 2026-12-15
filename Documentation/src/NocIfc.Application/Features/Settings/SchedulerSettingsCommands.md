@@ -20,6 +20,7 @@ Defines the canonical job registry, returns persisted/default schedule snapshots
 | `regional_hazards` | 7 minutes | 5–60 minutes | Yes | Yes |
 | `cloud_outages` | 8 minutes | 5–60 minutes | Yes | Yes |
 | `crime_fetch` | 10 minutes | 5–60 minutes | Yes | Yes |
+| `dashboard_metric_history` | 15 minutes | 5–60 minutes | Yes | Yes |
 | `database_maintenance` | 60 minutes | 15–240 minutes | Yes | No |
 | `internal_risk` | 2 hours | 1–24 hours | Yes | Yes |
 | `rolling_summary` | 30 minutes | 15–360 minutes | Yes | No |

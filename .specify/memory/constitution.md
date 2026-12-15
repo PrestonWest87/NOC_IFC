@@ -53,9 +53,9 @@ operations require evidence that behavior works and enough context to diagnose f
   `20261125_0025` adoption baseline and its normalized schema snapshot MUST NOT be edited or
   regenerated. Schema changes MUST use forward migrations and preserve the documented
   adoption and restore compatibility boundaries.
-- The `dev` and `dev-c` Compose projects and SQLite data directories MUST remain isolated:
-  `noc-ifc-dev` uses `./data-dev`, and `noc-ifc-dev-c` uses `./data-dev-c`. No branch or
-  Compose project may be redirected to another project's database or backup directory.
+- The `dev` Compose project and SQLite data directory MUST remain isolated: `noc-ifc-dev`
+  uses `./data-dev`. No branch or Compose project may be redirected to another project's
+  database or backup directory.
 - Environment secrets and backup-encryption keys MUST remain outside version control.
   Production data and plaintext database exports MUST NOT be added to the repository;
   encrypted backups and their keys MUST be protected separately.

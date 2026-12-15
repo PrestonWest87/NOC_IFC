@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Coordinates credential verification, session issuance/revocation, profile/theme/clock-format updates, invitation validation, and registration.
+Coordinates credential verification, session issuance/revocation, profile/theme/clock-format/starred-view updates, invitation validation, and registration.
 
 ## Authentication and registration flow
 
@@ -12,6 +12,6 @@ Coordinates credential verification, session issuance/revocation, profile/theme/
 
 ## Profile invariants
 
-Password changes require the old password and a 12-character minimum; password hashing is delegated to `IPasswordHasher`. Themes are restricted to `ValidThemes`. Profile strings are trimmed before persistence. `GetCurrentUserAsync` reloads the account and reapplies administrator grants. Existing bcrypt formats remain verifiable through `IPasswordVerifier`.
+Password changes require the old password and a 12-character minimum; password hashing is delegated to `IPasswordHasher`. Themes are restricted to `ValidThemes`. Profile strings are trimmed before persistence. `UpdateFavoritesAsync` replaces the starred-view list after the checks described in [`FavoriteView`](../../../NocIfc.Domain/Identity/FavoriteView.md) (at most `MaxFavorites` = 50, in-app paths only, no duplicate links); a rejected list or inactive user raises `ArgumentException` and nothing is saved. `GetCurrentUserAsync` reloads the account and reapplies administrator grants. Existing bcrypt formats remain verifiable through `IPasswordVerifier`.
 
 `FailedLoginAlertText.Format` produces a plain-text alert with sanitized/JSON-escaped usernames and never includes passwords.

@@ -32,7 +32,7 @@ The style paints a dark background, contiguous-US states and boundaries, muted l
 
 The component observes its map element and calls MapLibre's `resize()` when its dimensions change, keeping the basemap and deck.gl canvas aligned across responsive layouts and window-fill expansion.
 
-Every shared map polls `/maps/high-alert-weather-warnings` every 30 seconds and draws current Tornado Warning and Severe Thunderstorm Warning polygons above radar and below page-specific symbols. The server compiler reconstructs polygons from county geocodes when NWS CAP geometry is absent.
+Every shared map polls `/maps/high-alert-weather-warnings` every 30 seconds and draws current Tornado Warning and Severe Thunderstorm Warning polygons above radar and below page-specific symbols. All maps share one query (`map-high-alert-weather-warnings`), so several maps on screen make one request per interval. The layer is not pickable and uses each feature's `fill_color`/`line_color` (defaults: translucent red fill, white outline). It is always on: page layer switches, including the Regional Grid's warning switches, do not hide it. The server compiler reconstructs polygons from county geocodes when NWS CAP geometry is absent.
 
 ## Dependencies
 

@@ -4,7 +4,7 @@
 
 ## Overview
 
-Standard frame for a page inside the app shell (`Layout`). Every redesigned page renders one `PageShell`, then lays out `Panel`s inside it. The access-denied (`PageGuard`) and page-error (`PageErrorBoundary`) screens in `App.tsx` use it too, with their message in an `EmptyState`.
+Standard frame for a page inside the app shell (`Layout`). Every redesigned page renders one `PageShell`, then lays out `Panel`s inside it. The access-denied (`PageGuard`) and page-error (`PageErrorPage`, shown by `App.tsx`'s per-page `ErrorBoundary`) screens in [`StatusPages`](../../pages/StatusPages.md) use it too, with their message in an `EmptyState`.
 
 There is no visible page header (no eyebrow, title, or description): the status bar already names the page, so content starts with the tab row. New pages should not add their own header or flavor text.
 

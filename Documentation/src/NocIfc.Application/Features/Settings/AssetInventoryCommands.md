@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Parses administrator-provided software and hardware CSV replacement imports.
+Parses administrator-provided software and hardware CSV replacement imports and reads the current inventories for CSV export (`GetSoftwareNamesAsync`, `GetHardwareAssetsAsync`, the latter as column-name → value rows using the importable columns).
 
 ## Validation and side effects
 

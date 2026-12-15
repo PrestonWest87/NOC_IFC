@@ -4,7 +4,7 @@ Base URL: `http://localhost:8102/api/v1`
 WebSocket: `ws://localhost:8102/ws`
 C# OpenAPI schema: `http://localhost:8102/openapi/v1.json`
 
-The active C# OpenAPI schema contains 217 HTTP operations. It was compared with the historical Python `origin/dev` baseline at `7ccb0eb` (219 operations); the five removed classifier/feedback operations are intentional and no other method/path gaps remain. That comparison was a one-time conversion check; its Python comparator was removed with the rest of the Python tooling. See [`README_DEV_C.md`](../README_DEV_C.md) for conversion history and [`CODE_REFERENCE.md`](CODE_REFERENCE.md) for the source map.
+The API controllers declare 252 HTTP operations: 250 under `/api/v1` plus `GET /health` and `GET /ready`. Every one is listed below (verified against the controller route attributes on 2026-12-15). Some paths are compatibility aliases kept from the Python API, for example `/rca/*` beside `/aiops/*` and the `/admin/*` user and role routes beside `/user-admin/*`. The WebSocket `/ws` is a minimal-API endpoint, not a controller operation. See [`README_DEV_C.md`](../README_DEV_C.md) for conversion history and [`CODE_REFERENCE.md`](CODE_REFERENCE.md) for the source map.
 
 ## Authentication
 
@@ -16,7 +16,7 @@ The API installs `authentication_middleware` for `/api/v1/*`. Login, invitation 
 
 These unauthenticated checks are mounted outside `/api/v1`. `/health` reports process liveness. `/ready` checks database readiness and returns `503` if the database cannot be queried.
 
-The C# API groups its 214 operations into feature-scoped MVC controllers covering identity/recovery, settings, threat/regional data, dashboards/AIOps, reporting/email, Operational Email, backup/restore, and diagnostics. See [`CODE_REFERENCE.md`](CODE_REFERENCE.md) and [`src/NocIfc.Api/`](src/NocIfc.Api/) for the controller and per-file references.
+The C# API groups its operations into feature-scoped MVC controllers covering identity/recovery, settings, threat/regional data, dashboards/AIOps, reporting/email, Operational Email, backup/restore, and diagnostics. See [`CODE_REFERENCE.md`](CODE_REFERENCE.md) and [`src/NocIfc.Api/`](src/NocIfc.Api/) for the controller and per-file references.
 
 ### POST /auth/login
 
@@ -280,7 +280,7 @@ Returns active wildfire incidents, reported perimeters, and recent FIRMS satelli
 
 ### POST /regional/compile-map
 Body keys: `toggles`, `selected_events`, `map_df`, optional `include_analytics`, and optional `viewport_bounds=[west,south,east,north]`. The server reads only the cached feeds needed for selected layers; full analytics requests use the full operating region. Legacy raw feed keys remain accepted for compatibility.
-Returns 6-element array: `[layers, viewState, diagnostics, toggled_affected_sites, master_affected_sites, analytics]`.
+Returns a 6-element array: `[layers, {}, diagnostics, toggled_affected_sites, master_affected_sites, analytics]`. Position 1 is an always-empty placeholder kept so the frontend can read the other positions by index.
 
 ### GET /regional/weather-prefs
 

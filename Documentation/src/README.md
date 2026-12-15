@@ -1,27 +1,15 @@
 # C# Backend Source Reference
 
-This tree mirrors the active backend source on `dev`. Every tracked C# file in `src/NocIfc.*` has an adjacent page linking to executable source and describing its purpose, types/methods, validation, state changes, errors, persistence/integration dependencies, and callers.
+This tree mirrors the backend source under `src/NocIfc.*`: each hand-written `.cs` file has a page at the same path that links to the executable source. Project responsibilities, coverage rules, and the writing standard are in [Code Reference](../CODE_REFERENCE.md).
 
-## Project boundaries
-
-| Source project | Responsibility |
+| Project | Start with |
 |---|---|
-| `NocIfc.Domain` | Domain records and rules without transport or persistence dependencies. |
-| `NocIfc.Application` | Feature use cases and ports; orchestration belongs here. |
-| `NocIfc.Infrastructure` | SQLite persistence (raw-SQL stores and the EF Core model/migrations), external integrations, email, backup, and security implementations. |
-| `NocIfc.Api` | HTTP/WebSocket adapters, authentication/authorization middleware, DTOs, and dependency composition. |
-| `NocIfc.Worker` | Registry-driven scheduled work, job execution, and worker composition. |
-| `NocIfc.Webhook` | Standalone SolarWinds request validation, bounded queue, and persistence host. |
-| `NocIfc.Migrator` | One-shot schema migration, Alembic adoption, default seeding, offline restore, and the long-running `restore-preparer` mode. |
+| `NocIfc.Domain` | [`Domain/`](NocIfc.Domain/) |
+| `NocIfc.Application` | [`Features/`](NocIfc.Application/Features/), [`Abstractions/`](NocIfc.Application/Abstractions/) |
+| `NocIfc.Infrastructure` | [`Persistence/Sqlite/`](NocIfc.Infrastructure/Persistence/Sqlite/), [`Persistence/EntityFramework/`](NocIfc.Infrastructure/Persistence/EntityFramework/), [`Integrations/`](NocIfc.Infrastructure/Integrations/) |
+| `NocIfc.Api` | [`Program`](NocIfc.Api/Program.md), [`Controllers/`](NocIfc.Api/Controllers/) |
+| `NocIfc.Worker` | [`Program`](NocIfc.Worker/Program.md), [`SchedulerWorker`](NocIfc.Worker/SchedulerWorker.md), [`ScheduledJobExecutor`](NocIfc.Worker/ScheduledJobExecutor.md) |
+| `NocIfc.Webhook` | [`Program`](NocIfc.Webhook/Program.md) |
+| `NocIfc.Migrator` | [`Program`](NocIfc.Migrator/Program.md) |
 
-## Documentation rules
-
-- The adjacent Markdown path mirrors the source path and uses the same basename with `.md`.
-- Method descriptions explain behavior and invariants rather than repeating source statements verbatim.
-- Database writes, transaction boundaries, external calls, permissions, time zones, fallback behavior, and error handling are called out where applicable.
-- Related application abstractions, implementations, callers, and tests are linked when they clarify the contract.
-- Update the page in the same change as the source. Do not copy stale signatures or generated line numbers.
-
-## Database schema and generated files
-
-There is no Python source on `dev`. EF Core owns the schema: [`NocIfc.Migrator`](NocIfc.Migrator/Program.md) applies migrations and seeds defaults, and adopts databases created by the retired Alembic tooling at `20261125_0025`. Scaffolded entity classes and EF-generated migration files carry no behavior and are documented per folder ([`Entities/`](NocIfc.Infrastructure/Persistence/EntityFramework/Entities/README.md), [`Migrations/`](NocIfc.Infrastructure/Persistence/EntityFramework/Migrations/README.md)) rather than per file. QA/test files are excluded from per-file pages.
+EF Core owns the schema. [`NocIfc.Migrator`](NocIfc.Migrator/Program.md) applies migrations, seeds defaults, and adopts databases created by the retired Alembic tooling at `20261125_0025`. Scaffolded entity classes and generated migrations are documented per folder ([`Entities/`](NocIfc.Infrastructure/Persistence/EntityFramework/Entities/README.md), [`Migrations/`](NocIfc.Infrastructure/Persistence/EntityFramework/Migrations/README.md)).
