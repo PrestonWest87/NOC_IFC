@@ -1,4 +1,4 @@
-name: noc-ifc-dev
+name: noc_ifc
 
 include:
   - compose.dev-c.yaml

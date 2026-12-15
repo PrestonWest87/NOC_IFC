@@ -1,11 +1,11 @@
-name: noc-ifc-dev
+# Main C# Compose topology. The filename is retained from the development branch.
 
 x-backend-common: &backend-common
   env_file: .env
   user: "10001:10001"
   volumes:
     - type: bind
-      source: ./data-dev
+      source: ./data
       target: /app/data
       bind:
         create_host_path: false
@@ -62,9 +62,10 @@ services:
     environment:
       <<: *backend-environment
       ASPNETCORE_URLS: http://+:8101
-      PUBLIC_APP_URL: http://localhost:8503
+      CORS_ORIGINS: "${CORS_ORIGINS:-http://localhost:8501,http://localhost:5173}"
+      PUBLIC_APP_URL: "${PUBLIC_APP_URL:-http://localhost:8501}"
     ports:
-      - "8102:8101"
+      - "8101:8101"
 
   worker:
     <<: *backend-common
@@ -88,7 +89,7 @@ services:
     environment:
       <<: *backend-environment
     ports:
-      - "8099:8100"
+      - "8100:8100"
 
   web:
     network_mode: bridge
@@ -96,9 +97,9 @@ services:
       context: ./web
       dockerfile: Dockerfile
     ports:
-      - "8503:5173"
+      - "8501:5173"
     extra_hosts:
-      - "noc-ifc-dev-api:host-gateway"
+      - "noc-ifc-api:host-gateway"
     depends_on:
       api:
         condition: service_started
@@ -117,11 +118,11 @@ services:
     working_dir: /app
     command: sh ./dev-entrypoint.sh
     ports:
-      - "5174:5173"
+      - "5173:5173"
     environment:
-      VITE_API_URL: http://noc-ifc-dev-api:8102
+      VITE_API_URL: http://noc-ifc-api:8101
     extra_hosts:
-      - "noc-ifc-dev-api:host-gateway"
+      - "noc-ifc-api:host-gateway"
     depends_on:
       api:
         condition: service_started
