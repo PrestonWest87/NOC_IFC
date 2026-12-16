@@ -141,6 +141,7 @@ builder.Services.AddScoped<IOperationalIntegrationSettingsStore, SqliteOperation
 builder.Services.AddScoped<OperationalIntegrationSettingsCommands>();
 builder.Services.AddScoped<IFiberNetworkDatabaseSettingsStore, SqliteFiberNetworkDatabaseSettingsStore>();
 builder.Services.AddScoped<ISqlServerReadOnlyMetadataClient, SqlServerReadOnlyMetadataClient>();
+builder.Services.AddScoped<ISqlServerFiberTopologyDiagnosticClient, SqlServerFiberTopologyDiagnosticClient>();
 builder.Services.AddScoped<FiberNetworkDatabaseSettingsCommands>();
 builder.Services.AddScoped<IOperationalEmailStore, SqliteOperationalEmailStore>();
 builder.Services.AddScoped<OperationalEmailCatalogQueries>();

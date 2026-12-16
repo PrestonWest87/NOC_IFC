@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { BellOff, CloudOff, Database, Eraser, ShieldAlert, Trash2, Wrench, type LucideIcon } from "lucide-react";
 import { SectionHeader } from "../../components/ui/SectionNav";
 import { Panel } from "../../components/ui/PageShell";
+import { Button } from "../../components/ui/Button";
 import { ConfirmButton } from "../../components/ui/ConfirmButton";
 import { Checkbox, Field, Input, Select } from "../../components/ui/Form";
 import { Notice } from "../../components/ui/Badge";
@@ -59,6 +60,7 @@ export function DangerSection({ canExecute, canClearAiops }: { canExecute: boole
       <SectionHeader title="Danger zone" description="Irreversible data operations." />
       {actions.length === 0 ? <Notice>Destructive database actions need <strong>Danger Zone Operations</strong>; clearing AIOps alerts and events needs <strong>Clear AIOps Data</strong>.</Notice> : (
         <>
+          {canExecute && <FiberTopologyDiagnostic />}
           <Notice tone="danger">These actions cannot be undone. Take an encrypted full backup in Backup & restore first (it needs the backup encryption keys set in the deployment environment).</Notice>
           {canExecute && <ClearTables />}
           <Panel flush title="Clear operational data">
@@ -70,6 +72,72 @@ export function DangerSection({ canExecute, canClearAiops }: { canExecute: boole
         </>
       )}
     </div>
+  );
+}
+
+type TopologyDiagnosticResponse = {
+  status: string;
+  cableRowsChecked: number;
+  startEndpointsMatched: number;
+  startEndpointsUnmatched: number;
+  endEndpointsMatched: number;
+  endEndpointsUnmatched: number;
+  ambiguousEndpoints: number;
+  truncated: boolean;
+  examples: {
+    cableId: string;
+    spanNumber: string | null;
+    sectionId: string | null;
+    endpoint: string;
+    pointId: string | null;
+    pointName: string | null;
+    pointKindCode: string | null;
+  }[];
+  providerErrorNumber: number | null;
+};
+
+function FiberTopologyDiagnostic() {
+  const [result, setResult] = useState<TopologyDiagnosticResponse | null>(null);
+  const diagnostic = useMutation({
+    mutationFn: async () => (await api.post<TopologyDiagnosticResponse>("/admin/fiber-network/topology-diagnostic")).data,
+    onSuccess: setResult,
+    onError: error => toast({ tone: "danger", title: "Fiber topology check failed", message: getApiErrorMessage(error) }),
+  });
+  const unmatched = (result?.startEndpointsUnmatched ?? 0) + (result?.endEndpointsUnmatched ?? 0);
+  const tone = result?.status !== "AVAILABLE" ? "danger"
+    : unmatched > 0 || (result?.ambiguousEndpoints ?? 0) > 0 ? "warning" : "success";
+
+  return (
+    <Panel title="Fiber topology check" description="Read-only check for exact cable Shape endpoint matches to splice Shape points.">
+      <div className="grid gap-3">
+        <p className="text-[11px] text-fg-muted">Checks at most 5,000 cables. It runs only SELECTs, matches endpoints exactly with SQL spatial equality, and does not infer a nearby connection.</p>
+        <Button size="sm" variant="secondary" loading={diagnostic.isPending} onClick={() => diagnostic.mutate()}>
+          Run fiber topology check
+        </Button>
+        {result && (
+          <div className="grid gap-3" role="status" aria-live="polite">
+            <Notice tone={tone}>
+              {result.status}: {result.cableRowsChecked} cable rows checked; starts matched {result.startEndpointsMatched}/{result.startEndpointsMatched + result.startEndpointsUnmatched}; ends matched {result.endEndpointsMatched}/{result.endEndpointsMatched + result.endEndpointsUnmatched}; {result.ambiguousEndpoints} ambiguous endpoints.
+              {result.providerErrorNumber != null ? ` SQL error ${result.providerErrorNumber}.` : ""}
+              {result.truncated ? " Sample limit reached; results are truncated." : ""}
+            </Notice>
+            {result.examples.length > 0 && (
+              <div className="max-h-64 overflow-auto rounded border border-line">
+                <ul className="divide-y divide-line text-[11px]">
+                  {result.examples.map((example, index) => (
+                    <li key={`${example.cableId}-${example.endpoint}-${example.pointId ?? "unmatched"}-${index}`} className="px-3 py-2">
+                      <strong>{example.endpoint}</strong> · span {example.spanNumber ?? "(none)"} · section {example.sectionId ?? "(none)"}
+                      {" → "}{example.pointName ?? example.pointId ?? "no exact point match"}
+                      {example.pointKindCode ? ` · subtype ${example.pointKindCode}` : ""}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </Panel>
   );
 }
 

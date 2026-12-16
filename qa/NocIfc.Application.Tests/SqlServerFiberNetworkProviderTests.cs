@@ -1,4 +1,5 @@
 using System.Text.Json;
+using NocIfc.Application.Features.Settings;
 using NocIfc.Infrastructure.Integrations.FiberIncidents;
 using Xunit;
 
@@ -62,5 +63,29 @@ public sealed class SqlServerFiberNetworkProviderTests
     {
         Assert.Equal(expectedMeters, SqlServerFiberNetworkProvider.ConvertLengthToMeters(1, unit)!.Value, 6);
         Assert.Null(SqlServerFiberNetworkProvider.ConvertLengthToMeters(0, unit));
+    }
+
+    [Fact]
+    public void TopologyDiagnosticSqlUsesOnlyBoundedReadOnlyExactShapeMatches()
+    {
+        var pointTable = new FiberNetworkTableDefinition(
+            "splice", "Splice points", "dbo", "sdm_SplicePoint", "point",
+            """{"sourceWkid":26915,"geometryMode":"spatial","fields":{"featureId":"GlobalID","displayName":"stationID","pointKind":"Subtype","geometryColumn":"Shape"},"pointKindValues":{"1":"SPLICE_POINT","6":"HANDHOLE"}}""");
+        var cableTable = new FiberNetworkTableDefinition(
+            "cable", "Cable", "dbo", "sdm_Cable", "cable",
+            """{"sourceWkid":26915,"geometryMode":"spatial","fields":{"featureId":"GlobalID","span":"Span_Number","section":"Section_ID","displayName":"facilityID","measuredLengthM":"Mileage","class":"class","geometryColumn":"Shape"},"classValues":{"A":"AERIAL","B":"BURIED"},"measuredLengthUnit":"MILES"}""");
+
+        var sql = SqlServerFiberTopologyDiagnosticClient.BuildDiagnosticSql(pointTable, cableTable);
+
+        Assert.Contains("TOP (@cableLimit)", sql, StringComparison.Ordinal);
+        Assert.Contains("STStartPoint()", sql, StringComparison.Ordinal);
+        Assert.Contains("STEndPoint()", sql, StringComparison.Ordinal);
+        Assert.Contains("STEquals(e.EndpointShape)", sql, StringComparison.Ordinal);
+        Assert.Contains("[dbo].[sdm_Cable]", sql, StringComparison.Ordinal);
+        Assert.Contains("[dbo].[sdm_SplicePoint]", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("INSERT", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("UPDATE", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("DELETE", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("CREATE", sql, StringComparison.OrdinalIgnoreCase);
     }
 }

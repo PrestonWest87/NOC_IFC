@@ -372,3 +372,52 @@ public sealed record SqlServerColumnDiscoveryResponse(
             column.NumericScale)).ToArray(),
         result.ProviderErrorNumber);
 }
+
+
+public sealed record SqlServerTopologyDiagnosticExampleResponse(
+    string CableId,
+    string? SpanNumber,
+    string? SectionId,
+    string Endpoint,
+    string? PointId,
+    string? PointName,
+    string? PointKindCode);
+
+public sealed record SqlServerTopologyDiagnosticResponse(
+    string Status,
+    int CableRowsChecked,
+    int StartEndpointsMatched,
+    int StartEndpointsUnmatched,
+    int EndEndpointsMatched,
+    int EndEndpointsUnmatched,
+    int AmbiguousEndpoints,
+    bool Truncated,
+    IReadOnlyList<SqlServerTopologyDiagnosticExampleResponse> Examples,
+    int? ProviderErrorNumber)
+{
+    public static SqlServerTopologyDiagnosticResponse From(SqlServerTopologyDiagnosticResult result) => new(
+        result.Status switch
+        {
+            SqlServerTopologyDiagnosticStatus.Available => "AVAILABLE",
+            SqlServerTopologyDiagnosticStatus.CredentialsNotConfigured => "CREDENTIALS_NOT_CONFIGURED",
+            SqlServerTopologyDiagnosticStatus.InvalidConfiguration => "INVALID_CONFIGURATION",
+            SqlServerTopologyDiagnosticStatus.AuthenticationFailed => "AUTHENTICATION_FAILED",
+            _ => "UNAVAILABLE",
+        },
+        result.CableRowsChecked,
+        result.StartEndpointsMatched,
+        result.StartEndpointsUnmatched,
+        result.EndEndpointsMatched,
+        result.EndEndpointsUnmatched,
+        result.AmbiguousEndpoints,
+        result.Truncated,
+        result.Examples.Select(example => new SqlServerTopologyDiagnosticExampleResponse(
+            example.CableId,
+            example.SpanNumber,
+            example.SectionId,
+            example.Endpoint,
+            example.PointId,
+            example.PointName,
+            example.PointKindCode)).ToArray(),
+        result.ProviderErrorNumber);
+}

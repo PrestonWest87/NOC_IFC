@@ -58,6 +58,17 @@ public sealed class FiberNetworkDatabaseSettingsCommandsTests
     }
 
     [Fact]
+    public async Task TopologyDiagnosticDoesNotQueryWithoutSavedCredentials()
+    {
+        var commands = new FiberNetworkDatabaseSettingsCommands(new StubSettingsStore(), new StubSqlServerClient());
+
+        var result = await commands.DiagnoseTopologyAsync(CancellationToken.None);
+
+        Assert.Equal(SqlServerTopologyDiagnosticStatus.CredentialsNotConfigured, result.Status);
+        Assert.Empty(result.Examples);
+    }
+
+    [Fact]
     public async Task RejectsChangingSqlUsernameWithoutReplacingThePassword()
     {
         var store = new StubSettingsStore();

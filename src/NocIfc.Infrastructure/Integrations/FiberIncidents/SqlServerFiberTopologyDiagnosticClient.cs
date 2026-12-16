@@ -1,0 +1,288 @@
+using System.Data;
+using System.Globalization;
+using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Text.Json;
+using Microsoft.Data.SqlClient;
+using NocIfc.Application.Abstractions.Settings;
+using NocIfc.Application.Features.Settings;
+
+namespace NocIfc.Infrastructure.Integrations.FiberIncidents;
+
+/// <summary>Checks exact cable Shape endpoint matches to splice Shape points using a bounded, read-only query.</summary>
+public sealed class SqlServerFiberTopologyDiagnosticClient : ISqlServerFiberTopologyDiagnosticClient
+{
+    public const int MaximumCableRows = 5_000;
+    public const int MaximumExamples = 50;
+    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+
+    public async Task<SqlServerTopologyDiagnosticResult> DiagnoseAsync(
+        SqlServerConnectionInfo connection,
+        string password,
+        FiberNetworkTableDefinition pointTable,
+        FiberNetworkTableDefinition cableTable,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var point = ReadTableMapping(pointTable, "point");
+            var cable = ReadTableMapping(cableTable, "cable");
+            if (point.SourceWkid != cable.SourceWkid)
+            {
+                return Failure(SqlServerTopologyDiagnosticStatus.InvalidConfiguration);
+            }
+
+            await using var sqlConnection = new SqlConnection(
+                SqlServerReadOnlyMetadataClient.CreateConnectionStringBuilder(connection, password).ConnectionString);
+            await sqlConnection.OpenAsync(cancellationToken);
+
+            var pointShapeType = await GetSpatialColumnTypeAsync(sqlConnection, pointTable, point.GeometryColumn, cancellationToken);
+            var cableShapeType = await GetSpatialColumnTypeAsync(sqlConnection, cableTable, cable.GeometryColumn, cancellationToken);
+            if (pointShapeType is not ("geometry" or "geography")
+                || cableShapeType is not ("geometry" or "geography")
+                || pointShapeType != cableShapeType)
+            {
+                return Failure(SqlServerTopologyDiagnosticStatus.InvalidConfiguration);
+            }
+
+            await using var command = new SqlCommand(
+                BuildDiagnosticSql(pointTable, cableTable, pointShapeType),
+                sqlConnection)
+            {
+                CommandTimeout = 20,
+            };
+            command.Parameters.Add("@cableLimit", SqlDbType.Int).Value = MaximumCableRows + 1;
+
+            var cableIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var endpointPointIds = new Dictionary<(string CableId, string Endpoint), HashSet<string>>();
+            var examples = new List<SqlServerTopologyEndpointMatch>(MaximumExamples);
+            var truncated = false;
+            await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var cableId = NullableString(reader, 0);
+                if (string.IsNullOrWhiteSpace(cableId)) continue;
+                if (!cableIds.Contains(cableId) && cableIds.Count >= MaximumCableRows)
+                {
+                    truncated = true;
+                    break;
+                }
+                cableIds.Add(cableId);
+
+                var endpoint = NullableString(reader, 3) ?? "";
+                var key = (cableId, endpoint);
+                if (!endpointPointIds.TryGetValue(key, out var pointIds))
+                {
+                    pointIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    endpointPointIds.Add(key, pointIds);
+                }
+
+                var pointId = NullableString(reader, 4);
+                if (!string.IsNullOrWhiteSpace(pointId)) pointIds.Add(pointId);
+                if (examples.Count < MaximumExamples)
+                {
+                    examples.Add(new SqlServerTopologyEndpointMatch(
+                        cableId,
+                        NullableString(reader, 1),
+                        NullableString(reader, 2),
+                        endpoint,
+                        pointId,
+                        NullableString(reader, 5),
+                        NullableString(reader, 6)));
+                }
+            }
+
+            var startEndpoints = endpointPointIds.Where(pair => pair.Key.Endpoint == "START").ToArray();
+            var endEndpoints = endpointPointIds.Where(pair => pair.Key.Endpoint == "END").ToArray();
+            var startMatches = startEndpoints.Count(pair => pair.Value.Count > 0);
+            var endMatches = endEndpoints.Count(pair => pair.Value.Count > 0);
+            var ambiguous = endpointPointIds.Count(pair => pair.Value.Count > 1);
+            return new SqlServerTopologyDiagnosticResult(
+                SqlServerTopologyDiagnosticStatus.Available,
+                cableIds.Count,
+                startMatches,
+                startEndpoints.Length - startMatches,
+                endMatches,
+                endEndpoints.Length - endMatches,
+                ambiguous,
+                truncated,
+                examples);
+        }
+        catch (SqlException exception)
+        {
+            var status = exception.Number is 18456 or 18452
+                ? SqlServerTopologyDiagnosticStatus.AuthenticationFailed
+                : SqlServerTopologyDiagnosticStatus.Unavailable;
+            return Failure(status, exception.Number);
+        }
+        catch (AuthenticationException)
+        {
+            return Failure(SqlServerTopologyDiagnosticStatus.Unavailable);
+        }
+        catch (SocketException)
+        {
+            return Failure(SqlServerTopologyDiagnosticStatus.Unavailable);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Failure(SqlServerTopologyDiagnosticStatus.Unavailable);
+        }
+        catch (JsonException)
+        {
+            return Failure(SqlServerTopologyDiagnosticStatus.InvalidConfiguration);
+        }
+        catch (ArgumentException)
+        {
+            return Failure(SqlServerTopologyDiagnosticStatus.InvalidConfiguration);
+        }
+        catch (InvalidOperationException)
+        {
+            return Failure(SqlServerTopologyDiagnosticStatus.InvalidConfiguration);
+        }
+    }
+
+    public static string BuildDiagnosticSql(
+        FiberNetworkTableDefinition pointTable,
+        FiberNetworkTableDefinition cableTable,
+        string pointShapeType = "geometry")
+    {
+        var point = ReadTableMapping(pointTable, "point");
+        var cable = ReadTableMapping(cableTable, "cable");
+        if (pointShapeType is not ("geometry" or "geography"))
+        {
+            throw new ArgumentException("The point Shape column must use SQL Server geometry or geography.");
+        }
+
+        var pointSource = $"{QuoteIdentifier(pointTable.SchemaName)}.{QuoteIdentifier(pointTable.TableName)}";
+        var cableSource = $"{QuoteIdentifier(cableTable.SchemaName)}.{QuoteIdentifier(cableTable.TableName)}";
+        var pointShape = QuoteIdentifier(point.GeometryColumn);
+        var cableShape = QuoteIdentifier(cable.GeometryColumn);
+        return $"""
+            WITH CableRows AS (
+                SELECT TOP (@cableLimit)
+                    c.{QuoteIdentifier(cable.FeatureIdColumn)} AS CableId,
+                    c.{QuoteIdentifier(cable.SpanColumn!)} AS SpanNumber,
+                    c.{QuoteIdentifier(cable.SectionColumn!)} AS SectionId,
+                    c.{cableShape}.STGeometryN(1).STStartPoint() AS StartShape,
+                    c.{cableShape}.STGeometryN(c.{cableShape}.STNumGeometries()).STEndPoint() AS EndShape
+                FROM {cableSource} AS c
+                WHERE c.{cableShape} IS NOT NULL AND c.{cableShape}.STIsEmpty() = 0
+                ORDER BY c.{QuoteIdentifier(cable.FeatureIdColumn)}
+            ),
+            Endpoints AS (
+                SELECT CableId, SpanNumber, SectionId, N'START' AS Endpoint, StartShape AS EndpointShape
+                FROM CableRows
+                WHERE StartShape IS NOT NULL
+                UNION ALL
+                SELECT CableId, SpanNumber, SectionId, N'END' AS Endpoint, EndShape AS EndpointShape
+                FROM CableRows
+                WHERE EndShape IS NOT NULL
+            )
+            SELECT e.CableId, e.SpanNumber, e.SectionId, e.Endpoint,
+                p.PointId, p.PointName, p.PointKindCode
+            FROM Endpoints AS e
+            OUTER APPLY (
+                SELECT TOP (2)
+                    p.{QuoteIdentifier(point.FeatureIdColumn)} AS PointId,
+                    p.{QuoteIdentifier(point.DisplayNameColumn)} AS PointName,
+                    p.{QuoteIdentifier(point.PointKindColumn)} AS PointKindCode
+                FROM {pointSource} AS p
+                WHERE p.{pointShape}.STEquals(e.EndpointShape) = 1
+                ORDER BY p.{QuoteIdentifier(point.FeatureIdColumn)}
+            ) AS p
+            ORDER BY e.CableId, e.Endpoint, p.PointId;
+            """;
+    }
+
+    private static async Task<string?> GetSpatialColumnTypeAsync(
+        SqlConnection connection,
+        FiberNetworkTableDefinition table,
+        string columnName,
+        CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT TOP (1) DATA_TYPE
+            FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA = @schemaName AND TABLE_NAME = @tableName AND COLUMN_NAME = @columnName;
+            """;
+        await using var command = new SqlCommand(sql, connection) { CommandTimeout = 10 };
+        command.Parameters.Add("@schemaName", SqlDbType.NVarChar, 128).Value = table.SchemaName;
+        command.Parameters.Add("@tableName", SqlDbType.NVarChar, 128).Value = table.TableName;
+        command.Parameters.Add("@columnName", SqlDbType.NVarChar, 128).Value = columnName;
+        var result = await command.ExecuteScalarAsync(cancellationToken);
+        return result is null or DBNull ? null : Convert.ToString(result, CultureInfo.InvariantCulture)?.ToLowerInvariant();
+    }
+
+    private static TopologyTableMapping ReadTableMapping(FiberNetworkTableDefinition table, string layerType)
+    {
+        using var document = JsonDocument.Parse(table.SchemaJson);
+        var root = document.RootElement;
+        if (!root.TryGetProperty("sourceWkid", out var wkidElement)
+            || !wkidElement.TryGetInt32(out var wkid)
+            || wkid is not (26915 or 4326)
+            || !root.TryGetProperty("geometryMode", out var geometryMode)
+            || geometryMode.GetString() != "spatial"
+            || !root.TryGetProperty("fields", out var fields)
+            || fields.ValueKind != JsonValueKind.Object)
+        {
+            throw new ArgumentException("Topology diagnostics require spatial point/cable mappings with WKID 26915 or 4326.");
+        }
+
+        return layerType == "point"
+            ? new TopologyTableMapping(
+                wkid,
+                RequiredField(fields, "featureId"),
+                RequiredField(fields, "displayName"),
+                RequiredField(fields, "pointKind"),
+                RequiredField(fields, "geometryColumn"),
+                null,
+                null)
+            : new TopologyTableMapping(
+                wkid,
+                RequiredField(fields, "featureId"),
+                RequiredField(fields, "displayName"),
+                RequiredField(fields, "class"),
+                RequiredField(fields, "geometryColumn"),
+                RequiredField(fields, "span"),
+                RequiredField(fields, "section"));
+    }
+
+    private static string RequiredField(JsonElement fields, string key)
+    {
+        if (!fields.TryGetProperty(key, out var value)
+            || value.ValueKind != JsonValueKind.String
+            || string.IsNullOrWhiteSpace(value.GetString()))
+        {
+            throw new ArgumentException($"Topology diagnostic mapping field '{key}' is missing.");
+        }
+        return value.GetString()!;
+    }
+
+    private static string QuoteIdentifier(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value.Length > 128 || value.Any(char.IsControl))
+        {
+            throw new ArgumentException("A configured SQL identifier is invalid.");
+        }
+        return $"[{value.Replace("]", "]]", StringComparison.Ordinal)}]";
+    }
+
+    private static string? NullableString(SqlDataReader reader, int ordinal) =>
+        reader.IsDBNull(ordinal)
+            ? null
+            : Convert.ToString(reader.GetValue(ordinal), CultureInfo.InvariantCulture);
+
+    private static SqlServerTopologyDiagnosticResult Failure(
+        SqlServerTopologyDiagnosticStatus status,
+        int? providerErrorNumber = null) =>
+        new(status, 0, 0, 0, 0, 0, 0, false, [], providerErrorNumber);
+
+    private sealed record TopologyTableMapping(
+        int SourceWkid,
+        string FeatureIdColumn,
+        string DisplayNameColumn,
+        string PointKindColumn,
+        string GeometryColumn,
+        string? SpanColumn,
+        string? SectionColumn);
+}

@@ -37,6 +37,25 @@ public sealed class FiberNetworkDatabaseControllerTests
     }
 
     [Fact]
+    public async Task TopologyDiagnosticRequiresDangerZonePermission()
+    {
+        var viewer = TestIdentity.User(10, "viewer", "analyst", [], [], []);
+        var operatorUser = TestIdentity.Admin(11, "operator");
+
+        var denied = await RunFiltersAsync(
+            typeof(DangerZoneController),
+            nameof(DangerZoneController.DiagnoseFiberNetworkTopology),
+            viewer);
+        var allowed = await RunFiltersAsync(
+            typeof(DangerZoneController),
+            nameof(DangerZoneController.DiagnoseFiberNetworkTopology),
+            operatorUser);
+
+        Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>(denied).StatusCode);
+        Assert.Null(allowed);
+    }
+
+    [Fact]
     public async Task ReadOnlyMetadataAndConnectionActionsRequireApplicationSettingsManage()
     {
         var viewer = SettingsViewer();
@@ -125,7 +144,10 @@ public sealed class FiberNetworkDatabaseControllerTests
         return controller;
     }
 
-    private static async Task<IActionResult?> RunFiltersAsync(string methodName, AuthenticatedUser user)
+    private static Task<IActionResult?> RunFiltersAsync(string methodName, AuthenticatedUser user) =>
+        RunFiltersAsync(typeof(ApplicationSettingsController), methodName, user);
+
+    private static async Task<IActionResult?> RunFiltersAsync(Type controllerType, string methodName, AuthenticatedUser user)
     {
         var context = new DefaultHttpContext();
         context.Request.Path = "/api/v1/application-settings/fiber-network-database";
@@ -134,8 +156,8 @@ public sealed class FiberNetworkDatabaseControllerTests
             NullLogger<SessionAuthenticationMiddleware>.Instance);
         await middleware.InvokeAsync(context, new StubSessionResolver(user));
         var authorization = new AuthorizationFilterContext(new ActionContext(context, new RouteData(), new ActionDescriptor()), []);
-        var filters = typeof(ApplicationSettingsController).GetCustomAttributes(inherit: true)
-            .Concat(typeof(ApplicationSettingsController).GetMethod(methodName)!.GetCustomAttributes(inherit: true))
+        var filters = controllerType.GetCustomAttributes(inherit: true)
+            .Concat(controllerType.GetMethod(methodName)!.GetCustomAttributes(inherit: true))
             .OfType<IAuthorizationFilter>();
         foreach (var filter in filters) filter.OnAuthorization(authorization);
         return authorization.Result;
