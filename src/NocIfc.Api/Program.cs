@@ -154,7 +154,7 @@ builder.Services.AddScoped<ISchedulerSettingsStore, SqliteSchedulerSettingsStore
 builder.Services.AddScoped<SchedulerSettingsCommands>();
 builder.Services.AddScoped<ISettingsReferenceDirectoryStore, SqliteSettingsReferenceDirectoryStore>();
 builder.Services.AddScoped<SettingsReferenceDirectoryCommands>();
-builder.Services.AddScoped<IFiberNetworkProvider, UnverifiedFiberNetworkProvider>();
+builder.Services.AddScoped<IFiberNetworkProvider, SqlServerFiberNetworkProvider>();
 builder.Services.AddScoped<IFiberIncidentStore, SqliteFiberIncidentStore>();
 builder.Services.AddScoped<IFiberIncidentBriefStore, SqliteFiberIncidentStore>();
 builder.Services.AddScoped<FiberIncidentCommands>();

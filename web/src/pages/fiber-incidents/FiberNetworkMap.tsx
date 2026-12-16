@@ -33,11 +33,14 @@ export function FiberNetworkMap({ spanOverlays = [], selectedIncidentId = null, 
   const baseLayer = useMemo(() => network.data ? new GeoJsonLayer({
     id: "fiber-network-base",
     data: network.data,
-    pickable: false,
-    filled: false,
+    pickable: true,
+    filled: true,
     stroked: true,
+    pointRadiusMinPixels: 3,
+    getPointRadius: 4,
+    getFillColor: [60, 190, 245, 220],
+    getLineColor: [35, 115, 150, 220],
     lineWidthMinPixels: 1,
-    getLineColor: [60, 190, 245, 210],
     getLineWidth: 2,
   }) : null, [network.data]);
   const incidentData = useMemo(() => {
@@ -67,12 +70,42 @@ export function FiberNetworkMap({ spanOverlays = [], selectedIncidentId = null, 
     return { type: "FeatureCollection", features } as Json;
   }, [spanOverlays]);
   const onHover = useCallback((info: PickingInfo) => {
-    const properties = (info.object as { properties?: { incidentId: number; restorationStatus: IncidentRestoration; name: string; state: string; lengthM: number | null } } | null)?.properties;
-    setHover(properties && info.layer?.id === "fiber-incident-spans" ? { x: info.x, y: info.y, lines: [
-      properties.name, `Incident #${properties.incidentId} · ${RESTORATION_LABELS[properties.restorationStatus]}`,
-      `${formatFiberLength(properties.lengthM, true)} · this span ${properties.state === "RESTORED" ? "restored" : "damaged"}`,
-      "Click for incident details",
-    ] } : null);
+    const properties = (info.object as { properties?: Record<string, unknown> } | null)?.properties;
+    if (!properties) {
+      setHover(null);
+      return;
+    }
+    if (info.layer?.id === "fiber-network-base") {
+      const name = typeof properties.name === "string" ? properties.name : "Fiber network feature";
+      const lines = [name];
+      if (typeof properties.kind === "string") lines.push(properties.kind === "SPLICE_POINT" ? "Splice point" : "Handhole");
+      if (typeof properties.span === "string") lines.push(`Span ${properties.span}`);
+      if (typeof properties.section === "string") lines.push(`Section ${properties.section}`);
+      if (typeof properties.cableClass === "string") lines.push(`Class ${properties.cableClass}`);
+      else if (typeof properties.classCode === "string") lines.push(`Class code ${properties.classCode}`);
+      if (properties.lengthM === null || typeof properties.lengthM === "number") {
+        lines.push(formatFiberLength(properties.lengthM, true));
+      }
+      setHover({ x: info.x, y: info.y, lines });
+      return;
+    }
+    const incidentProperties = properties as {
+      incidentId?: unknown;
+      restorationStatus?: IncidentRestoration;
+      name?: string;
+      state?: string;
+      lengthM?: number | null;
+    };
+    setHover(info.layer?.id === "fiber-incident-spans"
+      && typeof incidentProperties.incidentId === "number"
+      && incidentProperties.restorationStatus
+      ? { x: info.x, y: info.y, lines: [
+        incidentProperties.name ?? "Fiber span",
+        `Incident #${incidentProperties.incidentId} · ${RESTORATION_LABELS[incidentProperties.restorationStatus]}`,
+        `${formatFiberLength(incidentProperties.lengthM, true)} · this span ${incidentProperties.state === "RESTORED" ? "restored" : "damaged"}`,
+        "Click for incident details",
+      ] }
+      : null);
   }, []);
   const onMapClick = useCallback((info: PickingInfo) => {
     const properties = (info.object as { properties?: { incidentId?: unknown } } | null)?.properties;

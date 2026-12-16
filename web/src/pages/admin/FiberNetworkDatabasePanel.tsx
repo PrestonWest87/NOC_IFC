@@ -68,6 +68,7 @@ type MappingRole = { key: string; label: string };
 
 const SETTINGS_PATH = "/application-settings/fiber-network-database";
 const MAX_TABLES = 10;
+const DEFAULT_POINT_KIND_VALUES: Record<string, PointKind> = { "1": "SPLICE_POINT", "6": "HANDHOLE" };
 const DEFAULT_CABLE_CLASS_VALUES: Record<string, CableClass> = { A: "AERIAL", B: "BURIED" };
 
 const blankConnection: Connection = {
@@ -92,7 +93,7 @@ function newTable(): TableDraft {
       geometryMode: "spatial",
       fields: {},
       selectedFields: [],
-      pointKindValues: {},
+      pointKindValues: { ...DEFAULT_POINT_KIND_VALUES },
       classValues: {},
     },
   };
@@ -137,7 +138,61 @@ function rolesFor(type: LayerType, geometryMode: GeometryMode): MappingRole[] {
       { key: "measuredLengthM", label: "Measured length source column" },
       { key: "class", label: "Cable class (aerial/buried)" },
       ...geometry.filter(role => role.key === "geometryColumn"),
-    ];
+  ];
+}
+
+function suggestFieldsFromColumns(table: TableDraft, columns: Column[]): TableSchema {
+  const available = new Map(columns.map(column => [column.name.toLowerCase(), column.name]));
+  let geometryMode = table.schemaJson.geometryMode;
+  const hasSpatialShape = columns.some(column => column.name.toLowerCase() === "shape"
+    && ["geometry", "geography"].includes(column.dataType.toLowerCase()));
+  if (table.layerType === "point" && geometryMode === "spatial" && !hasSpatialShape
+    && available.has("lat") && available.has("long")) {
+    geometryMode = "coordinates";
+  }
+  const suggestions: Record<string, string[]> = table.layerType === "point"
+    ? {
+      featureId: ["GlobalID"],
+      displayName: ["stationID", "Address"],
+      pointKind: ["Subtype"],
+      ...(geometryMode === "coordinates" ? { latitudeColumn: ["LAT"], longitudeColumn: ["LONG"] } : {}),
+    }
+    : {
+      featureId: ["GlobalID"],
+      span: ["Span_Number", "Span_ID"],
+      section: ["Section_ID"],
+      displayName: ["facilityID", "Span_Number"],
+      measuredLengthM: ["Mileage", "footage", "Kilometers", "meters"],
+      class: ["class"],
+    };
+  const fields = { ...table.schemaJson.fields };
+  for (const [role, candidates] of Object.entries(suggestions)) {
+    if (fields[role]) continue;
+    const matched = candidates.map(candidate => available.get(candidate.toLowerCase())).find(Boolean);
+    if (matched) fields[role] = matched;
+  }
+
+  if (geometryMode === "spatial" && !fields.geometryColumn) {
+    const shape = columns.find(column => column.name.toLowerCase() === "shape"
+      && ["geometry", "geography"].includes(column.dataType.toLowerCase()));
+    if (shape) fields.geometryColumn = shape.name;
+  }
+
+  const pointKindValues = table.layerType === "point"
+    ? Object.keys(table.schemaJson.pointKindValues ?? {}).length > 0 ? table.schemaJson.pointKindValues! : DEFAULT_POINT_KIND_VALUES
+    : table.schemaJson.pointKindValues;
+  const classValues = table.layerType === "cable"
+    ? Object.keys(table.schemaJson.classValues ?? {}).length > 0 ? table.schemaJson.classValues! : DEFAULT_CABLE_CLASS_VALUES
+    : table.schemaJson.classValues;
+  const lengthColumn = fields.measuredLengthM?.toLowerCase();
+  const measuredLengthUnit = table.layerType === "cable"
+    ? table.schemaJson.measuredLengthUnit
+      ?? (lengthColumn === "mileage" ? "MILES"
+        : lengthColumn === "footage" ? "FEET"
+          : lengthColumn === "kilometers" ? "KILOMETERS" : undefined)
+    : table.schemaJson.measuredLengthUnit;
+
+  return { ...table.schemaJson, fields, geometryMode, pointKindValues, classValues, measuredLengthUnit };
 }
 
 export function FiberNetworkDatabasePanel({ user }: { user: PermissionUser | null }) {
@@ -214,6 +269,9 @@ export function FiberNetworkDatabasePanel({ user }: { user: PermissionUser | nul
         columns: result.columns,
         metadataStatus: result.status,
         metadataErrorNumber: result.providerErrorNumber,
+        schemaJson: result.status === "AVAILABLE"
+          ? suggestFieldsFromColumns(table, result.columns)
+          : table.schemaJson,
       }));
     },
     onError: (error, variables) => {
@@ -247,7 +305,7 @@ export function FiberNetworkDatabasePanel({ user }: { user: PermissionUser | nul
           Configure the SQL login with read-only permissions and metadata visibility for the selected tables. Save the connection first; **Test connection** and **Discover columns** then make explicit requests to the saved target.
         </Notice>
         <Notice tone="warning">Use the designated production-side dev environment for connection testing; do not point this local test checkout at production.</Notice>
-        <Notice tone="warning">ICM map and route reads remain pending until the actual geometry and cable endpoint columns are verified and the runtime mapping is implemented.</Notice>
+        <Notice tone="warning">Configured splice and cable shapes appear on the base map. Incident route tracing and incident-length totals remain pending until cable-to-splice topology is defined.</Notice>
 
         <section className="grid gap-3 rounded border border-line bg-surface-raised p-4">
           <div>
@@ -373,7 +431,7 @@ export function FiberNetworkDatabasePanel({ user }: { user: PermissionUser | nul
                             layerType,
                             geometryMode: layerType === "point" ? "spatial" : "spatial",
                             fields: {},
-                            pointKindValues: {},
+                            pointKindValues: layerType === "point" ? { ...DEFAULT_POINT_KIND_VALUES } : {},
                             classValues: layerType === "cable" ? { ...DEFAULT_CABLE_CLASS_VALUES } : {},
                             measuredLengthUnit: layerType === "cable" ? "MILES" : undefined,
                             selectedFields: [],
