@@ -2,20 +2,21 @@ import { MapLibreOverlay } from "@deck.gl/maplibre";
 import type { MapLibreOverlayProps } from "@deck.gl/maplibre";
 import { GeoJsonLayer } from "@deck.gl/layers";
 import { useQuery } from "@tanstack/react-query";
-import { useContext, useEffect, useMemo } from "react";
-import { Map as MapLibreMap, useMap } from "@vis.gl/react-maplibre";
+import { useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { Layer, Map as MapLibreMap, Source, useMap } from "@vis.gl/react-maplibre";
 import type { Deck, MapViewState } from "@deck.gl/core";
-import { setWorkerUrl, type Map as MaplibreMap, type StyleSpecification } from "maplibre-gl";
+import { setWorkerUrl, type Map as MaplibreMap, type MapSourceDataEvent, type StyleSpecification } from "maplibre-gl";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { Locate, Minus, Plus } from "lucide-react";
-import { MapRadarContext } from "./MapContainer";
+import { MapWeatherContext } from "./MapContainer";
 import { Button } from "./ui/Button";
-import { useRadarLayer, type Json } from "../pages/regional-grid/geo";
+import type { Json } from "../pages/regional-grid/geo";
 import api from "../utils/api";
 
 setWorkerUrl(maplibreWorkerUrl);
 
+const RADAR_SLOT = "noc-radar-slot";
 const CONUS_BOUNDS: [number, number, number, number] = [-125, 24, -66, 50];
 const DEFAULT_VIEW: MapViewState = {
   longitude: -92.2,
@@ -96,6 +97,8 @@ const CONUS_STYLE: StyleSpecification = {
         "line-opacity": 0.95,
       },
     },
+    // Invisible marker at the top of the basemap: radar tiles insert beneath it, so they stay under deck.gl's interleaved layers.
+    { id: RADAR_SLOT, type: "background", paint: { "background-opacity": 0 } },
   ],
 } as const;
 
@@ -111,6 +114,8 @@ interface ConusMapProps extends DeckOverlayProps {
   style?: React.CSSProperties;
   /** MapLibre children, such as a `Popup`. */
   children?: React.ReactNode;
+  /** Draw the shared Tornado/Severe Thunderstorm warning and watch overlay; off where the page draws its own NWS layers. */
+  sharedAlerts?: boolean;
 }
 
 /** Ease the camera to `focus` when its coordinates or zoom change. */
@@ -152,6 +157,34 @@ function ResizeMap() {
     return () => observer.disconnect();
   }, [map]);
   return null;
+}
+
+// NOAA MRMS quality-controlled base reflectivity (the radar.weather.gov composite, ~1 km, transparent where there is no
+// echo), requested as WMS tiles at the zoom being viewed so state-level views stay sharp. It updates about every 2 minutes.
+const RADAR_TILES = "https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=conus_bref_qcd&STYLES=&FORMAT=image/png&TRANSPARENT=true&SRS=EPSG:3857&BBOX={bbox-epsg-3857}&WIDTH=256&HEIGHT=256";
+const RADAR_POLL_MS = 60_000;
+
+/** MRMS radar tiles, re-fetched every minute; the previous frame stays drawn beneath until the new one's tiles load. */
+function RadarTiles() {
+  const { current: mapRef } = useMap();
+  const map = mapRef?.getMap();
+  const [frames, setFrames] = useState(() => [Date.now()]);
+  const latest = frames[frames.length - 1];
+  useEffect(() => {
+    const id = setInterval(() => setFrames(current => [current[current.length - 1], Date.now()]), RADAR_POLL_MS);
+    return () => clearInterval(id);
+  }, []);
+  useEffect(() => {
+    if (!map || frames.length < 2) return;
+    const drop = (event: MapSourceDataEvent) => { if (event.sourceId === `radar-${latest}` && event.tile && event.isSourceLoaded) setFrames([latest]); };
+    map.on("sourcedata", drop);
+    return () => { map.off("sourcedata", drop); };
+  }, [map, frames.length, latest]);
+  return frames.map(frame => (
+    <Source key={frame} id={`radar-${frame}`} type="raster" tiles={[`${RADAR_TILES}&_=${frame}`]} tileSize={256} maxzoom={8} bounds={[-126, 21, -66, 50]}>
+      <Layer id={`radar-layer-${frame}`} type="raster" beforeId={RADAR_SLOT} paint={{ "raster-opacity": 0.7 }} />
+    </Source>
+  ));
 }
 
 const noop = () => {};
@@ -206,32 +239,42 @@ export function ConusMap({
   focus,
   style,
   children,
+  sharedAlerts = true,
 }: ConusMapProps) {
-  // Radar is switched on by the enclosing MapContainer's controls.
-  const radar = useRadarLayer(useContext(MapRadarContext));
-  const highAlertWarnings = useQuery({
+  // Radar, warnings, and watches are switched by the enclosing MapContainer's controls.
+  const weather = useContext(MapWeatherContext);
+  const showWarnings = sharedAlerts && weather.warnings;
+  const showWatches = sharedAlerts && weather.watches;
+  const highAlerts = useQuery({
     queryKey: ["map-high-alert-weather-warnings"],
     queryFn: () => api.get<Json>("/maps/high-alert-weather-warnings").then(response => response.data),
+    enabled: showWarnings || showWatches,
     refetchInterval: 30000,
     staleTime: 5000,
     refetchOnWindowFocus: false,
   });
-  const warningLayer = useMemo(() => highAlertWarnings.data?.features?.length ? new GeoJsonLayer({
-    id: "high-alert-weather-warnings",
-    data: highAlertWarnings.data,
-    pickable: false,
-    stroked: true,
-    filled: true,
-    lineWidthMinPixels: 3,
-    getFillColor: (feature: Json) => feature.properties?.fill_color ?? [255, 60, 60, 100],
-    getLineColor: (feature: Json) => feature.properties?.line_color ?? [255, 255, 255, 255],
-  }) : null, [highAlertWarnings.data]);
-  // Radar is beneath the always-on warning layer; each page's symbols stay on top.
+  // The feed carries Tornado/Severe Thunderstorm warnings and watches; split them by event name.
+  const alertLayer = useCallback((kind: "Warning" | "Watch", on: boolean) => {
+    const features = on ? (highAlerts.data?.features ?? []).filter((feature: Json) => String(feature.properties?.event ?? "").endsWith(kind)) : [];
+    return features.length ? new GeoJsonLayer({
+      id: `high-alert-weather-${kind.toLowerCase()}s`,
+      data: features,
+      pickable: false,
+      stroked: true,
+      filled: true,
+      lineWidthMinPixels: kind === "Warning" ? 3 : 2,
+      getFillColor: (feature: Json) => feature.properties?.fill_color ?? [255, 60, 60, 100],
+      getLineColor: (feature: Json) => feature.properties?.line_color ?? [255, 255, 255, 255],
+    }) : null;
+  }, [highAlerts.data]);
+  const watchLayer = useMemo(() => alertLayer("Watch", showWatches), [alertLayer, showWatches]);
+  const warningLayer = useMemo(() => alertLayer("Warning", showWarnings), [alertLayer, showWarnings]);
+  // Radar (a MapLibre layer) is beneath watches, which are beneath warnings; each page's symbols stay on top.
   const allLayers = useMemo(() => [
-    ...(radar ? [radar] : []),
+    ...(watchLayer ? [watchLayer] : []),
     ...(warningLayer ? [warningLayer] : []),
     ...layers,
-  ], [radar, warningLayer, layers]);
+  ], [watchLayer, warningLayer, layers]);
   return (
     <MapLibreMap
       // One MapLibre instance moves between pages: a removed map stayed in memory (~10 MB each) and the basemap was re-parsed per visit.
@@ -248,6 +291,7 @@ export function ConusMap({
       <ViewControls view={initialViewState} />
       <FocusCamera focus={focus} />
       <ResizeMap />
+      {weather.radar && <RadarTiles />}
       {children}
     </MapLibreMap>
   );

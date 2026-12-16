@@ -303,7 +303,7 @@ Manually triggers one centralized NWS alert poll and the slower regional hazard 
 
 ### GET /maps/high-alert-weather-warnings
 
-Requires any page used by a map: Threat Telemetry, Regional Grid, AIOps RCA, Resource Allocation, or Settings & Admin. Returns a GeoJSON FeatureCollection of current Tornado Warning and Severe Thunderstorm Warning polygons across Arkansas and the 50-mile border corridor. Missing CAP geometry is reconstructed from county geocodes. The shared `ConusMap` overlay refreshes every 30 seconds and draws these warnings on every map.
+Requires any page used by a map: Threat Telemetry, Regional Grid, AIOps RCA, Resource Allocation, or Settings & Admin. Returns a GeoJSON FeatureCollection of current Tornado Warning, Severe Thunderstorm Warning, Tornado Watch, and Severe Thunderstorm Watch polygons across Arkansas and the 50-mile border corridor. Missing CAP geometry is reconstructed from county geocodes. The shared `ConusMap` overlay refreshes every 30 seconds and splits features by `properties.event` (ending in `Warning` or `Watch`) for the map's **Show warnings** and **Show watches** toggles.
 
 ## Hunting Endpoints (/hunting)
 

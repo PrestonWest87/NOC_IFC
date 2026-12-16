@@ -2,14 +2,14 @@
 
 **Source:** [`web/src/components/MapControls.tsx`](../../../../web/src/components/MapControls.tsx)
 
-Top-right map toolbar rendered by [`MapContainer`](MapContainer.md), so every operational map gets the same controls: an optional **Show radar / Hide radar** toggle and **Fullscreen / Exit**. Both buttons report their state with `aria-pressed`.
+Top-right map toolbar rendered by [`MapContainer`](MapContainer.md), so every operational map gets the same controls: optional **Show/Hide radar**, **Show/Hide warnings**, and **Show/Hide watches** toggles and **Fullscreen / Exit**. Every button reports their state with `aria-pressed`.
 
 ## Props
 
 | Prop | Type | Description |
 |------|------|-------------|
-| `radar` | `{ on: boolean; onToggle: () => void }` (optional) | Shows the radar toggle. |
+| `weather` | `{ on: MapWeather; onToggle: (key) => void }` (optional) | Shows the radar, warnings, and watches toggles. |
 | `expanded` | `boolean` | Whether the map fills the window. |
 | `onToggleExpanded` | `() => void` | Toggles window-fill. |
 
-Pages enable radar with `<MapContainer radar>`: the AIOps RCA board, Resource Allocation, the Regional Grid geospatial overlay, and the Threat Telemetry crime map.
+Pages enable the weather toggles with `<MapContainer weather>`: the AIOps RCA board, Resource Allocation, the Regional Grid geospatial overlay, and the Threat Telemetry crime map. The toolbar wraps onto a second row on narrow maps and stays clear of the zoom buttons.

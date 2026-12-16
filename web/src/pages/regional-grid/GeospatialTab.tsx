@@ -241,8 +241,8 @@ export function GeospatialTab({ data }: { data: RegionalData }) {
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px] 3xl:grid-cols-[minmax(0,1fr)_380px]" style={{ "--map-h": MAP_HEIGHT } as React.CSSProperties}>
         <div className="grid min-w-0 gap-4">
           <div className="relative">
-            <MapContainer height={MAP_HEIGHT} radar>
-              <ConusMap layers={layers} initialViewState={INITIAL_VIEW} onHover={onHover} />
+            <MapContainer height={MAP_HEIGHT} weather>
+              <ConusMap layers={layers} initialViewState={INITIAL_VIEW} onHover={onHover} sharedAlerts={false} />
               {hover && (
                 <div className="pointer-events-none absolute z-30 grid max-h-72 max-w-80 gap-0.5 overflow-hidden rounded-sm border border-line bg-card px-3 py-2 text-[11px] text-fg shadow-lg"
                   style={{ left: hover.x + 12, top: hover.y - 8 }}>

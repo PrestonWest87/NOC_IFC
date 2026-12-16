@@ -167,14 +167,15 @@ public sealed class RegionalMapQueries(
             new JsonObject
             {
                 ["toggles"] = new JsonObject { ["warn"] = true, ["oos"] = true },
-                ["selected_events"] = new JsonArray("Tornado Warning", "Severe Thunderstorm Warning"),
+                ["selected_events"] = new JsonArray("Tornado Warning", "Severe Thunderstorm Warning", "Tornado Watch", "Severe Thunderstorm Watch"),
             },
             Array.Empty<MonitoredLocationEntry>(),
             cancellationToken);
 
         var features = new JsonArray();
         var layers = compiled[0] as JsonObject;
-        foreach (var layerName in new[] { "ar_warn", "oos_warn" })
+        // A PDS watch is filed under *_warn, so clients split warnings from watches by the event name.
+        foreach (var layerName in new[] { "ar_warn", "oos_warn", "ar_watch", "oos_watch" })
         {
             if (layers?[layerName]?["features"] is not JsonArray layerFeatures)
             {

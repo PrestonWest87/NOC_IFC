@@ -104,7 +104,7 @@ public sealed class RegionalMapQueriesTests
     }
 
     [Fact]
-    public async Task BuildsSharedMapLayerFromCurrentTornadoAndSevereThunderstormPolygons()
+    public async Task BuildsSharedMapLayerFromCurrentTornadoAndSevereThunderstormWarningsAndWatches()
     {
         var now = DateTime.UtcNow;
         var polygon = Polygon((-94, 34), (-92, 34), (-92, 36), (-94, 36), (-94, 34));
@@ -132,7 +132,7 @@ public sealed class RegionalMapQueriesTests
             .GetHighAlertWeatherWarningsAsync(CancellationToken.None);
 
         var features = Assert.IsType<JsonArray>(result["features"]);
-        Assert.Equal(new[] { "Tornado Warning", "Severe Thunderstorm Warning" },
+        Assert.Equal(new[] { "Tornado Warning", "Severe Thunderstorm Warning", "Tornado Watch" },
             features.Select(feature => feature!["properties"]!["event"]!.GetValue<string>()));
         Assert.Equal(countyPolygon.ToJsonString(), features[0]!["geometry"]!.ToJsonString());
         Assert.Equal("FeatureCollection", result["type"]!.GetValue<string>());

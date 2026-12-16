@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import api from "../../utils/api";
+import { toggleMapWeather, useMapWeather } from "../../components/MapContainer";
 import { isCurrentNws, STALE_STATUSES, type AffectedSite, type Json, type Location } from "./geo";
 
 export type TabId = "geospatial" | "executive" | "hazard" | "matrix" | "alerts" | "atmos";
@@ -33,8 +34,11 @@ function included(values: string[], excluded: Set<string>) {
  * messages are dropped client-side against the server clock so expiry applies between polls.
  */
 export function useRegionalData(tab: TabId) {
-  const [toggles, setToggles] = useState<Toggles>(savedLayers);
-  useEffect(() => { localStorage.setItem(LAYERS_KEY, JSON.stringify(toggles)); }, [toggles]);
+  const [ownToggles, setToggles] = useState<Toggles>(savedLayers);
+  useEffect(() => { localStorage.setItem(LAYERS_KEY, JSON.stringify(ownToggles)); }, [ownToggles]);
+  // Warnings and watches are the shared map toggles, so these switches and the map's Show warnings/watches buttons agree.
+  const weather = useMapWeather();
+  const toggles = useMemo(() => ({ ...ownToggles, warn: weather.warnings, watch: weather.watches }), [ownToggles, weather.warnings, weather.watches]);
   const [excludedEvents, setExcludedEvents] = useState<Set<string>>(new Set());
   const [excludedTypes, setExcludedTypes] = useState<Set<string>>(new Set());
   const [excludedPriorities, setExcludedPriorities] = useState<Set<string>>(new Set());
@@ -166,7 +170,8 @@ export function useRegionalData(tab: TabId) {
 
   return {
     toggles,
-    toggleLayer: (key: LayerKey) => setToggles(current => ({ ...current, [key]: !current[key] })),
+    toggleLayer: (key: LayerKey) => key === "warn" ? toggleMapWeather("warnings") : key === "watch" ? toggleMapWeather("watches")
+      : setToggles(current => ({ ...current, [key]: !current[key] })),
     eventTypes, selectedEvents, toggleEvent: toggleSet(setExcludedEvents),
     types, selectedTypes: included(types, excludedTypes), toggleType: toggleSet(setExcludedTypes),
     priorities, selectedPriorities: included(priorities, excludedPriorities), togglePriority: toggleSet(setExcludedPriorities),

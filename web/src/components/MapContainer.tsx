@@ -1,24 +1,55 @@
-import { createContext, useState, useCallback, useEffect, useRef, type ReactNode } from "react";
+import { createContext, useState, useCallback, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { SystemMarquee } from "./SystemMarquee";
 import { MapControls } from "./MapControls";
 
-/** Whether the enclosing `MapContainer`'s radar toggle is on; `ConusMap` draws the radar layer when true. */
-export const MapRadarContext = createContext(false);
+/** Weather overlays `ConusMap` draws: radar tiles and the shared NWS warning/watch polygons. */
+export type MapWeather = { radar: boolean; warnings: boolean; watches: boolean };
+
+// Maps without the weather controls keep the always-on warnings they had before the toggles existed.
+const DEFAULT_WEATHER: MapWeather = { radar: false, warnings: true, watches: false };
+const WEATHER_KEY = "map-weather-layers";
+
+/** The weather toggles as last left in this browser, shared by every map so they carry across pages. */
+function savedWeather(): MapWeather {
+  try {
+    const saved = JSON.parse(localStorage.getItem(WEATHER_KEY) || "{}") as Partial<MapWeather>;
+    return { radar: saved.radar === true, warnings: saved.warnings !== false, watches: saved.watches === true };
+  } catch {
+    return DEFAULT_WEATHER;
+  }
+}
+
+// One state for every map and the Regional Grid layer panel, so a toggle anywhere shows everywhere.
+let currentWeather = savedWeather();
+const weatherListeners = new Set<() => void>();
+const subscribeWeather = (listener: () => void) => { weatherListeners.add(listener); return () => { weatherListeners.delete(listener); }; };
+
+export function toggleMapWeather(key: keyof MapWeather) {
+  currentWeather = { ...currentWeather, [key]: !currentWeather[key] };
+  localStorage.setItem(WEATHER_KEY, JSON.stringify(currentWeather));
+  weatherListeners.forEach(listener => listener());
+}
+
+/** The shared, remembered weather toggles; change them with `toggleMapWeather`. */
+export const useMapWeather = () => useSyncExternalStore(subscribeWeather, () => currentWeather);
+
+/** The enclosing `MapContainer`'s weather toggles; `ConusMap` reads them to choose its overlays. */
+export const MapWeatherContext = createContext<MapWeather>(DEFAULT_WEATHER);
 
 /** Layout contract for a map that may expand to fill the browser window. */
 interface MapContainerProps {
   height: string;
   children: ReactNode;
-  /** Offer the Show/Hide radar control. */
-  radar?: boolean;
+  /** Offer the remembered radar, warnings, and watches toggles. */
+  weather?: boolean;
 }
 
 /** Wait for non-zero map dimensions and provide CSS window-fill expansion. */
-export function MapContainer({ height, children, radar = false }: MapContainerProps) {
+export function MapContainer({ height, children, weather = false }: MapContainerProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  const [radarOn, setRadarOn] = useState(false);
+  const weatherOn = useMapWeather();
 
   useEffect(() => {
     const el = ref.current;
@@ -78,8 +109,8 @@ export function MapContainer({ height, children, radar = false }: MapContainerPr
       {expanded && <SystemMarquee />}
       <div style={{ position: "relative", flex: 1, minHeight: 0 }}>
       <MapControls expanded={expanded} onToggleExpanded={toggleFs}
-        radar={radar ? { on: radarOn, onToggle: () => setRadarOn(value => !value) } : undefined} />
-      <MapRadarContext.Provider value={radar && radarOn}>{ready && children}</MapRadarContext.Provider>
+        weather={weather ? { on: weatherOn, onToggle: toggleMapWeather } : undefined} />
+      <MapWeatherContext.Provider value={weather ? weatherOn : DEFAULT_WEATHER}>{ready && children}</MapWeatherContext.Provider>
       </div>
     </div>
   );

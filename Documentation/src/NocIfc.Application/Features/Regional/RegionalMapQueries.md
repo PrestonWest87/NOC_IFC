@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Compiles the six-position Regional Grid response from authorized site rows, selected hazard feeds, and optional analytics. It also builds the shared high-alert map layer from current Tornado Warning and Severe Thunderstorm Warning polygons, including county-derived geometry.
+Compiles the six-position Regional Grid response from authorized site rows, selected hazard feeds, and optional analytics. It also builds the shared high-alert map layer from current Tornado and Severe Thunderstorm Warning and Watch polygons, including county-derived geometry.
 
 ## Compile flow
 
@@ -20,4 +20,4 @@ All map rows are filtered against `authorizedLocations` before analytics. Viewpo
 
 ## Shared high-alert warning layer
 
-`GetHighAlertWeatherWarningsAsync` runs the same compile with the `warn` and `oos` toggles on, only `Tornado Warning` and `Severe Thunderstorm Warning` selected, and an empty site list, then returns the features of the `ar_warn` and `oos_warn` layers as one GeoJSON FeatureCollection (with their `fill_color`/`line_color` properties). Because it goes through `CompileAsync`, it shares the process-local compile cache and the same NWS freshness, expiry, and county-geometry rules as the Regional Grid. No site data is included, so the result does not depend on the caller's site-type scope.
+`GetHighAlertWeatherWarningsAsync` runs the same compile with the `warn` and `oos` toggles on, `Tornado Warning`, `Severe Thunderstorm Warning`, `Tornado Watch`, and `Severe Thunderstorm Watch` selected, and an empty site list, then returns the features of the `ar_warn`, `oos_warn`, `ar_watch`, and `oos_watch` layers as one GeoJSON FeatureCollection (with their `fill_color`/`line_color` properties). A PDS watch is filed under `*_warn`, so clients tell warnings from watches by `properties.event`. Because it goes through `CompileAsync`, it shares the process-local compile cache and the same NWS freshness, expiry, and county-geometry rules as the Regional Grid. No site data is included, so the result does not depend on the caller's site-type scope.
