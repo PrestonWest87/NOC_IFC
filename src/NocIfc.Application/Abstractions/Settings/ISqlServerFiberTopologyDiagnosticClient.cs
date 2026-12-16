@@ -40,4 +40,5 @@ public sealed record SqlServerTopologyDiagnosticResult(
     int AmbiguousEndpoints,
     bool Truncated,
     IReadOnlyList<SqlServerTopologyEndpointMatch> Examples,
-    int? ProviderErrorNumber = null);
+    int? ProviderErrorNumber = null,
+    string? Message = null);

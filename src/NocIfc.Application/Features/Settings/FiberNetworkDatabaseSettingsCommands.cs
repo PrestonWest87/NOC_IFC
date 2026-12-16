@@ -130,27 +130,31 @@ public sealed class FiberNetworkDatabaseSettingsCommands(
 
     public async Task<SqlServerTopologyDiagnosticResult> DiagnoseTopologyAsync(CancellationToken cancellationToken)
     {
-        var stored = await settings.GetAsync(cancellationToken);
-        var connection = DeserializeConnection(stored.ConnectionJson);
-        var password = await settings.GetPasswordForProviderAsync(cancellationToken);
-        if (connection is null || string.IsNullOrEmpty(password))
-        {
-            return TopologyFailure(SqlServerTopologyDiagnosticStatus.CredentialsNotConfigured);
-        }
-        if (topologyDiagnostic is null)
-        {
-            return TopologyFailure(SqlServerTopologyDiagnosticStatus.Unavailable);
-        }
-
         try
         {
+            var stored = await settings.GetAsync(cancellationToken);
+            var connection = DeserializeConnection(stored.ConnectionJson);
+            var password = await settings.GetPasswordForProviderAsync(cancellationToken);
+            if (connection is null || string.IsNullOrEmpty(password))
+            {
+                return TopologyFailure(
+                    SqlServerTopologyDiagnosticStatus.CredentialsNotConfigured,
+                    "Save the SQL Server connection and read-only password first.");
+            }
+            if (topologyDiagnostic is null)
+            {
+                return TopologyFailure(SqlServerTopologyDiagnosticStatus.Unavailable, "The topology diagnostic service is not registered.");
+            }
+
             connection = ValidateConnection(connection);
             var tables = ValidateTables(DeserializeTables(stored.TablesJson));
             var pointTables = tables.Where(table => string.Equals(table.LayerType, "point", StringComparison.OrdinalIgnoreCase)).ToArray();
             var cableTables = tables.Where(table => string.Equals(table.LayerType, "cable", StringComparison.OrdinalIgnoreCase)).ToArray();
             if (pointTables.Length != 1 || cableTables.Length != 1)
             {
-                return TopologyFailure(SqlServerTopologyDiagnosticStatus.InvalidConfiguration);
+                return TopologyFailure(
+                    SqlServerTopologyDiagnosticStatus.InvalidConfiguration,
+                    "Configure exactly one point source table and one cable source table before running the topology check.");
             }
             return await topologyDiagnostic.DiagnoseAsync(
                 connection,
@@ -159,22 +163,24 @@ public sealed class FiberNetworkDatabaseSettingsCommands(
                 cableTables[0],
                 cancellationToken);
         }
-        catch (ArgumentException)
+        catch (ArgumentException exception)
         {
-            return TopologyFailure(SqlServerTopologyDiagnosticStatus.InvalidConfiguration);
+            return TopologyFailure(SqlServerTopologyDiagnosticStatus.InvalidConfiguration, exception.Message);
         }
         catch (InvalidOperationException)
         {
-            return TopologyFailure(SqlServerTopologyDiagnosticStatus.InvalidConfiguration);
+            return TopologyFailure(SqlServerTopologyDiagnosticStatus.InvalidConfiguration, "Stored SQL Server or table mapping settings are invalid.");
         }
         catch (JsonException)
         {
-            return TopologyFailure(SqlServerTopologyDiagnosticStatus.InvalidConfiguration);
+            return TopologyFailure(SqlServerTopologyDiagnosticStatus.InvalidConfiguration, "Stored SQL Server or table mapping settings are invalid.");
         }
     }
 
-    private static SqlServerTopologyDiagnosticResult TopologyFailure(SqlServerTopologyDiagnosticStatus status) =>
-        new(status, 0, 0, 0, 0, 0, 0, false, []);
+    private static SqlServerTopologyDiagnosticResult TopologyFailure(
+        SqlServerTopologyDiagnosticStatus status,
+        string? message = null) =>
+        new(status, 0, 0, 0, 0, 0, 0, false, [], Message: message);
 
     private static SqlServerConnectionInfo ValidateConnection(SqlServerConnectionInfo connection)
     {

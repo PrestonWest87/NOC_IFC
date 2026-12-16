@@ -29,7 +29,8 @@ public sealed class SqlServerFiberTopologyDiagnosticClient : ISqlServerFiberTopo
             var cable = ReadTableMapping(cableTable, "cable");
             if (point.SourceWkid != cable.SourceWkid)
             {
-                return Failure(SqlServerTopologyDiagnosticStatus.InvalidConfiguration);
+                return Failure(SqlServerTopologyDiagnosticStatus.InvalidConfiguration,
+                    message: "Point and cable Shape mappings use different WKID values.");
             }
 
             await using var sqlConnection = new SqlConnection(
@@ -38,11 +39,20 @@ public sealed class SqlServerFiberTopologyDiagnosticClient : ISqlServerFiberTopo
 
             var pointShapeType = await GetSpatialColumnTypeAsync(sqlConnection, pointTable, point.GeometryColumn, cancellationToken);
             var cableShapeType = await GetSpatialColumnTypeAsync(sqlConnection, cableTable, cable.GeometryColumn, cancellationToken);
-            if (pointShapeType is not ("geometry" or "geography")
-                || cableShapeType is not ("geometry" or "geography")
-                || pointShapeType != cableShapeType)
+            if (pointShapeType is not ("geometry" or "geography"))
             {
-                return Failure(SqlServerTopologyDiagnosticStatus.InvalidConfiguration);
+                return Failure(SqlServerTopologyDiagnosticStatus.InvalidConfiguration,
+                    message: "The mapped point Shape column was not visible as SQL Server geometry/geography. Check the selected catalog, table name, and metadata permissions.");
+            }
+            if (cableShapeType is not ("geometry" or "geography"))
+            {
+                return Failure(SqlServerTopologyDiagnosticStatus.InvalidConfiguration,
+                    message: "The mapped cable Shape column was not visible as SQL Server geometry/geography. Check the selected catalog, table name, and metadata permissions.");
+            }
+            if (pointShapeType != cableShapeType)
+            {
+                return Failure(SqlServerTopologyDiagnosticStatus.InvalidConfiguration,
+                    message: "Point and cable Shape columns use different SQL spatial types.");
             }
 
             await using var command = new SqlCommand(
@@ -113,31 +123,44 @@ public sealed class SqlServerFiberTopologyDiagnosticClient : ISqlServerFiberTopo
             var status = exception.Number is 18456 or 18452
                 ? SqlServerTopologyDiagnosticStatus.AuthenticationFailed
                 : SqlServerTopologyDiagnosticStatus.Unavailable;
-            return Failure(status, exception.Number);
+            var message = exception.Number switch
+            {
+                -2 => "The topology query timed out. The diagnostic is limited to 500 cable rows; check the SQL spatial index or server load.",
+                207 or 208 => "A configured table or column name was not found. Re-run Discover columns and verify the saved mappings.",
+                229 => "The read-only SQL login lacks SELECT permission on the configured point or cable table.",
+                18456 or 18452 => "SQL Server rejected the configured login.",
+                _ => "SQL Server rejected the topology query. Check the saved table mappings and read-only login permissions.",
+            };
+            return Failure(status, exception.Number, message);
         }
         catch (AuthenticationException)
         {
-            return Failure(SqlServerTopologyDiagnosticStatus.Unavailable);
+            return Failure(SqlServerTopologyDiagnosticStatus.Unavailable,
+                message: "TLS certificate validation failed for the SQL Server connection.");
         }
         catch (SocketException)
         {
-            return Failure(SqlServerTopologyDiagnosticStatus.Unavailable);
+            return Failure(SqlServerTopologyDiagnosticStatus.Unavailable,
+                message: "The API could not reach SQL Server over the configured TCP connection.");
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return Failure(SqlServerTopologyDiagnosticStatus.Unavailable);
+            return Failure(SqlServerTopologyDiagnosticStatus.Unavailable,
+                message: "The SQL Server topology query timed out.");
         }
         catch (JsonException)
         {
-            return Failure(SqlServerTopologyDiagnosticStatus.InvalidConfiguration);
+            return Failure(SqlServerTopologyDiagnosticStatus.InvalidConfiguration,
+                message: "The saved topology mapping JSON is invalid.");
         }
-        catch (ArgumentException)
+        catch (ArgumentException exception)
         {
-            return Failure(SqlServerTopologyDiagnosticStatus.InvalidConfiguration);
+            return Failure(SqlServerTopologyDiagnosticStatus.InvalidConfiguration, message: exception.Message);
         }
         catch (InvalidOperationException)
         {
-            return Failure(SqlServerTopologyDiagnosticStatus.InvalidConfiguration);
+            return Failure(SqlServerTopologyDiagnosticStatus.InvalidConfiguration,
+                message: "The stored topology mappings are invalid or incomplete.");
         }
     }
 
@@ -281,8 +304,9 @@ public sealed class SqlServerFiberTopologyDiagnosticClient : ISqlServerFiberTopo
 
     private static SqlServerTopologyDiagnosticResult Failure(
         SqlServerTopologyDiagnosticStatus status,
-        int? providerErrorNumber = null) =>
-        new(status, 0, 0, 0, 0, 0, 0, false, [], providerErrorNumber);
+        int? providerErrorNumber = null,
+        string? message = null) =>
+        new(status, 0, 0, 0, 0, 0, 0, false, [], providerErrorNumber, message);
 
     private sealed record TopologyTableMapping(
         int SourceWkid,

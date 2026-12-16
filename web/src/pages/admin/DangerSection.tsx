@@ -94,6 +94,7 @@ type TopologyDiagnosticResponse = {
     pointKindCode: string | null;
   }[];
   providerErrorNumber: number | null;
+  message: string | null;
 };
 
 function FiberTopologyDiagnostic() {
@@ -121,6 +122,7 @@ function FiberTopologyDiagnostic() {
               {result.providerErrorNumber != null ? ` SQL error ${result.providerErrorNumber}.` : ""}
               {result.truncated ? " Sample limit reached; results are truncated." : ""}
             </Notice>
+            {result.message && <p className="text-[11px] text-fg-secondary">{result.message}</p>}
             {result.examples.length > 0 && (
               <div className="max-h-64 overflow-auto rounded border border-line">
                 <ul className="divide-y divide-line text-[11px]">

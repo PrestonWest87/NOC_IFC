@@ -393,7 +393,8 @@ public sealed record SqlServerTopologyDiagnosticResponse(
     int AmbiguousEndpoints,
     bool Truncated,
     IReadOnlyList<SqlServerTopologyDiagnosticExampleResponse> Examples,
-    int? ProviderErrorNumber)
+    int? ProviderErrorNumber,
+    string? Message)
 {
     public static SqlServerTopologyDiagnosticResponse From(SqlServerTopologyDiagnosticResult result) => new(
         result.Status switch
@@ -419,5 +420,6 @@ public sealed record SqlServerTopologyDiagnosticResponse(
             example.PointId,
             example.PointName,
             example.PointKindCode)).ToArray(),
-        result.ProviderErrorNumber);
+        result.ProviderErrorNumber,
+        result.Message);
 }
