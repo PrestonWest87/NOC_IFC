@@ -1,8 +1,9 @@
-import { Home } from "lucide-react";
-import { PageShell } from "../components/ui/PageShell";
+import { Home, ShieldOff } from "lucide-react";
+import { PageShell, type PageTab } from "../components/ui/PageShell";
+import { EmptyState } from "../components/ui/Data";
 import { useTabParam } from "../hooks/useTabParam";
 import { useAuth } from "../utils/AuthContext";
-import { RESOURCES_TABS } from "../utils/pageTabs";
+import { RESOURCES_TABS, visibleTabs, type TabIdOf } from "../utils/pageTabs";
 import { hasActionPermission } from "../utils/permissions";
 import { BoardTab } from "./resources/BoardTab";
 import { BriefTab } from "./resources/BriefTab";
@@ -10,19 +11,35 @@ import { EquipmentTab, PersonnelTab } from "./resources/RecordsTabs";
 import { ALLOCATE, MANAGE, useResourceData } from "./resources/resources";
 
 
-/** Resource Allocation: allocate generators, replacement equipment, and field techs to fiber sites, and keep their records. */
+type TabId = TabIdOf<typeof RESOURCES_TABS>;
+
+/**
+ * Resource Allocation: allocate generators, replacement equipment, and field techs to fiber sites, and keep their records.
+ * Each tab needs its `Tab: Resource Allocation -> ...` grant; actions need their own grants, and the server enforces all of them.
+ */
 export function ResourcesPage() {
   const { user } = useAuth();
-  const [tab, setTab] = useTabParam(RESOURCES_TABS.tabs);
-  const data = useResourceData();
+  const tabs = visibleTabs(user, RESOURCES_TABS);
+  return tabs.length === 0 ? (
+    <PageShell title="Resource Allocation">
+      <EmptyState icon={ShieldOff} title="No Resource Allocation tabs" description="Your role does not include any Resource Allocation tabs. Contact an administrator to request access." />
+    </PageShell>
+  ) : <Resources tabs={tabs} />;
+}
+
+function Resources({ tabs }: { tabs: PageTab<TabId>[] }) {
+  const { user } = useAuth();
+  const [tab, setTab] = useTabParam(tabs);
+  // The board and both record tabs share sites, equipment, and techs; the readiness brief needs none of them.
+  const data = useResourceData(tabs.some(entry => entry.id !== "brief"));
   const canEdit = hasActionPermission(user, MANAGE);
   const canAllocate = canEdit || hasActionPermission(user, ALLOCATE);
 
   return (
-    <PageShell title="Resource Allocation" tabs={RESOURCES_TABS.tabs} activeTab={tab} onTabChange={setTab}
+    <PageShell title="Resource Allocation" tabs={tabs} activeTab={tab} onTabChange={setTab}
       actions={<span className="inline-flex items-center gap-1.5"><Home className="size-3.5" aria-hidden />Home base <span className="text-fg-secondary">{data.home}</span></span>}>
       {tab === "board" && <BoardTab data={data} canAllocate={canAllocate} />}
-      {tab === "brief" && <BriefTab canGenerate={canAllocate} />}
+      {tab === "brief" && <BriefTab canGenerate={hasActionPermission(user, "reports.generate")} />}
       {tab === "equipment" && <EquipmentTab data={data} canEdit={canEdit} />}
       {tab === "personnel" && <PersonnelTab data={data} canEdit={canEdit} />}
     </PageShell>

@@ -12,7 +12,7 @@ export interface User {
   default_shift?: string;
   theme?: string;
   clock_24h?: boolean;
-  role?: string;
+  roles?: string[];
   account_type?: "individual" | "display" | string;
   email?: string | null;
   email_verified_at?: string | null;
@@ -22,10 +22,11 @@ export interface User {
   created_at?: string | null;
   last_login_at?: string | null;
   last_activity_at?: string | null;
-  allowed_pages?: string[];
-  allowed_actions?: string[];
+  permissions?: string[];
   allowed_site_types?: string[];
   favorites?: Favorite[];
+  /** True while a full administrator shadows roles: roles and grants above are the shadowed ones. */
+  shadow?: boolean;
 }
 
 /** Authentication operations and current browser-session state shared by the SPA. */

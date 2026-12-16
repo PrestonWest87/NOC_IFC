@@ -15,7 +15,7 @@ Implements `IAuthenticationStore` over `users`, `roles`, `user_sessions`, `regis
 
 ## User projection and time handling
 
-`ReadUserAsync` joins the active role grants and newest pending email-change request. It computes recovery-email state (`exempt`, `pending_approval`, `pending_verification`, `verified`, `unverified`, or `missing`); display accounts never expose a pending recovery address. JSON grant fields use [`SqliteJson`](SqliteJson.md), which maps malformed JSON to empty lists. Database timestamps are serialized in invariant microsecond format and parsed as unspecified local-wall values for the application layer to interpret consistently.
+Registration completion assigns the invitation's role through `user_roles`. `ReadUserAsync` loads the user's role names, effective permission IDs, and site types (through `user_roles`) and newest pending email-change request. It computes recovery-email state (`exempt`, `pending_approval`, `pending_verification`, `verified`, `unverified`, or `missing`); display accounts never expose a pending recovery address. JSON grant fields use [`SqliteJson`](SqliteJson.md), which maps malformed JSON to empty lists. Database timestamps are serialized in invariant microsecond format and parsed as unspecified local-wall values for the application layer to interpret consistently.
 
 ## Related code
 

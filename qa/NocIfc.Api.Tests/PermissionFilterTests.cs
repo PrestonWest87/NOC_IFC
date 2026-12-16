@@ -1,3 +1,4 @@
+using NocIfc.Tests;
 using System.Reflection;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
@@ -21,11 +22,11 @@ public sealed class PermissionFilterTests
     [Fact]
     public async Task MissingPageGrantReturnsStructured403()
     {
-        var context = await AuthenticatedContext(new AuthenticatedUser(8, "operator", "analyst", [], [], []));
+        var context = await AuthenticatedContext(TestIdentity.User(8, "operator", "analyst", [], [], []));
         var filter = new AuthorizationFilterContext(
             new ActionContext(context, new RouteData(), new ActionDescriptor()), []);
 
-        new RequirePageAttribute("Settings & Admin").OnAuthorization(filter);
+        new RequirePageAttribute("page.admin").OnAuthorization(filter);
 
         var result = Assert.IsType<ObjectResult>(filter.Result);
         Assert.Equal(StatusCodes.Status403Forbidden, result.StatusCode);
@@ -33,17 +34,18 @@ public sealed class PermissionFilterTests
         var detail = body.RootElement.GetProperty("detail");
         Assert.Equal("permission_denied", detail.GetProperty("code").GetString());
         Assert.Equal("page", detail.GetProperty("scope").GetString());
-        Assert.Equal("Settings & Admin", detail.GetProperty("permission").GetString());
+        Assert.Equal("page.admin", detail.GetProperty("permission").GetString());
+        Assert.Equal("Settings & Admin", detail.GetProperty("label").GetString());
     }
 
     [Fact]
     public async Task MissingActionGrantReturnsStructured403()
     {
-        var context = await AuthenticatedContext(new AuthenticatedUser(8, "operator", "analyst", [], [], []));
+        var context = await AuthenticatedContext(TestIdentity.User(8, "operator", "analyst", [], [], []));
         var filter = new AuthorizationFilterContext(
             new ActionContext(context, new RouteData(), new ActionDescriptor()), []);
 
-        new RequireActionAttribute("Action: Manage Roles").OnAuthorization(filter);
+        new RequireActionAttribute("identity.roles.manage").OnAuthorization(filter);
 
         var result = Assert.IsType<ObjectResult>(filter.Result);
         Assert.Equal(StatusCodes.Status403Forbidden, result.StatusCode);
@@ -51,7 +53,7 @@ public sealed class PermissionFilterTests
         var detail = body.RootElement.GetProperty("detail");
         Assert.Equal("permission_denied", detail.GetProperty("code").GetString());
         Assert.Equal("action", detail.GetProperty("scope").GetString());
-        Assert.Equal("Action: Manage Roles", detail.GetProperty("permission").GetString());
+        Assert.Equal("identity.roles.manage", detail.GetProperty("permission").GetString());
     }
 
     [Fact]
@@ -59,7 +61,7 @@ public sealed class PermissionFilterTests
     {
         var method = typeof(AuditLogController).GetMethod(nameof(AuditLogController.GetPage))!;
         var filters = method.GetCustomAttributes().OfType<IAuthorizationFilter>().ToArray();
-        var deniedContext = await AuthenticatedContext(new AuthenticatedUser(8, "operator", "analyst", ["Settings & Admin"], [], []));
+        var deniedContext = await AuthenticatedContext(TestIdentity.User(8, "operator", "analyst", ["Settings & Admin"], [], []));
         var denied = new AuthorizationFilterContext(
             new ActionContext(deniedContext, new RouteData(), new ActionDescriptor()), []);
         foreach (var filter in filters) filter.OnAuthorization(denied);
@@ -68,17 +70,17 @@ public sealed class PermissionFilterTests
         Assert.Equal(StatusCodes.Status403Forbidden, result.StatusCode);
         using (var body = JsonDocument.Parse(JsonSerializer.Serialize(result.Value)))
         {
-            Assert.Equal("Tab: Settings -> Audit Log", body.RootElement.GetProperty("detail").GetProperty("permission").GetString());
+            Assert.Equal("tab.admin.audit-log", body.RootElement.GetProperty("detail").GetProperty("permission").GetString());
         }
 
-        var allowedContext = await AuthenticatedContext(new AuthenticatedUser(
+        var allowedContext = await AuthenticatedContext(TestIdentity.User(
             9, "auditor", "analyst", ["Settings & Admin"], ["Tab: Settings -> Audit Log"], []));
         var allowed = new AuthorizationFilterContext(
             new ActionContext(allowedContext, new RouteData(), new ActionDescriptor()), []);
         foreach (var filter in filters) filter.OnAuthorization(allowed);
         Assert.Null(allowed.Result);
 
-        var adminContext = await AuthenticatedContext(new AuthenticatedUser(1, "admin", "administrator", [], [], []));
+        var adminContext = await AuthenticatedContext(TestIdentity.User(1, "admin", "administrator", [], [], []));
         var admin = new AuthorizationFilterContext(
             new ActionContext(adminContext, new RouteData(), new ActionDescriptor()), []);
         foreach (var filter in filters) filter.OnAuthorization(admin);
@@ -88,12 +90,12 @@ public sealed class PermissionFilterTests
     [Fact]
     public async Task AdministratorOverrideAllowsPageAndActionGrants()
     {
-        var context = await AuthenticatedContext(new AuthenticatedUser(1, "admin", "administrator", [], [], []));
+        var context = await AuthenticatedContext(TestIdentity.User(1, "admin", "administrator", [], [], []));
         var filter = new AuthorizationFilterContext(
             new ActionContext(context, new RouteData(), new ActionDescriptor()), []);
 
-        new RequirePageAttribute("Settings & Admin").OnAuthorization(filter);
-        new RequireActionAttribute("Action: Manage Users").OnAuthorization(filter);
+        new RequirePageAttribute("page.admin").OnAuthorization(filter);
+        new RequireActionAttribute("identity.users.manage").OnAuthorization(filter);
 
         Assert.Null(filter.Result);
     }
@@ -101,16 +103,16 @@ public sealed class PermissionFilterTests
     [Fact]
     public async Task RequireAnyActionAllowsOneGrantAndReportsAllMissingAlternatives()
     {
-        const string first = "Tab: Regional Grid -> Geospatial Map";
-        const string second = "Tab: Regional Grid -> Location Matrix";
+        const string first = "tab.regional-grid.geospatial";
+        const string second = "tab.regional-grid.matrix";
         var allowedContext = await AuthenticatedContext(
-            new AuthenticatedUser(8, "operator", "analyst", [], [second], []));
+            TestIdentity.User(8, "operator", "analyst", [], [second], []));
         var allowedFilter = new AuthorizationFilterContext(
             new ActionContext(allowedContext, new RouteData(), new ActionDescriptor()), []);
         new RequireAnyActionAttribute(first, second).OnAuthorization(allowedFilter);
         Assert.Null(allowedFilter.Result);
 
-        var deniedContext = await AuthenticatedContext(new AuthenticatedUser(8, "operator", "analyst", [], [], []));
+        var deniedContext = await AuthenticatedContext(TestIdentity.User(8, "operator", "analyst", [], [], []));
         var deniedFilter = new AuthorizationFilterContext(
             new ActionContext(deniedContext, new RouteData(), new ActionDescriptor()), []);
         new RequireAnyActionAttribute(first, second).OnAuthorization(deniedFilter);
@@ -121,22 +123,22 @@ public sealed class PermissionFilterTests
         var detail = body.RootElement.GetProperty("detail");
         Assert.Equal("tab", detail.GetProperty("scope").GetString());
         Assert.Equal($"{first} or {second}", detail.GetProperty("permission").GetString());
-        Assert.Equal($"Missing tab permission: {first} or {second}", detail.GetProperty("message").GetString());
+        Assert.Equal("Missing tab permission: Tab: Regional Grid -> Geospatial Map or Tab: Regional Grid -> Location Matrix", detail.GetProperty("message").GetString());
     }
 
     [Fact]
     public async Task RequireAnyPageAllowsEitherGrantAndReportsBothWhenDenied()
     {
-        const string first = "Global Dashboards";
-        const string second = "Reporting & Briefings";
+        const string first = "page.dashboards";
+        const string second = "page.reporting";
         var allowedContext = await AuthenticatedContext(
-            new AuthenticatedUser(8, "operator", "analyst", [second], [], []));
+            TestIdentity.User(8, "operator", "analyst", [second], [], []));
         var allowedFilter = new AuthorizationFilterContext(
             new ActionContext(allowedContext, new RouteData(), new ActionDescriptor()), []);
         new RequireAnyPageAttribute(first, second).OnAuthorization(allowedFilter);
         Assert.Null(allowedFilter.Result);
 
-        var deniedContext = await AuthenticatedContext(new AuthenticatedUser(8, "operator", "analyst", [], [], []));
+        var deniedContext = await AuthenticatedContext(TestIdentity.User(8, "operator", "analyst", [], [], []));
         var deniedFilter = new AuthorizationFilterContext(
             new ActionContext(deniedContext, new RouteData(), new ActionDescriptor()), []);
         new RequireAnyPageAttribute(first, second).OnAuthorization(deniedFilter);
@@ -147,25 +149,33 @@ public sealed class PermissionFilterTests
         var detail = body.RootElement.GetProperty("detail");
         Assert.Equal("page", detail.GetProperty("scope").GetString());
         Assert.Equal($"{first} or {second}", detail.GetProperty("permission").GetString());
-        Assert.Equal($"Missing page permission: {first} or {second}", detail.GetProperty("message").GetString());
+        Assert.Equal("Missing page permission: Global Dashboards or Reporting & Briefings", detail.GetProperty("message").GetString());
     }
 
     [Fact]
-    public async Task AdministratorOnlyFilterUsesRoleScopedStructured403()
+    public async Task AreaPermissionFilterNamesIdAndLabelInStructured403()
     {
-        var context = await AuthenticatedContext(new AuthenticatedUser(8, "manager", "analyst", [], ["Action: Manage Roles"], []));
+        var context = await AuthenticatedContext(TestIdentity.User(8, "manager", "analyst", [], ["identity.roles.manage"], []));
         var filter = new AuthorizationFilterContext(
             new ActionContext(context, new RouteData(), new ActionDescriptor()), []);
 
-        new RequireAdministratorAttribute().OnAuthorization(filter);
+        new RequireActionAttribute("backup.manage").OnAuthorization(filter);
 
         var result = Assert.IsType<ObjectResult>(filter.Result);
         Assert.Equal(StatusCodes.Status403Forbidden, result.StatusCode);
         using var body = JsonDocument.Parse(JsonSerializer.Serialize(result.Value));
         var detail = body.RootElement.GetProperty("detail");
-        Assert.Equal("role", detail.GetProperty("scope").GetString());
-        Assert.Equal("Administrator", detail.GetProperty("permission").GetString());
-        Assert.Equal("Administrator role required", detail.GetProperty("message").GetString());
+        Assert.Equal("action", detail.GetProperty("scope").GetString());
+        Assert.Equal("backup.manage", detail.GetProperty("permission").GetString());
+        Assert.Equal("Admin: Backup & Restore", detail.GetProperty("label").GetString());
+    }
+
+    [Fact]
+    public void FiltersRejectLegacyLabelsAndWrongKindsAtStartup()
+    {
+        Assert.Throws<ArgumentException>(() => new RequireActionAttribute("Action: Manage Roles"));
+        Assert.Throws<ArgumentException>(() => new RequirePageAttribute("aiops.alerts.acknowledge"));
+        Assert.Throws<ArgumentException>(() => new RequireActionAttribute("page.dashboards"));
     }
 
     private static async Task<DefaultHttpContext> AuthenticatedContext(AuthenticatedUser user)

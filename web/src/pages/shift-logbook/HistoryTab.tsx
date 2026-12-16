@@ -17,8 +17,8 @@ const RANGES = [{ id: "1", label: "Today" }, { id: "7", label: "7 days" }, { id:
 const dayHeading = (day: string) =>
   new Date(`${day}T12:00:00`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
 
-/** Past entries over a date range, searchable and grouped by Central calendar day; administrators can filter by role and export. */
-export function HistoryTab({ isAdmin }: { isAdmin: boolean }) {
+/** Past entries over a date range, searchable, exportable, and grouped by Central calendar day; View All Shift Log Roles adds the role filter. */
+export function HistoryTab({ canAllRoles }: { canAllRoles: boolean }) {
   const today = chicagoDateString();
   const [from, setFrom] = useState(() => addDays(today, -6));
   const [to, setTo] = useState(today);
@@ -64,7 +64,7 @@ export function HistoryTab({ isAdmin }: { isAdmin: boolean }) {
         <span className="text-[11px] text-fg-muted">to</span>
         <Input type="date" value={to} min={from} max={today} onChange={e => e.target.value && setTo(e.target.value)} aria-label="To date" className="w-auto" />
         <SegmentedControl label="Date range" options={RANGES} value={range ?? ""} onChange={setRange} />
-        {isAdmin && (
+        {canAllRoles && (
           <Select value={role} onChange={e => setRole(e.target.value)} aria-label="Role" className="w-36">
             <option value="All">All roles</option>
             {(roles.data ?? []).map(option => <option key={option}>{option}</option>)}
@@ -73,7 +73,7 @@ export function HistoryTab({ isAdmin }: { isAdmin: boolean }) {
         <div className="flex items-center gap-1 sm:ml-auto">
           <span className="mr-2 text-[11px] text-fg-muted">{visible.length === (query.data?.length ?? 0) ? `${visible.length} entries` : `${visible.length} of ${query.data?.length} entries`}</span>
           <Button size="sm" variant="ghost" icon={RefreshCw} loading={query.isFetching} onClick={() => query.refetch()}>Refresh</Button>
-          {isAdmin && <Button size="sm" icon={FileDown} disabled={visible.length === 0} onClick={exportCsv}>Export CSV</Button>}
+          <Button size="sm" icon={FileDown} disabled={visible.length === 0} onClick={exportCsv}>Export CSV</Button>
         </div>
       </div>
 

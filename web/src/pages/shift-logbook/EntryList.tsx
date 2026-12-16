@@ -40,8 +40,8 @@ export function EntryDialog({ entry, onClose }: { entry: ShiftLogEntry | null; o
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const own = Boolean(entry?.analyst && [user?.username, user?.full_name].includes(entry.analyst));
-  const canDelete = hasActionPermission(user, "Action: Submit Shift Log")
-    && (isAdministrator(user) || own || hasActionPermission(user, "Action: Manage Shift Logs"));
+  const canDelete = hasActionPermission(user, "logbook.entries.submit")
+    && (isAdministrator(user) || own || hasActionPermission(user, "logbook.entries.manage"));
 
   const remove = useMutation({
     mutationFn: (id: number) => api.patch<{ status: string; message?: string }>(`/logbook/entries/${id}`, { is_deleted: true }).then(r => r.data),

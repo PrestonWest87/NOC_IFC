@@ -15,7 +15,7 @@ type Draft = { id: number | null; name: string; content: string; is_active: bool
 const EMPTY: Draft = { id: null, name: "", content: "", is_active: true, is_default: false };
 const body = ({ name, content, is_active, is_default }: Draft | EmailSignature) => ({ name, content, is_active, is_default });
 
-/** Administrator management of shared plain-text signatures; sent messages and schedules keep a snapshot of theirs. */
+/** Management of shared plain-text signatures (Manage Email Template Defaults & Signatures); sent messages and schedules keep a snapshot of theirs. */
 export function SignaturesTab() {
   const queryClient = useQueryClient();
   const signatures = useSignatures(true);

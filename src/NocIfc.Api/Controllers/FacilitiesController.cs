@@ -8,11 +8,12 @@ namespace NocIfc.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/settings")]
-[RequirePage("Settings & Admin")]
+[RequirePage("page.admin")]
 public sealed class FacilitiesController(FacilityDirectoryCommands facilities) : ControllerBase
 {
+    // Also read by Administration -> Resource Allocation to pick the home base.
     [HttpGet("facilities")]
-    [RequireAction("Tab: Settings -> Facility Locations")]
+    [RequireAnyAction("tab.admin.facilities", "resources.settings.manage")]
     public async Task<IActionResult> GetLocations(CancellationToken cancellationToken)
     {
         var user = AuthenticatedUserContext.GetUser(HttpContext);
@@ -30,12 +31,12 @@ public sealed class FacilitiesController(FacilityDirectoryCommands facilities) :
 public sealed class FacilitiesAdminController(FacilityDirectoryCommands facilities) : ControllerBase
 {
     [HttpGet("location")]
-    [RequireAdministrator]
+    [RequireAction("settings.facilities.manage")]
     public async Task<IActionResult> GetAllLocations(CancellationToken cancellationToken) =>
         Ok((await facilities.GetAdminLocationsAsync(cancellationToken)).Select(MonitoredLocationResponse.From).ToArray());
 
     [HttpGet("location/{locationId:int}/contacts")]
-    [RequireAdministrator]
+    [RequireAction("settings.facilities.manage")]
     public async Task<IActionResult> GetContacts(int locationId, CancellationToken cancellationToken)
     {
         var contacts = await facilities.GetSiteContactsAsync(locationId, cancellationToken);
@@ -45,7 +46,7 @@ public sealed class FacilitiesAdminController(FacilityDirectoryCommands faciliti
     }
 
     [HttpPut("location/{locationId:int}/contacts")]
-    [RequireAdministrator]
+    [RequireAction("settings.facilities.manage")]
     public async Task<IActionResult> ReplaceContacts(
         int locationId,
         [FromBody] SiteContactsUpdateRequest request,
@@ -65,7 +66,7 @@ public sealed class FacilitiesAdminController(FacilityDirectoryCommands faciliti
     }
 
     [HttpPut("location")]
-    [RequireAdministrator]
+    [RequireAction("settings.facilities.manage")]
     public async Task<IActionResult> UpdateLocations(
         [FromBody] List<LocationEditRequest> locations,
         CancellationToken cancellationToken)
@@ -82,7 +83,7 @@ public sealed class FacilitiesAdminController(FacilityDirectoryCommands faciliti
     }
 
     [HttpPost("location/import")]
-    [RequireAdministrator]
+    [RequireAction("settings.facilities.manage")]
     public async Task<IActionResult> ImportLocations(
         [FromBody] List<LocationImportRequest> locations,
         [FromQuery] string mode = "add",

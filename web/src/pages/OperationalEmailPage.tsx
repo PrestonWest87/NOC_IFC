@@ -6,7 +6,7 @@ import { useTabParam } from "../hooks/useTabParam";
 import { getApiErrorMessage } from "../utils/api";
 import { useAuth } from "../utils/AuthContext";
 import { OPERATIONAL_EMAIL_TABS, visibleTabs } from "../utils/pageTabs";
-import { isAdministrator } from "../utils/permissions";
+import { hasActionPermission } from "../utils/permissions";
 import { ComposeTab } from "./operational-email/ComposeTab";
 import { HistoryTab } from "./operational-email/HistoryTab";
 import { ScheduledTab } from "./operational-email/ScheduledTab";
@@ -17,7 +17,7 @@ import { useTemplates } from "./operational-email/email";
 /** Operational Email: compose and schedule template-based notices, and review schedules and delivery history. */
 export function OperationalEmailPage() {
   const { user } = useAuth();
-  const isAdmin = isAdministrator(user);
+  const canManageTemplates = hasActionPermission(user, "email.templates.manage");
   const tabs = visibleTabs(user, OPERATIONAL_EMAIL_TABS);
   const [tab, setTab] = useTabParam(tabs);
   const catalog = useTemplates();
@@ -37,13 +37,14 @@ export function OperationalEmailPage() {
         : (
           <>
             {/* Compose stays mounted (hidden) so an unsent draft survives a look at the other tabs. */}
-            <div hidden={tab !== "compose"}><ComposeTab isAdmin={isAdmin} /></div>
+            <div hidden={tab !== "compose"}><ComposeTab canManageTemplates={canManageTemplates} canSend={hasActionPermission(user, "email.operational.send")}
+              canSchedule={hasActionPermission(user, "email.operational.schedule")} /></div>
             {tab !== "compose" && (
               <div key={tab} className="animate-fade-in">
-                {tab === "scheduled" && <ScheduledTab />}
+                {tab === "scheduled" && <ScheduledTab canCancel={hasActionPermission(user, "email.operational.schedule")} />}
                 {tab === "history" && <HistoryTab />}
-                {tab === "templates" && isAdmin && <TemplatesTab />}
-                {tab === "signatures" && isAdmin && <SignaturesTab />}
+                {tab === "templates" && canManageTemplates && <TemplatesTab />}
+                {tab === "signatures" && canManageTemplates && <SignaturesTab />}
               </div>
             )}
           </>

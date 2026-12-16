@@ -21,10 +21,9 @@ public sealed class AccountRecoveryCommandsTests
         ]);
         var roles = new StubRoleDirectory(
         [
-            new RoleDefinition(1, "admin", [], [], []),
-            new RoleDefinition(2, "reviewer", ["Settings & Admin"],
-                ["Action: Review Account Recovery Requests", "Tab: Settings -> Users & Roles"], []),
-            new RoleDefinition(3, "analyst", ["Global Dashboards"], [], []),
+            new RoleDefinition(1, "admin", ["system.admin"], []),
+            new RoleDefinition(2, "reviewer", ["page.admin", "identity.recovery.review", "tab.admin.users"], []),
+            new RoleDefinition(3, "analyst", ["page.dashboards"], []),
         ]);
         var store = new StubRecoveryStore(new PasswordResetSubmission(false, 7, 2));
         var commands = new AccountRecoveryCommands(store, new RecoveryReviewerQueries(users, roles), new StubPasswordHasher());
@@ -45,7 +44,7 @@ public sealed class AccountRecoveryCommandsTests
         bool active,
         bool emailVerified,
         string role) =>
-        new(id, username, null, null, null, email, emailVerified, "verified", null, "individual", role,
+        new(id, username, null, null, null, email, emailVerified, "verified", null, "individual", [role],
             active, null, null, null, false);
 
     private sealed class StubUserDirectory(IReadOnlyList<UserDirectoryEntry> rows) : IUserDirectory

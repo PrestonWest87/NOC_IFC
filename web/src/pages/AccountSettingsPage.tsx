@@ -101,7 +101,7 @@ function ProfileSection({ user, onSaved }: { user: User | null; onSaved: () => P
           </Select>
         </Field>
         <Field label="Username"><Input value={user?.username ?? ""} readOnly disabled /></Field>
-        <Field label="Role" hint={isAdministrator(user) ? "Administrator" : "Assigned by a user administrator."}><Input value={user?.role ?? ""} readOnly disabled /></Field>
+        <Field label="Roles" hint={isAdministrator(user) ? "Administrator" : "Assigned by a user administrator."}><Input value={(user?.roles ?? []).join(", ")} readOnly disabled /></Field>
       </div>
 
       <div className="flex flex-col gap-1 border-y border-line py-4 sm:flex-row sm:items-center sm:justify-between">

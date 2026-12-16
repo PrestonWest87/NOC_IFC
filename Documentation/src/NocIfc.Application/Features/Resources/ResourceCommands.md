@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Use cases for the Resource Allocation page: list, create, update, and delete equipment and field technicians, apply allocation assignments, and read or set the home base. Authorization belongs to the caller ([`ResourcesController`](../../../NocIfc.Api/Controllers/ResourcesController.md)): reads need the `Resource Allocation` page grant, record edits `Action: Manage Resources`, assignments `Action: Allocate Resources` or `Action: Manage Resources`, and the home base an administrator.
+Use cases for the Resource Allocation page: list, create, update, and delete equipment and field technicians, apply allocation assignments, and read or set the home base. Authorization belongs to the caller ([`ResourcesController`](../../../NocIfc.Api/Controllers/ResourcesController.md)): reads need the `Resource Allocation` page grant, record edits `resources.manage`, assignments `resources.allocate` or `resources.manage`, and the home base an administrator.
 
 ## Validation and rules
 

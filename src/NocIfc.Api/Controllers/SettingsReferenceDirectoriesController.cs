@@ -10,18 +10,18 @@ namespace NocIfc.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/settings")]
-[RequirePage("Settings & Admin")]
+[RequirePage("page.admin")]
 public sealed class SettingsReferenceDirectoriesController(
     SettingsReferenceDirectoryCommands directories,
     RssSettingsCommands rssSettings) : ControllerBase
 {
     [HttpGet("rss")]
-    [RequireAction("Tab: Settings -> RSS Sources")]
+    [RequireAction("tab.admin.rss")]
     public async Task<IActionResult> GetRssSettings(CancellationToken cancellationToken) =>
         Ok(RssSettingsResponse.From(await rssSettings.GetAsync(cancellationToken)));
 
     [HttpGet("email-contacts")]
-    [RequireAction("Tab: Settings -> Email Contacts")]
+    [RequireAction("tab.admin.email-contacts")]
     public async Task<IActionResult> GetEmailContacts(CancellationToken cancellationToken)
     {
         var fiber = await directories.GetFiberAsync(cancellationToken);
@@ -30,7 +30,7 @@ public sealed class SettingsReferenceDirectoriesController(
     }
 
     [HttpGet("network-orders")]
-    [RequireAction("Tab: Settings -> Network Orders & Circuits")]
+    [RequireAction("tab.admin.network-orders")]
     public async Task<IActionResult> GetNetworkOrders(CancellationToken cancellationToken) =>
         Ok(NetworkOrdersDirectoryResponse.From(await directories.GetNetworkOrdersAsync(cancellationToken)));
 }
@@ -42,7 +42,7 @@ public sealed class SettingsReferenceDirectoriesAdminController(
     RssSettingsCommands rssSettings) : ControllerBase
 {
     [HttpPost("keywords/bulk")]
-    [RequireAdministrator]
+    [RequireAction("settings.rss.manage")]
     public async Task<IActionResult> AddBulkKeywords(
         [FromQuery(Name = "raw_text")] string rawText = "",
         CancellationToken cancellationToken = default)
@@ -52,7 +52,7 @@ public sealed class SettingsReferenceDirectoriesAdminController(
     }
 
     [HttpPost("feeds/bulk")]
-    [RequireAdministrator]
+    [RequireAction("settings.rss.manage")]
     public async Task<IActionResult> AddBulkFeeds(
         [FromQuery(Name = "raw_text")] string rawText = "",
         CancellationToken cancellationToken = default)
@@ -62,17 +62,17 @@ public sealed class SettingsReferenceDirectoriesAdminController(
     }
 
     [HttpPost("keywords/import")]
-    [RequireAdministrator]
+    [RequireAction("settings.rss.manage")]
     public Task<IActionResult> ImportKeywords([FromBody] SettingsDirectoryCsvImportRequest request, CancellationToken cancellationToken) =>
         Imported(() => rssSettings.ImportKeywordsCsvAsync(request.CsvText ?? "", cancellationToken));
 
     [HttpPost("feeds/import")]
-    [RequireAdministrator]
+    [RequireAction("settings.rss.manage")]
     public Task<IActionResult> ImportFeeds([FromBody] SettingsDirectoryCsvImportRequest request, CancellationToken cancellationToken) =>
         Imported(() => rssSettings.ImportFeedsCsvAsync(request.CsvText ?? "", cancellationToken));
 
     [HttpPatch("feeds/{feedId:int}")]
-    [RequireAdministrator]
+    [RequireAction("settings.rss.manage")]
     public async Task<IActionResult> UpdateFeedReliabilityTier(
         int feedId,
         [FromBody] FeedReliabilityTierUpdateRequest request,
@@ -115,7 +115,7 @@ public sealed class SettingsReferenceDirectoriesAdminController(
     }
 
     [HttpPatch("keywords/{keywordId:int}")]
-    [RequireAdministrator]
+    [RequireAction("settings.rss.manage")]
     public async Task<IActionResult> UpdateKeywordWeight(
         int keywordId,
         [FromBody] KeywordWeightUpdateRequest request,
@@ -141,7 +141,7 @@ public sealed class SettingsReferenceDirectoriesAdminController(
     }
 
     [HttpDelete("keywords/{keywordId:int}")]
-    [RequireAdministrator]
+    [RequireAction("settings.rss.manage")]
     public async Task<IActionResult> DeleteKeyword(int keywordId, CancellationToken cancellationToken)
     {
         await rssSettings.DeleteKeywordAsync(keywordId, cancellationToken);
@@ -149,7 +149,7 @@ public sealed class SettingsReferenceDirectoriesAdminController(
     }
 
     [HttpDelete("feeds/{feedId:int}")]
-    [RequireAdministrator]
+    [RequireAction("settings.rss.manage")]
     public async Task<IActionResult> DeleteFeed(int feedId, CancellationToken cancellationToken)
     {
         await rssSettings.DeleteFeedAsync(feedId, cancellationToken);
@@ -157,7 +157,7 @@ public sealed class SettingsReferenceDirectoriesAdminController(
     }
 
     [HttpPut("email-contacts/fiber")]
-    [RequireAdministrator]
+    [RequireAction("settings.email-contacts.manage")]
     public async Task<IActionResult> ReplaceFiber(
         [FromBody] FiberEmailContactsUpdateRequest request,
         CancellationToken cancellationToken)
@@ -180,7 +180,7 @@ public sealed class SettingsReferenceDirectoriesAdminController(
     }
 
     [HttpPost("email-contacts/fiber/import")]
-    [RequireAdministrator]
+    [RequireAction("settings.email-contacts.manage")]
     public async Task<IActionResult> ImportFiber(
         [FromBody] SettingsDirectoryCsvImportRequest request,
         CancellationToken cancellationToken)
@@ -204,7 +204,7 @@ public sealed class SettingsReferenceDirectoriesAdminController(
     }
 
     [HttpPut("email-contacts/onpage")]
-    [RequireAdministrator]
+    [RequireAction("settings.email-contacts.manage")]
     public async Task<IActionResult> ReplaceOnpage(
         [FromBody] OnpageEmailContactsUpdateRequest request,
         CancellationToken cancellationToken)
@@ -227,7 +227,7 @@ public sealed class SettingsReferenceDirectoriesAdminController(
     }
 
     [HttpPost("email-contacts/onpage/import")]
-    [RequireAdministrator]
+    [RequireAction("settings.email-contacts.manage")]
     public async Task<IActionResult> ImportOnpage(
         [FromBody] SettingsDirectoryCsvImportRequest request,
         CancellationToken cancellationToken)
@@ -251,7 +251,7 @@ public sealed class SettingsReferenceDirectoriesAdminController(
     }
 
     [HttpPut("network-orders")]
-    [RequireAdministrator]
+    [RequireAction("settings.network-orders.manage")]
     public async Task<IActionResult> ReplaceNetworkOrders(
         [FromBody] NetworkOrderCircuitsUpdateRequest request,
         CancellationToken cancellationToken)
@@ -274,7 +274,7 @@ public sealed class SettingsReferenceDirectoriesAdminController(
     }
 
     [HttpPost("network-orders/import")]
-    [RequireAdministrator]
+    [RequireAction("settings.network-orders.manage")]
     public async Task<IActionResult> ImportNetworkOrders(
         [FromBody] SettingsDirectoryCsvImportRequest request,
         CancellationToken cancellationToken)

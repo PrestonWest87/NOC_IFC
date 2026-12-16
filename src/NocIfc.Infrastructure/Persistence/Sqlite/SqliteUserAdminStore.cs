@@ -228,16 +228,15 @@ public sealed class SqliteUserAdminStore(SqliteConnectionFactory connections) : 
             insert.Transaction = transaction;
             insert.CommandText = """
                 INSERT INTO users (
-                    username, password_hash, role, full_name, default_shift, theme,
+                    username, password_hash, full_name, default_shift, theme,
                     account_type, is_active, created_at
                 ) VALUES (
-                    $username, $password_hash, $role, $full_name, 'No Shift', 'standard',
+                    $username, $password_hash, $full_name, 'No Shift', 'standard',
                     'display', 1, $created_at
                 )
                 """;
             insert.Parameters.AddWithValue("$username", username);
             insert.Parameters.AddWithValue("$password_hash", passwordHash);
-            insert.Parameters.AddWithValue("$role", role);
             insert.Parameters.AddWithValue("$full_name", fullName);
             insert.Parameters.AddWithValue("$created_at", FormatDatabaseDate(now));
             await insert.ExecuteNonQueryAsync(cancellationToken);
@@ -245,6 +244,15 @@ public sealed class SqliteUserAdminStore(SqliteConnectionFactory connections) : 
             idCommand.Transaction = transaction;
             idCommand.CommandText = "SELECT last_insert_rowid()";
             userId = Convert.ToInt32(await idCommand.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
+        }
+
+        await using (var assign = connection.CreateCommand())
+        {
+            assign.Transaction = transaction;
+            assign.CommandText = "INSERT INTO user_roles (user_id, role_id) SELECT $user_id, id FROM roles WHERE lower(name) = lower($role) LIMIT 1";
+            assign.Parameters.AddWithValue("$user_id", userId);
+            assign.Parameters.AddWithValue("$role", role);
+            await assign.ExecuteNonQueryAsync(cancellationToken);
         }
 
         await AddAuditAsync(
@@ -264,8 +272,8 @@ public sealed class SqliteUserAdminStore(SqliteConnectionFactory connections) : 
         await using var connection = connections.Create();
         await connection.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT id, username, role, COALESCE(NULLIF(account_type, ''), 'individual'),
+        command.CommandText = $"""
+            SELECT id, username, {SqliteRoleAssignments.RoleSetSql("users.id")}, COALESCE(NULLIF(account_type, ''), 'individual'),
                    email, email_verified_at
             FROM users WHERE username = $username LIMIT 1
             """;
@@ -279,34 +287,34 @@ public sealed class SqliteUserAdminStore(SqliteConnectionFactory connections) : 
         return new UserAdminTarget(
             reader.GetInt32(0),
             reader.GetString(1),
-            reader.IsDBNull(2) ? null : reader.GetString(2),
+            SqliteRoleAssignments.ParseRoleSet(reader, 2),
             reader.GetString(3),
             reader.IsDBNull(4) ? null : reader.GetString(4),
             !reader.IsDBNull(5));
     }
 
-    public async Task<bool> ChangeRoleAsync(
+    public async Task<bool> ReplaceRolesAsync(
         UserAdminTarget target,
-        string role,
+        IReadOnlyList<string> roles,
         int actorUserId,
         CancellationToken cancellationToken)
     {
         await using var connection = connections.Create();
         await connection.OpenAsync(cancellationToken);
         using var transaction = connection.BeginTransaction();
-        await using var update = connection.CreateCommand();
-        update.Transaction = transaction;
-        update.CommandText = """
-            UPDATE users SET role = $new_role, session_token = NULL
-            WHERE id = $user_id AND role IS $old_role
-            """;
-        update.Parameters.AddWithValue("$new_role", role);
-        AddTargetParameters(update, target);
-        if (await update.ExecuteNonQueryAsync(cancellationToken) != 1)
+        await using (var update = connection.CreateCommand())
         {
-            return false;
+            update.Transaction = transaction;
+            update.CommandText = $"UPDATE users SET session_token = NULL WHERE {TargetGuard}";
+            AddTargetParameters(update, target);
+            if (await update.ExecuteNonQueryAsync(cancellationToken) != 1)
+            {
+                return false;
+            }
         }
 
+        await SqliteRoleAssignments.ReplaceUserRolesAsync(connection, transaction, target.Id, roles, cancellationToken);
+        await SqliteRoleAssignments.EnsureAdministratorRemainsAsync(connection, transaction, cancellationToken);
         await DeleteSessionsAsync(connection, transaction, target.Id, cancellationToken);
         await AddAuditAsync(
             connection,
@@ -314,7 +322,13 @@ public sealed class SqliteUserAdminStore(SqliteConnectionFactory connections) : 
             actorUserId,
             target.Id,
             "user_role_changed",
-            new { from = target.Role, to = role },
+            new
+            {
+                from = target.Roles,
+                to = roles,
+                added = roles.Except(target.Roles, StringComparer.Ordinal).ToArray(),
+                removed = target.Roles.Except(roles, StringComparer.Ordinal).ToArray(),
+            },
             cancellationToken);
         transaction.Commit();
         return true;
@@ -331,10 +345,10 @@ public sealed class SqliteUserAdminStore(SqliteConnectionFactory connections) : 
         using var transaction = connection.BeginTransaction();
         await using var update = connection.CreateCommand();
         update.Transaction = transaction;
-        update.CommandText = """
+        update.CommandText = $"""
             UPDATE users SET is_active = $is_active,
                 session_token = CASE WHEN $is_active = 1 THEN session_token ELSE NULL END
-            WHERE id = $user_id AND role IS $old_role
+            WHERE {TargetGuard}
             """;
         update.Parameters.AddWithValue("$is_active", isActive ? 1 : 0);
         AddTargetParameters(update, target);
@@ -345,6 +359,7 @@ public sealed class SqliteUserAdminStore(SqliteConnectionFactory connections) : 
 
         if (!isActive)
         {
+            await SqliteRoleAssignments.EnsureAdministratorRemainsAsync(connection, transaction, cancellationToken);
             await DeleteSessionsAsync(connection, transaction, target.Id, cancellationToken);
         }
         await AddAuditAsync(
@@ -369,7 +384,7 @@ public sealed class SqliteUserAdminStore(SqliteConnectionFactory connections) : 
         using var transaction = connection.BeginTransaction();
         await using var update = connection.CreateCommand();
         update.Transaction = transaction;
-        update.CommandText = "UPDATE users SET session_token = NULL WHERE id = $user_id AND role IS $old_role";
+        update.CommandText = $"UPDATE users SET session_token = NULL WHERE {TargetGuard}";
         AddTargetParameters(update, target);
         if (await update.ExecuteNonQueryAsync(cancellationToken) != 1)
         {
@@ -401,7 +416,7 @@ public sealed class SqliteUserAdminStore(SqliteConnectionFactory connections) : 
         using var transaction = connection.BeginTransaction();
         await using var update = connection.CreateCommand();
         update.Transaction = transaction;
-        update.CommandText = "UPDATE users SET password_hash = $password_hash, session_token = NULL WHERE id = $user_id AND role IS $old_role";
+        update.CommandText = $"UPDATE users SET password_hash = $password_hash, session_token = NULL WHERE {TargetGuard}";
         update.Parameters.AddWithValue("$password_hash", passwordHash);
         AddTargetParameters(update, target);
         if (await update.ExecuteNonQueryAsync(cancellationToken) != 1)
@@ -443,10 +458,10 @@ public sealed class SqliteUserAdminStore(SqliteConnectionFactory connections) : 
         using var transaction = connection.BeginTransaction();
         await using var update = connection.CreateCommand();
         update.Transaction = transaction;
-        update.CommandText = """
+        update.CommandText = $"""
             UPDATE users
             SET full_name = $full_name, job_title = $job_title, contact_info = $contact_info
-            WHERE id = $user_id AND role IS $old_role
+            WHERE {TargetGuard}
             """;
         update.Parameters.AddWithValue("$full_name", fullName);
         update.Parameters.AddWithValue("$job_title", jobTitle);
@@ -474,11 +489,11 @@ public sealed class SqliteUserAdminStore(SqliteConnectionFactory connections) : 
         using var transaction = connection.BeginTransaction();
         await using var update = connection.CreateCommand();
         update.Transaction = transaction;
-        update.CommandText = """
+        update.CommandText = $"""
             UPDATE users
             SET account_type = $account_type,
                 session_token = CASE WHEN COALESCE(NULLIF(account_type, ''), 'individual') != $account_type THEN NULL ELSE session_token END
-            WHERE id = $user_id AND role IS $old_role
+            WHERE {TargetGuard}
             """;
         update.Parameters.AddWithValue("$account_type", accountType);
         AddTargetParameters(update, target);
@@ -503,10 +518,14 @@ public sealed class SqliteUserAdminStore(SqliteConnectionFactory connections) : 
         return true;
     }
 
+    // Writes apply only if the target's roles are unchanged since FindTargetAsync, so a delegated
+    // administrator cannot act on a user who was just made elevated.
+    private static readonly string TargetGuard = "id = $user_id AND " + SqliteRoleAssignments.RoleSetSql("users.id") + " IS $old_roles";
+
     private static void AddTargetParameters(SqliteCommand command, UserAdminTarget target)
     {
         command.Parameters.AddWithValue("$user_id", target.Id);
-        command.Parameters.AddWithValue("$old_role", (object?)target.Role ?? DBNull.Value);
+        command.Parameters.AddWithValue("$old_roles", SqliteRoleAssignments.RoleSetKey(target.Roles));
     }
 
     private static string FormatDatabaseDate(DateTime value) =>

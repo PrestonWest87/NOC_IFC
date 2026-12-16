@@ -1,3 +1,4 @@
+using NocIfc.Tests;
 using NocIfc.Application.Abstractions.Settings;
 using NocIfc.Application.Features.Settings;
 using NocIfc.Domain.Identity;
@@ -13,10 +14,10 @@ public sealed class FacilityDirectoryCommandsTests
     {
         var store = new StubStore();
         var commands = new FacilityDirectoryCommands(store);
-        var viewer = new AuthenticatedUser(4, "viewer", "analyst", [], [], ["NOC"]);
+        var viewer = TestIdentity.User(4, "viewer", "analyst", [], [], ["NOC"]);
         var visible = await commands.GetLocationsAsync(viewer, CancellationToken.None);
         var all = await commands.GetLocationsAsync(
-            new AuthenticatedUser(1, "admin", "admin", [], [], []), CancellationToken.None);
+            TestIdentity.User(1, "admin", "admin", [], [], []), CancellationToken.None);
         Assert.Single(visible);
         Assert.Equal("NOC", visible[0].LocationType);
         Assert.Equal(2, all.Count);
@@ -47,7 +48,7 @@ public sealed class FacilityDirectoryCommandsTests
             CancellationToken.None));
         await Assert.ThrowsAsync<ArgumentException>(() => commands.ReplaceSiteContactsAsync(
             1, [new SiteContactInput("Contact", "555", null)], CancellationToken.None));
-        await Assert.ThrowsAsync<ArgumentException>(() => commands.ImportLocationsAsync([], "append", new AuthenticatedUser(1, "admin", "admin", [], [], []), CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => commands.ImportLocationsAsync([], "append", TestIdentity.User(1, "admin", "admin", [], [], []), CancellationToken.None));
         Assert.Equal(0, store.ContactReplaceCalls);
         Assert.Equal(0, store.ImportCalls);
     }

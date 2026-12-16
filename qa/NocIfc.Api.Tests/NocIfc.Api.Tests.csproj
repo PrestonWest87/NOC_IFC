@@ -12,4 +12,7 @@
     <ProjectReference Include="../../src/NocIfc.Infrastructure/NocIfc.Infrastructure.csproj" />
     <ProjectReference Include="../../src/NocIfc.Webhook/NocIfc.Webhook.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../NocIfc.Application.Tests/TestIdentity.cs" Link="TestIdentity.cs" />
+  </ItemGroup>
 </Project>

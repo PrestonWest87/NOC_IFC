@@ -45,7 +45,7 @@ Provides an IOC matrix, article search, OSINT pivots, a hunt builder, and Elasti
 
 Explains how the intelligence corpus is being scored and categorized. Operators can review keyword weights, trigger frequency, score contribution, article categories, score distributions, keyword timelines, category/keyword relationships, and the articles behind a match. Authorized users can also recategorize the stored article corpus.
 
-The page is available at `/#/keyword-analysis` and requires the `Keyword Analysis` page permission. Recategorization additionally requires `Action: Trigger AI Functions`.
+The page is available at `/#/keyword-analysis` and requires the `page.keyword-analysis` permission. Recategorization additionally requires `ai.functions.trigger`.
 
 ### AIOps RCA
 
@@ -255,19 +255,19 @@ The system does not dispatch tickets unless `REMEDYFORCE_TICKET_EMAIL` is config
 
 ## Authentication and Permissions
 
-Users authenticate with database-backed session tokens. The system is not using JWT authentication. Access is controlled with:
+Users authenticate with database-backed session tokens. The system is not using JWT authentication. Access is role-based: each user holds zero or more roles, and their access is the union of those roles' permissions and site types. Roles hold:
 
-- Page permissions for workspace areas.
-- Tab permissions for dashboard and settings sections.
-- Action permissions for operations such as dispatching RCA tickets.
-- Allowed site types for facility-level access.
+- Page permissions for workspace areas (`page.*`).
+- Tab permissions for page sections (`tab.*`).
+- Abilities for operations such as dispatching RCA tickets, including eleven delegable administration areas.
+- Site types for facility-level access.
 
-Permission keys are exact and case-sensitive. The complete page, tab, action, and site-type catalog, built-in role grants, and enforcement boundaries are in [Permissions](./Documentation/PERMISSIONS.md). Examples:
+Full administrative access is the `system.admin` permission, not a role name. Permission IDs are exact and case-sensitive; each also has a display label. The complete catalog, built-in roles, and enforcement boundaries are in [Permissions](./Documentation/PERMISSIONS.md). Examples:
 
-- `Action: Dispatch RCA Tickets`
-- `Action: Manage Site Maintenance`
-- `Tab: Settings -> Internal Assets`
-- `Tab: Dashboards -> Unified Brief`
+- `aiops.tickets.dispatch` (Action: Dispatch RCA Tickets)
+- `aiops.maintenance.manage` (Action: Manage Site Maintenance)
+- `tab.admin.assets` (Tab: Settings -> Internal Assets)
+- `backup.manage` (Admin: Backup & Restore)
 
 The frontend hides unavailable areas, but the backend also checks protected operations.
 

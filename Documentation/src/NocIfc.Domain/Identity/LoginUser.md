@@ -8,4 +8,4 @@ Carries the sanitized user profile returned after login, registration, or profil
 
 ## Contract
 
-The record holds the user ID/name, role, profile fields, account type, email and verification time, active/creation/last-login/last-activity values, recovery-email status/pending email, and allowed page/action/site-type lists. Nullable profile and timestamp fields reflect the SQLite schema; the caller applies administrator grant overrides before returning a login response.
+The record holds the user ID/name, assigned role names, profile fields, account type, email and verification time, active/creation/last-login/last-activity values, recovery-email status/pending email, and allowed page/action/site-type lists. Nullable profile and timestamp fields reflect the SQLite schema; the caller applies administrator grant overrides before returning a login response.

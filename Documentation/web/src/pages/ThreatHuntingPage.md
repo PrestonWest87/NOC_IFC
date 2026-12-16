@@ -10,9 +10,9 @@ Threat Hunting & IOCs page at `#/threat-hunting` (page permission `Threat Huntin
 
 | Tab id | Label | Component | Grant |
 |---|---|---|---|
-| `ioc` | Global IOC matrix | `threat-hunting/IocTab.tsx` | `Tab: Threat Hunting -> Global IOC Matrix` |
-| `hunt` | Deep hunt | `threat-hunting/HuntTab.tsx` | `Tab: Threat Hunting -> Deep Hunt Builder` |
-| `siem` | Elastic SIEM | `threat-hunting/SiemTab.tsx` | `Tab: Reporting -> Elastic SIEM Report` |
+| `ioc` | Global IOC matrix | `threat-hunting/IocTab.tsx` | `tab.threat-hunting.ioc` |
+| `hunt` | Deep hunt | `threat-hunting/HuntTab.tsx` | `tab.threat-hunting.hunt` |
+| `siem` | Elastic SIEM | `threat-hunting/SiemTab.tsx` | `tab.threat-hunting.siem` |
 
 ## Global IOC matrix
 
@@ -30,5 +30,5 @@ Threat Hunting & IOCs page at `#/threat-hunting` (page permission `Threat Huntin
 ## Elastic SIEM
 
 - `GET /hunting/elastic-events?hours_back=24&page=1&page_size=100` (2 min): locally cached high-severity events, with total count, unique source IPs, and critical/high share.
-- **Sync from Elastic** (`Action: Manually Sync Data`): `POST /hunting/sync-elastic-cache?hours_back=24`; failures arrive as HTTP 502/503 and show as error toasts.
-- **AI triage** (`Action: Trigger AI Functions`): `POST /hunting/generate-siem-triage` with the 50 most recent events; the summary renders as Markdown.
+- **Sync from Elastic** (`data.sync`): `POST /hunting/sync-elastic-cache?hours_back=24`; failures arrive as HTTP 502/503 and show as error toasts.
+- **AI triage** (`ai.functions.trigger`): `POST /hunting/generate-siem-triage` with the 50 most recent events; the summary renders as Markdown.

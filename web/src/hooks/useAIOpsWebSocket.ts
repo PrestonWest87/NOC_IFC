@@ -3,7 +3,8 @@ import { triggerCriticalNotification } from "../utils/notifications";
 import { useAppStore, type DashboardPayload } from "../store/useAppStore";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../utils/AuthContext";
-import { hasPagePermission } from "../utils/permissions";
+import { shadowParam } from "../utils/shadow";
+import { hasActionPermission, hasPagePermission } from "../utils/permissions";
 
 /**
  * Open the authorized AIOps stream using the browser's query-token constraint,
@@ -21,9 +22,10 @@ export function useAIOpsWebSocket() {
   const setInvestigatingSite = useAppStore((s) => s.setInvestigatingSite);
   const setSendMessage = useAppStore((s) => s.setSendMessage);
   
-  const canConnect = hasPagePermission(user, "AIOps RCA");
-  // Reconnect when the role or page grants change, so the server re-applies site filtering.
-  const grantsKey = `${user?.role}|${user?.allowed_pages?.join(",")}`;
+  // The hub serves the Active Board, so it refuses users without that tab.
+  const canConnect = hasPagePermission(user, "AIOps RCA") && hasActionPermission(user, "tab.aiops-rca.board");
+  // Reconnect when roles or permissions change, so the server re-applies site filtering.
+  const grantsKey = `${user?.roles?.join(",")}|${user?.permissions?.join(",")}`;
 
   const wsRef = useRef<WebSocket | null>(null);
   const retryRef = useRef(0);
@@ -46,7 +48,7 @@ export function useAIOpsWebSocket() {
       if (stopped || !token || !canConnect) return;
       const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
       const host = window.location.host;
-      const ws = new WebSocket(`${protocol}//${host}/ws?token=${encodeURIComponent(token)}`);
+      const ws = new WebSocket(`${protocol}//${host}/ws?token=${encodeURIComponent(token)}${shadowParam() ? `&shadow=${encodeURIComponent(shadowParam())}` : ""}`);
       wsRef.current = ws;
 
       ws.onopen = () => {

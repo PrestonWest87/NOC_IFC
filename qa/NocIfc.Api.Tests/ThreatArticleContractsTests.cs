@@ -51,12 +51,14 @@ public sealed class ThreatArticleContractsTests
     {
         var method = typeof(ThreatController).GetMethod(nameof(ThreatController.ListArticles));
         var filters = method?.GetCustomAttributes(inherit: true).ToArray() ?? [];
-        var pin = typeof(DashboardController).GetMethod(nameof(DashboardController.TogglePin));
+        var pin = typeof(ArticleActionsController).GetMethod(nameof(ArticleActionsController.TogglePin));
 
         Assert.Contains(filters, filter => filter is RequireActionAttribute);
         Assert.Contains(typeof(ThreatController).GetCustomAttributes(inherit: true), filter => filter is RequirePageAttribute);
         Assert.NotNull(pin);
         Assert.Contains(pin!.GetCustomAttributes(inherit: true), filter => filter is RequireActionAttribute);
+        Assert.Contains(typeof(ArticleActionsController).GetCustomAttributes(inherit: true), filter => filter is RequireAnyPageAttribute);
+        Assert.Contains(typeof(ArticleActionsController).GetCustomAttributes(inherit: true), filter => filter is RequireAnyActionAttribute);
     }
 
     private static ThreatArticle Article(ArticleScoreAssessment? assessment) => new(

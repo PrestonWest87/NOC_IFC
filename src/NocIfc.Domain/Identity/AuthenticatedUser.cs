@@ -3,13 +3,10 @@ namespace NocIfc.Domain.Identity;
 public sealed record AuthenticatedUser(
     int Id,
     string Username,
-    string Role,
-    IReadOnlyList<string> AllowedPages,
-    IReadOnlyList<string> AllowedActions,
-    IReadOnlyList<string> AllowedSiteTypes,
-    string AccountType = "individual")
+    IReadOnlyList<string> Roles,
+    EffectiveAccess Access,
+    string AccountType = "individual",
+    bool IsShadow = false)
 {
-    public bool IsAdministrator =>
-        string.Equals(Role, "admin", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(Role, "administrator", StringComparison.OrdinalIgnoreCase);
+    public bool IsAdministrator => Access.IsAdministrator;
 }

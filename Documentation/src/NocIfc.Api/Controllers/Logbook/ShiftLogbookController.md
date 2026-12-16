@@ -10,4 +10,4 @@ Base route `/api/v1/logbook`; class requires Shift Logbook page. Entry list/upda
 
 `POST generate-summary` accepts an optional JSON object for role, period, timeframe label/type, and auto-append. The command bounds source data, generates/falls back safely, and writes the new summary only when requested. Response includes fallback metadata when used.
 
-`PATCH entries/{id}` accepts optional `is_deleted` boolean and performs soft delete/restore. Cross-user mutation requires the command's `Action: Manage Shift Logs`; the controller maps this denial to structured 403. The API does not collect a deletion reason. See [Logbook API](../../../../API.md) and [`ShiftLogbookCommands`](../../../NocIfc.Application/Features/Logbook/ShiftLogbookCommands.md).
+`PATCH entries/{id}` accepts optional `is_deleted` boolean and performs soft delete/restore. Cross-user mutation requires the command's `logbook.entries.manage`; the controller maps this denial to structured 403. The API does not collect a deletion reason. See [Logbook API](../../../../API.md) and [`ShiftLogbookCommands`](../../../NocIfc.Application/Features/Logbook/ShiftLogbookCommands.md).

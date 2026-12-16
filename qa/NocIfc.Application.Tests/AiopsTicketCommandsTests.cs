@@ -1,3 +1,4 @@
+using NocIfc.Tests;
 using NocIfc.Application.Abstractions.AIOps;
 using NocIfc.Application.Abstractions.Email;
 using NocIfc.Application.Abstractions.Settings;
@@ -93,7 +94,7 @@ public sealed class AiopsTicketCommandsTests
     }
 
     private static AuthenticatedUser Operator() =>
-        new(1, "operator", "analyst", ["AIOps RCA"], ["Action: Dispatch RCA Tickets"], ["NOC"]);
+        TestIdentity.User(1, "operator", "analyst", ["AIOps RCA"], ["Action: Dispatch RCA Tickets"], ["NOC"]);
 
     private static AiopsManualTicket Ticket(string site, IReadOnlyList<int> ids) =>
         new(site, "P1 - HIGH", "Ticket body", ids, "1 Hour");

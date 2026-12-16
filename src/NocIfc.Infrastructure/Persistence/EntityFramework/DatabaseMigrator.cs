@@ -38,12 +38,80 @@ public static class DatabaseMigrator
         }
 
         var pending = context.Database.GetPendingMigrations().ToArray();
+        if (pending.Any(id => id.EndsWith("_" + RbacConversionMigration, StringComparison.Ordinal)))
+        {
+            PreflightRoleBasedAccessConversion(context, logger);
+        }
         context.Database.Migrate();
         foreach (var migration in pending)
         {
             logger.LogInformation("Applied EF migration {Migration}.", migration);
         }
         return pending;
+    }
+
+    public const string RbacConversionMigration = "ConvertToRoleBasedAccess";
+
+    // Runs before ConvertToRoleBasedAccess is applied (FR-020). Aborts, changing nothing, when a stored
+    // grant string is neither mapped nor retired, or when a database with users would end up with no
+    // active system.admin holder. Retired strings are dropped by the conversion and only counted here.
+    public static void PreflightRoleBasedAccessConversion(NocIfcDbContext context, ILogger logger)
+    {
+        var connection = (SqliteConnection)context.Database.GetDbConnection();
+        context.Database.OpenConnection();
+        try
+        {
+            // A new database gets the baseline in the same run and has no legacy grants to convert.
+            if (!TableExists(connection, "roles"))
+            {
+                return;
+            }
+
+            var mapped = RbacLegacyPermissionMap.Rows.Select(row => row.LegacyKey).ToHashSet(StringComparer.Ordinal);
+            var retired = RbacLegacyPermissionMap.RetiredLegacyKeys.ToHashSet(StringComparer.Ordinal);
+            var stored = new List<string>();
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = """
+                    SELECT j.value FROM roles AS r, json_each(CASE WHEN json_valid(r.allowed_pages) THEN r.allowed_pages ELSE '[]' END) AS j
+                    WHERE j.type = 'text'
+                    UNION ALL
+                    SELECT j.value FROM roles AS r, json_each(CASE WHEN json_valid(r.allowed_actions) THEN r.allowed_actions ELSE '[]' END) AS j
+                    WHERE j.type = 'text'
+                    """;
+                using var reader = command.ExecuteReader();
+                while (reader.Read()) stored.Add(reader.GetString(0));
+            }
+
+            var unmapped = stored.Where(value => !mapped.Contains(value) && !retired.Contains(value))
+                .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+            if (unmapped.Length > 0)
+            {
+                throw new InvalidOperationException(
+                    "Role-based access conversion stopped; no changes were made. These stored permission strings are "
+                    + "neither mapped nor listed as retired in RbacLegacyPermissionMap: " + string.Join(", ", unmapped.Select(v => $"'{v}'")));
+            }
+
+            var retiredCount = stored.Count(retired.Contains);
+            if (retiredCount > 0)
+            {
+                logger.LogInformation("Role-based access conversion will drop {Count} retired permission grant(s).", retiredCount);
+            }
+
+            var adminNames = RbacLegacyPermissionMap.ToSqlList(RbacLegacyPermissionMap.AdministratorRoleNames);
+            var users = Convert.ToInt64(Scalar(connection, "SELECT count(*) FROM users"));
+            var admins = Convert.ToInt64(Scalar(connection, $"SELECT count(*) FROM users WHERE is_active = 1 AND lower(role) IN ({adminNames})"));
+            if (users > 0 && admins == 0)
+            {
+                throw new InvalidOperationException(
+                    "Role-based access conversion stopped; no changes were made. No active user has an administrator role, "
+                    + "so no account would keep full administrative access.");
+            }
+        }
+        finally
+        {
+            context.Database.CloseConnection();
+        }
     }
 
     private static bool AdoptAlembicDatabase(NocIfcDbContext context)

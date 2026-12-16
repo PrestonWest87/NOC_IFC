@@ -34,7 +34,7 @@ public sealed class RssSettingsReliabilityContractsTests
     }
 
     [Fact]
-    public void ReliabilityWritesRemainAdministratorOnly()
+    public void ReliabilityWritesRequireRssManagementAbility()
     {
         var method = typeof(SettingsReferenceDirectoriesAdminController)
             .GetMethod(nameof(SettingsReferenceDirectoriesAdminController.UpdateFeedReliabilityTier));
@@ -42,8 +42,8 @@ public sealed class RssSettingsReliabilityContractsTests
             .GetMethod(nameof(SettingsReferenceDirectoriesAdminController.ImportFeeds));
 
         Assert.NotNull(method);
-        Assert.NotNull(method!.GetCustomAttributes(typeof(RequireAdministratorAttribute), inherit: true).SingleOrDefault());
+        Assert.NotNull(method!.GetCustomAttributes(typeof(RequireActionAttribute), inherit: true).SingleOrDefault());
         Assert.NotNull(import);
-        Assert.NotNull(import!.GetCustomAttributes(typeof(RequireAdministratorAttribute), inherit: true).SingleOrDefault());
+        Assert.NotNull(import!.GetCustomAttributes(typeof(RequireActionAttribute), inherit: true).SingleOrDefault());
     }
 }

@@ -18,7 +18,7 @@ const cadence = (item: ScheduledEmail) => item.schedule_type === "once" ? "One-t
     : `${WEEKDAYS[item.recurrence_weekday ?? 0]}s at ${item.recurrence_time} CT`;
 
 /** Active one-time and recurring schedules, with cancellation (not while a send is processing). */
-export function ScheduledTab() {
+export function ScheduledTab({ canCancel }: { canCancel: boolean }) {
   const queryClient = useQueryClient();
   const templates = useTemplates();
   const scheduled = useQuery({
@@ -62,7 +62,7 @@ export function ScheduledTab() {
                     {item.last_error && <p className="mt-1 max-w-[220px] text-[11px] text-accent-red">{item.last_error}</p>}
                   </Td>
                   <Td className="text-right">
-                    {item.status !== "processing" && (
+                    {canCancel && item.status !== "processing" && (
                       <ConfirmButton size="sm" icon={X} loading={cancel.isPending && cancel.variables === item.id} confirmTitle="Cancel this schedule?" confirmLabel="Cancel schedule"
                         confirmDescription={`"${item.subject}" will not be sent again.`} onConfirm={() => cancel.mutate(item.id)}>
                         Cancel

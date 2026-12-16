@@ -11,15 +11,13 @@ public sealed class RoleQueries(IRoleDirectory roles)
     {
         ArgumentNullException.ThrowIfNull(actor);
         var available = await roles.GetAllAsync(cancellationToken);
-        if (actor.IsAdministrator)
-        {
-            return available;
-        }
-
-        return available.Where(role =>
-            !RoleAccessPolicy.IsAdministratorRole(role.Name)
-            && !RoleAccessPolicy.IsElevatedRole(role)).ToArray();
+        return available.Where(role => RoleAccessPolicy.CanAssign(actor, role)).ToArray();
     }
+
+    // Accounts holding one of these roles are manageable only by full administrators.
+    public async Task<IReadOnlySet<string>> ElevatedRoleNamesAsync(CancellationToken cancellationToken) =>
+        (await roles.GetAllAsync(cancellationToken)).Where(RoleAccessPolicy.IsElevatedRole)
+            .Select(role => role.Name).ToHashSet(StringComparer.Ordinal);
 
     public async Task<IReadOnlyList<RoleDefinition>> ListRoleDefinitionsAsync(
         AuthenticatedUser actor,
@@ -29,6 +27,6 @@ public sealed class RoleQueries(IRoleDirectory roles)
         var available = await roles.GetAllAsync(cancellationToken);
         return actor.IsAdministrator
             ? available
-            : available.Where(role => !RoleAccessPolicy.IsAdministratorRole(role.Name)).ToArray();
+            : available.Where(role => !RoleAccessPolicy.GrantsSystemAdmin(role)).ToArray();
     }
 }
