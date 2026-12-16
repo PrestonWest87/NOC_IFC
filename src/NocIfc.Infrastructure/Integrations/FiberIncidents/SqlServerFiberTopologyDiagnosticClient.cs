@@ -12,7 +12,7 @@ namespace NocIfc.Infrastructure.Integrations.FiberIncidents;
 /// <summary>Checks exact cable Shape endpoint matches to splice Shape points using a bounded, read-only query.</summary>
 public sealed class SqlServerFiberTopologyDiagnosticClient : ISqlServerFiberTopologyDiagnosticClient
 {
-    public const int MaximumCableRows = 5_000;
+    public const int MaximumCableRows = 500;
     public const int MaximumExamples = 50;
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
@@ -157,26 +157,31 @@ public sealed class SqlServerFiberTopologyDiagnosticClient : ISqlServerFiberTopo
         var cableSource = $"{QuoteIdentifier(cableTable.SchemaName)}.{QuoteIdentifier(cableTable.TableName)}";
         var pointShape = QuoteIdentifier(point.GeometryColumn);
         var cableShape = QuoteIdentifier(cable.GeometryColumn);
+        var xProperty = pointShapeType == "geography" ? "Long" : "STX";
+        var yProperty = pointShapeType == "geography" ? "Lat" : "STY";
         return $"""
             WITH CableRows AS (
                 SELECT TOP (@cableLimit)
                     c.{QuoteIdentifier(cable.FeatureIdColumn)} AS CableId,
                     c.{QuoteIdentifier(cable.SpanColumn!)} AS SpanNumber,
                     c.{QuoteIdentifier(cable.SectionColumn!)} AS SectionId,
-                    c.{cableShape}.STGeometryN(1).STStartPoint() AS StartShape,
-                    c.{cableShape}.STGeometryN(c.{cableShape}.STNumGeometries()).STEndPoint() AS EndShape
+                    c.{cableShape}.STGeometryN(1).STStartPoint().{xProperty} AS StartX,
+                    c.{cableShape}.STGeometryN(1).STStartPoint().{yProperty} AS StartY,
+                    c.{cableShape}.STGeometryN(c.{cableShape}.STNumGeometries()).STEndPoint().{xProperty} AS EndX,
+                    c.{cableShape}.STGeometryN(c.{cableShape}.STNumGeometries()).STEndPoint().{yProperty} AS EndY,
+                    c.{cableShape}.STSrid AS ShapeSrid
                 FROM {cableSource} AS c
                 WHERE c.{cableShape} IS NOT NULL AND c.{cableShape}.STIsEmpty() = 0
                 ORDER BY c.{QuoteIdentifier(cable.FeatureIdColumn)}
             ),
             Endpoints AS (
-                SELECT CableId, SpanNumber, SectionId, N'START' AS Endpoint, StartShape AS EndpointShape
+                SELECT CableId, SpanNumber, SectionId, N'START' AS Endpoint, StartX AS X, StartY AS Y, ShapeSrid
                 FROM CableRows
-                WHERE StartShape IS NOT NULL
+                WHERE StartX IS NOT NULL AND StartY IS NOT NULL
                 UNION ALL
-                SELECT CableId, SpanNumber, SectionId, N'END' AS Endpoint, EndShape AS EndpointShape
+                SELECT CableId, SpanNumber, SectionId, N'END' AS Endpoint, EndX AS X, EndY AS Y, ShapeSrid
                 FROM CableRows
-                WHERE EndShape IS NOT NULL
+                WHERE EndX IS NOT NULL AND EndY IS NOT NULL
             )
             SELECT e.CableId, e.SpanNumber, e.SectionId, e.Endpoint,
                 p.PointId, p.PointName, p.PointKindCode
@@ -187,7 +192,9 @@ public sealed class SqlServerFiberTopologyDiagnosticClient : ISqlServerFiberTopo
                     p.{QuoteIdentifier(point.DisplayNameColumn)} AS PointName,
                     p.{QuoteIdentifier(point.PointKindColumn)} AS PointKindCode
                 FROM {pointSource} AS p
-                WHERE p.{pointShape}.STEquals(e.EndpointShape) = 1
+                WHERE p.{pointShape}.{xProperty} = e.X
+                    AND p.{pointShape}.{yProperty} = e.Y
+                    AND p.{pointShape}.STSrid = e.ShapeSrid
                 ORDER BY p.{QuoteIdentifier(point.FeatureIdColumn)}
             ) AS p
             ORDER BY e.CableId, e.Endpoint, p.PointId;

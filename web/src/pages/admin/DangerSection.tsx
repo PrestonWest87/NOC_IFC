@@ -110,7 +110,7 @@ function FiberTopologyDiagnostic() {
   return (
     <Panel title="Fiber topology check" description="Read-only check for exact cable Shape endpoint matches to splice Shape points.">
       <div className="grid gap-3">
-        <p className="text-[11px] text-fg-muted">Checks at most 5,000 cables. It runs only SELECTs, matches endpoints exactly with SQL spatial equality, and does not infer a nearby connection.</p>
+        <p className="text-[11px] text-fg-muted">Checks at most 500 cables. It runs only SELECTs and matches endpoint X/Y plus SRID exactly; it does not infer a nearby connection.</p>
         <Button size="sm" variant="secondary" loading={diagnostic.isPending} onClick={() => diagnostic.mutate()}>
           Run fiber topology check
         </Button>

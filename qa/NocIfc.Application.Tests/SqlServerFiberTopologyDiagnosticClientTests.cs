@@ -29,7 +29,8 @@ public sealed class SqlServerFiberTopologyDiagnosticClientTests
         Assert.Contains("TOP (@cableLimit)", sql, StringComparison.Ordinal);
         Assert.Contains("STStartPoint()", sql, StringComparison.Ordinal);
         Assert.Contains("STEndPoint()", sql, StringComparison.Ordinal);
-        Assert.Contains("STEquals(e.EndpointShape)", sql, StringComparison.Ordinal);
+        Assert.Contains("STX = e.X", sql, StringComparison.Ordinal);
+        Assert.Contains("STY = e.Y", sql, StringComparison.Ordinal);
         Assert.Contains("[fiber data].[sdm_Cable]", sql, StringComparison.Ordinal);
         Assert.Contains("[fiber data].[sdm_SplicePoint]", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("INSERT", sql, StringComparison.OrdinalIgnoreCase);
