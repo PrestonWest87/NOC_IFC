@@ -85,6 +85,29 @@ public sealed class FiberNetworkDatabaseControllerTests
         Assert.Equal("private-password", provider.PasswordUsed);
     }
 
+    [Fact]
+    public async Task ConnectionUpdatePersistsTheOptionalTlsChoice()
+    {
+        var store = new StubSettingsStore();
+        var controller = await CreateControllerAsync(store, new StubSqlServerMetadataClient(), SettingsManager());
+
+        var result = await controller.UpdateFiberNetworkDatabaseConnection(
+            new FiberNetworkDatabaseConnectionRequest
+            {
+                ServerName = "sql01.example.internal",
+                IpAddress = "10.20.30.40",
+                InstanceName = "FIBER",
+                Username = "ifc_reader",
+                Password = "private-password",
+                RequireTls = false,
+            },
+            CancellationToken.None);
+
+        Assert.IsType<OkObjectResult>(result);
+        var persisted = JsonSerializer.Deserialize<SqlServerConnectionInfo>(store.ConnectionJson!);
+        Assert.False(persisted!.RequireTls);
+    }
+
     private static async Task<ApplicationSettingsController> CreateControllerAsync(
         IFiberNetworkDatabaseSettingsStore store,
         ISqlServerReadOnlyMetadataClient provider,
@@ -140,7 +163,13 @@ public sealed class FiberNetworkDatabaseControllerTests
             Task.FromResult(new FiberNetworkDatabaseSettingsStorage(ConnectionJson, TablesJson, Password is not null));
 
         public Task<string?> GetPasswordForProviderAsync(CancellationToken cancellationToken) => Task.FromResult(Password);
-        public Task SaveConnectionAsync(string connectionJson, string? password, bool clearPassword, string updatedBy, int actorUserId, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task SaveConnectionAsync(string connectionJson, string? password, bool clearPassword, string updatedBy, int actorUserId, CancellationToken cancellationToken)
+        {
+            ConnectionJson = connectionJson;
+            if (clearPassword) Password = null;
+            else if (password is not null) Password = password;
+            return Task.CompletedTask;
+        }
         public Task SaveTablesAsync(string tablesJson, string updatedBy, int actorUserId, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 

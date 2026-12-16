@@ -233,6 +233,7 @@ public sealed class FiberNetworkDatabaseConnectionRequest
     public int? TcpPort { get; init; }
     public string? DatabaseName { get; init; }
     public string? Username { get; init; }
+    public bool? RequireTls { get; init; }
     public string? Password { get; init; }
     public bool ClearPassword { get; init; }
 
@@ -243,7 +244,8 @@ public sealed class FiberNetworkDatabaseConnectionRequest
             InstanceName ?? "",
             TcpPort,
             DatabaseName,
-            Username ?? ""),
+            Username ?? "",
+            RequireTls),
         Password,
         ClearPassword);
 }
