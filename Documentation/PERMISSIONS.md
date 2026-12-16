@@ -28,6 +28,7 @@ A page permission opens the page and its read-only content. State-changing opera
 | `page.reporting` | Reporting & Briefings | `/reporting` | Reports, briefings, and shared reports. |
 | `page.operational-email` | Operational Email | `/operational-email` | Compose, send, schedule, and review operational email. |
 | `page.resources` | Resource Allocation | `/resources` | Allocation board and equipment/field technician tracking. |
+| `page.fiber-incidents` | Fiber Incident Console | `/fiber-incidents` | Coordinate fiber outages, restoration, and incident history. |
 | `page.admin` | Settings & Admin | `/admin` | Application administration, user access, and audit history. |
 | `page.keyword-analysis` | Keyword Analysis | `/keyword-analysis` | Scoring and keyword analytics. |
 
@@ -102,6 +103,10 @@ Operational Email's Template defaults and Signatures tabs and the Administration
 | `aiops.maintenance.manage` | Action: Manage Site Maintenance | AIOps RCA | Change site maintenance status and ETR. |
 | `resources.allocate` | Action: Allocate Resources | Resource Allocation | Assign equipment and technicians to sites and change their status. |
 | `resources.manage` | Action: Manage Resources | Resource Allocation | Add, edit, and delete equipment and technician records. |
+| `fiber.incidents.create` | Action: Create Fiber Incidents | Fiber Incident Console | Open an incident and record its initial route and contacts. |
+| `fiber.incidents.manage` | Action: Manage Fiber Incidents | Fiber Incident Console | Coordinate crews, update incidents, and record fiber restoration. |
+| `fiber.incidents.communications.send` | Action: Send Fiber Incident Updates | Fiber Incident Console | Prepare, review, and send company-scoped incident updates. |
+| `fiber.incidents.close` | Action: Close Fiber Incidents | Fiber Incident Console | Close incidents and retry closure artifact generation. |
 | `risk.scoring.manage` | Action: Adjust Risk Scoring Overrides | Application Settings | Change scoring modes, baselines, overrides, and risk offsets. |
 | `settings.scheduler.manage` | Action: Manage Scheduler Settings | Application Settings | Change validated scheduler timing settings. |
 | `settings.application.manage` | Action: Manage Application Settings | Application Settings | Change global defaults, alert destinations, and external integration settings. |
@@ -136,7 +141,7 @@ Operations that stay `system.admin`-only: granting `system.admin` or any other e
 
 ### Feature areas and moderators
 
-The catalog groups feature permissions into **areas** (`areas` in `contracts/permission_catalog.json`): `aiops`, `email`, `logbook`, `regional`, `reports`, `resources`, and `threat`. Each page, tab, or action may carry `area`; `page.admin` is `shared` (includable in any area's roles). Each area names a moderator permission, `<area>.admin` (for example `resources.admin`, "Admin: Moderate Resource Allocation").
+The catalog groups feature permissions into **areas** (`areas` in `contracts/permission_catalog.json`): `aiops`, `email`, `fiber`, `logbook`, `regional`, `reports`, `resources`, and `threat`. Each page, tab, or action may carry `area`; `page.admin` is `shared` (includable in any area's roles). Each area names an elevated moderator permission, `<area>.admin` (for example `fiber.admin`, "Admin: Moderate Fiber Incident Console"). No moderator roles are seeded.
 
 **Elevated** permissions (`elevated: true`) are conferred only by full administrators: `system.admin`, the five `identity.*` abilities, and every area moderator permission. A role holding one is an *elevated role*, and accounts holding an elevated role are *protected*: only `system.admin` holders can change them. Non-administrator role editors cannot add an elevated permission to a role, even one they hold; elevated permissions a role already has may stay.
 
@@ -153,9 +158,11 @@ A `system.admin` holder can preview the application as the union of chosen roles
 `DatabaseSeeder` creates missing built-in roles and never overwrites operator edits, except that `admin` always keeps `system.admin`:
 
 - **`admin`**: `system.admin`. The bootstrap `admin` user is assigned this role when it is created.
-- **`analyst`**: every page except `page.admin` and `page.operational-email`, all non-administration tabs, and `threat.articles.pin`, `threat.articles.boost`, `data.sync`, `logbook.entries.submit`, `aiops.tickets.dispatch`, `aiops.alerts.acknowledge`, `aiops.maintenance.manage`, `risk.snapshot.generate`, `aiops.rca.run`, `resources.allocate`; all current site types.
+- **`analyst`**: every page except `page.admin`, `page.operational-email`, and `page.fiber-incidents`, all non-administration tabs, and `threat.articles.pin`, `threat.articles.boost`, `data.sync`, `logbook.entries.submit`, `aiops.tickets.dispatch`, `aiops.alerts.acknowledge`, `aiops.maintenance.manage`, `risk.snapshot.generate`, `aiops.rca.run`, `resources.allocate`; all current site types.
 - **`viewer`**: `page.dashboards`, `page.regional-grid`, `tab.dashboards.operational`, `tab.regional-grid.geospatial`; all current site types.
 - **`user-admin`**: `page.admin`, `tab.admin.users`, `identity.users.manage`, `identity.recovery.review`, `identity.recovery-email.approve`; no site types.
+
+`page.fiber-incidents`, the four `fiber.incidents.*` actions, and `fiber.admin` are not seeded to any role. Existing custom roles receive no Fiber Incident permissions automatically; administrators delegate the page and each required action explicitly.
 
 `page.operational-email` is never granted by default because it reaches external recipients; sending and scheduling are separate abilities (`email.operational.send`, `email.operational.schedule`).
 
@@ -181,6 +188,7 @@ Role writes validate newly added permission IDs against the catalog. IDs a role 
 | HTTP authorization | `[RequirePage]`, `[RequireAction]`, `[RequireAnyPage]`, `[RequireAnyAction]`, and `[RequireAny]` (any of a mix of pages, tabs, and abilities) check permission IDs through `EffectiveAccess`. A 401 means no valid session; a 403 keeps the session and names the missing permission `id` and `label`. Each denial is logged at Warning (user, permission, route) and never written to the audit log. |
 | Operational Email | Every route needs `page.operational-email`. `POST /send` needs `email.operational.send`; `POST /schedule` and `DELETE /scheduled/{id}` need `email.operational.schedule`; template-default and signature management need `email.templates.manage`. |
 | Resource Allocation | Sites, equipment, and techs (shared by the board and both record tabs) need `page.resources` with `tab.resources.board`, `tab.resources.equipment`, or `tab.resources.personnel`; equipment categories need the board or equipment tab; the home base read opens with any tab. Each of these reads also accepts `resources.settings.manage` alone, for Administration -> Resource Allocation. The readiness brief needs `page.resources` and `tab.resources.brief`; generating it also needs `reports.generate`. Record edits need `page.resources` and `resources.manage`; assignments need `page.resources` and `resources.allocate` or `resources.manage`; home base and equipment category changes need `resources.settings.manage`. |
+| Fiber Incident Console | Every route requires `page.fiber-incidents`. Create, response management, communication, and close/retry additionally require `fiber.incidents.create`, `fiber.incidents.manage`, `fiber.incidents.communications.send`, and `fiber.incidents.close`, respectively. These grants are not added to analyst/custom roles automatically; incident sends do not require the Operational Email page grant. |
 | Article actions | `/dashboard/articles/toggle-pin`, `/boost-score`, and `/generate-bluf` accept `page.dashboards` or `page.threat-telemetry` with `tab.dashboards.operational` or `tab.threat-telemetry.rss`, plus `threat.articles.pin`, `threat.articles.boost`, or `ai.functions.trigger`. |
 | Administration areas | Former administrator-only routes need their area ability (see above) in addition to their page/tab permission. Backup routes need `page.admin`, `tab.admin.backup`, and `backup.manage`; asset inventory reads need `page.admin` and `tab.admin.assets` (imports need `settings.assets.manage`); the AIOps alert and timeline clears need `page.admin`, `tab.admin.danger`, and `aiops.data.clear`. |
 | Site scope | Alert, timeline, grid, location, and WebSocket data are filtered to the user's effective site types; mutations validate the target site. Global RCA reports require every site type. |

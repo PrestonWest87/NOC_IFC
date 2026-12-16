@@ -20,7 +20,10 @@ public interface IFacilityDirectoryStore
         string mode,
         AuthenticatedUser actor,
         CancellationToken cancellationToken);
+    /// <summary>Updates rows with an id, inserts rows without one, and removes <paramref name="removeIds"/>, in one transaction.</summary>
     Task UpdateLocationsAsync(
         IReadOnlyList<MonitoredLocationEditRow> locations,
+        IReadOnlyCollection<int> removeIds,
+        AuthenticatedUser actor,
         CancellationToken cancellationToken);
 }

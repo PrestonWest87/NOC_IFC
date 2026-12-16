@@ -9,6 +9,17 @@ namespace NocIfc.Application.Tests;
 
 public sealed class FacilityDirectoryCommandsTests
 {
+    private static readonly AuthenticatedUser Admin = TestIdentity.Admin();
+
+    [Fact]
+    public async Task NewLocationsNeedANameAndCoordinates()
+    {
+        var commands = new FacilityDirectoryCommands(new StubStore());
+        var error = await Assert.ThrowsAsync<ArgumentException>(() => commands.UpdateLocationsAsync(
+            [new MonitoredLocationEditRow(null, "New", null, null, null, null, 34.7, null)], [], Admin, CancellationToken.None));
+        Assert.Contains("needs a name, latitude, and longitude", error.Message);
+    }
+
     [Fact]
     public async Task ScopesLocationReadsAndNormalizesSiteContacts()
     {
@@ -53,6 +64,38 @@ public sealed class FacilityDirectoryCommandsTests
         Assert.Equal(0, store.ImportCalls);
     }
 
+    [Theory]
+    [InlineData(999, -92.0, "P3", "latitude")]
+    [InlineData(34.7, -181, "P3", "longitude")]
+    [InlineData(34.7, -92.0, "urgent", "priority")]
+    [InlineData(34.7, -92.0, "P6", "priority")]
+    public async Task RejectsOutOfRangeCoordinatesAndUnknownPriorityBeforeWriting(double lat, double lon, string priority, string field)
+    {
+        var store = new StubStore();
+        var commands = new FacilityDirectoryCommands(store);
+        var edit = await Assert.ThrowsAsync<ArgumentException>(() => commands.UpdateLocationsAsync(
+            [new MonitoredLocationEditRow(1, "Site A", "NOC", null, "Central", priority, lat, lon)], [], Admin, CancellationToken.None));
+        Assert.Contains(field, edit.Message);
+        Assert.Contains("Row 1 (Site A)", edit.Message);
+        await Assert.ThrowsAsync<ArgumentException>(() => commands.ImportLocationsAsync(
+            [new MonitoredLocationImportRow("Site A", lat, lon, null, "NOC", "Central", priority)], "add",
+            TestIdentity.Admin(), CancellationToken.None));
+        Assert.Equal(0, store.ImportCalls);
+    }
+
+    [Fact]
+    public async Task AcceptsPriorityLabelsAndMissingCoordinates()
+    {
+        var commands = new FacilityDirectoryCommands(new StubStore());
+        await commands.UpdateLocationsAsync(
+            [
+                new MonitoredLocationEditRow(1, "A", "NOC", null, "Central", "P3-Moderate", 34.7, -92.0),
+                new MonitoredLocationEditRow(2, "B", "NOC", null, "Central", "p1 - critical", null, null),
+                new MonitoredLocationEditRow(3, "C", "NOC", null, "Central", "", -90, 180),
+            ],
+            [], Admin, CancellationToken.None);
+    }
+
     private sealed class StubStore : IFacilityDirectoryStore
     {
         public int ContactReplaceCalls { get; private set; }
@@ -91,7 +134,7 @@ public sealed class FacilityDirectoryCommandsTests
             return Task.FromResult(locations.Count);
         }
 
-        public Task UpdateLocationsAsync(IReadOnlyList<MonitoredLocationEditRow> locations, CancellationToken cancellationToken) =>
+        public Task UpdateLocationsAsync(IReadOnlyList<MonitoredLocationEditRow> locations, IReadOnlyCollection<int> removeIds, AuthenticatedUser actor, CancellationToken cancellationToken) =>
             Task.CompletedTask;
     }
 }

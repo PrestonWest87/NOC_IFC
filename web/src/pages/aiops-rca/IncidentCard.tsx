@@ -10,6 +10,7 @@ import { formatEtrDate, formatTimeInChicago } from "../../utils/timezone";
 import { toast } from "../../utils/toast";
 import { SITE_STATUS } from "./siteMap";
 import { priorityTier, type RcaData, type Site } from "./useRcaData";
+import { EMAIL_OFF, useIntegrations } from "../../hooks/useSystemStatus";
 
 const PRIORITY_TONE: Record<number, Tone> = { 1: "danger", 2: "alert", 3: "warning", 4: "info", 5: "neutral" };
 
@@ -22,6 +23,7 @@ export function IncidentCard({ name, site, data, permissions, canAnalyze, onMana
   name: string; site: Site | undefined; data: RcaData; canAnalyze: boolean; onManage: () => void;
   permissions: { dispatch: boolean; acknowledge: boolean; maintain: boolean };
 }) {
+  const { email } = useIntegrations();
   const [ticket, setTicket] = useState<string | null>(null);
   const [ticketOpen, setTicketOpen] = useState(false);
   const [drafting, setDrafting] = useState(false);
@@ -146,7 +148,7 @@ export function IncidentCard({ name, site, data, permissions, canAnalyze, onMana
               disabled={drafting} onChange={event => setTicket(event.target.value)} />
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-[11px] text-fg-muted">Sent to the configured Remedyforce ticket address and marks these alerts dispatched.</p>
-              <Button variant="primary" size="sm" icon={Send} loading={sending} disabled={drafting || !ticket?.trim() || ids.length === 0} onClick={send}>Send ticket</Button>
+              <Button variant="primary" size="sm" icon={Send} loading={sending} disabled={drafting || !ticket?.trim() || ids.length === 0 || !email} title={email ? undefined : EMAIL_OFF} onClick={send}>Send ticket</Button>
             </div>
           </div>
         )}

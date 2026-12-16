@@ -1,16 +1,16 @@
-# Documentation Audit — `dev`
+# Documentation Audit — `dev-cis`
 
-**Audit date:** 2026-12-01
-**Branch:** `dev`
-**Scope:** Source-to-page coverage, active-runtime accuracy, and local Markdown/source links. Updated for the EF Core merge into `dev`, isolated dev Compose settings, and removal of Python from the repository.
+**Audit date:** 2026-12-15
+**Branch:** `dev-cis` (CIS + RBAC + Fiber Incident Console)
+**Scope:** Source-to-page coverage, active-runtime accuracy, and local Markdown/source links across the merged CIS, RBAC, and ICM implementation.
 
 ## Runtime inventory
 
 - Active backend: .NET 10 Domain, Application, Infrastructure, API, Worker, Webhook, and Migrator projects; React/Vite/Nginx frontend.
 - Database: SQLite schema owned by EF Core migrations (baseline reproduces Alembic `20261125_0025`; Alembic databases are adopted). The one-shot `migrate` service applies migrations and seeds; the other hosts require the latest migration and never migrate.
-- API: 214 current C# HTTP operations; five operations from the 219-operation historical Python contract were intentionally retired with classifier/feedback.
+- API: the OpenAPI schema is generated from current MVC controllers; the Fiber Incident Console routes are listed in [API](API.md).
 - Worker: 22 registry-managed jobs with handlers validated at startup.
-- Shared schema: 47 application tables.
+- Shared schema: full application table inventory is documented in [Database Schema](DATABASE_SCHEMA.md).
 - Python: none. The former `src/core/`, `src/models/`, `migrations/`, `tools/offline-python/`, and `alembic.ini` were removed.
 
 ## Source-to-page coverage target
@@ -40,16 +40,17 @@ External feeds, LLM responses, SMTP delivery, and runtime credentials are enviro
 
 ## Verification record
 
-**Completed:** 2026-12-01 (EF Core cut-over). Coverage was compared against Git-tracked source paths; relative Markdown targets and heading fragments were checked for current documentation and the archived `main` branch records.
+**Base audit completed:** 2026-12-01 (EF Core cut-over). **Feature delta reviewed:** 2026-12-15. The base audit compared coverage against Git-tracked source paths and checked relative Markdown targets/heading fragments for current documentation and archived `main` records.
 
 | Check | Result |
 |---|---|
-| C# per-file coverage | 361 of 364 hand-written `.cs` files across the seven `src/NocIfc.*` projects have a matching page under `Documentation/src/` (re-checked 2026-12-10 for the RBAC rewrite, which added pages for `EffectiveAccess`, `RbacLegacyPermissionMap`, `SqliteRoleAssignments`, `LastAdministratorException`, and `LastAdministratorExceptionFilter`). Pre-existing gaps: `SystemStatusController`, `CrimeDataCertificatePolicy`, `FavoriteView`. The 90 entity and generated migration files are covered by their folder pages. No orphan pages. |
-| Frontend per-file coverage | Passed: tracked TS/TSX/JS/JSX/CSS files under `web/src/` have a matching page or folder-page section under `Documentation/web/src/` (`RoleWizard.tsx` and `RoleGrants.tsx` added 2026-12-10 to the `pages/admin/` folder page). |
-| API/scheduler/schema inventory | Current guides describe 214 C# HTTP operations, all 21 scheduler jobs, and all 47 shared SQLite tables. |
-| Local Markdown paths | Passed for `Documentation/`, `README.md`, `README_DEV_C.md`, `AGENTS.md`, and `CHANGELOG.md`, including archived main records. Preserved untracked working notes were excluded from link rewriting/validation by owner direction. |
-| Local Markdown heading links | Passed for the same tracked documentation/index files and archived main records. |
+| C# per-file coverage | RBAC source pages and the ICM feature's per-file pages are present. Exact tracked-file/page totals were not recalculated during this merge. |
+| Frontend per-file coverage | RBAC editor references and ICM page/component references are present. Exact tracked-file/page totals were not recalculated during this merge. |
+| API/scheduler/schema inventory | [API](API.md), [Scheduler](SCHEDULER.md), and [Database Schema](DATABASE_SCHEMA.md) cover the merged endpoints, 22 Worker jobs, and SQLite tables. |
+| Local Markdown paths/headings | Passed: checked 608 tracked Markdown files; no missing local targets or heading anchors. |
 | Whitespace | Passed: `git diff --check`. |
-| Runtime/build tests | Passed with the EF cut-over: 307 .NET tests (250 application, 57 API), the backend Docker build, and the Compose stack adopting an Alembic `20261125_0025` database. |
+| Runtime/build tests | Passed: 678 .NET tests (527 application, 151 API); frontend production build passed under Node 22. |
+
+Live GIS transport/browser scenarios were not exercised. The registered provider intentionally makes no outbound request until the GIS owner confirms authentication, approved DNS/destinations, and authoritative route topology.
 
 The Python per-file corpus was removed from the source reference tree. The retired Alembic revision history is summarized in [Migration Compatibility](MIGRATION_COMPATIBILITY.md); archived `main`-branch plans are isolated under `history/main/`.

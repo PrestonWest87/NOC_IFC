@@ -1561,7 +1561,7 @@ public sealed class SqliteBackupManager(
         var activeId = string.IsNullOrWhiteSpace(configuration.ActiveKeyId) ? "primary" : configuration.ActiveKeyId;
         if (string.IsNullOrWhiteSpace(raw))
         {
-            throw new BackupException("Encrypted backups are unavailable until BACKUP_ENCRYPTION_KEYS is configured.");
+            throw new BackupException("Backups are unavailable: the server has no backup encryption key (BACKUP_ENCRYPTION_KEYS).");
         }
         if (!KeyIdPattern.IsMatch(activeId))
         {

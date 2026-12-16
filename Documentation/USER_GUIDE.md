@@ -12,7 +12,7 @@ This guide explains the current browser workspace. Available pages, tabs, site t
 
 ## Navigation
 
-The sidebar contains up to ten pages: Global Dashboards, Threat Telemetry, Regional Grid, Threat Hunting & IOCs, AIOps RCA, Shift Logbook, Reporting & Briefings, Operational Email, Keyword Analysis, and Settings & Admin. The sidebar hides pages not granted to your account. Pages can also contain tabs that are separately permissioned.
+The sidebar lists the workspace pages granted to your account, including Global Dashboards, Threat Telemetry, Regional Grid, Threat Hunting & IOCs, AIOps RCA, Fiber Incident Console, Resource Allocation, Shift Logbook, Reporting & Briefings, Operational Email, Keyword Analysis, and Settings & Admin. Pages can also contain tabs that are separately permissioned.
 
 Select the star beside the page title to add the current page or tab to **Starred** at the top of the sidebar; select it again to remove it. Starred views are saved on your account. To reorder them, open **Starred** and drag a star onto another, or highlight one with the arrow keys and press Alt+↑ or Alt+↓. Press **Ctrl+K** (**⌘K** on a Mac) anywhere to open quick search: type part of a page, tab, or starred view name (for example `grid haz` or `users`), use the arrow keys, and press Enter to go there. It lists only the pages and tabs your account can open.
 
@@ -60,7 +60,7 @@ The Cloud Services tab also shows Microsoft-published incident notices for Outlo
 
 ### Perimeter Crime
 
-Displays incidents from the Little Rock police CAD feed. Addresses are geocoded when possible and fallback locations are marked approximate. Incident distance and the perimeter notification threshold are measured from the Little Rock headquarters point, not from each monitored facility. The page offers a 1–10 mile radius filter, a viewport-responsive map with the geofence and campus boundary, a matching-height incident list that scrolls independently and is sorted newest first (select an incident to zoom to it on the map), and an authorized manual fetch.
+Displays incidents from the Little Rock police CAD feed. Addresses are geocoded when possible and fallback locations are marked approximate. Incident distance and the perimeter notification threshold are measured from the Little Rock headquarters point, not from each monitored facility. The page offers a 1–10 mile radius filter, a viewport-responsive map with the geofence and campus boundary, a matching-height incident list that scrolls independently and is sorted newest first (select an incident to zoom to it on the map), a **Show radar** button (top-right of the map) with the same NWS radar overlay as the AIOps board, and an authorized manual fetch.
 
 ## Regional Grid (`#/regional-grid`)
 
@@ -68,7 +68,7 @@ Six tabs provide a geospatial overlay, executive dashboard, deep hazard analytic
 
 Active NWS messages automatically leave active views at their CAP `Expires` time or when NWS updates/cancels them. The expected event-ending time is shown separately and does not clear an alert before its CAP expiry.
 
-- On the Geospatial overlay, switch layers on in the left rail; the **Impacted sites** list shows each monitored site the visible layers intersect. Hover the map for alert and feature details. Filter chips narrow hazard types, facility types, and priorities.
+- On the Geospatial overlay, switch layers on in the **Layers and filters** panel above the map (radar is the **Show radar** button on the map); the **Impacted sites** list shows each monitored site the visible layers intersect. Hover the map for alert and feature details. Filter chips narrow hazard types, facility types, and priorities.
 - The Executive dashboard summarizes exposure, can generate an AI weather briefing (`reports.generate`), and emails an executive SitRep (`email.send`). Hazard analytics lists every site and hazard pair and can email a priority SitRep.
 - The Weather alerts log lists current NWS alerts; select one for its full description and instructions.
 - WFCA reported perimeters are distinct from FIRMS-derived estimated satellite footprints. Fires at or below one acre are not shown on the map; proximity alerts for those small fires are still sent to sites within one mile. Larger-fire proximity alerts use five miles.
@@ -95,7 +95,7 @@ Displays locally cached high-severity Elasticsearch events. The AI triage summar
 
 The page has **Active board**, **Predictive analytics**, and **Global correlation** tabs, each with its own grant; server-side site-type scope filters locations, alerts, timeline events, and permitted changes. While **Live** is on (header), the board refreshes every ten seconds and root-cause analysis every sixty; switch to **Paused** to hold the view.
 
-The Active board shows carrier fleet events, a summary strip (sites down, unresolved alerts, needs dispatch, investigating, tickets dispatched, under maintenance), the site map with the event log, and the incidents, highest priority first. **Show radar** (top-left of the map, also in fullscreen) overlays the same NWS radar composite as the Regional Grid and refreshes it every 2.5 minutes while shown, even when the board is paused. Hover a site for its status; select it (or **Manage site** on an incident) to open the site dialog, where you can mark the site up, set its workflow status, or set and clear maintenance. On an incident, **Draft ticket** loads an editable ticket from the same generator automatic tickets use, and **Send ticket** emails it to the configured Remedyforce address and marks the alerts dispatched. **Acknowledge** asks for confirmation first. Predictive analytics runs the 60-day chronic-degradation analysis on demand; Global correlation generates the multi-domain situation report (it needs access to every site type).
+The Active board shows carrier fleet events, a summary strip (sites down, unresolved alerts, needs dispatch, investigating, tickets dispatched, under maintenance), the site map with the event log, and the incidents, highest priority first. **Show radar** (top-right of the map beside **Fullscreen**, also in fullscreen) overlays the same NWS radar composite as the Regional Grid and refreshes it every 2.5 minutes while shown, even when the board is paused. Hover a site for its status; select it (or **Manage site** on an incident) to open the site dialog, where you can mark the site up, set its workflow status, or set and clear maintenance. On an incident, **Draft ticket** loads an editable ticket from the same generator automatic tickets use, and **Send ticket** emails it to the configured Remedyforce address and marks the alerts dispatched. **Acknowledge** asks for confirmation first. Predictive analytics runs the 60-day chronic-degradation analysis on demand; Global correlation generates the multi-domain situation report (it needs access to every site type).
 
 ### Site health versus workflow
 
@@ -111,6 +111,18 @@ The Active board shows carrier fleet events, a summary strip (sites down, unreso
 Acknowledgement marks alerts correlated and removes them from the uncorrelated alert list, but it does not resolve their underlying status; the site remains operationally down while unresolved alerts exist. **Mark Site Up** resolves every unresolved alert for the site and clears stale Needs Dispatch/investigating state. It does not clear a maintenance window. Maintenance can be cleared from the site dialog even when no incident is active; expiry clears it after the ETR date ends in Central time.
 
 Available controls are separately permissioned: RCA analysis, acknowledgement/Mark Site Up, dispatch/ticket email, investigation, and maintenance. An acknowledged alert is not the same as a resolved alert. Root-cause analysis needs `aiops.rca.run`; without it, incidents show their alerts and status but no root cause. The map offsets co-located sites with connector spokes.
+
+## Fiber Incident Console (`#/fiber-incidents`)
+
+Fiber Incident Console requires `page.fiber-incidents`. Use **Add incident** to capture the start time, A/Z locations and splice IDs, an on-site contact method, optional Network Orders/Circuits, and optional initial crews. The incident is saved even when GIS is unavailable; its route is marked pending and no route is inferred from proximity.
+
+The active board refreshes every 3 seconds. Summary cards show active incidents, unique active-span length (in miles and kilometers), measurement completeness, and deployed/dispatched crews. The selected incident rotates every 10 seconds; select a row or map span to focus/open the incident details. Map colors show unrepaired (red), partially restored (yellow), and fully restored (green) work. Overlapping incidents can be selected independently from the board rows.
+
+- **Manage response** (`fiber.incidents.manage`): create/assign stable AECC or contractor identities, record dispatch/on-site/work milestones in Central time, add an additional GIS-confirmed connected route, restore a splice-to-splice range, and append timeline notes. Milestone timestamps must be nondecreasing. Circuit and GIS span values are snapshotted for history.
+- **Send updates** (`fiber.incidents.communications.send`): create and edit a factual draft, review each company-specific message and recipient group, then send through the shared Operational Email sender. Each company receives only its own circuit details. Partial/failed groups remain in delivery history and only failed groups are retried.
+- **Close** (`fiber.incidents.close`): close an incident with all spans restored, or explicitly confirm unresolved work and enter a closure reason. Closure saves a factual brief and KMZ state; a GIS/export failure does not undo closure. Closed incidents move to **Incident History**. Download a ready KMZ or ask an authorized closer to retry an unavailable/failed artifact.
+
+GIS links are configured in Administration → Application settings. Settings saves do not contact GIS. Live GIS calls remain disabled until the GIS owner confirms authentication, approved destinations, and authoritative route tracing; until then the map reports unavailable and new incidents remain pending.
 
 ## Shift Logbook (`#/shift-logbook`)
 
@@ -142,6 +154,8 @@ The same company match applies to linked Fiber Maintenance Start/Complete notice
 
 For company-grouped sends and schedules, circuit-free copies are consolidated so each unmatched BCC address receives one copy per occurrence, not one per company.
 
+**Fiber Incident Update** is the shared Operational Email sender template used by the Fiber Incident Console. Create and send it from the incident's update panel so company grouping, exact recipient snapshots, the incident timeline, and retryable delivery outcomes stay linked to that incident.
+
 - **Maintenance Notification** records a ticket title, site/service, planned-work window, Risk (None/Low/Medium/High), Disruption (Non-Disruptive/Potentially Disruptive/Disruptive), a required Department performing the change (`IT Network` or `The Network Operations Center`), and one optional Expected impact box for operational and departmental effects. Maintenance start and expected completion use date/time pickers.
 - **Fiber Maintenance Notification** adds an MOP Type dropdown (`Demand`, `Standard`, or `Emergency`), Expected impact, and a searchable multi-select Network Orders/Circuit IDs picker. Selecting a circuit automatically selects its direct associations only; it does not continue down their links. Select additional circuits explicitly or uncheck immediate associations not affected by the work. Each company then gets a separate email to its mapped Fiber contacts, Cc'ing Global From plus any administrator-configured default or sender-entered Cc recipients, with only its circuits and A/Z locations. Contact names and phone numbers are not filled into the message automatically. Each circuit is shown on its own line with its Network Order/Circuit ID and paired A-to-Z locations. Every selected company must have a configured Fiber email contact. Scheduled Fiber Maintenance is split the same way. The subject/message previews show the full selection and are read-only so company-specific emails can be safely rendered from shared template defaults.
 - **Outage — Request Technician Dispatch** describes service impact and the requested field response.
@@ -164,7 +178,7 @@ A **preparedness strip** at the top of the Allocation board shows four figures. 
 ### Allocation board
 
 - **Site status:** each fiber site has one Resource Allocation status: red **Site down**, yellow **Site degraded**, or green **Site good**. When no manual override is active, onsite Failed equipment or a Deployed permanent install sets it to Degraded. A manual selection overrides that value until the next health-relevant equipment/status/location change, which recalculates the same status from equipment. These statuses are separate from AIOps: AIOps alerts never change them, and they never change anything in AIOps.
-- **Map:** a zoomed Arkansas map with local primary highways and secondary routes, and fiber sites colored by their single current status. An orange ring marks sites with techs or movable equipment assigned. Hover a site for its status, techs, permanent installs, and onsite equipment with their statuses; click it to open **Manage site**, which shows that same status and lets allocators change it, lists the resources there with equipment-status actions, and includes **Clear site** and an **Allocate to this site** form. The form is locked to the selected site and closes once the allocation succeeds; it stays open if the allocation fails.
+- **Map:** a zoomed Arkansas map with local primary highways and secondary routes, and fiber sites colored by their single current status. An orange ring marks sites with techs or movable equipment assigned. **Show radar** (top right, beside **Fullscreen**) overlays the NWS radar composite. Hover a site for its status, techs, permanent installs, and onsite equipment with their statuses; click it to open **Manage site**, which shows that same status and lets allocators change it, lists the resources there with equipment-status actions, and includes **Clear site** and an **Allocate to this site** form. The form is locked to the selected site and closes once the allocation succeeds; it stays open if the allocation fails.
 - **Roster** (beside the map): every tech with their status and site (available first), ready equipment, and deployed equipment, so you can see who and what is free at a glance. With Allocate or Manage Resources, select a tech's status badge to change their status in one step; their location stays the same. Click a Ready or Deployed equipment row to assign it to an on-duty tech; it becomes Deployed and follows that tech. For equipment already with a tech, **Unassign** leaves it at that tech's current fiber site (preserving its status) or returns it Ready to the home base if the tech is at base.
 - **Active assignments** (below the map, most urgent site first) groups techs and equipment by fiber site, one row each, with a **⋯** menu of actions per row. With `resources.allocate` or `resources.manage`, equipment rows also let you change status while preserving the current location:
   - **Arrived** marks an en-route tech Committed.
@@ -211,6 +225,8 @@ Shown in the sidebar to users with the `page.admin` permission and at least one 
 
 Facilities & sites (locations), Resource Allocation (techs and equipment), Email contacts, Network orders & circuits, Internal assets, RSS sources (keywords and feeds), and Application settings (risk scoring and scheduler timing) each have **Export CSV**, **Import CSV**, and **Template**. **Template** downloads a blank file with the right columns; for risk scoring and scheduler timing it lists every setting or job so you only fill in the values to change. An export can be edited in a spreadsheet and imported back. If a row is invalid the import stops and names the row.
 
+In Facilities & sites, **Edit locations** also adds a single site (**Add location**: a name, latitude, and longitude are required) and removes sites with each row's trash button (the undo button keeps the row). Nothing changes until **Save changes**; when sites are removed, saving asks for confirmation first because their contacts are deleted and equipment and techs there return to the home base.
+
 - **Locations** (`name, loc_type, district, priority, lat, lon`): choose Add new only, Update existing, or Replace all, as for JSON files. Sites match by name.
 - **Internal assets**: importing replaces the whole software or hardware inventory, so export first to keep a copy.
 - **RSS keywords** (`word, weight`) and **feeds** (`url, name, reliability_tier`): new rows are added, an existing word gets the new weight, and an existing URL gets the new name/tier when supplied; an omitted tier preserves the existing value. Nothing is deleted. Unknown tier is neutral until reviewed.
@@ -231,7 +247,7 @@ Invite an individual by email or create a display account separately. The direct
 
 ### Audit Log
 
-Administrators can view all retained audit events. Other users need both the `Settings & Admin` page and `tab.admin.audit-log`. It records the pages and sub-tabs users open, along with existing audited account, resource, settings, and Operational Email changes. Search loaded events by user, page, tab, or event; **Load older events** pages through the retained history.
+Administrators can view all retained audit events. Other users need `page.admin` and `tab.admin.audit-log`. It records pages and sub-tabs users open, along with audited account, resource, settings, and Operational Email changes. Category chips choose which events load; page views are hidden until you select **Page views**. Pick a user to see only their events. Repeated events by one user (for example, a run of page views) collapse into one row with a count; expand it to see each event. Search loaded events by user, page, tab, or event; **Load older events** pages through the retained history.
 
 ### Application Settings
 

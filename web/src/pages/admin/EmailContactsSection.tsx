@@ -29,6 +29,27 @@ const ONPAGE_COLUMNS: Column<OnpageContact>[] = [
   { key: "email", label: "Email", maxLength: 254 },
 ];
 
+type RowErrors = Partial<Record<string, string>>;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const required = (errors: RowErrors, key: string, value: string | undefined, label: string) => { if (!value?.trim()) errors[key] = `${label} is required.`; };
+const checkEmail = (errors: RowErrors, value: string | undefined) => {
+  if (!value?.trim()) errors.email = "Email is required.";
+  else if (!EMAIL.test(value.trim())) errors.email = "Enter one valid email address.";
+};
+function checkFiber(row: FiberContact): RowErrors {
+  const errors: RowErrors = {};
+  required(errors, "name", row.name, "Name");
+  required(errors, "company", row.company, "Company");
+  checkEmail(errors, row.email);
+  return errors;
+}
+function checkOnpage(row: OnpageContact): RowErrors {
+  const errors: RowErrors = {};
+  required(errors, "department", row.department, "Department");
+  checkEmail(errors, row.email);
+  return errors;
+}
+
 const normalizeFiber = (rows: FiberContact[]) => rows.map(row => ({ ...row, phone: row.phone || "" }));
 const failed = (title: string) => (error: unknown) => toast({ tone: "danger", title, message: getApiErrorMessage(error) });
 
@@ -56,19 +77,22 @@ export function EmailContactsSection({ canManage }: { canManage: boolean }) {
 function Directories({ data, canManage }: { data: ContactsResponse; canManage: boolean }) {
   const [fiber, setFiber] = useState(() => normalizeFiber(data.fiber || []));
   const [onpage, setOnpage] = useState(() => data.onpage || []);
+  // Save is offered only when a table differs from what the server last returned.
+  const [savedFiber, setSavedFiber] = useState(fiber);
+  const [savedOnpage, setSavedOnpage] = useState(onpage);
 
   const fiberSave = useMutation({
     mutationFn: (rows: FiberContact[]) => api.put<{ contacts: FiberContact[] }>("/admin/email-contacts/fiber", {
       contacts: rows.map(({ name, company, email, phone }) => ({ name, company, email, phone: phone || null })),
     }).then(response => response.data),
-    onSuccess: result => { setFiber(normalizeFiber(result.contacts)); toast({ tone: "success", title: "Fiber contacts saved" }); },
+    onSuccess: result => { setFiber(normalizeFiber(result.contacts)); setSavedFiber(normalizeFiber(result.contacts)); toast({ tone: "success", title: "Fiber contacts saved" }); },
     onError: failed("Fiber contacts not saved"),
   });
   const onpageSave = useMutation({
     mutationFn: (rows: OnpageContact[]) => api.put<{ contacts: OnpageContact[] }>("/admin/email-contacts/onpage", {
       contacts: rows.map(({ department, email }) => ({ department, email })),
     }).then(response => response.data),
-    onSuccess: result => { setOnpage(result.contacts); toast({ tone: "success", title: "ONPAGE contacts saved" }); },
+    onSuccess: result => { setOnpage(result.contacts); setSavedOnpage(result.contacts); toast({ tone: "success", title: "ONPAGE contacts saved" }); },
     onError: failed("ONPAGE contacts not saved"),
   });
   const fiberImport = useMutation({
@@ -76,6 +100,7 @@ function Directories({ data, canManage }: { data: ContactsResponse; canManage: b
       api.post<ImportResult<FiberContact>>("/admin/email-contacts/fiber/import", { csv_text: csvText, mode }).then(response => response.data),
     onSuccess: result => {
       setFiber(normalizeFiber(result.rows));
+      setSavedFiber(normalizeFiber(result.rows));
       toast({ tone: "success", title: "Fiber CSV imported", message: importSummary(result) });
     },
     onError: failed("Fiber CSV not imported"),
@@ -85,6 +110,7 @@ function Directories({ data, canManage }: { data: ContactsResponse; canManage: b
       api.post<ImportResult<OnpageContact>>("/admin/email-contacts/onpage/import", { csv_text: csvText, mode }).then(response => response.data),
     onSuccess: result => {
       setOnpage(result.rows);
+      setSavedOnpage(result.rows);
       toast({ tone: "success", title: "ONPAGE CSV imported", message: importSummary(result) });
     },
     onError: failed("ONPAGE CSV not imported"),
@@ -98,11 +124,14 @@ function Directories({ data, canManage }: { data: ContactsResponse; canManage: b
         emptyMessage="No Fiber contacts are configured."
         columns={FIBER_COLUMNS}
         rows={fiber}
-        setRows={setFiber}
+        setRows={update => { fiberSave.reset(); setFiber(update); }}
+        check={checkFiber}
+        serverError={fiberSave.isError ? getApiErrorMessage(fiberSave.error) : ""}
         blank={{ name: "", company: "", email: "", phone: "" }}
         canManage={canManage}
         pending={fiberSave.isPending || fiberImport.isPending}
         onSave={() => fiberSave.mutate(fiber)}
+        dirty={JSON.stringify(fiber) !== JSON.stringify(savedFiber)}
         csv={{ filename: "fiber-email-contacts", headers: ["name", "company", "email", "phone"] }}
         onExport={() => downloadCsv("fiber-email-contacts.csv", ["name", "company", "email", "phone"], fiber.map(row => [row.name, row.company, row.email, row.phone]))}
         onImport={(csvText, mode) => fiberImport.mutate({ csvText, mode })}
@@ -113,11 +142,14 @@ function Directories({ data, canManage }: { data: ContactsResponse; canManage: b
         emptyMessage="No ONPAGE contacts are configured."
         columns={ONPAGE_COLUMNS}
         rows={onpage}
-        setRows={setOnpage}
+        setRows={update => { onpageSave.reset(); setOnpage(update); }}
+        check={checkOnpage}
+        serverError={onpageSave.isError ? getApiErrorMessage(onpageSave.error) : ""}
         blank={{ department: "", email: "" }}
         canManage={canManage}
         pending={onpageSave.isPending || onpageImport.isPending}
         onSave={() => onpageSave.mutate(onpage)}
+        dirty={JSON.stringify(onpage) !== JSON.stringify(savedOnpage)}
         csv={{ filename: "onpage-email-contacts", headers: ["department", "email"] }}
         onExport={() => downloadCsv("onpage-email-contacts.csv", ["department", "email"], onpage.map(row => [row.department, row.email]))}
         onImport={(csvText, mode) => onpageImport.mutate({ csvText, mode })}
@@ -131,17 +163,22 @@ function importSummary(result: { mode: CsvImportMode; total: number; added: numb
 }
 
 /** Editable contact table; inputs are read-only for viewers. */
-function ContactTable<T extends { id?: number }>({ title, description, emptyMessage, columns, rows, setRows, blank, canManage, pending, onSave, csv, onExport, onImport }: {
+function ContactTable<T extends { id?: number }>({ title, description, emptyMessage, columns, rows, setRows, check, serverError, blank, canManage, pending, onSave, dirty, csv, onExport, onImport }: {
   title: string;
   description: string;
   emptyMessage: string;
   columns: Column<T>[];
   rows: T[];
   setRows: (update: (rows: T[]) => T[]) => void;
+  /** Field errors for one row, keyed by column. */
+  check: (row: T) => RowErrors;
+  /** The last save's server error; "Row N: …" marks that row. */
+  serverError: string;
   blank: T;
   canManage: boolean;
   pending: boolean;
   onSave: () => void;
+  dirty: boolean;
   /** CSV file name stem and import columns, for the blank template. */
   csv: { filename: string; headers: string[] };
   onExport: () => void;
@@ -149,6 +186,19 @@ function ContactTable<T extends { id?: number }>({ title, description, emptyMess
 }) {
   const change = (index: number, key: keyof T, value: string) =>
     setRows(current => current.map((row, rowIndex) => rowIndex === index ? { ...row, [key]: value } : row));
+  const [attempted, setAttempted] = useState(false);
+  const errors = attempted ? rows.map(check) : [];
+  const serverMatch = serverError.match(/^Row (\d+): (.*)$/);
+  const serverRow = serverMatch ? Number(serverMatch[1]) - 1 : -1;
+  // The server names the field in words ("Name is required.", "Contact phone must…").
+  const serverColumn = serverMatch ? columns.find(column => new RegExp(`\\b${column.label}\\b`, "i").test(serverMatch[2]))?.key : undefined;
+  const cellError = (index: number, key: string) => errors[index]?.[key] ?? (index === serverRow && key === serverColumn ? serverMatch?.[2] : undefined);
+  const save = () => {
+    setAttempted(true);
+    const index = rows.map(check).findIndex(rowErrors => Object.keys(rowErrors).length > 0);
+    if (index < 0) return onSave();
+    toast({ tone: "danger", title: `${title} contacts not saved`, message: `Row ${index + 1}: ${Object.values(rows.map(check)[index])[0]}` });
+  };
 
   return (
     <Panel
@@ -163,6 +213,13 @@ function ContactTable<T extends { id?: number }>({ title, description, emptyMess
         </div>
       }
     >
+      {canManage && (
+        <div className="flex flex-wrap gap-2 border-b border-line px-5 py-3">
+          {/* New rows go first so they appear next to the button on a long list. */}
+          <Button size="sm" icon={Plus} disabled={pending} onClick={() => setRows(current => [{ ...blank }, ...current])}>Add contact</Button>
+          <Button size="sm" variant="primary" icon={Save} loading={pending} disabled={!dirty} onClick={save}>Save contacts</Button>
+        </div>
+      )}
       <Table minWidth={560}>
         <thead>
           <tr>
@@ -172,7 +229,7 @@ function ContactTable<T extends { id?: number }>({ title, description, emptyMess
         </thead>
         <tbody>
           {rows.map((row, index) => (
-            <tr key={row.id ?? `new-${index}`}>
+            <tr key={row.id ?? `new-${index}`} className={index === serverRow ? "bg-accent-red/5 shadow-[inset_2px_0_0_var(--accent-red)]" : undefined}>
               {columns.map(column => (
                 <Td key={column.key} className="py-2">
                   <Input
@@ -180,6 +237,8 @@ function ContactTable<T extends { id?: number }>({ title, description, emptyMess
                     value={String(row[column.key] ?? "")}
                     placeholder={column.placeholder || column.label}
                     maxLength={column.maxLength}
+                    invalid={Boolean(cellError(index, column.key))}
+                    title={cellError(index, column.key)}
                     readOnly={!canManage}
                     disabled={pending}
                     onChange={event => change(index, column.key, event.target.value)}
@@ -198,12 +257,6 @@ function ContactTable<T extends { id?: number }>({ title, description, emptyMess
           {rows.length === 0 && <tr><Td colSpan={columns.length + (canManage ? 1 : 0)} className="py-8 text-center text-fg-muted">{emptyMessage}</Td></tr>}
         </tbody>
       </Table>
-      {canManage && (
-        <div className="flex flex-wrap gap-2 border-t border-line px-5 py-3">
-          <Button size="sm" icon={Plus} disabled={pending} onClick={() => setRows(current => [...current, { ...blank }])}>Add contact</Button>
-          <Button size="sm" variant="primary" icon={Save} loading={pending} onClick={onSave}>Save contacts</Button>
-        </div>
-      )}
     </Panel>
   );
 }

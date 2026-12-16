@@ -132,8 +132,9 @@ public sealed class RssFeedFetchCommands(
             itemsSeen++;
             var link = ReadLink(entry);
             if (string.IsNullOrEmpty(link) || knownLinks.Contains(link) || !seenInFeed.Add(link)) continue;
-            var title = ChildValue(entry, "title") ?? "";
-            var summary = FirstChildValue(entry, "summary", "description", "content", "encoded") ?? "";
+            // Feed markup is stored and shown as plain text.
+            var title = FeedText.ToPlainText(ChildValue(entry, "title")) ?? "";
+            var summary = FeedText.ToPlainText(FirstChildValue(entry, "summary", "description", "content", "encoded")) ?? "";
             var text = $"{title} {summary}";
             var publishedAt = ReadPublishedDate(entry);
             var category = "General";

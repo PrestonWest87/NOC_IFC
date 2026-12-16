@@ -62,7 +62,7 @@ public sealed class SqliteAiopsSitrepActionStore(SqliteConnectionFactory connect
             command.CommandText = """
                 SELECT provider, service, title
                 FROM cloud_outages
-                WHERE updated_at >= $since
+                WHERE updated_at >= $since AND is_maintenance = 0
                 ORDER BY id
                 LIMIT 15
                 """;

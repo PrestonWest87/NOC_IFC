@@ -91,6 +91,15 @@ public sealed class AiopsTicketCommandsTests
 
         public Task SaveAsync(OperationalIntegrationSettingsUpdate update, int actorUserId, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
+
+        public Task<GisLinkSettingsStorage> GetGisLinkSettingsAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(new GisLinkSettingsStorage(null, false));
+
+        public Task<string?> GetGisCredentialJsonAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<string?>(null);
+
+        public Task SaveGisLinkSettingsAsync(string linksJson, string? credentialJson, bool credentialProvided, string updatedBy, int actorUserId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 
     private static AuthenticatedUser Operator() =>
@@ -167,6 +176,6 @@ public sealed class AiopsTicketCommandsTests
         public Task<IReadOnlyList<MonitoredLocationContactEntry>?> GetSiteContactsAsync(int locationId, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<MonitoredLocationContactEntry>?>(null);
         public Task<IReadOnlyList<MonitoredLocationContactEntry>?> ReplaceSiteContactsAsync(int locationId, IReadOnlyList<MonitoredLocationContactValue> contacts, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<MonitoredLocationContactEntry>?>(null);
         public Task<int> ImportLocationsAsync(IReadOnlyList<MonitoredLocationImportRow> locations, string mode, AuthenticatedUser actor, CancellationToken cancellationToken) => Task.FromResult(0);
-        public Task UpdateLocationsAsync(IReadOnlyList<MonitoredLocationEditRow> locations, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task UpdateLocationsAsync(IReadOnlyList<MonitoredLocationEditRow> locations, IReadOnlyCollection<int> removeIds, AuthenticatedUser actor, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 }

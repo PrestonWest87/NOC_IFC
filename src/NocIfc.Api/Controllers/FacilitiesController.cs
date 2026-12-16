@@ -69,11 +69,14 @@ public sealed class FacilitiesAdminController(FacilityDirectoryCommands faciliti
     [RequireAction("settings.facilities.manage")]
     public async Task<IActionResult> UpdateLocations(
         [FromBody] List<LocationEditRequest> locations,
+        [FromQuery(Name = "remove")] int[]? remove,
         CancellationToken cancellationToken)
     {
         try
         {
-            await facilities.UpdateLocationsAsync(locations.Select(location => location.ToRow()).ToArray(), cancellationToken);
+            await facilities.UpdateLocationsAsync(
+                locations.Select(location => location.ToRow()).ToArray(), remove ?? [],
+                AuthenticatedUserContext.GetUser(HttpContext)!, cancellationToken);
             return Ok(new { status = "ok" });
         }
         catch (ArgumentException exception)

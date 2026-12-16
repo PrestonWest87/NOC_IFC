@@ -11,10 +11,14 @@ public sealed class PublicArticleContentClient : IArticleContentFetcher, IDispos
     private const int MaxResponseBytes = 5 * 1024 * 1024;
     private const int MaxRedirects = 3;
     private static readonly Regex NonContentElements = new(
-        @"<(script|style|noscript|svg|nav|footer|header|form)\b[^>]*>[\s\S]*?</\1\s*>",
+        @"<(script|style|noscript|svg|nav|footer|header|form|aside)\b[^>]*>[\s\S]*?</\1\s*>",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
     private static readonly Regex Tags = new("<[^>]+>", RegexOptions.CultureInvariant | RegexOptions.Compiled);
     private static readonly Regex Whitespace = new(@"\s+", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    private static readonly Regex ArticleElement = new(@"<article\b[^>]*>([\s\S]*?)</article\s*>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    private static readonly Regex MainElement = new(@"<main\b[^>]*>([\s\S]*?)</main\s*>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    // Icon-font glyphs live in the Unicode private-use area and render as empty boxes.
+    private static readonly Regex PrivateUseGlyphs = new(@"\p{Co}", RegexOptions.CultureInvariant | RegexOptions.Compiled);
     private readonly HttpClient _client;
 
     public PublicArticleContentClient()
@@ -161,11 +165,16 @@ public sealed class PublicArticleContentClient : IArticleContentFetcher, IDispos
         return Encoding.UTF8.GetString(output.GetBuffer(), 0, checked((int)output.Length));
     }
 
-    private static string? ExtractText(string html)
+    public static string? ExtractText(string html)
     {
         // shortcut: regex removes common boilerplate; use a DOM parser if extraction quality proves inadequate.
-        var text = Whitespace.Replace(Tags.Replace(NonContentElements.Replace(html, " "), " "), " ").Trim();
-        text = WebUtility.HtmlDecode(text);
+        // Prefer the page's longest <article>, then <main>, so site navigation and promos around them are dropped.
+        var body = Longest(ArticleElement, html) ?? Longest(MainElement, html) ?? html;
+        var text = Whitespace.Replace(Tags.Replace(NonContentElements.Replace(body, " "), " "), " ").Trim();
+        text = Whitespace.Replace(PrivateUseGlyphs.Replace(WebUtility.HtmlDecode(text), " "), " ").Trim();
         return text.Length > 0 ? text[..Math.Min(text.Length, 200_000)] : null;
     }
+
+    private static string? Longest(Regex element, string html) =>
+        element.Matches(html).Select(match => match.Groups[1].Value).Where(value => value.Length > 0).MaxBy(value => value.Length);
 }

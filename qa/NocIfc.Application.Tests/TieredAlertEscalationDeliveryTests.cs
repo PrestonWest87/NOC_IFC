@@ -58,6 +58,15 @@ public sealed class TieredAlertEscalationDeliveryTests
 
         public Task SaveAsync(OperationalIntegrationSettingsUpdate update, int actorUserId, CancellationToken cancellationToken) =>
             Task.CompletedTask;
+
+        public Task<GisLinkSettingsStorage> GetGisLinkSettingsAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(new GisLinkSettingsStorage(null, false));
+
+        public Task<string?> GetGisCredentialJsonAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<string?>(null);
+
+        public Task SaveGisLinkSettingsAsync(string linksJson, string? credentialJson, bool credentialProvided, string updatedBy, int actorUserId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 
     private sealed class StubAnalysisStore : IAiopsRcaAnalysisStore
@@ -127,7 +136,7 @@ public sealed class TieredAlertEscalationDeliveryTests
             Task.FromResult<IReadOnlyList<MonitoredLocationContactEntry>?>(null);
         public Task<int> ImportLocationsAsync(IReadOnlyList<MonitoredLocationImportRow> locations, string mode, AuthenticatedUser actor, CancellationToken cancellationToken) =>
             Task.FromResult(0);
-        public Task UpdateLocationsAsync(IReadOnlyList<MonitoredLocationEditRow> locations, CancellationToken cancellationToken) =>
+        public Task UpdateLocationsAsync(IReadOnlyList<MonitoredLocationEditRow> locations, IReadOnlyCollection<int> removeIds, AuthenticatedUser actor, CancellationToken cancellationToken) =>
             Task.CompletedTask;
     }
 

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using NocIfc.Application.Features.Settings;
 using System.Diagnostics;
 using System.Globalization;
@@ -867,10 +868,17 @@ public sealed class RegionalHazardSyncClient(
             return geometryScope is null ? null : (geometryScope, "alert_geometry");
         }
 
-        var countyScope = CountyScope(ReadCountyFips(properties));
+        var countyFips = ReadCountyFips(properties);
+        var countyScope = CountyScope(countyFips);
         if (countyScope is not null)
         {
             return (countyScope, "county_geocode");
+        }
+        // The alert names its counties and none are in Arkansas or the border strip: a neighbor state's code alone
+        // must not admit it (an East Tennessee advisory reached the map through the state fallback).
+        if (countyFips.Count > 0)
+        {
+            return null;
         }
 
         var states = ReadStateCodes(properties);
@@ -885,8 +893,14 @@ public sealed class RegionalHazardSyncClient(
         var counties = countyGeometry.GetRegionalCounties();
         var matched = fipsCodes.Where(counties.ContainsKey).Select(fips => counties[fips]).ToArray();
         if (matched.Any(county => county.StateFips == "05")) return "arkansas";
-        return matched.Any(county => BorderStateFips.Contains(county.StateFips)) ? "border" : null;
+        // The county file holds every county in the neighboring states, so test each one against the 50-mile buffer.
+        return matched.Any(county => BorderStateFips.Contains(county.StateFips) && InBorderStrip(county)) ? "border" : null;
     }
+
+    private readonly ConcurrentDictionary<string, bool> _borderStripCounties = new(StringComparer.Ordinal);
+
+    private bool InBorderStrip(RegionalCountyGeometry county) => _borderStripCounties.GetOrAdd(county.Fips, _ =>
+        coverage.TryGetAlertGeometryScope(county.Geometry, out var scope) && scope is not null);
 
 
     private static RegionalHazardSyncRow ToHazardRow(JsonObject feature, DateTime nowUtc)

@@ -29,7 +29,7 @@ public sealed class SqliteAuditLogStoreTests : IDisposable
         await _store.RecordPageViewAsync(7, new("Global Dashboards", "/", "operational", "Operational", null), CancellationToken.None);
         await _store.RecordPageViewAsync(7, new("Threat Telemetry", "/threat-telemetry", "kev", "CISA KEV", "Tab: Threat Telemetry -> CISA KEV"), CancellationToken.None);
 
-        var latest = await _store.GetPageAsync(null, 1, CancellationToken.None);
+        var latest = await _store.GetPageAsync(null, 1, AuditLogFilter.All, CancellationToken.None);
         var newest = Assert.Single(latest.Events);
         Assert.Equal("page_viewed", newest.EventType);
         Assert.Equal("operator", newest.ActorUsername);
@@ -41,11 +41,33 @@ public sealed class SqliteAuditLogStoreTests : IDisposable
             Assert.Equal("CISA KEV", detail.RootElement.GetProperty("tab_label").GetString());
         }
 
-        var older = await _store.GetPageAsync(latest.NextBeforeId, 1, CancellationToken.None);
+        var older = await _store.GetPageAsync(latest.NextBeforeId, 1, AuditLogFilter.All, CancellationToken.None);
         Assert.Equal("Global Dashboards", Assert.Single(older.Events).EventType == "page_viewed"
             ? JsonDocument.Parse(older.Events[0].EventDetail).RootElement.GetProperty("page").GetString()
             : null);
         Assert.Null(older.NextBeforeId);
+    }
+
+    [Fact]
+    public async Task FiltersByCategoryAndActor()
+    {
+        Execute("INSERT INTO users (id, username, account_type, is_active, created_at) VALUES (8, 'other', 'individual', 1, '2026-12-01 00:00:00.000000')");
+        await _store.RecordPageViewAsync(7, new("Global Dashboards", "/", null, null, null), CancellationToken.None);
+        foreach (var (actor, type) in new[] { (7, "resource_equipment_created"), (8, "operational_email_sent"), (7, "user_role_changed"), (7, "scheduler_setting_changed"), (8, "resourcex_lookalike") })
+        {
+            Execute($"INSERT INTO account_audit_events (actor_user_id, event_type, event_detail, created_at) VALUES ({actor}, '{type}', '{{}}', '2026-12-01 00:00:00.000000')");
+        }
+
+        async Task<string[]> Types(AuditLogFilter filter) =>
+            (await _store.GetPageAsync(null, 50, filter, CancellationToken.None)).Events.Select(e => e.EventType).Order().ToArray();
+
+        Assert.Equal(6, (await Types(AuditLogFilter.All)).Length);
+        Assert.Equal(["resource_equipment_created"], await Types(new(["resources"], null)));
+        // "_" is literal: resourcex_ is not a resource event, so it falls to Account with the user change.
+        Assert.Equal(["resourcex_lookalike", "user_role_changed"], await Types(new([AuditLogFilter.AccountCategory], null)));
+        Assert.Equal(["operational_email_sent", "scheduler_setting_changed"], await Types(new(["email", "settings"], null)));
+        Assert.Equal(["page_viewed", "resource_equipment_created", "scheduler_setting_changed", "user_role_changed"], await Types(new([], 7)));
+        Assert.Equal(["operational_email_sent"], await Types(new(["email", "page_views"], 8)));
     }
 
     private void Execute(string sql)

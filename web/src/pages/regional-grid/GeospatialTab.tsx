@@ -1,29 +1,33 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { GeoJsonLayer, ScatterplotLayer } from "@deck.gl/layers";
 import type { MapViewState, PickingInfo } from "@deck.gl/core";
-import { CheckCircle2, Layers, MapPin } from "lucide-react";
+import { CheckCircle2, ChevronDown, Layers, MapPin } from "lucide-react";
 import { Panel } from "../../components/ui/PageShell";
 import { Badge } from "../../components/ui/Badge";
 import { EmptyState } from "../../components/ui/Data";
-import { Checkbox } from "../../components/ui/Form";
 import { MapContainer } from "../../components/MapContainer";
 import { ConusMap } from "../../components/ConusMap";
 import { formatInChicago } from "../../utils/timezone";
 import { cx } from "../../utils/cx";
-import { buildFeatureIndex, useRadarLayer, formatFireDate, plainText, pointInPolygon, priorityTier, SPC_FILL, type Json, type RGBA } from "./geo";
+import { buildFeatureIndex, formatFireDate, hazardText, plainText, pointInPolygon, priorityTier, SPC_FILL, type Json, type RGBA } from "./geo";
 import type { LayerKey, RegionalData } from "./useRegionalData";
+import { Button } from "../../components/ui/Button";
 
+// Fills the viewport below the status bar, so scrolling past the controls leaves only the map and impacted sites on screen.
+const MAP_HEIGHT = "max(460px, calc(100dvh - 6.5rem))";
+const CONTROLS_OPEN_KEY = "noc_regional_layers_open";
 const INITIAL_VIEW: MapViewState = { latitude: 34.8, longitude: -92.2, zoom: 5.5, pitch: 0 };
-const WEATHER_LAYERS: { key: LayerKey; label: string }[] = [
-  { key: "warn", label: "Warnings (AR)" },
-  { key: "watch", label: "Watches and advisories (AR)" },
-  { key: "oos", label: "Out-of-state border strip" },
-  { key: "spc", label: "SPC convective outlook" },
-  { key: "radar", label: "Radar overlay" },
+/** Map layer toggles. `swatch` is a CSS background approximating the layer's colors on the map (NWS fills vary by event). */
+type LayerOption = { key: LayerKey; label: string; hint: string; swatch: string };
+const WEATHER_LAYERS: LayerOption[] = [
+  { key: "warn", label: "Warnings", hint: "Arkansas NWS warnings", swatch: "rgb(223 116 120)" },
+  { key: "watch", label: "Watches and advisories", hint: "Arkansas NWS watches, advisories, PDS", swatch: "rgb(215 168 102)" },
+  { key: "oos", label: "Border strip", hint: "Alerts within 50 mi outside Arkansas", swatch: "repeating-linear-gradient(-45deg, rgb(131 169 202) 0 3px, transparent 3px 6px)" },
+  { key: "spc", label: "SPC convective outlook", hint: "Day 1 categorical risk", swatch: "linear-gradient(90deg, rgb(124 205 124), rgb(246 246 123), rgb(230 153 0), rgb(255 0 0))" },
 ];
-const FIRE_LAYERS: { key: LayerKey; label: string }[] = [
-  { key: "active_wildfires", label: "Active wildfires (WFCA)" },
-  { key: "earthquakes", label: "Earthquakes (USGS)" },
+const FIRE_LAYERS: LayerOption[] = [
+  { key: "active_wildfires", label: "Active wildfires", hint: "WFCA perimeters and satellite footprints", swatch: "rgb(255 120 0)" },
+  { key: "earthquakes", label: "Earthquakes", hint: "USGS, magnitude 2 and up", swatch: "linear-gradient(90deg, rgb(131 169 202), rgb(215 168 102), rgb(223 116 120))" },
 ];
 const normalizeId = (value: unknown) => String(value || "").trim().replace(/[{}]/g, "").toLowerCase();
 
@@ -32,6 +36,14 @@ export function GeospatialTab({ data }: { data: RegionalData }) {
   const { toggles, geojson, processedGeo, affectedSites, wildfires, sites } = data;
   const spcDay1 = geojson?.spc_day1;
   const [radarLoop, setRadarLoop] = useState(false);
+  const onLayers = [...WEATHER_LAYERS, ...FIRE_LAYERS].filter(layer => toggles[layer.key]);
+  const activeLayers = onLayers.length;
+  // Collapsed state is remembered per browser.
+  const [controlsOpen, setControlsOpen] = useState(() => localStorage.getItem(CONTROLS_OPEN_KEY) !== "0");
+  const toggleControls = () => {
+    localStorage.setItem(CONTROLS_OPEN_KEY, controlsOpen ? "0" : "1");
+    setControlsOpen(!controlsOpen);
+  };
 
   const earthquakes = useMemo(() => {
     const seen = new Set<string>();
@@ -64,10 +76,8 @@ export function GeospatialTab({ data }: { data: RegionalData }) {
     };
   }, [wildfires]);
 
-  const radar = useRadarLayer(toggles.radar);
   const layers = useMemo(() => {
     const result = [];
-    if (radar) result.push(radar);
     if (toggles.spc && spcDay1?.features?.length) {
       result.push(new GeoJsonLayer({
         id: "spc", data: spcDay1, pickable: true, stroked: true, filled: true, lineWidthMinPixels: 1,
@@ -119,7 +129,7 @@ export function GeospatialTab({ data }: { data: RegionalData }) {
       }));
     }
     return result;
-  }, [toggles, radar, spcDay1, processedGeo, fires, earthquakes, sites]);
+  }, [toggles, spcDay1, processedGeo, fires, earthquakes, sites]);
 
   // Hover: the picked object plus every visible NWS polygon under the cursor.
   const featureIndex = useMemo(() => buildFeatureIndex(processedGeo, toggles), [processedGeo, toggles]);
@@ -136,7 +146,7 @@ export function GeospatialTab({ data }: { data: RegionalData }) {
       const props = object.properties || {};
       if (layerId === "facilities") {
         lines.push(`${plainText(object.name)} · Priority ${plainText(object.priority)}`);
-        for (const site of affectedSites) if (site["Monitored Site"] === object.name && site.Hazard && !alerts.includes(plainText(site.Hazard))) alerts.push(plainText(site.Hazard));
+        for (const site of affectedSites) if (site["Monitored Site"] === object.name && site.Hazard && !alerts.includes(hazardText(site.Hazard))) alerts.push(hazardText(site.Hazard));
       } else if (layerId === "spc") {
         alerts.push(`SPC: ${plainText(props.LABEL || props.info || "Unknown")}`);
       } else if (layerId === "wildfires") {
@@ -192,82 +202,118 @@ export function GeospatialTab({ data }: { data: RegionalData }) {
   }, [affectedSites, toggles]);
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[240px_minmax(0,1fr)] 3xl:grid-cols-[250px_minmax(0,1fr)_320px]">
-      <aside className="grid gap-4 lg:sticky lg:top-4" aria-label="Layers and filters">
-        <Panel title={<span className="inline-flex items-center gap-2"><Layers className="size-4 text-fg-muted" aria-hidden />Layers</span>}>
-          <div className="grid gap-4">
-            <LayerGroup title="Weather" layers={WEATHER_LAYERS} data={data} />
-            <Checkbox label="Precipitation loop panel" checked={radarLoop} onChange={checked => setRadarLoop(checked)} />
-            <LayerGroup title="Fire and geologic" layers={FIRE_LAYERS} data={data} />
+    <div className="grid gap-4">
+      {/* Layers and filters sit above the map so the map gets the full width beside the impacted-sites list. */}
+      <Panel title={<span className="inline-flex items-center gap-2"><Layers className="size-4 text-fg-muted" aria-hidden />Layers and filters</span>}
+        action={
+          <div className="flex items-center gap-3">
+            <LayerToggle label="Precipitation loop" hint="Animated RainViewer radar panel below the map" swatch="linear-gradient(90deg, rgb(115 189 179), rgb(131 169 202))"
+              checked={radarLoop} onChange={() => setRadarLoop(value => !value)} />
+            <Badge tone={activeLayers ? "info" : "neutral"}>{activeLayers} on</Badge>
+            <Button size="icon-sm" variant="ghost" aria-expanded={controlsOpen} aria-controls="regional-layer-controls"
+              aria-label={controlsOpen ? "Collapse layers and filters" : "Expand layers and filters"} onClick={toggleControls}
+              icon={ChevronDown} className={cx("transition-transform", controlsOpen && "rotate-180")} />
+          </div>
+        }>
+        {!controlsOpen ? (
+          <p className="text-[11px] text-fg-muted">{activeLayers ? `On: ${onLayers.map(layer => layer.label).join(", ")}` : "No map layers on."}</p>
+        ) : (
+          <div id="regional-layer-controls">
+            <div className="flex flex-wrap gap-x-6 gap-y-3">
+              <LayerGroup title="Weather" layers={WEATHER_LAYERS} data={data} />
+              <LayerGroup title="Fire and geologic" layers={FIRE_LAYERS} data={data} />
+            </div>
             {(toggles.active_wildfires || toggles.earthquakes) && (
-              <ul className="grid gap-1 rounded-sm border border-line bg-canvas/40 p-2.5 text-[11px] text-fg-secondary">
+              <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[11px] text-fg-secondary">
                 {toggles.active_wildfires && <li>Solid red outlines are reported fire perimeters; dashed orange areas are estimated satellite footprints.</li>}
                 {toggles.earthquakes && <li>Earthquakes: blue M2–3, yellow M3–4, orange M4–5, red M5+.</li>}
               </ul>
             )}
+            <div className="mt-4 grid gap-4 border-t border-line pt-4 md:grid-cols-3">
+              <ChipGroup label="Hazard types" values={data.eventTypes} selected={data.selectedEvents} onToggle={data.toggleEvent} empty="No active hazards to filter." />
+              <ChipGroup label="Facility types" values={data.types} selected={data.selectedTypes} onToggle={data.toggleType} />
+              <ChipGroup label="Priority" values={data.priorities} selected={data.selectedPriorities} onToggle={data.togglePriority} format={value => `P${value.replace(/^P/i, "")}`} />
+            </div>
           </div>
-        </Panel>
-        <Panel title="Filters">
-          <div className="grid gap-4">
-            <ChipGroup label="Hazard types" values={data.eventTypes} selected={data.selectedEvents} onToggle={data.toggleEvent} empty="No active hazards to filter." />
-            <ChipGroup label="Facility types" values={data.types} selected={data.selectedTypes} onToggle={data.toggleType} />
-            <ChipGroup label="Priority" values={data.priorities} selected={data.selectedPriorities} onToggle={data.togglePriority} format={value => `P${value.replace(/^P/i, "")}`} />
-          </div>
-        </Panel>
-      </aside>
-
-      <div className="grid min-w-0 gap-4 max-lg:order-first">
-        <div className="relative">
-          <MapContainer height="clamp(460px, calc(100dvh - 330px), 820px)">
-            <ConusMap layers={layers} initialViewState={INITIAL_VIEW} onHover={onHover} onViewportChange={data.onViewportChange} />
-            {hover && (
-              <div className="pointer-events-none absolute z-30 grid max-h-72 max-w-80 gap-0.5 overflow-hidden rounded-sm border border-line bg-card px-3 py-2 text-[11px] text-fg shadow-lg"
-                style={{ left: hover.x + 12, top: hover.y - 8 }}>
-                {hover.lines.map((line, index) => <span key={index}>{line}</span>)}
-              </div>
-            )}
-          </MapContainer>
-          {data.compileLoading && <span role="status" className="absolute top-3 left-3 z-20 rounded-sm border border-line bg-card/95 px-2 py-1 text-[11px] text-fg-secondary">Updating layers…</span>}
-        </div>
-        {radarLoop && (
-          <Panel flush title="Precipitation loop" description="RainViewer animated radar">
-            <iframe title="Animated precipitation radar" src="https://www.rainviewer.com/map.html?loc=34.8,-92.2,6&oFa=0&oC=1&oU=0&oCS=1&oF=0&oAP=1&c=3&o=83&lm=1&layer=radar&sm=1&sn=1"
-              className="block aspect-[2/1] max-h-[560px] min-h-[320px] w-full border-0" allowFullScreen />
-          </Panel>
         )}
-      </div>
+      </Panel>
 
-      <div className="lg:col-span-2 3xl:col-span-1 3xl:sticky 3xl:top-4">
-        <Panel flush title={<span className="inline-flex items-center gap-2"><MapPin className="size-4 text-fg-muted" aria-hidden />Impacted sites</span>}
-          description="Sites intersecting the layers switched on" action={<Badge tone={impacted.length ? "warning" : "success"}>{impacted.length}</Badge>}>
-          {impacted.length === 0
-            ? <EmptyState icon={CheckCircle2} title="No impacted sites" description="No monitored site intersects the hazard layers currently on the map." />
-            : (
-              <ul className="max-h-[560px] divide-y divide-line overflow-y-auto">
-                {impacted.map(site => (
-                  <li key={site.name} className="px-5 py-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-xs font-semibold text-fg">{site.name}</span>
-                      <Badge tone={priorityTier(site.priority) === 1 ? "danger" : "neutral"}>P{priorityTier(site.priority)}</Badge>
-                    </div>
-                    <p className="mt-0.5 text-[11px] text-fg-muted">{[site.district, site.type].filter(Boolean).join(" · ")}</p>
-                    <ul className="mt-1.5 grid gap-0.5">{site.hazards.map(hazard => <li key={hazard} className="text-[11px] text-accent-orange">{plainText(hazard)}</li>)}</ul>
-                  </li>
-                ))}
-              </ul>
-            )}
-        </Panel>
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px] 3xl:grid-cols-[minmax(0,1fr)_380px]" style={{ "--map-h": MAP_HEIGHT } as React.CSSProperties}>
+        <div className="grid min-w-0 gap-4">
+          <div className="relative">
+            <MapContainer height={MAP_HEIGHT} radar>
+              <ConusMap layers={layers} initialViewState={INITIAL_VIEW} onHover={onHover} />
+              {hover && (
+                <div className="pointer-events-none absolute z-30 grid max-h-72 max-w-80 gap-0.5 overflow-hidden rounded-sm border border-line bg-card px-3 py-2 text-[11px] text-fg shadow-lg"
+                  style={{ left: hover.x + 12, top: hover.y - 8 }}>
+                  {hover.lines.map((line, index) => <span key={index}>{line}</span>)}
+                </div>
+              )}
+            </MapContainer>
+            {data.compileLoading && <span role="status" className="absolute top-3 left-3 z-20 rounded-sm border border-line bg-card/95 px-2 py-1 text-[11px] text-fg-secondary">Updating layers…</span>}
+          </div>
+          {radarLoop && (
+            <Panel flush title="Precipitation loop" description="RainViewer animated radar">
+              <iframe title="Animated precipitation radar" src="https://www.rainviewer.com/map.html?loc=34.8,-92.2,6&oFa=0&oC=1&oU=0&oCS=1&oF=0&oAP=1&c=3&o=83&lm=1&layer=radar&sm=1&sn=1"
+                className="block aspect-[2/1] max-h-[560px] min-h-[320px] w-full border-0" allowFullScreen />
+            </Panel>
+          )}
+        </div>
+
+        <div className="xl:h-(--map-h)">
+          <Panel flush className="flex h-full flex-col [&>div:last-child]:flex [&>div:last-child]:min-h-0 [&>div:last-child]:flex-1 [&>div:last-child]:flex-col" title={<span className="inline-flex items-center gap-2"><MapPin className="size-4 text-fg-muted" aria-hidden />Impacted sites</span>}
+            description="Sites intersecting the layers switched on" action={<Badge tone={impacted.length ? "warning" : "success"}>{impacted.length}</Badge>}>
+            {impacted.length === 0
+              ? <div className="grid min-h-0 flex-1 place-content-center"><EmptyState icon={CheckCircle2} title="No impacted sites" description="No monitored site intersects the hazard layers currently on the map." /></div>
+              : (
+                <ul className="max-h-[560px] min-h-0 flex-1 divide-y divide-line overflow-y-auto xl:max-h-none">
+                  {impacted.map(site => (
+                    <li key={site.name} className="px-5 py-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-xs font-semibold text-fg">{site.name}</span>
+                        <Badge tone={priorityTier(site.priority) === 1 ? "danger" : "neutral"}>P{priorityTier(site.priority)}</Badge>
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-fg-muted">{[site.district, site.type].filter(Boolean).join(" · ")}</p>
+                      <ul className="mt-1.5 grid gap-0.5">{site.hazards.map(hazard => <li key={hazard} className="text-[11px] text-accent-orange">{hazardText(hazard)}</li>)}</ul>
+                    </li>
+                  ))}
+                </ul>
+              )}
+          </Panel>
+        </div>
       </div>
     </div>
   );
 }
 
-function LayerGroup({ title, layers, data }: { title: string; layers: { key: LayerKey; label: string }[]; data: RegionalData }) {
+function LayerGroup({ title, layers, data }: { title: string; layers: LayerOption[]; data: RegionalData }) {
   return (
-    <fieldset className="grid gap-2">
-      <legend className="mb-1 text-[10px] font-semibold tracking-[.12em] text-fg-muted uppercase">{title}</legend>
-      {layers.map(layer => <Checkbox key={layer.key} label={layer.label} checked={data.toggles[layer.key]} onChange={() => data.toggleLayer(layer.key)} />)}
+    <fieldset className="min-w-0">
+      <legend className="mb-1.5 text-[10px] font-semibold tracking-[.12em] text-fg-muted uppercase">{title}</legend>
+      <div className="flex flex-wrap gap-1.5">
+        {layers.map(layer => (
+          <LayerToggle key={layer.key} label={layer.label} hint={layer.hint} swatch={layer.swatch}
+            checked={data.toggles[layer.key]} onChange={() => data.toggleLayer(layer.key)} />
+        ))}
+      </div>
     </fieldset>
+  );
+}
+
+/** One compact layer switch: color swatch, name, and switch; the description is its tooltip and screen-reader text. */
+function LayerToggle({ label, hint, swatch, checked, onChange }: { label: string; hint: string; swatch: string; checked: boolean; onChange: () => void }) {
+  return (
+    <button type="button" role="switch" aria-checked={checked} onClick={onChange} title={hint}
+      className={cx("group flex items-center gap-2.5 rounded-md border px-2.5 py-1.5 text-left whitespace-nowrap transition-colors",
+        checked ? "border-accent-cyan/40 bg-accent-cyan/8" : "border-line hover:bg-surface-raised/70")}>
+      <span aria-hidden className={cx("size-3 shrink-0 rounded-[3px] ring-1 ring-white/15 transition-opacity", !checked && "opacity-45 group-hover:opacity-80")} style={{ background: swatch }} />
+      <span className={cx("text-[13px]", checked ? "font-medium text-fg" : "text-fg-secondary")}>
+        {label}<span className="sr-only">: {hint}</span>
+      </span>
+      <span aria-hidden className={cx("relative h-4 w-7 shrink-0 rounded-full transition-colors", checked ? "bg-accent-cyan" : "bg-line")}>
+        <span className={cx("absolute top-0.5 left-0.5 size-3 rounded-full shadow-sm transition-[translate,background-color] duration-200 ease-snappy", checked ? "translate-x-3 bg-canvas" : "bg-fg-muted")} />
+      </span>
+    </button>
   );
 }
 
@@ -278,7 +324,7 @@ function ChipGroup({ label, values, selected, onToggle, empty, format = value =>
     <fieldset>
       <legend className="mb-2 text-[10px] font-semibold tracking-[.12em] text-fg-muted uppercase">{label}</legend>
       {values.length === 0 ? <p className="text-[11px] text-fg-muted">{empty ?? "None loaded."}</p> : (
-        <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
+        <div className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">
           {values.map(value => {
             const on = selected.includes(value);
             return (

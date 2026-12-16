@@ -51,7 +51,12 @@ public sealed class SqliteCloudStatusSyncStore(SqliteConnectionFactory connectio
                         if (!string.IsNullOrEmpty(item.ExternalId)) byId[item.ExternalId] = updated;
                     }
                 }
-                else if (item.IsResolved == true && existing.IsResolved != true)
+                else
+                {
+                    // Rows stored before maintenance was classified, or whose notice now states its window.
+                    await UpdateMaintenanceAsync(connection, transaction, existing.Id, item, cancellationToken);
+                }
+                if (providerItems.Key != "Microsoft 365" && item.IsResolved == true && existing.IsResolved != true)
                 {
                     await MarkResolvedAsync(connection, transaction, existing.Id, item.UpdatedAt ?? DateTime.UtcNow, cancellationToken);
                     resolved++;
@@ -65,7 +70,12 @@ public sealed class SqliteCloudStatusSyncStore(SqliteConnectionFactory connectio
         await using (var purge = connection.CreateCommand())
         {
             purge.Transaction = transaction;
-            purge.CommandText = "DELETE FROM cloud_outages WHERE is_resolved = 1 AND updated_at < $cutoff";
+            // Maintenance whose window ended before the cutoff goes too, even if its feed never said "completed".
+            purge.CommandText = """
+                DELETE FROM cloud_outages
+                WHERE (is_resolved = 1 AND updated_at < $cutoff)
+                   OR (is_maintenance = 1 AND window_end < $cutoff)
+                """;
             purge.Parameters.AddWithValue("$cutoff", FormatDate(purgeBeforeUtc));
             await purge.ExecuteNonQueryAsync(cancellationToken);
         }
@@ -182,9 +192,11 @@ public sealed class SqliteCloudStatusSyncStore(SqliteConnectionFactory connectio
         command.Transaction = transaction;
         command.CommandText = """
             INSERT OR IGNORE INTO cloud_outages (
-                provider, service, title, description, link, is_resolved, updated_at, external_id, status_code
+                provider, service, title, description, link, is_resolved, updated_at, external_id, status_code,
+                is_maintenance, window_start, window_end
             ) VALUES (
-                $provider, $service, $title, $description, $link, $is_resolved, $updated_at, $external_id, $status_code
+                $provider, $service, $title, $description, $link, $is_resolved, $updated_at, $external_id, $status_code,
+                $is_maintenance, $window_start, $window_end
             )
             """;
         AddOutageParameters(command, item);
@@ -217,6 +229,27 @@ public sealed class SqliteCloudStatusSyncStore(SqliteConnectionFactory connectio
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
+    private static async Task UpdateMaintenanceAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        int id,
+        CloudOutageEntry item,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            UPDATE cloud_outages
+            SET is_maintenance = $is_maintenance, window_start = $window_start, window_end = $window_end
+            WHERE id = $id
+            """;
+        command.Parameters.AddWithValue("$is_maintenance", item.IsMaintenance);
+        AddNullableDate(command, "$window_start", item.WindowStart);
+        AddNullableDate(command, "$window_end", item.WindowEnd);
+        command.Parameters.AddWithValue("$id", id);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
     private static async Task MarkResolvedAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
@@ -243,6 +276,9 @@ public sealed class SqliteCloudStatusSyncStore(SqliteConnectionFactory connectio
         command.Parameters.AddWithValue("$updated_at", FormatDate(item.UpdatedAt ?? DateTime.UtcNow));
         AddNullable(command, "$external_id", item.ExternalId);
         AddNullable(command, "$status_code", item.StatusCode);
+        command.Parameters.AddWithValue("$is_maintenance", item.IsMaintenance);
+        AddNullableDate(command, "$window_start", item.WindowStart);
+        AddNullableDate(command, "$window_end", item.WindowEnd);
     }
 
     private static ExistingOutage ToExisting(int id, CloudOutageEntry item) => new(

@@ -181,7 +181,7 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="relative min-w-0">
-          <MapContainer height={MAP_HEIGHT}>
+          <MapContainer height={MAP_HEIGHT} radar>
             <ConusMap layers={layers} initialViewState={ARKANSAS_VIEW} onHover={onHover}
               onClick={(info: PickingInfo<ResourceSite>) => { if (info.object && info.layer?.id === "resource-sites") setManaging(info.object.id); }}
               getCursor={({ isDragging, isHovering }) => isDragging ? "grabbing" : isHovering ? "pointer" : "grab"} />
@@ -254,7 +254,7 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
                 <h3 className="mb-1 text-[10px] font-semibold tracking-[.1em] text-fg-muted uppercase">Resources here</h3>
                 {here.techs.length + here.items.length + installed.length === 0
                   ? <p className="py-3 text-xs text-fg-muted">No techs or equipment are assigned to this site.</p>
-                  : <div className="divide-y divide-line border-y border-line">{siteRows(managing, here, installed)}</div>}
+                  : <div className="divide-y divide-line border-t border-line">{siteRows(managing, here, installed)}</div>}
               </div>
               {canAllocate && (
                 <div className="border-t border-line pt-4">

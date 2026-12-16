@@ -1,6 +1,6 @@
 # `ArticleScoreAssessment`
 
-**Source:** [`src/NocIfc.Domain/Threat/ArticleScoreAssessment.cs`](../../../../../src/NocIfc.Domain/Threat/ArticleScoreAssessment.cs)
+**Source:** [`src/NocIfc.Domain/Threat/ArticleScoreAssessment.cs`](../../../../src/NocIfc.Domain/Threat/ArticleScoreAssessment.cs)
 
 ## Purpose
 

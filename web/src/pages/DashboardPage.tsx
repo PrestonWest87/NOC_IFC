@@ -43,7 +43,6 @@ function Dashboards({ tabs }: { tabs: PageTab<TabId>[] }) {
       tabs={tabs}
       activeTab={tab}
       onTabChange={setTab}
-      width={tab === "operational" ? "full" : "contained"}
     >
       {tab === "operational" && (
         <OperationalTab briefs={briefs} permissions={{
@@ -63,7 +62,7 @@ function Dashboards({ tabs }: { tabs: PageTab<TabId>[] }) {
           canGenerateBrief={canGenerateReports} canBroadcast={canBroadcast} />
       )}
       {tab === "brief" && (
-        <div className="max-w-[1100px]">
+        <div>
           <BriefPanel
             kind="unified"
             eyebrow="Executive summary"

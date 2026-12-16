@@ -315,3 +315,18 @@ export function parseMarkdown(content: string, depth = 0): MarkdownBlock[] {
   }
   return blocks;
 }
+
+/** Markdown as one line of plain text (markers removed), for clamped previews of content rendered elsewhere. */
+export function markdownPlainText(content: string): string {
+  const inline = (nodes: MarkdownInline[]): string => nodes.map(node =>
+    node.type === "text" || node.type === "code" ? node.value : node.type === "break" ? " " : inline(node.children)).join("");
+  const blocks = (items: MarkdownBlock[]): string[] => items.flatMap(block => {
+    if (block.type === "paragraph" || block.type === "heading") return [inline(block.children)];
+    if (block.type === "code-block") return [block.value];
+    if (block.type === "quote") return blocks(block.children);
+    if (block.type === "list") return block.items.flatMap(item => [inline(item.content), ...blocks(item.children)]);
+    if (block.type === "table") return [...block.header, ...block.rows.flat()].map(inline);
+    return [];
+  });
+  return blocks(parseMarkdown(content)).filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+}

@@ -37,8 +37,10 @@ export function Field({ label, hint, error, required, className, children }: {
   );
 }
 
-export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input({ className, ...props }, ref) {
-  return <HInput ref={ref} invalid={useContext(InvalidContext)} className={cx(CONTROL, "h-9 px-3", className)} {...props} />;
+/** `invalid` marks a control outside a `Field` (for example a table cell); inside a `Field`, its `error` does it. */
+export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean }>(function Input({ className, invalid, ...props }, ref) {
+  const fieldInvalid = useContext(InvalidContext);
+  return <HInput ref={ref} invalid={invalid || fieldInvalid} className={cx(CONTROL, "h-9 px-3", className)} {...props} />;
 });
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea({ className, ...props }, ref) {

@@ -1,6 +1,6 @@
 # `CisRiskAssessment`
 
-**Source:** [`src/NocIfc.Domain/Dashboard/CisRiskAssessment.cs`](../../../../../src/NocIfc.Domain/Dashboard/CisRiskAssessment.cs)
+**Source:** [`src/NocIfc.Domain/Dashboard/CisRiskAssessment.cs`](../../../../src/NocIfc.Domain/Dashboard/CisRiskAssessment.cs)
 
 ## Purpose
 

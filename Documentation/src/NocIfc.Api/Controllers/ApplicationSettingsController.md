@@ -14,6 +14,8 @@ Controller base `/api/v1/application-settings`; all actions require the Settings
 | `PUT /risk-scoring` | `risk.scoring.manage` | Update risk mode/baselines/overrides. |
 | `GET /integrations` | `settings.application.manage` | Read notification/Elastic integration values and source metadata. |
 | `PUT /integrations` | `settings.application.manage` | Persist integration overrides and audit changed field names. |
+| `GET /gis-links` | None beyond page/tab | Read configured GIS mappings, derived enablement, sanitized process status, and credential-configured flag. |
+| `PUT /gis-links` | `settings.application.manage` | Validate/persist per-link mappings and the shared write-only credential; makes no GIS request. |
 | `GET /scheduler` | None beyond tab | Read persisted schedules merged with registry defaults. |
 | `PATCH /scheduler/jobs/{jobKey}` | `settings.scheduler.manage` | Validate/persist one schedule revision. |
 

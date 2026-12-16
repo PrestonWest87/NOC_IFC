@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
+using NocIfc.Application.Features.Threat;
 using NocIfc.Domain.Threat;
 
 namespace NocIfc.Api.Contracts;
@@ -14,7 +15,11 @@ public sealed record CloudOutageResponse(
     [property: JsonPropertyName("is_resolved")] bool? IsResolved,
     [property: JsonPropertyName("updated_at")] DateTime? UpdatedAt,
     [property: JsonPropertyName("external_id")] string? ExternalId,
-    [property: JsonPropertyName("status_code")] string? StatusCode)
+    [property: JsonPropertyName("status_code")] string? StatusCode,
+    [property: JsonPropertyName("is_maintenance")] bool IsMaintenance,
+    [property: JsonPropertyName("window_start")] DateTime? WindowStart,
+    [property: JsonPropertyName("window_end")] DateTime? WindowEnd,
+    [property: JsonPropertyName("maintenance_status")] string? MaintenanceStatus)
 {
     public static CloudOutageResponse From(CloudOutageEntry outage) => new(
         outage.Id,
@@ -26,7 +31,17 @@ public sealed record CloudOutageResponse(
         outage.IsResolved,
         outage.UpdatedAt,
         outage.ExternalId,
-        outage.StatusCode);
+        outage.StatusCode,
+        outage.IsMaintenance,
+        outage.WindowStart,
+        outage.WindowEnd,
+        CloudMaintenanceNotice.Status(outage, DateTime.UtcNow) switch
+        {
+            CloudMaintenanceStatus.Planned => "planned",
+            CloudMaintenanceStatus.InProgress => "in_progress",
+            CloudMaintenanceStatus.Completed => "completed",
+            _ => null,
+        });
 }
 
 public sealed record CrimeIncidentResponse(

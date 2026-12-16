@@ -10,6 +10,8 @@ import { cx } from "../../utils/cx";
 import { formatInChicago } from "../../utils/timezone";
 import { toast } from "../../utils/toast";
 import { EmailForm, ReportBody, type StatusReply } from "./shared";
+import { AI_OFF, useIntegrations } from "../../hooks/useSystemStatus";
+import { AiOffState } from "../../components/AiOffState";
 
 /** One `/reporting/daily-briefings` row, newest report date first. */
 type Briefing = { id: number; report_date: string | null; content: string | null; created_at: string | null };
@@ -25,6 +27,7 @@ const dayLabel = (day: string, options: Intl.DateTimeFormatOptions) => day ? new
 
 /** Daily Master Fusion reports: the archive by date, the selected report, and its email broadcast. */
 export function DailyFusionTab({ canGenerate, canDispatch }: { canGenerate: boolean; canDispatch: boolean }) {
+  const { ai } = useIntegrations();
   const queryClient = useQueryClient();
   const briefings = useQuery({
     queryKey: KEY,
@@ -51,7 +54,7 @@ export function DailyFusionTab({ canGenerate, canDispatch }: { canGenerate: bool
   });
 
   const generateButton = canGenerate && (
-    <Button size="sm" variant="primary" icon={Sparkles} loading={generate.isPending} onClick={() => generate.mutate()}>
+    <Button size="sm" variant="primary" icon={Sparkles} loading={generate.isPending} disabled={!ai} title={ai ? undefined : AI_OFF} onClick={() => generate.mutate()}>
       {generate.isPending ? "Generating…" : "Generate yesterday's"}
     </Button>
   );
@@ -61,9 +64,9 @@ export function DailyFusionTab({ canGenerate, canDispatch }: { canGenerate: bool
   if (!selected) {
     return (
       <Panel>
-        <EmptyState icon={CalendarDays} title="No Daily Fusion reports yet"
+        {!ai ? <AiOffState /> : <EmptyState icon={CalendarDays} title="No Daily Fusion reports yet"
           description={canGenerate ? "Generate yesterday's report to start the archive. Reports are also generated on the scheduler." : "Reports appear here once the scheduler generates them."}
-          action={generateButton} />
+          action={generateButton} />}
       </Panel>
     );
   }

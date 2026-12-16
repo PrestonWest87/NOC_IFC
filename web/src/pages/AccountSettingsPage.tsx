@@ -52,7 +52,7 @@ export function AccountSettingsPage() {
   return (
     <PageShell title="Account settings">
       <SectionLayout label="Account settings sections" groups={groups} active={section} onChange={setSection}>
-        <div className="max-w-[1050px]">
+        <div>
           {section === "profile" && <ProfileSection user={user} onSaved={refreshUser} />}
           {section === "password" && <PasswordSection user={user} />}
           {section === "recovery" && <RecoverySection user={user} onChanged={refreshUser} />}

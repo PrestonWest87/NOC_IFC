@@ -24,4 +24,10 @@ public partial class CloudOutage
     public string? ExternalId { get; set; }
 
     public string? StatusCode { get; set; }
+
+    public bool IsMaintenance { get; set; }
+
+    public DateTime? WindowStart { get; set; }
+
+    public DateTime? WindowEnd { get; set; }
 }

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, ChevronDown, CloudOff, ExternalLink, RefreshCw } from "lucide-react";
+import { CalendarClock, CheckCircle2, ChevronDown, CloudOff, ExternalLink, RefreshCw } from "lucide-react";
 import { Panel } from "../../components/ui/PageShell";
 import { Button } from "../../components/ui/Button";
 import { Badge, Notice, StatusDot } from "../../components/ui/Badge";
@@ -8,7 +8,7 @@ import { EmptyState, SegmentedControl, Skeleton } from "../../components/ui/Data
 import type { Tone } from "../../components/ui/tones";
 import api, { getApiErrorMessage } from "../../utils/api";
 import { formatInChicago } from "../../utils/timezone";
-import { activeIncidents, useActiveCloudOutages, type Outage } from "./cloud";
+import { activeIncidents, openMaintenance, useActiveCloudOutages, type Outage } from "./cloud";
 import { safeUrl } from "../threat-hunting/iocs";
 import { useSourceSync } from "./sync";
 
@@ -25,7 +25,7 @@ type M365Status = {
 const SERVICE_TONE: Record<string, Tone> = { operational: "success", incident: "alert", unknown: "neutral" };
 const FEED_TONE: Record<string, Tone> = { current: "success", degraded: "warning" };
 
-/** Microsoft 365 service health, active provider incidents, and incidents resolved in the last 72 hours. */
+/** Microsoft 365 service health, active provider incidents, provider maintenance, and incidents resolved in the last 72 hours. */
 export function CloudTab({ canSync }: { canSync: boolean }) {
   const m365 = useQuery({ queryKey: ["microsoft-365-status"], queryFn: () => api.get<M365Status>("/threat/microsoft-365-status").then(r => r.data), refetchInterval: 120000 });
   const outages = useActiveCloudOutages();
@@ -36,7 +36,10 @@ export function CloudTab({ canSync }: { canSync: boolean }) {
   const active = useMemo(() => activeIncidents(outages.data), [outages.data]);
   const providers = useMemo(() => [...new Set(active.map(outage => outage.provider).filter((name): name is string => !!name))].sort(), [active]);
   const shown = provider === "all" || !providers.includes(provider) ? active : active.filter(outage => outage.provider === provider);
-  const resolved = (recent.data ?? []).filter(outage => outage.is_resolved);
+  const maintenance = useMemo(() => openMaintenance(outages.data), [outages.data]);
+  const ongoing = maintenance.filter(outage => outage.maintenance_status === "in_progress");
+  const planned = maintenance.filter(outage => outage.maintenance_status === "planned");
+  const resolved = (recent.data ?? []).filter(outage => outage.is_resolved && !outage.is_maintenance);
   const status = m365.data;
 
   return (
@@ -86,13 +89,25 @@ export function CloudTab({ canSync }: { canSync: boolean }) {
         </Panel>
 
         <div className="grid gap-5">
-          <Panel flush title="Active provider incidents" description="SaaS and IaaS status feeds · scheduled maintenance not dated today is hidden"
+          <Panel flush title="Active provider incidents" description="SaaS and IaaS status feeds · provider maintenance is listed separately"
             action={providers.length > 1 && <SegmentedControl label="Provider" value={providers.includes(provider) ? provider : "all"} onChange={setProvider}
               options={[{ id: "all", label: "All" }, ...providers.map(name => ({ id: name, label: name }))]} />}>
             {outages.isLoading ? <div className="p-5"><Skeleton className="h-40" /></div>
               : outages.isError ? <div className="p-5"><Notice tone="danger">{getApiErrorMessage(outages.error, "Provider incidents could not be loaded.")}</Notice></div>
               : shown.length === 0 ? <EmptyState icon={CheckCircle2} title="No active incidents" description="None of the tracked provider status feeds list an active incident." />
               : <ul className="divide-y divide-line">{shown.map(outage => <IncidentRow key={outage.id} outage={outage} />)}</ul>}
+          </Panel>
+
+          <Panel flush title="Provider maintenance" description="Ongoing and planned maintenance windows · Central time · not counted as incidents">
+            {outages.isLoading ? <div className="p-5"><Skeleton className="h-24" /></div>
+              : outages.isError ? null
+              : maintenance.length === 0 ? <EmptyState icon={CalendarClock} title="No maintenance scheduled" description="None of the tracked provider status feeds list ongoing or planned maintenance." />
+              : (
+                <>
+                  <MaintenanceGroup title="Ongoing" items={ongoing} />
+                  <MaintenanceGroup title="Planned" items={planned} />
+                </>
+              )}
           </Panel>
 
           <details className="group rounded-sm border border-line bg-card">
@@ -112,6 +127,38 @@ export function CloudTab({ canSync }: { canSync: boolean }) {
         </div>
       </div>
     </div>
+  );
+}
+
+function MaintenanceGroup({ title, items }: { title: string; items: Outage[] }) {
+  if (items.length === 0) return null;
+  return (
+    <section aria-label={`${title} maintenance`} className="border-b border-line last:border-b-0">
+      <h4 className="bg-surface-raised/60 px-5 py-1.5 text-[11px] font-semibold tracking-wide text-fg-muted uppercase">{title} · {items.length}</h4>
+      <ul className="max-h-96 divide-y divide-line overflow-y-auto">{items.map(outage => <MaintenanceRow key={outage.id} outage={outage} />)}</ul>
+    </section>
+  );
+}
+
+const WINDOW_FORMAT: Intl.DateTimeFormatOptions = { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" };
+
+function MaintenanceRow({ outage }: { outage: Outage }) {
+  const link = safeUrl(outage.link);
+  const ongoing = outage.maintenance_status === "in_progress";
+  const windowText = outage.window_start
+    ? `${formatInChicago(outage.window_start, WINDOW_FORMAT)} – ${formatInChicago(outage.window_end, WINDOW_FORMAT, "end not stated")}`
+    : "Window not stated in the notice";
+  return (
+    <li className="px-5 py-3">
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="text-xs"><span className="font-semibold text-fg">{outage.provider}</span>{outage.service && <span className="text-fg-secondary"> · {outage.service}</span>}</p>
+        <Badge tone={ongoing ? "warning" : "info"}>{ongoing ? "In progress" : "Planned"}</Badge>
+      </div>
+      <p className="mt-1 text-[11px] text-fg-secondary">{windowText}</p>
+      {outage.title && (link
+        ? <a href={link} target="_blank" rel="noopener noreferrer" className="mt-1 block text-xs text-fg hover:underline">{outage.title}</a>
+        : <p className="mt-1 text-xs text-fg">{outage.title}</p>)}
+    </li>
   );
 }
 

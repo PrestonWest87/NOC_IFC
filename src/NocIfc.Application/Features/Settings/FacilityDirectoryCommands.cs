@@ -73,11 +73,53 @@ public sealed class FacilityDirectoryCommands(IFacilityDirectoryStore facilities
         {
             throw new ArgumentException("mode must be 'add', 'upsert', or 'replace'.");
         }
+        for (var index = 0; index < locations.Count; index++)
+        {
+            var row = locations[index];
+            LocationRules.Validate(index, row.Name, row.Latitude, row.Longitude, row.Priority);
+        }
         return facilities.ImportLocationsAsync(locations, mode, actor, cancellationToken);
     }
 
     public Task UpdateLocationsAsync(
         IReadOnlyList<MonitoredLocationEditRow> locations,
-        CancellationToken cancellationToken) =>
-        facilities.UpdateLocationsAsync(locations, cancellationToken);
+        IReadOnlyCollection<int> removeIds,
+        AuthenticatedUser actor,
+        CancellationToken cancellationToken)
+    {
+        for (var index = 0; index < locations.Count; index++)
+        {
+            var row = locations[index];
+            LocationRules.Validate(index, row.Name, row.Latitude, row.Longitude, row.Priority);
+            if (row.Id is null && (string.IsNullOrWhiteSpace(row.Name) || row.Latitude is null || row.Longitude is null))
+            {
+                throw new ArgumentException($"Row {index + 1}: a new location needs a name, latitude, and longitude.");
+            }
+        }
+        return facilities.UpdateLocationsAsync(locations, removeIds, actor, cancellationToken);
+    }
+}
+
+public static class LocationRules
+{
+    // Priority stays free text after the level ("P3", "P3-Moderate", "P3 - MODERATE" all exist in data).
+    private static readonly System.Text.RegularExpressions.Regex PriorityPattern = new(
+        @"^\s*P[1-5](?![0-9])", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    public static void Validate(int index, string? name, double? latitude, double? longitude, string? priority)
+    {
+        var label = string.IsNullOrWhiteSpace(name) ? $"Row {index + 1}" : $"Row {index + 1} ({name.Trim()})";
+        if (latitude is { } lat && (double.IsNaN(lat) || lat is < -90 or > 90))
+        {
+            throw new ArgumentException($"{label}: latitude must be between -90 and 90.");
+        }
+        if (longitude is { } lon && (double.IsNaN(lon) || lon is < -180 or > 180))
+        {
+            throw new ArgumentException($"{label}: longitude must be between -180 and 180.");
+        }
+        if (!string.IsNullOrWhiteSpace(priority) && !PriorityPattern.IsMatch(priority))
+        {
+            throw new ArgumentException($"{label}: priority must start with P1 to P5 (for example P3 or P3-Moderate).");
+        }
+    }
 }

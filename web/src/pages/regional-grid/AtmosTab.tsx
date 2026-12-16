@@ -158,8 +158,8 @@ function Forecast({ sites }: { sites: Location[] }) {
           {names.map(name => <option key={name} value={name}>{name}</option>)}
         </Select>
       )}>
-      {!site ? <p className="text-xs text-fg-muted">No monitored locations match the current filters.</p>
-        : !hasCoordinates ? <Notice tone="warning">This facility has no saved latitude/longitude. Update it in Administration → Facilities & sites.</Notice>
+      {!site ? <p className="text-xs text-fg-muted">No monitored locations to show. None have been added yet, or the facility filters on the Geospatial overlay hide them all.</p>
+        : !hasCoordinates ? <Notice tone="warning">This facility has no saved latitude/longitude, so no forecast can be shown.</Notice>
         : !valid ? <Notice tone="warning">This facility has invalid coordinates. Latitude must be -90–90 and longitude -180–180.</Notice>
         : query.isLoading ? <Skeleton className="h-44" />
         : query.isError ? <Notice tone="danger">{getApiErrorMessage(query.error, "The National Weather Service forecast request failed.")}</Notice>
@@ -208,7 +208,7 @@ function SpcOutlooks({ geojson }: { geojson: Json }) {
       action={<SegmentedControl label="Outlook day" options={SPC_DAYS} value={day} onChange={setDay} />}>
       {!outlook?.features?.length
         ? <EmptyState icon={CheckCircle2} title="No convective risk" description="SPC expects no categorical convective risk for this period." />
-        : <div className="relative aspect-[2/1] min-h-[320px] max-h-[600px]"><ConusMap layers={layers} initialViewState={SPC_VIEW} style={{ position: "absolute", inset: 0 }} /></div>}
+        : <div className="relative aspect-[2/1] min-h-[320px] max-h-[600px] w-full"><ConusMap layers={layers} initialViewState={SPC_VIEW} style={{ position: "absolute", inset: 0 }} /></div>}
     </Panel>
   );
 }

@@ -58,8 +58,6 @@ public sealed class CloudStatusSyncClient(
         ("us-west2", "US-West (Los Angeles)"), ("us-south1", "US-South (Texas)"),
     ];
     private static readonly string[] ResolvedKeywords = ["[RESOLVED]", "RESOLVED", "OPERATIONAL", "COMPLETED", "MITIGATED"];
-    private static readonly string[] MaintenanceKeywords = ["maintenance", "scheduled", "upcoming", "update"];
-    private static readonly string[] MaintenanceActiveKeywords = ["in progress", "started", "currently undergoing"];
     private static readonly HashSet<string> MicrosoftResolvedStatuses = new(
         ["available", "serviceoperational", "servicerestored", "resolved", "postincidentreviewpublished", "falsepositive", "mitigated", "mitigatedexternal", "resolvedexternal"],
         StringComparer.Ordinal);
@@ -143,22 +141,28 @@ public sealed class CloudStatusSyncClient(
             }
             foreach (var entry in entries.Take(15))
             {
-                if (entry.UpdatedAt < recentCutoff) continue;
                 var title = entry.Title ?? "Unknown Alert";
                 var description = entry.Description ?? "";
+                var maintenance = (IsMaintenance: false, StartUtc: (DateTime?)null, EndUtc: (DateTime?)null);
                 if (result.Feed.Provider == "Microsoft 365")
                 {
                     description = PlainFeedText(description);
                 }
+                else
+                {
+                    maintenance = CloudMaintenanceNotice.Parse(title, FeedText.ToPlainText(description), startedAt);
+                }
+                // Planned maintenance is often posted weeks ahead; keep it while its window is still to come.
+                if (entry.UpdatedAt < recentCutoff && !(maintenance.EndUtc >= startedAt)) continue;
                 // A tenant feed (SAP) is already scoped to the tenant's own region.
-                else if (IsFutureMaintenance(title, description, startedAt)
-                         || (result.Feed.Provider != "SAP" && IsForeignRegion(title + " " + description)))
+                if (result.Feed.Provider is not ("Microsoft 365" or "SAP") && IsForeignRegion(title + " " + description))
                 {
                     filteredCount++;
                     continue;
                 }
 
                 var (isResolved, statusCode) = ResolveStatus(result.Feed.Provider, entry, title, description);
+                if (maintenance.EndUtc < startedAt) isResolved = true;
                 var service = ExtractServiceName(result.Feed.Provider, title);
                 var regions = ExtractUsRegions(title + " " + description);
                 if (regions.Count > 0 && result.Feed.Provider != "Microsoft 365")
@@ -180,7 +184,10 @@ public sealed class CloudStatusSyncClient(
                     isResolved,
                     entry.UpdatedAt,
                     externalId,
-                    statusCode.Length > 64 ? statusCode[..64] : statusCode));
+                    statusCode.Length > 64 ? statusCode[..64] : statusCode,
+                    maintenance.IsMaintenance,
+                    maintenance.StartUtc,
+                    maintenance.EndUtc));
             }
         }
 
@@ -274,20 +281,6 @@ public sealed class CloudStatusSyncClient(
             DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsed)
             ? DateTime.SpecifyKind(parsed.UtcDateTime, DateTimeKind.Unspecified)
             : DateTime.UtcNow;
-
-    private static bool IsFutureMaintenance(string title, string description, DateTime now)
-    {
-        var text = (title + " " + description).ToLowerInvariant();
-        if (!MaintenanceKeywords.Any(text.Contains) || MaintenanceActiveKeywords.Any(text.Contains)) return false;
-        var dates = new[]
-        {
-            now.ToString("MMM dd", CultureInfo.InvariantCulture).ToLowerInvariant(),
-            now.ToString("MMMM dd", CultureInfo.InvariantCulture).ToLowerInvariant(),
-            now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-            now.ToString("MM/dd/yyyy", CultureInfo.InvariantCulture),
-        };
-        return !dates.Any(text.Contains);
-    }
 
     private static bool IsForeignRegion(string text)
     {

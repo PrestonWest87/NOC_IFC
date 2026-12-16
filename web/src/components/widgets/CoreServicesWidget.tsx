@@ -79,12 +79,13 @@ export function CoreServicesWidget({ showLiveFeed, showCloud }: { showLiveFeed: 
   if (showCloud) {
     const active = activeIncidents(cloud.data);
     for (const provider of CORE_PROVIDERS) {
+      // An optional feed that is not set up is not a service problem; leave it out of the count.
+      if (provider === "SAP" && providerConfig.data?.sap_configured === false) continue;
       const incidents = active.filter(outage => outage.provider === provider);
       const tick = (level: Level, detail: string): Tick => ({ key: provider, label: provider, level, detail: `${provider}: ${detail}` });
       ticks.push(
         cloud.isPending ? tick("unknown", "checking provider status")
         : cloud.isError ? tick("unknown", "provider status unavailable")
-        : provider === "SAP" && providerConfig.data?.sap_configured === false ? tick("unknown", "no tenant status feed configured (Administration → Application settings)")
         : incidents.length ? tick("warn", `${incidents.length} active incident${incidents.length === 1 ? "" : "s"} · ${incidents[0].title || incidents[0].service || "incident"}`)
         : tick("ok", "no active incidents"),
       );

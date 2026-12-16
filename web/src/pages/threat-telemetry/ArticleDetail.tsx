@@ -10,7 +10,10 @@ import { toast } from "../../utils/toast";
 import { scoreTone } from "../../utils/score";
 import { TONE_TEXT } from "../../components/ui/tones";
 import { cx } from "../../utils/cx";
-import type { Article, ArticleActions } from "./types";
+import { truncate, type Article, type ArticleActions } from "./types";
+import { AI_OFF, useIntegrations } from "../../hooks/useSystemStatus";
+import { AiOffState } from "../../components/AiOffState";
+import { MarkdownContent } from "../../components/MarkdownContent";
 
 type Detail = Article & {
   keywords_with_weights?: { word: string; weight: number }[];
@@ -36,6 +39,7 @@ const ARTICLE_KEYS = [["articles"], ["article-detail"], ["live-articles"], ["pin
 
 /** Score breakdown, IOCs, content preview, and pin / boost / BLUF actions for one article. */
 export function ArticleDetail({ article, actions, onClose }: { article: Article; actions: ArticleActions; onClose?: () => void }) {
+  const { ai } = useIntegrations();
   const queryClient = useQueryClient();
   const detailQuery = useQuery({
     queryKey: ["article-detail", article.id],
@@ -79,10 +83,12 @@ export function ArticleDetail({ article, actions, onClose }: { article: Article;
         {onClose && <Button size="icon-sm" variant="ghost" icon={X} aria-label="Close article" onClick={onClose} />}
       </div>
 
+      {!article.ai_bluf && actions.canBluf && !ai && <AiOffState inline />}
       {article.ai_bluf && (
-        <p className="rounded-sm border border-accent-green/30 bg-accent-green/8 px-3 py-2 text-xs leading-5 text-fg-secondary">
-          <span className="mr-1.5 font-semibold text-accent-green">BLUF</span>{article.ai_bluf}
-        </p>
+        <section aria-label="BLUF" className="rounded-sm border border-accent-green/30 bg-accent-green/8 px-3 py-2 text-xs leading-5 text-fg-secondary">
+          <span className="mb-1 block text-[10px] font-semibold tracking-[.12em] text-accent-green uppercase">BLUF</span>
+          <MarkdownContent content={article.ai_bluf} />
+        </section>
       )}
 
       <section aria-label="Score breakdown">
@@ -152,14 +158,14 @@ export function ArticleDetail({ article, actions, onClose }: { article: Article;
       {content && (
         <section aria-label={detail?.full_content ? "Content preview" : "Summary"}>
           <h4 className="mb-2 text-[10px] font-semibold tracking-[.12em] text-fg-muted uppercase">{detail?.full_content ? "Content preview" : "Summary"}</h4>
-          <p className="max-h-72 overflow-y-auto text-xs leading-6 whitespace-pre-wrap text-fg-secondary">{content.length > 2000 ? `${content.slice(0, 2000)}…` : content}</p>
+          <p className="max-h-72 overflow-y-auto text-xs leading-6 whitespace-pre-wrap text-fg-secondary">{truncate(content)}</p>
         </section>
       )}
 
       <div className="flex flex-wrap gap-2 border-t border-line pt-3">
         {actions.canPin && <Button size="sm" icon={article.is_pinned ? PinOff : Pin} loading={pin.isPending} onClick={() => pin.mutate()}>{article.is_pinned ? "Unpin" : "Pin"}</Button>}
         {actions.canBoost && <Button size="sm" icon={TrendingUp} loading={boost.isPending} onClick={() => boost.mutate()}>Boost +15</Button>}
-        {actions.canBluf && !article.ai_bluf && <Button size="sm" icon={Brain} loading={bluf.isPending} onClick={() => bluf.mutate()}>Generate BLUF</Button>}
+        {actions.canBluf && !article.ai_bluf && <Button size="sm" icon={Brain} loading={bluf.isPending} disabled={!ai} title={ai ? undefined : AI_OFF} onClick={() => bluf.mutate()}>Generate BLUF</Button>}
         {article.link && (
           <a href={article.link} target="_blank" rel="noopener noreferrer"
             className="inline-flex h-8 items-center gap-1.5 rounded-sm px-2.5 text-xs font-medium text-accent-cyan hover:bg-surface-raised">

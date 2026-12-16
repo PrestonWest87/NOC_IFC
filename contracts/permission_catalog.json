@@ -11,6 +11,11 @@
       "admin_permission": "email.admin"
     },
     {
+      "id": "fiber",
+      "label": "Fiber Incident Console",
+      "admin_permission": "fiber.admin"
+    },
+    {
       "id": "logbook",
       "label": "Shift Logbook",
       "admin_permission": "logbook.admin"
@@ -98,6 +103,13 @@
       "route": "/resources",
       "description": "Allocation board and equipment/field technician tracking.",
       "area": "resources"
+    },
+    {
+      "id": "page.fiber-incidents",
+      "key": "Fiber Incident Console",
+      "route": "/fiber-incidents",
+      "description": "Coordinate fiber outages, restoration, and incident history.",
+      "area": "fiber"
     },
     {
       "id": "page.admin",
@@ -234,6 +246,34 @@
       "group": "Resource Allocation",
       "description": "Add, edit, and delete equipment and technician records.",
       "area": "resources"
+    },
+    {
+      "id": "fiber.incidents.create",
+      "key": "Action: Create Fiber Incidents",
+      "group": "Fiber Incident Console",
+      "description": "Open a fiber incident and record its initial route and contacts.",
+      "area": "fiber"
+    },
+    {
+      "id": "fiber.incidents.manage",
+      "key": "Action: Manage Fiber Incidents",
+      "group": "Fiber Incident Console",
+      "description": "Coordinate crews, update incidents, and record fiber restoration.",
+      "area": "fiber"
+    },
+    {
+      "id": "fiber.incidents.close",
+      "key": "Action: Close Fiber Incidents",
+      "group": "Fiber Incident Console",
+      "description": "Close incidents and retry closure artifact generation.",
+      "area": "fiber"
+    },
+    {
+      "id": "fiber.incidents.communications.send",
+      "key": "Action: Send Fiber Incident Updates",
+      "group": "Fiber Incident Console",
+      "description": "Prepare, review, and send incident updates to affected parties.",
+      "area": "fiber"
     },
     {
       "id": "risk.scoring.manage",
@@ -403,6 +443,14 @@
       "area": "email",
       "elevated": true,
       "description": "Assign and remove Operational Email roles the holder fully holds. Only a full administrator can grant it."
+    },
+    {
+      "id": "fiber.admin",
+      "key": "Admin: Moderate Fiber Incident Console",
+      "group": "Area Moderation",
+      "area": "fiber",
+      "elevated": true,
+      "description": "Assign and remove Fiber Incident Console roles the holder fully holds. Only a full administrator can grant it."
     },
     {
       "id": "logbook.admin",

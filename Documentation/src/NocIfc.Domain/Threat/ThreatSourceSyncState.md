@@ -1,6 +1,6 @@
 # `ThreatSourceSyncState`
 
-**Source:** [`src/NocIfc.Domain/Threat/ThreatSourceSyncState.cs`](../../../../../src/NocIfc.Domain/Threat/ThreatSourceSyncState.cs)
+**Source:** [`src/NocIfc.Domain/Threat/ThreatSourceSyncState.cs`](../../../../src/NocIfc.Domain/Threat/ThreatSourceSyncState.cs)
 
 ## Purpose
 

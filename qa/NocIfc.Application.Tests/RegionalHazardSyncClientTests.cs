@@ -67,6 +67,40 @@ public sealed class RegionalHazardSyncClientTests
     }
 
     [Fact]
+    public async Task ZoneAlertsListingOnlyCountiesOutsideTheBorderStripAreExcluded()
+    {
+        var (path, connections) = await CreateDatabaseAsync();
+        try
+        {
+            var now = DateTime.UtcNow;
+            JsonObject ZoneAlert(string id, string sameCode)
+            {
+                var alert = Alert(id, 0, 0, now);
+                alert["geometry"] = null;
+                ((JsonObject)alert["properties"]!)["geocode"] = new JsonObject { ["SAME"] = new JsonArray(sameCode) };
+                return alert;
+            }
+            var body = new JsonObject
+            {
+                ["type"] = "FeatureCollection",
+                // Cocke County, TN (East Tennessee) and Shelby County, TN (Memphis, inside the 50-mile strip).
+                ["features"] = new JsonArray(ZoneAlert("east-tn", "047029"), ZoneAlert("memphis", "047157")),
+            }.ToJsonString();
+            var store = new SqliteRegionalHazardSyncStore(connections);
+            var client = Client(new NwsHandler(body), store, ArkansasFireCoverage.LoadBundled());
+
+            await client.SyncNwsAlertsAsync(CancellationToken.None);
+
+            var layers = await ReadLayersAsync(connections);
+            Assert.Equal(new[] { "memphis" }, FeatureIds(layers["nws_oos"]));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public async Task RefreshesSpcAndUsgsFeedsAndSendsDeduplicatedProximityAlerts()
     {
         var (path, connections) = await CreateDatabaseAsync();
@@ -302,7 +336,7 @@ public sealed class RegionalHazardSyncClientTests
         public Task<IReadOnlyList<MonitoredLocationContactEntry>?> GetSiteContactsAsync(int locationId, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<MonitoredLocationContactEntry>?>(null);
         public Task<IReadOnlyList<MonitoredLocationContactEntry>?> ReplaceSiteContactsAsync(int locationId, IReadOnlyList<MonitoredLocationContactValue> contacts, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<MonitoredLocationContactEntry>?>(null);
         public Task<int> ImportLocationsAsync(IReadOnlyList<MonitoredLocationImportRow> locations, string mode, AuthenticatedUser actor, CancellationToken cancellationToken) => Task.FromResult(0);
-        public Task UpdateLocationsAsync(IReadOnlyList<MonitoredLocationEditRow> locations, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task UpdateLocationsAsync(IReadOnlyList<MonitoredLocationEditRow> locations, IReadOnlyCollection<int> removeIds, AuthenticatedUser actor, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class StubIntegrationSettings(
@@ -315,6 +349,9 @@ public sealed class RegionalHazardSyncClientTests
                 new Dictionary<string, string>(StringComparer.Ordinal)));
         public Task<ElasticClientSettings> GetElasticClientSettingsAsync(CancellationToken cancellationToken) => throw new NotImplementedException();
         public Task SaveAsync(OperationalIntegrationSettingsUpdate update, int actorUserId, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<GisLinkSettingsStorage> GetGisLinkSettingsAsync(CancellationToken cancellationToken) => Task.FromResult(new GisLinkSettingsStorage(null, false));
+        public Task<string?> GetGisCredentialJsonAsync(CancellationToken cancellationToken) => Task.FromResult<string?>(null);
+        public Task SaveGisLinkSettingsAsync(string linksJson, string? credentialJson, bool credentialProvided, string updatedBy, int actorUserId, CancellationToken cancellationToken) => throw new NotImplementedException();
     }
 
     private sealed class StubWildfires(string json = "{\"meta\":{\"status\":\"error\"},\"incidents\":[],\"perimeters\":[]}") : IRegionalWildfireProvider

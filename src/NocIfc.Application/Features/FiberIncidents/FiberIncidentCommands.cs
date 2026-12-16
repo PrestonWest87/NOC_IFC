@@ -1,0 +1,246 @@
+using NocIfc.Application.Abstractions.FiberIncidents;
+using NocIfc.Application.Abstractions.Settings;
+using NocIfc.Application.Features.Settings;
+using NocIfc.Domain.FiberIncidents;
+using NocIfc.Domain.Identity;
+using NocIfc.Domain.Settings;
+
+namespace NocIfc.Application.Features.FiberIncidents;
+
+public sealed record InitialIncidentCrewInput(
+    string? CrewType,
+    string? CompanyName,
+    string? CrewName,
+    string? LeadName,
+    string? Email,
+    string? Phone);
+
+public sealed record CreateFiberIncidentInput(
+    DateTimeOffset? StartedAt,
+    string? ALocation,
+    string? ZLocation,
+    string? StartSpliceId,
+    string? EndSpliceId,
+    string? OnSiteContactName,
+    string? OnSiteContactPhone,
+    string? OnSiteContactEmail,
+    IReadOnlyList<int>? CircuitIds,
+    IReadOnlyList<InitialIncidentCrewInput>? InitialCrews);
+
+public sealed class FiberIncidentCommands(
+    IFiberIncidentStore incidents,
+    IFiberNetworkProvider network,
+    ISettingsReferenceDirectoryStore referenceDirectories)
+{
+    public async Task<FiberIncidentDetail?> GetAsync(int incidentId, CancellationToken cancellationToken)
+    {
+        if (incidentId <= 0)
+        {
+            throw new ArgumentException("incidentId must be a positive integer.");
+        }
+        return await incidents.GetAsync(incidentId, cancellationToken);
+    }
+
+    public async Task<FiberIncidentDetail> CreateAsync(
+        CreateFiberIncidentInput input,
+        AuthenticatedUser actor,
+        CancellationToken cancellationToken)
+    {
+        var startedAt = input.StartedAt?.UtcDateTime
+            ?? throw new ArgumentException("startedAt is required and must include a timezone offset.");
+        var aLocation = Required(input.ALocation, "aLocation", 255);
+        var zLocation = Required(input.ZLocation, "zLocation", 255);
+        var startSpliceId = Required(input.StartSpliceId, "startSpliceId", 128);
+        var endSpliceId = Required(input.EndSpliceId, "endSpliceId", 128);
+        var contactName = SiteContactRules.NormalizeOptional("name", input.OnSiteContactName)
+            ?? throw new ArgumentException("onSiteContactName is required.");
+        var contactPhone = SiteContactRules.NormalizeOptional("phone", input.OnSiteContactPhone);
+        var contactEmail = SiteContactRules.NormalizeOptional("email", input.OnSiteContactEmail);
+        if (contactPhone is null && contactEmail is null)
+        {
+            throw new ArgumentException("Provide an on-site contact phone or email address.");
+        }
+
+        var circuits = await ResolveCircuitSnapshotsAsync(input.CircuitIds ?? [], cancellationToken);
+        var now = DateTime.UtcNow;
+        var initialCrews = NormalizeInitialCrews(input.InitialCrews ?? [], actor, now);
+        var trace = await network.TraceRouteAsync(new FiberRouteQuery(startSpliceId, endSpliceId), cancellationToken);
+        if (trace.Failure is FiberNetworkFailure.InvalidRoute or FiberNetworkFailure.Disconnected or FiberNetworkFailure.Ambiguous)
+        {
+            throw new ArgumentException("The GIS source confirmed that the selected splice points do not identify one connected route.");
+        }
+        if (trace.Failure == FiberNetworkFailure.None && trace.Value is null)
+        {
+            throw new InvalidOperationException("The GIS provider returned a success status without a route.");
+        }
+
+        var route = trace.Succeeded ? trace.Value : null;
+        var routeState = route is not null ? "READY" : "PENDING";
+        if (route is not null)
+        {
+            ValidateRoute(route, startSpliceId, endSpliceId);
+        }
+
+        var incident = new FiberIncident(
+            0,
+            "ACTIVE",
+            startedAt,
+            aLocation,
+            zLocation,
+            startSpliceId,
+            endSpliceId,
+            contactName,
+            contactPhone,
+            contactEmail,
+            routeState,
+            route?.RetrievedAtUtc,
+            route?.SourceRevision,
+            null,
+            null,
+            null,
+            now,
+            actor.Id,
+            now,
+            null,
+            null);
+        var routeSnapshot = new IncidentRouteSnapshot(
+            0,
+            0,
+            "INITIAL",
+            startSpliceId,
+            endSpliceId,
+            routeState,
+            route?.RetrievedAtUtc,
+            route?.SourceRevision,
+            route?.SourceLinkId,
+            route?.SourceLinkName,
+            route?.TotalMeasuredLengthM);
+
+        return await incidents.CreateAsync(incident, circuits, initialCrews, routeSnapshot, route, actor, cancellationToken);
+    }
+
+    private async Task<IReadOnlyList<IncidentCircuitSnapshot>> ResolveCircuitSnapshotsAsync(
+        IReadOnlyList<int> circuitIds,
+        CancellationToken cancellationToken)
+    {
+        if (circuitIds.Count == 0)
+        {
+            return [];
+        }
+        if (circuitIds.Any(id => id <= 0) || circuitIds.Distinct().Count() != circuitIds.Count)
+        {
+            throw new ArgumentException("circuitIds must contain unique positive row ids.");
+        }
+        if (circuitIds.Count > 250)
+        {
+            throw new ArgumentException("At most 250 circuitIds may be selected.");
+        }
+
+        var records = await referenceDirectories.GetNetworkOrdersAsync(cancellationToken);
+        var byId = records.ToDictionary(row => row.Id);
+        var snapshots = new List<IncidentCircuitSnapshot>(circuitIds.Count);
+        for (var index = 0; index < circuitIds.Count; index++)
+        {
+            if (!byId.TryGetValue(circuitIds[index], out var row))
+            {
+                throw new ArgumentException($"Network Order/Circuit row {circuitIds[index]} does not exist.");
+            }
+            snapshots.Add(new IncidentCircuitSnapshot(
+                0,
+                0,
+                row.Id,
+                row.CircuitNetworkOrderId,
+                row.Company,
+                row.ALocation,
+                row.ZLocation,
+                index));
+        }
+        return snapshots;
+    }
+
+    private static IReadOnlyList<IncidentCrewIdentity> NormalizeInitialCrews(
+        IReadOnlyList<InitialIncidentCrewInput> input,
+        AuthenticatedUser actor,
+        DateTime now)
+    {
+        var crews = new List<IncidentCrewIdentity>(input.Count);
+        foreach (var item in input)
+        {
+            var crewType = Required(item.CrewType, "crewType", 16).ToUpperInvariant();
+            if (crewType is not ("AECC" or "CONTRACTOR"))
+            {
+                throw new ArgumentException("crewType must be AECC or CONTRACTOR.");
+            }
+            var company = Optional(item.CompanyName, "companyName", 128);
+            if (crewType == "CONTRACTOR" && company is null)
+            {
+                throw new ArgumentException("companyName is required for a contractor crew.");
+            }
+            var crewName = Required(item.CrewName, "crewName", 128);
+            var leadName = Optional(item.LeadName, "leadName", 128);
+            var email = SiteContactRules.NormalizeOptional("email", item.Email);
+            crews.Add(new IncidentCrewIdentity(0, crewType, crewType == "AECC" ? "AECC" : company, crewName,
+                leadName, email, SiteContactRules.NormalizeOptional("phone", item.Phone), now, actor.Id, now));
+        }
+        return crews;
+    }
+
+    internal static void ValidateRoute(FiberNetworkRoute route, string startSpliceId, string endSpliceId)
+    {
+        var spans = route.Spans.OrderBy(span => span.Sequence).ToArray();
+        if (!string.Equals(route.StartSpliceId, startSpliceId, StringComparison.Ordinal)
+            || !string.Equals(route.EndSpliceId, endSpliceId, StringComparison.Ordinal)
+            || spans.Length == 0
+            || spans.Any(span => string.IsNullOrWhiteSpace(span.Id)
+                || span.Id.Length > 128
+                || string.IsNullOrWhiteSpace(span.Name)
+                || span.Name.Length > 255
+                || string.IsNullOrWhiteSpace(span.FromNodeId)
+                || span.FromNodeId.Length > 128
+                || string.IsNullOrWhiteSpace(span.ToNodeId)
+                || span.ToNodeId.Length > 128
+                || span.Sequence <= 0
+                || span.MeasuredLengthM is { } length && (!double.IsFinite(length) || length < 0))
+            || spans.Select(span => span.Id).Distinct(StringComparer.Ordinal).Count() != spans.Length
+            || spans.Select(span => span.Sequence).Distinct().Count() != spans.Length
+            || !string.Equals(spans[0].FromNodeId, startSpliceId, StringComparison.Ordinal)
+            || !string.Equals(spans[^1].ToNodeId, endSpliceId, StringComparison.Ordinal)
+            || spans.Zip(spans.Skip(1)).Any(pair => !string.Equals(pair.First.ToNodeId, pair.Second.FromNodeId, StringComparison.Ordinal)))
+        {
+            throw new InvalidOperationException("The GIS provider returned an invalid or disconnected route for the requested endpoints.");
+        }
+    }
+
+    private static string Required(string? value, string field, int maximum)
+    {
+        var normalized = value?.Trim();
+        if (string.IsNullOrEmpty(normalized))
+        {
+            throw new ArgumentException($"{field} is required.");
+        }
+        if (normalized.Length > maximum)
+        {
+            throw new ArgumentException($"{field} must be no longer than {maximum} characters.");
+        }
+        if (normalized.Any(char.IsControl))
+        {
+            throw new ArgumentException($"{field} cannot contain control characters.");
+        }
+        return normalized;
+    }
+
+    private static string? Optional(string? value, string field, int maximum)
+    {
+        var normalized = value?.Trim();
+        if (string.IsNullOrEmpty(normalized)) return null;
+        if (normalized.Length > maximum)
+        {
+            throw new ArgumentException($"{field} must be no longer than {maximum} characters.");
+        }
+        if (normalized.Any(char.IsControl))
+        {
+            throw new ArgumentException($"{field} cannot contain control characters.");
+        }
+        return normalized;
+    }
+}

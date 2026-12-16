@@ -1,0 +1,574 @@
+using System.Reflection;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Abstractions;
+using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Logging.Abstractions;
+using NocIfc.Api.Authentication;
+using NocIfc.Api.Authorization;
+using NocIfc.Api.Contracts;
+using NocIfc.Api.Controllers;
+using NocIfc.Api.Middleware;
+using NocIfc.Application.Abstractions.FiberIncidents;
+using NocIfc.Application.Abstractions.Identity;
+using NocIfc.Application.Abstractions.Settings;
+using NocIfc.Application.Features.FiberIncidents;
+using NocIfc.Application.Features.Settings;
+using NocIfc.Domain.FiberIncidents;
+using NocIfc.Domain.Identity;
+using NocIfc.Domain.Settings;
+using NocIfc.Tests;
+using Xunit;
+
+namespace NocIfc.Api.Tests;
+
+public sealed class FiberIncidentsControllerTests
+{
+    [Fact]
+    public async Task PageReadsAndCreateActionArePermissionProtected()
+    {
+        var getFilters = FiltersFor(nameof(FiberIncidentsController.Get));
+        var createFilters = FiltersFor(nameof(FiberIncidentsController.Create));
+        var contactsFilters = FiltersFor(nameof(FiberIncidentsController.GetEmailContacts));
+        var manageFilters = FiltersFor(nameof(FiberIncidentsController.AssignCrew));
+        var pageViewer = PageViewer();
+
+        Assert.Equal(StatusCodes.Status403Forbidden,
+            Assert.IsType<ObjectResult>(await RunFiltersAsync(createFilters, pageViewer)).StatusCode);
+        Assert.Equal(StatusCodes.Status403Forbidden,
+            Assert.IsType<ObjectResult>(await RunFiltersAsync(contactsFilters, pageViewer)).StatusCode);
+        Assert.Equal(StatusCodes.Status403Forbidden,
+            Assert.IsType<ObjectResult>(await RunFiltersAsync(manageFilters, pageViewer)).StatusCode);
+        Assert.Null(await RunFiltersAsync(getFilters, pageViewer));
+
+        var creator = Creator();
+        Assert.Null(await RunFiltersAsync(createFilters, creator));
+
+        var noPage = TestIdentity.User(1, "viewer", "analyst", [], ["fiber.incidents.create"], []);
+        Assert.Equal(StatusCodes.Status403Forbidden,
+            Assert.IsType<ObjectResult>(await RunFiltersAsync(createFilters, noPage)).StatusCode);
+
+        var manager = PageViewer("fiber.incidents.manage");
+        Assert.Null(await RunFiltersAsync(manageFilters, manager));
+    }
+
+    [Fact]
+    public async Task ConfirmedInvalidRouteReturns422WithoutCreatingIncident()
+    {
+        var provider = new StubNetworkProvider
+        {
+            TraceResult = FiberNetworkResult<FiberNetworkRoute>.Failed(FiberNetworkFailure.InvalidRoute, "invalid_route"),
+        };
+        var store = new StubIncidentStore();
+        var controller = await CreateControllerAsync(Creator(), provider: provider, incidents: store);
+
+        var result = await controller.Create(ValidRequest(), CancellationToken.None);
+
+        Assert.IsType<UnprocessableEntityObjectResult>(result);
+        Assert.Equal(0, store.CreateCount);
+    }
+
+    [Fact]
+    public async Task CreateRequiresAnExplicitTimestampOffsetBeforeQueryingGis()
+    {
+        var provider = new StubNetworkProvider();
+        var store = new StubIncidentStore();
+        var controller = await CreateControllerAsync(Creator(), provider: provider, incidents: store);
+
+        var result = await controller.Create(ValidRequest("2026-12-15T08:00:00"), CancellationToken.None);
+
+        Assert.IsType<UnprocessableEntityObjectResult>(result);
+        Assert.Equal(0, provider.TraceCalls);
+        Assert.Equal(0, store.CreateCount);
+    }
+
+    [Fact]
+    public async Task UnavailableGisCreatesPendingIncidentAndReturnsCreatedResponse()
+    {
+        var provider = new StubNetworkProvider
+        {
+            TraceResult = FiberNetworkResult<FiberNetworkRoute>.Failed(FiberNetworkFailure.Unavailable, "gis_unavailable"),
+        };
+        var store = new StubIncidentStore();
+        var controller = await CreateControllerAsync(Creator(), provider: provider, incidents: store);
+
+        var result = Assert.IsType<ObjectResult>(await controller.Create(ValidRequest(), CancellationToken.None));
+
+        Assert.Equal(StatusCodes.Status201Created, result.StatusCode);
+        Assert.Equal(1, store.CreateCount);
+        Assert.Equal(9, store.Actor!.Id);
+        Assert.Equal("PENDING", store.CreatedIncident!.RouteState);
+        Assert.Equal("PENDING", store.CreatedRoute!.RouteState);
+        Assert.Equal("2026-12-15 14:00:00Z", store.CreatedIncident.StartedAtUtc.ToString("yyyy-MM-dd HH:mm:ss'Z'"));
+    }
+
+    [Fact]
+    public async Task EmailContactsAreFilteredToSelectedCircuitCompaniesAndRejectMalformedIds()
+    {
+        var directories = new StubDirectoryStore
+        {
+            NetworkOrders =
+            [
+                new NetworkOrderCircuitEntry(1, "A", "B", "NO-1", "Company A", [], 0),
+                new NetworkOrderCircuitEntry(2, "C", "D", "NO-2", "Company B", [], 1),
+            ],
+            FiberContacts =
+            [
+                new FiberEmailContactEntry(1, "Contact A", "Company A", "a@example.com", null, 0),
+                new FiberEmailContactEntry(2, "Contact B", "Company B", "b@example.com", null, 1),
+            ],
+        };
+        var controller = await CreateControllerAsync(Creator("fiber.incidents.communications.send"), directories: directories);
+
+        var result = Assert.IsType<OkObjectResult>(await controller.GetEmailContacts("1", CancellationToken.None));
+        var contacts = Assert.IsAssignableFrom<IReadOnlyList<FiberEmailContactEntry>>(result.Value);
+        Assert.Equal(["a@example.com"], contacts.Select(contact => contact.Email).ToArray());
+
+        Assert.IsType<UnprocessableEntityObjectResult>(await controller.GetEmailContacts("1,,2", CancellationToken.None));
+        Assert.IsType<UnprocessableEntityObjectResult>(await controller.GetEmailContacts("1,1", CancellationToken.None));
+        Assert.IsType<UnprocessableEntityObjectResult>(await controller.GetEmailContacts("99", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task PageReadsReturnIncidentDetailAndNetworkOrderReferenceData()
+    {
+        var directories = new StubDirectoryStore
+        {
+            NetworkOrders = [new NetworkOrderCircuitEntry(1, "A", "B", "NO-1", "Company A", [], 0)],
+        };
+        var incidents = new StubIncidentStore { ExistingDetail = SampleDetail() };
+        var controller = await CreateControllerAsync(PageViewer(), incidents: incidents, directories: directories);
+
+        var detail = Assert.IsType<OkObjectResult>(await controller.Get(7, CancellationToken.None));
+        Assert.Equal(7, Assert.IsType<FiberIncidentDetailResponse>(detail.Value).Incident.Id);
+
+        var board = Assert.IsType<OkObjectResult>(await controller.GetActiveBoard(CancellationToken.None));
+        Assert.Equal(0, Assert.IsType<FiberIncidentBoardResponse>(board.Value).Totals.ActiveIncidentCount);
+
+        var orders = Assert.IsType<OkObjectResult>(await controller.GetNetworkOrders(CancellationToken.None));
+        Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<NetworkOrderCircuitEntry>>(orders.Value));
+    }
+
+    [Fact]
+    public async Task ActiveBoardRequiresPageAccessAndReturnsIncidentSpecificOverlays()
+    {
+        var filters = FiltersFor(nameof(FiberIncidentsController.GetActiveBoard));
+        var viewer = PageViewer();
+        Assert.Null(await RunFiltersAsync(filters, viewer));
+        Assert.Equal(StatusCodes.Status403Forbidden,
+            Assert.IsType<ObjectResult>(await RunFiltersAsync(filters, TestIdentity.User(9, "fiber-viewer", "analyst", [], [], []))).StatusCode);
+
+        var incident = SampleDetail().Incident;
+        var record = new FiberIncidentBoardRecord(incident,
+            [new IncidentSection(3, incident.Id, "SPAN-1", "Span 1", "S1", "S2",
+                "{\"type\":\"LineString\",\"coordinates\":[[-92.2,34.8],[-92.1,34.9]]}",
+                100, "DAMAGED", null, null, "revision-1")], []);
+        var store = new StubIncidentStore { BoardRecords = [record] };
+        var controller = await CreateControllerAsync(viewer, incidents: store);
+
+        var result = Assert.IsType<OkObjectResult>(await controller.GetActiveBoard(CancellationToken.None));
+        var board = Assert.IsType<FiberIncidentBoardResponse>(result.Value);
+        Assert.Equal(1, board.Totals.ActiveIncidentCount);
+        Assert.Equal(1, board.Totals.UniqueActiveSpanCount);
+        Assert.Equal("SPAN-1", Assert.Single(board.SpanOverlays).GisSpanId);
+    }
+
+    [Fact]
+    public async Task CrewAndAdditionalRouteMutationsRequireManageActionAndOfflineGisDoesNotWrite()
+    {
+        foreach (var method in new[]
+                 {
+                     nameof(FiberIncidentsController.CreateCrewIdentity),
+                     nameof(FiberIncidentsController.AssignCrew),
+                     nameof(FiberIncidentsController.RecordCrewMilestone),
+                     nameof(FiberIncidentsController.AddRoute),
+                     nameof(FiberIncidentsController.RestoreRange),
+                     nameof(FiberIncidentsController.AddNote),
+                 })
+        {
+            var filters = FiltersFor(method);
+            Assert.Equal(StatusCodes.Status403Forbidden,
+                Assert.IsType<ObjectResult>(await RunFiltersAsync(filters, PageViewer())).StatusCode);
+            Assert.Null(await RunFiltersAsync(filters, PageViewer("fiber.incidents.manage")));
+        }
+
+        var store = new StubIncidentStore();
+        var controller = await CreateControllerAsync(Creator("fiber.incidents.manage"), incidents: store);
+        var result = Assert.IsType<ObjectResult>(await controller.AddRoute(
+            7, new AdditionalIncidentRouteRequest { StartSpliceId = "S1", EndSpliceId = "S2" }, CancellationToken.None));
+        Assert.Equal(StatusCodes.Status503ServiceUnavailable, result.StatusCode);
+    }
+
+    [Fact]
+    public async Task ResponseMutationValidationReturns422BeforePersistence()
+    {
+        var controller = await CreateControllerAsync(Creator("fiber.incidents.manage"));
+
+        Assert.IsType<UnprocessableEntityObjectResult>(await controller.CreateCrewIdentity(
+            new CreateIncidentCrewIdentityRequest { CrewType = "UNKNOWN", CrewName = "Crew" }, CancellationToken.None));
+        Assert.IsType<UnprocessableEntityObjectResult>(await controller.AssignCrew(
+            7, new AssignIncidentCrewRequest { CrewIdentityId = -1 }, CancellationToken.None));
+        Assert.IsType<UnprocessableEntityObjectResult>(await controller.RecordCrewMilestone(
+            7, 1, new CrewMilestoneRequest { Milestone = "UNKNOWN", MilestoneAt = "2026-12-15T10:00:00Z" }, CancellationToken.None));
+        Assert.IsType<UnprocessableEntityObjectResult>(await controller.RestoreRange(
+            7, new RestoreIncidentRangeRequest { RouteSnapshotId = 1, StartSpliceId = " ", EndSpliceId = "SPL-2" }, CancellationToken.None));
+        Assert.IsType<UnprocessableEntityObjectResult>(await controller.AddNote(
+            7, new IncidentNoteRequest { Body = "  " }, CancellationToken.None));
+
+        var disconnectedProvider = new StubNetworkProvider
+        {
+            TraceResult = FiberNetworkResult<FiberNetworkRoute>.Failed(FiberNetworkFailure.Disconnected, "route_disconnected"),
+        };
+        var disconnectedController = await CreateControllerAsync(
+            Creator("fiber.incidents.manage"), provider: disconnectedProvider);
+        Assert.IsType<UnprocessableEntityObjectResult>(await disconnectedController.AddRoute(
+            7, new AdditionalIncidentRouteRequest { StartSpliceId = "S1", EndSpliceId = "S2" }, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task IncidentUpdateActionsRequireOnlyTheDedicatedSendGrant()
+    {
+        foreach (var method in new[]
+                 {
+                     nameof(FiberIncidentsController.GetCommunications),
+                     nameof(FiberIncidentsController.CreateCommunication),
+                     nameof(FiberIncidentsController.UpdateCommunication),
+                     nameof(FiberIncidentsController.SendCommunication),
+                 })
+        {
+            var filters = FiltersFor(method);
+            Assert.Equal(StatusCodes.Status403Forbidden,
+                Assert.IsType<ObjectResult>(await RunFiltersAsync(filters, PageViewer())).StatusCode);
+            var sender = PageViewer("fiber.incidents.communications.send");
+            Assert.Null(await RunFiltersAsync(filters, sender));
+        }
+    }
+
+    [Fact]
+    public async Task CloseAndArtifactRetryRequireCloseGrantWhileHistoryAndDownloadRequirePage()
+    {
+        foreach (var method in new[]
+                 {
+                     nameof(FiberIncidentsController.Close),
+                     nameof(FiberIncidentsController.RetryKmz),
+                 })
+        {
+            var filters = FiltersFor(method);
+            Assert.Equal(StatusCodes.Status403Forbidden,
+                Assert.IsType<ObjectResult>(await RunFiltersAsync(filters, PageViewer())).StatusCode);
+            Assert.Null(await RunFiltersAsync(filters, PageViewer("fiber.incidents.close")));
+        }
+
+        Assert.Null(await RunFiltersAsync(FiltersFor(nameof(FiberIncidentsController.GetHistory)), PageViewer()));
+        Assert.Null(await RunFiltersAsync(FiltersFor(nameof(FiberIncidentsController.DownloadKmz)), PageViewer()));
+    }
+
+    [Fact]
+    public async Task CloseRequiresUnresolvedConfirmationAndReasonAndUnavailableKmzReturnsConflict()
+    {
+        var store = new StubIncidentStore
+        {
+            ExistingDetail = SampleDetail() with
+            {
+                Sections = [new IncidentSection(1, 7, "SPAN-1", "Span 1", "S1", "S2", "{}", null, "DAMAGED", null, null, null)],
+            },
+            Artifact = new IncidentArtifact(1, 7, "KMZ", "UNAVAILABLE", "application/vnd.google-earth.kmz",
+                "fiber-incident-7.kmz", null, null, null, null, null),
+        };
+        var controller = await CreateControllerAsync(Creator("fiber.incidents.close"), incidents: store);
+
+        var notConfirmed = Assert.IsAssignableFrom<ObjectResult>(await controller.Close(7,
+            new CloseFiberIncidentRequest { ConfirmUnrestored = false }, CancellationToken.None));
+        Assert.Equal(StatusCodes.Status409Conflict, notConfirmed.StatusCode);
+        var missingReason = Assert.IsType<UnprocessableEntityObjectResult>(await controller.Close(7,
+            new CloseFiberIncidentRequest { ConfirmUnrestored = true }, CancellationToken.None));
+        Assert.Equal(StatusCodes.Status422UnprocessableEntity, missingReason.StatusCode);
+
+        var unavailable = Assert.IsAssignableFrom<ObjectResult>(await controller.DownloadKmz(7, CancellationToken.None));
+        Assert.Equal(StatusCodes.Status409Conflict, unavailable.StatusCode);
+    }
+
+    [Fact]
+    public async Task CommunicationRoutesRequireIncidentSendActionWithoutOperationalEmailPage()
+    {
+        foreach (var method in new[]
+                 {
+                     nameof(FiberIncidentsController.GetCommunications),
+                     nameof(FiberIncidentsController.CreateCommunication),
+                     nameof(FiberIncidentsController.UpdateCommunication),
+                     nameof(FiberIncidentsController.SendCommunication),
+                 })
+        {
+            var filters = FiltersFor(method);
+            Assert.Equal(StatusCodes.Status403Forbidden,
+                Assert.IsType<ObjectResult>(await RunFiltersAsync(filters, PageViewer())).StatusCode);
+            Assert.Null(await RunFiltersAsync(filters, PageViewer("fiber.incidents.communications.send")));
+        }
+    }
+
+    [Fact]
+    public async Task NetworkLayerRejectsInvalidBoundsAndReturnsFreshnessHeaders()
+    {
+        var provider = new StubNetworkProvider
+        {
+            LayerResult = FiberNetworkResult<FiberNetworkLayer>.Success(new FiberNetworkLayer(
+                "{\"type\":\"FeatureCollection\",\"features\":[]}",
+                "fiber-span",
+                "Fiber spans",
+                "revision-3",
+                new DateTime(2026, 12, 15, 20, 0, 0, DateTimeKind.Utc))),
+        };
+        var controller = await CreateControllerAsync(PageViewer(), provider: provider);
+
+        Assert.IsType<UnprocessableEntityObjectResult>(await controller.GetNetworkLayer("NaN,34,-92,35", CancellationToken.None));
+        Assert.Equal(0, provider.LayerCalls);
+
+        var result = Assert.IsType<ContentResult>(await controller.GetNetworkLayer("-93,34,-92,35", CancellationToken.None));
+        Assert.Equal("application/geo+json", result.ContentType);
+        Assert.Equal(provider.LayerResult.Value!.GeoJson, result.Content);
+        Assert.Equal("revision-3", controller.Response.Headers["X-Source-Revision"]);
+        Assert.Equal(provider.LayerResult.Value.RetrievedAtUtc.ToString("O"), controller.Response.Headers["X-Source-Retrieved-At"]);
+        Assert.Equal(1, provider.LayerCalls);
+
+        var unavailable = new StubNetworkProvider
+        {
+            LayerResult = FiberNetworkResult<FiberNetworkLayer>.Failed(FiberNetworkFailure.Unavailable, "gis_unavailable"),
+        };
+        var offlineController = await CreateControllerAsync(PageViewer(), provider: unavailable);
+        var offline = Assert.IsType<ObjectResult>(await offlineController.GetNetworkLayer("-93,34,-92,35", CancellationToken.None));
+        Assert.Equal(StatusCodes.Status503ServiceUnavailable, offline.StatusCode);
+    }
+
+    private static CreateFiberIncidentRequest ValidRequest(string startedAt = "2026-12-15T08:00:00-06:00") => new()
+    {
+        StartedAt = startedAt,
+        ALocation = "North Substation",
+        ZLocation = "River Crossing",
+        StartSpliceId = "SPLICE-A",
+        EndSpliceId = "SPLICE-B",
+        OnSiteContactName = "NOC Operator",
+        OnSiteContactPhone = "501-555-0101",
+        CircuitIds = [],
+        InitialCrews = [],
+    };
+
+    private static FiberIncidentDetail SampleDetail() => new(
+        new FiberIncident(7, "ACTIVE", DateTime.UtcNow, "A", "B", "S1", "S2", "Contact", null, "noc@example.com",
+            "PENDING", null, null, null, null, null, DateTime.UtcNow, 9, DateTime.UtcNow, null, null),
+        [], [], [], [], [], [], []);
+
+    private static AuthenticatedUser PageViewer(params string[] actions) => TestIdentity.User(
+        9, "fiber-viewer", "analyst", ["page.fiber-incidents"], actions, []);
+
+    private static AuthenticatedUser Creator(params string[] actions) => TestIdentity.User(
+        9, "fiber-creator", "analyst", ["page.fiber-incidents"],
+        actions.Length == 0 ? ["fiber.incidents.create"] : actions, []);
+
+    private static async Task<FiberIncidentsController> CreateControllerAsync(
+        AuthenticatedUser user,
+        StubNetworkProvider? provider = null,
+        StubIncidentStore? incidents = null,
+        StubDirectoryStore? directories = null)
+    {
+        provider ??= new StubNetworkProvider();
+        directories ??= new StubDirectoryStore();
+        var incidentStore = incidents ?? new StubIncidentStore();
+        var incidentCommands = new FiberIncidentCommands(incidentStore, provider, directories);
+        var context = await AuthenticatedContextAsync(user, "/api/v1/fiber-incidents");
+        var controller = new FiberIncidentsController(
+            incidentCommands,
+            new FiberIncidentBoardQueries(incidentStore, provider),
+            new FiberIncidentResponseCommands(incidentStore, provider),
+            new FiberIncidentTimelineCommands(incidentStore),
+            new IncidentCommunicationCommands(incidentStore, directories, new StubIncidentEmailSender()),
+            new FiberIncidentClosureCommands(incidentStore, new StubArtifactWriter(), provider),
+            new SettingsReferenceDirectoryCommands(directories),
+            provider)
+        {
+            ControllerContext = new ControllerContext { HttpContext = context },
+        };
+        return controller;
+    }
+
+    private static async Task<IActionResult?> RunFiltersAsync(
+        IEnumerable<IAuthorizationFilter> filters,
+        AuthenticatedUser user)
+    {
+        var context = await AuthenticatedContextAsync(user, "/api/v1/fiber-incidents");
+        var authorization = new AuthorizationFilterContext(
+            new ActionContext(context, new RouteData(), new ActionDescriptor()), []);
+        foreach (var filter in filters) filter.OnAuthorization(authorization);
+        return authorization.Result;
+    }
+
+    private static async Task<DefaultHttpContext> AuthenticatedContextAsync(AuthenticatedUser user, string path)
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Path = path;
+        context.Request.Headers["Authorization"] = "Bearer test-token";
+        var middleware = new SessionAuthenticationMiddleware(
+            _ => Task.CompletedTask,
+            NullLogger<SessionAuthenticationMiddleware>.Instance);
+        await middleware.InvokeAsync(context, new StubSessionResolver(user));
+        return context;
+    }
+
+    private static IAuthorizationFilter[] FiltersFor(string methodName) =>
+        typeof(FiberIncidentsController).GetCustomAttributes(inherit: true)
+            .Concat(typeof(FiberIncidentsController).GetMethod(methodName)!.GetCustomAttributes(inherit: true))
+            .OfType<IAuthorizationFilter>()
+            .ToArray();
+
+    private sealed class StubSessionResolver(AuthenticatedUser user) : IUserSessionResolver
+    {
+        public Task<AuthenticatedUser?> ResolveAsync(string token, CancellationToken cancellationToken) =>
+            Task.FromResult<AuthenticatedUser?>(user);
+    }
+
+    private sealed class StubNetworkProvider : IFiberNetworkProvider
+    {
+        public FiberNetworkResult<FiberNetworkRoute> TraceResult { get; init; } =
+            FiberNetworkResult<FiberNetworkRoute>.Failed(FiberNetworkFailure.Unavailable, "not_verified");
+        public FiberNetworkResult<FiberNetworkLayer> LayerResult { get; init; } =
+            FiberNetworkResult<FiberNetworkLayer>.Failed(FiberNetworkFailure.Unavailable, "not_verified");
+        public int LayerCalls { get; private set; }
+        public int TraceCalls { get; private set; }
+
+        public Task<FiberNetworkResult<FiberNetworkRoute>> TraceRouteAsync(FiberRouteQuery query, CancellationToken cancellationToken)
+        {
+            TraceCalls++;
+            return Task.FromResult(TraceResult);
+        }
+
+        public Task<FiberNetworkResult<FiberNetworkLayer>> GetLayerAsync(FiberNetworkBounds bounds, CancellationToken cancellationToken)
+        {
+            LayerCalls++;
+            return Task.FromResult(LayerResult);
+        }
+
+        public IReadOnlyList<FiberNetworkLinkStatus> GetLinkStatuses() => [];
+    }
+
+    private sealed class StubIncidentEmailSender : IIncidentOperationalEmailSender
+    {
+        public Task<IncidentEmailDeliveryResult> SendAsync(
+            NocIfc.Application.Features.OperationalEmail.OperationalEmailSendInput input,
+            int actorUserId,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(new IncidentEmailDeliveryResult("FAILED", null, null, null, "fixture failure"));
+    }
+
+    private sealed class StubArtifactWriter : IFiberIncidentArtifactWriter
+    {
+        public IncidentArtifact BuildKmz(FiberIncidentDetail incident) =>
+            new(0, incident.Incident.Id, "KMZ", "UNAVAILABLE", "application/vnd.google-earth.kmz",
+                $"fiber-incident-{incident.Incident.Id}.kmz", null, null, null, DateTime.UtcNow, null);
+    }
+
+    private sealed class StubIncidentStore : IFiberIncidentStore
+    {
+        public int CreateCount { get; private set; }
+        public FiberIncidentDetail? ExistingDetail { get; init; }
+        public IReadOnlyList<FiberIncidentBoardRecord> BoardRecords { get; init; } = [];
+        public IncidentArtifact? Artifact { get; init; }
+        public FiberIncident? CreatedIncident { get; private set; }
+        public IncidentRouteSnapshot? CreatedRoute { get; private set; }
+        public AuthenticatedUser? Actor { get; private set; }
+
+        public Task<FiberIncidentDetail?> GetAsync(int incidentId, CancellationToken cancellationToken) =>
+            Task.FromResult(ExistingDetail);
+
+        public Task<IReadOnlyList<FiberIncidentBoardRecord>> GetActiveBoardAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(BoardRecords);
+
+        public Task<IReadOnlyList<IncidentCrewIdentity>> GetCrewIdentitiesAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<IncidentCrewIdentity>>([]);
+
+        public Task<IncidentCrewIdentity> CreateCrewIdentityAsync(IncidentCrewIdentity crew, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task<FiberIncidentDetail> AssignCrewAsync(int incidentId, int crewIdentityId, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task<FiberIncidentDetail> UpdateCrewMilestoneAsync(int incidentId, int assignmentId, string milestone, DateTime milestoneAtUtc, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task<FiberIncidentDetail> AddRouteAsync(int incidentId, IncidentRouteSnapshot route, FiberNetworkRoute networkRoute, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task<FiberIncidentDetail> RestoreRangeAsync(int incidentId, int routeSnapshotId, string startSpliceId, string endSpliceId, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task<FiberIncidentDetail> AddNoteAsync(int incidentId, string body, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task<IReadOnlyList<IncidentCommunicationDetail>> GetCommunicationsAsync(int incidentId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<IncidentCommunicationDetail>>([]);
+
+        public Task<IncidentCommunicationDetail?> GetCommunicationAsync(int incidentId, int communicationId, CancellationToken cancellationToken) =>
+            Task.FromResult<IncidentCommunicationDetail?>(null);
+
+        public Task<IncidentCommunicationDetail> CreateCommunicationAsync(IncidentCommunication communication, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task<IncidentCommunicationDetail> UpdateCommunicationAsync(int incidentId, IncidentCommunication communication, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task<IReadOnlyList<IncidentCommunicationDelivery>> BeginCommunicationSendAsync(int incidentId, int communicationId, IReadOnlyList<IncidentCommunicationDelivery> deliveries, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task<IncidentCommunicationDetail> CompleteCommunicationDeliveryAsync(int incidentId, int communicationId, int communicationDeliveryId, string status, int? operationalEmailId, int? deliveryId, DateTime? sentAtUtc, string? failureDetail, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task<IReadOnlyList<FiberIncident>> GetHistoryAsync(int? beforeId, int limit, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<FiberIncident>>([]);
+
+        public Task<IncidentArtifact?> GetArtifactAsync(int incidentId, CancellationToken cancellationToken) =>
+            Task.FromResult(Artifact);
+
+        public Task<FiberIncidentDetail> CloseIncidentAsync(int incidentId, DateTime expectedUpdatedAtUtc, bool confirmUnrestored, string? closureReason, string closureBrief, DateTime closedAtUtc, IncidentArtifact artifact, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task<IncidentArtifact> SaveArtifactRetryAsync(int incidentId, IncidentArtifact artifact, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task RecordArtifactRetryUnavailableAsync(int incidentId, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task<FiberIncidentDetail> CreateAsync(
+            FiberIncident incident,
+            IReadOnlyList<IncidentCircuitSnapshot> circuits,
+            IReadOnlyList<IncidentCrewIdentity> initialCrewIdentities,
+            IncidentRouteSnapshot initialRoute,
+            FiberNetworkRoute? route,
+            AuthenticatedUser actor,
+            CancellationToken cancellationToken)
+        {
+            CreateCount++;
+            CreatedIncident = incident;
+            CreatedRoute = initialRoute;
+            Actor = actor;
+            return Task.FromResult(new FiberIncidentDetail(incident, [initialRoute], [], [], [], circuits, [], []));
+        }
+    }
+
+    private sealed class StubDirectoryStore : ISettingsReferenceDirectoryStore
+    {
+        public IReadOnlyList<FiberEmailContactEntry> FiberContacts { get; init; } = [];
+        public IReadOnlyList<NetworkOrderCircuitEntry> NetworkOrders { get; init; } = [];
+
+        public Task<IReadOnlyList<FiberEmailContactEntry>> GetFiberAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(FiberContacts);
+        public Task<IReadOnlyList<FiberEmailContactEntry>> ReplaceFiberAsync(IReadOnlyList<FiberEmailContactValue> contacts, int actorUserId, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<OnpageEmailContactEntry>> GetOnpageAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<OnpageEmailContactEntry>>([]);
+        public Task<IReadOnlyList<OnpageEmailContactEntry>> ReplaceOnpageAsync(IReadOnlyList<OnpageEmailContactValue> contacts, int actorUserId, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<NetworkOrderCircuitEntry>> GetNetworkOrdersAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(NetworkOrders);
+        public Task<IReadOnlyList<NetworkOrderCircuitEntry>> ReplaceNetworkOrdersAsync(IReadOnlyList<NetworkOrderCircuitValue> records, int actorUserId, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+    }
+}

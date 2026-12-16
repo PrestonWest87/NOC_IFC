@@ -11,6 +11,8 @@ import api, { getApiErrorMessage } from "../../utils/api";
 import { toast } from "../../utils/toast";
 import { LEVEL_FILL, p1SiteCount, type Json } from "./geo";
 import type { RegionalData } from "./useRegionalData";
+import { AI_OFF, EMAIL_OFF, useIntegrations } from "../../hooks/useSystemStatus";
+import { AiOffState } from "../../components/AiOffState";
 
 const TOOLTIP = { contentStyle: { background: "var(--bg-card)", border: "1px solid var(--border-primary)", borderRadius: 4, fontSize: 12, color: "var(--text-primary)" } };
 const LEGEND = { wrapperStyle: { fontSize: 11, color: "var(--text-secondary)" } };
@@ -21,6 +23,7 @@ type Slice = { name: string; value: number };
 export function ExecutiveTab({ data, briefing, setBriefing, canGenerate, canSendEmail }: {
   data: RegionalData; briefing: string | null; setBriefing: (brief: string) => void; canGenerate: boolean; canSendEmail: boolean;
 }) {
+  const { ai } = useIntegrations();
   const { analytics, affectedSites } = data;
   const totalSites = analytics?.total_sites || 0;
   const atRisk = analytics?.at_risk_sites || 0;
@@ -48,7 +51,7 @@ export function ExecutiveTab({ data, briefing, setBriefing, canGenerate, canSend
   if (!analytics) {
     return data.locationsLoading || data.compileLoading
       ? <Skeleton className="h-96" />
-      : <EmptyState icon={CheckCircle2} title="No analytics yet" description={data.sites.length ? "Regional analytics are compiling." : "No monitored locations match the current filters."} />;
+      : <EmptyState icon={CheckCircle2} title="No analytics yet" description={data.sites.length ? "Regional analytics are compiling." : "No monitored locations to show. None have been added yet, or the facility filters on the Geospatial overlay hide them all."} />;
   }
 
   return (
@@ -66,9 +69,10 @@ export function ExecutiveTab({ data, briefing, setBriefing, canGenerate, canSend
 
       <Panel title={<span className="inline-flex items-center gap-2"><Sparkles className="size-4 text-accent-cyan" aria-hidden />AI executive weather briefing</span>}
         description="Synthesized from the current exposure analytics"
-        action={canGenerate && <Button size="sm" icon={Sparkles} loading={generate.isPending} onClick={() => generate.mutate()}>{briefing ? "Regenerate" : "Generate briefing"}</Button>}>
+        action={canGenerate && <Button size="sm" icon={Sparkles} loading={generate.isPending} disabled={!ai} title={ai ? undefined : AI_OFF} onClick={() => generate.mutate()}>{briefing ? "Regenerate" : "Generate briefing"}</Button>}>
         {briefing
           ? <div className="max-w-[900px] text-[13px] leading-6 text-fg-secondary [&_h2]:text-fg [&_h3]:text-fg [&_strong]:text-fg"><MarkdownContent content={briefing} /></div>
+          : !ai ? <AiOffState inline />
           : <p className="text-xs text-fg-muted">{canGenerate ? "Generate a briefing to synthesize the current telemetry." : "No briefing has been generated in this session."}</p>}
       </Panel>
 
@@ -154,6 +158,7 @@ function MatrixTable({ title, rows: raw }: { title: string; rows: Json }) {
 
 /** Server-built executive SitRep: KPIs, the briefing (if generated), and analyst notes. */
 function SitrepForm({ data, briefing, p1AtRisk }: { data: RegionalData; briefing: string | null; p1AtRisk: number }) {
+  const { email } = useIntegrations();
   const [to, setTo] = useState("");
   const [notes, setNotes] = useState("");
   const send = useMutation({
@@ -171,7 +176,7 @@ function SitrepForm({ data, briefing, p1AtRisk }: { data: RegionalData; briefing
       <form className="grid max-w-3xl gap-3" onSubmit={(event: FormEvent) => { event.preventDefault(); send.mutate(); }}>
         <Field label="Recipients" hint="Separate multiple addresses with commas."><Input value={to} onChange={e => setTo(e.target.value)} placeholder="leadership@example.com" required /></Field>
         <Field label="Analyst notes" hint="Optional context or instructions."><Textarea rows={3} value={notes} onChange={e => setNotes(e.target.value)} /></Field>
-        <Button type="submit" variant="primary" icon={Send} loading={send.isPending} disabled={!to.trim()} className="justify-self-start">Send SitRep</Button>
+        <Button type="submit" variant="primary" icon={Send} loading={send.isPending} disabled={!to.trim() || !email} title={email ? undefined : EMAIL_OFF} className="justify-self-start">Send SitRep</Button>
       </form>
     </Panel>
   );

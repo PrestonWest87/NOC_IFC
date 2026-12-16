@@ -74,6 +74,7 @@ export const PAGE_PERMISSION_IDS: Record<string, string> = {
   "Reporting & Briefings": "page.reporting",
   "Operational Email": "page.operational-email",
   "Resource Allocation": "page.resources",
+  "Fiber Incident Console": "page.fiber-incidents",
   "Settings & Admin": "page.admin",
   "Keyword Analysis": "page.keyword-analysis",
 };

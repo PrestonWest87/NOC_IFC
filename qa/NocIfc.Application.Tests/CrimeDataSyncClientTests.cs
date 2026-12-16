@@ -170,6 +170,15 @@ public sealed class CrimeDataSyncClientTests
             Task.FromResult(new ElasticClientSettings("", "", true, "", 15, 500));
         public Task SaveAsync(OperationalIntegrationSettingsUpdate update, int actorUserId, CancellationToken cancellationToken) =>
             Task.CompletedTask;
+
+        public Task<GisLinkSettingsStorage> GetGisLinkSettingsAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(new GisLinkSettingsStorage(null, false));
+
+        public Task<string?> GetGisCredentialJsonAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<string?>(null);
+
+        public Task SaveGisLinkSettingsAsync(string linksJson, string? credentialJson, bool credentialProvided, string updatedBy, int actorUserId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 
     private sealed class StubEmailSender : IEmailSender

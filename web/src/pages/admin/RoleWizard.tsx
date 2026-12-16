@@ -16,6 +16,7 @@ const GROUP_PAGES: Record<string, string> = {
   "Shift Logbook": "page.shift-logbook",
   "Resource Allocation": "page.resources",
   "Operational Email": "page.operational-email",
+  "Fiber Incident Console": "page.fiber-incidents",
   "Reports and Email": "page.reporting",
   "Risk Operations": "page.dashboards",
   "Application Settings": "page.admin",

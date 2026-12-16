@@ -103,7 +103,7 @@ public sealed class SqliteDailyBriefingStore(SqliteConnectionFactory connections
             command.CommandText = """
                 SELECT provider, service, title
                 FROM cloud_outages
-                WHERE updated_at >= $start AND updated_at < $end
+                WHERE updated_at >= $start AND updated_at < $end AND is_maintenance = 0
                 LIMIT 15
                 """;
             command.Parameters.AddWithValue("$start", FormatDate(startUtc));

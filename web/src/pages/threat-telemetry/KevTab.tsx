@@ -42,6 +42,12 @@ function dueLabel(days: number | null): { text: string; tone: Tone } {
 }
 
 /** CISA known exploited vulnerabilities added in the last 30 days. */
+/** CISA catalog dates are calendar days ("2026-12-10"); format them as such, not as UTC instants (which read a day early in Chicago). */
+function calendarDate(value?: string | null) {
+  const match = value?.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—";
+}
+
 export function KevTab({ canSync }: { canSync: boolean }) {
   const query = useQuery({
     queryKey: ["cves", 30],
@@ -116,7 +122,7 @@ export function KevTab({ canSync }: { canSync: boolean }) {
                           <Td className="font-mono font-semibold whitespace-nowrap text-accent-cyan">{kev.cve_id}</Td>
                           <Td className="text-fg">{[kev.vendor, kev.product].filter(Boolean).join(" · ")}</Td>
                           <Td className="max-w-[280px] truncate" title={kev.vulnerability_name}>{kev.vulnerability_name}</Td>
-                          <Td className="whitespace-nowrap">{kev.date_added?.slice(0, 10) ?? "—"}</Td>
+                          <Td className="whitespace-nowrap">{calendarDate(kev.date_added)}</Td>
                           <Td><Badge tone={due.tone}>{due.text}</Badge></Td>
                         </tr>
                         {open && (

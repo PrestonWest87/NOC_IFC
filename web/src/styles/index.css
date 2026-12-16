@@ -143,3 +143,15 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* MapLibre popups in the theme's card colors; the extra class outranks maplibre-gl.css, which loads later. */
+.maplibregl-popup .maplibregl-popup-content {
+  background: var(--bg-card);
+  color: var(--text-primary);
+  border: 1px solid var(--border-primary);
+  border-radius: 4px;
+  padding: 10px 28px 10px 12px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+}
+.maplibregl-popup .maplibregl-popup-close-button { color: var(--text-muted); font-size: 16px; padding: 2px 6px; }
+.maplibregl-popup-anchor-bottom .maplibregl-popup-tip { border-top-color: var(--border-primary); }

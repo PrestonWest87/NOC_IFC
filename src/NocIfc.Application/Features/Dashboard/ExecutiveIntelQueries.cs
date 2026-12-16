@@ -351,15 +351,24 @@ public sealed class ExecutiveIntelQueries(
                 now.Date, cyberScore.Value, physicalScore.Value, baselineCyber, baselinePhysical, cancellationToken);
         }
 
+        var physicalCisLine = physicalScore is { } availablePhysicalPoints && physicalLevel is not null
+            ? CisLine(availablePhysicalPoints, physicalLevel, physicalCriticality, physicalLethality,
+                systemCountermeasures, networkCountermeasures, scoringMode == "hybrid" ? globalOffset : 0)
+            : "CIS severity unavailable";
+        var cyberCisLine = cyberScore is { } availableCyberPoints && cyberLevel is not null
+            ? CisLine(availableCyberPoints, cyberLevel, cyberCriticality, cyberLethality,
+                systemCountermeasures, networkCountermeasures, scoringMode == "hybrid" ? globalOffset : 0)
+            : "CIS severity unavailable";
+
         return new ExecutiveIntelReport(
             FormatCentralTime(now),
             overallLevel,
             physicalLevel,
             FormatAssessment("Global Physical", physicalAssessment,
-                physicalScore is null ? "C/L/S/N unavailable" : $"C={physicalCriticality} L={physicalLethality} S={systemCountermeasures} N={networkCountermeasures}; {personCrimes} person, {propertyCrimes} property crimes; {highCriticalPhysicalGroups} high/critical and {watchPhysicalGroups} watch groups; {inputs.ActiveWarningCount} warnings"),
+                $"{physicalCisLine} | {personCrimes} violent, {propertyCrimes} property, {purePhysical.Count} OSINT, {highCriticalPhysicalGroups} high/critical and {watchPhysicalGroups} watch groups; {inputs.ActiveWarningCount} warnings"),
             cyberLevel,
             FormatAssessment("Global Cyber", cyberAssessment,
-                cyberScore is null ? "C/L/S/N unavailable" : $"C={cyberCriticality} L={cyberLethality} S={systemCountermeasures} N={networkCountermeasures}; {pureCyber.Count} high/critical groups; {kevCount} KEVs; {cveCount} current CVEs"),
+                $"{cyberCisLine} | {pureCyber.Count} threats, {criticalIcsCount} high/critical ICS advisories; {kevCount} KEVs; {cveCount} current CVEs"),
             cyberScore,
             classifiedCrimes,
             pureCyber,
@@ -642,6 +651,15 @@ public sealed class ExecutiveIntelQueries(
         (value ?? "").Contains(term, StringComparison.OrdinalIgnoreCase);
 
     private static int ClampOverride(int? value) => Math.Clamp(value ?? 0, 1, 5);
+
+    /// <summary>The CIS severity spelled out: signed score, level, and the terms that produce it.</summary>
+    internal static string CisLine(int score, string level, int criticality, int lethality, int system, int network, int offset)
+    {
+        var offsetText = offset == 0 ? "" : $" {(offset > 0 ? "+" : "−")} offset {Math.Abs(offset)}";
+        return $"**CIS severity {Signed(score)} ({level})** on a −8 to +8 scale = Criticality {criticality} + Lethality {lethality} − System countermeasures {system} − Network countermeasures {network}{offsetText}";
+    }
+
+    private static string Signed(int value) => value > 0 ? $"+{value}" : value < 0 ? $"−{-value}" : "0";
 
     private static string FormatCentralTime(DateTime utc)
     {

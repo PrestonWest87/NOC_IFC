@@ -11,6 +11,8 @@ import api, { getApiErrorMessage } from "../../utils/api";
 import { formatInChicago } from "../../utils/timezone";
 import { toast } from "../../utils/toast";
 import { BRIEFS_KEY } from "./briefs";
+import { AI_OFF, EMAIL_OFF, useIntegrations } from "../../hooks/useSystemStatus";
+import { AiOffState } from "../../components/AiOffState";
 
 type Progress = { stage?: string; status?: string; message?: string; percent?: number; processed_items?: number; total_items?: number };
 type Kind = "unified" | "global" | "internal" | "readiness";
@@ -96,6 +98,7 @@ export function BriefPanel({ kind, title, description, eyebrow, content, generat
   emptyMessage: string;
 }) {
   const generation = useBriefGeneration(kind);
+  const { ai } = useIntegrations();
   const { progress } = generation;
   const percent = Math.max(0, Math.min(100, progress?.percent ?? 0));
   const counted = progress && generation.config.mapStages.includes(progress.stage ?? "");
@@ -105,7 +108,7 @@ export function BriefPanel({ kind, title, description, eyebrow, content, generat
       <Panel
         title={<>{eyebrow && <span className="mb-1.5 block text-[10px] font-semibold tracking-[.14em] text-accent-cyan uppercase">{eyebrow}</span>}{title}</>}
         description={description}
-        action={canGenerate && <Button size="sm" icon={RefreshCw} loading={generation.running} onClick={generation.start}>{generation.running ? "Generating" : "Regenerate"}</Button>}
+        action={canGenerate && <Button size="sm" icon={RefreshCw} loading={generation.running} disabled={!ai} title={ai ? undefined : AI_OFF} onClick={generation.start}>{generation.running ? "Generating" : "Regenerate"}</Button>}
       >
         {generation.running && (
           <div className="mb-4 grid gap-1.5 rounded-sm border border-line bg-canvas/50 p-3">
@@ -130,7 +133,7 @@ export function BriefPanel({ kind, title, description, eyebrow, content, generat
               <MarkdownContent content={content} />
             </div>
           </>
-        ) : !generation.running && <EmptyState title="No brief yet" description={emptyMessage} />}
+        ) : !generation.running && (ai ? <EmptyState title="No brief yet" description={emptyMessage} /> : <AiOffState />)}
       </Panel>
       {canBroadcast && broadcastEndpoint && content && <BroadcastForm endpoint={broadcastEndpoint} label={generation.config.label} />}
     </div>
@@ -140,6 +143,7 @@ export function BriefPanel({ kind, title, description, eyebrow, content, generat
 /** Email the current brief to one or more recipients (server-side formatting). */
 function BroadcastForm({ endpoint, label }: { endpoint: string; label: string }) {
   const [email, setEmail] = useState("");
+  const { email: emailOn } = useIntegrations();
   const send = useMutation({
     mutationFn: () => api.post<{ status?: string; message?: string }>(endpoint, { email }).then(r => r.data),
     onSuccess: data => data.status === "ok"
@@ -153,7 +157,7 @@ function BroadcastForm({ endpoint, label }: { endpoint: string; label: string })
         <Field label="Recipients" hint="Separate multiple addresses with commas." className="flex-1">
           <Input value={email} onChange={e => setEmail(e.target.value)} placeholder="noc@example.com" autoComplete="email" required />
         </Field>
-        <Button type="submit" variant="primary" icon={Send} loading={send.isPending} disabled={!email.trim()} className="sm:mb-[22px]">Send</Button>
+        <Button type="submit" variant="primary" icon={Send} loading={send.isPending} disabled={!email.trim() || !emailOn} title={emailOn ? undefined : EMAIL_OFF} className="sm:mb-[22px]">Send</Button>
       </form>
     </Panel>
   );

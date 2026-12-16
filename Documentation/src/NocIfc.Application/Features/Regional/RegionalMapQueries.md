@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Compiles the six-position Regional Grid response from authorized site rows, selected hazard feeds, and optional analytics.
+Compiles the six-position Regional Grid response from authorized site rows, selected hazard feeds, and optional analytics. It also builds the shared high-alert map layer from current Tornado Warning and Severe Thunderstorm Warning polygons, including county-derived geometry.
 
 ## Compile flow
 

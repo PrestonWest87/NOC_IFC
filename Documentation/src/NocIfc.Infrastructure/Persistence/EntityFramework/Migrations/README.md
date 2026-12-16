@@ -26,6 +26,11 @@ EF Core migrations are the only schema history on `dev` and `dev-c`; Alembic and
 | `*_ReplacePersonnelStatuses.cs` | Converts existing `ON_SITE` to `COMMITTED` and `RETURNING` to `AVAILABLE`, preserving site associations, then narrows the personnel CHECK. `Down` widens the CHECK; the preceding migration handles the reverse status mapping. |
 | `*_AddUserFavorites.cs` | Adds nullable `users.favorites` (TEXT, a JSON array of starred views) with plain `ADD COLUMN`. Generated unedited. `Down` drops the column. |
 | `*_AddArticleScoringAndSourceSync.cs` | Adds contextual article score/boost/provenance fields, feed reliability, Internal snapshot scoring details, and the latest RSS/CISA/crime sync-state table. Copies existing `articles.score` to `legacy_score` once; it does not run the separate historical rescore. |
+| `*_AddCloudMaintenanceWindow.cs` | Adds `cloud_outages.is_maintenance` (BOOLEAN NOT NULL, default `false`), `window_start`, and `window_end` (DATETIME) with plain `ADD COLUMN`. Generated unedited. `Down` drops the columns. |
+| `*_AddFiberIncidentGisSettings.cs` | Adds write-only GIS link/credential JSON and settings update metadata to `system_config`; no GIS request is made by the migration. |
+| `*_FiberIncidentCore.cs` | Creates incident, circuit/span/route/point snapshot, crew identity/assignment, and timeline tables with the documented cascade/restrict relationships and indexes. |
+| `*_AddFiberIncidentCommunications.cs` | Creates incident draft and company delivery-history tables; send outcomes link to the existing Operational Email records. |
+| `*_AddFiberIncidentArtifacts.cs` | Creates the one-per-incident/type archived artifact table for bounded KMZ bytes and integrity/provenance metadata. |
 | `*.Designer.cs`, `NocIfcDbContextModelSnapshot.cs` | EF-generated model snapshots used to compute the next migration. |
 | `alembic_20261125_0025.schema` | Embedded normalized snapshot of the Alembic schema; see [`SchemaSnapshot`](../SchemaSnapshot.md). |
 

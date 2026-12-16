@@ -161,6 +161,38 @@ public sealed class RegionalMapQueries(
         return result;
     }
 
+    public async Task<JsonObject> GetHighAlertWeatherWarningsAsync(CancellationToken cancellationToken)
+    {
+        var compiled = await CompileAsync(
+            new JsonObject
+            {
+                ["toggles"] = new JsonObject { ["warn"] = true, ["oos"] = true },
+                ["selected_events"] = new JsonArray("Tornado Warning", "Severe Thunderstorm Warning"),
+            },
+            Array.Empty<MonitoredLocationEntry>(),
+            cancellationToken);
+
+        var features = new JsonArray();
+        var layers = compiled[0] as JsonObject;
+        foreach (var layerName in new[] { "ar_warn", "oos_warn" })
+        {
+            if (layers?[layerName]?["features"] is not JsonArray layerFeatures)
+            {
+                continue;
+            }
+            foreach (var feature in layerFeatures)
+            {
+                features.Add(feature?.DeepClone());
+            }
+        }
+
+        return new JsonObject
+        {
+            ["type"] = "FeatureCollection",
+            ["features"] = features,
+        };
+    }
+
     private static string BuildCacheKey(
         JsonObject? toggles,
         IEnumerable<string> selectedEvents,

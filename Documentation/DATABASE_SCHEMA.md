@@ -2,9 +2,9 @@
 
 > **Schema authority:** EF Core migrations under `src/NocIfc.Infrastructure/Persistence/EntityFramework/Migrations/`, applied by the `migrate` service; baseline `Baseline_Alembic_20261125_0025` reproduces the retired Alembic head `20261125_0025`
 > **Active runtime:** C# API/Worker/Webhook over SQLite through raw-SQL stores in `NocIfc.Infrastructure.Persistence.Sqlite` and the EF Core model `NocIfcDbContext`
-> **Last aligned with dev-cis runtime:** 2026-12-10
+> **Last aligned with the dev-cis RBAC/CIS/ICM runtime:** 2026-12-15
 
-The table inventory and column names reflect the shared SQLite schema used by the C# runtime. EF migrations define the persisted schema. The EF entity model mirrors it, and the raw-SQL stores issue explicit SQL against the same tables.
+The table inventory and column names reflect the shared SQLite schema used by the C# runtime, including RBAC role-assignment and Fiber Incident state. EF migrations define the persisted schema. The EF entity model mirrors it, and the raw-SQL stores issue explicit SQL against the same tables.
 
 ---
 
@@ -22,7 +22,7 @@ The table inventory and column names reflect the shared SQLite schema used by th
 
 ## 1. Entity-Relationship Overview
 
-Most operational relationships are logical rather than enforced foreign keys. The account-session, recovery-request/token, account-audit, Operational Email, site-contact, role-assignment (`role_permissions`, `role_site_types`, `user_roles`), and Resource Management (`equipment`, `equipment_categories`, `personnel`, `resource_site_statuses`) tables declare database foreign keys; `scheduler_job_config` and legacy name-based relationships do not. The bundled SQLite library enforces declared foreign keys on the C# connections (see Section 6); application deletion/import paths still check and clean dependent rows themselves so callers get clear errors.
+Most operational relationships are logical rather than enforced foreign keys. The account-session, recovery-request/token, account-audit, Operational Email, site-contact, role-assignment (`role_permissions`, `role_site_types`, `user_roles`), Resource Management (`equipment`, `equipment_categories`, `personnel`, `resource_site_statuses`), and Fiber Incident child-snapshot/delivery/artifact tables declare database foreign keys; `scheduler_job_config` and legacy name-based relationships do not. The bundled SQLite library enforces declared foreign keys on the C# connections (see Section 6); application deletion/import paths still check and clean dependent rows themselves so callers get clear errors.
 
 The legacy ER diagram is conceptual: its `(FK→)` labels do not distinguish enforced constraints from logical joins. In particular, `user_weather_prefs.username`, and `extracted_iocs.article_id` are not SQL-enforced foreign keys; Section 6 lists the actual constraints.
 
@@ -380,6 +380,10 @@ A user's effective access is the union across their `user_roles`. Written by [`S
 | `resource_home_base_site_id` | Integer | YES | NULL | — | Resource Management home base (`monitored_locations.id`, logical reference with no FK); NULL means LR Campus. Reset to NULL when that site is removed. |
 | `readiness_brief` | Text | YES | NULL | — | Latest Resource Allocation readiness brief (Markdown), written only by a successful generation |
 | `readiness_brief_time` | DateTime | YES | NULL | — | When that brief was generated (UTC) |
+| `gis_links_json` | Text | YES | NULL | — | Up to two exact allowlisted GIS FeatureServer links with separate source-field mappings; links enable from valid configuration, no toggle |
+| `gis_credential_json` | Text | YES | NULL | — | Shared write-only credential payload; never returned or logged; token flow remains owner-confirmation gated |
+| `updated_at_utc` | DateTime | YES | NULL | — | Last GIS-settings update time |
+| `updated_by` | String | YES | NULL | — | GIS-settings editor username |
 
 > **Application convention:** Bootstrap inserts one `SystemConfig` row when the table is empty and application code normally reads the first row. The schema does not enforce singleton cardinality.
 
@@ -621,6 +625,9 @@ The Global Dashboards Operational trendlines. The `dashboard_metric_history` Wor
 | `updated_at` | DateTime | YES | — | YES | — |
 | `external_id` | String(255) | YES | NULL | Composite UNIQUE with `provider` | Stable source ID when the provider supplies one |
 | `status_code` | String(64) | YES | NULL | — | Structured provider incident status, used for Microsoft 365 |
+| `is_maintenance` | Boolean | NO | `False` | — | Provider maintenance notice, not an incident (`AddCloudMaintenanceWindow`) |
+| `window_start` | DateTime | YES | NULL | — | Maintenance window start (UTC), when the notice states one |
+| `window_end` | DateTime | YES | NULL | — | Maintenance window end (UTC); maintenance ended before the purge cutoff is deleted by the sync |
 
 ### 2.20 `bgp_anomalies` — BGP Hijack/Downtime Events
 
@@ -1065,7 +1072,7 @@ Resource Management equipment. The location is one of four kinds; equipment held
 | `name` | String(128) | NO | — | — |
 | `category` | String(32) | NO | — | Index; FK to `equipment_categories.key` `ON DELETE RESTRICT` (replaced the old CHECK on three fixed types) |
 | `status` | String(16) | NO | — | CHECK: `READY`, `DEPLOYED`, `MAINTENANCE`, `FAILED`, `UNAVAILABLE` (`NOT_READY` was removed by `RemoveEquipmentNotReady`; `FAILED`/`UNAVAILABLE` added by `AddEquipmentFailedUnavailable`) |
-| `status_description` | Text | NO | — | Reason for the status |
+| `status_description` | Text | NO | — | Reason for the status; empty string allowed for `READY` |
 | `location_kind` | String(16) | NO | `CAMPUS` (app) | CHECK: `CAMPUS` (the home base, see `system_config.resource_home_base_site_id`), `SITE`, `TECH`, `OFFSITE` |
 | `site_id` | Integer | YES | NULL | Index; FK to `monitored_locations.id` `ON DELETE RESTRICT`; set exactly when `location_kind = 'SITE'` |
 | `tech_id` | Integer | YES | NULL | Index; FK to `personnel.id` `ON DELETE RESTRICT`; set exactly when `location_kind = 'TECH'` |
@@ -1097,6 +1104,191 @@ The single current Resource Allocation status for a fiber site. It is deliberate
 | `status` | String(16) | NO | — | CHECK: `DOWN` (red), `GOOD` (green), `DEGRADED` (yellow, site degraded) |
 | `updated_at` | DateTime | NO | — | Last change (UTC) |
 | `updated_by` | String | YES | NULL | Username of the user who set it |
+
+### 2.50 `fiber_incidents` — Fiber Incident Lifecycle (21 columns)
+
+Incident root with original A/Z locations and splice endpoints, current lifecycle/route state, closure brief/reason, and actor timestamps. Written transactionally by [`SqliteFiberIncidentStore`](src/NocIfc.Infrastructure/Persistence/Sqlite/SqliteFiberIncidentStore.md).
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `id` | Integer | NO | Auto | Primary key |
+| `status` | String(16) | NO | — | `ACTIVE` or `CLOSED`; indexed |
+| `started_at_utc` | DateTime | NO | — | Operator-supplied UTC start time; indexed |
+| `a_location`, `z_location` | String(255) | NO | — | Original endpoint descriptions |
+| `start_splice_id`, `end_splice_id` | String(128) | NO | — | Original GIS splice identifiers |
+| `on_site_contact_name` | String(128) | NO | — | Contact name snapshot |
+| `on_site_contact_phone` | String(64) | YES | NULL | Optional single contact method |
+| `on_site_contact_email` | String(254) | YES | NULL | Optional single contact method |
+| `route_state` | String(16) | NO | — | `READY`, `PENDING`, `STALE`, or `UNAVAILABLE` |
+| `route_retrieved_at_utc`, `route_source_revision` | DateTime/String | YES | NULL | Initial route provenance |
+| `closure_reason` | String(2000) | YES | NULL | Required by application when unresolved spans remain |
+| `closure_brief` | String(20000) | YES | NULL | Deterministic factual close-out text |
+| `closure_brief_generated_at_utc` | DateTime | YES | NULL | Brief generation time |
+| `created_at_utc`, `created_by`, `updated_at_utc` | DateTime/Integer | NO | — | Lifecycle and last-mutation metadata |
+| `closed_at_utc`, `closed_by` | DateTime/Integer | YES | NULL | Set when closed; `closed_at_utc` indexed |
+
+### 2.51 `fiber_incident_circuits` — Incident Circuit Snapshots (8 columns)
+
+Copies the selected Network Order/Circuit directory fields so history survives reference-table edits.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `id` | Integer | NO | Auto | Primary key |
+| `incident_id` | Integer | NO | — | FK to `fiber_incidents.id`, cascade delete; indexed with `display_order` |
+| `source_directory_id` | Integer | YES | NULL | Original directory row ID; not a foreign key |
+| `circuit_network_order_id`, `company` | String(200) | NO | — | Snapshot labels |
+| `a_location`, `z_location` | String(250) | NO | — | Snapshot endpoint labels |
+| `display_order` | Integer | NO | — | Stable display ordering |
+
+### 2.52 `fiber_incident_sections` — Incident-Owned GIS Spans (12 columns)
+
+One unique span snapshot/restoration state per incident; unique `(incident_id, gis_span_id)`.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `id` | Integer | NO | Auto | Primary key |
+| `incident_id` | Integer | NO | — | FK to incident, cascade delete |
+| `gis_span_id` | String | NO | — | Stable GIS span identifier; unique with incident |
+| `name` | String(255) | NO | — | Source display name |
+| `from_node_id`, `to_node_id` | String(128) | NO | — | Stable route endpoints |
+| `geometry_geojson` | Text | NO | — | Validated 2D WGS 84 LineString/MultiLineString snapshot |
+| `measured_length_m` | Float | YES | NULL | Source meters; zero/null means unknown |
+| `restoration_state` | String(16) | NO | — | `DAMAGED` or `RESTORED` |
+| `restored_at_utc`, `restored_by` | DateTime/Integer | YES | NULL | Set on restoration |
+| `source_revision` | String | YES | NULL | Source provenance |
+
+### 2.53 `fiber_incident_routes` — Route Snapshots (11 columns)
+
+Initial and additional confirmed routes, each retaining its endpoints and GIS provenance.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `id` | Integer | NO | Auto | Primary key |
+| `incident_id` | Integer | NO | — | FK to incident, cascade delete; indexed with `kind` |
+| `kind` | String(16) | NO | — | `INITIAL` or `ADDITIONAL` |
+| `start_splice_id`, `end_splice_id` | String(128) | NO | — | Route query endpoints |
+| `route_state` | String(16) | NO | — | `READY`, `PENDING`, `STALE`, or `UNAVAILABLE` |
+| `retrieved_at_utc` | DateTime | YES | NULL | GIS retrieval time |
+| `source_revision`, `source_link_id` | String | YES | NULL | GIS source identifiers |
+| `source_link_name_snapshot` | String(255) | YES | NULL | Link label at query time |
+| `total_measured_length_m` | Float | YES | NULL | Sum of source measurements only |
+
+### 2.54 `fiber_incident_route_spans` — Ordered Route Membership (3 columns)
+
+Join table from a route snapshot to incident-owned span rows.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `route_snapshot_id` | Integer | NO | — | PK part; FK to route, cascade delete |
+| `incident_section_id` | Integer | NO | — | PK part; FK to section, cascade delete |
+| `sequence` | Integer | NO | — | Positive span order; unique with `route_snapshot_id` |
+
+### 2.55 `fiber_incident_route_points` — Splice/Handhole Snapshots (10 columns)
+
+Stores source points separately from their route-line geometries.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `id` | Integer | NO | Auto | Primary key |
+| `route_snapshot_id`, `incident_id` | Integer | NO | — | FKs to route/incident; cascade delete |
+| `gis_feature_id` | String(128) | NO | — | Stable source feature ID |
+| `kind` | String(16) | NO | — | `SPLICE_POINT` or `HANDHOLE` |
+| `name` | String(255) | NO | — | Source label |
+| `on_span_id` | String(128) | YES | NULL | Related GIS span |
+| `sequence` | Integer | YES | NULL | Route order when supplied; indexed with route ID |
+| `geometry_geojson` | Text | NO | — | Validated WGS 84 Point snapshot |
+| `source_revision` | String | YES | NULL | Source provenance |
+
+### 2.56 `fiber_incident_crew_identities` — Stable Response Crews (10 columns)
+
+Reusable AECC/contractor identities; contact values are available only behind Fiber Incident Console page authorization.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `id` | Integer | NO | Auto | Primary key |
+| `crew_type` | String(16) | NO | — | `AECC` or `CONTRACTOR`; indexed |
+| `company_name` | String(128) | YES | NULL | Contractor company; AECC is stored as `AECC` |
+| `crew_name` | String(128) | NO | — | Crew label |
+| `lead_name` | String(128) | YES | NULL | Lead snapshot |
+| `email` | String(254) | YES | NULL | Optional single address |
+| `phone` | String(64) | YES | NULL | Optional contact number |
+| `created_at_utc`, `created_by`, `updated_at_utc` | DateTime/Integer | NO/YES | — | Identity audit fields |
+
+### 2.57 `fiber_incident_crews` — Incident Crew Assignments (15 columns)
+
+Assignment-time snapshots plus nondecreasing response milestones.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `id` | Integer | NO | Auto | Primary key |
+| `incident_id` | Integer | NO | — | FK to incident, cascade delete; indexed |
+| `crew_identity_id` | Integer | NO | — | FK to stable identity, delete restricted; indexed |
+| `crew_type`, `company_name`, `crew_name`, `lead_name`, `email`, `phone` | String | Mixed | — | Assignment-time snapshot |
+| `dispatched_at_utc`, `on_site_at_utc`, `work_started_at_utc`, `work_completed_at_utc` | DateTime | YES | NULL | Optional ordered milestones |
+| `created_at_utc`, `created_by` | DateTime/Integer | NO/YES | — | Assignment audit fields |
+
+### 2.58 `fiber_incident_timeline` — Incident Response Timeline (14 columns)
+
+Append-only creation, crew, restoration, note, communication, closure, and artifact events.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `id` | Integer | NO | Auto | Primary key |
+| `incident_id` | Integer | NO | — | FK to incident, cascade delete; indexed with `event_at_utc` |
+| `event_type` | String(32) | NO | — | `INCIDENT_CREATED`, `CREW_MILESTONE`, `SECTION_ADDED`, `SECTION_RESTORED`, `OPERATOR_NOTE`, `COMMUNICATION_OUTCOME`, `INCIDENT_CLOSED`, `ARTIFACT_OUTCOME` |
+| `body` | Text | YES | NULL | Operator text or non-sensitive event description |
+| `event_at_utc`, `recorded_at_utc` | DateTime | NO | — | Event and recording times |
+| `actor_user_id` | Integer | YES | NULL | Actor user ID |
+| `actor_display_name` | String(128) | YES | NULL | Actor snapshot |
+| `crew_assignment_id`, `section_id`, `communication_id`, `route_snapshot_id` | Integer | YES | NULL | Logical child references |
+| `range_start_splice_id`, `range_end_splice_id` | String(128) | YES | NULL | Range-restoration endpoints |
+
+### 2.59 `fiber_incident_communications` — Reviewed Update Drafts (9 columns)
+
+One editable incident update batch; sent message history remains in `operational_emails`.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `id` | Integer | NO | Auto | Primary key |
+| `incident_id` | Integer | NO | — | FK to incident, cascade delete; indexed with creation time |
+| `created_by` | Integer | NO | — | Draft owner |
+| `created_at_utc`, `updated_at_utc` | DateTime | NO | — | Draft timestamps |
+| `subject` | String(250) | NO | — | Editable subject |
+| `body` | Text | NO | — | Shared editable text, bounded to 200,000 characters |
+| `recipient_snapshot_json` | Text | NO | — | Reviewed company groups and exact To recipients |
+| `state` | String(16) | NO | — | `DRAFT`, `SENDING`, `SENT`, `PARTIAL`, or `FAILED` |
+
+### 2.60 `fiber_incident_communication_deliveries` — Company Delivery Attempts (9 columns)
+
+Each group records one attempt and links to the existing Operational Email history.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `id` | Integer | NO | Auto | Primary key |
+| `communication_id` | Integer | NO | — | FK to draft, cascade delete; indexed |
+| `company` | String(200) | YES | NULL | Recipient company, null for a manual group |
+| `recipient_snapshot_json` | Text | NO | — | Exact recipient group used on this attempt |
+| `operational_email_id`, `delivery_id` | Integer | YES | NULL | Linked Operational Email message/delivery IDs |
+| `status` | String(16) | NO | — | `PENDING`, `SENT`, or `FAILED` |
+| `sent_at_utc` | DateTime | YES | NULL | Successful send time |
+| `failure_detail` | String(1000) | YES | NULL | Sanitized failure detail; never stores message body |
+
+### 2.61 `fiber_incident_artifacts` — Closure KMZ Archive (11 columns)
+
+One replaceable KMZ state per incident/type; unavailable/failed rows have no partial content.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `id` | Integer | NO | Auto | Primary key |
+| `incident_id` | Integer | NO | — | FK to incident, cascade delete; unique with `type` |
+| `type`, `status` | String(16) | NO | — | Artifact type `KMZ`; state `READY`, `UNAVAILABLE`, or `FAILED` |
+| `media_type` | String(128) | NO | — | Download content type |
+| `filename` | String(255) | NO | — | Download filename |
+| `content_bytes` | BLOB | YES | NULL | Complete KMZ only; maximum 20 MiB |
+| `byte_count` | Integer | YES | NULL | Stored archive size |
+| `sha256` | String(64) | YES | NULL | SHA-256 integrity digest |
+| `generated_at_utc` | DateTime | YES | NULL | Last successful/failed generation time |
+| `source_revision` | String | YES | NULL | GIS revision used for the archive |
 
 ---
 
@@ -1167,6 +1359,18 @@ Entries may group independent indexes for brevity; a grouped row does not imply 
 | `operational_emails` | `status`, `next_run_at` | Composite B-tree | Worker due-schedule scan |
 | `operational_email_attachments` | `operational_email_id` | B-tree | Message attachment lookup |
 | `operational_email_deliveries` | `operational_email_id`, `signature_id`, `status`, `attempted_at`, `sent_at` | B-tree | Delivery history, source selection, and status filtering |
+| `fiber_incidents` | `status`, `started_at_utc`, `closed_at_utc` | B-tree | Active-board query, age ordering, and archive browsing |
+| `fiber_incident_circuits` | `incident_id`, `display_order` | Composite B-tree | Ordered circuit snapshots |
+| `fiber_incident_sections` | `incident_id`, `gis_span_id` | UNIQUE composite | One state/snapshot per GIS span per incident |
+| `fiber_incident_routes` | `incident_id`, `kind` | Composite B-tree | Incident route snapshots |
+| `fiber_incident_route_spans` | `route_snapshot_id`, `sequence` | UNIQUE composite | Ordered route membership |
+| `fiber_incident_route_points` | `route_snapshot_id`, `sequence` | B-tree | Ordered splice/handhole snapshots |
+| `fiber_incident_crew_identities` | `crew_type` | B-tree | Stable crew identities |
+| `fiber_incident_crews` | `incident_id`, `crew_identity_id` | B-tree | Assignment and active-use queries |
+| `fiber_incident_timeline` | `incident_id`, `event_at_utc` | Composite B-tree | Chronological incident history |
+| `fiber_incident_communications` | `incident_id`, `created_at_utc` | Composite B-tree | Draft/history lookup by incident |
+| `fiber_incident_communication_deliveries` | `communication_id` | B-tree | Company delivery attempt history |
+| `fiber_incident_artifacts` | `incident_id`, `type` | UNIQUE composite | One current KMZ artifact per incident |
 | `roles` | `name` | UNIQUE | Role lookup |
 | `articles` | `link` | UNIQUE | Dedup on ingest |
 | `articles` | `published_date` | B-tree | Time-range queries |
@@ -1312,7 +1516,7 @@ New RSS article scores are contextual assessments (method version 2), with keywo
 
 ### Declared Foreign Key Constraints
 
-The schema declares foreign keys for independently revocable sessions, account-recovery requests/tokens, account-audit actor/subject references, monitored-site contacts, and Operational Email records:
+The schema declares foreign keys for independently revocable sessions, account-recovery requests/tokens, account-audit actor/subject references, monitored-site contacts, Operational Email records, and Fiber Incident child snapshots:
 
 - `user_sessions.user_id` → `users.id`.
 - `monitored_location_contacts.monitored_location_id` → `monitored_locations.id` (`ON DELETE CASCADE`; the stores also delete contacts explicitly).
@@ -1327,12 +1531,14 @@ The schema declares foreign keys for independently revocable sessions, account-r
 - `operational_email_attachments.operational_email_id` and `operational_email_deliveries.operational_email_id` → `operational_emails.id` (`ON DELETE CASCADE` declaration).
 - `equipment.site_id` and `personnel.site_id` → `monitored_locations.id`; `equipment.tech_id` → `personnel.id` (all `ON DELETE RESTRICT`).
 - `role_permissions.role_id` and `role_site_types.role_id` → `roles.id` (`ON DELETE CASCADE`); `user_roles.user_id` → `users.id` (`ON DELETE CASCADE`) and `user_roles.role_id` → `roles.id` (`ON DELETE RESTRICT`).
+- Fiber Incident circuit snapshots, sections, routes, route points, crew assignments, timeline rows, communications, and artifacts reference `fiber_incidents.id` with `ON DELETE CASCADE`.
+- `fiber_incident_route_spans.route_snapshot_id` → `fiber_incident_routes.id` and `incident_section_id` → `fiber_incident_sections.id` (both cascade); `fiber_incident_crews.crew_identity_id` → `fiber_incident_crew_identities.id` (`RESTRICT`); `fiber_incident_communication_deliveries.communication_id` → `fiber_incident_communications.id` (cascade).
 
 The bundled native SQLite library (`e_sqlite3`) enables `PRAGMA foreign_keys` by default and the connection setup does not turn it off, so these declarations are enforced on the raw-SQL connections (`SqliteResourceStoreTests.ForeignKeysAreEnforcedOnRawConnections` pins this). Stores still handle references themselves (returning Resource Management rows to the home base, or a clear 422 for an unknown site/tech) instead of surfacing a constraint error; backup restore switches enforcement off only around its bulk copy. Other relationships—including `user_weather_prefs.username`, `extracted_iocs.article_id`, and alert/site-name mappings—are logical joins without declared foreign keys. Hourly maintenance removes orphaned IOC rows.
 
 ### JSON Columns for Flexible Data
 
-Used in seven tables:
+Used in nine tables:
 
 | Table | Column | Contents |
 |---|---|---|
@@ -1343,6 +1549,8 @@ Used in seven tables:
 | `account_audit_events` | `event_detail` | Structured account/security audit details |
 | `operational_emails` | `fields_json`, `to_recipients`, `cc_recipients`, `bcc_recipients` | Form inputs and address snapshots |
 | `operational_email_deliveries` | Recipient lists, `fields_json`, `attachment_names` | Immutable SMTP attempt snapshots |
+| `fiber_incident_communications` | `recipient_snapshot_json` | Reviewed recipient groups and company associations |
+| `fiber_incident_communication_deliveries` | `recipient_snapshot_json` | Exact recipient group used for each delivery attempt |
 
 SQLite stores JSON as TEXT. Queries use string matching, not native JSON operators.
 
@@ -1438,4 +1646,7 @@ Centralized retention is enforced by the hourly **`database_maintenance` C# Work
 | `fiber_email_contacts` | Fiber contact rows are retained until edited by an administrator |
 | `onpage_email_contacts` | ONPAGE department destinations are retained until edited by an administrator |
 | `network_order_circuits` | Circuit/network-order references are retained until edited by an administrator |
+| `fiber_incidents` and incident child snapshots/timeline | Active and closed response history is retained; closure never purges unresolved spans, crew/contact/circuit snapshots, or timeline entries |
+| `fiber_incident_communications` | Drafts and company-scoped delivery snapshots are retained; retries append new delivery attempts |
+| `fiber_incident_artifacts` | The current per-incident KMZ state is retained and updated on authorized retry; bytes are included in full SQLite backups |
 | `geojson_cache` | Overwritten on each fetch, not purged |

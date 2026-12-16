@@ -30,7 +30,6 @@ export function DashboardPage() {
 | `actions` | Buttons or status text at the right end of the tab row, which continues the tab row's bottom rule; on phones they take their own line. Without tabs, a slim right-aligned row above the content. |
 | `tabs`, `activeTab`, `onTabChange` | Optional tab row. Tabs render only when all three are given. |
 | `keepMounted` | Keep the tab panel mounted across tab changes (it is otherwise re-keyed per tab), so a page can hide a tab holding unsaved work instead of unmounting it. |
-| `width` | `contained` (default): max width 1460px, 1700px at `3xl`, 2100px at `4xl`. `full`: no max width, for map/board pages. |
 | `children` | Page content. With tabs, it is wrapped in a `tabpanel` that fades in on each tab change. |
 
 Horizontal padding matches the `Layout` status bar at each breakpoint so the page edge lines up with it.

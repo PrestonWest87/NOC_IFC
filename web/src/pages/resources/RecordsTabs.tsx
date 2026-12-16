@@ -102,7 +102,7 @@ export function EquipmentTab({ data, canEdit }: { data: ResourceData; canEdit: b
 
   return (
     <div className="grid gap-4">
-      <Toolbar search={search} onSearch={setSearch} placeholder="Search name, reason, or location" shown={rows.length} total={data.equipment.length} noun="items"
+      <Toolbar search={search} onSearch={setSearch} placeholder="Search equipment" shown={rows.length} total={data.equipment.length} noun="items"
         onAdd={canEdit ? () => setEditing(null) : undefined}
         filters={<>
           <FilterSelect label="Status" all="All statuses" value={filter.status} options={labels(EQUIPMENT_STATUSES)} onChange={status => setFilter(current => ({ ...current, status }))} />
@@ -150,7 +150,7 @@ export function PersonnelTab({ data, canEdit }: { data: ResourceData; canEdit: b
 
   return (
     <div className="grid gap-4">
-      <Toolbar search={search} onSearch={setSearch} placeholder="Search name, contact, or location" shown={rows.length} total={data.personnel.length} noun="techs"
+      <Toolbar search={search} onSearch={setSearch} placeholder="Search techs" shown={rows.length} total={data.personnel.length} noun="techs"
         onAdd={canEdit ? () => setEditing(null) : undefined}
         filters={<>
           <FilterSelect label="Status" all="All statuses" value={filter.status} options={labels(PERSONNEL_STATUSES)} onChange={status => setFilter(current => ({ ...current, status }))} />

@@ -54,7 +54,8 @@ export function OverviewTab({ days, onOpenCategory, onOpenKeyword }: { days: num
         {keywords.isLoading ? <Skeleton className="h-64" />
           : keywords.isError ? <Notice tone="danger">{getApiErrorMessage(keywords.error)}</Notice>
           : (
-            <div className="max-w-3xl">
+            // Two columns on wide screens instead of one narrow list beside empty space.
+            <div className="lg:[&>ul]:grid-cols-2 lg:[&>ul]:gap-x-8 3xl:[&>ul]:grid-cols-3">
               <BarList label="Most-matched keywords" onSelect={onOpenKeyword} empty="No keyword has matched a stored article."
                 rows={(keywords.data ?? []).filter(row => row.trigger_count > 0).map(row => ({ key: row.word, label: row.word, value: row.trigger_count, detail: `Weight ${row.weight}` }))} />
             </div>

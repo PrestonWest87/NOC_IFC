@@ -59,7 +59,7 @@ export function DangerSection({ canExecute, canClearAiops }: { canExecute: boole
       <SectionHeader title="Danger zone" description="Irreversible data operations." />
       {actions.length === 0 ? <Notice>Destructive database actions need <strong>Danger Zone Operations</strong>; clearing AIOps alerts and events needs <strong>Clear AIOps Data</strong>.</Notice> : (
         <>
-          <Notice tone="danger">These actions cannot be undone. Take an encrypted full backup in Backup & restore first.</Notice>
+          <Notice tone="danger">These actions cannot be undone. Take an encrypted full backup in Backup & restore first (it needs the backup encryption keys set in the deployment environment).</Notice>
           {canExecute && <ClearTables />}
           <Panel flush title="Clear operational data">
             <ul className="divide-y divide-line">
