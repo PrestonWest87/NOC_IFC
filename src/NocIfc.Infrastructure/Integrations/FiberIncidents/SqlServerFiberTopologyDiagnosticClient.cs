@@ -71,7 +71,7 @@ public sealed class SqlServerFiberTopologyDiagnosticClient : ISqlServerFiberTopo
             var endpointPointIds = new Dictionary<(string CableId, string Endpoint), HashSet<string>>();
             var examples = new List<SqlServerTopologyEndpointMatch>(MaximumExamples);
             var truncated = false;
-            await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, cancellationToken);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
             {
                 var cableId = NullableString(reader, 0);
