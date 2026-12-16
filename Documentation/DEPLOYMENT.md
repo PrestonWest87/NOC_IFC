@@ -54,7 +54,7 @@ On `dev`, access the UI at `http://localhost:8503` locally or `http://<server-ip
 
 ### Current C# dev services
 
-The default `compose.yaml` includes `compose.dev-c.yaml` and builds six images: the API, Worker, Webhook, web, the one-shot `migrate`, and the long-running `restore-preparer`. The `dev` project uses Docker's built-in `bridge`; the web proxy reaches the API through a host-gateway alias, while the database bind mount is shared by the backend and restore-preparer containers. The `dev` checkout's `noc-ifc-dev` project, `./data-dev` directory, and host ports below come from its untracked `.env`; the Compose files themselves are identical on `main` and `dev`, whose defaults are main's production layout (see [Compose settings](config/env_example.md#compose-settings)).
+The default `compose.yaml` includes `compose.dev-c.yaml` and builds six images: the API, Worker, Webhook, web, the one-shot `migrate`, and the long-running `restore-preparer`. On `dev`, the project defaults to `noc-ifc-dev`, uses Docker's built-in `bridge` and isolated `./data-dev` storage, and publishes the host ports shown below. Nginx reaches the API through a host-gateway alias. Local `.env` values can override the branch defaults; the `main` branch retains its production layout (see [Compose settings](config/env_example.md#compose-settings)).
 
 Backend images run as UID/GID `10001:10001`. Ensure `data-dev` and existing SQLite/WAL files are owned by or writable to that identity before starting the migrator.
 
@@ -184,7 +184,7 @@ docker compose up -d
 
 ### Reverse Proxy and TLS
 
-For the C# stack, web port 8501 is published on host interfaces for this dev environment. For protected deployments, place nginx or a similar trusted reverse proxy in front of it; the bundled Nginx already proxies `/api/` and `/ws` to the API:
+For the C# stack on `dev`, web port 8503 is published on host interfaces. For protected deployments, place nginx or a similar trusted reverse proxy in front of it; the bundled Nginx already proxies `/api/` and `/ws` to the API:
 
 ```nginx
 server {
@@ -195,7 +195,7 @@ server {
     ssl_certificate_key /etc/letsencrypt/live/noc.example.com/privkey.pem;
 
     location / {
-        proxy_pass http://127.0.0.1:8501;
+        proxy_pass http://127.0.0.1:8503;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -203,7 +203,7 @@ server {
     }
 
     location /ws {
-        proxy_pass http://127.0.0.1:8501/ws;
+        proxy_pass http://127.0.0.1:8503/ws;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
@@ -212,7 +212,7 @@ server {
     }
 
     location /api {
-        proxy_pass http://127.0.0.1:8501/api;
+        proxy_pass http://127.0.0.1:8503/api;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;

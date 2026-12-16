@@ -26,8 +26,8 @@ Multi-stage Docker build for the React frontend. Stage 1 compiles the TypeScript
 | `FROM` | `nginx:alpine` | Minimal Nginx Alpine image for static file serving. |
 | `COPY --from=builder` | `/app/dist /usr/share/nginx/html` | Copies compiled JS/CSS/HTML and versioned `/maps/` GeoJSON into Nginx's default web root. |
 | `COPY` | `nginx.conf /etc/nginx/templates/default.conf.template` | Installs the project's Nginx config (proxy pass to API, WebSocket support) as a template; the image's entrypoint writes `conf.d/default.conf` from it at startup. |
-| `ENV` | `NOC_API_PORT=8101`, `NGINX_ENVSUBST_FILTER=^NOC_` | Default API host port for the template, and limits substitution to `NOC_*` variables so Nginx variables such as `$host` stay intact. Compose passes the checkout's `NOC_API_PORT`. |
-| `EXPOSE` | `5173` | Documents the port the container listens on. Does not publish the port — Compose maps it to host port `NOC_WEB_PORT` (default 8501) for production web and `NOC_VITE_PORT` (default 5173) for Vite HMR. |
+| `ENV` | `NOC_API_PORT=8101`, `NGINX_ENVSUBST_FILTER=^NOC_` | Image fallback API host port for the template, and limits substitution to `NOC_*` variables so Nginx variables such as `$host` stay intact. The `dev` Compose file passes `NOC_API_PORT=8102` by default. |
+| `EXPOSE` | `5173` | Documents the port the container listens on. Does not publish the port — `dev` Compose maps it to host port `NOC_WEB_PORT` (default 8503) for production web and `NOC_VITE_PORT` (default 5174) for Vite HMR. |
 | `CMD` | `["nginx", "-g", "daemon off;"]` | Runs Nginx in the foreground so the container stays alive. |
 
 ## Dependencies

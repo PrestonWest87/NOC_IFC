@@ -1,6 +1,6 @@
 # Configuration: `web/nginx.conf`
 
-This is the production Nginx server block. `web/Dockerfile` installs it as the nginx image's template `/etc/nginx/templates/default.conf.template`; at startup the image substitutes `NOC_*` environment variables only (`NGINX_ENVSUBST_FILTER=^NOC_`) and writes `conf.d/default.conf`, so Nginx's own variables such as `$host` are untouched. Compose adds the `noc-ifc-api` host-gateway alias and passes `NOC_API_PORT`, the API's host port (8101 unless the checkout's `.env` changes it; see [Compose](docker_compose.md)).
+This is the production Nginx server block. `web/Dockerfile` installs it as the nginx image's template `/etc/nginx/templates/default.conf.template`; at startup the image substitutes `NOC_*` environment variables only (`NGINX_ENVSUBST_FILTER=^NOC_`) and writes `conf.d/default.conf`, so Nginx's own variables such as `$host` are untouched. Compose adds the `noc-ifc-api` host-gateway alias and passes `NOC_API_PORT`, the API's host port (8102 by default on `dev`; see [Compose](docker_compose.md)).
 
 Nginx access logs retain only timestamp, method, status, response size, and duration; client addresses, forwarded-IP headers, referrers, user-agent strings, paths, and query values are omitted. Nginx error output is disabled because its built-in format can include unredacted peer addresses and request URLs; detailed application failures are recorded by the sanitized API/Worker loggers.
 

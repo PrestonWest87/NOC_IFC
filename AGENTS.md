@@ -14,7 +14,7 @@ Automated tests under `tests/` are local-only and intentionally excluded from ve
 
 On `dev`, the C# API, Worker, and Webhook plus the React frontend run through tracked `compose.yaml`, which includes `compose.dev-c.yaml` (the file keeps its original name). The legacy Python runtime and migration tooling are removed. EF Core migrations under `src/NocIfc.Infrastructure/Persistence/EntityFramework/Migrations/` own the SQLite schema; the one-shot Compose `migrate` service (`src/NocIfc.Migrator`) creates, adopts (Alembic `20261125_0025`), or migrates the database and seeds defaults before the other hosts start. Never edit or regenerate the baseline migration or `alembic_20261125_0025.schema`. See `README_DEV_C.md` for the conversion record.
 
-The Compose project is `noc-ifc-dev`, with `./data-dev` storage and host ports 8102 (API), 8099 (webhook), 8503 (web), and 5174 (Vite HMR). These come from the checkout's untracked `.env` (`COMPOSE_PROJECT_NAME`, `NOC_DATA_DIR`, `NOC_*_PORT`); the tracked Compose, Nginx, and `.env.example` files are identical on `main` and `dev` and default to main's production layout, so keep them that way.
+The tracked Compose files on `dev` default to the isolated project `noc-ifc-dev`, `./data-dev` storage, and host ports 8102 (API), 8099 (webhook), 8503 (web), and 5174 (Vite HMR). A checkout's `.env` may override `COMPOSE_PROJECT_NAME`, `NOC_DATA_DIR`, and `NOC_*_PORT`; `.env.example` carries the dev defaults. Keep `main`'s production Compose layout and `./data` storage isolated; do not copy dev's defaults to `main` without a user request.
 
 ### Completed Implementation Plan — EF Core schema ownership (`feature/ef-core-persistence`)
 

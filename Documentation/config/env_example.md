@@ -30,9 +30,9 @@ This is the single reference for every variable in the environment template for 
 | `WEBHOOK_MAX_BODY_BYTES` | No | `1048576` | C# Webhook | Maximum request body size |
 | `WEBSOCKET_MAX_MESSAGE_BYTES` | No | `65536` | C# API | Maximum client WebSocket message |
 | `ALLOW_PRIVATE_LLM_ENDPOINTS` | No | `false` | C# LLM settings | Permit private targets for generic OpenAI-compatible connection tests; selected Ollama/vLLM providers can use validated local targets |
-| `CORS_ORIGINS` | No | `http://localhost:8501,http://localhost:5173` | C# API | Comma-separated browser origin allowlist |
+| `CORS_ORIGINS` | No | `http://localhost:8503,http://localhost:5174` | C# API | Comma-separated browser origin allowlist |
 | `ALLOW_UNSIGNED_WEBHOOKS` | No | `false` | C# Webhook | Controlled unsigned-webhook migration exception |
-| `PUBLIC_APP_URL` | No | `http://localhost:8501` | C# API | Registration link base URL |
+| `PUBLIC_APP_URL` | No | `http://localhost:8503` | C# API | Registration link base URL |
 | `NWS_API_USER_AGENT` | No | `NOC-IFC/2.0 (https://test.weasts.net)` | C# API (forecast) and Worker (alerts) | Identifies NWS requests; set the deployed public URL. `DEFAULT_ADMIN_EMAIL`, when set, is appended as the contact |
 | `REGISTRATION_INVITE_TTL_HOURS` | No | `72` | C# API | Default invite lifetime |
 | `BACKUP_ENCRYPTION_ACTIVE_KEY_ID` | For backups | `primary` | C# backup service | Active key ID for new encrypted full backups |
@@ -41,18 +41,16 @@ This is the single reference for every variable in the environment template for 
 
 ## Compose settings
 
-These choose the checkout's stack layout. `compose.yaml` and `compose.dev-c.yaml` are identical on `main` and `dev`; only `.env` differs, so merging one branch into the other never moves a deployment's data or ports. Unset values use main's production defaults.
+These choose the stack layout. On `dev`, Compose defaults to the isolated project `noc-ifc-dev`, data directory `./data-dev`, and host ports 8102/8099/8503/5174. Local `.env` values may override these defaults. The `main` branch retains its production layout; keep its project and data directory separate from `dev`.
 
-| Variable | Default | Development checkout | Purpose |
-|---|---|---|---|
-| `COMPOSE_PROJECT_NAME` | `noc_ifc` | `noc-ifc-dev` | Compose project, and so the container, volume, and image names |
-| `NOC_DATA_DIR` | `./data` | `./data-dev` | Host directory bound to `/app/data` (SQLite database, backups); it must already exist |
-| `NOC_API_PORT` | `8101` | `8102` | Host port for the API; Nginx and Vite proxy to it through the `noc-ifc-api` host-gateway alias |
-| `NOC_WEBHOOK_PORT` | `8100` | `8099` | Host port for the SolarWinds webhook |
-| `NOC_WEB_PORT` | `8501` | `8503` | Host port for the production web container |
-| `NOC_VITE_PORT` | `5173` | `5174` | Host port for the `web-dev` Vite server (`dev` profile) |
-
-A development checkout also sets `CORS_ORIGINS=http://localhost:8503,http://localhost:5174` and `PUBLIC_APP_URL=http://localhost:8503`.
+| Variable | `dev` default | Purpose |
+|---|---|---|
+| `COMPOSE_PROJECT_NAME` | `noc-ifc-dev` | Compose project, and so the container, volume, and image names |
+| `NOC_DATA_DIR` | `./data-dev` | Host directory bound to `/app/data` (SQLite database, backups); it must already exist |
+| `NOC_API_PORT` | `8102` | Host port for the API; Nginx and Vite proxy to it through the `noc-ifc-api` host-gateway alias |
+| `NOC_WEBHOOK_PORT` | `8099` | Host port for the SolarWinds webhook |
+| `NOC_WEB_PORT` | `8503` | Host port for the production web container |
+| `NOC_VITE_PORT` | `5174` | Host port for the `web-dev` Vite server (`dev` profile) |
 
 Variables marked *runtime settings* are fallbacks: a value saved in **Settings > Application Settings > Notification destinations and Elastic integration** takes precedence, an explicit blank disables that destination, and **Reset to environment** returns to the `.env` value. The API and Worker read the saved values on each use, so no restart is needed. Other variables are read at startup; recreate the container after changing them (for example `CORS_ORIGINS`, which must list the browser's exact origin with scheme and port).
 
