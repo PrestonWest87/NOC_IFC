@@ -161,6 +161,7 @@ public sealed class FiberNetworkDatabaseSettingsCommands(
             InstanceName = instance,
             DatabaseName = databaseName,
             Username = username,
+            RequireTls = connection.RequireTls ?? true,
         };
     }
 

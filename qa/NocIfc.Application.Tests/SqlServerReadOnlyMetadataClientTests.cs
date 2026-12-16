@@ -39,6 +39,18 @@ public sealed class SqlServerReadOnlyMetadataClientTests
     }
 
     [Fact]
+    public void DevOptionalTlsModeDoesNotRequireEncryptionAndAcceptsAForcedServerCertificate()
+    {
+        var connection = new SqlServerConnectionInfo(
+            "sql01.example.internal", "10.20.30.40", "FIBER", null, "FiberOps", "ifc_reader", RequireTls: false);
+
+        var builder = SqlServerReadOnlyMetadataClient.CreateConnectionStringBuilder(connection, "not-a-real-password");
+
+        Assert.Equal(SqlConnectionEncryptOption.Optional, builder.Encrypt);
+        Assert.True(builder.TrustServerCertificate);
+    }
+
+    [Fact]
     public void BracketsIpv6AddressWhenBuildingTcpTarget()
     {
         var connection = new SqlServerConnectionInfo(

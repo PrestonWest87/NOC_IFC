@@ -20,6 +20,7 @@ type Connection = {
   tcpPort: number | null;
   databaseName: string | null;
   username: string;
+  requireTls: boolean | null;
 };
 
 type Column = {
@@ -71,6 +72,7 @@ const blankConnection: Connection = {
   tcpPort: null,
   databaseName: "",
   username: "",
+  requireTls: true,
 };
 
 function newTable(): TableDraft {
@@ -238,7 +240,7 @@ export function FiberNetworkDatabasePanel({ user }: { user: PermissionUser | nul
         <section className="grid gap-3 rounded border border-line bg-surface-raised p-4">
           <div>
             <h3 className="text-sm font-semibold text-fg">SQL Server connection</h3>
-            <p className="mt-1 text-[11px] text-fg-muted">Named instances use SQL Browser/UDP 1434 unless a TCP port is supplied. TLS certificate validation stays enabled.</p>
+            <p className="mt-1 text-[11px] text-fg-muted">Named instances use SQL Browser/UDP 1434 unless a TCP port is supplied.</p>
           </div>
           <div className="grid gap-3 md:grid-cols-2">
             <Field label="Server name (TLS certificate name)" required>
@@ -278,6 +280,19 @@ export function FiberNetworkDatabasePanel({ user }: { user: PermissionUser | nul
                 </Button>
               </div>
             )}
+            <div className="grid gap-2 md:col-span-2">
+              <Checkbox
+                label="Require TLS encryption and validate the SQL Server certificate"
+                checked={connection.requireTls !== false}
+                disabled={!canManage || saveConnection.isPending}
+                onChange={checked => updateConnection({ requireTls: checked })}
+              />
+              {connection.requireTls === false && (
+                <Notice tone="warning">
+                  TLS is not required, and certificate checks are skipped if the server forces TLS. SQL credentials may be sent unencrypted; use only in the isolated dev environment.
+                </Notice>
+              )}
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {canManage && (

@@ -6,4 +6,5 @@ public sealed record SqlServerConnectionInfo(
     string InstanceName,
     int? TcpPort,
     string? DatabaseName,
-    string Username);
+    string Username,
+    bool? RequireTls = null);

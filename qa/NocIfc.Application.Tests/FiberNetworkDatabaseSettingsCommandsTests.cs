@@ -13,7 +13,8 @@ public sealed class FiberNetworkDatabaseSettingsCommandsTests
         "FIBER",
         null,
         null,
-        "ifc_reader");
+        "ifc_reader",
+        true);
 
     [Fact]
     public async Task SavesReadOnlyConnectionWithoutReturningPasswordAndTestsUsingSavedSecret()
@@ -38,6 +39,22 @@ public sealed class FiberNetworkDatabaseSettingsCommandsTests
         Assert.Equal(17, store.ActorUserId);
         Assert.Contains("fiber_network_database_config_json", store.LastAuditFields);
         Assert.Contains("fiber_network_database_password", store.LastAuditFields);
+    }
+
+    [Fact]
+    public async Task LegacyConnectionSettingsContinueToRequireTls()
+    {
+        var store = new StubSettingsStore
+        {
+            ConnectionJson = """{"serverName":"sql01.example.internal","ipAddress":"10.20.30.40","instanceName":"FIBER","tcpPort":null,"databaseName":null,"username":"ifc_reader"}""",
+            Password = "private-password",
+        };
+        var client = new StubSqlServerClient();
+        var commands = new FiberNetworkDatabaseSettingsCommands(store, client);
+
+        await commands.TestConnectionAsync(CancellationToken.None);
+
+        Assert.True(client.RequireTlsUsed);
     }
 
     [Fact]
@@ -163,9 +180,9 @@ public sealed class FiberNetworkDatabaseSettingsCommandsTests
 
     private sealed class StubSettingsStore : IFiberNetworkDatabaseSettingsStore
     {
-        public string? ConnectionJson { get; private set; }
+        public string? ConnectionJson { get; set; }
         public string? TablesJson { get; private set; }
-        public string? Password { get; private set; }
+        public string? Password { get; set; }
         public int ActorUserId { get; private set; }
         public string[] LastAuditFields { get; private set; } = [];
 
@@ -198,6 +215,7 @@ public sealed class FiberNetworkDatabaseSettingsCommandsTests
     private sealed class StubSqlServerClient : ISqlServerReadOnlyMetadataClient
     {
         public string? PasswordUsed { get; private set; }
+        public bool? RequireTlsUsed { get; private set; }
         public string? SchemaName { get; private set; }
         public string? TableName { get; private set; }
         public int MetadataQueryCount { get; private set; }
@@ -208,6 +226,7 @@ public sealed class FiberNetworkDatabaseSettingsCommandsTests
             CancellationToken cancellationToken)
         {
             PasswordUsed = password;
+            RequireTlsUsed = connection.RequireTls;
             return Task.FromResult(new SqlServerConnectionTestResult(SqlServerMetadataStatus.Available));
         }
 

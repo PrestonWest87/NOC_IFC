@@ -153,6 +153,7 @@ public sealed class SqlServerReadOnlyMetadataClient : ISqlServerReadOnlyMetadata
         var host = address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6
             ? $"[{address}]"
             : address.ToString();
+        var requireTls = connection.RequireTls is not false;
         var dataSource = connection.TcpPort is { } port
             ? $"tcp:{host},{port}"
             : $"tcp:{host}\\{connection.InstanceName}";
@@ -161,8 +162,8 @@ public sealed class SqlServerReadOnlyMetadataClient : ISqlServerReadOnlyMetadata
             DataSource = dataSource,
             UserID = connection.Username,
             Password = password,
-            Encrypt = SqlConnectionEncryptOption.Mandatory,
-            TrustServerCertificate = false,
+            Encrypt = requireTls ? SqlConnectionEncryptOption.Mandatory : SqlConnectionEncryptOption.Optional,
+            TrustServerCertificate = !requireTls,
             HostNameInCertificate = connection.ServerName,
             ApplicationIntent = ApplicationIntent.ReadOnly,
             ApplicationName = "NOC-IFC Fiber Read-Only",
