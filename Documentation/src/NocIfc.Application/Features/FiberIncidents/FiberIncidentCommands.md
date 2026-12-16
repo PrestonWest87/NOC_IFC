@@ -2,4 +2,4 @@
 
 **Source:** [`src/NocIfc.Application/Features/FiberIncidents/FiberIncidentCommands.cs`](../../../../../src/NocIfc.Application/Features/FiberIncidents/FiberIncidentCommands.cs)
 
-Validates incident creation at the API/application boundary, snapshots selected reference-directory circuits and optional initial crews, and calls the read-only GIS port. Unverified GIS saves the incident and initial route as `PENDING`; confirmed invalid/disconnected/ambiguous results save nothing. A `READY` route must match requested endpoints, have unique ordered spans, and be connected end to end.
+Validates incident creation at the API/application boundary, snapshots selected reference-directory circuits and optional initial crews, and calls the read-only network-source port. An unverified/unavailable source saves the incident and initial route as `PENDING`; confirmed invalid/disconnected/ambiguous results save nothing. A `READY` route must match requested endpoints, have unique ordered spans, and be connected end to end.

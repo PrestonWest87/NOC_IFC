@@ -42,7 +42,7 @@ public sealed class FiberIncidentBriefCommands(
         ## Timeline Highlights
         The key events in order.
         ## Recommended Next Steps
-        A short numbered list grounded only in the facts (e.g. dispatch an assigned crew, notify a circuit's company, confirm the GIS route).
+        A short numbered list grounded only in the facts (e.g. dispatch an assigned crew, notify a circuit's company, confirm the network route).
 
         Be concise and operational. If a section has nothing to report, say so in one line.
 
@@ -99,7 +99,7 @@ public sealed class FiberIncidentBriefCommands(
         if (incident.ClosedAtUtc is { } closed) facts.AppendLine($"Closed: {Central(closed)}{(incident.ClosureReason is null ? "" : $"; reason: {incident.ClosureReason}")}");
         facts.AppendLine($"A/Z locations: {incident.ALocation} -> {incident.ZLocation}");
         facts.AppendLine($"Splice points: {incident.StartSpliceId} -> {incident.EndSpliceId}");
-        facts.AppendLine($"GIS route: {incident.RouteState}");
+        facts.AppendLine($"Network route: {incident.RouteState}");
         facts.AppendLine($"On-site contact: {string.Join(", ", new[] { incident.OnSiteContactName, incident.OnSiteContactPhone, incident.OnSiteContactEmail }.Where(value => !string.IsNullOrWhiteSpace(value)))}");
 
         var sections = detail.Sections;

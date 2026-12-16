@@ -1,0 +1,160 @@
+using System.Reflection;
+using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Abstractions;
+using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Logging.Abstractions;
+using NocIfc.Api.Authentication;
+using NocIfc.Api.Authorization;
+using NocIfc.Api.Contracts;
+using NocIfc.Api.Controllers;
+using NocIfc.Api.Middleware;
+using NocIfc.Application.Abstractions.Identity;
+using NocIfc.Application.Abstractions.Settings;
+using NocIfc.Application.Features.Settings;
+using NocIfc.Domain.Identity;
+using NocIfc.Tests;
+using Xunit;
+
+namespace NocIfc.Api.Tests;
+
+public sealed class FiberNetworkDatabaseControllerTests
+{
+    [Fact]
+    public async Task ReadOnlyMetadataAndConnectionActionsRequireApplicationSettingsManage()
+    {
+        var viewer = SettingsViewer();
+        Assert.Null(await RunFiltersAsync(nameof(ApplicationSettingsController.GetFiberNetworkDatabase), viewer));
+
+        foreach (var method in new[]
+                 {
+                     nameof(ApplicationSettingsController.UpdateFiberNetworkDatabaseConnection),
+                     nameof(ApplicationSettingsController.TestFiberNetworkDatabaseConnection),
+                     nameof(ApplicationSettingsController.DiscoverFiberNetworkDatabaseColumns),
+                     nameof(ApplicationSettingsController.UpdateFiberNetworkDatabaseTables),
+                 })
+        {
+            var denied = await RunFiltersAsync(method, viewer);
+            Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>(denied).StatusCode);
+            Assert.Null(await RunFiltersAsync(method, SettingsManager()));
+        }
+    }
+
+    [Fact]
+    public async Task SettingsReadsNeverReturnTheSqlPasswordAndColumnDiscoveryUsesOnlyTheTableMetadataProvider()
+    {
+        var store = new StubSettingsStore
+        {
+            ConnectionJson = JsonSerializer.Serialize(new SqlServerConnectionInfo(
+                "sql01.example.internal", "10.20.30.40", "FIBER", null, null, "ifc_reader")),
+            TablesJson = "[]",
+            Password = "private-password",
+        };
+        var provider = new StubSqlServerMetadataClient();
+        var controller = await CreateControllerAsync(store, provider, SettingsManager());
+
+        var getResult = Assert.IsType<OkObjectResult>(await controller.GetFiberNetworkDatabase(CancellationToken.None));
+        var settings = Assert.IsType<FiberNetworkDatabaseSettingsResponse>(getResult.Value);
+        Assert.True(settings.PasswordConfigured);
+        Assert.DoesNotContain("private-password", JsonSerializer.Serialize(settings), StringComparison.Ordinal);
+
+        var discoverResult = Assert.IsType<OkObjectResult>(await controller.DiscoverFiberNetworkDatabaseColumns(
+            new FiberNetworkTableNameRequest { SchemaName = "fiber", TableName = "Cable Span" },
+            CancellationToken.None));
+        var columns = Assert.IsType<SqlServerColumnDiscoveryResponse>(discoverResult.Value);
+        Assert.Equal("AVAILABLE", columns.Status);
+        Assert.Contains(columns.Columns, column => column.Name == "SpanID");
+        Assert.Equal("fiber", provider.SchemaName);
+        Assert.Equal("Cable Span", provider.TableName);
+        Assert.Equal("private-password", provider.PasswordUsed);
+    }
+
+    private static async Task<ApplicationSettingsController> CreateControllerAsync(
+        IFiberNetworkDatabaseSettingsStore store,
+        ISqlServerReadOnlyMetadataClient provider,
+        AuthenticatedUser user)
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Path = "/api/v1/application-settings/fiber-network-database";
+        context.Request.Headers["Authorization"] = "Bearer test-token";
+        var middleware = new SessionAuthenticationMiddleware(_ => Task.CompletedTask,
+            NullLogger<SessionAuthenticationMiddleware>.Instance);
+        await middleware.InvokeAsync(context, new StubSessionResolver(user));
+        var database = new FiberNetworkDatabaseSettingsCommands(store, provider);
+        var controller = new ApplicationSettingsController(null!, null!, null!, database, null!);
+        controller.ControllerContext = new ControllerContext { HttpContext = context };
+        return controller;
+    }
+
+    private static async Task<IActionResult?> RunFiltersAsync(string methodName, AuthenticatedUser user)
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Path = "/api/v1/application-settings/fiber-network-database";
+        context.Request.Headers["Authorization"] = "Bearer test-token";
+        var middleware = new SessionAuthenticationMiddleware(_ => Task.CompletedTask,
+            NullLogger<SessionAuthenticationMiddleware>.Instance);
+        await middleware.InvokeAsync(context, new StubSessionResolver(user));
+        var authorization = new AuthorizationFilterContext(new ActionContext(context, new RouteData(), new ActionDescriptor()), []);
+        var filters = typeof(ApplicationSettingsController).GetCustomAttributes(inherit: true)
+            .Concat(typeof(ApplicationSettingsController).GetMethod(methodName)!.GetCustomAttributes(inherit: true))
+            .OfType<IAuthorizationFilter>();
+        foreach (var filter in filters) filter.OnAuthorization(authorization);
+        return authorization.Result;
+    }
+
+    private static AuthenticatedUser SettingsViewer() => TestIdentity.User(
+        8, "viewer", "analyst", ["page.admin"], ["tab.admin.application"], []);
+
+    private static AuthenticatedUser SettingsManager() => TestIdentity.User(
+        9, "settings-manager", "analyst", ["page.admin"], ["tab.admin.application", "settings.application.manage"], []);
+
+    private sealed class StubSessionResolver(AuthenticatedUser user) : IUserSessionResolver
+    {
+        public Task<AuthenticatedUser?> ResolveAsync(string token, CancellationToken cancellationToken) =>
+            Task.FromResult<AuthenticatedUser?>(user);
+    }
+
+    private sealed class StubSettingsStore : IFiberNetworkDatabaseSettingsStore
+    {
+        public string? ConnectionJson { get; set; }
+        public string? TablesJson { get; set; }
+        public string? Password { get; set; }
+
+        public Task<FiberNetworkDatabaseSettingsStorage> GetAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(new FiberNetworkDatabaseSettingsStorage(ConnectionJson, TablesJson, Password is not null));
+
+        public Task<string?> GetPasswordForProviderAsync(CancellationToken cancellationToken) => Task.FromResult(Password);
+        public Task SaveConnectionAsync(string connectionJson, string? password, bool clearPassword, string updatedBy, int actorUserId, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task SaveTablesAsync(string tablesJson, string updatedBy, int actorUserId, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    private sealed class StubSqlServerMetadataClient : ISqlServerReadOnlyMetadataClient
+    {
+        public string? PasswordUsed { get; private set; }
+        public string? SchemaName { get; private set; }
+        public string? TableName { get; private set; }
+
+        public Task<SqlServerConnectionTestResult> TestConnectionAsync(SqlServerConnectionInfo connection, string password, CancellationToken cancellationToken)
+        {
+            PasswordUsed = password;
+            return Task.FromResult(new SqlServerConnectionTestResult(SqlServerMetadataStatus.Available));
+        }
+
+        public Task<SqlServerColumnDiscoveryResult> DiscoverColumnsAsync(
+            SqlServerConnectionInfo connection,
+            string password,
+            string schemaName,
+            string tableName,
+            CancellationToken cancellationToken)
+        {
+            PasswordUsed = password;
+            SchemaName = schemaName;
+            TableName = tableName;
+            return Task.FromResult(new SqlServerColumnDiscoveryResult(
+                SqlServerMetadataStatus.Available,
+                [new SqlServerColumnMetadata("SpanID", "nvarchar", false, 1, 128, null, null)]));
+        }
+    }
+}

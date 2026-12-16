@@ -204,7 +204,7 @@ public sealed partial class SqliteFiberIncidentStore(SqliteConnectionFactory con
             {
                 if (sectionIds.ContainsKey(span.Id))
                 {
-                    throw new ArgumentException($"GIS route contains duplicate span id '{span.Id}'.");
+                    throw new ArgumentException($"Network route contains duplicate span id '{span.Id}'.");
                 }
                 var sectionId = await InsertSectionAsync(connection, transaction, incidentId, route.SourceRevision, span, cancellationToken);
                 sectionIds[span.Id] = sectionId;
@@ -222,7 +222,7 @@ public sealed partial class SqliteFiberIncidentStore(SqliteConnectionFactory con
             transaction,
             incidentId,
             "INCIDENT_CREATED",
-            route is null ? "Incident created; GIS route is pending or unavailable." : "Incident created with a GIS-confirmed route.",
+            route is null ? "Incident created; network route is pending or unavailable." : "Incident created with a confirmed network route.",
             DateTime.UtcNow,
             now,
             actor,

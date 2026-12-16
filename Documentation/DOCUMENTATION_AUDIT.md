@@ -49,9 +49,9 @@
 | API/scheduler/schema inventory | [API](API.md), [Scheduler](SCHEDULER.md), and [Database Schema](DATABASE_SCHEMA.md) describe the merged routes, 22 jobs, and schema. |
 | Local Markdown paths/headings | Passed: checked 577 tracked Markdown files; no missing local targets or heading anchors. |
 | Whitespace | Passed: `git diff --cached --check`. |
-| Runtime/build tests | Passed: 683 .NET tests (532 application, 151 API); frontend production build passed under Node 22. |
+| Runtime/build tests | Passed: 702 .NET tests (550 application, 152 API); frontend production build passed under Node 22. `npm run lint` still reports existing React lint errors outside the SQL database panel. |
 
-Live GIS transport/browser scenarios were not exercised. The registered provider intentionally makes no outbound request until the GIS owner confirms authentication, approved DNS/destinations, and authoritative route topology.
+Live SQL Server/route-provider browser scenarios were not exercised. Metadata and connection tests use fakes; the runtime ICM provider intentionally makes no database request until the configured geometry and topology mappings are verified in the intended environment.
 
 External feeds, LLM responses, SMTP delivery, and credentials are environment-dependent; pages describe configured code behavior and failure handling, not provider availability. No live integrations were called.
 

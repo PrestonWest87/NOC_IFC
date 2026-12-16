@@ -14,7 +14,7 @@ public sealed record CreateIncidentCrewIdentityInput(
     string? Phone);
 
 public sealed class FiberIncidentUnavailableException(string errorCode)
-    : Exception("The fiber GIS source is not currently available.")
+    : Exception("The fiber network data source is not currently available.")
 {
     public string ErrorCode { get; } = errorCode;
 }
@@ -124,14 +124,14 @@ public sealed class FiberIncidentResponseCommands(
         var trace = await network.TraceRouteAsync(new FiberRouteQuery(start, end), cancellationToken);
         if (trace.Failure is FiberNetworkFailure.InvalidRoute or FiberNetworkFailure.Disconnected or FiberNetworkFailure.Ambiguous)
         {
-            throw new ArgumentException("The GIS source confirmed that the selected splice points do not identify one connected route.");
+            throw new ArgumentException("The configured network source confirmed that the selected splice points do not identify one connected route.");
         }
         if (trace.Failure != FiberNetworkFailure.None)
         {
-            throw new FiberIncidentUnavailableException(trace.ErrorCode ?? "gis_unavailable");
+            throw new FiberIncidentUnavailableException(trace.ErrorCode ?? "fiber_network_unavailable");
         }
         var route = trace.Value
-            ?? throw new InvalidOperationException("The GIS provider returned a success status without a route.");
+            ?? throw new InvalidOperationException("The network provider returned a success status without a route.");
         FiberIncidentCommands.ValidateRoute(route, start, end);
         var snapshot = new IncidentRouteSnapshot(
             0,

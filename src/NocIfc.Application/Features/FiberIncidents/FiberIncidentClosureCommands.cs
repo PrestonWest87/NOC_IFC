@@ -90,7 +90,7 @@ public sealed class FiberIncidentClosureCommands(
                 new FiberRouteQuery(incident.Incident.StartSpliceId, incident.Incident.EndSpliceId), cancellationToken);
             if (trace.Failure == FiberNetworkFailure.None && trace.Value is null)
             {
-                throw new InvalidOperationException("The GIS provider returned a success status without a route.");
+                throw new InvalidOperationException("The network provider returned a success status without a route.");
             }
             if (!trace.Succeeded)
             {

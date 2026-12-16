@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using NocIfc.Application.Abstractions.FiberIncidents;
+using NocIfc.Application.Abstractions.Settings;
 using NocIfc.Application.Features.Settings;
 
 namespace NocIfc.Api.Contracts;
@@ -222,4 +223,145 @@ public sealed record GisLinkSettingsResponse(
         GisLinkStatus.OverLimit => "OVER_LIMIT",
         _ => "NOT_VERIFIED",
     };
+}
+
+public sealed class FiberNetworkDatabaseConnectionRequest
+{
+    public string? ServerName { get; init; }
+    public string? IpAddress { get; init; }
+    public string? InstanceName { get; init; }
+    public int? TcpPort { get; init; }
+    public string? DatabaseName { get; init; }
+    public string? Username { get; init; }
+    public string? Password { get; init; }
+    public bool ClearPassword { get; init; }
+
+    public FiberNetworkDatabaseConnectionUpdate ToUpdate() => new(
+        new SqlServerConnectionInfo(
+            ServerName ?? "",
+            IpAddress ?? "",
+            InstanceName ?? "",
+            TcpPort,
+            DatabaseName,
+            Username ?? ""),
+        Password,
+        ClearPassword);
+}
+
+public sealed class FiberNetworkTableDefinitionRequest
+{
+    public string? Id { get; init; }
+    public string? Name { get; init; }
+    public string? SchemaName { get; init; }
+    public string? TableName { get; init; }
+    public string? LayerType { get; init; }
+    public JsonElement SchemaJson { get; init; }
+
+    public FiberNetworkTableDefinition ToDefinition() => new(
+        Id ?? "",
+        Name ?? "",
+        SchemaName ?? "",
+        TableName ?? "",
+        LayerType ?? "",
+        SchemaJson.ValueKind == JsonValueKind.Undefined ? "" : SchemaJson.GetRawText());
+}
+
+public sealed class FiberNetworkTablesUpdateRequest
+{
+    public List<FiberNetworkTableDefinitionRequest>? Tables { get; init; }
+}
+
+public sealed class FiberNetworkTableNameRequest
+{
+    public string? SchemaName { get; init; }
+    public string? TableName { get; init; }
+}
+
+public sealed record FiberNetworkDatabaseConnectionResponse(
+    string ServerName,
+    string IpAddress,
+    string InstanceName,
+    int? TcpPort,
+    string? DatabaseName,
+    string Username);
+
+public sealed record FiberNetworkTableDefinitionResponse(
+    string Id,
+    string Name,
+    string SchemaName,
+    string TableName,
+    string LayerType,
+    JsonElement SchemaJson);
+
+public sealed record FiberNetworkDatabaseSettingsResponse(
+    FiberNetworkDatabaseConnectionResponse? Connection,
+    IReadOnlyList<FiberNetworkTableDefinitionResponse> Tables,
+    bool PasswordConfigured)
+{
+    public static FiberNetworkDatabaseSettingsResponse From(FiberNetworkDatabaseSettingsView settings) => new(
+        settings.Connection is null
+            ? null
+            : new FiberNetworkDatabaseConnectionResponse(
+                settings.Connection.ServerName,
+                settings.Connection.IpAddress,
+                settings.Connection.InstanceName,
+                settings.Connection.TcpPort,
+                settings.Connection.DatabaseName,
+                settings.Connection.Username),
+        settings.Tables.Select(table => new FiberNetworkTableDefinitionResponse(
+            table.Id,
+            table.Name,
+            table.SchemaName,
+            table.TableName,
+            table.LayerType,
+            ParseSchema(table.SchemaJson))).ToArray(),
+        settings.PasswordConfigured);
+
+    private static JsonElement ParseSchema(string value)
+    {
+        using var document = JsonDocument.Parse(value);
+        return document.RootElement.Clone();
+    }
+}
+
+public sealed record SqlServerConnectionTestResponse(string Status)
+{
+    public static SqlServerConnectionTestResponse From(SqlServerConnectionTestResult result) =>
+        new(StatusCode(result.Status));
+
+    internal static string StatusCode(SqlServerMetadataStatus status) => status switch
+    {
+        SqlServerMetadataStatus.Available => "AVAILABLE",
+        SqlServerMetadataStatus.CredentialsNotConfigured => "CREDENTIALS_NOT_CONFIGURED",
+        SqlServerMetadataStatus.InvalidConfiguration => "INVALID_CONFIGURATION",
+        SqlServerMetadataStatus.AuthenticationFailed => "AUTHENTICATION_FAILED",
+        SqlServerMetadataStatus.TableNotFoundOrNotVisible => "TABLE_NOT_FOUND_OR_NOT_VISIBLE",
+        SqlServerMetadataStatus.OverLimit => "OVER_LIMIT",
+        _ => "UNAVAILABLE",
+    };
+}
+
+public sealed record SqlServerColumnMetadataResponse(
+    string Name,
+    string DataType,
+    bool Nullable,
+    int OrdinalPosition,
+    int? CharacterMaximumLength,
+    int? NumericPrecision,
+    int? NumericScale);
+
+public sealed record SqlServerColumnDiscoveryResponse(
+    string Status,
+    IReadOnlyList<SqlServerColumnMetadataResponse> Columns)
+{
+    public static SqlServerColumnDiscoveryResponse From(SqlServerColumnDiscoveryResult result) => new(
+        SqlServerConnectionTestResponse.StatusCode(result.Status),
+        result.Columns.Select(column => new SqlServerColumnMetadataResponse(
+            column.Name,
+            column.DataType,
+            column.Nullable,
+            column.OrdinalPosition,
+            column.CharacterMaximumLength,
+            column.NumericPrecision,
+            column.NumericScale)).ToArray());
 }

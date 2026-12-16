@@ -3449,6 +3449,18 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("failed_login_alert_window_minutes");
 
+                    b.Property<string>("FiberNetworkDatabaseConfigJson")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("fiber_network_database_config_json");
+
+                    b.Property<string>("FiberNetworkDatabasePassword")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("fiber_network_database_password");
+
+                    b.Property<string>("FiberNetworkDatabaseTablesJson")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("fiber_network_database_tables_json");
+
                     b.Property<string>("GisCredentialJson")
                         .HasColumnType("TEXT")
                         .HasColumnName("gis_credential_json");

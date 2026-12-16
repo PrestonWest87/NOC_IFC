@@ -148,6 +148,12 @@ public partial class SystemConfig
 
     public string? GisCredentialJson { get; set; }
 
+    public string? FiberNetworkDatabaseConfigJson { get; set; }
+
+    public string? FiberNetworkDatabasePassword { get; set; }
+
+    public string? FiberNetworkDatabaseTablesJson { get; set; }
+
     public DateTime? UpdatedAtUtc { get; set; }
 
     public string? UpdatedBy { get; set; }

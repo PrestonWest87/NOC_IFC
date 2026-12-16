@@ -2,7 +2,7 @@
 
 > **Schema authority:** EF Core migrations under `src/NocIfc.Infrastructure/Persistence/EntityFramework/Migrations/`, applied by the `migrate` service; baseline `Baseline_Alembic_20261125_0025` reproduces the retired Alembic head `20261125_0025`
 > **Active runtime:** C# API/Worker/Webhook over SQLite through raw-SQL stores in `NocIfc.Infrastructure.Persistence.Sqlite` and the EF Core model `NocIfcDbContext`
-> **Last aligned with dev after the CIS/RBAC/ICM integration:** 2026-12-15
+> **Last aligned with dev after the CIS/RBAC/ICM integration:** 2026-12-16
 
 The table inventory and column names reflect the shared SQLite schema used by the C# runtime, including RBAC role-assignment and Fiber Incident state. EF migrations define the persisted schema. The EF entity model mirrors it, and the raw-SQL stores issue explicit SQL against the same tables.
 
@@ -380,10 +380,13 @@ A user's effective access is the union across their `user_roles`. Written by [`S
 | `resource_home_base_site_id` | Integer | YES | NULL | — | Resource Management home base (`monitored_locations.id`, logical reference with no FK); NULL means LR Campus. Reset to NULL when that site is removed. |
 | `readiness_brief` | Text | YES | NULL | — | Latest Resource Allocation readiness brief (Markdown), written only by a successful generation |
 | `readiness_brief_time` | DateTime | YES | NULL | — | When that brief was generated (UTC) |
-| `gis_links_json` | Text | YES | NULL | — | Up to two exact allowlisted GIS FeatureServer links with separate source-field mappings; links enable from valid configuration, no toggle |
-| `gis_credential_json` | Text | YES | NULL | — | Shared write-only credential payload; never returned or logged; token flow remains owner-confirmation gated |
-| `updated_at_utc` | DateTime | YES | NULL | — | Last GIS-settings update time |
-| `updated_by` | String | YES | NULL | — | GIS-settings editor username |
+| `gis_links_json` | Text | YES | NULL | — | Legacy GIS link settings; no longer used by the current Fiber Network Database panel |
+| `gis_credential_json` | Text | YES | NULL | — | Legacy write-only GIS credential; no longer used by the current ICM data path |
+| `fiber_network_database_config_json` | Text | YES | NULL | — | SQL Server hostname/IP/instance/optional catalog and SQL username; never includes the password |
+| `fiber_network_database_password` | Text | YES | NULL | — | Write-only SQL password for the configured read-only login; stored like existing API keys (not field-encrypted), never returned or logged |
+| `fiber_network_database_tables_json` | Text | YES | NULL | — | Point/cable schema/table names, mapped ICM columns, geometry/topology roles, and optional selected fields |
+| `updated_at_utc` | DateTime | YES | NULL | — | Last Fiber Network Database or legacy GIS settings update time |
+| `updated_by` | String | YES | NULL | — | Username that last changed Fiber Network Database or legacy GIS settings |
 
 > **Application convention:** Bootstrap inserts one `SystemConfig` row when the table is empty and application code normally reads the first row. The schema does not enforce singleton cardinality.
 
@@ -1116,7 +1119,7 @@ Incident root with original A/Z locations and splice endpoints, current lifecycl
 | `status` | String(16) | NO | — | `ACTIVE` or `CLOSED`; indexed |
 | `started_at_utc` | DateTime | NO | — | Operator-supplied UTC start time; indexed |
 | `a_location`, `z_location` | String(255) | NO | — | Original endpoint descriptions |
-| `start_splice_id`, `end_splice_id` | String(128) | NO | — | Original GIS splice identifiers |
+| `start_splice_id`, `end_splice_id` | String(128) | NO | — | Original source splice identifiers |
 | `on_site_contact_name` | String(128) | NO | — | Contact name snapshot |
 | `on_site_contact_phone` | String(64) | YES | NULL | Optional single contact method |
 | `on_site_contact_email` | String(254) | YES | NULL | Optional single contact method |
@@ -1143,15 +1146,15 @@ Copies the selected Network Order/Circuit directory fields so history survives r
 | `a_location`, `z_location` | String(250) | NO | — | Snapshot endpoint labels |
 | `display_order` | Integer | NO | — | Stable display ordering |
 
-### 2.52 `fiber_incident_sections` — Incident-Owned GIS Spans (12 columns)
+### 2.52 `fiber_incident_sections` — Incident-Owned Source Spans (12 columns)
 
-One unique span snapshot/restoration state per incident; unique `(incident_id, gis_span_id)`.
+One unique source span snapshot/restoration state per incident; unique `(incident_id, gis_span_id)`. The column name is retained for compatibility with the earlier GIS source model.
 
 | Column | Type | Nullable | Default | Notes |
 |---|---|---|---|---|
 | `id` | Integer | NO | Auto | Primary key |
 | `incident_id` | Integer | NO | — | FK to incident, cascade delete |
-| `gis_span_id` | String | NO | — | Stable GIS span identifier; unique with incident |
+| `gis_span_id` | String | NO | — | Stable source span identifier; unique with incident |
 | `name` | String(255) | NO | — | Source display name |
 | `from_node_id`, `to_node_id` | String(128) | NO | — | Stable route endpoints |
 | `geometry_geojson` | Text | NO | — | Validated 2D WGS 84 LineString/MultiLineString snapshot |
@@ -1162,7 +1165,7 @@ One unique span snapshot/restoration state per incident; unique `(incident_id, g
 
 ### 2.53 `fiber_incident_routes` — Route Snapshots (11 columns)
 
-Initial and additional confirmed routes, each retaining its endpoints and GIS provenance.
+Initial and additional confirmed source routes, each retaining its endpoints and provenance.
 
 | Column | Type | Nullable | Default | Notes |
 |---|---|---|---|---|
@@ -1171,9 +1174,9 @@ Initial and additional confirmed routes, each retaining its endpoints and GIS pr
 | `kind` | String(16) | NO | — | `INITIAL` or `ADDITIONAL` |
 | `start_splice_id`, `end_splice_id` | String(128) | NO | — | Route query endpoints |
 | `route_state` | String(16) | NO | — | `READY`, `PENDING`, `STALE`, or `UNAVAILABLE` |
-| `retrieved_at_utc` | DateTime | YES | NULL | GIS retrieval time |
-| `source_revision`, `source_link_id` | String | YES | NULL | GIS source identifiers |
-| `source_link_name_snapshot` | String(255) | YES | NULL | Link label at query time |
+| `retrieved_at_utc` | DateTime | YES | NULL | Source retrieval time |
+| `source_revision`, `source_link_id` | String | YES | NULL | Source revision and configured source-table ID |
+| `source_link_name_snapshot` | String(255) | YES | NULL | Source-table label at query time |
 | `total_measured_length_m` | Float | YES | NULL | Sum of source measurements only |
 
 ### 2.54 `fiber_incident_route_spans` — Ordered Route Membership (3 columns)
@@ -1194,10 +1197,10 @@ Stores source points separately from their route-line geometries.
 |---|---|---|---|---|
 | `id` | Integer | NO | Auto | Primary key |
 | `route_snapshot_id`, `incident_id` | Integer | NO | — | FKs to route/incident; cascade delete |
-| `gis_feature_id` | String(128) | NO | — | Stable source feature ID |
+| `gis_feature_id` | String(128) | NO | — | Stable source point ID; legacy column name retained |
 | `kind` | String(16) | NO | — | `SPLICE_POINT` or `HANDHOLE` |
 | `name` | String(255) | NO | — | Source label |
-| `on_span_id` | String(128) | YES | NULL | Related GIS span |
+| `on_span_id` | String(128) | YES | NULL | Related source span |
 | `sequence` | Integer | YES | NULL | Route order when supplied; indexed with route ID |
 | `geometry_geojson` | Text | NO | — | Validated WGS 84 Point snapshot |
 | `source_revision` | String | YES | NULL | Source provenance |
@@ -1291,7 +1294,7 @@ One replaceable KMZ state per incident/type; unavailable/failed rows have no par
 | `byte_count` | Integer | YES | NULL | Stored archive size |
 | `sha256` | String(64) | YES | NULL | SHA-256 integrity digest |
 | `generated_at_utc` | DateTime | YES | NULL | Last successful/failed generation time |
-| `source_revision` | String | YES | NULL | GIS revision used for the archive |
+| `source_revision` | String | YES | NULL | Source revision used for the archive |
 
 ---
 
@@ -1364,7 +1367,7 @@ Entries may group independent indexes for brevity; a grouped row does not imply 
 | `operational_email_deliveries` | `operational_email_id`, `signature_id`, `status`, `attempted_at`, `sent_at` | B-tree | Delivery history, source selection, and status filtering |
 | `fiber_incidents` | `status`, `started_at_utc`, `closed_at_utc` | B-tree | Active-board query, age ordering, and archive browsing |
 | `fiber_incident_circuits` | `incident_id`, `display_order` | Composite B-tree | Ordered circuit snapshots |
-| `fiber_incident_sections` | `incident_id`, `gis_span_id` | UNIQUE composite | One state/snapshot per GIS span per incident |
+| `fiber_incident_sections` | `incident_id`, `gis_span_id` | UNIQUE composite | One state/snapshot per source span per incident |
 | `fiber_incident_routes` | `incident_id`, `kind` | Composite B-tree | Incident route snapshots |
 | `fiber_incident_route_spans` | `route_snapshot_id`, `sequence` | UNIQUE composite | Ordered route membership |
 | `fiber_incident_route_points` | `route_snapshot_id`, `sequence` | B-tree | Ordered splice/handhole snapshots |

@@ -427,6 +427,14 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "column resource_site_statuses.note type=VARCHAR(500) notnull=0 default=null pk=0",
     ];
 
+    // FiberNetworkDatabaseSettings: read-only SQL Server connection, password, and table mappings.
+    private static readonly string[] FiberNetworkDatabaseSettingsLines =
+    [
+        "column system_config.fiber_network_database_config_json type=TEXT notnull=0 default=null pk=0",
+        "column system_config.fiber_network_database_password type=TEXT notnull=0 default=null pk=0",
+        "column system_config.fiber_network_database_tables_json type=TEXT notnull=0 default=null pk=0",
+    ];
+
     private static IReadOnlyList<string> LatestSchema() => SchemaSnapshot.AlembicBaseline()
         .Where(line => !RemovedGmailColumns.Any(column => line.StartsWith($"column system_config.{column} ", StringComparison.Ordinal)))
         .Except(RemovedRoleLines, StringComparer.Ordinal)
@@ -446,6 +454,7 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         .Concat(FiberIncidentCommunicationLines)
         .Concat(FiberIncidentArtifactLines)
         .Concat(ResourceSiteNoteLines)
+        .Concat(FiberNetworkDatabaseSettingsLines)
         .Order(StringComparer.Ordinal)
         .ToArray();
 

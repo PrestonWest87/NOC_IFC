@@ -62,7 +62,7 @@ The webhook host bounds payload size and validates configured HMAC/timestamp hea
 
 The Worker polls RSS feeds, CISA KEV, Microsoft/cloud status, crime, NWS/SPC/USGS/wildfire sources, telemetry, and Elastic. The API and Worker share provider-aware LLM and email implementations through `NocIfc.Infrastructure`. Saved source values and database overrides are resolved centrally; secrets are written through settings APIs and are not returned in normal settings reads.
 
-Fiber Incident Console adds incident-scoped SQLite snapshots, a three-second active-board query, a viewport-scoped roadless fiber map, company-grouped Operational Email updates, and closure/KMZ archives. Its GIS settings and adapter remain fail-closed until the GIS owner confirms authentication, approved network destinations, and authoritative route tracing; the current unverified provider makes no outbound requests.
+Fiber Incident Console adds incident-scoped SQLite snapshots, a three-second active-board query, a viewport-scoped roadless fiber map, company-grouped Operational Email updates, and closure/KMZ archives. Application Settings holds a separate SQL Server connection and per-table ICM mappings; a dedicated read-only client uses SQL Authentication, TLS certificate validation, and parameterized metadata/SELECT queries only. Runtime network reads remain fail-closed until the actual geometry and topology mappings are validated from the configured schema.
 
 See [Data Flows](DATA_FLOWS.md), [Trigger and Action Flows](TRIGGER_ACTION_FLOWS.md), and the source-mirrored pages under `Documentation/src/` for the detailed callers and side effects.
 

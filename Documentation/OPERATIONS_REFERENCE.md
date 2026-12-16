@@ -47,7 +47,7 @@ Fiber Outage ONPAGE adds optional free-text Rcount, Maps URL, and Closest Hand H
 
 The incident page uses `page.fiber-incidents` and separate `fiber.incidents.create`, `fiber.incidents.manage`, `fiber.incidents.communications.send`, and `fiber.incidents.close` action grants. Board summaries refresh every three seconds; crew identity/milestone, route restoration, timeline, company-group email, close, KMZ download, and retry behavior is documented in the [User Guide](USER_GUIDE.md).
 
-The GIS Links editor is in Administration → Application settings. It accepts only the two approved FeatureServer layer URLs with separate schema mappings and one shared write-only credential. A settings save never probes the service. Until the GIS owner confirms the token exchange, destination/DNS allowlist, and authoritative route-trace response, the adapter stays unverified and makes no live request; incident creation records a pending route rather than inferring geometry.
+The Fiber Network Database editor is in Administration → Application Settings. Enter the SQL Server name/IP/instance, optional database/port, and read-only SQL login; then add schema/table names, discover columns, and map point/cable fields. The connector uses certificate-validated TLS and only executes `SELECT 1` and parameterized column metadata queries during setup. It has no write operation. Runtime ICM access remains unavailable until actual geometry and endpoint mappings are verified.
 
 ## Environment Variables
 

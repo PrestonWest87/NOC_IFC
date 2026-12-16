@@ -166,7 +166,7 @@ function IncidentCard({ item, selected, onSelect, onDetails, onBrief, onClose }:
       <button type="button" aria-pressed={selected} onClick={onSelect} className="grid min-w-0 gap-1 text-left">
         <span className="flex min-w-0 items-center gap-2">
           <strong className="min-w-0 truncate text-xs font-semibold text-fg">{incident.aLocation} → {incident.zLocation}</strong>
-          {incident.routeState !== "READY" && <Badge tone="warning" className="ml-auto shrink-0">GIS {incident.routeState.toLowerCase()}</Badge>}
+          {incident.routeState !== "READY" && <Badge tone="warning" className="ml-auto shrink-0">Source {incident.routeState.toLowerCase()}</Badge>}
         </span>
         <span className="truncate text-[11px] text-fg-muted">#{incident.id} · {incident.startSpliceId} → {incident.endSpliceId}</span>
         <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-fg-secondary">

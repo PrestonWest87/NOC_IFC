@@ -118,7 +118,7 @@ export function AddIncidentDialog({ open, onClose, onCreated }: {
 
   return (
     <Dialog open={open} onClose={onClose} title={`Add fiber incident · ${STEPS[index]}`}
-      description={`Step ${index + 1} of ${STEPS.length}. Nothing is saved until you create the incident on the last step. A confirmed GIS route will be snapshotted when available.`}
+      description={`Step ${index + 1} of ${STEPS.length}. Nothing is saved until you create the incident on the last step. A confirmed network route will be snapshotted when available.`}
       size="lg" footer={<>
         <Button variant="ghost" onClick={onClose} className="mr-auto">Cancel</Button>
         {index > 0 && <Button icon={ArrowLeft} onClick={() => { setError(null); setIndex(index - 1); }}>Back</Button>}

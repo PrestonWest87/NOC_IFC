@@ -73,7 +73,7 @@ internal static class FiberNetworkFixtures
         FiberNetworkResult<FiberNetworkRoute>.Failed(FiberNetworkFailure.Ambiguous, "route_ambiguous");
 
     public static FiberNetworkResult<FiberNetworkRoute> UnavailableRoute() =>
-        FiberNetworkResult<FiberNetworkRoute>.Failed(FiberNetworkFailure.Unavailable, "gis_unavailable");
+        FiberNetworkResult<FiberNetworkRoute>.Failed(FiberNetworkFailure.Unavailable, "fiber_network_unavailable");
 
     public static FiberNetworkResult<FiberNetworkRoute> AuthenticationFailedRoute() =>
         FiberNetworkResult<FiberNetworkRoute>.Failed(FiberNetworkFailure.AuthenticationFailed, "gis_authentication_failed");

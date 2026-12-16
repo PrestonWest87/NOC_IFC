@@ -14,7 +14,7 @@ public sealed class ApplicationSettingsController(
     ApplicationSettingsCommands settings,
     RiskScoringCommands riskScoring,
     OperationalIntegrationSettingsCommands integrations,
-    GisLinkSettingsCommands gisLinks,
+    FiberNetworkDatabaseSettingsCommands fiberNetworkDatabase,
     SchedulerSettingsCommands scheduler) : ControllerBase
 {
     [HttpGet]
@@ -103,22 +103,14 @@ public sealed class ApplicationSettingsController(
         }
     }
 
-    [HttpGet("gis-links")]
-    public async Task<IActionResult> GetGisLinks(CancellationToken cancellationToken)
-    {
-        var user = AuthenticatedUserContext.GetUser(HttpContext);
-        if (user is null)
-        {
-            return Unauthorized(new { detail = new { code = "unauthenticated", message = "Not authenticated" } });
-        }
+    [HttpGet("fiber-network-database")]
+    public async Task<IActionResult> GetFiberNetworkDatabase(CancellationToken cancellationToken) =>
+        Ok(FiberNetworkDatabaseSettingsResponse.From(await fiberNetworkDatabase.GetAsync(cancellationToken)));
 
-        return Ok(GisLinkSettingsResponse.From(await gisLinks.GetAsync(cancellationToken)));
-    }
-
-    [HttpPut("gis-links")]
+    [HttpPut("fiber-network-database/connection")]
     [RequireAction("settings.application.manage")]
-    public async Task<IActionResult> UpdateGisLinks(
-        [FromBody] GisLinksUpdateRequest request,
+    public async Task<IActionResult> UpdateFiberNetworkDatabaseConnection(
+        [FromBody] FiberNetworkDatabaseConnectionRequest request,
         CancellationToken cancellationToken)
     {
         var user = AuthenticatedUserContext.GetUser(HttpContext);
@@ -128,7 +120,72 @@ public sealed class ApplicationSettingsController(
         }
         try
         {
-            await gisLinks.SaveAsync(request.ToUpdate(), user.Id, user.Username, cancellationToken);
+            await fiberNetworkDatabase.SaveConnectionAsync(request.ToUpdate(), user.Id, user.Username, cancellationToken);
+            return Ok(new { status = "updated" });
+        }
+        catch (ArgumentException exception)
+        {
+            return UnprocessableEntity(new { detail = exception.Message });
+        }
+    }
+
+    [HttpPost("fiber-network-database/test-connection")]
+    [RequireAction("settings.application.manage")]
+    public async Task<IActionResult> TestFiberNetworkDatabaseConnection(CancellationToken cancellationToken)
+    {
+        if (AuthenticatedUserContext.GetUser(HttpContext) is null)
+        {
+            return Unauthorized(new { detail = new { code = "unauthenticated", message = "Not authenticated" } });
+        }
+        return Ok(SqlServerConnectionTestResponse.From(await fiberNetworkDatabase.TestConnectionAsync(cancellationToken)));
+    }
+
+    [HttpPost("fiber-network-database/discover-columns")]
+    [RequireAction("settings.application.manage")]
+    public async Task<IActionResult> DiscoverFiberNetworkDatabaseColumns(
+        [FromBody] FiberNetworkTableNameRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (AuthenticatedUserContext.GetUser(HttpContext) is null)
+        {
+            return Unauthorized(new { detail = new { code = "unauthenticated", message = "Not authenticated" } });
+        }
+        try
+        {
+            var result = await fiberNetworkDatabase.DiscoverColumnsAsync(
+                request.SchemaName,
+                request.TableName,
+                cancellationToken);
+            return Ok(SqlServerColumnDiscoveryResponse.From(result));
+        }
+        catch (ArgumentException exception)
+        {
+            return UnprocessableEntity(new { detail = exception.Message });
+        }
+    }
+
+    [HttpPut("fiber-network-database/tables")]
+    [RequireAction("settings.application.manage")]
+    public async Task<IActionResult> UpdateFiberNetworkDatabaseTables(
+        [FromBody] FiberNetworkTablesUpdateRequest request,
+        CancellationToken cancellationToken)
+    {
+        var user = AuthenticatedUserContext.GetUser(HttpContext);
+        if (user is null)
+        {
+            return Unauthorized(new { detail = new { code = "unauthenticated", message = "Not authenticated" } });
+        }
+        if (request.Tables is null)
+        {
+            return UnprocessableEntity(new { detail = "tables must be an array." });
+        }
+        try
+        {
+            await fiberNetworkDatabase.SaveTablesAsync(
+                request.Tables.Select(table => table.ToDefinition()).ToArray(),
+                user.Id,
+                user.Username,
+                cancellationToken);
             return Ok(new { status = "updated" });
         }
         catch (ArgumentException exception)

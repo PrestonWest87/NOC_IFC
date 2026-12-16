@@ -116,7 +116,7 @@ public sealed class FiberIncidentsController(
         var result = await network.GetLayerAsync(bounds, cancellationToken);
         if (!result.Succeeded)
         {
-            return GisUnavailable(result.Failure, result.ErrorCode);
+            return NetworkSourceUnavailable(result.Failure, result.ErrorCode);
         }
 
         Response.Headers["X-Source-Revision"] = result.Value!.SourceRevision;
@@ -352,13 +352,13 @@ public sealed class FiberIncidentsController(
         }
     }
 
-    private IActionResult GisUnavailable(FiberNetworkFailure failure, string? errorCode) =>
+    private IActionResult NetworkSourceUnavailable(FiberNetworkFailure failure, string? errorCode) =>
         StatusCode(StatusCodes.Status503ServiceUnavailable, new
         {
             detail = new
             {
                 code = errorCode ?? failure.ToString(),
-                message = "The fiber GIS source is not currently available.",
+                message = "The fiber network data source is not currently available.",
             },
         });
 

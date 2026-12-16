@@ -306,7 +306,7 @@ public sealed partial class SqliteFiberIncidentStore
         }
 
         var detail = await CompleteMutationAsync(connection, transaction, incidentId, actor, "SECTION_ADDED",
-            "Additional GIS-confirmed route added.", DateTime.UtcNow, "fiber_incident_route_added", "added", cancellationToken,
+            "Additional source-confirmed route added.", DateTime.UtcNow, "fiber_incident_route_added", "added", cancellationToken,
             routeSnapshotId: routeId);
         transaction.Commit();
         return detail;

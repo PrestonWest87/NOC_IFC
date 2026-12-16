@@ -67,11 +67,11 @@ public sealed class FiberIncidentCommands(
         var trace = await network.TraceRouteAsync(new FiberRouteQuery(startSpliceId, endSpliceId), cancellationToken);
         if (trace.Failure is FiberNetworkFailure.InvalidRoute or FiberNetworkFailure.Disconnected or FiberNetworkFailure.Ambiguous)
         {
-            throw new ArgumentException("The GIS source confirmed that the selected splice points do not identify one connected route.");
+            throw new ArgumentException("The configured network source confirmed that the selected splice points do not identify one connected route.");
         }
         if (trace.Failure == FiberNetworkFailure.None && trace.Value is null)
         {
-            throw new InvalidOperationException("The GIS provider returned a success status without a route.");
+            throw new InvalidOperationException("The network provider returned a success status without a route.");
         }
 
         var route = trace.Succeeded ? trace.Value : null;
@@ -207,7 +207,7 @@ public sealed class FiberIncidentCommands(
             || !string.Equals(spans[^1].ToNodeId, endSpliceId, StringComparison.Ordinal)
             || spans.Zip(spans.Skip(1)).Any(pair => !string.Equals(pair.First.ToNodeId, pair.Second.FromNodeId, StringComparison.Ordinal)))
         {
-            throw new InvalidOperationException("The GIS provider returned an invalid or disconnected route for the requested endpoints.");
+            throw new InvalidOperationException("The network provider returned an invalid or disconnected route for the requested endpoints.");
         }
     }
 

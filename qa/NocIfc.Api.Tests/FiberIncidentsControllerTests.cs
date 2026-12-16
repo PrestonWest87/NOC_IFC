@@ -88,7 +88,7 @@ public sealed class FiberIncidentsControllerTests
     {
         var provider = new StubNetworkProvider
         {
-            TraceResult = FiberNetworkResult<FiberNetworkRoute>.Failed(FiberNetworkFailure.Unavailable, "gis_unavailable"),
+            TraceResult = FiberNetworkResult<FiberNetworkRoute>.Failed(FiberNetworkFailure.Unavailable, "fiber_network_unavailable"),
         };
         var store = new StubIncidentStore();
         var controller = await CreateControllerAsync(Creator(), provider: provider, incidents: store);
@@ -333,7 +333,7 @@ public sealed class FiberIncidentsControllerTests
 
         var unavailable = new StubNetworkProvider
         {
-            LayerResult = FiberNetworkResult<FiberNetworkLayer>.Failed(FiberNetworkFailure.Unavailable, "gis_unavailable"),
+            LayerResult = FiberNetworkResult<FiberNetworkLayer>.Failed(FiberNetworkFailure.Unavailable, "fiber_network_unavailable"),
         };
         var offlineController = await CreateControllerAsync(PageViewer(), provider: unavailable);
         var offline = Assert.IsType<ObjectResult>(await offlineController.GetNetworkLayer("-93,34,-92,35", CancellationToken.None));

@@ -107,7 +107,7 @@ public sealed class FiberIncidentCommandsTests
         var error = await Assert.ThrowsAsync<FiberIncidentUnavailableException>(() => commands.AddRouteAsync(
             1, "SPL-100", "SPL-220", Actor(), CancellationToken.None));
 
-        Assert.Equal("gis_unavailable", error.ErrorCode);
+        Assert.Equal("fiber_network_unavailable", error.ErrorCode);
     }
 
     [Fact]

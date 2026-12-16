@@ -2028,6 +2028,15 @@ public partial class NocIfcDbContext : DbContext
             entity.Property(e => e.GisLinksJson)
                 .HasColumnType("TEXT")
                 .HasColumnName("gis_links_json");
+            entity.Property(e => e.FiberNetworkDatabaseConfigJson)
+                .HasColumnType("TEXT")
+                .HasColumnName("fiber_network_database_config_json");
+            entity.Property(e => e.FiberNetworkDatabasePassword)
+                .HasColumnType("TEXT")
+                .HasColumnName("fiber_network_database_password");
+            entity.Property(e => e.FiberNetworkDatabaseTablesJson)
+                .HasColumnType("TEXT")
+                .HasColumnName("fiber_network_database_tables_json");
             entity.Property(e => e.UpdatedAtUtc)
                 .HasColumnType("DATETIME")
                 .HasColumnName("updated_at_utc");

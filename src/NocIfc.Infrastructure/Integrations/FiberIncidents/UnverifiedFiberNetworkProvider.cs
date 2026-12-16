@@ -2,10 +2,10 @@ using NocIfc.Application.Abstractions.FiberIncidents;
 
 namespace NocIfc.Infrastructure.Integrations.FiberIncidents;
 
-// shortcut: GIS authentication and trace contracts remain unconfirmed; replace this fail-closed provider before enabling outbound GIS requests.
+// Fail closed until SQL table geometry and topology mappings have been verified; the settings metadata client does not serve runtime ICM data.
 public sealed class UnverifiedFiberNetworkProvider : IFiberNetworkProvider
 {
-    private const string ErrorCode = "gis_auth_not_confirmed";
+    private const string ErrorCode = "fiber_database_schema_not_verified";
 
     public Task<FiberNetworkResult<FiberNetworkRoute>> TraceRouteAsync(
         FiberRouteQuery query,

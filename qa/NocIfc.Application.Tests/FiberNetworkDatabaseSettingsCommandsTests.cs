@@ -1,0 +1,230 @@
+using System.Text.Json;
+using NocIfc.Application.Abstractions.Settings;
+using NocIfc.Application.Features.Settings;
+using Xunit;
+
+namespace NocIfc.Application.Tests;
+
+public sealed class FiberNetworkDatabaseSettingsCommandsTests
+{
+    private static readonly SqlServerConnectionInfo Connection = new(
+        "sql01.example.internal",
+        "10.20.30.40",
+        "FIBER",
+        null,
+        null,
+        "ifc_reader");
+
+    [Fact]
+    public async Task SavesReadOnlyConnectionWithoutReturningPasswordAndTestsUsingSavedSecret()
+    {
+        var store = new StubSettingsStore();
+        var client = new StubSqlServerClient();
+        var commands = new FiberNetworkDatabaseSettingsCommands(store, client);
+
+        await commands.SaveConnectionAsync(
+            new FiberNetworkDatabaseConnectionUpdate(Connection, "private-password", false),
+            17,
+            "settings-admin",
+            CancellationToken.None);
+        var view = await commands.GetAsync(CancellationToken.None);
+        var test = await commands.TestConnectionAsync(CancellationToken.None);
+
+        Assert.Equal(Connection, view.Connection);
+        Assert.True(view.PasswordConfigured);
+        Assert.DoesNotContain("private-password", JsonSerializer.Serialize(view), StringComparison.Ordinal);
+        Assert.Equal(SqlServerMetadataStatus.Available, test.Status);
+        Assert.Equal("private-password", client.PasswordUsed);
+        Assert.Equal(17, store.ActorUserId);
+        Assert.Contains("fiber_network_database_config_json", store.LastAuditFields);
+        Assert.Contains("fiber_network_database_password", store.LastAuditFields);
+    }
+
+    [Fact]
+    public async Task RejectsChangingSqlUsernameWithoutReplacingThePassword()
+    {
+        var store = new StubSettingsStore();
+        var commands = new FiberNetworkDatabaseSettingsCommands(store, new StubSqlServerClient());
+        await commands.SaveConnectionAsync(
+            new FiberNetworkDatabaseConnectionUpdate(Connection, "private-password", false),
+            17,
+            "settings-admin",
+            CancellationToken.None);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => commands.SaveConnectionAsync(
+            new FiberNetworkDatabaseConnectionUpdate(Connection with { Username = "different_user" }, null, false),
+            17,
+            "settings-admin",
+            CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData("127.0.0.1")]
+    [InlineData("169.254.10.20")]
+    [InlineData("224.1.2.3")]
+    public async Task RejectsLoopbackLinkLocalAndMulticastSqlTargets(string ipAddress)
+    {
+        var commands = new FiberNetworkDatabaseSettingsCommands(new StubSettingsStore(), new StubSqlServerClient());
+        await Assert.ThrowsAsync<ArgumentException>(() => commands.SaveConnectionAsync(
+            new FiberNetworkDatabaseConnectionUpdate(Connection with { IpAddress = ipAddress }, "password", false),
+            17,
+            "settings-admin",
+            CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task AllowsInternalUnicastAddressForAnOperatorConfiguredSqlServer()
+    {
+        var store = new StubSettingsStore();
+        var commands = new FiberNetworkDatabaseSettingsCommands(store, new StubSqlServerClient());
+
+        await commands.SaveConnectionAsync(
+            new FiberNetworkDatabaseConnectionUpdate(Connection, "password", false),
+            17,
+            "settings-admin",
+            CancellationToken.None);
+
+        Assert.NotNull((await commands.GetAsync(CancellationToken.None)).Connection);
+    }
+
+    [Fact]
+    public async Task DiscoversColumnsForManuallyEnteredSchemaAndTableNames()
+    {
+        var store = new StubSettingsStore();
+        var client = new StubSqlServerClient();
+        var commands = new FiberNetworkDatabaseSettingsCommands(store, client);
+        await commands.SaveConnectionAsync(
+            new FiberNetworkDatabaseConnectionUpdate(Connection, "password", false),
+            17,
+            "settings-admin",
+            CancellationToken.None);
+
+        var result = await commands.DiscoverColumnsAsync("fiber", "Cable Spans", CancellationToken.None);
+
+        Assert.Equal(SqlServerMetadataStatus.Available, result.Status);
+        Assert.Equal("fiber", client.SchemaName);
+        Assert.Equal("Cable Spans", client.TableName);
+        Assert.Equal("password", client.PasswordUsed);
+    }
+
+    [Fact]
+    public async Task DoesNotAttemptMetadataQueryWithoutSavedPassword()
+    {
+        var store = new StubSettingsStore();
+        var client = new StubSqlServerClient();
+        var commands = new FiberNetworkDatabaseSettingsCommands(store, client);
+        await commands.SaveConnectionAsync(
+            new FiberNetworkDatabaseConnectionUpdate(Connection, null, false),
+            17,
+            "settings-admin",
+            CancellationToken.None);
+
+        var result = await commands.DiscoverColumnsAsync("dbo", "FiberCable", CancellationToken.None);
+
+        Assert.Equal(SqlServerMetadataStatus.CredentialsNotConfigured, result.Status);
+        Assert.Equal(0, client.MetadataQueryCount);
+    }
+
+    [Fact]
+    public async Task SavesPerTableRoleMappingsAndRejectsCableWithoutTopologyOrGeometry()
+    {
+        var store = new StubSettingsStore();
+        var commands = new FiberNetworkDatabaseSettingsCommands(store, new StubSqlServerClient());
+        var cable = new FiberNetworkTableDefinition(
+            "cable",
+            "Cable spans",
+            "dbo",
+            "FiberCable",
+            "cable",
+            """{"sourceWkid":26915,"geometryMode":"spatial","fields":{"featureId":"GlobalID","spanId":"SpanID","displayName":"Name","measuredLengthM":"LengthM","fromNodeId":"FromNode","toNodeId":"ToNode","geometryColumn":"Shape"},"selectedFields":["CableType"]}""");
+        var point = new FiberNetworkTableDefinition(
+            "point",
+            "Splice points",
+            "dbo",
+            "FiberPoint",
+            "point",
+            """{"sourceWkid":26915,"geometryMode":"coordinates","fields":{"featureId":"PointID","displayName":"Name","pointKind":"Subtype","latitudeColumn":"Latitude","longitudeColumn":"Longitude"},"pointKindValues":{"10":"SPLICE_POINT","20":"HANDHOLE"},"selectedFields":["District"]}""");
+
+        await commands.SaveTablesAsync([cable, point], 17, "settings-admin", CancellationToken.None);
+        var view = await commands.GetAsync(CancellationToken.None);
+
+        Assert.Equal(2, view.Tables.Count);
+        Assert.Contains("CableType", view.Tables[0].SchemaJson, StringComparison.Ordinal);
+        Assert.Contains("latitudeColumn", view.Tables[1].SchemaJson, StringComparison.Ordinal);
+        Assert.Equal(["fiber_network_database_tables_json"], store.LastAuditFields);
+
+        var invalidCable = cable with
+        {
+            SchemaJson = """{"sourceWkid":26915,"geometryMode":"spatial","fields":{"featureId":"GlobalID","spanId":"SpanID","displayName":"Name","measuredLengthM":"LengthM","geometryColumn":"Shape"}}""",
+        };
+        await Assert.ThrowsAsync<ArgumentException>(() => commands.SaveTablesAsync(
+            [invalidCable], 17, "settings-admin", CancellationToken.None));
+    }
+
+    private sealed class StubSettingsStore : IFiberNetworkDatabaseSettingsStore
+    {
+        public string? ConnectionJson { get; private set; }
+        public string? TablesJson { get; private set; }
+        public string? Password { get; private set; }
+        public int ActorUserId { get; private set; }
+        public string[] LastAuditFields { get; private set; } = [];
+
+        public Task<FiberNetworkDatabaseSettingsStorage> GetAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(new FiberNetworkDatabaseSettingsStorage(ConnectionJson, TablesJson, !string.IsNullOrEmpty(Password)));
+
+        public Task<string?> GetPasswordForProviderAsync(CancellationToken cancellationToken) => Task.FromResult(Password);
+
+        public Task SaveConnectionAsync(string connectionJson, string? password, bool clearPassword, string updatedBy, int actorUserId, CancellationToken cancellationToken)
+        {
+            ConnectionJson = connectionJson;
+            if (clearPassword) Password = null;
+            else if (password is not null) Password = password;
+            ActorUserId = actorUserId;
+            LastAuditFields = password is not null || clearPassword
+                ? ["fiber_network_database_config_json", "fiber_network_database_password"]
+                : ["fiber_network_database_config_json"];
+            return Task.CompletedTask;
+        }
+
+        public Task SaveTablesAsync(string tablesJson, string updatedBy, int actorUserId, CancellationToken cancellationToken)
+        {
+            TablesJson = tablesJson;
+            ActorUserId = actorUserId;
+            LastAuditFields = ["fiber_network_database_tables_json"];
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class StubSqlServerClient : ISqlServerReadOnlyMetadataClient
+    {
+        public string? PasswordUsed { get; private set; }
+        public string? SchemaName { get; private set; }
+        public string? TableName { get; private set; }
+        public int MetadataQueryCount { get; private set; }
+
+        public Task<SqlServerConnectionTestResult> TestConnectionAsync(
+            SqlServerConnectionInfo connection,
+            string password,
+            CancellationToken cancellationToken)
+        {
+            PasswordUsed = password;
+            return Task.FromResult(new SqlServerConnectionTestResult(SqlServerMetadataStatus.Available));
+        }
+
+        public Task<SqlServerColumnDiscoveryResult> DiscoverColumnsAsync(
+            SqlServerConnectionInfo connection,
+            string password,
+            string schemaName,
+            string tableName,
+            CancellationToken cancellationToken)
+        {
+            PasswordUsed = password;
+            SchemaName = schemaName;
+            TableName = tableName;
+            MetadataQueryCount++;
+            return Task.FromResult(new SqlServerColumnDiscoveryResult(
+                SqlServerMetadataStatus.Available,
+                [new SqlServerColumnMetadata("GlobalID", "uniqueidentifier", false, 1, null, null, null)]));
+        }
+    }
+}

@@ -61,7 +61,7 @@ export function IncidentDetailDialog({ incidentId, onClose }: { incidentId: numb
             <div className="grid gap-5">
               <FiberSummary detail={detail.data} />
               <section className="grid gap-3 sm:grid-cols-2">
-                <Detail label="GIS route" value={incident.routeState.charAt(0) + incident.routeState.slice(1).toLowerCase()} />
+                <Detail label="Network route" value={incident.routeState.charAt(0) + incident.routeState.slice(1).toLowerCase()} />
                 <Detail label="Started" value={formatInChicago(incident.startedAtUtc)} />
                 <Detail label="A/Z splice points" value={`${incident.startSpliceId} → ${incident.endSpliceId}`} />
                 <Detail label="On-site contact" value={[incident.onSiteContactName, incident.onSiteContactPhone, incident.onSiteContactEmail].filter(Boolean).join(" · ")} />
@@ -74,7 +74,7 @@ export function IncidentDetailDialog({ incidentId, onClose }: { incidentId: numb
                 {incident.closureReason && <Detail label="Closure reason" value={incident.closureReason} />}
                 {incident.closureBrief && <pre className="max-h-48 overflow-auto whitespace-pre-wrap border border-line bg-surface-raised p-3 text-[11px] text-fg-secondary">{incident.closureBrief}</pre>}
                 <p className="text-[11px] text-fg-secondary">KMZ: {detail.data.artifact?.status ?? "Unavailable"}
-                  {detail.data.artifact?.sourceRevision ? ` · GIS ${detail.data.artifact.sourceRevision}` : ""}
+                  {detail.data.artifact?.sourceRevision ? ` · Source ${detail.data.artifact.sourceRevision}` : ""}
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {detail.data.artifact?.status === "READY" && <Button size="sm" icon={Download} loading={download.isPending} onClick={() => download.mutate()}>Download KMZ</Button>}
@@ -87,7 +87,7 @@ export function IncidentDetailDialog({ incidentId, onClose }: { incidentId: numb
               <section className="grid gap-2">
                 <h3 className="text-xs font-semibold text-fg">Affected spans ({detail.data.sections.length})</h3>
                 {detail.data.sections.length === 0
-                  ? <p className="text-[11px] text-fg-muted">No confirmed GIS spans are saved for this incident.</p>
+                  ? <p className="text-[11px] text-fg-muted">No confirmed source spans are saved for this incident.</p>
                   : <div className="divide-y divide-line border-y border-line">
                       {detail.data.sections.map(section => (
                         <div key={section.id} className="grid gap-1 py-2 sm:grid-cols-[1fr_auto] sm:items-center">
