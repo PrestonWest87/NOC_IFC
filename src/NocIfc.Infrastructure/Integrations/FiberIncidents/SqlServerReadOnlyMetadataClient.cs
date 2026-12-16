@@ -1,5 +1,7 @@
 using System.Data;
 using System.Globalization;
+using System.Net.Sockets;
+using System.Security.Authentication;
 using Microsoft.Data.SqlClient;
 using NocIfc.Application.Abstractions.Settings;
 
@@ -45,7 +47,19 @@ public sealed class SqlServerReadOnlyMetadataClient : ISqlServerReadOnlyMetadata
         }
         catch (SqlException exception)
         {
-            return new SqlServerConnectionTestResult(MapFailure(exception));
+            return new SqlServerConnectionTestResult(MapFailure(exception), exception.Number);
+        }
+        catch (AuthenticationException)
+        {
+            return new SqlServerConnectionTestResult(SqlServerMetadataStatus.CertificateValidationFailed);
+        }
+        catch (SocketException exception)
+        {
+            return new SqlServerConnectionTestResult(MapSocketFailure(exception.SocketErrorCode));
+        }
+        catch (TimeoutException)
+        {
+            return new SqlServerConnectionTestResult(SqlServerMetadataStatus.ConnectionTimedOut);
         }
         catch (ArgumentException)
         {
@@ -103,7 +117,19 @@ public sealed class SqlServerReadOnlyMetadataClient : ISqlServerReadOnlyMetadata
         }
         catch (SqlException exception)
         {
-            return new SqlServerColumnDiscoveryResult(MapFailure(exception), []);
+            return new SqlServerColumnDiscoveryResult(MapFailure(exception), [], exception.Number);
+        }
+        catch (AuthenticationException)
+        {
+            return new SqlServerColumnDiscoveryResult(SqlServerMetadataStatus.CertificateValidationFailed, []);
+        }
+        catch (SocketException exception)
+        {
+            return new SqlServerColumnDiscoveryResult(MapSocketFailure(exception.SocketErrorCode), []);
+        }
+        catch (TimeoutException)
+        {
+            return new SqlServerColumnDiscoveryResult(SqlServerMetadataStatus.ConnectionTimedOut, []);
         }
         catch (ArgumentException)
         {
@@ -160,8 +186,58 @@ public sealed class SqlServerReadOnlyMetadataClient : ISqlServerReadOnlyMetadata
             ? null
             : Convert.ToInt32(reader.GetValue(ordinal), CultureInfo.InvariantCulture);
 
-    private static SqlServerMetadataStatus MapFailure(SqlException exception) =>
-        exception.Number is 18456 or 18452
-            ? SqlServerMetadataStatus.AuthenticationFailed
-            : SqlServerMetadataStatus.Unavailable;
+    private static SqlServerMetadataStatus MapFailure(SqlException exception)
+    {
+        if (exception.Number is 18456 or 18452)
+        {
+            return SqlServerMetadataStatus.AuthenticationFailed;
+        }
+
+        if (HasCertificateFailure(exception))
+        {
+            return SqlServerMetadataStatus.CertificateValidationFailed;
+        }
+
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is SocketException socketException)
+            {
+                return MapSocketFailure(socketException.SocketErrorCode);
+            }
+        }
+
+        return exception.Number switch
+        {
+            -2 => SqlServerMetadataStatus.ConnectionTimedOut,
+            2 or 26 or 40 or 53 or 11001 or 10060 or 10061 => SqlServerMetadataStatus.ServerUnreachable,
+            _ => SqlServerMetadataStatus.Unavailable,
+        };
+    }
+
+    private static SqlServerMetadataStatus MapSocketFailure(SocketError error) =>
+        error == SocketError.TimedOut
+            ? SqlServerMetadataStatus.ConnectionTimedOut
+            : SqlServerMetadataStatus.ServerUnreachable;
+
+    private static bool HasCertificateFailure(Exception exception)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is AuthenticationException)
+            {
+                return true;
+            }
+
+            var message = current.Message;
+            if (message.Contains("certificate", StringComparison.OrdinalIgnoreCase)
+                && (message.Contains("trust", StringComparison.OrdinalIgnoreCase)
+                    || message.Contains("chain", StringComparison.OrdinalIgnoreCase)
+                    || message.Contains("validation", StringComparison.OrdinalIgnoreCase)
+                    || message.Contains("principal", StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
 }

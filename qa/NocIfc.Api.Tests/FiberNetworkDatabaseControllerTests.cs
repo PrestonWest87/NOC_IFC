@@ -22,6 +22,20 @@ namespace NocIfc.Api.Tests;
 
 public sealed class FiberNetworkDatabaseControllerTests
 {
+    [Theory]
+    [InlineData(SqlServerMetadataStatus.CertificateValidationFailed, "TLS_CERTIFICATE_FAILED")]
+    [InlineData(SqlServerMetadataStatus.ConnectionTimedOut, "CONNECTION_TIMED_OUT")]
+    [InlineData(SqlServerMetadataStatus.ServerUnreachable, "SERVER_UNREACHABLE")]
+    public void ConnectionFailureResponsesExposeActionableStatusAndProviderCode(
+        SqlServerMetadataStatus status,
+        string expectedStatus)
+    {
+        var response = SqlServerConnectionTestResponse.From(new SqlServerConnectionTestResult(status, 53));
+
+        Assert.Equal(expectedStatus, response.Status);
+        Assert.Equal(53, response.ProviderErrorNumber);
+    }
+
     [Fact]
     public async Task ReadOnlyMetadataAndConnectionActionsRequireApplicationSettingsManage()
     {

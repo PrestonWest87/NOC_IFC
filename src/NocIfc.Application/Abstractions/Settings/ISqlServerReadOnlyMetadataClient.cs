@@ -21,12 +21,15 @@ public enum SqlServerMetadataStatus
     CredentialsNotConfigured,
     InvalidConfiguration,
     AuthenticationFailed,
+    CertificateValidationFailed,
+    ConnectionTimedOut,
+    ServerUnreachable,
     Unavailable,
     TableNotFoundOrNotVisible,
     OverLimit,
 }
 
-public sealed record SqlServerConnectionTestResult(SqlServerMetadataStatus Status);
+public sealed record SqlServerConnectionTestResult(SqlServerMetadataStatus Status, int? ProviderErrorNumber = null);
 
 public sealed record SqlServerColumnMetadata(
     string Name,
@@ -39,4 +42,5 @@ public sealed record SqlServerColumnMetadata(
 
 public sealed record SqlServerColumnDiscoveryResult(
     SqlServerMetadataStatus Status,
-    IReadOnlyList<SqlServerColumnMetadata> Columns);
+    IReadOnlyList<SqlServerColumnMetadata> Columns,
+    int? ProviderErrorNumber = null);

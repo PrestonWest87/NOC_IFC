@@ -55,9 +55,9 @@ type SettingsResponse = {
   passwordConfigured: boolean;
 };
 
-type TableDraft = TableRecord & { columns?: Column[]; metadataStatus?: string };
-type ConnectionTestResponse = { status: string };
-type ColumnDiscoveryResponse = { status: string; columns: Column[] };
+type TableDraft = TableRecord & { columns?: Column[]; metadataStatus?: string; metadataErrorNumber?: number | null };
+type ConnectionTestResponse = { status: string; providerErrorNumber: number | null };
+type ColumnDiscoveryResponse = { status: string; columns: Column[]; providerErrorNumber: number | null };
 
 type MappingRole = { key: string; label: string };
 
@@ -75,7 +75,7 @@ const blankConnection: Connection = {
 
 function newTable(): TableDraft {
   return {
-    id: `table-${crypto.randomUUID()}`,
+    id: `table-${newTableId()}`,
     name: "",
     schemaName: "dbo",
     tableName: "",
@@ -88,6 +88,26 @@ function newTable(): TableDraft {
       pointKindValues: {},
     },
   };
+}
+
+function newTableId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+
+function connectionStatusMessage(status: string): string {
+  switch (status) {
+    case "AVAILABLE": return "The SQL Server accepted the read-only connection test.";
+    case "CREDENTIALS_NOT_CONFIGURED": return "Save the SQL Server connection and password before testing.";
+    case "INVALID_CONFIGURATION": return "Check the server name, IP, instance/port, catalog, and username fields.";
+    case "AUTHENTICATION_FAILED": return "SQL Server rejected the login. Verify SQL authentication is enabled and the username/password are correct.";
+    case "TLS_CERTIFICATE_FAILED": return "TLS certificate validation failed. Trust the issuing CA and ensure the certificate name matches the configured server name.";
+    case "CONNECTION_TIMED_OUT": return "The connection timed out. Check the SQL TCP port and firewall; named instances also need SQL Browser UDP 1434.";
+    case "SERVER_UNREACHABLE": return "The SQL Server target could not be reached. Check the IP, TCP/IP listener, port, firewall, and named-instance SQL Browser access.";
+    default: return "The SQL client returned an unclassified error. Confirm encrypted connections are supported and share the SQL error number with support.";
+  }
 }
 
 function rolesFor(type: LayerType, geometryMode: GeometryMode): MappingRole[] {
@@ -127,6 +147,7 @@ export function FiberNetworkDatabasePanel({ user }: { user: PermissionUser | nul
   const settings = query.data ?? { connection: null, tables: [], passwordConfigured: false };
   const connection = connectionOverride ?? settings.connection ?? blankConnection;
   const tables: TableDraft[] = tablesOverride ?? settings.tables.map(table => ({ ...table }));
+  const connectionHasUnsavedChanges = connectionOverride !== null || password.length > 0 || clearPassword;
 
   const updateConnection = (patch: Partial<Connection>) =>
     setConnectionOverride(current => ({ ...(current ?? settings.connection ?? blankConnection), ...patch }));
@@ -139,9 +160,11 @@ export function FiberNetworkDatabasePanel({ user }: { user: PermissionUser | nul
   const testConnection = useMutation({
     mutationFn: async () => (await api.post<ConnectionTestResponse>(`${SETTINGS_PATH}/test-connection`)).data,
     onSuccess: result => {
+      const available = result.status === "AVAILABLE";
       toast({
-        tone: result.status === "AVAILABLE" ? "success" : "warning",
-        title: result.status === "AVAILABLE" ? "Read-only SQL Server connection is available" : `Connection status: ${result.status}`,
+        tone: available ? "success" : result.status === "CREDENTIALS_NOT_CONFIGURED" ? "warning" : "danger",
+        title: available ? "Read-only SQL Server connection is available" : `Connection status: ${result.status}`,
+        message: `${connectionStatusMessage(result.status)}${result.providerErrorNumber == null ? "" : ` (SQL error ${result.providerErrorNumber})`}`,
       });
     },
     onError: error => toast({ tone: "danger", title: "SQL Server connection failed", message: getApiErrorMessage(error) }),
@@ -156,10 +179,11 @@ export function FiberNetworkDatabasePanel({ user }: { user: PermissionUser | nul
       };
       return api.put(`${SETTINGS_PATH}/connection`, payload);
     },
-    onSuccess: () => {
+    onSuccess: async () => {
       setPassword("");
       setClearPassword(false);
-      queryClient.invalidateQueries({ queryKey: ["fiber-network-database"] });
+      await queryClient.invalidateQueries({ queryKey: ["fiber-network-database"] });
+      setConnectionOverride(null);
       toast({ tone: "success", title: "SQL Server connection saved" });
     },
     onError: error => toast({ tone: "danger", title: "Connection settings not saved", message: getApiErrorMessage(error) }),
@@ -171,21 +195,26 @@ export function FiberNetworkDatabasePanel({ user }: { user: PermissionUser | nul
       return { id, result: response.data };
     },
     onSuccess: ({ id, result }) => {
-      updateTable(id, table => ({ ...table, columns: result.columns, metadataStatus: result.status }));
+      updateTable(id, table => ({
+        ...table,
+        columns: result.columns,
+        metadataStatus: result.status,
+        metadataErrorNumber: result.providerErrorNumber,
+      }));
     },
     onError: (error, variables) => {
-      updateTable(variables.id, table => ({ ...table, metadataStatus: "FAILED" }));
+      updateTable(variables.id, table => ({ ...table, metadataStatus: "FAILED", metadataErrorNumber: undefined }));
       toast({ tone: "danger", title: "Column discovery failed", message: getApiErrorMessage(error) });
     },
   });
 
   const saveTables = useMutation({
     mutationFn: async () => api.put(`${SETTINGS_PATH}/tables`, {
-      tables: tables.map(({ columns: _columns, metadataStatus: _status, ...table }) => table),
+      tables: tables.map(({ columns: _columns, metadataStatus: _status, metadataErrorNumber: _errorNumber, ...table }) => table),
     }),
-    onSuccess: () => {
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["fiber-network-database"] });
       setTablesOverride(null);
-      queryClient.invalidateQueries({ queryKey: ["fiber-network-database"] });
       toast({ tone: "success", title: "Table mappings saved" });
     },
     onError: error => toast({ tone: "danger", title: "Table mappings not saved", message: getApiErrorMessage(error) }),
@@ -201,9 +230,9 @@ export function FiberNetworkDatabasePanel({ user }: { user: PermissionUser | nul
         {!canManage && <Notice>Read-only. Editing or querying the database requires Manage Application Settings.</Notice>}
         <Notice>
           IFC issues only `SELECT` and SQL Server metadata queries. No insert, update, delete, or schema-changing command is sent.
-          Configure the SQL login with read-only permissions and metadata visibility for the selected tables. Saving settings does not connect; **Test connection** and **Discover columns** make explicit requests to the configured target.
+          Configure the SQL login with read-only permissions and metadata visibility for the selected tables. Save the connection first; **Test connection** and **Discover columns** then make explicit requests to the saved target.
         </Notice>
-        <Notice tone="warning">This test checkout must not be pointed at production. Use a designated test SQL Server here; production connection testing belongs in the production environment.</Notice>
+        <Notice tone="warning">Use the designated production-side dev environment for connection testing; do not point this local test checkout at production.</Notice>
         <Notice tone="warning">ICM map and route reads remain pending until the actual geometry and cable endpoint columns are verified and the runtime mapping is implemented.</Notice>
 
         <section className="grid gap-3 rounded border border-line bg-surface-raised p-4">
@@ -253,11 +282,11 @@ export function FiberNetworkDatabasePanel({ user }: { user: PermissionUser | nul
           <div className="flex flex-wrap items-center gap-2">
             {canManage && (
               <Button size="sm" variant="primary" icon={Save} loading={saveConnection.isPending}
-                disabled={testConnection.isPending} onClick={() => saveConnection.mutate()}>
+                disabled={testConnection.isPending || saveConnection.isPending} onClick={() => saveConnection.mutate()}>
                 Save connection
               </Button>
             )}
-            <Button size="sm" variant="secondary" disabled={!canManage || !settings.passwordConfigured || saveConnection.isPending}
+            <Button size="sm" variant="secondary" disabled={!canManage || !settings.passwordConfigured || connectionHasUnsavedChanges || saveConnection.isPending || testConnection.isPending}
               loading={testConnection.isPending} onClick={() => testConnection.mutate()}>
               Test connection
             </Button>
@@ -265,17 +294,18 @@ export function FiberNetworkDatabasePanel({ user }: { user: PermissionUser | nul
               SQL password {settings.passwordConfigured ? "configured" : "not configured"}
             </Badge>
           </div>
+          {canManage && connectionHasUnsavedChanges && <p className="text-[11px] text-fg-muted">Save the changed connection details before testing them.</p>}
         </section>
 
         <section className="grid gap-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-semibold text-fg">Source tables and column mappings</h3>
-              <p className="mt-1 text-[11px] text-fg-muted">Enter a schema/table name, discover column metadata, then map point or cable roles. Metadata discovery never reads table rows.</p>
+              <p className="mt-1 text-[11px] text-fg-muted">Add table mappings at any time. Save the connection password before discovering column metadata; discovery never reads table rows.</p>
             </div>
             {canManage && (
               <Button size="sm" variant="secondary" icon={Plus}
-                disabled={!settings.passwordConfigured || tables.length >= MAX_TABLES || saveTables.isPending}
+                disabled={tables.length >= MAX_TABLES || saveTables.isPending}
                 onClick={() => setTablesOverride([...tables, newTable()])}>
                 Add source table
               </Button>
@@ -331,7 +361,13 @@ export function FiberNetworkDatabasePanel({ user }: { user: PermissionUser | nul
                   </Field>
                   <Field label="Table name" required>
                     <Input value={table.tableName} disabled={!canManage || saveTables.isPending}
-                      onChange={event => updateTable(table.id, value => ({ ...value, tableName: event.target.value, columns: undefined, metadataStatus: undefined }))}
+                      onChange={event => updateTable(table.id, value => ({
+                        ...value,
+                        tableName: event.target.value,
+                        columns: undefined,
+                        metadataStatus: undefined,
+                        metadataErrorNumber: undefined,
+                      }))}
                       placeholder="FiberSplicePoints" />
                   </Field>
                   <div className="flex items-end gap-2">
@@ -354,11 +390,15 @@ export function FiberNetworkDatabasePanel({ user }: { user: PermissionUser | nul
 
                 {table.metadataStatus === "TABLE_NOT_FOUND_OR_NOT_VISIBLE" && <Notice tone="warning">Table not found or the read-only login cannot see its column metadata. Check the schema/table name and metadata permissions.</Notice>}
                 {table.metadataStatus === "AUTHENTICATION_FAILED" && <Notice tone="danger">SQL authentication failed. Verify the saved username/password and read-only login status.</Notice>}
+                {table.metadataStatus === "TLS_CERTIFICATE_FAILED" && <Notice tone="danger">TLS certificate validation failed. Trust the issuing CA and ensure the certificate name matches the configured server name.</Notice>}
+                {table.metadataStatus === "CONNECTION_TIMED_OUT" && <Notice tone="danger">The connection timed out. Check the SQL TCP port/firewall and SQL Browser UDP 1434 for named instances.</Notice>}
+                {table.metadataStatus === "SERVER_UNREACHABLE" && <Notice tone="danger">SQL Server could not be reached. Check the IP, TCP/IP listener, firewall, and named-instance SQL Browser access.</Notice>}
                 {table.metadataStatus === "CREDENTIALS_NOT_CONFIGURED" && <Notice tone="warning">Save the SQL Server connection and read-only credentials before discovering columns.</Notice>}
                 {table.metadataStatus === "INVALID_CONFIGURATION" && <Notice tone="danger">The saved SQL Server connection settings are invalid.</Notice>}
                 {table.metadataStatus === "UNAVAILABLE" && <Notice tone="danger">SQL Server could not be reached. Check the IP, named instance, SQL Browser UDP 1434, TCP firewall, and TLS certificate.</Notice>}
                 {table.metadataStatus === "OVER_LIMIT" && <Notice tone="danger">This table has more columns than the discovery limit.</Notice>}
                 {table.metadataStatus === "FAILED" && <Notice tone="danger">Column discovery failed.</Notice>}
+                {table.metadataErrorNumber != null && <p className="text-[11px] text-fg-muted">SQL error {table.metadataErrorNumber}</p>}
 
                 <Field label="Geometry representation" required hint="Map SQL Server geometry/geography, WKT, or point coordinate columns as appropriate for the inspected schema.">
                   <Select value={table.schemaJson.geometryMode} disabled={!canManage || saveTables.isPending}

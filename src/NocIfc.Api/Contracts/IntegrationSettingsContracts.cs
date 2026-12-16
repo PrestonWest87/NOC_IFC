@@ -324,10 +324,10 @@ public sealed record FiberNetworkDatabaseSettingsResponse(
     }
 }
 
-public sealed record SqlServerConnectionTestResponse(string Status)
+public sealed record SqlServerConnectionTestResponse(string Status, int? ProviderErrorNumber)
 {
     public static SqlServerConnectionTestResponse From(SqlServerConnectionTestResult result) =>
-        new(StatusCode(result.Status));
+        new(StatusCode(result.Status), result.ProviderErrorNumber);
 
     internal static string StatusCode(SqlServerMetadataStatus status) => status switch
     {
@@ -335,6 +335,9 @@ public sealed record SqlServerConnectionTestResponse(string Status)
         SqlServerMetadataStatus.CredentialsNotConfigured => "CREDENTIALS_NOT_CONFIGURED",
         SqlServerMetadataStatus.InvalidConfiguration => "INVALID_CONFIGURATION",
         SqlServerMetadataStatus.AuthenticationFailed => "AUTHENTICATION_FAILED",
+        SqlServerMetadataStatus.CertificateValidationFailed => "TLS_CERTIFICATE_FAILED",
+        SqlServerMetadataStatus.ConnectionTimedOut => "CONNECTION_TIMED_OUT",
+        SqlServerMetadataStatus.ServerUnreachable => "SERVER_UNREACHABLE",
         SqlServerMetadataStatus.TableNotFoundOrNotVisible => "TABLE_NOT_FOUND_OR_NOT_VISIBLE",
         SqlServerMetadataStatus.OverLimit => "OVER_LIMIT",
         _ => "UNAVAILABLE",
@@ -352,7 +355,8 @@ public sealed record SqlServerColumnMetadataResponse(
 
 public sealed record SqlServerColumnDiscoveryResponse(
     string Status,
-    IReadOnlyList<SqlServerColumnMetadataResponse> Columns)
+    IReadOnlyList<SqlServerColumnMetadataResponse> Columns,
+    int? ProviderErrorNumber)
 {
     public static SqlServerColumnDiscoveryResponse From(SqlServerColumnDiscoveryResult result) => new(
         SqlServerConnectionTestResponse.StatusCode(result.Status),
@@ -363,5 +367,6 @@ public sealed record SqlServerColumnDiscoveryResponse(
             column.OrdinalPosition,
             column.CharacterMaximumLength,
             column.NumericPrecision,
-            column.NumericScale)).ToArray());
+            column.NumericScale)).ToArray(),
+        result.ProviderErrorNumber);
 }
