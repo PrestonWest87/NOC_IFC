@@ -102,6 +102,8 @@ public sealed record InternalRiskResponse(
     [property: JsonPropertyName("timestamp")] DateTime? Timestamp,
     [property: JsonPropertyName("score")] double? Score,
     [property: JsonPropertyName("risk_level")] string? RiskLevel,
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("assessment")] CisRiskAssessment? Assessment,
     [property: JsonPropertyName("total_assets")] int? TotalAssets,
     [property: JsonPropertyName("total_osint_hits")] int? TotalOsintHits,
     [property: JsonPropertyName("critical_osint_hits")] int? CriticalOsintHits,
@@ -110,35 +112,43 @@ public sealed record InternalRiskResponse(
     [property: JsonPropertyName("scoring_mode")] string ScoringMode,
     [property: JsonPropertyName("applied_overrides")] object AppliedOverrides)
 {
-    public static InternalRiskResponse From(InternalRiskSnapshotEntry snapshot) => new(
-        snapshot.Id,
-        snapshot.Timestamp,
-        snapshot.Score,
-        snapshot.RiskLevel,
-        snapshot.TotalAssets,
-        snapshot.TotalOsintHits,
-        snapshot.CriticalOsintHits,
-        snapshot.HardwareData,
-        snapshot.SoftwareData,
-        snapshot.ScoringMode,
-        new
-        {
-            criticality = new { auto = "stored", used = "stored" },
-            lethality = new { auto = "stored", used = "stored" },
-        });
+    public static InternalRiskResponse From(InternalRiskSnapshotEntry snapshot)
+    {
+        var component = snapshot.Assessment?.Components.FirstOrDefault();
+        return new InternalRiskResponse(
+            snapshot.Id,
+            snapshot.Timestamp,
+            snapshot.Assessment?.Score,
+            snapshot.Assessment?.Level,
+            snapshot.Assessment?.Status ?? CisRiskAssessmentStatuses.Unavailable,
+            snapshot.Assessment,
+            snapshot.TotalAssets,
+            snapshot.TotalOsintHits,
+            snapshot.CriticalOsintHits,
+            snapshot.HardwareData,
+            snapshot.SoftwareData,
+            snapshot.ScoringMode,
+            new
+            {
+                criticality = new { auto = component?.AutomaticCriticality, used = component?.Criticality },
+                lethality = new { auto = component?.AutomaticLethality, used = component?.Lethality },
+            });
+    }
 }
 
 public sealed record InternalRiskAppliedOverrideResponse(
-    [property: JsonPropertyName("auto")] int Auto,
-    [property: JsonPropertyName("used")] int Used);
+    [property: JsonPropertyName("auto")] int? Auto,
+    [property: JsonPropertyName("used")] int? Used);
 
 public sealed record InternalRiskAppliedOverridesResponse(
     [property: JsonPropertyName("criticality")] InternalRiskAppliedOverrideResponse Criticality,
     [property: JsonPropertyName("lethality")] InternalRiskAppliedOverrideResponse Lethality);
 
 public sealed record InternalRiskGenerationResponse(
-    [property: JsonPropertyName("score")] int Score,
-    [property: JsonPropertyName("risk_level")] string RiskLevel,
+    [property: JsonPropertyName("score")] int? Score,
+    [property: JsonPropertyName("risk_level")] string? RiskLevel,
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("assessment")] CisRiskAssessment Assessment,
     [property: JsonPropertyName("total_assets")] int TotalAssets,
     [property: JsonPropertyName("total_hw_loaded")] int TotalHardwareLoaded,
     [property: JsonPropertyName("total_sw_loaded")] int TotalSoftwareLoaded,
@@ -152,6 +162,8 @@ public sealed record InternalRiskGenerationResponse(
     public static InternalRiskGenerationResponse From(InternalRiskScoringResult result) => new(
         result.Score,
         result.RiskLevel,
+        result.Assessment.Status,
+        result.Assessment,
         result.TotalAssets,
         result.TotalHardwareLoaded,
         result.TotalSoftwareLoaded,

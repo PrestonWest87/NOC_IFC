@@ -2,7 +2,12 @@ namespace NocIfc.Domain.Threat;
 
 public sealed record KeywordDirectoryEntry(int Id, string Word, int? Weight);
 
-public sealed record FeedSourceEntry(int Id, string? Url, string? Name, bool? IsActive);
+public sealed record FeedSourceEntry(
+    int Id,
+    string? Url,
+    string? Name,
+    bool? IsActive,
+    string? ReliabilityTier = null);
 
 public sealed record RssSettingsCatalog(
     IReadOnlyList<KeywordDirectoryEntry> Keywords,
@@ -15,9 +20,8 @@ public sealed record RssArticleIngestCandidate(
     string Link,
     string? Summary,
     string? Source,
-    DateTime PublishedDateUtc,
-    double Score,
+    DateTime? PublishedDateUtc,
     string Category,
     IReadOnlyList<string> KeywordsFound,
-    bool IsBubbled,
-    IReadOnlyList<RssArticleIoc> Iocs);
+    IReadOnlyList<RssArticleIoc> Iocs,
+    ArticleScoreAssessment ScoreAssessment);

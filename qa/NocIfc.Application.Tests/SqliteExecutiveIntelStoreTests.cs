@@ -39,7 +39,19 @@ public sealed class SqliteExecutiveIntelStoreTests
                         keywords_found TEXT, is_bubbled INTEGER, story_group TEXT,
                         human_feedback INTEGER, full_content TEXT, ai_bluf TEXT,
                         is_pinned INTEGER, ingested_at DATETIME, enrichment_status TEXT,
-                        enrichment_attempts INTEGER, last_enrichment_error TEXT, last_enriched_at DATETIME
+                        enrichment_attempts INTEGER, last_enrichment_error TEXT, last_enriched_at DATETIME,
+                        score_base REAL, manual_score_boost INTEGER NOT NULL DEFAULT 0,
+                        legacy_score REAL, score_status TEXT NOT NULL DEFAULT 'legacy',
+                        score_method_version INTEGER, score_assessed_at DATETIME, score_details_json TEXT
+                    );
+                    CREATE TABLE feed_sources (
+                        id INTEGER PRIMARY KEY, url TEXT, name TEXT, is_active INTEGER,
+                        reliability_tier TEXT NOT NULL DEFAULT 'unknown'
+                    );
+                    CREATE TABLE threat_source_sync_state (
+                        source_key TEXT PRIMARY KEY, source_kind TEXT NOT NULL, last_attempt_at DATETIME NOT NULL,
+                        last_success_at DATETIME, last_failure_kind TEXT, last_http_status INTEGER,
+                        last_duration_ms INTEGER, items_seen INTEGER, items_added INTEGER
                     );
                     CREATE TABLE cve_items (
                         id INTEGER PRIMARY KEY, cve_id TEXT, vendor TEXT, product TEXT,
@@ -60,6 +72,9 @@ public sealed class SqliteExecutiveIntelStoreTests
                 await InsertArticleAsync(connection, 2, "ICS advisory", "KEV in the wild", "General", 30, "CISA Advisories", now.AddHours(-3));
                 await InsertArticleAsync(connection, 3, "Physical event", "Arkansas grid threat", "Physical Security & Crime", 75, "Local", now.AddHours(-4));
                 await InsertArticleAsync(connection, 4, "Old cyber", "Old report", "Cyber: Exploits & Vulns", 90, "Cyber Feed", now.AddDays(-2));
+                await InsertArticleAsync(connection, 5, "Legacy cyber", "Old scoring method", "Cyber: Exploits & Vulns", 99, "Cyber Feed", now.AddHours(-1), "legacy");
+                await InsertArticleAsync(connection, 6, "Boundary below high", "Routine scan", "Cyber: Exploits & Vulns", 49, "Cyber Feed", now.AddMinutes(-20));
+                await InsertArticleAsync(connection, 7, "Boundary high", "Exploit report", "Cyber: Exploits & Vulns", 50, "Cyber Feed", now.AddMinutes(-10));
                 await using var seeds = connection.CreateCommand();
                 seeds.CommandText = """
                     INSERT INTO cve_items VALUES (1, 'CVE-2026-0001', 'Vendor', 'Product', 'Issue', $recent, 'Description', 'Patch', '2026-12-01');
@@ -79,21 +94,34 @@ public sealed class SqliteExecutiveIntelStoreTests
                 seeds.Parameters.AddWithValue("$history", FormatDate(now.AddDays(-3)));
                 seeds.Parameters.AddWithValue("$old_history", FormatDate(now.AddDays(-20)));
                 await seeds.ExecuteNonQueryAsync();
+                await using var sync = connection.CreateCommand();
+                sync.CommandText = """
+                    INSERT INTO feed_sources (id, url, name, is_active)
+                    VALUES (1, 'https://example.test/rss', 'Example', 1);
+                    INSERT INTO threat_source_sync_state (
+                        source_key, source_kind, last_attempt_at, last_success_at, last_http_status,
+                        last_duration_ms, items_seen, items_added)
+                    VALUES ('rss:1', 'rss_feed', $now, $now, 200, 1, 3, 1);
+                    """;
+                sync.Parameters.AddWithValue("$now", FormatDate(now));
+                await sync.ExecuteNonQueryAsync();
             }
 
             var store = new SqliteExecutiveIntelStore(connections);
             var inputs = await store.GetInputsAsync(now.AddHours(-24), now, CancellationToken.None);
             Assert.Equal("hybrid", inputs.RiskSettings?.ScoringMode);
             Assert.Equal((double?)21, inputs.RiskSettings?.BaselineOverrideCyber);
-            Assert.Equal(1, Assert.Single(inputs.CyberCandidates).Id);
-            Assert.Equal(new[] { 1, 2, 3 }, inputs.RecentArticles.Select(article => article.Id));
+            Assert.Equal(new[] { 1, 7 }, inputs.CyberCandidates.Select(article => article.Id).Order());
+            Assert.Equal(new[] { 1, 2, 3, 6, 7 }, inputs.RecentArticles.Select(article => article.Id).Order());
             Assert.Equal(3, Assert.Single(inputs.PhysicalCandidates).Id);
             Assert.Single(inputs.RecentCves);
             Assert.Single(inputs.RecentCrimes);
             Assert.Equal(1, inputs.ActiveWarningCount);
+            Assert.Equal(1, Assert.Single(inputs.FeedSources!).Id);
+            Assert.Equal("rss:1", Assert.Single(inputs.SourceSyncStates!).SourceKey);
             Assert.Single(inputs.ScoreHistory);
             var recentScored = await store.GetRecentScoredArticlesAsync(now.AddHours(-24), 250, CancellationToken.None);
-            Assert.Equal(new[] { 1, 3 }, recentScored.Select(article => article.Id));
+            Assert.Equal(new[] { 1, 3, 7 }, recentScored.Select(article => article.Id).Order());
 
             await store.SaveDailyThreatScoreAsync(now.Date, 5, 2, 20, 25, CancellationToken.None);
             await store.SaveDailyThreatScoreAsync(now.Date, 3, 4, 22, 26, CancellationToken.None);
@@ -118,15 +146,17 @@ public sealed class SqliteExecutiveIntelStoreTests
         string category,
         int score,
         string source,
-        DateTime published)
+        DateTime published,
+        string scoreStatus = "scored")
     {
         await using var command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO articles (
                 id, title, link, summary, published_date, source, score, category,
-                keywords_found, is_bubbled, is_pinned, ingested_at, enrichment_status, enrichment_attempts
-            ) VALUES ($id, $title, $link, $summary, $published, $source, $score, $category,
-                      '[]', 0, 0, $published, 'complete', 1)
+                keywords_found, is_bubbled, is_pinned, ingested_at, enrichment_status, enrichment_attempts,
+                score_base, score_status, score_method_version, score_assessed_at)
+            VALUES ($id, $title, $link, $summary, $published, $source, $score, $category,
+                    '[]', 0, 0, $published, 'complete', 1, $score, $score_status, 2, $published)
             """;
         command.Parameters.AddWithValue("$id", id);
         command.Parameters.AddWithValue("$title", title);
@@ -135,6 +165,7 @@ public sealed class SqliteExecutiveIntelStoreTests
         command.Parameters.AddWithValue("$published", FormatDate(published));
         command.Parameters.AddWithValue("$source", source);
         command.Parameters.AddWithValue("$score", score);
+        command.Parameters.AddWithValue("$score_status", scoreStatus);
         command.Parameters.AddWithValue("$category", category);
         await command.ExecuteNonQueryAsync();
     }

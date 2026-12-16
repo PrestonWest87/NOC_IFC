@@ -19,10 +19,10 @@ public sealed class SqliteAiopsSitrepActionStore(SqliteConnectionFactory connect
         var articles = new List<string?>();
         await using (var command = connection.CreateCommand())
         {
-            command.CommandText = """
+            command.CommandText = $"""
                 SELECT title
                 FROM articles
-                WHERE published_date >= $since AND score >= 50
+                WHERE published_date >= $since AND {SqliteArticleScoreSql.ScoredHighOrCritical}
                 ORDER BY score DESC
                 LIMIT 15
                 """;

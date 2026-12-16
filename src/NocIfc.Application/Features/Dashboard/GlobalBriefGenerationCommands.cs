@@ -135,7 +135,8 @@ public sealed class GlobalBriefGenerationCommands(
 
         if (cyberPayload.Length == 0)
         {
-            const string noData = "No significant threat intelligence data available in the last 24 hours.";
+            var noData = $"{CisRiskAssessmentFormatter.Format(intel.OverallAssessment)}\n\n"
+                + "## Executive Summary (BLUF)\nNo significant threat intelligence data available in the last 24 hours.";
             return await SaveBriefAsync(noData, reportProgress, cancellationToken);
         }
 
@@ -164,9 +165,12 @@ public sealed class GlobalBriefGenerationCommands(
         }
 
         Report("synthesizing", "Assembling brief from map outputs...", 96);
-        var report = Assemble(cyberMaps, physicalMaps, cves, consolidatedHazards, crimes);
+        var report = Assemble(cyberMaps, physicalMaps, cves, consolidatedHazards, crimes, intel.OverallAssessment);
+        if (CisRiskAssessmentFormatter.HasConflictingLevelClaim(report, intel.OverallAssessment))
+            return Fail("Global intelligence output conflicted with the calculated CIS assessment.");
         var summary = await GenerateBlufAsync(report, settings, contextWindow, cancellationToken);
-        if (!string.IsNullOrWhiteSpace(summary) && !summary.Contains("[WARN]", StringComparison.Ordinal))
+        if (!string.IsNullOrWhiteSpace(summary) && !summary.Contains("[WARN]", StringComparison.Ordinal)
+            && !CisRiskAssessmentFormatter.HasConflictingLevelClaim(summary, intel.OverallAssessment))
         {
             report = ReplaceExecutiveSummary(report, summary.Trim());
         }
@@ -230,10 +234,10 @@ public sealed class GlobalBriefGenerationCommands(
                 0.3,
                 maxTokens,
                 cancellationToken);
-            if (!string.IsNullOrWhiteSpace(response) && !response.Contains("[WARN]", StringComparison.Ordinal))
-            {
-                outputs.Add(response.Trim());
-            }
+            if (string.IsNullOrWhiteSpace(response)
+                || response.Contains("[WARN]", StringComparison.Ordinal)
+                || DashboardQueries.IsInternalRiskBriefFailureNotice(response)) return [];
+            outputs.Add(response.Trim());
         }
         return outputs;
     }
@@ -247,7 +251,7 @@ public sealed class GlobalBriefGenerationCommands(
         var summary = report.Length <= 12_000 ? report : report[..12_000];
         return await CompleteAsync(settings,
             [
-                new LlmChatMessage("system", "You are a NOC intelligence analyst. Write a 5-6 sentence BLUF for a threat brief. Include specific threats, actors, CVEs, and affected sectors. Highlight OT/SCADA/ICS. Explain what is known, what is inferred, and the two most important operational actions. Do not use headings, bullets, colors, or boilerplate. Be direct and specific."),
+                new LlmChatMessage("system", "You are a NOC intelligence analyst. Write a 5-6 sentence BLUF for a threat brief. Include specific threats, actors, CVEs, and affected sectors. Highlight OT/SCADA/ICS. Explain what is known, what is inferred, and the two most important operational actions. Do not assign, restate, or contradict any CIS score or level; the deterministic CIS section is authoritative. Do not use headings, bullets, colors, or boilerplate. Be direct and specific."),
                 new LlmChatMessage("user", summary),
             ],
             0.3,
@@ -313,7 +317,8 @@ public sealed class GlobalBriefGenerationCommands(
         IReadOnlyList<string> physicalMaps,
         IReadOnlyList<CisaKevEntry> kevItems,
         IReadOnlyList<GlobalHazard> hazards,
-        IReadOnlyList<GlobalCrime> crimes)
+        IReadOnlyList<GlobalCrime> crimes,
+        CisRiskAssessment globalAssessment)
     {
         var items = Classify(cyberMaps);
         var usItems = items.Where(item => item.IsUs).ToArray();
@@ -324,11 +329,11 @@ public sealed class GlobalBriefGenerationCommands(
             .GroupBy(pair => pair.actor, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.Select(pair => pair.item).Distinct().ToArray(), StringComparer.Ordinal);
         var allCves = items.SelectMany(item => item.Cves).Distinct(StringComparer.Ordinal).ToArray();
-        var threatLevel = actorGroups.Count >= 3 && allCves.Length >= 5
-            ? "HIGH"
-            : actorGroups.Count >= 2 || allCves.Length >= 3 || items.Count >= 5 ? "ELEVATED" : "MODERATE";
-
-        var parts = new List<string> { "## Executive Summary (BLUF)", $"**THREAT LEVEL: {threatLevel}**" };
+        var parts = new List<string>
+        {
+            CisRiskAssessmentFormatter.Format(globalAssessment),
+            "## Executive Summary (BLUF)",
+        };
         var bullets = new List<string>();
         if (actorGroups.Count > 0) bullets.Add($"Active threat actors tracked: **{string.Join(", ", actorGroups.Keys.Order(StringComparer.Ordinal).Take(5))}**");
         if (sectorGroups.Count > 1) bullets.Add($"Targeted CI sectors: **{string.Join(", ", sectorGroups.Keys.Order(StringComparer.Ordinal).Take(5))}**");
@@ -531,6 +536,7 @@ public sealed class GlobalBriefGenerationCommands(
         IMPORTANT RULES:
         1. If the input contains NO cyber threats, CVEs, threat actors, security vulnerabilities, or CI-relevant content, respond with ONLY the word NO_THREATS and nothing else. Do NOT describe what articles are about. Do NOT summarize non-threat content. Just output: NO_THREATS
         2. SKIP any items about weather, severe weather alerts, natural disasters, heat warnings, storms, flooding, or environmental hazards. These are processed separately. Do not include them in your output.
+        3. Extract facts only. Do not assign or infer a CIS score or level.
         """;
     private static readonly string PhysicalMapPrompt = """
         Extract EVERY detail from each item. For weather hazards:

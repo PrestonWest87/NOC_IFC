@@ -288,18 +288,17 @@ public sealed class SqliteAuthenticationStore(SqliteConnectionFactory connection
             createUser.Transaction = transaction;
             createUser.CommandText = """
                 INSERT INTO users (
-                    username, password_hash, role, session_token, full_name, job_title,
+                    username, password_hash, session_token, full_name, job_title,
                     contact_info, default_shift, theme, account_type, email, email_normalized,
                     email_verified_at, is_active, created_at, last_login_at, last_activity_at
                 ) VALUES (
-                    $username, $password_hash, $role, NULL, $full_name, $job_title,
+                    $username, $password_hash, NULL, $full_name, $job_title,
                     $contact_info, $default_shift, $theme, 'individual', $email, $email_normalized,
                     $now, 1, $now, $now, $now
                 )
                 """;
             createUser.Parameters.AddWithValue("$username", username);
             createUser.Parameters.AddWithValue("$password_hash", passwordHash);
-            createUser.Parameters.AddWithValue("$role", role);
             createUser.Parameters.AddWithValue("$full_name", fullName);
             createUser.Parameters.AddWithValue("$job_title", jobTitle);
             createUser.Parameters.AddWithValue("$contact_info", contactInfo);
@@ -314,6 +313,8 @@ public sealed class SqliteAuthenticationStore(SqliteConnectionFactory connection
             idCommand.CommandText = "SELECT last_insert_rowid()";
             userId = Convert.ToInt32(await idCommand.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
         }
+
+        await SqliteRoleAssignments.ReplaceUserRolesAsync(connection, transaction, userId, [role], cancellationToken);
 
         await using (var createSession = connection.CreateCommand())
         {
@@ -342,15 +343,15 @@ public sealed class SqliteAuthenticationStore(SqliteConnectionFactory connection
     {
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = """
-            SELECT u.id, u.username, u.role, u.full_name, u.job_title, u.contact_info,
+        command.CommandText = $"""
+            SELECT u.id, u.username, {SqliteRoleAssignments.RoleSetSql("u.id")}, u.full_name, u.job_title, u.contact_info,
                    u.default_shift, u.theme, COALESCE(NULLIF(u.account_type, ''), 'individual'),
                    u.email, u.email_normalized, u.email_verified_at, u.is_active,
                    u.created_at, u.last_login_at, u.last_activity_at,
                    ecr.status, ecr.requested_email,
-                   r.allowed_pages, r.allowed_actions, r.allowed_site_types, u.clock_24h, u.favorites
+                   {SqliteRoleAssignments.PermissionSetSql("u.id")}, NULL, {SqliteRoleAssignments.SiteTypeSetSql("u.id")},
+                   u.clock_24h, u.favorites
             FROM users AS u
-            LEFT JOIN roles AS r ON lower(r.name) = lower(COALESCE(NULLIF(u.role, ''), 'analyst'))
             LEFT JOIN email_change_requests AS ecr ON ecr.id = (
                 SELECT candidate.id
                 FROM email_change_requests AS candidate
@@ -387,7 +388,7 @@ public sealed class SqliteAuthenticationStore(SqliteConnectionFactory connection
         return new LoginUser(
             reader.GetInt32(0),
             reader.GetString(1),
-            NullableString(reader, 2),
+            SqliteRoleAssignments.ParseRoleSet(reader, 2),
             NullableString(reader, 3),
             NullableString(reader, 4),
             NullableString(reader, 5),
@@ -404,9 +405,8 @@ public sealed class SqliteAuthenticationStore(SqliteConnectionFactory connection
             NullableDateTime(reader, 15),
             recoveryStatus,
             accountType == "display" ? null : NullableString(reader, 17),
-            SqliteJson.ReadStringList(reader, 18),
-            SqliteJson.ReadStringList(reader, 19),
-            SqliteJson.ReadStringList(reader, 20),
+            SqliteRoleAssignments.ParseRoleSet(reader, 18),
+            SqliteRoleAssignments.ParseRoleSet(reader, 20),
             SqliteJson.ReadList<FavoriteView>(reader, 22));
     }
 

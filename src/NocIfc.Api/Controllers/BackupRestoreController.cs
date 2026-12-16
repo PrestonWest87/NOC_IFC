@@ -18,7 +18,9 @@ namespace NocIfc.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/admin")]
-[RequireAdministrator]
+[RequirePage("page.admin")]
+[RequireAction("tab.admin.backup")]
+[RequireAction("backup.manage")]
 public sealed class BackupRestoreController(
     IBackupManager backups,
     IBackupDataStore legacyData,

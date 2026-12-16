@@ -1,6 +1,6 @@
-# Active Architecture — `main`
+# Active Architecture — `dev`
 
-This page describes the code and deployment that are active on `main` (v3.0.0). The old Python API, scheduler, webhook, and service layer are not runtime components on this branch. No Python remains in the repository.
+This page describes the code and deployment that are active on `dev`. The old Python API, scheduler, webhook, and service layer are not runtime components on this branch. No Python remains in the repository.
 
 ## Runtime shape
 
@@ -14,7 +14,7 @@ The system is a modular C# monolith split into three process hosts. They share t
 | Migrator | `src/NocIfc.Migrator/` | One-shot EF migration/adoption and seeding before the other hosts start; offline restore | — |
 | Web | `web/` | Existing React/Vite application, production Nginx image, and optional Vite HMR | 5173 |
 
-`compose.yaml` includes the legacy-named `compose.dev-c.yaml`, whose `main` configuration preserves v2.0.0-final's project name `noc_ifc`, database and backup path `./data`, and host ports 8101 (API), 8100 (webhook), 8501 (web), and 5173 (Vite HMR). Nginx and Vite reach the API through the `noc-ifc-api` host-gateway alias on Docker's built-in `bridge` network. The `dev` branch retains its isolated data directory and shifted ports.
+`compose.yaml` includes `compose.dev-c.yaml`. On `dev`, the Compose project is `noc-ifc-dev`, with database and backups under `./data-dev`. Nginx and Vite reach the API through the host-gateway route on Docker's built-in `bridge` network. The `dev` host ports are 8102 (API), 8099 (webhook), 8503 (web), and 5174 (Vite HMR).
 
 ## Code boundaries
 
@@ -24,7 +24,7 @@ Browser
   └─ UI assets ─────────────────────────> React + Nginx/Vite
 
 SolarWinds ──> NocIfc.Webhook ──┐
-                                ├──> shared SQLite file in ./data
+                                ├──> shared SQLite file in ./data-dev
 NocIfc.Worker ──────────────────┘
 ```
 
@@ -46,7 +46,7 @@ The API uses MVC controllers grouped by feature and `[ApiController]` validation
 
 The authenticated WebSocket is `/ws`. It checks AIOps Active Board permission at connection time and revalidates the session and grants while connected. The browser currently passes its session token in the query string for the WebSocket handshake; operators must account for URL logging in the surrounding proxy configuration.
 
-The controllers declare 252 HTTP operations (250 under `/api/v1` plus `/health` and `/ready`); [API](API.md) lists each one. Compared with the Python API, only the five classifier/feedback operations were retired; later operations were added for features built after the conversion.
+The OpenAPI schema is generated from the currently registered C# controllers. The historical route comparison against Python is a one-time conversion record; its comparator was removed with the retired Python tooling.
 
 ## Worker scheduling
 
@@ -62,8 +62,10 @@ The webhook host bounds payload size and validates configured HMAC/timestamp hea
 
 The Worker polls RSS feeds, CISA KEV, Microsoft/cloud status, crime, NWS/SPC/USGS/wildfire sources, telemetry, and Elastic. The API and Worker share provider-aware LLM and email implementations through `NocIfc.Infrastructure`. Saved source values and database overrides are resolved centrally; secrets are written through settings APIs and are not returned in normal settings reads.
 
+Fiber Incident Console adds incident-scoped SQLite snapshots, a three-second active-board query, a viewport-scoped roadless fiber map, company-grouped Operational Email updates, and closure/KMZ archives. Its GIS settings and adapter remain fail-closed until the GIS owner confirms authentication, approved network destinations, and authoritative route tracing; the current unverified provider makes no outbound requests.
+
 See [Data Flows](DATA_FLOWS.md), [Trigger and Action Flows](TRIGGER_ACTION_FLOWS.md), and the source-mirrored pages under `Documentation/src/` for the detailed callers and side effects.
 
 ## Native compute decision
 
-There is no C++ project or native runtime dependency on `main`. C++ remains optional until representative C# profiles identify a CPU bottleneck and a native benchmark demonstrates a material improvement. No performance baseline or C++ benchmark is currently recorded.
+There is no C++ project or native runtime dependency on `dev`. C++ remains optional until representative C# profiles identify a CPU bottleneck and a native benchmark demonstrates a material improvement. No performance baseline or C++ benchmark is currently recorded.

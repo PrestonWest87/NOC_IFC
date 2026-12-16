@@ -30,7 +30,7 @@ public sealed class SqliteExecutiveIntelStore(SqliteConnectionFactory connection
         var history = await ReadHistoryAsync(connection, nowUtc.AddDays(-14), cancellationToken);
         var cyberArticles = await ReadArticlesAsync(
             connection,
-            "published_date >= $since AND score >= 50 AND category IN ($c0, $c1, $c2, $c3)",
+            $"published_date >= $since AND {SqliteArticleScoreSql.PrioritizedHighOrCritical} AND category IN ($c0, $c1, $c2, $c3)",
             "score DESC",
             200,
             cancellationToken,
@@ -44,14 +44,14 @@ public sealed class SqliteExecutiveIntelStore(SqliteConnectionFactory connection
             });
         var recentArticles = await ReadArticlesAsync(
             connection,
-            "published_date >= $since",
+            "published_date >= $since AND score_status IN ('scored', 'uncertain')",
             "published_date DESC",
             150,
             cancellationToken,
             command => AddDate(command, "$since", sinceUtc));
         var physicalArticles = await ReadArticlesAsync(
             connection,
-            "published_date >= $since AND score >= 50 AND category IN ($c0, $c1, $c2)",
+            $"published_date >= $since AND {SqliteArticleScoreSql.PrioritizedHighOrCritical} AND category IN ($c0, $c1, $c2)",
             "score DESC",
             100,
             cancellationToken,
@@ -64,8 +64,11 @@ public sealed class SqliteExecutiveIntelStore(SqliteConnectionFactory connection
                 }
             });
         var cves = await ReadRecentCvesAsync(connection, sinceUtc, cancellationToken);
+        var activeKevs = await ReadActiveKevsAsync(connection, cancellationToken);
         var crimes = await ReadGridCrimesAsync(connection, sinceUtc, cancellationToken);
         var activeWarnings = await CountActiveWarningsAsync(connection, nowUtc, cancellationToken);
+        var feedSources = await ReadFeedSourcesAsync(connection, cancellationToken);
+        var sourceSyncStates = await ReadThreatSourceSyncStatesAsync(connection, cancellationToken);
         return new ExecutiveIntelInputs(
             riskSettings,
             history,
@@ -74,7 +77,10 @@ public sealed class SqliteExecutiveIntelStore(SqliteConnectionFactory connection
             physicalArticles,
             cves,
             crimes,
-            activeWarnings);
+            activeWarnings,
+            feedSources,
+            sourceSyncStates,
+            activeKevs);
     }
 
     public async Task<IReadOnlyList<ThreatArticle>> GetRecentScoredArticlesAsync(
@@ -86,7 +92,7 @@ public sealed class SqliteExecutiveIntelStore(SqliteConnectionFactory connection
         await connection.OpenAsync(cancellationToken);
         return await ReadArticlesAsync(
             connection,
-            "published_date >= $since AND score >= 50.0",
+            $"published_date >= $since AND {SqliteArticleScoreSql.ScoredHighOrCritical}",
             "score DESC",
             limit,
             cancellationToken,
@@ -210,16 +216,29 @@ public sealed class SqliteExecutiveIntelStore(SqliteConnectionFactory connection
     private static async Task<IReadOnlyList<CisaKevEntry>> ReadRecentCvesAsync(
         SqliteConnection connection,
         DateTime sinceUtc,
+        CancellationToken cancellationToken) =>
+        await ReadCvesAsync(connection, sinceUtc, cancellationToken);
+
+    private static Task<IReadOnlyList<CisaKevEntry>> ReadActiveKevsAsync(
+        SqliteConnection connection,
+        CancellationToken cancellationToken) =>
+        ReadCvesAsync(connection, null, cancellationToken);
+
+    private static async Task<IReadOnlyList<CisaKevEntry>> ReadCvesAsync(
+        SqliteConnection connection,
+        DateTime? sinceUtc,
         CancellationToken cancellationToken)
     {
         await using var command = connection.CreateCommand();
-        command.CommandText = """
+        command.CommandText = $"""
             SELECT id, cve_id, vendor, product, vulnerability_name, date_added,
                    description, required_action, due_date
             FROM cve_items
-            WHERE date_added >= $since
+            {(sinceUtc is null ? "" : "WHERE date_added >= $since")}
+            ORDER BY date_added DESC
+            LIMIT 5000
             """;
-        AddDate(command, "$since", sinceUtc);
+        if (sinceUtc is { } since) AddDate(command, "$since", since);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         var cves = new List<CisaKevEntry>();
         while (await reader.ReadAsync(cancellationToken))
@@ -276,6 +295,51 @@ public sealed class SqliteExecutiveIntelStore(SqliteConnectionFactory connection
             """;
         AddDate(command, "$now", nowUtc);
         return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
+    }
+
+    private static async Task<IReadOnlyList<FeedSourceEntry>> ReadFeedSourcesAsync(
+        SqliteConnection connection,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT id, url, name, is_active FROM feed_sources ORDER BY id";
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var feeds = new List<FeedSourceEntry>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            feeds.Add(new FeedSourceEntry(
+                reader.GetInt32(0), ReadString(reader, 1), ReadString(reader, 2),
+                reader.IsDBNull(3) ? null : reader.GetBoolean(3)));
+        }
+        return feeds;
+    }
+
+    private static async Task<IReadOnlyList<ThreatSourceSyncState>> ReadThreatSourceSyncStatesAsync(
+        SqliteConnection connection,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT source_key, source_kind, last_attempt_at, last_success_at, last_failure_kind,
+                   last_http_status, last_duration_ms, items_seen, items_added
+            FROM threat_source_sync_state
+            """;
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var states = new List<ThreatSourceSyncState>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            states.Add(new ThreatSourceSyncState(
+                reader.GetString(0),
+                reader.GetString(1),
+                ReadDateTime(reader, 2)!.Value,
+                ReadDateTime(reader, 3),
+                ReadString(reader, 4),
+                ReadInt(reader, 5),
+                ReadInt(reader, 6),
+                ReadInt(reader, 7),
+                ReadInt(reader, 8)));
+        }
+        return states;
     }
 
     private static void AddDate(SqliteCommand command, string name, DateTime value) =>

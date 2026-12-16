@@ -19,7 +19,7 @@ Controllers bind and map errors/status codes. Application use cases own validati
 
 ## Audit log
 
-`Layout` posts one `page_viewed` event when an authenticated user enters a workspace page or changes its URL-backed sub-tab. The API validates the page route and any restricted tab against the permission catalog and the caller's grants before `SqliteAuditLogStore` writes the event to `account_audit_events`. The Administration → Audit Log tab reads that table through a paged endpoint that requires both the Settings & Admin page and Audit Log tab grants (or the administrator override); existing account, resource, settings, and Operational Email change events appear in the same list.
+`Layout` posts one `page_viewed` event when an authenticated user enters a workspace page or changes its URL-backed sub-tab. The API validates the page route and any restricted tab against the permission catalog and the caller's grants before `SqliteAuditLogStore` writes the event to `account_audit_events`. The Administration → Audit Log tab reads that table through a paged endpoint that requires `page.admin` and `tab.admin.audit-log`; existing account, resource, settings, and Operational Email change events appear in the same list.
 
 ## Authentication and account recovery
 
@@ -63,4 +63,4 @@ The Worker scheduler calls `ScheduledJobExecutor`; each job invokes the same app
 
 ## Backup and restore
 
-An administrator uploads an encrypted backup; the API streams it to the shared stage directory and the `restore-preparer` migrator container verifies, migrates, and invalidates restored credentials in the staged copy, publishing queued/preparing/ready/error status. The administrator starts restore only after preparation is ready. `RestoreCoordinator` exposes a public active-status notice to every SPA client, waits for backup/preparation file operations to clear, enters maintenance, drains Worker/Webhook writers, takes a pre-restore safety snapshot, and installs the prepared database by atomic rename with rollback sidecars. See [Maintenance](MAINTENANCE.md) for the operator flow.
+A user with `backup.manage` uploads an encrypted backup; the API streams it to the shared stage directory and the `restore-preparer` migrator container verifies, migrates, and invalidates restored credentials in the staged copy, publishing queued/preparing/ready/error status. They start restore only after preparation is ready. `RestoreCoordinator` exposes a public active-status notice to every SPA client, waits for backup/preparation file operations to clear, enters maintenance, drains Worker/Webhook writers, takes a pre-restore safety snapshot, and installs the prepared database by atomic rename with rollback sidecars. See [Maintenance](MAINTENANCE.md) for the operator flow.

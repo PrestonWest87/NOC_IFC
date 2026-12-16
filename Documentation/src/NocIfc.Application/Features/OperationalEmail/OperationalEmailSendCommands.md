@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Validates, renders, groups, snapshots, sends, and schedules all Operational Email templates.
+Validates, renders, groups, snapshots, sends, and schedules all Operational Email templates, including Fiber Incident Update when called by the incident-scoped communication use case.
 
 ## Composition flow
 

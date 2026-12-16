@@ -2,6 +2,7 @@ using System.Text.Json;
 using NocIfc.Api.Authentication;
 using NocIfc.Application.Abstractions.BackupRestore;
 using NocIfc.Application.Abstractions.Identity;
+using NocIfc.Application.Features.Identity;
 
 namespace NocIfc.Api.Middleware;
 
@@ -24,7 +25,8 @@ public sealed class SessionAuthenticationMiddleware(
     public async Task InvokeAsync(
         HttpContext context,
         IUserSessionResolver sessions,
-        IRestoreMaintenanceControl? restore = null)
+        IRestoreMaintenanceControl? restore = null,
+        ShadowAccess? shadow = null)
     {
         var path = context.Request.Path.Value?.TrimEnd('/') ?? string.Empty;
         var apiPath = path.StartsWith("/api/v1", StringComparison.Ordinal);
@@ -67,6 +69,7 @@ public sealed class SessionAuthenticationMiddleware(
                 return;
             }
 
+            if (shadow is not null) user = await shadow.ApplyAsync(user, context.Request.Headers[ShadowAccess.Header], context.RequestAborted);
             AuthenticatedUserContext.Set(context, user, token);
             logger.LogDebug("Authenticated API request for user id {UserId}.", user.Id);
             await next(context);

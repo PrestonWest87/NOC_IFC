@@ -1,4 +1,25 @@
 /** RSS article row from `/threat/articles`. */
+export type ArticleScoreFactor = {
+  name: string;
+  value?: number | null;
+  effect: "increases" | "decreases" | "neutral" | "unknown";
+  reason: string;
+  evidence: string[];
+};
+
+export type ArticleScoreAssessment = {
+  automated_score?: number | null;
+  manual_score_boost: number;
+  legacy_score?: number | null;
+  priority_band?: "low" | "watch" | "high" | "critical" | null;
+  status: "legacy" | "scored" | "uncertain" | "unscored";
+  confidence: "high" | "medium" | "low" | "unknown";
+  source_quality: "unknown" | "low" | "medium" | "high";
+  method_version?: number | null;
+  assessed_at?: string | null;
+  factors: ArticleScoreFactor[];
+};
+
 export type Article = {
   id: number;
   title?: string;
@@ -11,6 +32,8 @@ export type Article = {
   full_content?: string | null;
   ai_bluf?: string | null;
   is_pinned?: boolean;
+  is_bubbled?: boolean;
+  score_assessment?: ArticleScoreAssessment;
 };
 
 /**

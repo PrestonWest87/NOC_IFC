@@ -4,15 +4,17 @@
 
 Enterprise intelligence HUD for Network Operations Centers. Ingests RSS feeds, weather/telemetry data, crime incidents, and SolarWinds alerts. Processes through an AI-powered correlation engine with CIS scoring, generates risk briefs, and provides real-time visualization via a React SPA with WebSocket updates.
 
-The decoupled FastAPI + React SPA is on `architecture/monolith-to-decoupled`. The C# API, Worker, Webhook, EF Core persistence, and React SPA were promoted from `dev` to `main` for v3.0.0. The released `main` Compose defaults preserve v2.0.0-final's `./data` path and ports; the `dev` branch keeps its isolated data and port mapping.
+The decoupled FastAPI + React SPA is on `architecture/monolith-to-decoupled`. The `dev` branch now carries the C# API, Worker, Webhook, EF Core persistence, and React SPA after the user-directed merge of `feature/ef-core-persistence`.
+
+`dev-cis` is the published integration branch for CIS/contextual RSS scoring, RBAC from `dev-perms`, and the Fiber Incident Console from `feature/ICM`; that integration has now been merged into `dev`. Keep `dev-c` isolated. ICM routes/UI use stable permission IDs, and Fiber permissions are not seeded to analyst/custom roles by default.
 
 Automated tests under `tests/` are local-only and intentionally excluded from version control by user request. Do not stage or re-add test files unless asked.
 
-## C# Runtime on `main`
+## C# Runtime on `dev`
 
-On `main`, the C# API, Worker, Webhook, Migrator, and React frontend run through tracked `compose.yaml`, which includes the legacy-named `compose.dev-c.yaml`. The default project is `noc_ifc`, uses the existing `./data` directory, and publishes API/webhook/web/Vite on 8101/8100/8501/5173. The `dev` branch keeps its separate `noc-ifc-dev`/`./data-dev`/8102/8099/8503/5174 setup; never point that development stack at production `./data`. The legacy Python runtime and migration tooling are removed from `main`. EF Core migrations under `src/NocIfc.Infrastructure/Persistence/EntityFramework/Migrations/` own the SQLite schema; the one-shot Compose `migrate` service (`src/NocIfc.Migrator`) creates, adopts (Alembic `20261125_0025`), or migrates the database and seeds defaults before the other hosts start. A v2 database must be at Alembic `20261125_0025` before C# adoption. Never edit or regenerate the baseline migration or `alembic_20261125_0025.schema`. See `README_DEV_C.md` for the conversion record.
+On `dev`, the C# API, Worker, and Webhook plus the React frontend run through tracked `compose.yaml`, which includes `compose.dev-c.yaml` (the file keeps its original name). The legacy Python runtime and migration tooling are removed. EF Core migrations under `src/NocIfc.Infrastructure/Persistence/EntityFramework/Migrations/` own the SQLite schema; the one-shot Compose `migrate` service (`src/NocIfc.Migrator`) creates, adopts (Alembic `20261125_0025`), or migrates the database and seeds defaults before the other hosts start. Never edit or regenerate the baseline migration or `alembic_20261125_0025.schema`. See `README_DEV_C.md` for the conversion record.
 
-The separate `dev` branch Compose project remains `noc-ifc-dev`, with `./data-dev` storage and host ports 8102 (API), 8099 (webhook), 8503 (web), and 5174 (Vite HMR).
+The Compose project is `noc-ifc-dev`, with `./data-dev` storage and host ports 8102 (API), 8099 (webhook), 8503 (web), and 5174 (Vite HMR).
 
 ### Completed Implementation Plan — EF Core schema ownership (`feature/ef-core-persistence`)
 
@@ -22,9 +24,24 @@ The separate `dev` branch Compose project remains `noc-ifc-dev`, with `./data-de
 - [x] Remove `migrations/`, `src/core/`, `src/models/`, `tools/offline-python/`, and `alembic.ini`; update Documentation.
 - [x] Verify 307 .NET tests, the backend Docker build, adoption of a live-shaped database through Compose, offline restore of a Python-era backup, and that the Python `main` release still starts on an adopted database.
 
-## Historical Implementation Plan — Email Simplification (issue #3)
+## Active Implementation Plan — Role-Based Access Control (`dev-perms`)
 
-Originally implemented on `dev` and promoted to `main` for v3.0.0. Scope is GitHub issue #3 as amended by its review comment: all 11 Operational Email templates stay (Fiber Maintenance remains separate from Maintenance Notice), Fiber Outage ONPAGE is a one-shot page outside the outage thread, Operational Email recipients stay uncapped, and the Gmail sender is removed. `NocOnpageEmail`/`ItnetworkOnpageEmail` (automatic escalation group addresses) and the `SmtpRecipient` fallback stay.
+**Implementation branch:** `dev-perms` (from `dev`). Spec Kit artifacts: `specs/001-rbac-permissions/`. Replaces the single-role, name-based administrator model with RBAC: stable permission IDs, multiple roles per user, `system.admin` as a permission, eleven delegable administration areas, and the Operational Email view/send/schedule split. Production cutover migrates a copy of the production database with this release and hot-swaps it; the untouched original is the rollback path, and the agent has no production access.
+
+- [x] Catalog IDs, `EffectiveAccess`, and the frozen `RbacLegacyPermissionMap` (with `RetiredLegacyKeys`).
+- [x] `ConvertToRoleBasedAccess` migration (forward-only; native column drops) with the `DatabaseMigrator` preflight; ID-based seeding; equivalence tests on EF and adopted Alembic databases.
+- [x] Session resolver, identity stores, multi-role assignment, delegation, last-administrator floor, role/assignment auditing, and denial logging.
+- [x] Every HTTP route, the WebSocket hub, and inline application checks on IDs; former administrator-only routes on area abilities.
+- [x] Frontend on `permissions`/`roles`, ID-based role editor, multi-role user editor, Operational Email send/schedule gating.
+- [x] Canonical and per-file documentation updated; `dotnet test`, web build, and migration of a `data-dev` copy verified.
+- [x] Permissions audit follow-up: Resource Allocation tabs, `reports.library.manage`, `logbook.roles.all`, route/UI mismatches fixed, duplicate `/threat` SIEM routes removed, and the `GrantRbacFollowUpPermissions` data migration so existing roles keep access.
+- [ ] Operator-run production cutover rehearsal (`Documentation/MAINTENANCE.md#role-based-access-cutover-rehearsal`); extend `RetiredLegacyKeys` from its stored-string inventory if needed.
+- [x] Feature-area moderators: catalog `areas`/`area`/`shared`/`elevated`, `<area>.admin` moderator permissions, catalog-driven protected accounts, area-scoped role assignment, no new elevated grants by non-administrators (plan: `~/dev/noc-ifc-area-admin-roles-plan.md`). No roles seeded.
+- [ ] Merge with `dev-db-opt` (it has an unmerged migration and a new Administration Retention section that needs a permission).
+
+## Active Implementation Plan — Email Simplification (issue #3)
+
+**Implementation branch:** `dev`. Scope is GitHub issue #3 as amended by its review comment: all 11 Operational Email templates stay (Fiber Maintenance remains separate from Maintenance Notice), Fiber Outage ONPAGE is a one-shot page outside the outage thread, Operational Email recipients stay uncapped, and the Gmail sender is removed. `NocOnpageEmail`/`ItnetworkOnpageEmail` (automatic escalation group addresses) and the `SmtpRecipient` fallback stay.
 
 - [x] Phase 1: Remove the Gmail sender, provider switch, Gmail settings UI, and `system_config` Gmail/provider columns (new EF migration); keep delivery `smtp_provider` history.
 - [x] Phase 2: Use `RemedyforceTicketEmail` for manual AIOps tickets, consolidate account-email `QueueEmail()` copies into one sender, and share one recipient parser. Operational Email had a 100-per-field count cap and a 5,000-character field bound; both are removed (200,000-character request bound remains). Report broadcasts keep their deliberate 20-recipient limit.
@@ -34,13 +51,13 @@ Originally implemented on `dev` and promoted to `main` for v3.0.0. Scope is GitH
 - [ ] Phase 6 (blocked): Fold hidden legacy template fields into current fields with an idempotent data migration and remove them from the catalog. Needs a read-only check of production `operational_emails.fields_json` first; local databases contain no linked Operational Email history.
 - [x] Phase 7: Pin recipient routing per template with tests, make routing template data (`OperationalEmailRouting`, `CircuitScopedBcc`), remove unreachable branches and the unused `NetworkOrderBcc` flag, and have the UI read `routing`/`circuit_scoped_bcc`. The two BCC splitters stay separate: grouped messages keep matched recipients on the company message while single messages move them to copies, so merging would change delivered envelopes.
 - [x] Phase 8: Move linked follow-up editable fields onto each template definition. Not done, by decision: merging the two source-list endpoints (they already share one store query, so aliases would add code) and extracting the composer follow-up hook (large UI rewrite without UI tests; do it with browser verification).
-- [ ] Original dev-branch release checklist: `dotnet test`, web build, migration against an isolated copy, documentation updates, and commit. Phase 6 remains blocked pending the specified read-only production data review.
+- [ ] Each phase: `dotnet test`, web build, migrate against a `data-dev` copy, docs updated, commit on `dev`.
 
 ## Historical Implementation Plans — Operational Email and Settings
 
-The completed checklists below record Python-era work originally done on `dev`; the C# equivalents were promoted to `main` for v3.0.0. Use the current runtime guidance above and the C# documentation below.
+The completed checklists below record the Python-era `dev` work. That runtime was replaced on this branch by the user-directed C# merge on 2026-12-01; use the current runtime guidance above and the C# documentation below.
 
-**Original implementation branch:** `dev`, based on the clean `origin/main` commit at the time and published as `origin/dev`. Preserve the unrelated untracked integration-plan documents in the worktree. The separate dev Compose project is `noc-ifc-dev`, uses `./data-dev` and Docker's built-in `bridge` network, and publishes host ports 8102 (API), 8099 (webhook), 8503 (web), and 5174 (Vite HMR).
+**Implementation branch:** `dev`, based on the clean `origin/main` commit and published as `origin/dev`. Keep this feature on `dev` only; do not merge it into `main` or `architecture/monolith-to-decoupled` without a later user request. Preserve the unrelated untracked integration-plan documents in the worktree. The dev Compose project is `noc-ifc-dev`, uses `./data-dev` and Docker's built-in `bridge` network, and publishes host ports 8102 (API), 8099 (webhook), 8503 (web), and 5174 (Vite HMR).
 
 - [x] Confirm the `dev` branch starts at `origin/main`, preserve untracked docs, and publish `origin/dev`.
 - [x] Add persistent editable template defaults, message/delivery history, bounded attachment storage, BCC envelope handling, and one-time/daily/weekly scheduled delivery.
@@ -49,7 +66,7 @@ The completed checklists below record Python-era work originally done on `dev`; 
 - [x] Run Python/migration/API and frontend/Compose checks, update reference docs, and review the diff.
 - [x] Commit intended source only and push the completed `dev` changes.
 
-### Operational Email Enhancements — Completed
+### Operational Email Enhancements — Active
 
 - [x] Enable BCC for supported Operational Email templates while preserving existing alert/report email behavior; After-Hours ONPAGE is To-only and Fiber Maintenance uses company-specific To/Cc routing.
 - [x] Add fiber maintenance notice details (A/Z locations, circuit IDs, impact choice, departmental impact) and linked repeatable outage updates/resolution notices.
@@ -69,9 +86,9 @@ The completed checklists below record Python-era work originally done on `dev`; 
 - [x] Add Maintenance Start linked to a successfully sent Maintenance or Fiber Maintenance notice, carrying over source fields and recipients.
 - [x] Update API/UI/source documentation and local-only tests; verify 241 Python tests, API/web image builds, docs contracts, and `git diff --check`.
 
-## Completed Implementation Plan — Settings Email Contacts and Network Orders
+## Active Implementation Plan — Settings Email Contacts and Network Orders
 
-Originally implemented on `dev` and included in the v3.0.0 `main` release. Preserve unrelated untracked integration-plan documents and keep local-only tests unstaged.
+**Implementation branch:** `dev`. Keep this user-directed feature on `dev`; do not merge it into `main` or `architecture/monolith-to-decoupled` without a later request. Preserve unrelated untracked integration-plan documents and keep local-only tests unstaged.
 
 - [x] Add Fiber and ONPAGE email contact directories and an A/Z network-order/circuit reference table with an additive SQLite migration.
 - [x] Add the Email Contacts and Network Orders & Circuits Settings tabs, explicit tab grants, read endpoints, and administrator-only table replacement endpoints.
@@ -83,9 +100,9 @@ Originally implemented on `dev` and included in the v3.0.0 `main` release. Prese
 - [x] Add the association migration and tests; verify fresh/existing SQLite migrations, settings/email service and API tests, documentation contracts, frontend/API container builds, and `git diff --check`.
 - [x] Keep the feature on `dev` and preserve unrelated untracked integration-plan documents and local-only tests.
 
-## Completed Implementation Plan — Operational Email Composer Updates
+## Active Implementation Plan — Operational Email Composer Updates
 
-Originally implemented on `dev` and included in the v3.0.0 `main` release. Preserve unrelated untracked integration-plan documents and keep local-only tests unstaged.
+**Implementation branch:** `dev`. Keep this user-directed feature on `dev`; do not merge it into `main` or `architecture/monolith-to-decoupled` without a later request. Preserve unrelated untracked integration-plan documents and keep local-only tests unstaged.
 
 - [x] Add Risk and Disruption fields, maintenance ticket title, date/time pickers, Fiber MOP placeholder choices, and Fiber Outage Location labeling.
 - [x] Add authorized contact/Network Order reference loading, multi-order A/Z/company/contact autofill, editable manual fields, and Fiber Outage/Resolution contact BCC handling; keep standard Maintenance Notification without Network Order autofill.
@@ -108,9 +125,9 @@ Originally implemented on `dev` and included in the v3.0.0 `main` release. Prese
 - [x] Bold structured network-order/circuit identifiers in the shared Operational Email HTML alternative while retaining the plain-text body; verify the 42-test Operational Email suite, including single and grouped sources.
 - [x] Update the Operational Email API/user/module references and verify the local-only Operational Email suite and API/web builds.
 
-## Completed Implementation Plan — Gmail Sender and Microsoft 365 Status
+## Active Implementation Plan — Gmail Sender and Microsoft 365 Status
 
-Originally implemented on `dev` and included in the v3.0.0 `main` release; the active runtime now sends through SMTP only. Preserve unrelated untracked integration-plan documents and keep local-only tests unstaged.
+**Implementation branch:** `dev`. Keep this emergency integration update on `dev`; preserve unrelated untracked integration-plan documents and keep local-only tests unstaged.
 
 - [x] Keep the existing SMTP relay and Gmail OAuth2 profile side by side; add an active-provider switch, secret-safe settings reads, a send-test route, and sender-provider history snapshots.
 - [x] Route all outbound mail, including risk alerts and scheduled Operational Email, through the selected profile while preserving existing SMTP behavior by default.
@@ -276,16 +293,16 @@ Originally implemented on `dev` and included in the v3.0.0 `main` release; the a
 
 ## Documentation Index
 
-On `main`, canonical C# runtime documentation is in [`Documentation/`](Documentation/). Start with [Documentation README](Documentation/README.md), [C# source references](Documentation/src/README.md), and [source-to-doc map](Documentation/CODE_REFERENCE.md). The historical Python runtime reference corpus is not part of the active source tree.
+On `dev`, canonical C# runtime documentation is in [`Documentation/`](Documentation/). Start with [Documentation README](Documentation/README.md), [C# source references](Documentation/src/README.md), and [source-to-doc map](Documentation/CODE_REFERENCE.md). The historical Python runtime reference corpus is not part of the active source tree.
 
 | Document | Contents |
 |----------|----------|
 | [Architecture](Documentation/ARCHITECTURE.md) | C# hosts, dependency direction, SQLite lifecycle, WebSocket/webhook boundaries |
-| [Getting Started](Documentation/GETTING_STARTED.md) | C# migration/bootstrap preparation and v2-compatible main Compose startup |
+| [Getting Started](Documentation/GETTING_STARTED.md) | C# migration/bootstrap preparation and isolated dev Compose startup |
 | [User Guide](Documentation/USER_GUIDE.md) | Operator workflows in the current React/C# runtime |
 | [API](Documentation/API.md) | C# MVC/OpenAPI REST and WebSocket contracts, permissions, and status behavior |
 | [Permissions](Documentation/PERMISSIONS.md) | Shared exact page/tab/action/site-type permission contract and enforcement |
-| [Database Schema](Documentation/DATABASE_SCHEMA.md) | Shared 50-table SQLite schema, indexes, relationships, and retention |
+| [Database Schema](Documentation/DATABASE_SCHEMA.md) | Shared SQLite schema, indexes, relationships, and retention |
 | [Migration Compatibility](Documentation/MIGRATION_COMPATIBILITY.md) | EF migration ownership, Alembic `20261125_0025` adoption, rollback boundary, and retired revision history |
 | [Data Flows](Documentation/DATA_FLOWS.md) | C# ingestion, AIOps, reporting, email, regional, and restore paths |
 | [Trigger and Action Flows](Documentation/TRIGGER_ACTION_FLOWS.md) | Webhook, scheduler, HTTP, and WebSocket caller-to-effect paths |
@@ -309,10 +326,10 @@ On `main`, canonical C# runtime documentation is in [`Documentation/`](Documenta
 
 | Service | Tech | Port | Purpose |
 |---------|------|------|---------|
-| `api` | .NET 10 / ASP.NET Core | 8101 | REST + WebSocket |
+| `api` | .NET 10 / ASP.NET Core | 8102 -> 8101 | REST + WebSocket |
 | `worker` | .NET 10 Worker | — | Background jobs, email queue, retention, escalation |
-| `webhook` | .NET 10 / ASP.NET Core | 8100 | SolarWinds webhook gateway |
-| `web` | nginx / Vite | 8501 / 5173 | React SPA / optional Vite HMR |
+| `webhook` | .NET 10 / ASP.NET Core | 8099 -> 8100 | SolarWinds webhook gateway |
+| `web` | nginx / Vite | 8503 / 5174 | React SPA / Vite HMR |
 
 ### Developer Commands
 
@@ -347,7 +364,7 @@ The complete environment template and source mapping are maintained in [`.env.ex
 
 - Set `DEFAULT_ADMIN_PASSWORD` before first startup; no hard-coded production password is guaranteed by the current seed logic.
 - `DEFAULT_ADMIN_EMAIL` is optional trusted bootstrap configuration. API, worker, and webhook startup can initialize an existing email-less bootstrap admin; administrator-created display accounts can remain email-less.
-- Webhook target: `POST http://host:8100/webhook/solarwinds`
+- Webhook target: `POST http://host:8099/webhook/solarwinds`
 
 ### Risk Levels
 
@@ -367,7 +384,7 @@ The complete environment template and source mapping are maintained in [`.env.ex
 
 ### Permission Strings (must match exactly)
 
-`Documentation/PERMISSIONS.md` contains the complete catalog. `contracts/permission_catalog.json` is the shared permission contract; retained `src/core/permissions.py` supports host-side bootstrap, and `NocIfc.Application.Features.Identity.PermissionCatalog` adapts the same JSON for the active C# API. Frontend route/tab/action references must match its keys and descriptions. Do not copy a partial grant list into new guides.
+`Documentation/PERMISSIONS.md` contains the complete catalog. `contracts/permission_catalog.json` is the shared permission contract: every entry has a stable `id` (stored in `role_permissions` and checked by code, for example `aiops.alerts.acknowledge`) and a `key` (display label). `NocIfc.Application.Features.Identity.PermissionCatalog` adapts it; route attributes and frontend checks use IDs only. Full administrative access is the `system.admin` permission, never a role name. Users may hold several roles; access is the union. Changing an ID requires a data migration; renaming a label does not. `RbacLegacyPermissionMap` is frozen with the `ConvertToRoleBasedAccess` migration. Do not copy a partial grant list into new guides.
 
 ### Frontend Routes
 
@@ -389,7 +406,7 @@ The complete environment template and source mapping are maintained in [`.env.ex
 
 ## Key Files
 
-On `main`, the active backend source is the C# modular monolith; the Python paths in the historical table below are absent. Current source ownership is documented per file under [`Documentation/src/`](Documentation/src/README.md).
+On `dev`, the active backend source is the C# modular monolith; the Python paths in the historical table below are absent. Current source ownership is documented per file under [`Documentation/src/`](Documentation/src/README.md).
 
 | Active C# path | Purpose |
 |---|---|
@@ -409,7 +426,7 @@ On `main`, the active backend source is the C# modular monolith; the Python path
 | `contracts/permission_catalog.json` | Shared page/tab/action permission contract |
 | `contracts/column_defaults.json` | App-side column defaults applied on EF saves |
 
-### Legacy Python path notes (not present on `main`)
+### Legacy Python path notes (not present on `dev`)
 
 | File | Purpose |
 |------|---------|
@@ -437,7 +454,7 @@ On `main`, the active backend source is the C# modular monolith; the Python path
 | `src/models/schema.py` | 45 SQLAlchemy models |
 | `contracts/permission_catalog.json` | Shared page, tab, and action permission contract |
 | `src/core/permissions.py` | Python adapter for the shared permission contract |
-| `NocIfc.sln` | C# modular backend solution active on `main` |
+| `NocIfc.sln` | C# modular backend solution active on `dev` |
 | `src/NocIfc.Api/Controllers/` | C# MVC API controllers; keep them thin and call application use cases |
 | `src/core/site_contact_validation.py` | Shared server-side validation for optional site contact fields |
 | `src/api/routes/settings.py` | Settings reads, including tab-authorized Email Contacts and Network Orders directories |
@@ -463,15 +480,15 @@ On `main`, the active backend source is the C# modular monolith; the Python path
 
 ## Scheduler Jobs
 
-`main` uses the C# registry documented in [`Documentation/SCHEDULER.md`](Documentation/SCHEDULER.md). It contains 22 jobs, and the registry/executor mapping is verified at Worker startup. The former Python scheduler is not present on this branch; do not use the historical `src/scheduler.py` list above to change C# timing.
+`dev` uses the C# registry documented in [`Documentation/SCHEDULER.md`](Documentation/SCHEDULER.md). It contains 22 jobs, and the registry/executor mapping is verified at Worker startup. The former Python scheduler is not present on this branch; do not use the historical `src/scheduler.py` list above to change C# timing.
 
 ## Critical Context
 
-- **Keyword scoring**: bootstrap seeds missing default keyword weights without overwriting operator edits. The local article classifier/retraining and Keep/Dismiss feature are retired on `main`; historical feedback values are inert.
+- **Keyword scoring**: bootstrap seeds missing default keyword weights without overwriting operator edits. The local article classifier/retraining and Keep/Dismiss feature are retired on `dev`; historical feedback values are inert.
 - **compile-map response format**: `[processed_geo, {}, diagnostics, toggled_affected_sites, master_affected_sites, analytics]` — the frontend consumes the six positions by index.
 - **Web container has source mount with hot reload** in dev mode: changes to `web/` files reflected instantly via Vite HMR.
 - **Brief generation_id persisted in sessionStorage**: survives SPA navigation; polling resumes on return.
-- **Current implementation branch:** `main` carries the v3.0.0 C# runtime and v2-compatible Compose defaults. Keep the `dev` branch's `noc-ifc-dev` project and `./data-dev` storage isolated from production `./data`.
+- **Current implementation branch:** `dev` carries the C# runtime. Keep its Compose project and `./data-dev` storage isolated from other stacks; synchronize changes to other branches only when requested.
 
 ## What's Been Done (Changelog)
 

@@ -3,6 +3,8 @@ using System.Text.RegularExpressions;
 using NocIfc.Application.Abstractions.Dashboard;
 using NocIfc.Application.Abstractions.Settings;
 using NocIfc.Application.Abstractions.Threat;
+using NocIfc.Application.Features.Settings;
+using NocIfc.Application.Features.Threat;
 using NocIfc.Domain.Dashboard;
 using NocIfc.Domain.Settings;
 using NocIfc.Domain.Threat;
@@ -10,8 +12,8 @@ using NocIfc.Domain.Threat;
 namespace NocIfc.Application.Features.Dashboard;
 
 public sealed record InternalRiskScoringResult(
-    int Score,
-    string RiskLevel,
+    int? Score,
+    string? RiskLevel,
     int TotalAssets,
     int TotalHardwareLoaded,
     int TotalSoftwareLoaded,
@@ -20,17 +22,45 @@ public sealed record InternalRiskScoringResult(
     JsonElement HardwareData,
     JsonElement SoftwareData,
     string ScoringMode,
-    int AutoCriticality,
-    int Criticality,
-    int AutoLethality,
-    int Lethality);
+    int? AutoCriticality,
+    int? Criticality,
+    int? AutoLethality,
+    int? Lethality,
+    CisRiskAssessment Assessment,
+    string ScoringDetailsJson);
+
+public static class InternalRiskCisScoringPolicy
+{
+    public static int CalculateCriticality(int totalAssets, int matchedAssets)
+    {
+        if (totalAssets <= 0) throw new ArgumentOutOfRangeException(nameof(totalAssets));
+        if (matchedAssets < 0 || matchedAssets > totalAssets) throw new ArgumentOutOfRangeException(nameof(matchedAssets));
+        var percentage = matchedAssets / (double)totalAssets * 100;
+        return percentage > 30 ? 5 : percentage > 20 ? 4 : percentage > 10 ? 3 : percentage > 5 ? 2 : 1;
+    }
+
+    public static int CalculateLethality(int criticalEventGroups, int totalEventGroups)
+    {
+        if (criticalEventGroups < 0 || totalEventGroups < 0 || criticalEventGroups > totalEventGroups)
+            throw new ArgumentOutOfRangeException(nameof(criticalEventGroups));
+        return criticalEventGroups > 10 ? 5
+            : criticalEventGroups > 5 ? 4
+            : criticalEventGroups > 0 ? 3
+            : totalEventGroups > 10 ? 2
+            : 1;
+    }
+}
 
 public sealed class InternalRiskScoringCommands(
     IInternalRiskStore snapshots,
     IThreatArticleStore articles,
     ICisaKevStore cves,
-    IRiskScoringSettingsStore riskSettings)
+    IRiskScoringSettingsStore riskSettings,
+    IThreatSourceSyncStore? sourceSync = null,
+    IRssSettingsStore? rssSettings = null,
+    SchedulerSettingsCommands? scheduler = null)
 {
+    private static readonly ThreatSourceFreshnessQueries SourceFreshness = new();
     private static readonly HashSet<string> StopWords = new(
         ["and", "the", "for", "with", "system", "server", "software", "application", "platform", "tool", "device"],
         StringComparer.Ordinal);
@@ -57,6 +87,7 @@ public sealed class InternalRiskScoringCommands(
     private static readonly HashSet<string> WeakCyberKeywords = new(
         ["breach", "patch", "flaw", "leak", "bug", "actor", "bypass"], StringComparer.Ordinal);
     private static readonly Regex WordPattern = new(@"\b[a-z0-9]{2,}\b", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    private static readonly Regex CvePattern = new(@"\bCVE-\d{4}-\d{4,}\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
     private static readonly Regex TriggerPattern = new(@"\b[a-z]{3,}\b", RegexOptions.CultureInvariant | RegexOptions.Compiled);
     private static readonly string ProximityKeywords = string.Join("|",
         StrongCyberKeywords.Concat(["flaw", "bug", "bypass", "patch"]).Select(Regex.Escape));
@@ -80,7 +111,35 @@ public sealed class InternalRiskScoringCommands(
 
         MatchArticles(recentArticles, byTrigger);
         MatchCves(recentCves, byTrigger);
-        var calculated = CalculateScore(maps, hardware.Count, software.Count, settings);
+        var calculated = CalculateScore(maps, hardware.Count, software.Count, settings, now);
+        var sourceStatuses = await GetSourceStatusesAsync(cancellationToken);
+        if (calculated.Assessment.Status != CisRiskAssessmentStatuses.Unavailable
+            && sourceStatuses.Any(source => source.Required
+                && source.Status is not (ThreatSourceFreshnessStatuses.Current or ThreatSourceFreshnessStatuses.Empty)))
+        {
+            calculated = calculated with
+            {
+                Assessment = calculated.Assessment with
+                {
+                    Status = CisRiskAssessmentStatuses.Partial,
+                    Evidence = calculated.Assessment.Evidence
+                        .Concat(sourceStatuses.Where(source => source.Required).Select(source =>
+                            new CisRiskEvidence("source_status", source.Key, source.Status)))
+                        .Take(10)
+                        .ToArray(),
+                },
+            };
+        }
+        var sourceStatusDetails = sourceStatuses.Take(20)
+            .Select(source => $"{source.Key}={source.Status}")
+            .ToArray();
+        var details = new InternalRiskScoringDetails(calculated.Assessment, 2, sourceStatusDetails);
+        var scoringDetailsJson = JsonSerializer.Serialize(details, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        if (scoringDetailsJson.Length > 16_384)
+        {
+            throw new InvalidOperationException("Internal risk scoring details exceed the 16 KiB storage limit.");
+        }
+        calculated = calculated with { ScoringDetailsJson = scoringDetailsJson };
         var snapshot = new InternalRiskSnapshotEntry(
             0,
             now,
@@ -91,9 +150,66 @@ public sealed class InternalRiskScoringCommands(
             calculated.CriticalOsintHits,
             calculated.HardwareData,
             calculated.SoftwareData,
-            calculated.ScoringMode);
+            calculated.ScoringMode,
+            calculated.ScoringDetailsJson,
+            calculated.Assessment);
         await snapshots.SaveSnapshotAsync(snapshot, cancellationToken);
         return calculated;
+    }
+
+    private async Task<IReadOnlyList<InternalSourceHealth>> GetSourceStatusesAsync(CancellationToken cancellationToken)
+    {
+        if (sourceSync is null || rssSettings is null)
+        {
+            return
+            [
+                new("rss_catalog", ThreatSourceKinds.RssFeed, ThreatSourceFreshnessStatuses.Unknown, true),
+                new(ThreatSourceKeys.CisaKev, ThreatSourceKinds.CisaKev, ThreatSourceFreshnessStatuses.Unknown, true),
+            ];
+        }
+
+        var catalog = await rssSettings.GetCatalogAsync(cancellationToken);
+        var states = (await sourceSync.GetAllAsync(cancellationToken))
+            .ToDictionary(state => state.SourceKey, StringComparer.Ordinal);
+        var schedules = SchedulerSettingsCommands.Registry.ToDictionary(
+            definition => definition.Key, definition => definition.DefaultSchedule, StringComparer.Ordinal);
+        if (scheduler is not null)
+        {
+            foreach (var job in (await scheduler.GetAsync(cancellationToken)).Jobs) schedules[job.Key] = job.Schedule;
+        }
+
+        var now = DateTime.UtcNow;
+        var result = new List<InternalSourceHealth>();
+        var rssSchedule = schedules["rss_fetch"];
+        foreach (var feed in catalog.Feeds.Where(feed => feed.IsActive != false && feed.Id > 0))
+        {
+            var key = ThreatSourceKeys.RssFeed(feed.Id);
+            states.TryGetValue(key, out var state);
+            AddSource(result, key, ThreatSourceKinds.RssFeed, state, rssSchedule, now);
+        }
+        AddSource(result, ThreatSourceKeys.CisaKev, ThreatSourceKinds.CisaKev,
+            states.GetValueOrDefault(ThreatSourceKeys.CisaKev), schedules["cisa_kev"], now);
+        return result;
+    }
+
+    private static void AddSource(
+        ICollection<InternalSourceHealth> result,
+        string key,
+        string kind,
+        ThreatSourceSyncState? state,
+        SchedulerSchedule schedule,
+        DateTime nowUtc)
+    {
+        TimeSpan? interval = schedule.ScheduleType == "interval"
+            ? schedule.Unit switch
+            {
+                "minutes" when schedule.EveryValue is > 0 => TimeSpan.FromMinutes(schedule.EveryValue.Value),
+                "hours" when schedule.EveryValue is > 0 => TimeSpan.FromHours(schedule.EveryValue.Value),
+                _ => null,
+            }
+            : null;
+        var status = SourceFreshness.Classify(state, schedule.Enabled, interval, nowUtc);
+        result.Add(new InternalSourceHealth(key, kind, status, status != ThreatSourceFreshnessStatuses.Disabled));
     }
 
     private static IReadOnlyList<InternalRiskHardwareAsset> DeduplicateHardware(
@@ -189,7 +305,10 @@ public sealed class InternalRiskScoringCommands(
     {
         foreach (var article in articles)
         {
-            if (article.Score.GetValueOrDefault() < 40) continue;
+            var status = article.ScoreAssessment?.Status ?? ArticleScoreStatuses.Legacy;
+            if (status is not (ArticleScoreStatuses.Scored or ArticleScoreStatuses.Uncertain)) continue;
+            var band = article.ScoreAssessment?.PriorityBand ?? ArticleScoreBands.FromScore(article.Score);
+            if (band is not (ArticleScoreBands.Watch or ArticleScoreBands.High or ArticleScoreBands.Critical)) continue;
             var text = $"{article.Title ?? "None"} {article.Summary ?? ""}".ToLowerInvariant();
             var words = Tokenize(text);
             var strongHits = words.Count(StrongCyberKeywords.Contains);
@@ -198,6 +317,7 @@ public sealed class InternalRiskScoringCommands(
 
             var matchCount = 0;
             var title = article.Title ?? "None";
+            var eventKey = ArticleEventKey(article);
             foreach (var trigger in words)
             {
                 if (!byTrigger.TryGetValue(trigger, out var assets)) continue;
@@ -206,7 +326,8 @@ public sealed class InternalRiskScoringCommands(
                     if (matchCount >= 5) break;
                     if (CollisionFor(asset.RawName)?.IsMatch(text) == true) continue;
                     if (!asset.Patterns.Any(pattern => pattern.IsMatch(text))) continue;
-                    asset.Matches.Add(new RiskMatch(title, article.Score >= 80));
+                    // Version-bearing inventory only matches patterns containing that exact version.
+                    asset.Matches.Add(new RiskMatch(eventKey, title, band == ArticleScoreBands.Critical, status == ArticleScoreStatuses.Uncertain));
                     matchCount++;
                 }
                 if (matchCount >= 5) break;
@@ -236,18 +357,23 @@ public sealed class InternalRiskScoringCommands(
                     {
                         var hardwareVendor = (hardware.OsVendor ?? "").ToLowerInvariant();
                         var hardwareProduct = FirstTruthy(hardware.OperatingSystem, hardware.OsProduct).ToLowerInvariant();
+                        var versionMatches = string.IsNullOrWhiteSpace(hardware.OsVersion)
+                            || product.Contains(hardware.OsVersion, StringComparison.OrdinalIgnoreCase);
                         if (hardwareVendor.Length > 0 && hardwareProduct.Length > 0
                             && vendor.Contains(hardwareVendor, StringComparison.Ordinal)
-                            && product.Contains(hardwareProduct, StringComparison.OrdinalIgnoreCase))
+                            && product.Contains(hardwareProduct, StringComparison.OrdinalIgnoreCase)
+                            && versionMatches)
                         {
-                            asset.Matches.Add(new RiskMatch($"CISA KEV: {cve.CveId ?? "None"}", true));
+                            var cveKey = $"cve:{cve.CveId?.ToUpperInvariant() ?? "unknown"}";
+                            asset.Matches.Add(new RiskMatch(cveKey, $"CISA KEV: {cve.CveId ?? "None"}", true, false));
                             matchCount++;
                             continue;
                         }
                     }
                     if (CollisionFor(asset.RawName)?.IsMatch(text) == true) continue;
                     if (!asset.Patterns.Any(pattern => pattern.IsMatch(text))) continue;
-                    asset.Matches.Add(new RiskMatch($"CISA KEV: {cve.CveId ?? "None"}", true));
+                    var cveEventKey = $"cve:{cve.CveId?.ToUpperInvariant() ?? "unknown"}";
+                    asset.Matches.Add(new RiskMatch(cveEventKey, $"CISA KEV: {cve.CveId ?? "None"}", true, false));
                     matchCount++;
                 }
                 if (matchCount >= 3) break;
@@ -259,20 +385,13 @@ public sealed class InternalRiskScoringCommands(
         IReadOnlyList<AssetSearchMap> maps,
         int hardwareCount,
         int softwareCount,
-        RiskScoringSettings? settings)
+        RiskScoringSettings? settings,
+        DateTime asOf)
     {
-        var uniqueTitles = new HashSet<string>(StringComparer.Ordinal);
-        var criticalTitles = new HashSet<string>(StringComparer.Ordinal);
         var annotatedHardware = new List<Dictionary<string, object?>>();
         var annotatedSoftware = new List<Dictionary<string, object?>>();
         foreach (var asset in maps)
         {
-            foreach (var match in asset.Matches)
-            {
-                uniqueTitles.Add(match.Title);
-                if (match.IsCritical) criticalTitles.Add(match.Title);
-            }
-
             var uniqueMatches = DistinctMatches(asset.Matches);
             if (uniqueMatches.Count == 0) continue;
             var riskScore = Math.Min(uniqueMatches.Count * 25, 100);
@@ -312,19 +431,27 @@ public sealed class InternalRiskScoringCommands(
         annotatedHardware = annotatedHardware.OrderByDescending(asset => (int)asset["OSINT Risk Score"]!).ToList();
         annotatedSoftware = annotatedSoftware.OrderByDescending(asset => (int)asset["OSINT Risk Score"]!).ToList();
         var totalAssets = hardwareCount + softwareCount;
-        var percentAtRisk = totalAssets > 0
-            ? (annotatedHardware.Count + annotatedSoftware.Count) / (double)totalAssets * 100
-            : 0;
-        var autoLethality = criticalTitles.Count > 10 ? 5
-            : criticalTitles.Count > 5 ? 4
-            : criticalTitles.Count > 0 ? 3
-            : uniqueTitles.Count > 10 ? 2 : 1;
-        var autoCriticality = percentAtRisk > 30 ? 5
-            : percentAtRisk > 20 ? 4
-            : percentAtRisk > 10 ? 3
-            : percentAtRisk > 5 ? 2 : 1;
-        var scoringMode = settings?.ScoringMode;
-        if (string.IsNullOrEmpty(scoringMode)) scoringMode = "auto";
+        var assetsAtRisk = annotatedHardware.Count + annotatedSoftware.Count;
+        var percentAtRisk = totalAssets > 0 ? assetsAtRisk / (double)totalAssets * 100 : 0;
+        var allMatches = maps.SelectMany(asset => DistinctMatches(asset.Matches))
+            .GroupBy(match => match.EventKey, StringComparer.Ordinal)
+            .Select(group => group.First() with
+            {
+                IsCritical = group.Any(match => match.IsCritical),
+                IsUncertain = group.All(match => match.IsUncertain),
+            })
+            .ToArray();
+        var criticalMatches = allMatches.Where(match => match.IsCritical).ToArray();
+        var autoLethality = InternalRiskCisScoringPolicy.CalculateLethality(criticalMatches.Length, allMatches.Length);
+        var autoCriticality = totalAssets > 0
+            ? InternalRiskCisScoringPolicy.CalculateCriticality(totalAssets, assetsAtRisk)
+            : 1;
+        var scoringMode = settings?.ScoringMode switch
+        {
+            "manual" => "manual",
+            "hybrid" => "hybrid",
+            _ => "auto",
+        };
         var criticality = scoringMode == "manual"
             ? Math.Clamp(settings?.InternalCriticalityOverride ?? 0, 1, 5)
             : autoCriticality;
@@ -333,13 +460,51 @@ public sealed class InternalRiskScoringCommands(
             : autoLethality;
         var systemCountermeasures = Math.Clamp(settings?.SysCountermeasures ?? 3, 1, 5);
         var networkCountermeasures = Math.Clamp(settings?.NetCountermeasures ?? 3, 1, 5);
-        var rawScore = criticality + lethality - systemCountermeasures - networkCountermeasures;
-        if (scoringMode == "hybrid") rawScore += settings?.InternalRiskOffset ?? 0;
-        var score = Math.Clamp(rawScore, -8, 8);
-        var riskLevel = score >= 6 ? "RED"
-            : score >= 3 ? "ORANGE"
-            : score >= -1 ? "YELLOW"
-            : score >= -4 ? "BLUE" : "GREEN";
+        var offset = scoringMode == "hybrid" ? settings?.InternalRiskOffset ?? 0 : 0;
+        int? score = totalAssets == 0
+            ? null
+            : CisRiskScoreCalculator.Calculate(criticality, lethality, systemCountermeasures, networkCountermeasures, offset);
+        var riskLevel = score is { } availableScore ? CisRiskLevelMapper.FromScore(availableScore) : null;
+        var assessmentStatus = totalAssets == 0
+            ? CisRiskAssessmentStatuses.Unavailable
+            : CisRiskAssessmentStatuses.Complete;
+        var component = new CisRiskComponent(
+            "internal",
+            score is null ? null : criticality,
+            score is null ? null : lethality,
+            score is null ? null : autoCriticality,
+            score is null ? null : autoLethality,
+            score,
+            riskLevel,
+            assessmentStatus,
+            totalAssets,
+            allMatches.Length,
+            criticalMatches.Length,
+            totalAssets == 0 ? null : percentAtRisk,
+            new Dictionary<string, int>(StringComparer.Ordinal)
+            {
+                ["total_assets"] = totalAssets,
+                ["matched_assets"] = assetsAtRisk,
+                ["qualifying_event_groups"] = allMatches.Length,
+                ["critical_event_groups"] = criticalMatches.Length,
+            });
+        var assessment = new CisRiskAssessment(
+            CisRiskAssessmentScopes.Internal,
+            score,
+            riskLevel,
+            assessmentStatus,
+            asOf,
+            allMatches.Take(10).Select(match => new CisRiskEvidence(
+                match.IsCritical ? "critical_asset_match" : "asset_match",
+                match.EventKey,
+                Truncate(match.IsUncertain ? $"Uncertain: {match.Title}" : match.Title, 256)))
+                .ToArray(),
+            [component],
+            [new CisRiskAdjustment(
+                "internal", scoringMode, systemCountermeasures, networkCountermeasures,
+                scoringMode == "manual" ? criticality : null,
+                scoringMode == "manual" ? lethality : null,
+                offset)]);
 
         return new InternalRiskScoringResult(
             score,
@@ -347,15 +512,17 @@ public sealed class InternalRiskScoringCommands(
             totalAssets,
             hardwareCount,
             softwareCount,
-            uniqueTitles.Count,
-            criticalTitles.Count,
+            allMatches.Length,
+            criticalMatches.Length,
             JsonSerializer.SerializeToElement(annotatedHardware),
             JsonSerializer.SerializeToElement(annotatedSoftware),
             scoringMode,
-            autoCriticality,
-            criticality,
-            autoLethality,
-            lethality);
+            score is null ? null : autoCriticality,
+            score is null ? null : criticality,
+            score is null ? null : autoLethality,
+            score is null ? null : lethality,
+            assessment,
+            "");
     }
 
     private static List<RiskMatch> DistinctMatches(IReadOnlyList<RiskMatch> matches)
@@ -364,14 +531,29 @@ public sealed class InternalRiskScoringCommands(
         var unique = new List<RiskMatch>();
         foreach (var match in matches)
         {
-            if (indices.TryGetValue(match.Title, out var index)) unique[index] = match;
+            if (indices.TryGetValue(match.EventKey, out var index))
+            {
+                var existing = unique[index];
+                unique[index] = match with
+                {
+                    IsCritical = existing.IsCritical || match.IsCritical,
+                    IsUncertain = existing.IsUncertain && match.IsUncertain,
+                };
+            }
             else
             {
-                indices[match.Title] = unique.Count;
+                indices[match.EventKey] = unique.Count;
                 unique.Add(match);
             }
         }
         return unique;
+    }
+
+    private static string ArticleEventKey(ThreatArticle article)
+    {
+        if (!string.IsNullOrWhiteSpace(article.StoryGroup)) return $"group:{article.StoryGroup}";
+        var cve = CvePattern.Match($"{article.Title} {article.Summary}");
+        return cve.Success ? $"cve:{cve.Value.ToUpperInvariant()}" : $"article:{article.Id}";
     }
 
     private static HashSet<string> Tokenize(string text) =>
@@ -379,6 +561,8 @@ public sealed class InternalRiskScoringCommands(
 
     private static string FirstTruthy(string? first, string? second) =>
         !string.IsNullOrEmpty(first) ? first : second ?? "";
+
+    private static string Truncate(string value, int maximum) => value.Length <= maximum ? value : value[..maximum];
 
     private static Regex? CollisionFor(string rawName) => rawName switch
     {
@@ -409,5 +593,7 @@ public sealed class InternalRiskScoringCommands(
         public List<RiskMatch> Matches { get; } = [];
     }
 
-    private sealed record RiskMatch(string Title, bool IsCritical);
+    private sealed record InternalSourceHealth(string Key, string Kind, string Status, bool Required);
+
+    private sealed record RiskMatch(string EventKey, string Title, bool IsCritical, bool IsUncertain);
 }

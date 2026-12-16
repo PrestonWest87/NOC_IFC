@@ -13,18 +13,18 @@ public sealed class LlmController(
     ExecutiveWeatherBriefCommands weatherBriefs) : ControllerBase
 {
     [HttpPost("test-connection")]
-    [RequirePage("Settings & Admin")]
-    [RequireAction("Tab: Settings -> AI & SMTP")]
-    [RequireAdministrator]
+    [RequirePage("page.admin")]
+    [RequireAction("tab.admin.ai-smtp")]
+    [RequireAction("settings.ai-smtp.manage")]
     public async Task<IActionResult> TestConnection(
         [FromBody] LlmConnectionTestRequest request,
         CancellationToken cancellationToken) =>
         Ok(await connections.TestAsync(request.ToInput(), cancellationToken));
 
     [HttpPost("executive-weather-brief")]
-    [RequirePage("Regional Grid")]
-    [RequireAction("Tab: Regional Grid -> Executive Dash")]
-    [RequireAction("Action: Generate Reports")]
+    [RequirePage("page.regional-grid")]
+    [RequireAction("tab.regional-grid.executive")]
+    [RequireAction("reports.generate")]
     public async Task<IActionResult> ExecutiveWeatherBrief(
         [FromBody] ExecutiveWeatherBriefRequest? request,
         CancellationToken cancellationToken)

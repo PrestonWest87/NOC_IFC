@@ -12,4 +12,6 @@ Implements `IOperationalIntegrationSettingsStore`. `GetAsync` reads notification
 
 `SaveAsync` initializes `system_config` if missing, then writes only fields named by `ProvidedFields`; explicit null clears an override so the environment fallback is used again. It requires at least one field. Settings update and audit are one transaction. Audit details contain sorted changed field names only, never destination or secret values.
 
+GIS link JSON and shared credential JSON use separate `system_config` columns. GIS updates replace the validated link list atomically, retain omitted credentials, clear only when explicitly supplied as null, and audit changed field names/actor without the credential or mappings. Provider credential reads use the dedicated method; ordinary settings DTOs never read the secret. No upstream network call occurs in this store.
+
 Email recipient validation, Elastic bounds/URL checks, secret-safe request mapping, action authorization, and “reset to environment” behavior are owned by `OperationalIntegrationSettingsCommands`/the API.

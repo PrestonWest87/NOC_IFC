@@ -1,5 +1,6 @@
 import axios from "axios";
 import { toast } from "./toast";
+import { clearShadow, shadowParam } from "./shadow";
 
 /** Same-origin `/api/v1` client with Bearer attachment and 401/403 UI events. */
 const api = axios.create({
@@ -12,6 +13,8 @@ api.interceptors.request.use((config) => {
   if (token) {
     config.headers = config.headers || {};
     config.headers.Authorization = `Bearer ${token}`;
+    const shadow = shadowParam();
+    if (shadow) config.headers["X-Shadow-Roles"] = shadow;
   }
   return config;
 });
@@ -23,6 +26,7 @@ api.interceptors.response.use(
     if (err.response?.status === 401) {
       sessionStorage.removeItem("noc_token");
       sessionStorage.removeItem("noc_user");
+      clearShadow();
       window.dispatchEvent(new Event("noc:unauthorized"));
       window.location.hash = "#/login";
     } else if (err.response?.status === 503 && err.response?.data?.detail?.code === "restore_in_progress") {

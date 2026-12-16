@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
-import { Check, Copy, KeyRound, LogOut, Mail, Pencil, Power, RefreshCw, Search, ShieldCheck, UserPlus, Users, X } from "lucide-react";
+import { Check, Copy, Eye, KeyRound, LogOut, Mail, Pencil, Power, RefreshCw, Search, ShieldCheck, UserPlus, Users, X } from "lucide-react";
 import { SectionHeader } from "../../components/ui/SectionNav";
 import { Panel } from "../../components/ui/PageShell";
 import { Button } from "../../components/ui/Button";
@@ -13,7 +13,10 @@ import api, { getApiErrorMessage } from "../../utils/api";
 import { formatInChicago } from "../../utils/timezone";
 import { hasActionPermission, isAdministrator, type PermissionUser } from "../../utils/permissions";
 import { toast } from "../../utils/toast";
+import { startShadow } from "../../utils/shadow";
+import { SearchableMultiSelect } from "../../components/SearchableMultiSelect";
 import { RoleEditor, type RoleRecord } from "./RoleEditor";
+import type { Catalog } from "./RoleGrants";
 
 /** Sanitized directory row returned by the user-administration API. */
 type UserRecord = {
@@ -27,19 +30,19 @@ type UserRecord = {
   email_verified: boolean;
   email_status: string;
   pending_email?: string | null;
-  role: string;
+  roles: string[];
   is_active: boolean;
   last_login_at?: string | null;
   last_activity_at?: string | null;
   invitation_pending?: boolean;
+  /** Holds an elevated role (administrator, user administrator, or area moderator): only a full administrator may change it. */
+  protected?: boolean;
 };
 type Invitation = { id: number; username: string; email: string; role: string; expires_at?: string | null };
 type ResetRequest = { id: number; user_id: number; username: string; full_name?: string | null; account_type: string; email?: string | null; email_verified: boolean };
 type EmailRequest = { id: number; user_id: number; username: string; full_name?: string | null; current_email?: string | null; requested_email: string };
-type AdminUser = PermissionUser & { id?: number };
+type AdminUser = PermissionUser & { id?: number; allowed_site_types?: string[] };
 
-const ADMIN_ROLES = ["admin", "administrator"];
-const isAdminRole = (role: string) => ADMIN_ROLES.includes(role.toLowerCase());
 const when = (value?: string | null) => value ? formatInChicago(value) : "Not recorded";
 
 /**
@@ -61,15 +64,20 @@ function useAdminMutation<T, R = unknown>(mutationFn: (value: T) => Promise<R>, 
 
 /** Account directory, invitations, display accounts, recovery reviews, and the role editor. */
 export function UsersSection({ user }: { user: AdminUser | null }) {
-  const canManageUsers = hasActionPermission(user, "Action: Manage Users");
-  const canManageRoles = hasActionPermission(user, "Action: Manage Roles");
-  const canReviewRecovery = hasActionPermission(user, "Action: Review Account Recovery Requests");
-  const canApproveEmail = hasActionPermission(user, "Action: Approve Recovery Email Changes");
+  const canManageUsers = hasActionPermission(user, "identity.users.manage");
+  const canManageRoles = hasActionPermission(user, "identity.roles.manage");
+  const canReviewRecovery = hasActionPermission(user, "identity.recovery.review");
+  const canApproveEmail = hasActionPermission(user, "identity.recovery-email.approve");
+  const catalogQuery = useQuery({ queryKey: ["permission-catalog"], queryFn: () => api.get<Catalog>("/permissions/catalog").then(r => r.data), staleTime: 300000 });
+  const catalog = catalogQuery.data;
+  // Area moderators assign their area's roles without the rest of user management.
+  const canModerate = !canManageUsers && Boolean(catalog?.areas.some(area => hasActionPermission(user, area.admin_permission)));
+  const elevated = useMemo(() => new Set([...(catalog?.actions ?? []), ...(catalog?.pages ?? [])].filter(item => item.elevated).map(item => item.id)), [catalog]);
 
   const rolesQuery = useQuery({
     queryKey: ["admin-roles"],
     queryFn: () => api.get<RoleRecord[]>("/user-admin/roles").then(r => r.data),
-    enabled: canManageUsers,
+    enabled: canManageUsers || canModerate,
   });
   const roleDefinitionsQuery = useQuery({
     queryKey: ["admin-role-definitions"],
@@ -78,7 +86,7 @@ export function UsersSection({ user }: { user: AdminUser | null }) {
   });
   const roles = rolesQuery.data || roleDefinitionsQuery.data || [];
 
-  if (!canManageUsers && !canManageRoles && !canReviewRecovery && !canApproveEmail) {
+  if (!canManageUsers && !canModerate && !canManageRoles && !canReviewRecovery && !canApproveEmail) {
     return (
       <div className="grid gap-5">
         <SectionHeader title="Users & roles" />
@@ -91,17 +99,39 @@ export function UsersSection({ user }: { user: AdminUser | null }) {
     <div className="grid gap-5">
       <SectionHeader title="Users & roles" description="People and display accounts, invitations, account-recovery reviews, and role permissions." />
       {canManageUsers && <CreateAccounts user={user} roles={roles} />}
-      {canManageUsers && <Directory user={user} roles={roles} />}
+      {(canManageUsers || canModerate) && <Directory user={user} roles={rolesQuery.data || []} assignOnly={!canManageUsers} />}
       {canManageUsers && <Invitations />}
       {(canReviewRecovery || canApproveEmail) && <SecurityRequests user={user} canReviewRecovery={canReviewRecovery} canApproveEmail={canApproveEmail} />}
-      {canManageRoles && <RoleEditor roles={roles} />}
+      {isAdministrator(user) && <PreviewAsRoles roles={roles} />}
+      {canManageRoles && (
+        <RoleEditor roles={roles} canDelete={hasActionPermission(user, "identity.roles.delete")}
+          grantable={isAdministrator(user) ? null : new Set((user?.permissions ?? []).filter(id => !elevated.has(id)))}
+          grantableSites={isAdministrator(user) ? null : new Set(user?.allowed_site_types ?? [])} />
+      )}
     </div>
   );
 }
 
+/** Full administrators preview the app as any combination of roles without creating an account. */
+function PreviewAsRoles({ roles }: { roles: RoleRecord[] }) {
+  const [selected, setSelected] = useState<string[]>([]);
+  return (
+    <Panel title={<span className="inline-flex items-center gap-2"><Eye className="size-4 text-fg-muted" aria-hidden />Preview as roles</span>}
+      description="See navigation, pages, and actions exactly as a user holding these roles would. Actions you take still run as you, limited to that access; stop from the banner.">
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="w-full max-w-md">
+          <SearchableMultiSelect label="Roles to preview" value={selected} placeholder="Choose roles"
+            options={roles.map(role => ({ value: role.name, label: role.name }))} onChange={setSelected} />
+        </div>
+        <Button variant="primary" icon={Eye} disabled={!selected.length} onClick={() => startShadow(selected)}>Start preview</Button>
+      </div>
+    </Panel>
+  );
+}
+
 function CreateAccounts({ user, roles }: { user: AdminUser | null; roles: RoleRecord[] }) {
-  // Only administrators may hand out administrator roles.
-  const assignable = roles.filter(role => isAdministrator(user) || !isAdminRole(role.name));
+  // The server lists only the roles this user may assign; elevated roles are left out for non-administrators.
+  const assignable = roles.filter(role => isAdministrator(user) || !role.permissions.includes("system.admin"));
   const [invite, setInvite] = useState({ username: "", email: "", role: "analyst", ttl_hours: 72 });
   const [display, setDisplay] = useState({ username: "", full_name: "", password: "", role: "viewer" });
   const [inviteUrl, setInviteUrl] = useState("");
@@ -165,7 +195,8 @@ function CreateAccounts({ user, roles }: { user: AdminUser | null; roles: RoleRe
   );
 }
 
-function Directory({ user, roles }: { user: AdminUser | null; roles: RoleRecord[] }) {
+/** `roles` are the roles this user may assign. `assignOnly` (area moderators) shows only role assignment. */
+function Directory({ user, roles, assignOnly = false }: { user: AdminUser | null; roles: RoleRecord[]; assignOnly?: boolean }) {
   const usersQuery = useQuery({ queryKey: ["admin-users"], queryFn: () => api.get<UserRecord[]>("/user-admin/users").then(r => r.data) });
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
@@ -174,7 +205,7 @@ function Directory({ user, roles }: { user: AdminUser | null; roles: RoleRecord[
   const [resetting, setResetting] = useState<string | null>(null);
   const isAdmin = isAdministrator(user);
 
-  const changeRole = useAdminMutation((data: { username: string; role: string }) => api.put(`/user-admin/users/${encodeURIComponent(data.username)}/role`, { role: data.role }), "Role updated", [["admin-users"]]);
+  const changeRoles = useAdminMutation((data: { username: string; roles: string[] }) => api.put(`/user-admin/users/${encodeURIComponent(data.username)}/roles`, { roles: data.roles }), "Roles updated", [["admin-users"]]);
   const changeStatus = useAdminMutation((data: { username: string; is_active: boolean }) => api.patch(`/user-admin/users/${encodeURIComponent(data.username)}/status`, { is_active: data.is_active }), "Account status updated", [["admin-users"]]);
   const changeType = useAdminMutation((data: { username: string; account_type: string }) => api.patch(`/user-admin/users/${encodeURIComponent(data.username)}/account-type`, { account_type: data.account_type }), "Account type updated", [["admin-users"]]);
   const revokeSessions = useAdminMutation((username: string) => api.post(`/user-admin/users/${encodeURIComponent(username)}/revoke-sessions`), "All sessions revoked", [["admin-users"]]);
@@ -186,12 +217,12 @@ function Directory({ user, roles }: { user: AdminUser | null; roles: RoleRecord[
       if (statusFilter === "active" && !row.is_active) return false;
       if (statusFilter === "disabled" && row.is_active) return false;
       if (statusFilter === "email-missing" && row.email_status !== "missing") return false;
-      return !q || [row.username, row.full_name, row.email, row.role, row.account_type].some(value => String(value || "").toLocaleLowerCase().includes(q));
+      return !q || [row.username, row.full_name, row.email, row.roles.join(" "), row.account_type].some(value => String(value || "").toLocaleLowerCase().includes(q));
     });
   }, [usersQuery.data, search, typeFilter, statusFilter]);
 
   return (
-    <Panel flush title="Account directory" description="Search and manage people and display accounts."
+    <Panel flush title="Account directory" description={assignOnly ? "Assign and remove the roles of the areas you moderate." : "Search and manage people and display accounts."}
       action={<Button size="icon-sm" variant="ghost" icon={RefreshCw} aria-label="Refresh accounts" onClick={() => usersQuery.refetch()} />}>
       <div className="grid gap-3 border-b border-line px-5 py-3 md:grid-cols-[minmax(0,2fr)_repeat(2,minmax(0,1fr))_auto] md:items-center">
         <div className="relative">
@@ -210,18 +241,20 @@ function Directory({ user, roles }: { user: AdminUser | null; roles: RoleRecord[
         <div className="p-5"><Notice tone="danger">{getApiErrorMessage(usersQuery.error, "Unable to load users.")}</Notice></div>
       ) : (
         <Table minWidth={980} compact>
-          <thead><tr><Th className="min-w-44">User</Th><Th>Account</Th><Th>Email / recovery</Th><Th>Role</Th><Th>Status</Th><Th>Activity</Th><Th className="text-right">Actions</Th></tr></thead>
+          <thead><tr><Th className="min-w-44">User</Th>{!assignOnly && <><Th>Account</Th><Th>Email / recovery</Th></>}<Th>Roles</Th><Th>Status</Th>{!assignOnly && <><Th>Activity</Th><Th className="text-right">Actions</Th></>}</tr></thead>
           <tbody>
             {rows.map(row => {
-              // Non-administrators cannot change administrator accounts.
-              const locked = !isAdmin && isAdminRole(row.role);
+              // Only full administrators change accounts holding an elevated role (administrator, user-admin, area moderator).
+              const locked = !isAdmin && Boolean(row.protected);
+              // Roles this user may not assign stay on the account unchanged and are listed beside the picker.
+              const fixed = isAdmin ? [] : row.roles.filter(name => !roles.some(role => role.name === name));
               return (
                 <tr key={row.id}>
                   <Td>
                     <p className="font-medium text-fg">{row.full_name || row.username}</p>
                     <p className="text-[11px] text-fg-muted">@{row.username}{row.job_title ? ` · ${row.job_title}` : ""}</p>
                   </Td>
-                  <Td>
+                  {!assignOnly && <><Td>
                     <Select aria-label={`Account type for ${row.username}`} value={row.account_type} disabled={changeType.isPending || locked} className="w-30"
                       onChange={e => changeType.mutate({ username: row.username, account_type: e.target.value })}>
                       <option value="individual">Individual</option><option value="display">Display</option>
@@ -231,19 +264,20 @@ function Directory({ user, roles }: { user: AdminUser | null; roles: RoleRecord[
                     <p className={row.email ? "text-fg-secondary" : "text-fg-muted"}>{row.email || "No email"}</p>
                     <Badge tone={row.email_status === "verified" ? "success" : "warning"} className="mt-1">{row.email_status.replace(/_/g, " ")}</Badge>
                     {row.pending_email && <p className="mt-1 text-[11px] text-fg-muted">Pending: {row.pending_email}</p>}
-                  </Td>
+                  </Td></>}
                   <Td>
-                    <Select aria-label={`Role for ${row.username}`} value={row.role} disabled={changeRole.isPending || locked} className="w-32"
-                      onChange={e => changeRole.mutate({ username: row.username, role: e.target.value })}>
-                      {!roles.some(role => role.name === row.role) && <option value={row.role}>{row.role}</option>}
-                      {roles.map(role => <option key={role.name} value={role.name}>{role.name}</option>)}
-                    </Select>
+                    <div className="w-52">
+                      <SearchableMultiSelect label={`Roles for ${row.username}`} value={row.roles.filter(name => !fixed.includes(name))} disabled={changeRoles.isPending || locked}
+                        options={[...new Set([...roles.map(role => role.name), ...row.roles])].filter(name => !fixed.includes(name)).map(name => ({ value: name, label: name }))}
+                        placeholder="No roles" onChange={next => changeRoles.mutate({ username: row.username, roles: [...fixed, ...next] })} />
+                      {fixed.length > 0 && <p className="mt-1 text-[11px] text-fg-muted">Also: {fixed.join(", ")}</p>}
+                    </div>
                   </Td>
                   <Td>
                     <Badge tone={row.is_active ? "success" : "danger"}>{row.is_active ? "Active" : "Disabled"}</Badge>
                     {row.invitation_pending && <p className="mt-1 text-[11px] text-accent-yellow">Invitation pending</p>}
                   </Td>
-                  <Td className="text-[11px] whitespace-nowrap">
+                  {!assignOnly && <><Td className="text-[11px] whitespace-nowrap">
                     <p><span className="text-fg-muted">Sign-in</span> {when(row.last_login_at)}</p>
                     <p className="mt-0.5"><span className="text-fg-muted">Active</span> {when(row.last_activity_at)}</p>
                   </Td>
@@ -266,11 +300,11 @@ function Directory({ user, roles }: { user: AdminUser | null; roles: RoleRecord[
                           onClick={() => setResetting(row.username)} />
                       )}
                     </div>
-                  </Td>
+                  </Td></>}
                 </tr>
               );
             })}
-            {rows.length === 0 && <tr><Td colSpan={7} className="py-8 text-center text-fg-muted">No accounts match these filters.</Td></tr>}
+            {rows.length === 0 && <tr><Td colSpan={assignOnly ? 3 : 7} className="py-8 text-center text-fg-muted">No accounts match these filters.</Td></tr>}
           </tbody>
         </Table>
       )}

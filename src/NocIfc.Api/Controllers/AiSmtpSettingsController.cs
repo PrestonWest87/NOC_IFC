@@ -10,8 +10,8 @@ namespace NocIfc.Api.Controllers;
 public sealed class AiSmtpSettingsController(AiSmtpSettingsCommands settings) : ControllerBase
 {
     [HttpGet("/api/v1/settings/config")]
-    [RequirePage("Settings & Admin")]
-    [RequireAction("Tab: Settings -> AI & SMTP")]
+    [RequirePage("page.admin")]
+    [RequireAction("tab.admin.ai-smtp")]
     public async Task<IActionResult> Get(CancellationToken cancellationToken)
     {
         var result = await settings.GetAsync(cancellationToken);
@@ -19,7 +19,7 @@ public sealed class AiSmtpSettingsController(AiSmtpSettingsCommands settings) : 
     }
 
     [HttpPost("/api/v1/admin/config")]
-    [RequireAdministrator]
+    [RequireAction("settings.ai-smtp.manage")]
     public async Task<IActionResult> Save(
         [FromBody] AiSmtpSettingsUpdateRequest request,
         CancellationToken cancellationToken)
@@ -36,7 +36,7 @@ public sealed class AiSmtpSettingsController(AiSmtpSettingsCommands settings) : 
     }
 
     [HttpPost("/api/v1/admin/config/test-email")]
-    [RequireAdministrator]
+    [RequireAction("settings.ai-smtp.manage")]
     public async Task<IActionResult> TestEmail(
         [FromBody] TestEmailRequest request,
         CancellationToken cancellationToken)

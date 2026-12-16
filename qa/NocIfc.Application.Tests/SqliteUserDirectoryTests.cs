@@ -1,3 +1,4 @@
+using NocIfc.Tests;
 using NocIfc.Infrastructure.Persistence.Sqlite;
 using NocIfc.Domain.Identity;
 using Xunit;
@@ -18,12 +19,15 @@ public sealed class SqliteUserDirectoryTests
             {
                 await connection.OpenAsync();
                 await using var command = connection.CreateCommand();
-                command.CommandText = """
+                command.CommandText = $"""
                     CREATE TABLE users (
                         id INTEGER PRIMARY KEY, username TEXT, full_name TEXT, job_title TEXT,
                         contact_info TEXT, email TEXT, email_verified_at TEXT, account_type TEXT,
-                        role TEXT, is_active INTEGER, created_at TEXT, last_login_at TEXT, last_activity_at TEXT
+                        is_active INTEGER, created_at TEXT, last_login_at TEXT, last_activity_at TEXT
                     );
+                    {TestIdentity.RoleTablesSql}
+                    INSERT INTO roles VALUES (1, 'analyst'), (2, 'viewer'), (3, 'email-sender');
+                    INSERT INTO user_roles VALUES (1, 1), (1, 3), (2, 2), (3, 2), (4, 1);
                     CREATE TABLE email_change_requests (
                         id INTEGER PRIMARY KEY, user_id INTEGER, requested_email TEXT, status TEXT
                     );
@@ -32,13 +36,13 @@ public sealed class SqliteUserDirectoryTests
                     );
                     INSERT INTO users VALUES
                         (1, 'alice', 'Alice', 'Operator', '555-0100', 'alice@example.com', NULL,
-                         'individual', 'analyst', 1, '2026-01-02 03:04:05.000000', NULL, NULL),
+                         'individual', 1, '2026-01-02 03:04:05.000000', NULL, NULL),
                         (2, 'bob', NULL, NULL, NULL, NULL, NULL,
-                         'individual', 'viewer', 1, NULL, NULL, NULL),
+                         'individual', 1, NULL, NULL, NULL),
                         (3, 'display', 'Wall Screen', NULL, NULL, NULL, NULL,
-                         'display', 'viewer', 0, NULL, NULL, NULL),
+                         'display', 0, NULL, NULL, NULL),
                         (4, 'verified', NULL, NULL, NULL, 'verified@example.com', '2026-01-01 00:00:00.000000',
-                         'individual', 'analyst', 1, NULL, NULL, NULL);
+                         'individual', 1, NULL, NULL, NULL);
                     INSERT INTO email_change_requests VALUES
                         (1, 1, 'alice.new@example.com', 'pending_review');
                     INSERT INTO registration_invites VALUES

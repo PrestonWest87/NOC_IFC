@@ -2,7 +2,7 @@
 
 **Source:** [`src/NocIfc.Infrastructure/Persistence/EntityFramework/Migrations/`](../../../../../../src/NocIfc.Infrastructure/Persistence/EntityFramework/Migrations/)
 
-EF Core migrations are the only schema history on `main`; Alembic and its Python revisions are retired.
+EF Core migrations are the only schema history on `dev`; Alembic and its Python revisions are retired.
 
 | File | Role |
 |---|---|
@@ -13,6 +13,8 @@ EF Core migrations are the only schema history on `main`; Alembic and its Python
 | `*_AddDashboardMetricHistory.cs` | Creates `dashboard_metric_history` (four integer counts with server default `0`) and its unique `recorded_hour` index. Generated unedited; the table uses `AUTOINCREMENT`. `Down` drops it. |
 | `*_SplitPersonnelContact.cs` | Replaces `personnel.contact` with nullable `email` and `phone` through raw `ALTER TABLE … ADD/DROP COLUMN` (EF's `DropColumn` would rebuild `personnel`), moving each contact to `email` when it contains `@`, otherwise to `phone`. `Down` restores `contact` from `email`, else `phone`. |
 | `*_RenameResourceManagementGrant.cs` | Data-only SQL: renames the `Resource Management` page grant to `Resource Allocation` inside `roles.allowed_pages` with `json_each`/`json_group_array`, keeping order and avoiding a duplicate; `Down` reverses it. |
+| `*_ConvertToRoleBasedAccess.cs` | Creates `role_permissions`, `role_site_types`, `user_roles`; converts legacy role JSON and `users.role` with the frozen `RbacLegacyPermissionMap`; drops the legacy columns with native `ALTER TABLE … DROP COLUMN`. Forward-only (`Down` throws). `DatabaseMigrator` runs a preflight first. See [Migration Compatibility](../../../../../MIGRATION_COMPATIBILITY.md#role-based-access-conversion). |
+| `*_GrantRbacFollowUpPermissions.cs` | Data-only SQL: `INSERT OR IGNORE` grants so existing roles keep access after the permissions audit follow-up (Resource Allocation tabs from `page.resources`, `reports.library.manage` from `reports.dispatch`, Administration page/tab from `settings.assets.manage`, `backup.manage`, and `aiops.data.clear` with `tab.admin.danger`). Literal IDs, not the live catalog. `Down` removes only the five new IDs. |
 | `*_AddResourceSiteStatus.cs` | Creates `resource_site_statuses` (Resource Allocation's own per-site status) with a CHECK on `DOWN`/`GOOD`/`DEGRADED` and an `ON DELETE CASCADE` foreign key to `monitored_locations`. Generated unedited. `Down` drops the table. |
 | `*_RemoveEquipmentNotReady.cs` | Drops `NOT_READY` from `ck_equipment_status`. Raw SQL first converts existing `NOT_READY` rows: at `CAMPUS`/`OFFSITE` or permanently installed → `MAINTENANCE`, at a `SITE` or with a `TECH` → `DEPLOYED`. EF then rebuilds `equipment` for the new CHECK (nothing references `equipment`, so the rebuild is safe). `Down` restores the wider CHECK; converted rows keep their new status. |
 | `*_AddReadinessBrief.cs` | Adds nullable `system_config.readiness_brief` (TEXT) and `readiness_brief_time` (DATETIME) with plain `ADD COLUMN`. Generated unedited. `Down` drops both columns. |
@@ -23,7 +25,12 @@ EF Core migrations are the only schema history on `main`; Alembic and its Python
 | `*_ExpandPersonnelStatusConstraint.cs` | Temporarily allows both the old and new personnel statuses; `Down` maps `COMMITTED` back to `ON_SITE` before restoring the old CHECK. |
 | `*_ReplacePersonnelStatuses.cs` | Converts existing `ON_SITE` to `COMMITTED` and `RETURNING` to `AVAILABLE`, preserving site associations, then narrows the personnel CHECK. `Down` widens the CHECK; the preceding migration handles the reverse status mapping. |
 | `*_AddUserFavorites.cs` | Adds nullable `users.favorites` (TEXT, a JSON array of starred views) with plain `ADD COLUMN`. Generated unedited. `Down` drops the column. |
+| `*_AddArticleScoringAndSourceSync.cs` | Adds contextual article score/boost/provenance fields, feed reliability, Internal snapshot scoring details, and the latest RSS/CISA/crime sync-state table. Copies existing `articles.score` to `legacy_score` once; it does not run the separate historical rescore. |
 | `*_AddCloudMaintenanceWindow.cs` | Adds `cloud_outages.is_maintenance` (BOOLEAN NOT NULL, default `false`), `window_start`, and `window_end` (DATETIME) with plain `ADD COLUMN`. Generated unedited. `Down` drops the columns. |
+| `*_AddFiberIncidentGisSettings.cs` | Adds write-only GIS link/credential JSON and settings update metadata to `system_config`; no GIS request is made by the migration. |
+| `*_FiberIncidentCore.cs` | Creates incident, circuit/span/route/point snapshot, crew identity/assignment, and timeline tables with the documented cascade/restrict relationships and indexes. |
+| `*_AddFiberIncidentCommunications.cs` | Creates incident draft and company delivery-history tables; send outcomes link to the existing Operational Email records. |
+| `*_AddFiberIncidentArtifacts.cs` | Creates the one-per-incident/type archived artifact table for bounded KMZ bytes and integrity/provenance metadata. |
 | `*_AddResourceSiteStatusNote.cs` | Adds the operator's comment column to `resource_site_statuses` and deletes rows with no `updated_by` (derived values the old recompute stored; status is now derived on read). Generated, plus that one `DELETE`. |
 | `*.Designer.cs`, `NocIfcDbContextModelSnapshot.cs` | EF-generated model snapshots used to compute the next migration. |
 | `alembic_20261125_0025.schema` | Embedded normalized snapshot of the Alembic schema; see [`SchemaSnapshot`](../SchemaSnapshot.md). |

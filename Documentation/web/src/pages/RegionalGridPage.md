@@ -6,7 +6,7 @@ Regional Grid page at `#/regional-grid` (page permission `Regional Grid`). Cover
 
 ## Frame
 
-`PageShell` with URL-backed tabs (`?tab=<id>`, via `useTabParam`). Tab ids are the `Tab: Regional Grid -> ...` grant ids in `utils/permissions.ts`; administrators see every tab. With no granted tabs, an empty state asks the user to request access.
+`PageShell` with URL-backed tabs (`?tab=<id>`, via `useTabParam`). Tab ids are the `tab.regional-grid.*` grant ids in `utils/permissions.ts`; administrators see every tab. With no granted tabs, an empty state asks the user to request access.
 
 | Tab id | Label | Component |
 |---|---|---|
@@ -17,7 +17,7 @@ Regional Grid page at `#/regional-grid` (page permission `Regional Grid`). Cover
 | `alerts` | Weather alerts log | `regional-grid/AlertsTab.tsx` |
 | `atmos` | Atmos weather | `regional-grid/AtmosTab.tsx` |
 
-**Sync hazards** (header) posts `/regional/sync-hazards`. It appears on the Geospatial, Executive, and Hazard tabs (the grants that endpoint accepts) with `Action: Manually Sync Data`, and refreshes every `regional-*` query.
+**Sync hazards** (header) posts `/regional/sync-hazards`. It appears on the Geospatial, Executive, and Hazard tabs (the grants that endpoint accepts) with `data.sync`, and refreshes every `regional-*` query.
 
 `FeedNotices` states feed problems above every tab so a failed or stale feed never reads as "no alerts": NWS feed stale/error/missing (with last success, latest error, and retry time), NWS or SPC/USGS request failures, NWS and USGS coverage fallbacks, and on the Geospatial tab stale non-NWS feeds, WFCA wildfire status or request failure, compile failure (with retry), and alerts without a drawable boundary.
 
@@ -47,14 +47,14 @@ One hook owns the shared queries, layer toggles, filters, and derived data. Quer
 ## Executive dashboard
 
 - KPIs from compile analytics: tracked assets, sites in risk zones (and percent), unique P1 sites at risk, sites under warnings and watches, districts exposed.
-- **AI executive weather briefing**: `POST /llm/executive-weather-brief` with the analytics and P1 count (`Tab: Regional Grid -> Executive Dash` and `Action: Generate Reports`). Rendered as Markdown; kept at page level so it survives tab switches.
+- **AI executive weather briefing**: `POST /llm/executive-weather-brief` with the analytics and P1 count (`tab.regional-grid.executive` and `reports.generate`). Rendered as Markdown; kept at page level so it survives tab switches.
 - SPC and NWS donuts and a district exposure bar chart (stacked by risk level when the district matrix is present).
-- **Executive SitRep** (`Action: Send Email`): `POST /email/regional-sitrep` with recipients, analytics, P1 count, the briefing (empty if none was generated), and analyst notes.
+- **Executive SitRep** (`email.send`): `POST /email/regional-sitrep` with recipients, analytics, P1 count, the briefing (empty if none was generated), and analyst notes.
 - Raw priority, district, and facility-type matrices (collapsed).
 
 ## Hazard analytics
 
-Counts (sites impacted, P1 and P2 sites, unique hazards) and a table of every unique site and hazard pair, sorted by priority, severity, then site, with expiry times. **Priority hazard SitRep** (`Action: Send Email`) posts the first 50 rows to `/email/hazard-sitrep`.
+Counts (sites impacted, P1 and P2 sites, unique hazards) and a table of every unique site and hazard pair, sorted by priority, severity, then site, with expiry times. **Priority hazard SitRep** (`email.send`) posts the first 50 rows to `/email/hazard-sitrep`.
 
 ## Location matrix
 

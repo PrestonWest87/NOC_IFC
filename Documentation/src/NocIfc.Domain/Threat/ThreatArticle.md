@@ -8,4 +8,4 @@ Carries a persisted intelligence article and the page/detail projections used by
 
 ## Contract
 
-`ThreatArticle` includes title/link/summary/date/source, score/category/keywords, pin and bubble state, story grouping, full content, AI BLUF, ingestion time, and enrichment status/attempt/error fields. Optional values are nullable to preserve historical rows. `ThreatArticlePage` adds total/page metadata; `ThreatArticleDetail` adds weighted keyword matches, total keyword score, and IOC rows.
+`ThreatArticle` includes title/link/summary/date/source, effective score and optional `ArticleScoreAssessment`, category/keywords, pin and bubble state, story grouping, full content, AI BLUF, ingestion time, and enrichment status/attempt/error fields. Optional values are nullable to preserve historical rows. `ThreatArticlePage` adds total/page metadata; `ThreatArticleDetail` adds weighted keyword matches, total keyword score, and IOC rows.

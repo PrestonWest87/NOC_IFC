@@ -42,7 +42,7 @@ public sealed class SqliteDailyBriefingStore(SqliteConnectionFactory connections
             command.CommandText = $"""
                 SELECT {SqliteThreatArticleStore.ArticleColumns}
                 FROM articles
-                WHERE published_date >= $start AND published_date < $end AND score >= 80.0
+                WHERE published_date >= $start AND published_date < $end AND {SqliteArticleScoreSql.ScoredCritical}
                 LIMIT 15
                 """;
             command.Parameters.AddWithValue("$start", FormatDate(startUtc));

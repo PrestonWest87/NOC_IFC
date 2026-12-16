@@ -4,8 +4,8 @@
 
 ## Purpose
 
-Represents one role and its persisted page, action/tab, and site-type grants.
+Represents one role: its ID, name, permission IDs, and site types.
 
 ## Contract
 
-`AllowedPages`, `AllowedActions`, and `AllowedSiteTypes` are explicit grant lists. The application validates grant keys against `contracts/permission_catalog.json` and applies delegation rules before persistence; this record itself does not authorize requests.
+`Permissions` (catalog permission IDs) and `SiteTypes` are explicit grant lists stored in `role_permissions` and `role_site_types`. The name has no authorization meaning. The application validates newly added IDs against `contracts/permission_catalog.json` and applies delegation rules before persistence; this record itself does not authorize requests.

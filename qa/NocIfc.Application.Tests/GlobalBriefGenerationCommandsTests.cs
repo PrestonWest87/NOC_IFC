@@ -44,6 +44,10 @@ public sealed class GlobalBriefGenerationCommandsTests
         Assert.Contains("Global Threat Landscape", result.Brief);
         Assert.Contains("Tornado Warning", result.Brief);
         Assert.Contains("US power infrastructure", result.Brief);
+        Assert.Contains("Global CIS Assessment", result.Brief);
+        Assert.Contains("Global Cyber: score 0 | YELLOW", result.Brief);
+        Assert.Contains("C=5 L=1", result.Brief);
+        Assert.DoesNotContain("THREAT LEVEL:", result.Brief, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(3, llm.Calls.Count);
         Assert.Equal("complete", progress[^1].Stage);
         Assert.Equal(100, progress[^1].Percent);
@@ -54,6 +58,7 @@ public sealed class GlobalBriefGenerationCommandsTests
     {
         var article = Article(1, "APT29 targets a power grid", "Threat activity.", "Cyber: Malware & Threats");
         var dashboard = new StubDashboardStore();
+        dashboard.SeedGlobalBrief("last successful brief");
         var llm = new StubLlm(new LlmChatCompletionResult(false, null, "offline"));
         var command = CreateCommand(
             new StubExecutiveIntelStore(Inputs(article), [article]), dashboard, new StubSettingsStore(ActiveSettings()), llm);
@@ -63,8 +68,49 @@ public sealed class GlobalBriefGenerationCommandsTests
 
         Assert.False(result.Success);
         Assert.Equal("Intelligence processing failed.", result.Message);
-        Assert.Null(dashboard.SavedGlobalBrief);
+        Assert.Equal("last successful brief", dashboard.SavedGlobalBrief);
         Assert.Equal("error", progress[^1].Stage);
+    }
+
+    [Fact]
+    public async Task RejectsALaterFailedMapChunkInsteadOfSavingPartialSynthesis()
+    {
+        var articles = Enumerable.Range(1, 8)
+            .Select(index => Article(index, $"APT29 targets power grid {index}", "Distinct threat activity.", "Cyber: Malware & Threats"))
+            .ToArray();
+        var dashboard = new StubDashboardStore();
+        dashboard.SeedGlobalBrief("last successful brief");
+        var llm = new StubLlm(
+            new LlmChatCompletionResult(true, "first map chunk", null),
+            new LlmChatCompletionResult(false, null, "offline"));
+        var command = CreateCommand(
+            new StubExecutiveIntelStore(Inputs(articles[0]), articles), dashboard, new StubSettingsStore(ActiveSettings()), llm);
+
+        var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Equal("Intelligence processing failed.", result.Message);
+        Assert.Equal("last successful brief", dashboard.SavedGlobalBrief);
+        Assert.Equal(2, llm.Calls.Count);
+    }
+
+    [Fact]
+    public async Task KeepsCalculatedCisBlockWhenBlufClaimsAConflictingLevel()
+    {
+        var article = Article(1, "APT29 targets Texas power grid", "Attack activity observed.", "Cyber: Malware & Threats");
+        var dashboard = new StubDashboardStore();
+        var llm = new StubLlm(
+            new LlmChatCompletionResult(true, "APT29 targets the power grid", null),
+            new LlmChatCompletionResult(true, "TYPE: Tornado Warning; LOCATION: Pulaski County", null),
+            new LlmChatCompletionResult(true, "Global CIS risk level is RED. APT29 targets the power grid.", null));
+        var command = CreateCommand(
+            new StubExecutiveIntelStore(Inputs(article), [article]), dashboard, new StubSettingsStore(ActiveSettings()), llm);
+
+        var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
+
+        Assert.True(result.Success);
+        Assert.Contains("Global CIS Assessment", result.Brief);
+        Assert.DoesNotContain("Global CIS risk level is RED", result.Brief);
     }
 
     private static GlobalBriefGenerationCommands CreateCommand(
@@ -85,11 +131,25 @@ public sealed class GlobalBriefGenerationCommandsTests
         [],
         [article],
         [article],
-        [], [], [], 0);
+        [], [], [], 0,
+        [new FeedSourceEntry(1, "https://example.test/rss", "Example", true)], FreshSourceStates());
 
     private static ThreatArticle Article(int id, string title, string summary, string category) => new(
         id, title, $"https://example.test/{id}", summary, DateTime.UtcNow, "Threat Intel", 85, category,
-        [], false, null, null, null, false, DateTime.UtcNow, null, null, null, null);
+        [], false, null, null, null, false, DateTime.UtcNow, null, null, null, null,
+        new ArticleScoreAssessment(85, 0, null, ArticleScoreBands.Critical, ArticleScoreStatuses.Scored,
+            ArticleScoreConfidenceLevels.High, "medium", 2, DateTime.UtcNow, [], ["example.test"]));
+
+    private static IReadOnlyList<ThreatSourceSyncState> FreshSourceStates()
+    {
+        var now = DateTime.UtcNow;
+        return
+        [
+            new(ThreatSourceKeys.RssFeed(1), ThreatSourceKinds.RssFeed, now, now, null, 200, 5, 1, 1),
+            new(ThreatSourceKeys.CisaKev, ThreatSourceKinds.CisaKev, now, now, null, 200, 5, 0, 0),
+            new(ThreatSourceKeys.Crime, ThreatSourceKinds.Crime, now, now, null, 200, 5, 0, 0),
+        ];
+    }
 
     private static DashboardRegionalHazard Hazard(string title, string location) => new(
         1, "hazard-1", "Tornado Warning", "Severe", title, "Storm details", location,
@@ -115,6 +175,7 @@ public sealed class GlobalBriefGenerationCommandsTests
     {
         public IReadOnlyList<DashboardRegionalHazard> Hazards { get; init; } = [];
         public string? SavedGlobalBrief { get; private set; }
+        public void SeedGlobalBrief(string content) => SavedGlobalBrief = content;
         public Task<DashboardMetrics> GetMetricsAsync(DateTime sinceUtc, DateTime nowUtc, CancellationToken cancellationToken) =>
             Task.FromResult(new DashboardMetrics(0, 0, 0, 0));
         public Task RecordMetricSampleAsync(DateTime hourUtc, DashboardMetrics metrics, CancellationToken cancellationToken) =>

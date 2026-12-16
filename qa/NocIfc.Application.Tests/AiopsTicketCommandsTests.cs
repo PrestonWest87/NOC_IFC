@@ -1,3 +1,4 @@
+using NocIfc.Tests;
 using NocIfc.Application.Abstractions.AIOps;
 using NocIfc.Application.Abstractions.Email;
 using NocIfc.Application.Abstractions.Settings;
@@ -90,10 +91,19 @@ public sealed class AiopsTicketCommandsTests
 
         public Task SaveAsync(OperationalIntegrationSettingsUpdate update, int actorUserId, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
+
+        public Task<GisLinkSettingsStorage> GetGisLinkSettingsAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(new GisLinkSettingsStorage(null, false));
+
+        public Task<string?> GetGisCredentialJsonAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<string?>(null);
+
+        public Task SaveGisLinkSettingsAsync(string linksJson, string? credentialJson, bool credentialProvided, string updatedBy, int actorUserId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 
     private static AuthenticatedUser Operator() =>
-        new(1, "operator", "analyst", ["AIOps RCA"], ["Action: Dispatch RCA Tickets"], ["NOC"]);
+        TestIdentity.User(1, "operator", "analyst", ["AIOps RCA"], ["Action: Dispatch RCA Tickets"], ["NOC"]);
 
     private static AiopsManualTicket Ticket(string site, IReadOnlyList<int> ids) =>
         new(site, "P1 - HIGH", "Ticket body", ids, "1 Hour");
