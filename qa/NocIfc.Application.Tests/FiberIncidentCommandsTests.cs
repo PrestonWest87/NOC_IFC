@@ -169,6 +169,15 @@ public sealed class FiberIncidentCommandsTests
         public Task<IncidentCrewIdentity> CreateCrewIdentityAsync(IncidentCrewIdentity crew, AuthenticatedUser actor, CancellationToken cancellationToken) =>
             throw new NotImplementedException();
 
+        public Task<IncidentCrewIdentity> UpdateCrewIdentityAsync(IncidentCrewIdentity crew, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task DeleteCrewIdentityAsync(int crewIdentityId, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task<IReadOnlyList<ActiveCrewAssignment>> GetActiveCrewAssignmentsAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ActiveCrewAssignment>>([]);
+
         public Task<FiberIncidentDetail> AssignCrewAsync(int incidentId, int crewIdentityId, AuthenticatedUser actor, CancellationToken cancellationToken) =>
             throw new NotImplementedException();
 

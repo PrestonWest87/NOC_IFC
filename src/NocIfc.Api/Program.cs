@@ -155,12 +155,14 @@ builder.Services.AddScoped<ISettingsReferenceDirectoryStore, SqliteSettingsRefer
 builder.Services.AddScoped<SettingsReferenceDirectoryCommands>();
 builder.Services.AddScoped<IFiberNetworkProvider, UnverifiedFiberNetworkProvider>();
 builder.Services.AddScoped<IFiberIncidentStore, SqliteFiberIncidentStore>();
+builder.Services.AddScoped<IFiberIncidentBriefStore, SqliteFiberIncidentStore>();
 builder.Services.AddScoped<FiberIncidentCommands>();
 builder.Services.AddScoped<FiberIncidentBoardQueries>();
 builder.Services.AddScoped<FiberIncidentResponseCommands>();
 builder.Services.AddScoped<FiberIncidentTimelineCommands>();
 builder.Services.AddSingleton<IFiberIncidentArtifactWriter, IncidentKmzWriter>();
 builder.Services.AddScoped<FiberIncidentClosureCommands>();
+builder.Services.AddScoped<FiberIncidentBriefCommands>();
 builder.Services.AddScoped<IFacilityDirectoryStore, SqliteFacilityDirectoryStore>();
 builder.Services.AddScoped<FacilityDirectoryCommands>();
 builder.Services.AddScoped<IResourceStore, SqliteResourceStore>();

@@ -18,6 +18,8 @@ public sealed class FiberIncident
     public string? ClosureReason { get; set; }
     public string? ClosureBrief { get; set; }
     public DateTime? ClosureBriefGeneratedAtUtc { get; set; }
+    public string? AiBrief { get; set; }
+    public DateTime? AiBriefGeneratedAtUtc { get; set; }
     public DateTime CreatedAtUtc { get; set; }
     public int? CreatedBy { get; set; }
     public DateTime UpdatedAtUtc { get; set; }

@@ -15,6 +15,16 @@ public interface IFiberIncidentStore
         AuthenticatedUser actor,
         CancellationToken cancellationToken);
 
+    Task<IncidentCrewIdentity> UpdateCrewIdentityAsync(
+        IncidentCrewIdentity crew,
+        AuthenticatedUser actor,
+        CancellationToken cancellationToken);
+
+    /// <summary>Throws InvalidOperationException when the crew was ever assigned: assignments keep it as their source.</summary>
+    Task DeleteCrewIdentityAsync(int crewIdentityId, AuthenticatedUser actor, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<ActiveCrewAssignment>> GetActiveCrewAssignmentsAsync(CancellationToken cancellationToken);
+
     Task<FiberIncidentDetail> AssignCrewAsync(
         int incidentId,
         int crewIdentityId,

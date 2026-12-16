@@ -31,7 +31,30 @@ public sealed class FiberIncidentResponseCommands(
     public Task<IncidentCrewIdentity> CreateCrewIdentityAsync(
         CreateIncidentCrewIdentityInput input,
         AuthenticatedUser actor,
+        CancellationToken cancellationToken) =>
+        incidents.CreateCrewIdentityAsync(BuildCrew(0, input, actor), actor, cancellationToken);
+
+    /// <summary>Existing incident assignments keep the snapshot taken when the crew was assigned.</summary>
+    public Task<IncidentCrewIdentity> UpdateCrewIdentityAsync(
+        int crewIdentityId,
+        CreateIncidentCrewIdentityInput input,
+        AuthenticatedUser actor,
         CancellationToken cancellationToken)
+    {
+        Positive(crewIdentityId, "crewIdentityId");
+        return incidents.UpdateCrewIdentityAsync(BuildCrew(crewIdentityId, input, actor), actor, cancellationToken);
+    }
+
+    public Task DeleteCrewIdentityAsync(int crewIdentityId, AuthenticatedUser actor, CancellationToken cancellationToken)
+    {
+        Positive(crewIdentityId, "crewIdentityId");
+        return incidents.DeleteCrewIdentityAsync(crewIdentityId, actor, cancellationToken);
+    }
+
+    public Task<IReadOnlyList<ActiveCrewAssignment>> GetActiveCrewAssignmentsAsync(CancellationToken cancellationToken) =>
+        incidents.GetActiveCrewAssignmentsAsync(cancellationToken);
+
+    private static IncidentCrewIdentity BuildCrew(int id, CreateIncidentCrewIdentityInput input, AuthenticatedUser actor)
     {
         var type = Required(input.CrewType, "crewType", 16).ToUpperInvariant();
         if (type is not ("AECC" or "CONTRACTOR"))
@@ -44,8 +67,8 @@ public sealed class FiberIncidentResponseCommands(
             throw new ArgumentException("companyName is required for a contractor crew.");
         }
         var now = DateTime.UtcNow;
-        var crew = new IncidentCrewIdentity(
-            0,
+        return new IncidentCrewIdentity(
+            id,
             type,
             type == "AECC" ? "AECC" : company,
             Required(input.CrewName, "crewName", 128),
@@ -55,7 +78,6 @@ public sealed class FiberIncidentResponseCommands(
             now,
             actor.Id,
             now);
-        return incidents.CreateCrewIdentityAsync(crew, actor, cancellationToken);
     }
 
     public Task<FiberIncidentDetail> AssignCrewAsync(

@@ -44,6 +44,94 @@ public sealed partial class SqliteFiberIncidentStore
         return saved;
     }
 
+    public async Task<IncidentCrewIdentity> UpdateCrewIdentityAsync(
+        IncidentCrewIdentity crew,
+        AuthenticatedUser actor,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = connections.Create();
+        await connection.OpenAsync(cancellationToken);
+        using var transaction = connection.BeginTransaction();
+        await using var update = connection.CreateCommand();
+        update.Transaction = transaction;
+        update.CommandText = """
+            UPDATE fiber_incident_crew_identities
+            SET crew_type = $crew_type, company_name = $company, crew_name = $crew_name, lead_name = $lead_name,
+                email = $email, phone = $phone, updated_at_utc = $updated_at
+            WHERE id = $id
+            """;
+        Add(update, "$id", crew.Id);
+        Add(update, "$crew_type", crew.CrewType);
+        Add(update, "$company", crew.CompanyName);
+        Add(update, "$crew_name", crew.CrewName);
+        Add(update, "$lead_name", crew.LeadName);
+        Add(update, "$email", crew.Email);
+        Add(update, "$phone", crew.Phone);
+        Add(update, "$updated_at", Format(DateTime.UtcNow));
+        if (await update.ExecuteNonQueryAsync(cancellationToken) == 0)
+        {
+            throw new KeyNotFoundException("Crew not found.");
+        }
+        await InsertResponseAuditAsync(connection, transaction, actor, "fiber_incident_crew_identity_updated",
+            new { crew_identity_id = crew.Id, outcome = "updated" }, cancellationToken);
+        var saved = await ReadCrewIdentityAsync(connection, transaction, crew.Id, cancellationToken)
+            ?? throw new InvalidOperationException("The updated crew identity could not be reloaded.");
+        transaction.Commit();
+        return saved;
+    }
+
+    public async Task DeleteCrewIdentityAsync(int crewIdentityId, AuthenticatedUser actor, CancellationToken cancellationToken)
+    {
+        await using var connection = connections.Create();
+        await connection.OpenAsync(cancellationToken);
+        using var transaction = connection.BeginTransaction();
+        if (await ScalarLongAsync(connection, transaction,
+                "SELECT count(*) FROM fiber_incident_crews WHERE crew_identity_id = $id",
+                ("$id", crewIdentityId), cancellationToken) > 0)
+        {
+            throw new InvalidOperationException("This crew has been assigned to an incident, so it is kept for that incident's record.");
+        }
+        await using var delete = connection.CreateCommand();
+        delete.Transaction = transaction;
+        delete.CommandText = "DELETE FROM fiber_incident_crew_identities WHERE id = $id";
+        Add(delete, "$id", crewIdentityId);
+        if (await delete.ExecuteNonQueryAsync(cancellationToken) == 0)
+        {
+            throw new KeyNotFoundException("Crew not found.");
+        }
+        await InsertResponseAuditAsync(connection, transaction, actor, "fiber_incident_crew_identity_deleted",
+            new { crew_identity_id = crewIdentityId, outcome = "deleted" }, cancellationToken);
+        transaction.Commit();
+    }
+
+    public async Task<IReadOnlyList<ActiveCrewAssignment>> GetActiveCrewAssignmentsAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = connections.Create();
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT c.crew_identity_id, i.id, i.a_location, i.z_location,
+                CASE WHEN c.work_completed_at_utc IS NOT NULL THEN 'WORK_COMPLETED'
+                     WHEN c.work_started_at_utc IS NOT NULL THEN 'WORK_STARTED'
+                     WHEN c.on_site_at_utc IS NOT NULL THEN 'ON_SITE'
+                     WHEN c.dispatched_at_utc IS NOT NULL THEN 'DISPATCHED'
+                     ELSE 'ASSIGNED' END
+            FROM fiber_incident_crews c
+            JOIN fiber_incidents i ON i.id = c.incident_id
+            WHERE i.status = 'ACTIVE'
+              AND c.id = (SELECT max(latest.id) FROM fiber_incident_crews latest WHERE latest.crew_identity_id = c.crew_identity_id)
+            ORDER BY c.crew_identity_id
+            """;
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var assignments = new List<ActiveCrewAssignment>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            assignments.Add(new ActiveCrewAssignment(
+                reader.GetInt32(0), reader.GetInt32(1), reader.GetString(2), reader.GetString(3), reader.GetString(4)));
+        }
+        return assignments;
+    }
+
     public async Task<FiberIncidentDetail> AssignCrewAsync(
         int incidentId,
         int crewIdentityId,

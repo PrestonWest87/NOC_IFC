@@ -4,7 +4,9 @@ import { Button } from "../../components/ui/Button";
 import { Field, Input, Select, Textarea } from "../../components/ui/Form";
 import { getApiErrorMessage } from "../../utils/api";
 import api from "../../utils/api";
-import type { FiberIncidentDetailResponse, IncidentCrewIdentity } from "./fiberIncidents";
+import { Plus } from "lucide-react";
+import { CrewWizard } from "./CrewWizard";
+import { CREW_IDENTITIES_KEY, type FiberIncidentDetailResponse, type IncidentCrewIdentity } from "./fiberIncidents";
 
 interface UpdateRequest {
   path: string;
@@ -23,12 +25,7 @@ export function IncidentManagementPanel({ incidentId, detail, onUpdated }: {
 }) {
   const queryClient = useQueryClient();
   const [selectedCrewId, setSelectedCrewId] = useState("");
-  const [crewType, setCrewType] = useState<"AECC" | "CONTRACTOR">("AECC");
-  const [companyName, setCompanyName] = useState("");
-  const [crewName, setCrewName] = useState("");
-  const [leadName, setLeadName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
+  const [creatingCrew, setCreatingCrew] = useState(false);
   const [milestone, setMilestone] = useState("DISPATCHED");
   const [milestoneAt, setMilestoneAt] = useState(localDateTime);
   const [routeStart, setRouteStart] = useState("");
@@ -39,7 +36,7 @@ export function IncidentManagementPanel({ incidentId, detail, onUpdated }: {
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const identities = useQuery({
-    queryKey: ["fiber-incidents", "crew-identities"],
+    queryKey: CREW_IDENTITIES_KEY,
     queryFn: () => api.get<IncidentCrewIdentity[]>("/fiber-incidents/crew-identities").then(response => response.data),
     staleTime: 30_000,
   });
@@ -53,27 +50,9 @@ export function IncidentManagementPanel({ incidentId, detail, onUpdated }: {
     },
     onError: reason => setError(getApiErrorMessage(reason, "The incident update could not be saved.")),
   });
-  const createIdentity = useMutation({
-    mutationFn: () => api.post<IncidentCrewIdentity>("/fiber-incidents/crew-identities", {
-      crewType, companyName: companyName || null, crewName, leadName: leadName || null,
-      email: email || null, phone: phone || null,
-    }).then(response => response.data),
-    onSuccess: identity => {
-      setError(null);
-      setSelectedCrewId(String(identity.id));
-      setCompanyName(""); setCrewName(""); setLeadName(""); setEmail(""); setPhone("");
-      void queryClient.invalidateQueries({ queryKey: ["fiber-incidents", "crew-identities"] });
-    },
-    onError: reason => setError(getApiErrorMessage(reason, "The crew identity could not be created.")),
-  });
   const readyRoutes = detail.routeSnapshots.filter(route => route.routeState === "READY");
   const selectedRouteId = Number(routeSnapshotId || readyRoutes[0]?.id || 0);
   const routeSplicePoints = detail.routePoints.filter(point => point.routeSnapshotId === selectedRouteId && point.kind === "SPLICE_POINT");
-
-  const createCrew = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    createIdentity.mutate();
-  };
 
   const recordMilestone = (assignmentId: number) => {
     const time = new Date(milestoneAt);
@@ -124,24 +103,10 @@ export function IncidentManagementPanel({ incidentId, detail, onUpdated }: {
           <Button size="sm" disabled={!selectedCrewId || update.isPending} onClick={() => update.mutate({
             path: `/fiber-incidents/${incidentId}/crews`, body: { crewIdentityId: Number(selectedCrewId) },
           })}>Assign crew</Button>
+          <Button size="sm" variant="ghost" icon={Plus} onClick={() => setCreatingCrew(true)}>New crew</Button>
         </div>
+        {creatingCrew && <CrewWizard onClose={() => setCreatingCrew(false)} onCreated={crew => setSelectedCrewId(String(crew.id))} />}
         {identities.error && <p role="alert" className="text-[11px] text-accent-red">{getApiErrorMessage(identities.error, "Crew identities could not be loaded.")}</p>}
-        <details className="border border-line px-3 py-2">
-          <summary className="cursor-pointer text-[11px] font-semibold text-fg-secondary">Create crew identity</summary>
-          <form onSubmit={createCrew} className="mt-3 grid gap-2 sm:grid-cols-2">
-            <Field label="Crew type" required>
-              <Select value={crewType} onChange={event => setCrewType(event.target.value as "AECC" | "CONTRACTOR")}>
-                <option value="AECC">AECC</option><option value="CONTRACTOR">Contractor</option>
-              </Select>
-            </Field>
-            {crewType === "CONTRACTOR" && <Field label="Company" required><Input required maxLength={128} value={companyName} onChange={event => setCompanyName(event.target.value)} /></Field>}
-            <Field label="Crew name" required><Input required maxLength={128} value={crewName} onChange={event => setCrewName(event.target.value)} /></Field>
-            <Field label="Lead name"><Input maxLength={128} value={leadName} onChange={event => setLeadName(event.target.value)} /></Field>
-            <Field label="Email"><Input type="email" maxLength={254} value={email} onChange={event => setEmail(event.target.value)} /></Field>
-            <Field label="Phone"><Input type="tel" maxLength={64} value={phone} onChange={event => setPhone(event.target.value)} /></Field>
-            <div className="sm:col-span-2"><Button size="sm" type="submit" loading={createIdentity.isPending}>Save crew identity</Button></div>
-          </form>
-        </details>
         {detail.crews.map(crew => <div key={crew.id} className="grid gap-2 border border-line p-3 sm:grid-cols-[1fr_auto_auto] sm:items-end">
           <p className="text-xs text-fg">{crew.crewName} · {crew.companyName ?? crew.crewType}
             <span className="block text-[10px] text-fg-muted">{crew.workCompletedAtUtc ? "Completed" : crew.dispatchedAtUtc ? "Deployed" : "Assigned"}</span>

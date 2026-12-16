@@ -2310,6 +2310,8 @@ public partial class NocIfcDbContext : DbContext
             entity.Property(e => e.ClosureReason).HasColumnType("VARCHAR(2000)").HasColumnName("closure_reason");
             entity.Property(e => e.ClosureBrief).HasColumnType("VARCHAR(20000)").HasColumnName("closure_brief");
             entity.Property(e => e.ClosureBriefGeneratedAtUtc).HasColumnType("DATETIME").HasColumnName("closure_brief_generated_at_utc");
+            entity.Property(e => e.AiBrief).HasColumnType("TEXT").HasColumnName("ai_brief");
+            entity.Property(e => e.AiBriefGeneratedAtUtc).HasColumnType("DATETIME").HasColumnName("ai_brief_generated_at_utc");
             entity.Property(e => e.CreatedAtUtc).HasColumnType("DATETIME").HasColumnName("created_at_utc");
             entity.Property(e => e.CreatedBy).HasColumnName("created_by");
             entity.Property(e => e.UpdatedAtUtc).HasColumnType("DATETIME").HasColumnName("updated_at_utc");

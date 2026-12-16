@@ -200,6 +200,17 @@ public sealed class SqliteFiberIncidentStoreTests
             var assignmentAudit = Scalar(path, "SELECT event_detail FROM account_audit_events WHERE event_type = 'fiber_incident_crew_assigned'")?.ToString();
             Assert.DoesNotContain("lead@fiber.example", assignmentAudit, StringComparison.Ordinal);
 
+            var edited = await store.UpdateCrewIdentityAsync(createdIdentity with { CrewName = "Crew 8B", Phone = null },
+                actor, CancellationToken.None);
+            Assert.Equal(("Crew 8B", null, createdIdentity.CreatedAtUtc), (edited.CrewName, edited.Phone, edited.CreatedAtUtc));
+            await store.DeleteCrewIdentityAsync(createdIdentity.Id, actor, CancellationToken.None);
+            await Assert.ThrowsAsync<KeyNotFoundException>(() => store.DeleteCrewIdentityAsync(createdIdentity.Id, actor, CancellationToken.None));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => store.DeleteCrewIdentityAsync(assignment.CrewIdentityId, actor, CancellationToken.None));
+            Assert.All(detail.Crews, crew => Assert.Equal("Crew 7", crew.CrewName));
+            // Only the crew's latest (re)assignment counts, not its completed earlier one.
+            var active = Assert.Single(await store.GetActiveCrewAssignmentsAsync(CancellationToken.None));
+            Assert.Equal((assignment.CrewIdentityId, incidentId, "ASSIGNED"), (active.CrewIdentityId, active.IncidentId, active.Milestone));
+
             var concurrentIdentity = await store.CreateCrewIdentityAsync(
                 new IncidentCrewIdentity(0, "AECC", "AECC", "Concurrent Crew", null, null, null, now, actorId, now),
                 actor, CancellationToken.None);

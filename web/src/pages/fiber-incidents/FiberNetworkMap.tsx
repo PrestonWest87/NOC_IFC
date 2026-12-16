@@ -2,14 +2,12 @@ import { GeoJsonLayer } from "@deck.gl/layers";
 import type { PickingInfo } from "@deck.gl/core";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
-import { Moon, Sun } from "lucide-react";
 import { ConusMap } from "../../components/ConusMap";
 import { MapContainer } from "../../components/MapContainer";
-import { Button } from "../../components/ui/Button";
 import { getApiErrorMessage } from "../../utils/api";
 import api from "../../utils/api";
 import type { Json } from "../regional-grid/geo";
-import type { FiberIncidentSpanOverlay } from "./fiberIncidents";
+import { formatFiberLength, type FiberIncidentSpanOverlay } from "./fiberIncidents";
 
 type Bounds = [number, number, number, number];
 
@@ -19,7 +17,7 @@ export function FiberNetworkMap({ spanOverlays = [], selectedIncidentId = null, 
   onIncidentSelect?: (incidentId: number) => void;
 }) {
   const [bounds, setBounds] = useState<Bounds | null>(null);
-  const [baseStyle, setBaseStyle] = useState<"dark" | "light">("dark");
+  const [hover, setHover] = useState<{ x: number; y: number; lines: string[] } | null>(null);
   const onViewportChange = useCallback((current: Bounds) => {
     const rounded = current.map(value => Number(value.toFixed(3))) as Bounds;
     setBounds(previous => previous?.every((value, index) => value === rounded[index]) ? previous : rounded);
@@ -43,11 +41,13 @@ export function FiberNetworkMap({ spanOverlays = [], selectedIncidentId = null, 
     getLineWidth: 2,
   }) : null, [network.data]);
   const incidentData = useMemo(() => {
-    const spansByIncident = new Map<number, FiberIncidentSpanOverlay[]>();
+    // Every line takes its incident's status: yellow while work is under way (some spans restored), green once all are.
+    const statusByIncident = new Map<number, IncidentRestoration>();
     for (const span of spanOverlays) {
-      const current = spansByIncident.get(span.incidentId) ?? [];
-      current.push(span);
-      spansByIncident.set(span.incidentId, current);
+      const restored = span.restorationState === "RESTORED";
+      const current = statusByIncident.get(span.incidentId);
+      statusByIncident.set(span.incidentId, current === undefined ? (restored ? "RESTORED" : "UNREPAIRED")
+        : current === (restored ? "RESTORED" : "UNREPAIRED") ? current : "PARTIALLY_RESTORED");
     }
     const features: Json[] = [];
     for (const span of spanOverlays) {
@@ -55,14 +55,10 @@ export function FiberNetworkMap({ spanOverlays = [], selectedIncidentId = null, 
         const geometry = JSON.parse(span.geometryGeoJson) as Json;
         if (geometry === null || typeof geometry !== "object" || Array.isArray(geometry)
           || (geometry.type !== "LineString" && geometry.type !== "MultiLineString")) continue;
-        const incidentSpans = spansByIncident.get(span.incidentId) ?? [];
-        const restoredCount = incidentSpans.filter(item => item.restorationState === "RESTORED").length;
-        const restorationStatus = restoredCount === incidentSpans.length ? "RESTORED"
-          : restoredCount > 0 ? "PARTIALLY_RESTORED" : "UNREPAIRED";
         features.push({
           type: "Feature",
           geometry,
-          properties: { incidentId: span.incidentId, restorationStatus },
+          properties: { incidentId: span.incidentId, restorationStatus: statusByIncident.get(span.incidentId), name: span.name, state: span.restorationState, lengthM: span.measuredLengthM },
         });
       } catch {
         // A corrupt saved row is omitted; never substitute an inferred path.
@@ -70,6 +66,14 @@ export function FiberNetworkMap({ spanOverlays = [], selectedIncidentId = null, 
     }
     return { type: "FeatureCollection", features } as Json;
   }, [spanOverlays]);
+  const onHover = useCallback((info: PickingInfo) => {
+    const properties = (info.object as { properties?: { incidentId: number; restorationStatus: IncidentRestoration; name: string; state: string; lengthM: number | null } } | null)?.properties;
+    setHover(properties && info.layer?.id === "fiber-incident-spans" ? { x: info.x, y: info.y, lines: [
+      properties.name, `Incident #${properties.incidentId} · ${RESTORATION_LABELS[properties.restorationStatus]}`,
+      `${formatFiberLength(properties.lengthM, true)} · this span ${properties.state === "RESTORED" ? "restored" : "damaged"}`,
+      "Click for incident details",
+    ] } : null);
+  }, []);
   const onMapClick = useCallback((info: PickingInfo) => {
     const properties = (info.object as { properties?: { incidentId?: unknown } } | null)?.properties;
     if (typeof properties?.incidentId === "number") onIncidentSelect?.(properties.incidentId);
@@ -96,28 +100,31 @@ export function FiberNetworkMap({ spanOverlays = [], selectedIncidentId = null, 
   ], [baseLayer, incidentLayer]);
 
   return (
-    <MapContainer height="clamp(460px, 64dvh, 820px)">
+    <MapContainer height="clamp(520px, calc(100dvh - 320px), 900px)">
       <div className="relative h-full min-h-[460px]">
         <ConusMap
           roadless
-          baseStyle={baseStyle}
           onViewportChange={onViewportChange}
           initialViewState={{ longitude: -92.4, latitude: 34.85, zoom: 6.7, pitch: 0 }}
           layers={layers}
           onClick={onMapClick}
+          onHover={onHover}
+          getCursor={({ isDragging, isHovering }) => isDragging ? "grabbing" : isHovering ? "pointer" : "grab"}
         />
-        <div className="absolute top-3 right-3 z-20">
-          <Button size="sm" icon={baseStyle === "dark" ? Sun : Moon} onClick={() => setBaseStyle(style => style === "dark" ? "light" : "dark")}>
-            {baseStyle === "dark" ? "Light base" : "Dark base"}
-          </Button>
-        </div>
-        <div className="absolute bottom-3 left-3 z-20 flex flex-wrap gap-3 border border-line bg-card/95 px-3 py-2 text-[10px] text-fg-secondary" role="group" aria-label="Incident restoration status legend">
-          <LegendItem color="bg-accent-red" label="Unrepaired" />
-          <LegendItem color="bg-amber-400" label="Partially restored" />
-          <LegendItem color="bg-emerald-500" label="Fully restored" />
+        {hover && (
+          <div className="pointer-events-none absolute z-30 grid max-w-72 gap-0.5 rounded-sm border border-line bg-card px-3 py-2 text-[11px] text-fg-secondary shadow-lg"
+            style={{ left: hover.x + 12, top: hover.y - 8 }}>
+            {hover.lines.map((line, index) => <span key={line} className={index === 0 ? "font-semibold text-fg" : undefined}>{line}</span>)}
+          </div>
+        )}
+        <div role="group" aria-label="Incident restoration status legend"
+          className="absolute bottom-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] flex-wrap gap-x-3 gap-y-1 rounded-sm border border-line bg-card/95 px-3 py-2 text-[11px] text-fg-secondary shadow-md">
+          <LegendItem color="bg-accent-red" label={RESTORATION_LABELS.UNREPAIRED} />
+          <LegendItem color="bg-amber-400" label={RESTORATION_LABELS.PARTIALLY_RESTORED} />
+          <LegendItem color="bg-emerald-500" label={RESTORATION_LABELS.RESTORED} />
         </div>
         {(network.isFetching || network.error) && (
-          <div className="absolute right-3 bottom-3 z-20 max-w-sm border border-line bg-card/95 px-3 py-2 text-xs text-fg shadow-md" role={network.error ? "alert" : "status"}>
+          <div className="absolute right-3 bottom-10 z-20 max-w-sm rounded-sm border border-line bg-card/95 px-3 py-2 text-[11px] text-fg-secondary shadow-md" role={network.error ? "alert" : "status"}>
             {network.isFetching ? "Loading fiber network…" : getApiErrorMessage(network.error, "Fiber network unavailable.")}
           </div>
         )}
@@ -126,6 +133,13 @@ export function FiberNetworkMap({ spanOverlays = [], selectedIncidentId = null, 
   );
 }
 
+type IncidentRestoration = "UNREPAIRED" | "PARTIALLY_RESTORED" | "RESTORED";
+const RESTORATION_LABELS: Record<IncidentRestoration, string> = {
+  UNREPAIRED: "Unrepaired",
+  PARTIALLY_RESTORED: "In progress",
+  RESTORED: "Fully restored",
+};
+
 function LegendItem({ color, label }: { color: string; label: string }) {
-  return <span className="inline-flex items-center gap-1.5"><span className={`h-1 w-4 ${color}`} aria-hidden />{label}</span>;
+  return <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><span className={`h-1 w-4 rounded-full ${color}`} aria-hidden />{label}</span>;
 }

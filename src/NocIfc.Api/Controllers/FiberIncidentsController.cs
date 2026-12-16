@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using NocIfc.Api.Authentication;
 using NocIfc.Api.Authorization;
 using NocIfc.Api.Contracts;
+using NocIfc.Api.Services;
 using NocIfc.Application.Abstractions.FiberIncidents;
 using NocIfc.Application.Features.FiberIncidents;
 using NocIfc.Application.Features.Settings;
@@ -38,6 +39,27 @@ public sealed class FiberIncidentsController(
         [FromBody] CreateIncidentCrewIdentityRequest request,
         CancellationToken cancellationToken) =>
         Write(async user => Ok(await response.CreateCrewIdentityAsync(request.ToInput(), user, cancellationToken)));
+
+    [HttpPut("crew-identities/{crewIdentityId:int}")]
+    [RequireAction("fiber.incidents.manage")]
+    public Task<IActionResult> UpdateCrewIdentity(
+        int crewIdentityId,
+        [FromBody] CreateIncidentCrewIdentityRequest request,
+        CancellationToken cancellationToken) =>
+        Write(async user => Ok(await response.UpdateCrewIdentityAsync(crewIdentityId, request.ToInput(), user, cancellationToken)));
+
+    [HttpDelete("crew-identities/{crewIdentityId:int}")]
+    [RequireAction("fiber.incidents.manage")]
+    public Task<IActionResult> DeleteCrewIdentity(int crewIdentityId, CancellationToken cancellationToken) =>
+        Write(async user =>
+        {
+            await response.DeleteCrewIdentityAsync(crewIdentityId, user, cancellationToken);
+            return NoContent();
+        });
+
+    [HttpGet("crew-identities/active-assignments")]
+    public async Task<IActionResult> GetActiveCrewAssignments(CancellationToken cancellationToken) =>
+        Ok(await response.GetActiveCrewAssignmentsAsync(cancellationToken));
 
     [HttpGet("reference-data/network-orders")]
     public async Task<IActionResult> GetNetworkOrders(CancellationToken cancellationToken) =>
@@ -258,6 +280,32 @@ public sealed class FiberIncidentsController(
     [RequireAction("fiber.incidents.close")]
     public Task<IActionResult> RetryKmz(int incidentId, CancellationToken cancellationToken) =>
         Write(async user => Ok(IncidentArtifactResponse.From(await closure.RetryKmzAsync(incidentId, user, cancellationToken))));
+
+    /// <summary>The incident's latest AI brief: <c>{content, generated_at}</c>, both null before the first one.</summary>
+    [HttpGet("{incidentId:int}/brief")]
+    public async Task<IActionResult> GetBrief(int incidentId, [FromServices] FiberIncidentBriefCommands briefs, CancellationToken cancellationToken) =>
+        await briefs.GetAsync(incidentId, cancellationToken) is { } brief
+            ? Ok(new { content = brief.Content, generated_at = brief.GeneratedAtUtc })
+            : NotFound(new { detail = "Fiber incident not found." });
+
+    /// <summary>Starts an LLM brief for one incident in the background; poll <c>brief/status</c> with the returned ID.</summary>
+    [HttpPost("{incidentId:int}/brief/generate")]
+    [RequireAction("reports.generate")]
+    public IActionResult GenerateBrief(int incidentId, [FromServices] DashboardBriefGenerationState generation) =>
+        Ok(new { status = "started", generation_id = generation.StartFiberIncident(incidentId).ToString() });
+
+    [HttpGet("brief/status")]
+    public IActionResult GetBriefStatus(
+        [FromServices] DashboardBriefGenerationState generation, [FromQuery(Name = "generation_id")] string? generationId)
+    {
+        if (string.IsNullOrWhiteSpace(generationId))
+        {
+            return UnprocessableEntity(new { detail = "generation_id is required." });
+        }
+        return Guid.TryParse(generationId, out var id) && generation.GetProgress(id) is { } progress
+            ? Ok(progress)
+            : Ok(new { status = "unknown" });
+    }
 
     [HttpGet("{incidentId:int}")]
     public async Task<IActionResult> Get(int incidentId, CancellationToken cancellationToken)

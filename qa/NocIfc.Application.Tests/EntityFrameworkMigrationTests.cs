@@ -314,6 +314,8 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "column fiber_incident_timeline.route_snapshot_id type=INTEGER notnull=0 default=null pk=0",
         "column fiber_incident_timeline.section_id type=INTEGER notnull=0 default=null pk=0",
         "column fiber_incidents.a_location type=VARCHAR(255) notnull=1 default=null pk=0",
+        "column fiber_incidents.ai_brief type=TEXT notnull=0 default=null pk=0",
+        "column fiber_incidents.ai_brief_generated_at_utc type=DATETIME notnull=0 default=null pk=0",
         "column fiber_incidents.closed_at_utc type=DATETIME notnull=0 default=null pk=0",
         "column fiber_incidents.closed_by type=INTEGER notnull=0 default=null pk=0",
         "column fiber_incidents.closure_brief type=VARCHAR(20000) notnull=0 default=null pk=0",

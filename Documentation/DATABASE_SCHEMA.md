@@ -1106,7 +1106,7 @@ The operator's Resource Allocation status and comment for a fiber site; no row m
 | `updated_at` | DateTime | NO | — | Last change (UTC) |
 | `updated_by` | String | YES | NULL | Username of the user who set it |
 
-### 2.50 `fiber_incidents` — Fiber Incident Lifecycle (21 columns)
+### 2.50 `fiber_incidents` — Fiber Incident Lifecycle (23 columns)
 
 Incident root with original A/Z locations and splice endpoints, current lifecycle/route state, closure brief/reason, and actor timestamps. Written transactionally by [`SqliteFiberIncidentStore`](src/NocIfc.Infrastructure/Persistence/Sqlite/SqliteFiberIncidentStore.md).
 
@@ -1125,6 +1125,8 @@ Incident root with original A/Z locations and splice endpoints, current lifecycl
 | `closure_reason` | String(2000) | YES | NULL | Required by application when unresolved spans remain |
 | `closure_brief` | String(20000) | YES | NULL | Deterministic factual close-out text |
 | `closure_brief_generated_at_utc` | DateTime | YES | NULL | Brief generation time |
+| `ai_brief` | Text | YES | NULL | Latest AI incident brief (Markdown); a failed generation keeps the previous one |
+| `ai_brief_generated_at_utc` | DateTime | YES | NULL | AI brief generation time; saving a brief leaves `updated_at_utc` unchanged |
 | `created_at_utc`, `created_by`, `updated_at_utc` | DateTime/Integer | NO | — | Lifecycle and last-mutation metadata |
 | `closed_at_utc`, `closed_by` | DateTime/Integer | YES | NULL | Set when closed; `closed_at_utc` indexed |
 

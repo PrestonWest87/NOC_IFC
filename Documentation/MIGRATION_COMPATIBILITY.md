@@ -45,6 +45,7 @@ If the legacy crime-dispatch column is missing, adoption adds it, marks existing
 | `FiberIncidentCore` | Creates incident, circuit/span/route/point snapshot, crew identity/assignment, and timeline tables with their indexes and cascade/restrict foreign keys. | Additive only; existing application tables and rows are untouched. |
 | `AddFiberIncidentCommunications` | Creates incident update draft and company delivery-history tables. | Additive only; sent Operational Email records remain in their existing tables. |
 | `AddFiberIncidentArtifacts` | Creates the one-per-incident/type archived artifact table, including bounded KMZ BLOB metadata. | Additive only; no existing rows or backup conventions change. |
+| `AddFiberIncidentAiBrief` | Adds nullable `fiber_incidents.ai_brief` (TEXT) and `ai_brief_generated_at_utc` (DATETIME). | Additive only; existing incidents have no brief until one is generated. `Down` drops both columns. |
 | `AddResourceSiteStatusNote` | Adds nullable `resource_site_statuses.note` (VARCHAR(500)) and deletes rows with no `updated_by`, which the old equipment recompute wrote. | Operator statuses are kept. The deleted rows held only derived values that the previous release also ignored on read, so nothing is lost. `Down` drops the column only. |
 
 A test pins the fresh schema to the Alembic baseline plus exactly the changes in this table.

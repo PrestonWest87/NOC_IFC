@@ -913,6 +913,14 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                         .HasColumnType("VARCHAR(255)")
                         .HasColumnName("a_location");
 
+                    b.Property<string>("AiBrief")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("ai_brief");
+
+                    b.Property<string>("AiBriefGeneratedAtUtc")
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("ai_brief_generated_at_utc");
+
                     b.Property<string>("ClosedAtUtc")
                         .HasColumnType("DATETIME")
                         .HasColumnName("closed_at_utc");

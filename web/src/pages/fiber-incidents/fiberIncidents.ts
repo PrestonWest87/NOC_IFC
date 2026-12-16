@@ -94,6 +94,8 @@ export interface FiberIncidentClosureResponse {
   artifact: IncidentArtifact;
 }
 
+export const CREW_IDENTITIES_KEY = ["fiber-incidents", "crew-identities"] as const;
+
 export interface IncidentCrewIdentity {
   id: number;
   crewType: "AECC" | "CONTRACTOR";
@@ -215,4 +217,27 @@ export interface CreateFiberIncidentInput {
     email: string | null;
     phone: string | null;
   }[];
+}
+
+const METERS_PER_MILE = 1609.344;
+
+/** Fiber length as miles and kilometers, e.g. `{ mi: "3.42 mi", km: "5.50 km" }`; null when nothing is measured. */
+export function fiberLength(meters: number | null | undefined): { mi: string; km: string } | null {
+  if (meters == null || !Number.isFinite(meters)) return null;
+  return { mi: `${(meters / METERS_PER_MILE).toFixed(2)} mi`, km: `${(meters / 1000).toFixed(2)} km` };
+}
+
+/** One-line length, prefixed with ≥ when some span lengths are unknown. */
+export function formatFiberLength(meters: number | null | undefined, complete: boolean): string {
+  const length = fiberLength(meters);
+  if (!length) return "Length unknown";
+  return `${complete ? "" : "≥ "}${length.mi} · ${length.km}`;
+}
+
+export function formatAge(minutes: number): string {
+  const whole = Math.floor(minutes);
+  const days = Math.floor(whole / 1440);
+  const hours = Math.floor((whole % 1440) / 60);
+  const remainder = whole % 60;
+  return days > 0 ? `${days}d ${hours}h` : hours > 0 ? `${hours}h ${remainder}m` : `${remainder}m`;
 }

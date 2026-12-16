@@ -11,8 +11,9 @@ import { hasActionPermission } from "../../utils/permissions";
 import { useAuth } from "../../utils/AuthContext";
 import { IncidentManagementPanel } from "./IncidentManagementPanel";
 import { IncidentEmailPanel } from "./IncidentEmailPanel";
-import type { IncidentArtifact } from "./fiberIncidents";
-import type { FiberIncidentDetailResponse } from "./fiberIncidents";
+import { fiberLength, formatAge, formatFiberLength, type FiberIncidentDetailResponse, type IncidentArtifact } from "./fiberIncidents";
+import { Badge } from "../../components/ui/Badge";
+import { Stat } from "../../components/ui/Data";
 
 export function IncidentDetailDialog({ incidentId, onClose }: { incidentId: number | null; onClose: () => void }) {
   const { user } = useAuth();
@@ -58,8 +59,9 @@ export function IncidentDetailDialog({ incidentId, onClose }: { incidentId: numb
         : detail.error ? <p className="py-6 text-xs text-accent-red" role="alert">{getApiErrorMessage(detail.error, "Incident details could not be loaded.")}</p>
           : incident && detail.data ? (
             <div className="grid gap-5">
+              <FiberSummary detail={detail.data} />
               <section className="grid gap-3 sm:grid-cols-2">
-                <Detail label="Status" value={`${incident.status} · route ${incident.routeState.toLowerCase()}`} />
+                <Detail label="GIS route" value={incident.routeState.charAt(0) + incident.routeState.slice(1).toLowerCase()} />
                 <Detail label="Started" value={formatInChicago(incident.startedAtUtc)} />
                 <Detail label="A/Z splice points" value={`${incident.startSpliceId} → ${incident.endSpliceId}`} />
                 <Detail label="On-site contact" value={[incident.onSiteContactName, incident.onSiteContactPhone, incident.onSiteContactEmail].filter(Boolean).join(" · ")} />
@@ -90,7 +92,10 @@ export function IncidentDetailDialog({ incidentId, onClose }: { incidentId: numb
                       {detail.data.sections.map(section => (
                         <div key={section.id} className="grid gap-1 py-2 sm:grid-cols-[1fr_auto] sm:items-center">
                           <span className="text-xs text-fg">{section.name} <span className="text-fg-muted">· {section.gisSpanId}</span></span>
-                          <span className="text-[11px] text-fg-secondary">{section.restorationState} · {section.measuredLengthM == null ? "Length unknown" : `${(section.measuredLengthM / 1000).toFixed(2)} km`}</span>
+                          <span className="flex items-center gap-2 text-[11px] text-fg-secondary">
+                            {formatFiberLength(section.measuredLengthM, true)}
+                            <Badge tone={section.restorationState === "RESTORED" ? "success" : "danger"}>{section.restorationState === "RESTORED" ? "Restored" : "Damaged"}</Badge>
+                          </span>
                         </div>
                       ))}
                     </div>}
@@ -139,6 +144,29 @@ export function IncidentDetailDialog({ incidentId, onClose }: { incidentId: numb
             </div>
           ) : <p className="py-6 text-xs text-fg-muted">Incident not found.</p>}
     </Dialog>
+  );
+}
+
+/** Affected and restored fiber, as on the board, from the saved spans. */
+function FiberSummary({ detail }: { detail: FiberIncidentDetailResponse }) {
+  const { incident, sections } = detail;
+  const known = sections.every(section => section.measuredLengthM != null);
+  const sum = (items: typeof sections) => items.length ? items.reduce((total, section) => total + (section.measuredLengthM ?? 0), 0) : null;
+  const affected = fiberLength(sum(sections));
+  const restoredSections = sections.filter(section => section.restorationState === "RESTORED");
+  const restored = fiberLength(sum(restoredSections) ?? (sections.length ? 0 : null));
+  const end = incident.closedAtUtc ? Date.parse(incident.closedAtUtc) : Date.now();
+  return (
+    <section aria-label="Incident summary" className="grid grid-cols-2 gap-px border border-line bg-line sm:grid-cols-4">
+      <Stat className="bg-card px-4 py-3" label="Status" value={incident.status === "ACTIVE" ? "Active" : "Closed"} tone={incident.status === "ACTIVE" ? "danger" : "neutral"}
+        hint={`${incident.status === "ACTIVE" ? "Open" : "Was open"} ${formatAge((end - Date.parse(incident.startedAtUtc)) / 60_000)}`} />
+      <Stat className="bg-card px-4 py-3" label="Affected fiber" value={affected ? `${known ? "" : "≥ "}${affected.mi}` : "—"} tone={affected ? "warning" : "neutral"}
+        hint={affected ? `${affected.km} · ${sections.length} ${sections.length === 1 ? "span" : "spans"}` : "No measured spans"} />
+      <Stat className="bg-card px-4 py-3" label="Restored fiber" value={restored ? restored.mi : "—"} tone={restoredSections.length && restoredSections.length === sections.length ? "success" : "neutral"}
+        hint={restored ? `${restored.km} · ${restoredSections.length} of ${sections.length} spans` : undefined} />
+      <Stat className="bg-card px-4 py-3" label="Crews" value={String(detail.crews.length)}
+        hint={`${detail.crews.filter(crew => crew.dispatchedAtUtc && !crew.workCompletedAtUtc).length} deployed`} />
+    </section>
   );
 }
 

@@ -121,8 +121,6 @@ interface ConusMapProps extends DeckOverlayProps {
   children?: React.ReactNode;
   /** Omit the Arkansas road layers for fiber-only maps; existing callers retain them. */
   roadless?: boolean;
-  /** Locally change the basemap background without recoloring Deck.gl incident overlays. */
-  baseStyle?: "dark" | "light";
   /** Current WGS 84 viewport, emitted on mount and after map movement. */
   onViewportChange?: (bounds: [number, number, number, number]) => void;
   /** Draw the shared Tornado/Severe Thunderstorm warning and watch overlay; off where the page draws its own NWS layers. */
@@ -213,25 +211,6 @@ function RadarTiles() {
   ));
 }
 
-function BasemapBackground({ style }: { style: "dark" | "light" }) {
-  const { current: mapRef } = useMap();
-  const map = mapRef?.getMap();
-  useEffect(() => {
-    if (!map) return;
-    let applied = false;
-    const apply = () => {
-      if (applied || !map.isStyleLoaded() || !map.getLayer("noc-background")) return;
-      map.setPaintProperty("noc-background", "background-color", style === "light" ? "#e8edf2" : "#08111f");
-      applied = true;
-      map.off("styledata", apply);
-    };
-    apply();
-    if (!applied) map.on("styledata", apply);
-    return () => { map.off("styledata", apply); };
-  }, [map, style]);
-  return null;
-}
-
 const noop = () => {};
 const defaultCursor: NonNullable<MapLibreOverlayProps["getCursor"]> = ({ isDragging }) => isDragging ? "grabbing" : "grab";
 /** One overlay per MapLibre instance; with `reuseMaps` that is one for the app's lifetime. */
@@ -285,7 +264,6 @@ export function ConusMap({
   style,
   children,
   roadless = false,
-  baseStyle = "dark",
   onViewportChange,
   sharedAlerts = true,
 }: ConusMapProps) {
@@ -340,7 +318,6 @@ export function ConusMap({
       <FocusCamera focus={focus} />
       <ResizeMap />
       <ViewportReporter onChange={onViewportChange} />
-      <BasemapBackground style={baseStyle} />
       {weather.radar && <RadarTiles />}
       {children}
     </MapLibreMap>
