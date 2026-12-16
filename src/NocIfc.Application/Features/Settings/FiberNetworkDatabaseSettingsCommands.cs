@@ -234,7 +234,7 @@ public sealed class FiberNetworkDatabaseSettingsCommands(
 
             var roles = tableType == "point"
                 ? new[] { "featureId", "displayName", "pointKind" }
-                : new[] { "featureId", "spanId", "displayName", "measuredLengthM", "fromNodeId", "toNodeId" };
+                : new[] { "featureId", "span", "section", "displayName", "measuredLengthM", "class" };
             foreach (var role in roles)
             {
                 if (!fields.TryGetProperty(role, out var source)
@@ -271,6 +271,11 @@ public sealed class FiberNetworkDatabaseSettingsCommands(
             {
                 ValidatePointKindValues(root);
             }
+            else
+            {
+                ValidateCableClassValues(root);
+                ValidateCableLengthUnit(root);
+            }
             return root.GetRawText();
         }
     }
@@ -291,6 +296,38 @@ public sealed class FiberNetworkDatabaseSettingsCommands(
             {
                 throw new ArgumentException("schemaJson.pointKindValues values must be SPLICE_POINT or HANDHOLE.");
             }
+        }
+    }
+
+    private static void ValidateCableClassValues(JsonElement root)
+    {
+        if (!root.TryGetProperty("classValues", out var values)
+            || values.ValueKind != JsonValueKind.Object
+            || !values.EnumerateObject().Any())
+        {
+            throw new ArgumentException("schemaJson.classValues must map source codes to AERIAL or BURIED.");
+        }
+        foreach (var pair in values.EnumerateObject())
+        {
+            if (pair.Name.Length is 0 or > 128
+                || pair.Value.ValueKind != JsonValueKind.String
+                || pair.Value.GetString() is not ("AERIAL" or "BURIED"))
+            {
+                throw new ArgumentException("schemaJson.classValues values must be AERIAL or BURIED.");
+            }
+        }
+    }
+
+    private static void ValidateCableLengthUnit(JsonElement root)
+    {
+        if (!root.TryGetProperty("measuredLengthUnit", out var unitElement))
+        {
+            return;
+        }
+        if (unitElement.ValueKind != JsonValueKind.String
+            || unitElement.GetString() is not ("METERS" or "FEET" or "MILES" or "KILOMETERS"))
+        {
+            throw new ArgumentException("schemaJson.measuredLengthUnit must be METERS, FEET, MILES, or KILOMETERS.");
         }
     }
 

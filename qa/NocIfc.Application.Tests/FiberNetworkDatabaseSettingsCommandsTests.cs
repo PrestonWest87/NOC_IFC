@@ -153,7 +153,7 @@ public sealed class FiberNetworkDatabaseSettingsCommandsTests
             "dbo",
             "FiberCable",
             "cable",
-            """{"sourceWkid":26915,"geometryMode":"spatial","fields":{"featureId":"GlobalID","spanId":"SpanID","displayName":"Name","measuredLengthM":"LengthM","fromNodeId":"FromNode","toNodeId":"ToNode","geometryColumn":"Shape"},"selectedFields":["CableType"]}""");
+            """{"sourceWkid":26915,"geometryMode":"spatial","fields":{"featureId":"GlobalID","span":"Span_Number","section":"Section_ID","displayName":"facilityID","measuredLengthM":"Mileage","class":"class","geometryColumn":"Shape"},"classValues":{"A":"AERIAL","B":"BURIED"},"measuredLengthUnit":"MILES","selectedFields":["cableType"]}""");
         var point = new FiberNetworkTableDefinition(
             "point",
             "Splice points",
@@ -166,16 +166,40 @@ public sealed class FiberNetworkDatabaseSettingsCommandsTests
         var view = await commands.GetAsync(CancellationToken.None);
 
         Assert.Equal(2, view.Tables.Count);
-        Assert.Contains("CableType", view.Tables[0].SchemaJson, StringComparison.Ordinal);
+        Assert.Contains("\"section\":\"Section_ID\"", view.Tables[0].SchemaJson, StringComparison.Ordinal);
+        Assert.Contains("\"span\":\"Span_Number\"", view.Tables[0].SchemaJson, StringComparison.Ordinal);
+        Assert.Contains("\"class\":\"class\"", view.Tables[0].SchemaJson, StringComparison.Ordinal);
+        Assert.Contains("\"A\":\"AERIAL\"", view.Tables[0].SchemaJson, StringComparison.Ordinal);
+        Assert.Contains("\"measuredLengthM\":\"Mileage\"", view.Tables[0].SchemaJson, StringComparison.Ordinal);
+        Assert.Contains("\"measuredLengthUnit\":\"MILES\"", view.Tables[0].SchemaJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("fromNodeId", view.Tables[0].SchemaJson, StringComparison.Ordinal);
+        Assert.Contains("cableType", view.Tables[0].SchemaJson, StringComparison.Ordinal);
         Assert.Contains("latitudeColumn", view.Tables[1].SchemaJson, StringComparison.Ordinal);
         Assert.Equal(["fiber_network_database_tables_json"], store.LastAuditFields);
 
         var invalidCable = cable with
         {
-            SchemaJson = """{"sourceWkid":26915,"geometryMode":"spatial","fields":{"featureId":"GlobalID","spanId":"SpanID","displayName":"Name","measuredLengthM":"LengthM","geometryColumn":"Shape"}}""",
+            SchemaJson = """{"sourceWkid":26915,"geometryMode":"spatial","fields":{"featureId":"GlobalID","span":"SpanID","section":"SectionID","displayName":"Name","measuredLengthM":"LengthM","geometryColumn":"Shape"}}""",
         };
-        await Assert.ThrowsAsync<ArgumentException>(() => commands.SaveTablesAsync(
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() => commands.SaveTablesAsync(
             [invalidCable], 17, "settings-admin", CancellationToken.None));
+        Assert.Contains("schemaJson.fields.class", exception.Message, StringComparison.Ordinal);
+
+        var invalidClassValues = cable with
+        {
+            SchemaJson = """{"sourceWkid":26915,"geometryMode":"spatial","fields":{"featureId":"GlobalID","span":"Span_ID","section":"Section_ID","displayName":"facilityID","measuredLengthM":"meters","class":"class","geometryColumn":"Shape"},"classValues":{}}""",
+        };
+        var classValuesException = await Assert.ThrowsAsync<ArgumentException>(() => commands.SaveTablesAsync(
+            [invalidClassValues], 17, "settings-admin", CancellationToken.None));
+        Assert.Contains("schemaJson.classValues", classValuesException.Message, StringComparison.Ordinal);
+
+        var invalidLengthUnit = cable with
+        {
+            SchemaJson = """{"sourceWkid":26915,"geometryMode":"spatial","fields":{"featureId":"GlobalID","span":"Span_Number","section":"Section_ID","displayName":"facilityID","measuredLengthM":"Mileage","class":"class","geometryColumn":"Shape"},"classValues":{"A":"AERIAL","B":"BURIED"},"measuredLengthUnit":"YARDS"}""",
+        };
+        var lengthUnitException = await Assert.ThrowsAsync<ArgumentException>(() => commands.SaveTablesAsync(
+            [invalidLengthUnit], 17, "settings-admin", CancellationToken.None));
+        Assert.Contains("schemaJson.measuredLengthUnit", lengthUnitException.Message, StringComparison.Ordinal);
     }
 
     private sealed class StubSettingsStore : IFiberNetworkDatabaseSettingsStore

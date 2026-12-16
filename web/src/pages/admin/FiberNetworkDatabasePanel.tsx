@@ -12,6 +12,8 @@ import { toast } from "../../utils/toast";
 type LayerType = "point" | "cable";
 type GeometryMode = "spatial" | "wkt" | "coordinates";
 type PointKind = "SPLICE_POINT" | "HANDHOLE" | "";
+type CableClass = "AERIAL" | "BURIED" | "";
+type LengthUnit = "METERS" | "FEET" | "MILES" | "KILOMETERS";
 
 type Connection = {
   serverName: string;
@@ -39,6 +41,8 @@ type TableSchema = {
   fields: Record<string, string>;
   selectedFields: string[];
   pointKindValues?: Record<string, PointKind>;
+  classValues?: Record<string, CableClass>;
+  measuredLengthUnit?: LengthUnit;
 };
 
 type TableRecord = {
@@ -64,6 +68,7 @@ type MappingRole = { key: string; label: string };
 
 const SETTINGS_PATH = "/application-settings/fiber-network-database";
 const MAX_TABLES = 10;
+const DEFAULT_CABLE_CLASS_VALUES: Record<string, CableClass> = { A: "AERIAL", B: "BURIED" };
 
 const blankConnection: Connection = {
   serverName: "",
@@ -88,6 +93,7 @@ function newTable(): TableDraft {
       fields: {},
       selectedFields: [],
       pointKindValues: {},
+      classValues: {},
     },
   };
 }
@@ -125,11 +131,11 @@ function rolesFor(type: LayerType, geometryMode: GeometryMode): MappingRole[] {
     ]
     : [
       { key: "featureId", label: "Stable feature ID" },
-      { key: "spanId", label: "Cable span ID" },
+      { key: "span", label: "Span" },
+      { key: "section", label: "Section" },
       { key: "displayName", label: "Display name" },
-      { key: "measuredLengthM", label: "Measured length in meters" },
-      { key: "fromNodeId", label: "From splice/node ID" },
-      { key: "toNodeId", label: "To splice/node ID" },
+      { key: "measuredLengthM", label: "Measured length source column" },
+      { key: "class", label: "Cable class (aerial/buried)" },
       ...geometry.filter(role => role.key === "geometryColumn"),
     ];
 }
@@ -146,9 +152,15 @@ export function FiberNetworkDatabasePanel({ user }: { user: PermissionUser | nul
   const [clearPassword, setClearPassword] = useState(false);
   const [tablesOverride, setTablesOverride] = useState<TableDraft[] | null>(null);
   const [newPointCodes, setNewPointCodes] = useState<Record<string, string>>({});
+  const [newCableClassCodes, setNewCableClassCodes] = useState<Record<string, string>>({});
   const settings = query.data ?? { connection: null, tables: [], passwordConfigured: false };
   const connection = connectionOverride ?? settings.connection ?? blankConnection;
-  const tables: TableDraft[] = tablesOverride ?? settings.tables.map(table => ({ ...table }));
+  const tables: TableDraft[] = tablesOverride ?? settings.tables.map(table => ({
+    ...table,
+    schemaJson: table.layerType === "cable" && table.schemaJson.classValues == null
+      ? { ...table.schemaJson, classValues: { A: "AERIAL", B: "BURIED" } }
+      : { ...table.schemaJson },
+  }));
   const connectionHasUnsavedChanges = connectionOverride !== null || password.length > 0 || clearPassword;
 
   const updateConnection = (patch: Partial<Connection>) =>
@@ -332,6 +344,7 @@ export function FiberNetworkDatabasePanel({ user }: { user: PermissionUser | nul
             const mapped = new Set(Object.values(table.schemaJson.fields).filter(Boolean));
             const optionalColumns = table.columns?.filter(column => !mapped.has(column.name)) ?? [];
             const pointKindValues = table.schemaJson.pointKindValues ?? {};
+            const classValues = table.schemaJson.classValues ?? {};
             return (
               <article key={table.id} className="grid gap-4 rounded border border-line bg-surface-raised p-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
@@ -361,6 +374,8 @@ export function FiberNetworkDatabasePanel({ user }: { user: PermissionUser | nul
                             geometryMode: layerType === "point" ? "spatial" : "spatial",
                             fields: {},
                             pointKindValues: {},
+                            classValues: layerType === "cable" ? { ...DEFAULT_CABLE_CLASS_VALUES } : {},
+                            measuredLengthUnit: layerType === "cable" ? "MILES" : undefined,
                             selectedFields: [],
                           },
                         }));
@@ -448,6 +463,21 @@ export function FiberNetworkDatabasePanel({ user }: { user: PermissionUser | nul
                   })}
                 </div>
 
+                {table.layerType === "cable" && (
+                  <Field label="Measured length unit" hint="The ICM provider normalizes this value to meters for totals, miles, and kilometers.">
+                    <Select value={table.schemaJson.measuredLengthUnit ?? "METERS"} disabled={!canManage || saveTables.isPending}
+                      onChange={event => updateTable(table.id, value => ({
+                        ...value,
+                        schemaJson: { ...value.schemaJson, measuredLengthUnit: event.target.value as LengthUnit },
+                      }))}>
+                      <option value="METERS">Meters</option>
+                      <option value="FEET">Feet / footage</option>
+                      <option value="MILES">Miles / mileage</option>
+                      <option value="KILOMETERS">Kilometers</option>
+                    </Select>
+                  </Field>
+                )}
+
                 {table.layerType === "point" && (
                   <div className="grid gap-3 rounded border border-line p-3">
                     <div>
@@ -486,6 +516,52 @@ export function FiberNetworkDatabasePanel({ user }: { user: PermissionUser | nul
                               schemaJson: { ...value.schemaJson, pointKindValues: { ...value.schemaJson.pointKindValues, [code]: "" } },
                             }));
                             setNewPointCodes(current => ({ ...current, [table.id]: "" }));
+                          }}>
+                          Add code
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {table.layerType === "cable" && (
+                  <div className="grid gap-3 rounded border border-line p-3">
+                    <div>
+                      <h5 className="text-xs font-semibold text-fg">Cable class source values</h5>
+                      <p className="mt-1 text-[11px] text-fg-muted">Map each source code to Aerial or Buried. The supplied domain identifies A as Aerial and B as Buried; classify other source codes only when their meaning is confirmed.</p>
+                    </div>
+                    {Object.entries(classValues).map(([code, value]) => (
+                      <Field key={code} label={`Source code ${code}`}>
+                        <Select value={value} disabled={!canManage || saveTables.isPending}
+                          onChange={event => updateTable(table.id, tableValue => ({
+                            ...tableValue,
+                            schemaJson: {
+                              ...tableValue.schemaJson,
+                              classValues: { ...tableValue.schemaJson.classValues, [code]: event.target.value as CableClass },
+                            },
+                          }))}>
+                          <option value="">Choose cable class</option>
+                          <option value="AERIAL">Aerial</option>
+                          <option value="BURIED">Buried</option>
+                        </Select>
+                      </Field>
+                    ))}
+                    {canManage && (
+                      <div className="flex flex-wrap items-end gap-2">
+                        <Field label="Add source code" className="min-w-48 flex-1">
+                          <Input value={newCableClassCodes[table.id] ?? ""} disabled={saveTables.isPending}
+                            onChange={event => setNewCableClassCodes(current => ({ ...current, [table.id]: event.target.value }))}
+                            placeholder="Exact value from source data" />
+                        </Field>
+                        <Button size="sm" variant="secondary" disabled={!newCableClassCodes[table.id]?.trim() || saveTables.isPending}
+                          onClick={() => {
+                            const code = newCableClassCodes[table.id]?.trim();
+                            if (!code) return;
+                            updateTable(table.id, value => ({
+                              ...value,
+                              schemaJson: { ...value.schemaJson, classValues: { ...value.schemaJson.classValues, [code]: "" } },
+                            }));
+                            setNewCableClassCodes(current => ({ ...current, [table.id]: "" }));
                           }}>
                           Add code
                         </Button>
