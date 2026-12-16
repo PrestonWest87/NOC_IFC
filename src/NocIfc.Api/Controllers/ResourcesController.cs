@@ -138,11 +138,31 @@ public sealed class ResourcesController(ResourceCommands resources) : Controller
         return Ok((await resources.GetSitesAsync(user, cancellationToken)).Select(ResourceSiteResponse.From).ToArray());
     }
 
-    /// <summary>Sets a fiber site's Resource Allocation status: DOWN (red), GOOD (green), or DEGRADED (yellow).</summary>
+    /// <summary>
+    /// Sets the operator's status for a fiber site (DOWN, DEGRADED, or GOOD) with an optional comment. The site shows the
+    /// more severe of this and its equipment's status; GOOD clears the operator's status.
+    /// </summary>
     [HttpPut("sites/{id:int}/status")]
     [RequireAnyAction(AllocateResources, ManageResources)]
     public Task<IActionResult> SetSiteStatus(int id, [FromBody] ResourceSiteStatusRequest request, CancellationToken cancellationToken) =>
-        Write(async actor => Ok(ResourceSiteResponse.From(await resources.SetSiteStatusAsync(id, request.Status, actor, cancellationToken))));
+        Write(async actor => Ok(ResourceSiteResponse.From(
+            await resources.SetSiteStatusAsync(id, request.Status, request.Note, actor, cancellationToken))));
+
+    /// <summary>The Allocation board's readiness scores over the sites this user may see.</summary>
+    [HttpGet("readiness")]
+    public async Task<IActionResult> GetReadiness(CancellationToken cancellationToken)
+    {
+        var user = AuthenticatedUserContext.GetUser(HttpContext);
+        if (user is null)
+        {
+            return Unauthorized(new { detail = new { code = "unauthenticated", message = "Not authenticated" } });
+        }
+        return Ok(ResourceReadinessResponse.From(await resources.GetReadinessAsync(user, cancellationToken)));
+    }
+
+    /// <summary>Status/location rules, readiness scores, and which statuses degrade a site; the UI's only copy of them.</summary>
+    [HttpGet("rules")]
+    public IActionResult GetRules() => Ok(ResourceRulesResponse.Current);
 
     /// <summary>Equipment types in list order with how many items use each; every Resource Allocation picker uses this list.</summary>
     [HttpGet("equipment-categories")]

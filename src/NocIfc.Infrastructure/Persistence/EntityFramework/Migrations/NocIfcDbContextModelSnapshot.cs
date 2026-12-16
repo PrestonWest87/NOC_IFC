@@ -2217,6 +2217,10 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("site_id");
 
+                    b.Property<string>("Note")
+                        .HasColumnType("VARCHAR(500)")
+                        .HasColumnName("note");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("VARCHAR(16)")

@@ -1051,14 +1051,15 @@ Administrator-managed Resource Allocation equipment types (Administration → Re
 | `label` | String(64) | NO | — | Display name; unique in any case (enforced by the store) |
 | `sort_order` | Integer | NO | — | List order; new types go last |
 
-### 2.49 `resource_site_statuses` — Resource Allocation Site Status (4 columns)
+### 2.49 `resource_site_statuses` — Resource Allocation Site Status (5 columns)
 
-The single current Resource Allocation status for a fiber site. It is deliberately separate from AIOps: AIOps alerts, priorities, and maintenance never write or read it, and Resource Allocation never reads AIOps health. A site with no row and no equipment trigger is `GOOD`. Manual writes set `updated_by`; automatic recomputations after health-relevant equipment changes clear it. Writes go through [`SqliteResourceStore`](src/NocIfc.Infrastructure/Persistence/Sqlite/SqliteResourceStore.md) and create a `resource_site_status_updated` audit event.
+The operator's Resource Allocation status and comment for a fiber site; no row means `GOOD`. It is deliberately separate from AIOps: AIOps alerts, priorities, and maintenance never write or read it, and Resource Allocation never reads AIOps health. The status a site shows is the more severe of this and the status its equipment implies, which is derived on every read and never stored (see [`ResourceRules`](src/NocIfc.Domain/Resources/ResourceEntries.md#resourcerules)). Only operators write rows, through [`SqliteResourceStore`](src/NocIfc.Infrastructure/Persistence/Sqlite/SqliteResourceStore.md), each with a `resource_site_status_updated` audit event.
 
 | Column | Type | Nullable | Default | Notes |
 |---|---|---|---|---|
 | `site_id` | Integer | NO | — | PK; FK to `monitored_locations.id` `ON DELETE CASCADE` (site imports and Danger Zone clears also delete it explicitly) |
 | `status` | String(16) | NO | — | CHECK: `DOWN` (red), `GOOD` (green), `DEGRADED` (yellow, site degraded) |
+| `note` | String(500) | YES | NULL | Operator's optional comment, such as a cause outside our equipment |
 | `updated_at` | DateTime | NO | — | Last change (UTC) |
 | `updated_by` | String | YES | NULL | Username of the user who set it |
 

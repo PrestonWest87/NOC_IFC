@@ -36,6 +36,8 @@ public sealed class ResourcesControllerTests : IDisposable
     [InlineData(nameof(ResourcesController.GetReadinessBrief))]
     [InlineData(nameof(ResourcesController.GetEquipmentCategories))]
     [InlineData(nameof(ResourcesController.GetReadinessBriefStatus))]
+    [InlineData(nameof(ResourcesController.GetReadiness))]
+    [InlineData(nameof(ResourcesController.GetRules))]
     public async Task ReadsNeedThePageGrantOnly(string action)
     {
         Assert.Null(await AuthorizeAsync(action, Viewer));
@@ -210,10 +212,10 @@ public sealed class ResourcesControllerTests : IDisposable
 
         // The SolarWinds alert does not change site status; failed equipment derives a degraded status.
         Assert.Equal(["Cab B:GOOD", "Hut A:DEGRADED"], await Sites());
+        // An operator's GOOD cannot hide failed equipment: the site shows the worse of the two.
         var manual = Assert.IsType<ResourceSiteResponse>(Assert.IsType<OkObjectResult>(await controller.SetSiteStatus(
             1, new ResourceSiteStatusRequest { Status = "good" }, CancellationToken.None)).Value);
-        Assert.Equal(("GOOD", "admin"), (manual.Status, manual.StatusUpdatedBy));
-        Assert.Equal(["Cab B:GOOD", "Hut A:GOOD"], await Sites());
+        Assert.Equal(("DEGRADED", "GOOD", "DEGRADED", "admin"), (manual.Status, manual.ManualStatus, manual.EquipmentStatus, manual.StatusUpdatedBy));
 
         Assert.IsType<OkObjectResult>(await controller.AssignEquipment(equipment.Id, new EquipmentAssignmentRequest
         {
@@ -222,14 +224,30 @@ public sealed class ResourcesControllerTests : IDisposable
             LocationKind = "SITE",
             SiteId = 1,
         }, CancellationToken.None));
-        var recomputed = (await SiteResponses()).Single(site => site.Name == "Hut A");
-        Assert.Equal("GOOD", recomputed.Status);
-        Assert.Null(recomputed.StatusUpdatedBy);
+        Assert.Equal(["Cab B:GOOD", "Hut A:GOOD"], await Sites());
 
+        // An operator can degrade a site whose equipment is all ready, with a comment saying why.
         var set = Assert.IsType<ResourceSiteResponse>(Assert.IsType<OkObjectResult>(await controller.SetSiteStatus(
-            2, new ResourceSiteStatusRequest { Status = "degraded" }, CancellationToken.None)).Value);
-        Assert.Equal(("DEGRADED", "admin"), (set.Status, set.StatusUpdatedBy));
+            2, new ResourceSiteStatusRequest { Status = "degraded", Note = "  Utility work upstream  " }, CancellationToken.None)).Value);
+        Assert.Equal(("DEGRADED", "GOOD", "Utility work upstream", "admin"), (set.Status, set.EquipmentStatus, set.StatusNote, set.StatusUpdatedBy));
         Assert.Equal(["Cab B:DEGRADED", "Hut A:GOOD"], await Sites());
+
+        // Equipment changes never clear an operator's status.
+        Assert.IsType<OkObjectResult>(await controller.SetSiteStatus(1, new ResourceSiteStatusRequest { Status = "DOWN" }, CancellationToken.None));
+        Assert.IsType<OkObjectResult>(await controller.AssignEquipment(equipment.Id, new EquipmentAssignmentRequest
+        {
+            Status = "FAILED",
+            StatusDescription = "Failed again.",
+            LocationKind = "SITE",
+            SiteId = 1,
+        }, CancellationToken.None));
+        var down = (await SiteResponses()).Single(site => site.Name == "Hut A");
+        Assert.Equal(("DOWN", "DOWN", "DEGRADED", (string?)null), (down.Status, down.ManualStatus, down.EquipmentStatus, down.StatusNote));
+
+        var readiness = Assert.IsType<ResourceReadinessResponse>(Assert.IsType<OkObjectResult>(await controller.GetReadiness(CancellationToken.None)).Value);
+        Assert.Equal((0.5, 2), (readiness.Sites.Points, readiness.Sites.Total)); // DOWN 0 + DEGRADED 0.5
+        Assert.IsType<UnprocessableEntityObjectResult>(await controller.SetSiteStatus(
+            1, new ResourceSiteStatusRequest { Status = "DOWN", Note = new string('x', ResourceCommands.MaxSiteNoteLength + 1) }, CancellationToken.None));
 
         Assert.IsType<UnprocessableEntityObjectResult>(await controller.SetSiteStatus(1, new ResourceSiteStatusRequest { Status = "ticketed" }, CancellationToken.None));
         Assert.IsType<NotFoundObjectResult>(await controller.SetSiteStatus(3, new ResourceSiteStatusRequest { Status = "DOWN" }, CancellationToken.None));

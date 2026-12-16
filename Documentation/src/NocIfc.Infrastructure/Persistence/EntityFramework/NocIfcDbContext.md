@@ -14,7 +14,7 @@ These were added after scaffolding and are not obvious from the entity classes:
 
 - `equipment.category` is a foreign key to `equipment_categories.key` with `ON DELETE RESTRICT`. Equipment types are administrator-managed data, so a type that is in use cannot be deleted (this replaced a fixed `CHECK`).
 - `equipment` CHECK constraints tie status to location: `MAINTENANCE` needs `CAMPUS`/`OFFSITE` or a permanent install, `DEPLOYED` needs `SITE`/`TECH`, `UNAVAILABLE` needs `OFFSITE`, and `is_permanent` needs `SITE`.
-- `resource_site_statuses` is keyed by `site_id` (not generated) and cascades on site delete. It is separate from AIOps site health.
+- `resource_site_statuses` holds the operator's status and optional `note` (VARCHAR(500)), keyed by `site_id` (not generated), and cascades on site delete. It is separate from AIOps site health.
 - `system_config.resource_home_base_site_id` is a logical reference to `monitored_locations.id` with no foreign key, because adding one would rebuild `system_config`. [`SqliteResourceStore`](../Sqlite/SqliteResourceStore.md) resets the home base when Facilities removes that site, and reads any other dangling ID as the default home base.
 - `dashboard_metric_history.recorded_hour` has a unique index: one row per hour, updated in place.
 

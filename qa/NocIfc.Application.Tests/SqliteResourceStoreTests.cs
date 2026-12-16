@@ -32,7 +32,7 @@ public sealed class SqliteResourceStoreTests : IDisposable
     public void Dispose() => File.Delete(_path);
 
     [Fact]
-    public async Task EquipmentHeldByATechFollowsTheTechsSiteAndRecomputesBothSiteStatuses()
+    public async Task EquipmentHeldByATechFollowsTheTechsSiteAndSoDoesTheSiteStatusItImplies()
     {
         var siteA = await AddSiteAsync("Site A", "Fiber Hut");
         var siteB = await AddSiteAsync("Site B", "Fiber Hut");

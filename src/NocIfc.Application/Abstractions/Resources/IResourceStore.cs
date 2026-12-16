@@ -21,11 +21,11 @@ public interface IResourceStore
     Task<PersonnelEntry?> UpdatePersonnelAsync(int id, PersonnelValue value, AuthenticatedUser actor, CancellationToken cancellationToken);
     Task<bool> DeletePersonnelAsync(int id, AuthenticatedUser actor, CancellationToken cancellationToken);
 
-    /// <summary>Monitored sites whose type contains "fiber", with their Resource Allocation status.</summary>
+    /// <summary>Monitored sites whose type contains "fiber", with the operator's status and the status their equipment implies.</summary>
     Task<IReadOnlyList<ResourceSiteEntry>> GetFiberSitesAsync(CancellationToken cancellationToken);
 
-    /// <summary>Sets a site's Resource Allocation status; returns the site, or null when it does not exist.</summary>
-    Task<ResourceSiteEntry?> SetSiteStatusAsync(int siteId, string status, AuthenticatedUser actor, CancellationToken cancellationToken);
+    /// <summary>Sets a site's operator status and comment; returns the site, or null when it does not exist.</summary>
+    Task<ResourceSiteEntry?> SetSiteStatusAsync(int siteId, string status, string? note, AuthenticatedUser actor, CancellationToken cancellationToken);
 
     /// <summary>Every monitored site's ID by name (names are unique; lookups ignore case).</summary>
     Task<IReadOnlyDictionary<string, int>> GetSiteIdsByNameAsync(CancellationToken cancellationToken);

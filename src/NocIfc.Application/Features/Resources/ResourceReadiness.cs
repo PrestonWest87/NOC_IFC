@@ -11,24 +11,16 @@ public sealed record ReadinessScore(double Points, int Total)
 }
 
 /// <summary>
-/// The Allocation board's readiness, computed on the server for the readiness brief. Matches <c>readiness()</c> in
-/// web/src/pages/resources/resources.ts. Two pooled scores: Deployable readiness over movable equipment (READY 1, other counted statuses 0)
-/// and every tech including off duty (AVAILABLE 1, EN_ROUTE 0.5, otherwise 0); Site readiness over the single resolved site status
-/// (GOOD 1, DEGRADED 0.5, DOWN 0) and permanent installs (READY 1, other statuses 0). A saved operator status is used until a
-/// relevant equipment or carried-equipment location change recomputes the site from onsite FAILED items and deployed permanent installs.
+/// Resource Allocation readiness, the only place it is computed: the board shows it (<c>GET /resources/readiness</c>) and the
+/// readiness brief sends its <see cref="Facts"/> to the model. Two pooled scores, each status scored by <see cref="ResourceRules"/>:
+/// Deployable readiness over counted movable equipment and every tech (off duty included), and Site readiness over each
+/// fiber site's status and every permanent install.
 /// </summary>
 public sealed record ResourceReadiness(
     ReadinessScore Deployable, ReadinessScore Site, ReadinessScore Equipment, ReadinessScore Personnel, ReadinessScore Sites,
     ReadinessScore Installed, string Facts)
 {
-    /// <summary>Movable equipment outside the deployable pool because it is held by an outside custodian.</summary>
-    public static readonly IReadOnlyList<string> UncountedStatuses = ["UNAVAILABLE"];
-
-    /// <summary>A permanent install scores 1 when READY; DEPLOYED means in use and scores 0.</summary>
-    public static bool InstallReady(string status) => status == "READY";
-
-    /// <summary>Site scores use the single status resolved from manual overrides and onsite equipment.</summary>
-    private static readonly Dictionary<string, double> SiteScore = new(StringComparer.Ordinal) { ["GOOD"] = 1, ["DEGRADED"] = 0.5, ["DOWN"] = 0 };
+    private static bool InstallReady(string status) => ResourceRules.InstallScores.GetValueOrDefault(status) > 0;
 
     public static ResourceReadiness Build(
         IReadOnlyList<EquipmentEntry> equipment, IReadOnlyList<PersonnelEntry> personnel, IReadOnlyList<ResourceSiteEntry> sites, HomeBase home,
@@ -37,36 +29,31 @@ public sealed record ResourceReadiness(
         var labels = categories.ToDictionary(category => category.Key, category => category.Label, StringComparer.Ordinal);
         string Label(string key) => labels.GetValueOrDefault(key, key);
         var allMovable = equipment.Where(item => !item.IsPermanent).ToArray();
-        var movable = allMovable.Where(item => !UncountedStatuses.Contains(item.Status)).ToArray();
+        var movable = allMovable.Where(item => ResourceRules.MovableScores.ContainsKey(item.Status)).ToArray();
         var permanent = equipment.Where(item => item.IsPermanent).ToArray();
         int Tally(string status) => allMovable.Count(item => item.Status == status);
-        var equipmentScore = new ReadinessScore(movable.Count(item => item.Status == "READY"), movable.Length);
-        var personnelScore = new ReadinessScore(personnel.Sum(tech => tech.Status switch
-        {
-            "AVAILABLE" => 1d,
-            "EN_ROUTE" => 0.5d,
-            _ => 0d,
-        }), personnel.Count);
-        var sitesWithStatus = sites.Select(site => site with { Status = ResourceSiteStatusRules.Resolve(site, equipment) }).ToArray();
-        var siteScore = new ReadinessScore(sitesWithStatus.Sum(site => SiteScore.GetValueOrDefault(site.Status)), sitesWithStatus.Length);
-        var installedScore = new ReadinessScore(permanent.Count(item => InstallReady(item.Status)), permanent.Length);
+        var equipmentScore = new ReadinessScore(movable.Sum(item => ResourceRules.MovableScores[item.Status]), movable.Length);
+        var personnelScore = new ReadinessScore(personnel.Sum(tech => ResourceRules.PersonnelScores.GetValueOrDefault(tech.Status)), personnel.Count);
+        var siteScore = new ReadinessScore(sites.Sum(site => ResourceRules.SiteScores.GetValueOrDefault(site.Status)), sites.Count);
+        var installedScore = new ReadinessScore(permanent.Sum(item => ResourceRules.InstallScores.GetValueOrDefault(item.Status)), permanent.Length);
         var deployable = new ReadinessScore(equipmentScore.Points + personnelScore.Points, equipmentScore.Total + personnelScore.Total);
         var siteReadiness = new ReadinessScore(siteScore.Points + installedScore.Points, siteScore.Total + installedScore.Total);
 
         // Equipment carried by a tech counts at the tech's site; permanent installs appear in degraded-site facts, not as allocations.
         var techsAt = personnel.Where(tech => tech.SiteKind == "SITE" && tech.SiteId is not null).ToLookup(tech => tech.SiteId!.Value);
-        var allItemsAt = equipment.Select(item => (item, site: ResourceSiteStatusRules.EquipmentSiteId(item)))
+        var allItemsAt = equipment.Select(item => (item, site: ResourceRules.EquipmentSiteId(item)))
             .Where(pair => pair.site is not null).ToLookup(pair => pair.site!.Value, pair => pair.item);
-        var movableItemsAt = allMovable.Select(item => (item, site: ResourceSiteStatusRules.EquipmentSiteId(item)))
+        var movableItemsAt = allMovable.Select(item => (item, site: ResourceRules.EquipmentSiteId(item)))
             .Where(pair => pair.site is not null).ToLookup(pair => pair.site!.Value, pair => pair.item);
 
         var text = new StringBuilder();
         text.AppendLine(CultureInfo.InvariantCulture, $"Home base: {home.Name}");
+        text.AppendLine(Scoring());
         text.AppendLine(CultureInfo.InvariantCulture, $"Deployable readiness (movable equipment and weighted techs): {Describe(deployable)}");
         text.AppendLine(CultureInfo.InvariantCulture, $"Site readiness (fiber sites and permanent installs): {Describe(siteReadiness)}");
-        text.AppendLine(CultureInfo.InvariantCulture, $"Equipment readiness: {Describe(equipmentScore)} movable items Ready. {Counts(movable.Select(item => item.Status), ["READY", "DEPLOYED", "MAINTENANCE", "FAILED"])}. FAILED scores 0; UNAVAILABLE items are excluded.");
+        text.AppendLine(CultureInfo.InvariantCulture, $"Equipment readiness: {Describe(equipmentScore)} movable items Ready. {Counts(movable.Select(item => item.Status), [.. ResourceRules.MovableScores.Keys])}.");
         text.AppendLine(CultureInfo.InvariantCulture, $"Movable equipment not counted: {Tally("UNAVAILABLE")} UNAVAILABLE (with an outside custodian).");
-        text.AppendLine(CultureInfo.InvariantCulture, $"Permanent install readiness: {Describe(installedScore)} READY for use; DEPLOYED means in use and scores 0. {Counts(permanent.Select(item => item.Status), ["READY", "DEPLOYED", "MAINTENANCE", "FAILED"])}.");
+        text.AppendLine(CultureInfo.InvariantCulture, $"Permanent install readiness: {Describe(installedScore)} READY for use. {Counts(permanent.Select(item => item.Status), ResourceRules.InstallStatuses)}.");
         // Every configured type, in admin list order, including types with no items yet; then any unlisted key.
         foreach (var key in categories.Select(category => category.Key).Concat(equipment.Select(item => item.Category)).Distinct(StringComparer.Ordinal))
         {
@@ -81,22 +68,24 @@ public sealed record ResourceReadiness(
                 : string.Create(CultureInfo.InvariantCulture, $"  {Label(key)}: {items.Count(item => item.Status == "READY")} of {items.Length} Ready ({items.Count(item => item.Status == "DEPLOYED")} deployed, {items.Count(item => item.Status == "MAINTENANCE")} in maintenance{note})"));
         }
         text.AppendLine(CultureInfo.InvariantCulture, $"Tech readiness: {Describe(personnelScore)} weighted points (AVAILABLE=1, EN_ROUTE=0.5, COMMITTED=0, OFF_DUTY=0). Status counts: {Counts(personnel.Select(tech => tech.Status), ["AVAILABLE", "EN_ROUTE", "COMMITTED", "OFF_DUTY"])}.");
-        text.AppendLine(CultureInfo.InvariantCulture, $"Fiber site readiness: {Describe(siteScore)}. {Counts(sitesWithStatus.Select(site => site.Status), ["DOWN", "DEGRADED", "GOOD"])}.");
+        text.AppendLine(CultureInfo.InvariantCulture, $"Fiber site readiness: {Describe(siteScore)}. {Counts(sites.Select(site => site.Status), ResourceRules.SiteStatuses)}.");
 
         text.AppendLine().AppendLine("Fiber sites that are DOWN or DEGRADED (and the resources at each):");
-        var notGood = sitesWithStatus.Where(site => site.Status != "GOOD")
+        var notGood = sites.Where(site => site.Status != "GOOD")
             .OrderBy(site => site.Status == "DOWN" ? 0 : 1).ThenBy(site => site.Name, StringComparer.OrdinalIgnoreCase).ToArray();
         if (notGood.Length == 0) text.AppendLine("- none");
         foreach (var site in notGood)
         {
             var here = techsAt[site.Id].Select(tech => $"tech {tech.Name} ({tech.Status})")
                 .Concat(allItemsAt[site.Id].Select(item => $"{item.Name} ({item.Status})")).ToArray();
-            var statusOrigin = site.UpdatedBy is null ? "" : $" set by {site.UpdatedBy}";
-            text.AppendLine(CultureInfo.InvariantCulture, $"- {site.Name} [{site.Status}]{statusOrigin}: {(here.Length == 0 ? "NO RESOURCES ASSIGNED" : string.Join(", ", here))}");
+            var reasons = new List<string>();
+            if (site.ManualStatus != "GOOD") reasons.Add($"set {site.ManualStatus} by {site.UpdatedBy ?? "an operator"}{(site.Note is null ? "" : $" (\"{site.Note}\")")}");
+            if (site.EquipmentStatus != "GOOD") reasons.Add($"equipment {site.EquipmentStatus}");
+            text.AppendLine(CultureInfo.InvariantCulture, $"- {site.Name} [{site.Status}] {string.Join("; ", reasons)}: {(here.Length == 0 ? "NO RESOURCES ASSIGNED" : string.Join(", ", here))}");
         }
 
         text.AppendLine().AppendLine("GOOD fiber sites that still have resources assigned:");
-        var lingering = sitesWithStatus.Where(site => site.Status == "GOOD" && (techsAt[site.Id].Any() || movableItemsAt[site.Id].Any())).ToArray();
+        var lingering = sites.Where(site => site.Status == "GOOD" && (techsAt[site.Id].Any() || movableItemsAt[site.Id].Any())).ToArray();
         if (lingering.Length == 0) text.AppendLine("- none");
         foreach (var site in lingering)
         {
@@ -111,7 +100,7 @@ public sealed record ResourceReadiness(
             text.AppendLine(CultureInfo.InvariantCulture, $"- {item.Name} ({Label(item.Category)}) [{item.Status}] at {Location(item, home)}: {item.StatusDescription}");
         }
 
-        text.AppendLine().AppendLine("Permanent installs not ready (DEPLOYED means in use):");
+        text.AppendLine().AppendLine("Permanent installs not ready (each degrades its site):");
         var notReadyInstalls = permanent.Where(item => !InstallReady(item.Status)).ToArray();
         if (notReadyInstalls.Length == 0) text.AppendLine("- none");
         foreach (var item in notReadyInstalls)
@@ -126,6 +115,18 @@ public sealed record ResourceReadiness(
             text.AppendLine(CultureInfo.InvariantCulture, $"- {tech.Name} [{tech.Status}] at {(tech.SiteKind == "SITE" ? tech.SiteName : home.Name)}");
         }
         return new ResourceReadiness(deployable, siteReadiness, equipmentScore, personnelScore, siteScore, installedScore, text.ToString());
+    }
+
+    /// <summary>The scoring and site rules, quoted from <see cref="ResourceRules"/> so the model never restates them from memory.</summary>
+    private static string Scoring()
+    {
+        static string Points(IReadOnlyDictionary<string, double> scores) =>
+            string.Join(", ", scores.Select(pair => string.Create(CultureInfo.InvariantCulture, $"{pair.Key}={pair.Value:0.#}")));
+        var uncounted = ResourceRules.EquipmentStatuses.Where(status => !ResourceRules.MovableScores.ContainsKey(status));
+        return $"Scoring rules: movable equipment {Points(ResourceRules.MovableScores)} ({string.Join(", ", uncounted)} not counted); "
+            + $"techs {Points(ResourceRules.PersonnelScores)}; fiber sites {Points(ResourceRules.SiteScores)}; permanent installs {Points(ResourceRules.InstallScores)}. "
+            + $"A site is DEGRADED by {string.Join(" or ", ResourceRules.DegradingMovableStatuses)} equipment or a permanent install that is "
+            + $"{string.Join(", ", ResourceRules.DegradingInstallStatuses)}; an operator may also set a site DOWN or DEGRADED, and the more severe status applies.";
     }
 
     private static string Describe(ReadinessScore score) => score.Percent is { } percent

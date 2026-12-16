@@ -153,6 +153,12 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "column cloud_outages.window_start type=DATETIME notnull=0 default=null pk=0",
     ];
 
+    // AddResourceSiteStatusNote: the operator's comment on a Resource Allocation site status.
+    private static readonly string[] ResourceSiteNoteLines =
+    [
+        "column resource_site_statuses.note type=VARCHAR(500) notnull=0 default=null pk=0",
+    ];
+
     private static IReadOnlyList<string> LatestSchema() => SchemaSnapshot.AlembicBaseline()
         .Where(line => !RemovedGmailColumns.Any(column => line.StartsWith($"column system_config.{column} ", StringComparison.Ordinal)))
         .Concat(ResourceManagementLines)
@@ -164,6 +170,7 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         .Concat(SapStatusFeedLines)
         .Concat(UserFavoritesLines)
         .Concat(CloudMaintenanceLines)
+        .Concat(ResourceSiteNoteLines)
         .Order(StringComparer.Ordinal)
         .ToArray();
 
@@ -587,6 +594,27 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         Assert.Equal(1L, Scalar(path, "SELECT count(*) FROM equipment WHERE tech_id = 1"));
         Assert.Throws<SqliteException>(() => Execute(path, "UPDATE personnel SET status = 'ON_SITE' WHERE id = 1"));
         Assert.Throws<SqliteException>(() => Execute(path, "UPDATE personnel SET status = 'RETURNING' WHERE id = 2"));
+    }
+
+    [Fact]
+    public void AddResourceSiteStatusNoteKeepsOperatorStatusesAndDropsDerivedOnes()
+    {
+        var path = NewPath();
+        using (var context = NocIfcDbContext.Create(path))
+        {
+            context.GetService<IMigrator>().Migrate("20261211205500_AddCloudMaintenanceWindow");
+        }
+        Execute(path, """
+            INSERT INTO monitored_locations (id, name, lat, lon, loc_type) VALUES (1, 'Hut A', 34, -92, 'Fiber Hut'), (2, 'Hut B', 34, -92, 'Fiber Hut');
+            INSERT INTO resource_site_statuses (site_id, status, updated_at, updated_by) VALUES
+                (1, 'DOWN', '2026-12-01', 'operator'),
+                (2, 'DEGRADED', '2026-12-01', NULL);
+            """);
+
+        DatabaseMigrator.Migrate(path);
+
+        // A row with no operator was written by the old equipment recompute; status is now derived on read instead.
+        Assert.Equal("1|DOWN|operator|", Scalar(path, "SELECT group_concat(site_id || '|' || status || '|' || updated_by || '|' || COALESCE(note, '')) FROM resource_site_statuses"));
     }
 
     // A database shaped like one Alembic left at 20261125_0025: the baseline schema plus

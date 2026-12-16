@@ -12,15 +12,16 @@ import { Button } from "../../components/ui/Button";
 import { Badge, Notice } from "../../components/ui/Badge";
 import { Dialog } from "../../components/ui/Dialog";
 import { EmptyState, Stat } from "../../components/ui/Data";
-import { Field, Input, Select } from "../../components/ui/Form";
+import { Field, Input, Select, Textarea } from "../../components/ui/Form";
 import type { Tone } from "../../components/ui/tones";
 import { getApiErrorMessage } from "../../utils/api";
 import { cx } from "../../utils/cx";
 import { formatInChicago } from "../../utils/timezone";
 import { toast } from "../../utils/toast";
 import {
-  EQUIPMENT_STATUSES, PERSONNEL_STATUSES, STATUS_LOCATIONS, UNCOUNTED, counted, installReady, SITE_SCORE, SITE_STATUS, byUrgency, percentOf, readiness, readinessTone, equipmentSiteId, equipmentStatus, personnelSiteId, personnelStatus, techContact, useAssign, useSetSiteStatus,
-  type Assignment, type Equipment, type Personnel, type ReadinessCategory, type ReadinessGroup, type ResourceData, type ResourceSite, type SiteStatus,
+  EQUIPMENT_STATUSES, PERSONNEL_STATUSES, SITE_STATUS, byUrgency, readinessTone, equipmentSiteId, equipmentStatus, personnelSiteId, personnelStatus,
+  scoreLabel, statusAllowed, techContact, useAssign, useReadiness, useResourceRules, useSetSiteStatus,
+  type Assignment, type Equipment, type Personnel, type ReadinessScore, type ResourceData, type ResourceRules, type ResourceSite, type SiteStatus,
 } from "./resources";
 
 const ARKANSAS_VIEW: MapViewState = { latitude: 34.85, longitude: -92.4, zoom: 6.7, pitch: 0 };
@@ -37,7 +38,9 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
   const { sites, equipment, personnel, home } = data;
   const [managing, setManaging] = useState<number | null>(null);
   const [hover, setHover] = useState<{ x: number; y: number; lines: string[] } | null>(null);
+  const [statusChange, setStatusChange] = useState<{ item: Equipment; status: string } | null>(null);
   const assign = useAssign();
+  const rules = useResourceRules();
 
   const siteName = (id: number) => sites.find(site => site.id === id)?.name ?? `Site ${id}`;
   // Resources at each fiber site; permanently installed equipment is part of the site, not an assignment.
@@ -90,17 +93,18 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
     }
     return run([returnItem(item, techName)], `${item.name} returned to ${home}`);
   };
-  const setEquipmentStatus = (item: Equipment, status: string) => run([{
+  const setEquipmentStatus = (item: Equipment, status: string, reason: string, after?: () => void) => run([{
     type: "equipment", id: item.id, body: {
-      status, status_description: item.status_description, location_kind: item.location.kind,
+      status, status_description: reason, location_kind: item.location.kind,
       site_id: item.location.kind === "SITE" ? item.location.site_id : null,
       tech_id: item.location.kind === "TECH" ? item.location.tech_id : null,
     },
-  }], `${item.name}: ${equipmentStatus(status).label}`);
+  }], `${item.name}: ${equipmentStatus(status).label}`, after);
+  // Ready needs no reason; any other status asks for one, since the item's old reason described its old status.
   const statusActions = (item: Equipment): Action[] => Object.entries(EQUIPMENT_STATUSES)
-    .filter(([status]) => status !== item.status && (STATUS_LOCATIONS[status].includes(item.location.kind)
-      || status === "MAINTENANCE" && item.is_permanent && item.location.kind === "SITE"))
-    .map(([status, { label }]) => [`Set ${label.toLowerCase()}`, () => setEquipmentStatus(item, status)] as Action);
+    .filter(([status]) => status !== item.status && statusAllowed(rules, status, item.location.kind, item.is_permanent))
+    .map(([status, { label }]) => [`Set ${label.toLowerCase()}`,
+      () => status === "READY" ? setEquipmentStatus(item, status, "") : setStatusChange({ item, status })] as Action);
 
   /** Rows for the techs and equipment at one site, with their action menus; shared by the cards and the site dialog. */
   const siteRows = (id: number, { techs, items }: SiteResources, installed: Equipment[] = []) => {
@@ -166,7 +170,7 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
     const here = resourcesAt(site.id);
     const installed = equipment.filter(item => item.is_permanent && equipmentSiteId(item) === site.id);
     setHover({ x: info.x, y: info.y, lines: [
-      site.name, SITE_STATUS[site.status].label,
+      site.name, SITE_STATUS[site.status].label, site.status_note ? `Comment: ${site.status_note}` : "",
       here.techs.length ? `Techs: ${here.techs.map(tech => `${tech.name} (${personnelStatus(tech.status).label})`).join(", ")}` : "",
       installed.length ? `Permanent installs: ${installed.map(item => `${item.name} (${equipmentStatus(item.status).label})`).join(", ")}` : "",
       here.items.length ? `Equipment: ${here.items.map(item => `${item.name} (${equipmentStatus(item.status).label})`).join(", ")}` : "",
@@ -249,7 +253,7 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
             description={[site.loc_type, site.status_updated_by && `Status set by ${site.status_updated_by}${site.status_updated_at ? ` · ${formatInChicago(site.status_updated_at)}` : ""}`].filter(Boolean).join(" · ")}
             footer={canAllocate && needsClear && <Button icon={CheckCircle2} disabled={assign.isPending} onClick={() => clearSite(managing, site.name, here.techs)}>Clear site</Button>}>
             <div className="grid gap-4">
-              <SiteStatusPicker site={site} canSet={canAllocate} />
+              <SiteStatusPicker key={[site.status, site.manual_status, site.status_note, site.status_updated_at].join("|")} site={site} canSet={canAllocate} degrading={[...installed, ...here.items].filter(item => degrades(rules, item))} />
               <div>
                 <h3 className="mb-1 text-[10px] font-semibold tracking-[.1em] text-fg-muted uppercase">Resources here</h3>
                 {here.techs.length + here.items.length + installed.length === 0
@@ -266,6 +270,8 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
           </Dialog>
         );
       })()}
+      {statusChange && <StatusReasonDialog {...statusChange} pending={assign.isPending} onClose={() => setStatusChange(null)}
+        onSave={reason => setEquipmentStatus(statusChange.item, statusChange.status, reason, () => setStatusChange(null))} />}
     </div>
   );
 }
@@ -343,20 +349,96 @@ function AllocateForm({ data, target, assign, pending, onAllocated }: AllocatePr
   );
 }
 
-/** Displays the site's single status; allocators can change it manually. */
-function SiteStatusPicker({ site, canSet }: { site: ResourceSite; canSet: boolean }) {
-  const setStatus = useSetSiteStatus();
-  const current = SITE_STATUS[site.status];
-  if (!canSet) return <div><Badge tone={current.tone}>{current.label}</Badge></div>;
+/** Asks why an item is getting a status other than Ready; the server requires that reason. */
+function StatusReasonDialog({ item, status, pending, onClose, onSave }: {
+  item: Equipment; status: string; pending: boolean; onClose: () => void; onSave: (reason: string) => void;
+}) {
+  const [reason, setReason] = useState("");
+  const label = equipmentStatus(status).label;
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (reason.trim()) onSave(reason.trim());
+  };
   return (
-    <div role="radiogroup" aria-label="Site status" className="flex flex-wrap gap-2">
-      {(Object.entries(SITE_STATUS) as [SiteStatus, typeof current][]).map(([status, { label, swatch }]) => (
-        <Button key={status} size="sm" role="radio" aria-checked={site.status === status} variant={site.status === status ? "primary" : "secondary"}
-          disabled={setStatus.isPending} onClick={() => site.status !== status && setStatus.mutate({ id: site.id, status })}>
-          <span className="size-2.5 rounded-full border border-white/70" style={{ background: swatch }} aria-hidden />{label}
-        </Button>
-      ))}
+    <Dialog open onClose={onClose} title={`Set ${item.name} to ${label}`} description={item.status_description ? `Current reason: ${item.status_description}` : undefined}>
+      <form onSubmit={submit} className="grid gap-4">
+        <Field label="Reason" required hint="Saved as the equipment's status description.">
+          <Textarea autoFocus rows={3} maxLength={4000} value={reason} onChange={event => setReason(event.target.value)} />
+        </Field>
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button type="submit" icon={Check} disabled={!reason.trim() || pending}>Set {label.toLowerCase()}</Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/** Whether this item degrades the site it is at, by the server's rules. */
+const degrades = (rules: ResourceRules | undefined, item: Equipment) =>
+  !!rules && (item.is_permanent ? rules.degrading_install_statuses : rules.degrading_movable_statuses).includes(item.status);
+
+/**
+ * The site's status and why. Allocators set the operator's status with an optional comment (for example, degraded for a
+ * reason outside our equipment); the site shows the more severe of that and what its equipment implies.
+ */
+/** Site statuses, most severe first. */
+const SITE_ORDER = Object.keys(SITE_STATUS) as SiteStatus[];
+
+function SiteStatusPicker({ site, canSet, degrading }: { site: ResourceSite; canSet: boolean; degrading: Equipment[] }) {
+  const setStatus = useSetSiteStatus();
+  const rules = useResourceRules();
+  // The buttons show the site's status; equipment can hold it worse than the allocator's, so milder choices are disabled.
+  const [status, setChoice] = useState<SiteStatus>(site.status);
+  const [note, setNote] = useState(site.status_note ?? "");
+  const current = SITE_STATUS[site.status];
+  const changed = status !== site.status || note.trim() !== (site.status_note ?? "");
+  const held = site.equipment_status !== "GOOD";
+  const severity = (value: SiteStatus) => SITE_ORDER.indexOf(value);
+  const equipmentNote = held && (
+    <p className="text-[11px] text-fg-secondary">
+      Equipment here keeps this site {SITE_STATUS[site.equipment_status].label.replace("Site ", "")} or worse until it is fixed:{" "}
+      {degrading.map(item => `${item.name} (${[equipmentStatus(item.status).label, item.status_description].filter(Boolean).join(": ")})`).join("; ")}.
+    </p>
+  );
+  const save = (event: FormEvent) => {
+    event.preventDefault();
+    setStatus.mutate({ id: site.id, status, note: note.trim() });
+  };
+  if (!canSet) return (
+    <div className="grid gap-1">
+      <div><Badge tone={current.tone}>{current.label}</Badge></div>
+      {site.status_note && <p className="text-xs text-fg-secondary">{site.status_note}</p>}
+      {equipmentNote}
     </div>
+  );
+  return (
+    <form onSubmit={save} className="grid gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs text-fg-muted">Shows</span><Badge tone={current.tone}>{current.label}</Badge>
+      </div>
+      {equipmentNote}
+      <div role="radiogroup" aria-label="Operator status" className="flex flex-wrap gap-2">
+        {(Object.entries(SITE_STATUS) as [SiteStatus, typeof current][]).map(([value, { label, swatch }]) => (
+          <Button key={value} type="button" size="sm" role="radio" aria-checked={status === value} variant={status === value ? "primary" : "secondary"}
+            disabled={setStatus.isPending || severity(value) > severity(site.equipment_status)} onClick={() => setChoice(value)}>
+            <span className="size-2.5 rounded-full border border-white/70" style={{ background: swatch }} aria-hidden />{label}
+          </Button>
+        ))}
+      </div>
+      <Field label="Comment" hint="Optional: why the site has this status, such as a cause outside our equipment.">
+        <Textarea rows={2} maxLength={rules?.max_site_note_length ?? 500} value={note} onChange={event => setNote(event.target.value)} className="min-h-0" />
+      </Field>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="submit" size="sm" icon={Check} disabled={!changed || setStatus.isPending}>Save status</Button>
+        {/* While equipment holds the site, Site good is disabled, so this is how an allocator's own status is cleared. */}
+        {held && site.manual_status !== "GOOD" && (
+          <Button size="sm" variant="ghost" disabled={setStatus.isPending} onClick={() => setStatus.mutate({ id: site.id, status: "GOOD", note: "" })}>
+            Clear allocator status ({SITE_STATUS[site.manual_status].label.toLowerCase()})
+          </Button>
+        )}
+      </div>
+    </form>
   );
 }
 
@@ -551,32 +633,43 @@ function RowMenu({ label, actions, disabled }: { label: string; actions: Action[
   );
 }
 
-type Breakdown = ReadinessGroup["key"] | "equipment" | "personnel";
+type Breakdown = "deployable" | "site" | "equipment" | "personnel";
+type CategoryKey = "equipment" | "personnel" | "sites" | "installed";
+const CATEGORY_LABELS: Record<CategoryKey, string> = { equipment: "Ready equipment", personnel: "Personnel", sites: "Site status", installed: "Equipment status" };
+/** The two pooled groups and the categories each pools; the scores themselves come from the server. */
+const GROUPS: Record<"deployable" | "site", { label: string; categories: CategoryKey[] }> = {
+  deployable: { label: "Deployable readiness", categories: ["equipment", "personnel"] },
+  site: { label: "Overall site readiness", categories: ["sites", "installed"] },
+};
+const percentText = (score: ReadinessScore | undefined) => score?.percent == null ? "—" : `${score.percent}%`;
+/** Status labels as prose: "Deployed, Maintenance, or Failed". */
+const list = (values: string[]) => {
+  const labels = values.map(value => equipmentStatus(value).label);
+  return labels.length < 2 ? labels.join("") : `${labels.slice(0, -1).join(", ")}${labels.length > 2 ? "," : ""} or ${labels[labels.length - 1]}`;
+};
 
-/** Preparedness at a glance. Every card opens a breakdown; see `readiness()` for the scoring. */
+/** Preparedness at a glance, scored on the server. Every card opens a breakdown. */
 function Preparedness({ data }: { data: ResourceData }) {
   const { equipment, personnel } = data;
   const [breakdown, setBreakdown] = useState<Breakdown | null>(null);
-  const movable = equipment.filter(counted);
-  const count = <T,>(list: T[], test: (item: T) => boolean) => list.filter(test).length;
-  const failed = count(equipment, item => !item.is_permanent && item.status === "FAILED");
-  const unavailable = count(equipment, item => item.status === "UNAVAILABLE");
-  const scores = readiness(data);
-  const techs = scores.categories.find(category => category.key === "personnel")!;
-  const techPercent = percentOf(techs.points, techs.total);
-  const dash = data.loading;
-  const groupHint = (group: ReadinessGroup) => group.categories.map(category => `${category.label.split(" ")[0]} ${percentOf(category.points, category.total) ?? "—"}%`).join(" · ");
+  const scores = useReadiness(data);
+  const movable = equipment.filter(item => !item.is_permanent);
+  const count = <T,>(items: T[], test: (item: T) => boolean) => items.filter(test).length;
+  const failed = count(movable, item => item.status === "FAILED");
+  const unavailable = count(movable, item => item.status === "UNAVAILABLE");
+  const dash = data.loading || !scores;
+  const groupHint = (key: "deployable" | "site") => GROUPS[key].categories.map(category => `${CATEGORY_LABELS[category].split(" ")[0]} ${percentText(scores?.[category])}`).join(" · ");
 
   const figures: { key: Breakdown; label: string; value: string; hint: string; tone: Tone; icon: LucideIcon }[] = [
-    { key: "deployable", label: "Deployable readiness", value: scores.deployable.percent == null ? "—" : `${scores.deployable.percent}%`, icon: Gauge,
-      tone: readinessTone(scores.deployable.percent), hint: groupHint(scores.deployable) },
-    { key: "site", label: "Overall site readiness", value: scores.site.percent == null ? "—" : `${scores.site.percent}%`, icon: MapPin,
-      tone: readinessTone(scores.site.percent), hint: groupHint(scores.site) },
-    { key: "equipment", label: "Equipment ready", value: `${count(movable, item => item.status === "READY")} / ${movable.length}`, icon: Activity, tone: "neutral",
+    { key: "deployable", label: "Deployable readiness", value: percentText(scores?.deployable), icon: Gauge,
+      tone: readinessTone(scores?.deployable.percent ?? null), hint: groupHint("deployable") },
+    { key: "site", label: "Overall site readiness", value: percentText(scores?.site), icon: MapPin,
+      tone: readinessTone(scores?.site.percent ?? null), hint: groupHint("site") },
+    { key: "equipment", label: "Equipment ready", value: `${scores?.equipment.points ?? 0} / ${scores?.equipment.total ?? 0}`, icon: Activity, tone: "neutral",
       hint: `${count(movable, item => item.status === "DEPLOYED")} deployed · ${count(movable, item => item.status === "MAINTENANCE")} maint.`
         + (failed + unavailable ? ` · ${failed} failed · ${unavailable} unavail. not counted` : "") },
-    { key: "personnel", label: "Tech readiness", value: techPercent == null ? "—" : `${techPercent}%`, icon: HardHat, tone: readinessTone(techPercent),
-      hint: `${techs.points} of ${techs.total} weighted points · ${count(personnel, t => t.status === "AVAILABLE")} available · ${count(personnel, t => t.status === "EN_ROUTE")} en route · ${count(personnel, t => t.status === "COMMITTED")} committed · ${count(personnel, t => t.status === "OFF_DUTY")} off duty` },
+    { key: "personnel", label: "Tech readiness", value: percentText(scores?.personnel), icon: HardHat, tone: readinessTone(scores?.personnel.percent ?? null),
+      hint: `${scores?.personnel.points ?? 0} of ${scores?.personnel.total ?? 0} weighted points · ${count(personnel, t => t.status === "AVAILABLE")} available · ${count(personnel, t => t.status === "EN_ROUTE")} en route · ${count(personnel, t => t.status === "COMMITTED")} committed · ${count(personnel, t => t.status === "OFF_DUTY")} off duty` },
   ];
 
   return (
@@ -590,7 +683,7 @@ function Preparedness({ data }: { data: ResourceData }) {
           </button>
         ))}
       </section>
-      {breakdown && <ReadinessDialog data={data} focus={breakdown} onClose={() => setBreakdown(null)} />}
+      {breakdown && scores && <ReadinessDialog data={data} scores={scores} focus={breakdown} onClose={() => setBreakdown(null)} />}
     </>
   );
 }
@@ -603,45 +696,51 @@ const BREAKDOWN_TITLES: Record<Breakdown, string> = {
   deployable: "Deployable readiness", site: "Overall site readiness", equipment: "Equipment readiness", personnel: "Tech readiness",
 };
 
-/** A readiness breakdown: Deployable and Site show their combined score and categories; the other cards show their own category. */
-function ReadinessDialog({ data, focus, onClose }: { data: ResourceData; focus: Breakdown; onClose: () => void }) {
-  const scores = readiness(data);
-  const group = focus === "deployable" || focus === "site" ? scores[focus] : null;
+/**
+ * A readiness breakdown: Deployable and Site show their combined score and categories; the other cards show their own
+ * category. Scores come from the server and every "Scores" cell and explanation from its rules.
+ */
+function ReadinessDialog({ data, scores, focus, onClose }: { data: ResourceData; scores: NonNullable<ReturnType<typeof useReadiness>>; focus: Breakdown; onClose: () => void }) {
+  const rules = useResourceRules();
+  if (!rules) return null;
+  const group = focus === "deployable" || focus === "site" ? { key: focus, ...GROUPS[focus], score: scores[focus] } : null;
   const movable = data.equipment.filter(item => !item.is_permanent);
-  const pool = movable.filter(counted);
+  const pool = movable.filter(item => item.status in rules.movable_scores);
   const installs = data.equipment.filter(item => item.is_permanent);
-  const tally = <T,>(list: T[], test: (item: T) => boolean) => list.filter(test).length;
-  const byKey = Object.fromEntries(scores.categories.map(category => [category.key, category])) as Record<ReadinessCategory["key"], ReadinessCategory>;
+  const installNotReady = (status: string) => (rules.install_scores[status] ?? 0) < 1;
+  const tally = <T,>(items: T[], test: (item: T) => boolean) => items.filter(test).length;
   const pts = (value: number) => Number.isInteger(value) ? String(value) : value.toFixed(1);
-  const show = (key: ReadinessCategory["key"]) => focus === key || !!group?.categories.some(category => category.key === key);
+  const show = (key: CategoryKey) => focus === key || !!group?.categories.includes(key);
   const covered = coveredSites(data);
   const notGood = data.sites.filter(site => site.status !== "GOOD").sort(byUrgency);
   const deployed = movable.filter(item => item.status === "DEPLOYED");
   const techOrder = [...data.personnel].sort((a, b) => TECH_ORDER.indexOf(a.status) - TECH_ORDER.indexOf(b.status) || a.name.localeCompare(b.name));
+  const uncounted = Object.keys(EQUIPMENT_STATUSES).filter(status => !(status in rules.movable_scores));
+  const siteRule = `A site shows the more severe of its operator status and its equipment. ${list(rules.degrading_movable_statuses)} equipment or a permanent install in ${list(rules.degrading_install_statuses)} status degrades it.`;
   const description = focus === "deployable"
-    ? "Every movable equipment item except Unavailable and every tech (off duty included) counts once. Ready equipment and available techs score 100%; deployed, in-maintenance, and failed movable equipment score 0%; en-route techs score 50%."
-    : focus === "site" ? "Overall site readiness uses each site's status and permanent installs. Sites score 100% good, 50% degraded, 0% down; permanent installs score 100% only when Ready. Deployed permanent installs are in use, score 0%, and degrade their site."
-    : focus === "equipment" ? "Movable equipment scores 100% when Ready; deployed, in-maintenance, and failed items score 0%. Unavailable items with an outside custodian are not counted."
-    : "Every tech counts, off duty included: Available scores 100%, En route 50%, and Committed and Off duty 0%.";
+    ? `Every movable equipment item${uncounted.length ? ` except ${list(uncounted)} items` : ""} and every tech (off duty included) counts once, scored as shown below.`
+    : focus === "site" ? `Overall site readiness pools each fiber site's status and every permanent install, scored as shown below. ${siteRule}`
+    : focus === "equipment" ? `Movable equipment, scored as shown below.${uncounted.length ? ` ${list(uncounted)} items (with an outside custodian) are not counted.` : ""}`
+    : "Every tech counts, off duty included, scored as shown below.";
 
   return (
     <Dialog open onClose={onClose} size="lg" title={BREAKDOWN_TITLES[focus]} description={description}>
       <div className="grid gap-5">
         {group && (
           <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
-            <Stat label={group.label} value={group.percent == null ? "—" : `${group.percent}%`} tone={readinessTone(group.percent)}
-              hint={`${pts(group.points)} of ${group.total} points`} />
-            {group.categories.map(category => (
-              <Stat key={category.key} label={category.label} value={`${percentOf(category.points, category.total) ?? "—"}%`} tone={readinessTone(percentOf(category.points, category.total))}
-                hint={`${pts(category.points)} / ${category.total} · ${group.total ? Math.round((100 * category.total) / group.total) : 0}% of items`} />
+            <Stat label={group.label} value={percentText(group.score)} tone={readinessTone(group.score.percent)}
+              hint={`${pts(group.score.points)} of ${group.score.total} points`} />
+            {group.categories.map(key => (
+              <Stat key={key} label={CATEGORY_LABELS[key]} value={percentText(scores[key])} tone={readinessTone(scores[key].percent)}
+                hint={`${pts(scores[key].points)} / ${scores[key].total} · ${group.score.total ? Math.round((100 * scores[key].total) / group.score.total) : 0}% of items`} />
             ))}
           </div>
         )}
 
         {show("equipment") && (
-          <BreakdownSection category={byKey.equipment} note={`Movable items only; ${installs.length} permanent install(s) count toward site readiness. FAILED items count at 0; UNAVAILABLE items are excluded.`}
+          <BreakdownSection label={CATEGORY_LABELS.equipment} score={scores.equipment} note={`Movable items only; ${installs.length} permanent install(s) count toward site readiness.`}
             rows={Object.entries(EQUIPMENT_STATUSES).map(([status, { label, tone }]) => ({ label, tone, value: tally(movable, item => item.status === status),
-              score: UNCOUNTED.includes(status) ? "Not counted" : status === "READY" ? "100%" : "0%" }))}
+              score: scoreLabel(rules.movable_scores, status) }))}
             extra={<>
               <ul className="grid gap-1 text-[11px] text-fg-secondary sm:grid-cols-3">
                 {data.categories.map(({ key, label }) => {
@@ -656,27 +755,26 @@ function ReadinessDialog({ data, focus, onClose }: { data: ResourceData; focus: 
         )}
 
         {show("personnel") && (
-          <BreakdownSection category={byKey.personnel}
-            rows={Object.entries(PERSONNEL_STATUSES).map(([status, { label, tone }]) => ({ label, tone, value: tally(data.personnel, tech => tech.status === status), score: status === "AVAILABLE" ? "100%" : status === "EN_ROUTE" ? "50%" : "0%" }))}
+          <BreakdownSection label={CATEGORY_LABELS.personnel} score={scores.personnel}
+            rows={Object.entries(PERSONNEL_STATUSES).map(([status, { label, tone }]) => ({ label, tone, value: tally(data.personnel, tech => tech.status === status), score: scoreLabel(rules.personnel_scores, status) }))}
             extra={focus === "personnel" && <BreakdownList title="Techs" empty="No techs recorded."
               items={techOrder.map(tech => ({ key: tech.id, name: tech.name, detail: `${personnelStatus(tech.status).label} · ${tech.site_name}` }))} />} />
         )}
 
         {show("sites") && (
-          <BreakdownSection category={byKey.sites}
-            rows={(Object.entries(SITE_STATUS) as [SiteStatus, (typeof SITE_STATUS)[SiteStatus]][]).map(([status, { label, tone }]) => ({ label, tone, value: tally(data.sites, site => site.status === status), score: `${SITE_SCORE[status] * 100}%` }))}
+          <BreakdownSection label={CATEGORY_LABELS.sites} score={scores.sites}
+            rows={(Object.entries(SITE_STATUS) as [SiteStatus, (typeof SITE_STATUS)[SiteStatus]][]).map(([status, { label, tone }]) => ({ label, tone, value: tally(data.sites, site => site.status === status), score: scoreLabel(rules.site_scores, status) }))}
             extra={<BreakdownList title="Down and degraded" empty="Every fiber site is good."
               items={notGood.map(site => ({ key: site.id, name: site.name, swatch: SITE_STATUS[site.status].swatch,
-                detail: `${SITE_STATUS[site.status].label}${covered.has(site.id) ? "" : " · no resources assigned"}` }))} />} />
+                detail: [SITE_STATUS[site.status].label, site.manual_status !== "GOOD" && site.status_note, covered.has(site.id) ? "" : "no resources assigned"].filter(Boolean).join(" · ") }))} />} />
         )}
 
         {show("installed") && (
-          <BreakdownSection category={byKey.installed}
-            note="Permanent installs only; READY scores 100%. DEPLOYED means in use and scores 0%; movable equipment is under Deployable readiness."
-            rows={Object.entries(EQUIPMENT_STATUSES).filter(([status]) => status !== "UNAVAILABLE")
-              .map(([status, { label, tone }]) => ({ label, tone, value: tally(installs, item => item.status === status), score: installReady(status) ? "100%" : "0%" }))}
+          <BreakdownSection label={CATEGORY_LABELS.installed} score={scores.installed}
+            note={`Permanent installs only; movable equipment is under Deployable readiness. An install in ${list(rules.degrading_install_statuses)} status also degrades its site.`}
+            rows={rules.install_statuses.map(status => ({ ...equipmentStatus(status), value: tally(installs, item => item.status === status), score: scoreLabel(rules.install_scores, status) }))}
             extra={<BreakdownList title="Not ready" empty="Every permanent install is ready."
-              items={installs.filter(item => !installReady(item.status)).map(item => ({ key: item.id, name: item.name, detail: `${equipmentStatus(item.status).label} · ${item.location.site_name ?? item.location.label}` }))} />} />
+              items={installs.filter(item => installNotReady(item.status)).map(item => ({ key: item.id, name: item.name, detail: `${equipmentStatus(item.status).label} · ${item.location.site_name ?? item.location.label}` }))} />} />
         )}
       </div>
     </Dialog>
@@ -703,15 +801,15 @@ function BreakdownList({ title, empty, items }: { title: string; empty: string; 
   );
 }
 
-function BreakdownSection({ category, rows, note, extra }: {
-  category: ReadinessCategory; rows: { label: string; tone: Tone; value: number; score: string }[]; note?: string; extra?: ReactNode;
+function BreakdownSection({ label, score, rows, note, extra }: {
+  label: string; score: ReadinessScore; rows: { label: string; tone: Tone; value: number; score: string }[]; note?: string; extra?: ReactNode;
 }) {
-  const percent = percentOf(category.points, category.total);
+  const percent = score.percent;
   return (
-    <section aria-label={category.label} className="grid gap-2 border-t border-line pt-4">
+    <section aria-label={label} className="grid gap-2 border-t border-line pt-4">
       <div className="flex items-baseline justify-between gap-3">
-        <h3 className="text-xs font-semibold text-fg">{category.label}</h3>
-        <span className="text-[11px] text-fg-muted tabular-nums">{percent ?? "—"}% · {Number.isInteger(category.points) ? category.points : category.points.toFixed(1)} of {category.total}</span>
+        <h3 className="text-xs font-semibold text-fg">{label}</h3>
+        <span className="text-[11px] text-fg-muted tabular-nums">{percent ?? "—"}% · {Number.isInteger(score.points) ? score.points : score.points.toFixed(1)} of {score.total}</span>
       </div>
       <div className="h-1.5 overflow-hidden rounded-full bg-surface-raised" aria-hidden>
         <div className="h-full bg-accent-cyan" style={{ width: `${percent ?? 0}%` }} />

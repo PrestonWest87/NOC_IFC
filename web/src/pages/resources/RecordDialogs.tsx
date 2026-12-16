@@ -8,7 +8,7 @@ import { Checkbox, Field, Input, Select, Textarea } from "../../components/ui/Fo
 import api, { getApiErrorMessage } from "../../utils/api";
 import { toast } from "../../utils/toast";
 import {
-  EQUIPMENT_KEY, EQUIPMENT_STATUSES, PERSONNEL_KEY, PERSONNEL_STATUSES, SITES_KEY, STATUS_LOCATIONS, locationKinds,
+  EQUIPMENT_KEY, EQUIPMENT_STATUSES, PERSONNEL_KEY, PERSONNEL_STATUSES, SITES_KEY, locationKinds, statusAllowed, useResourceRules,
   type Equipment, type EquipmentCategory, type Personnel, type ResourceSite,
 } from "./resources";
 
@@ -76,11 +76,14 @@ export function EquipmentDialog({ item, categories, sites, techs, home, onClose 
   const save = useSave("/resources/equipment", "Equipment", [EQUIPMENT_KEY, SITES_KEY], onClose);
   const set = (key: keyof typeof form) => (value: string) => setForm(current => ({ ...current, [key]: value }));
   const isPermanent = permanent && form.location_kind === "SITE";
-  // Permanently installed equipment is serviced in place, so MAINTENANCE is also allowed there.
-  const allowedKinds = STATUS_LOCATIONS[form.status];
-  const locationError = allowedKinds.includes(form.location_kind) || (form.status === "MAINTENANCE" && isPermanent) ? "" :
+  // The server's rules; until they load nothing is flagged and the server still validates the save.
+  const rules = useResourceRules();
+  const allowedKinds = rules?.status_locations[form.status] ?? [];
+  const installable = !!rules?.install_statuses.includes(form.status) && !allowedKinds.includes("SITE");
+  const locationError = !rules || statusAllowed(rules, form.status, form.location_kind, isPermanent) ? "" :
+    isPermanent && !rules.install_statuses.includes(form.status) ? `A permanent install cannot be ${EQUIPMENT_STATUSES[form.status].label.toLowerCase()}.` :
     `${EQUIPMENT_STATUSES[form.status].label} equipment must be ${allowedKinds.map(kind => kinds[kind].toLowerCase()).join(" or ")}`
-    + (form.status === "MAINTENANCE" ? ", or permanently installed at its site." : ".");
+    + (installable ? ", or permanently installed at its site." : ".");
 
   const local: Errors = {};
   if (!form.name.trim()) local.name = "Enter a name.";

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api, { getApiErrorMessage } from "../../utils/api";
 import { csvSafe, downloadCsv } from "../../utils/csv";
 import { toast } from "../../utils/toast";
@@ -16,10 +16,15 @@ export type Personnel = {
   id: number; name: string; email: string | null; phone: string | null; status: string; site_kind: string;
   site_id: number | null; site_name: string; updated_at: string; updated_by: string | null;
 };
-/** A fiber site with one Resource Allocation status; manually saved overrides are recalculated after equipment changes. */
+/**
+ * A fiber site. `status` is the more severe of the operator's `manual_status` (GOOD when none) and the `equipment_status`
+ * the server derives from the equipment there; equipment never clears an operator's status. `status_note` is the
+ * operator's comment.
+ */
 export type ResourceSite = {
   id: number; name: string; lat: number | null; lon: number | null; loc_type: string | null;
-  status: SiteStatus; status_updated_at: string | null; status_updated_by: string | null;
+  status: SiteStatus; manual_status: SiteStatus; equipment_status: SiteStatus; status_note: string | null;
+  status_updated_at: string | null; status_updated_by: string | null;
 };
 export type SiteStatus = "DOWN" | "DEGRADED" | "GOOD";
 type HomeBase = { site_id: number | null; name: string };
@@ -39,38 +44,40 @@ const STATUS_ORDER = Object.keys(SITE_STATUS) as SiteStatus[];
 export const byUrgency = (a: ResourceSite, b: ResourceSite) =>
   STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) || a.name.localeCompare(b.name);
 
-/** Readiness points a fiber site contributes: green 100%, yellow 50%, red 0%. */
-export const SITE_SCORE: Record<SiteStatus, number> = { DOWN: 0, DEGRADED: 0.5, GOOD: 1 };
-
-export type ReadinessCategory = { key: "equipment" | "personnel" | "sites" | "installed"; label: string; points: number; total: number };
-export type ReadinessGroup = { key: "deployable" | "site"; label: string; categories: ReadinessCategory[]; points: number; total: number; percent: number | null };
-/** Permanent install readiness: READY scores 100%; DEPLOYED is in use but scores 0%. */
-export const installReady = (status: string) => status === "READY";
 /**
- * Two pooled ("cumulative") readiness scores, matching ResourceReadiness on the server. Deployable: movable equipment
- * (READY 1; DEPLOYED, MAINTENANCE, and FAILED 0; UNAVAILABLE excluded) and every tech (Available 1, En route 0.5, otherwise 0).
- * Overall site readiness: site status (GOOD 1, DEGRADED 0.5, DOWN 0) and permanent installs (READY 1; other statuses 0).
- * FAILED equipment or a deployed permanent install degrades an otherwise-good site. Percent = points ÷ items, or null with nothing to count.
+ * Resource Allocation rules from the server (ResourceRules), the UI's only copy: where each equipment status may be, what
+ * each status scores, and which statuses degrade a site. A status missing from `movable_scores` is not counted.
  */
-export function readiness({ equipment, personnel, sites }: { equipment: Equipment[]; personnel: Personnel[]; sites: ResourceSite[] }) {
-  const movable = equipment.filter(counted);
-  const installs = equipment.filter(item => item.is_permanent);
-  const equipmentScore: ReadinessCategory = { key: "equipment", label: "Ready equipment", points: movable.filter(item => item.status === "READY").length, total: movable.length };
-  const personnelScore: ReadinessCategory = { key: "personnel", label: "Personnel", points: personnel.reduce((sum, tech) => sum + (tech.status === "AVAILABLE" ? 1 : tech.status === "EN_ROUTE" ? 0.5 : 0), 0), total: personnel.length };
-  const siteScore: ReadinessCategory = { key: "sites", label: "Site status", points: sites.reduce((sum, site) => sum + SITE_SCORE[site.status], 0), total: sites.length };
-  const installedScore: ReadinessCategory = { key: "installed", label: "Equipment status", points: installs.filter(item => installReady(item.status)).length, total: installs.length };
-  const group = (key: ReadinessGroup["key"], label: string, categories: ReadinessCategory[]): ReadinessGroup => {
-    const points = categories.reduce((sum, category) => sum + category.points, 0);
-    const total = categories.reduce((sum, category) => sum + category.total, 0);
-    return { key, label, categories, points, total, percent: percentOf(points, total) };
-  };
-  return {
-    deployable: group("deployable", "Deployable readiness", [equipmentScore, personnelScore]),
-    site: group("site", "Overall site readiness", [siteScore, installedScore]),
-    categories: [equipmentScore, personnelScore, siteScore, installedScore],
-  };
+export type ResourceRules = {
+  site_statuses: SiteStatus[]; status_locations: Record<string, string[]>; install_statuses: string[];
+  movable_scores: Record<string, number>; install_scores: Record<string, number>; personnel_scores: Record<string, number>;
+  site_scores: Record<SiteStatus, number>; degrading_movable_statuses: string[]; degrading_install_statuses: string[];
+  max_site_note_length: number;
+};
+export function useResourceRules() {
+  return useQuery({ queryKey: ["resources-rules"], queryFn: () => api.get<ResourceRules>("/resources/rules").then(r => r.data), staleTime: Infinity }).data;
 }
-export const percentOf = (points: number, total: number) => total ? Math.round((100 * points) / total) : null;
+/** Whether equipment may have this status at this location kind; false until the rules load. */
+export const statusAllowed = (rules: ResourceRules | undefined, status: string, kind: string, permanent: boolean) =>
+  !!rules && (permanent ? kind === "SITE" && rules.install_statuses.includes(status) : !!rules.status_locations[status]?.includes(kind));
+/** A score as the breakdown tables show it: "100%", "50%", or "Not counted" when the status has no score. */
+export const scoreLabel = (scores: Record<string, number>, status: string) => status in scores ? `${Math.round(scores[status] * 100)}%` : "Not counted";
+
+export type ReadinessScore = { points: number; total: number; percent: number | null };
+/** Readiness computed on the server (GET /resources/readiness): two pooled groups and the four categories they pool. */
+export type Readiness = Record<"deployable" | "site" | "equipment" | "personnel" | "sites" | "installed", ReadinessScore>;
+/**
+ * Board readiness. The key carries the records' fetch times so the scores refetch whenever the board's sites, equipment,
+ * or techs do (after an edit or a poll) and never disagree with what the board shows.
+ */
+export function useReadiness(data: ResourceData) {
+  return useQuery({
+    queryKey: ["resources-readiness", data.updatedAt],
+    queryFn: () => api.get<Readiness>("/resources/readiness").then(r => r.data),
+    placeholderData: keepPreviousData,
+  }).data;
+}
+
 export const readinessTone = (percent: number | null): Tone => percent == null ? "neutral" : percent >= 60 ? "success" : percent >= 30 ? "alert" : "danger";
 
 /** An administrator-managed equipment type (Administration → Facilities & sites). Equipment stores the key. */
@@ -83,10 +90,6 @@ export const EQUIPMENT_STATUSES: Record<string, { label: string; tone: Tone }> =
   FAILED: { label: "Failed", tone: "danger" },
   UNAVAILABLE: { label: "Unavailable", tone: "neutral" },
 };
-/** FAILED scores 0; UNAVAILABLE is held by an outside custodian and excluded from deployable readiness. */
-export const UNCOUNTED = ["UNAVAILABLE"];
-/** Deployable scoring counts movable equipment except Unavailable; Failed items are included at 0, like the server. */
-export const counted = (item: Equipment) => !item.is_permanent && !UNCOUNTED.includes(item.status);
 export const PERSONNEL_STATUSES: Record<string, { label: string; tone: Tone }> = {
   AVAILABLE: { label: "Available", tone: "success" },
   EN_ROUTE: { label: "En route", tone: "accent" },
@@ -99,12 +102,6 @@ export const personnelStatus = (status: string) => PERSONNEL_STATUSES[status] ??
 /** CAMPUS is the configured home base (a monitored site, or LR Campus when none is set). */
 export const locationKinds = (home: string): Record<string, string> =>
   ({ CAMPUS: `Home base (${home})`, SITE: "Monitored site", TECH: "With a tech", OFFSITE: "Offsite" });
-/** Mirrors the server rules in ResourceCommands; the server stays authoritative. READY goes anywhere. */
-export const STATUS_LOCATIONS: Record<string, string[]> = {
-  READY: ["CAMPUS", "SITE", "TECH", "OFFSITE"],
-  DEPLOYED: ["SITE", "TECH"], MAINTENANCE: ["CAMPUS", "OFFSITE"],
-  FAILED: ["CAMPUS", "SITE", "TECH", "OFFSITE"], UNAVAILABLE: ["OFFSITE"],
-};
 
 /** Fiber site a tech or equipment item is at (a tech's site for equipment they carry); null when at the home base or offsite. */
 export const equipmentSiteId = (item: Equipment) => item.location.site_kind === "SITE" ? item.location.site_id : null;
@@ -131,16 +128,18 @@ export function useResourceData() {
     /** Type label by key, in admin list order; an unknown key falls back to itself where it is read. */
     categoryLabels: Object.fromEntries((categories.data ?? []).map(category => [category.key, category.label])) as Record<string, string>,
     loading: sites.isPending || equipment.isPending || personnel.isPending,
+    updatedAt: Math.max(sites.dataUpdatedAt, equipment.dataUpdatedAt, personnel.dataUpdatedAt),
     failed: [sites, equipment, personnel, categories].find(query => query.isError),
   };
 }
 export type ResourceData = ReturnType<typeof useResourceData>;
 
-/** Set a site's Resource Allocation status; the site list refreshes afterwards. */
+/** Set the operator's status and comment for a site; the site list refreshes afterwards. */
 export function useSetSiteStatus() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, status }: { id: number; status: SiteStatus }) => api.put<ResourceSite>(`/resources/sites/${id}/status`, { status }).then(r => r.data),
+    mutationFn: ({ id, status, note }: { id: number; status: SiteStatus; note: string }) =>
+      api.put<ResourceSite>(`/resources/sites/${id}/status`, { status, note }).then(r => r.data),
     onSuccess: site => toast({ tone: "success", title: `${site.name}: ${SITE_STATUS[site.status].label}` }),
     onError: error => toast({ tone: "danger", title: "Status not saved", message: getApiErrorMessage(error, "The site status could not be saved.") }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: SITES_KEY }),

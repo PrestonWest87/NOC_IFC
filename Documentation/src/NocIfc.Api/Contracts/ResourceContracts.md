@@ -15,8 +15,10 @@ Responses take the current `HomeBase`, because `CAMPUS` means the home base.
 - `PersonnelResponse` carries `email` and `phone` (either may be null).
 - `ResourceImportResponse` is `{imported_rows, added, updated}`.
 - `HomeBaseResponse` is `{site_id, name}`.
-- `ResourceSiteResponse.From(ResourceSiteEntry)` is `{id, name, lat, lon, loc_type, status, status_updated_at, status_updated_by}`. `status` is the one current `DOWN`, `GOOD`, or `DEGRADED` value; `status_updated_by` is null when equipment changes have recomputed it automatically. It carries no AIOps data.
+- `ResourceSiteResponse.From(ResourceSiteEntry)` is `{id, name, lat, lon, loc_type, status, manual_status, equipment_status, status_note, status_updated_at, status_updated_by}`. `status` is the more severe of `manual_status` (the operator's, `GOOD` when none) and `equipment_status` (derived from the equipment there); `status_note` and `status_updated_*` describe the operator's last change. It carries no AIOps data.
+- `ResourceReadinessResponse` is `{deployable, site, equipment, personnel, sites, installed}`, each `{points, total, percent}` (`ReadinessScoreResponse`).
+- `ResourceRulesResponse.Current` serves `ResourceRules`: `site_statuses`, `status_locations`, `install_statuses`, `movable_scores`, `install_scores`, `personnel_scores`, `site_scores`, `degrading_movable_statuses`, `degrading_install_statuses`, and `max_site_note_length`.
 - `EquipmentCategoryResponse` is `{key, label, sort_order, item_count}`; `EquipmentCategoryRequest` is `{label}`.
-- `ResourceSiteStatusRequest` is `{status}` for `PUT /sites/{id}/status`; unknown members are rejected.
+- `ResourceSiteStatusRequest` is `{status, note}` for `PUT /sites/{id}/status` (`note` optional); unknown members are rejected.
 
 Timestamps serialize as UTC ISO-8601 with `Z`. See [Resource Allocation API](../../../API.md).

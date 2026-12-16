@@ -38,6 +38,7 @@ If the legacy crime-dispatch column is missing, adoption adds it, marks existing
 | `AddCloudMaintenanceWindow` | Adds `cloud_outages.is_maintenance` (BOOLEAN NOT NULL, default `false`) and nullable `window_start`/`window_end` (DATETIME). | Additive only; existing rows read as incidents until the next cloud status sync reclassifies them. `Down` drops the columns. |
 | `ExpandPersonnelStatusConstraint` | Temporarily allows both the old and new personnel statuses. | No row changes. `Down` maps `COMMITTED` to `ON_SITE` before restoring the old CHECK. |
 | `ReplacePersonnelStatuses` | Maps `ON_SITE` to `COMMITTED`, `RETURNING` to `AVAILABLE`, then narrows the personnel CHECK to `AVAILABLE`, `EN_ROUTE`, `COMMITTED`, and `OFF_DUTY`. | Site associations and equipment links are preserved. `Down` widens the CHECK; the preceding migration maps `COMMITTED` back to `ON_SITE`. The old `RETURNING` distinction is not recoverable. |
+| `AddResourceSiteStatusNote` | Adds nullable `resource_site_statuses.note` (VARCHAR(500)) and deletes rows with no `updated_by`, which the old equipment recompute wrote. | Operator statuses are kept. The deleted rows held only derived values that the previous release also ignored on read, so nothing is lost. `Down` drops the column only. |
 
 A test pins the fresh schema to the Alembic baseline plus exactly the changes in this table.
 

@@ -19,9 +19,8 @@ public sealed class ReadinessBriefCommands(IResourceStore store, IAiSmtpSettings
         types listed, which administrators define), field technicians, and fiber site status. Readiness scores are already calculated:
         quote them exactly and never recalculate or invent figures, sites, people, or equipment.
 
-        Scoring, for context: Deployable readiness pools movable equipment (100% when Ready) and every tech (off duty
-        included; 100% when Available). Site readiness pools fiber sites (100% Good, 50% Degraded, 0% Down) and permanent
-        installs (100% when Ready or Deployed; in maintenance or failed scores 0%). There is no single overall score.
+        The facts begin with the scoring rules; there is no single overall score. A site's operator comment, when quoted,
+        is the reason it was set by hand: repeat it.
 
         REQUIRED STRUCTURE (Markdown):
         ## Readiness Summary (BLUF)

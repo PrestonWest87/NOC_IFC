@@ -41,14 +41,11 @@ public sealed class ResourceCommands(IResourceStore store)
     public const string Tech = "TECH";
     public const string Offsite = "OFFSITE";
 
-    public static readonly IReadOnlyList<string> EquipmentStatuses = ["READY", "DEPLOYED", "MAINTENANCE", "FAILED", "UNAVAILABLE"];
     public static readonly IReadOnlyList<string> EquipmentLocationKinds = [Campus, Site, Tech, Offsite];
-    public static readonly IReadOnlyList<string> PersonnelStatuses = ["AVAILABLE", "EN_ROUTE", "COMMITTED", "OFF_DUTY"];
     public static readonly IReadOnlyList<string> PersonnelSiteKinds = [Campus, Site];
-    /// <summary>Resource Allocation site statuses: red, green, and yellow on the board. Set by hand, never from AIOps.</summary>
-    public static readonly IReadOnlyList<string> SiteStatuses = ["DOWN", "GOOD", "DEGRADED"];
 
     private const int MaxDescriptionLength = 4000;
+    public const int MaxSiteNoteLength = 500;
     private const int MaxImportRows = 1000;
 
     /// <summary>CSV columns, which match the Admin CSV export. <c>site</c> and <c>tech</c> are names; a blank or CAMPUS site is the home base.</summary>
@@ -184,24 +181,34 @@ public sealed class ResourceCommands(IResourceStore store)
     public async Task<IReadOnlyList<ResourceSiteEntry>> GetSitesAsync(AuthenticatedUser user, CancellationToken cancellationToken)
     {
         var sites = await store.GetFiberSitesAsync(cancellationToken);
-        var equipment = await store.GetEquipmentAsync(cancellationToken);
-        var withStatus = sites.Select(site => site with { Status = ResourceSiteStatusRules.Resolve(site, equipment) }).ToArray();
-        return user.IsAdministrator
-            ? withStatus
-            : withStatus.Where(site => user.AllowedSiteTypes.Contains(site.LocationType, StringComparer.Ordinal)).ToArray();
+        return user.IsAdministrator ? sites : sites.Where(site => user.AllowedSiteTypes.Contains(site.LocationType, StringComparer.Ordinal)).ToArray();
     }
 
-    /// <summary>Sets a visible fiber site's status; a site outside the user's scope is reported as not found.</summary>
-    public async Task<ResourceSiteEntry> SetSiteStatusAsync(int siteId, string? status, AuthenticatedUser actor, CancellationToken cancellationToken)
+    /// <summary>
+    /// Sets the operator's status and optional comment for a visible fiber site (a site outside the user's scope is reported
+    /// as not found). The site shows the more severe of this and its equipment's status; GOOD clears the operator's status.
+    /// </summary>
+    public async Task<ResourceSiteEntry> SetSiteStatusAsync(
+        int siteId, string? status, string? note, AuthenticatedUser actor, CancellationToken cancellationToken)
     {
-        var value = OneOf("status", status, SiteStatuses);
+        var value = OneOf("status", status, ResourceRules.SiteStatuses);
+        var comment = Optional("note", note, MaxSiteNoteLength);
         if ((await GetSitesAsync(actor, cancellationToken)).All(site => site.Id != siteId))
         {
             throw new KeyNotFoundException("Fiber site not found.");
         }
-        return await store.SetSiteStatusAsync(siteId, value, actor, cancellationToken)
+        return await store.SetSiteStatusAsync(siteId, value, comment, actor, cancellationToken)
             ?? throw new KeyNotFoundException("Fiber site not found.");
     }
+
+    /// <summary>Board readiness for the sites this user may see, scored by <see cref="ResourceRules"/>.</summary>
+    public async Task<ResourceReadiness> GetReadinessAsync(AuthenticatedUser user, CancellationToken cancellationToken) =>
+        ResourceReadiness.Build(
+            await store.GetEquipmentAsync(cancellationToken),
+            await store.GetPersonnelAsync(cancellationToken),
+            await GetSitesAsync(user, cancellationToken),
+            await store.GetHomeBaseAsync(cancellationToken),
+            await store.GetEquipmentCategoriesAsync(cancellationToken));
 
     public Task<IReadOnlyList<EquipmentCategoryEntry>> GetEquipmentCategoriesAsync(CancellationToken cancellationToken) =>
         store.GetEquipmentCategoriesAsync(cancellationToken);
@@ -251,7 +258,7 @@ public sealed class ResourceCommands(IResourceStore store)
         var name = Required("name", input.Name, 128);
         // The type must exist in equipment_categories; the store checks that inside the write.
         var category = Required("category", input.Category, 32).ToUpperInvariant();
-        var status = OneOf("status", input.Status, EquipmentStatuses);
+        var status = OneOf("status", input.Status, ResourceRules.EquipmentStatuses);
         // Ready equipment needs no explanation; every other status says why (the column is NOT NULL, so blank is "").
         var description = status == "READY" && string.IsNullOrWhiteSpace(input.StatusDescription)
             ? ""
@@ -269,19 +276,11 @@ public sealed class ResourceCommands(IResourceStore store)
         {
             throw new ArgumentException("Permanently installed equipment must be at a SITE.");
         }
-        // Permanently installed equipment is serviced where it stands.
-        if (status == "MAINTENANCE" && kind is not (Campus or Offsite) && !permanent)
+        if (!ResourceRules.StatusAllowed(status, kind, permanent))
         {
-            throw new ArgumentException("MAINTENANCE equipment must be at CAMPUS or OFFSITE, or permanently installed at its SITE.");
-        }
-        if (status == "DEPLOYED" && kind is not (Site or Tech))
-        {
-            throw new ArgumentException("DEPLOYED equipment must be at a SITE or with a TECH.");
-        }
-        // UNAVAILABLE is held by an outside custodian. FAILED (past recovery) may be anywhere.
-        if (status == "UNAVAILABLE" && kind != Offsite)
-        {
-            throw new ArgumentException("UNAVAILABLE equipment must be OFFSITE with its custodian.");
+            var kinds = ResourceRules.StatusLocations[status];
+            var install = ResourceRules.InstallStatuses.Contains(status) && !kinds.Contains(Site) ? ", or permanently installed at its SITE" : "";
+            throw new ArgumentException($"{status} equipment must be at {string.Join(" or ", kinds)}{install}.");
         }
         return new EquipmentValue(name, category, status, description, kind, siteId, techId, custodian, permanent);
     }
@@ -296,7 +295,7 @@ public sealed class ResourceCommands(IResourceStore store)
         {
             throw new ArgumentException("email or phone is required.");
         }
-        var status = OneOf("status", input.Status, PersonnelStatuses);
+        var status = OneOf("status", input.Status, ResourceRules.PersonnelStatuses);
         var kind = string.IsNullOrWhiteSpace(input.SiteKind)
             ? Campus
             : OneOf("site_kind", input.SiteKind, PersonnelSiteKinds);
@@ -385,6 +384,9 @@ public sealed class ResourceCommands(IResourceStore store)
         }
         return trimmed;
     }
+
+    private static string? Optional(string field, string? value, int maxLength) =>
+        string.IsNullOrWhiteSpace(value) ? null : Required(field, value, maxLength);
 
     private static string OneOf(string field, string? value, IReadOnlyList<string> allowed)
     {

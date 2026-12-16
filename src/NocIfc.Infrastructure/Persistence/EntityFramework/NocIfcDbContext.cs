@@ -689,7 +689,7 @@ public partial class NocIfcDbContext : DbContext
             entity.HasOne(d => d.Site).WithMany().HasForeignKey(d => d.SiteId).OnDelete(DeleteBehavior.Restrict);
         });
 
-        // Resource Allocation site status, kept apart from AIOps site health. Deleting a site deletes its status.
+        // The operator's Resource Allocation site status, kept apart from AIOps site health. Deleting a site deletes its status.
         modelBuilder.Entity<ResourceSiteStatus>(entity =>
         {
             entity.ToTable("resource_site_statuses", table =>
@@ -699,6 +699,7 @@ public partial class NocIfcDbContext : DbContext
 
             entity.Property(e => e.SiteId).ValueGeneratedNever().HasColumnName("site_id");
             entity.Property(e => e.Status).HasColumnType("VARCHAR(16)").HasColumnName("status");
+            entity.Property(e => e.Note).HasColumnType("VARCHAR(500)").HasColumnName("note");
             entity.Property(e => e.UpdatedAt).HasColumnType("DATETIME").HasColumnName("updated_at");
             entity.Property(e => e.UpdatedBy).HasColumnType("VARCHAR").HasColumnName("updated_by");
 

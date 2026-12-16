@@ -73,6 +73,11 @@ public sealed class PersonnelAssignmentRequest
 }
 
 /// <summary>A fiber site with its Resource Allocation status (DOWN, GOOD, or DEGRADED). No AIOps data.</summary>
+/// <summary>
+/// A fiber site. <c>status</c> is the more severe of <c>manual_status</c> (the operator's, GOOD when none) and
+/// <c>equipment_status</c> (derived from the equipment there); <c>status_note</c> and the <c>status_updated_*</c> fields
+/// describe the operator's last change.
+/// </summary>
 public sealed record ResourceSiteResponse(
     [property: JsonPropertyName("id")] int Id,
     [property: JsonPropertyName("name")] string Name,
@@ -80,11 +85,56 @@ public sealed record ResourceSiteResponse(
     [property: JsonPropertyName("lon")] double? Longitude,
     [property: JsonPropertyName("loc_type")] string? LocationType,
     [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("manual_status")] string ManualStatus,
+    [property: JsonPropertyName("equipment_status")] string EquipmentStatus,
+    [property: JsonPropertyName("status_note")] string? StatusNote,
     [property: JsonPropertyName("status_updated_at")] DateTime? StatusUpdatedAt,
     [property: JsonPropertyName("status_updated_by")] string? StatusUpdatedBy)
 {
     public static ResourceSiteResponse From(ResourceSiteEntry site) => new(site.Id, site.Name, site.Latitude, site.Longitude,
-        site.LocationType, site.Status, site.UpdatedAt, site.UpdatedBy);
+        site.LocationType, site.Status, site.ManualStatus, site.EquipmentStatus, site.Note, site.UpdatedAt, site.UpdatedBy);
+}
+
+public sealed record ReadinessScoreResponse(
+    [property: JsonPropertyName("points")] double Points,
+    [property: JsonPropertyName("total")] int Total,
+    [property: JsonPropertyName("percent")] int? Percent)
+{
+    public static ReadinessScoreResponse From(ReadinessScore score) => new(score.Points, score.Total, score.Percent);
+}
+
+/// <summary>The board's readiness: two pooled groups and the four categories they pool.</summary>
+public sealed record ResourceReadinessResponse(
+    [property: JsonPropertyName("deployable")] ReadinessScoreResponse Deployable,
+    [property: JsonPropertyName("site")] ReadinessScoreResponse Site,
+    [property: JsonPropertyName("equipment")] ReadinessScoreResponse Equipment,
+    [property: JsonPropertyName("personnel")] ReadinessScoreResponse Personnel,
+    [property: JsonPropertyName("sites")] ReadinessScoreResponse Sites,
+    [property: JsonPropertyName("installed")] ReadinessScoreResponse Installed)
+{
+    public static ResourceReadinessResponse From(ResourceReadiness readiness) => new(
+        ReadinessScoreResponse.From(readiness.Deployable), ReadinessScoreResponse.From(readiness.Site),
+        ReadinessScoreResponse.From(readiness.Equipment), ReadinessScoreResponse.From(readiness.Personnel),
+        ReadinessScoreResponse.From(readiness.Sites), ReadinessScoreResponse.From(readiness.Installed));
+}
+
+/// <summary><see cref="ResourceRules"/> as served to the UI, which validates and explains with these instead of its own copy.</summary>
+public sealed record ResourceRulesResponse(
+    [property: JsonPropertyName("site_statuses")] IReadOnlyList<string> SiteStatuses,
+    [property: JsonPropertyName("status_locations")] IReadOnlyDictionary<string, IReadOnlyList<string>> StatusLocations,
+    [property: JsonPropertyName("install_statuses")] IReadOnlyList<string> InstallStatuses,
+    [property: JsonPropertyName("movable_scores")] IReadOnlyDictionary<string, double> MovableScores,
+    [property: JsonPropertyName("install_scores")] IReadOnlyDictionary<string, double> InstallScores,
+    [property: JsonPropertyName("personnel_scores")] IReadOnlyDictionary<string, double> PersonnelScores,
+    [property: JsonPropertyName("site_scores")] IReadOnlyDictionary<string, double> SiteScores,
+    [property: JsonPropertyName("degrading_movable_statuses")] IReadOnlyList<string> DegradingMovableStatuses,
+    [property: JsonPropertyName("degrading_install_statuses")] IReadOnlyList<string> DegradingInstallStatuses,
+    [property: JsonPropertyName("max_site_note_length")] int MaxSiteNoteLength)
+{
+    public static ResourceRulesResponse Current { get; } = new(
+        ResourceRules.SiteStatuses, ResourceRules.StatusLocations, ResourceRules.InstallStatuses, ResourceRules.MovableScores,
+        ResourceRules.InstallScores, ResourceRules.PersonnelScores, ResourceRules.SiteScores,
+        ResourceRules.DegradingMovableStatuses, ResourceRules.DegradingInstallStatuses, ResourceCommands.MaxSiteNoteLength);
 }
 
 public sealed record EquipmentCategoryResponse(
@@ -113,6 +163,8 @@ public sealed record ReadinessBriefResponse(
 public sealed class ResourceSiteStatusRequest
 {
     [JsonPropertyName("status")] public string? Status { get; init; }
+    /// <summary>Optional operator comment, such as why a site with ready equipment is degraded.</summary>
+    [JsonPropertyName("note")] public string? Note { get; init; }
 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
