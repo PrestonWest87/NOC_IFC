@@ -23,6 +23,7 @@ public sealed class SqlServerFiberTopologyDiagnosticClient : ISqlServerFiberTopo
         FiberNetworkTableDefinition cableTable,
         CancellationToken cancellationToken)
     {
+        var stage = "reading saved mappings";
         try
         {
             var point = ReadTableMapping(pointTable, "point");
@@ -35,8 +36,10 @@ public sealed class SqlServerFiberTopologyDiagnosticClient : ISqlServerFiberTopo
 
             await using var sqlConnection = new SqlConnection(
                 SqlServerReadOnlyMetadataClient.CreateConnectionStringBuilder(connection, password).ConnectionString);
+            stage = "opening SQL Server connection";
             await sqlConnection.OpenAsync(cancellationToken);
 
+            stage = "checking Shape column metadata";
             var pointShapeType = await GetSpatialColumnTypeAsync(sqlConnection, pointTable, point.GeometryColumn, cancellationToken);
             var cableShapeType = await GetSpatialColumnTypeAsync(sqlConnection, cableTable, cable.GeometryColumn, cancellationToken);
             if (pointShapeType is not ("geometry" or "geography"))
@@ -63,6 +66,7 @@ public sealed class SqlServerFiberTopologyDiagnosticClient : ISqlServerFiberTopo
             };
             command.Parameters.Add("@cableLimit", SqlDbType.Int).Value = MaximumCableRows + 1;
 
+            stage = "matching cable endpoints to splice points";
             var cableIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var endpointPointIds = new Dictionary<(string CableId, string Endpoint), HashSet<string>>();
             var examples = new List<SqlServerTopologyEndpointMatch>(MaximumExamples);
@@ -159,8 +163,13 @@ public sealed class SqlServerFiberTopologyDiagnosticClient : ISqlServerFiberTopo
         }
         catch (InvalidOperationException)
         {
-            return Failure(SqlServerTopologyDiagnosticStatus.InvalidConfiguration,
-                message: "The stored topology mappings are invalid or incomplete.");
+            var status = stage == "reading saved mappings"
+                ? SqlServerTopologyDiagnosticStatus.InvalidConfiguration
+                : SqlServerTopologyDiagnosticStatus.Unavailable;
+            var message = stage == "reading saved mappings"
+                ? "A saved point/cable mapping could not be read. Reopen table settings, rediscover columns, and save the mappings again."
+                : $"The diagnostic failed while {stage}. Check the SQL connection and read-only table permissions.";
+            return Failure(status, message: message);
         }
     }
 
@@ -247,10 +256,12 @@ public sealed class SqlServerFiberTopologyDiagnosticClient : ISqlServerFiberTopo
     {
         using var document = JsonDocument.Parse(table.SchemaJson);
         var root = document.RootElement;
-        if (!root.TryGetProperty("sourceWkid", out var wkidElement)
+        if (root.ValueKind != JsonValueKind.Object
+            || !root.TryGetProperty("sourceWkid", out var wkidElement)
             || !wkidElement.TryGetInt32(out var wkid)
             || wkid is not (26915 or 4326)
             || !root.TryGetProperty("geometryMode", out var geometryMode)
+            || geometryMode.ValueKind != JsonValueKind.String
             || geometryMode.GetString() != "spatial"
             || !root.TryGetProperty("fields", out var fields)
             || fields.ValueKind != JsonValueKind.Object)

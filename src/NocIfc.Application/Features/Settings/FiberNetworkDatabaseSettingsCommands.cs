@@ -130,51 +130,80 @@ public sealed class FiberNetworkDatabaseSettingsCommands(
 
     public async Task<SqlServerTopologyDiagnosticResult> DiagnoseTopologyAsync(CancellationToken cancellationToken)
     {
+        var stored = await settings.GetAsync(cancellationToken);
+        SqlServerConnectionInfo? connection;
         try
         {
-            var stored = await settings.GetAsync(cancellationToken);
-            var connection = DeserializeConnection(stored.ConnectionJson);
-            var password = await settings.GetPasswordForProviderAsync(cancellationToken);
-            if (connection is null || string.IsNullOrEmpty(password))
-            {
-                return TopologyFailure(
-                    SqlServerTopologyDiagnosticStatus.CredentialsNotConfigured,
-                    "Save the SQL Server connection and read-only password first.");
-            }
-            if (topologyDiagnostic is null)
-            {
-                return TopologyFailure(SqlServerTopologyDiagnosticStatus.Unavailable, "The topology diagnostic service is not registered.");
-            }
+            connection = DeserializeConnection(stored.ConnectionJson);
+        }
+        catch (JsonException)
+        {
+            return TopologyFailure(SqlServerTopologyDiagnosticStatus.InvalidConfiguration, "Saved SQL Server connection settings are not valid JSON.");
+        }
+        catch (InvalidOperationException)
+        {
+            return TopologyFailure(SqlServerTopologyDiagnosticStatus.InvalidConfiguration, "Saved SQL Server connection settings are invalid or exceed their storage bound.");
+        }
 
+        var password = await settings.GetPasswordForProviderAsync(cancellationToken);
+        if (connection is null || string.IsNullOrEmpty(password))
+        {
+            return TopologyFailure(
+                SqlServerTopologyDiagnosticStatus.CredentialsNotConfigured,
+                "Save the SQL Server connection and read-only password first.");
+        }
+        if (topologyDiagnostic is null)
+        {
+            return TopologyFailure(SqlServerTopologyDiagnosticStatus.Unavailable, "The topology diagnostic service is not registered.");
+        }
+
+        try
+        {
             connection = ValidateConnection(connection);
-            var tables = ValidateTables(DeserializeTables(stored.TablesJson));
-            var pointTables = tables.Where(table => string.Equals(table.LayerType, "point", StringComparison.OrdinalIgnoreCase)).ToArray();
-            var cableTables = tables.Where(table => string.Equals(table.LayerType, "cable", StringComparison.OrdinalIgnoreCase)).ToArray();
-            if (pointTables.Length != 1 || cableTables.Length != 1)
-            {
-                return TopologyFailure(
-                    SqlServerTopologyDiagnosticStatus.InvalidConfiguration,
-                    "Configure exactly one point source table and one cable source table before running the topology check.");
-            }
-            return await topologyDiagnostic.DiagnoseAsync(
-                connection,
-                password,
-                pointTables[0],
-                cableTables[0],
-                cancellationToken);
         }
         catch (ArgumentException exception)
         {
             return TopologyFailure(SqlServerTopologyDiagnosticStatus.InvalidConfiguration, exception.Message);
         }
-        catch (InvalidOperationException)
+
+        IReadOnlyList<FiberNetworkTableDefinition> rawTables;
+        try
         {
-            return TopologyFailure(SqlServerTopologyDiagnosticStatus.InvalidConfiguration, "Stored SQL Server or table mapping settings are invalid.");
+            rawTables = DeserializeTables(stored.TablesJson);
         }
         catch (JsonException)
         {
-            return TopologyFailure(SqlServerTopologyDiagnosticStatus.InvalidConfiguration, "Stored SQL Server or table mapping settings are invalid.");
+            return TopologyFailure(SqlServerTopologyDiagnosticStatus.InvalidConfiguration, "Saved source table mappings are not valid JSON.");
         }
+        catch (InvalidOperationException)
+        {
+            return TopologyFailure(SqlServerTopologyDiagnosticStatus.InvalidConfiguration, "Saved source table mappings are invalid or exceed their storage bound.");
+        }
+
+        IReadOnlyList<FiberNetworkTableDefinition> tables;
+        try
+        {
+            tables = ValidateTables(rawTables);
+        }
+        catch (ArgumentException exception)
+        {
+            return TopologyFailure(SqlServerTopologyDiagnosticStatus.InvalidConfiguration, exception.Message);
+        }
+
+        var pointTables = tables.Where(table => string.Equals(table.LayerType, "point", StringComparison.OrdinalIgnoreCase)).ToArray();
+        var cableTables = tables.Where(table => string.Equals(table.LayerType, "cable", StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (pointTables.Length != 1 || cableTables.Length != 1)
+        {
+            return TopologyFailure(
+                SqlServerTopologyDiagnosticStatus.InvalidConfiguration,
+                "Configure exactly one point source table and one cable source table before running the topology check.");
+        }
+        return await topologyDiagnostic.DiagnoseAsync(
+            connection,
+            password,
+            pointTables[0],
+            cableTables[0],
+            cancellationToken);
     }
 
     private static SqlServerTopologyDiagnosticResult TopologyFailure(
