@@ -54,7 +54,7 @@ On `main`, access the UI at `http://localhost:8501` locally or `http://<server-i
 
 ### Current C# main services
 
-The default `compose.yaml` includes the legacy-named `compose.dev-c.yaml` and builds six images: the API, Worker, Webhook, web, the one-shot `migrate`, and the long-running `restore-preparer`. The main project preserves the v2.0.0-final project name and uses Docker's built-in `bridge`; the web proxy reaches the API through a host-gateway alias, while the existing database bind mount is shared by the backend and restore-preparer containers.
+The default `compose.yaml` includes the legacy-named `compose.dev-c.yaml` and builds six images: the API, Worker, Webhook, web, the one-shot `migrate`, and the long-running `restore-preparer`. The main project preserves the v2.0.0-final project name and uses Docker's built-in `bridge`; the web proxy reaches the API through a host-gateway alias, while the existing database bind mount is shared by the backend and restore-preparer containers. The project name, data directory, and host ports below are defaults that the checkout's `.env` can override; the Compose files themselves are identical on `main` and `dev` (see [Compose settings](config/env_example.md#compose-settings)).
 
 Backend images run as UID/GID `10001:10001`. Ensure `data` and existing SQLite/WAL files are owned by or writable to that identity before starting the migrator.
 

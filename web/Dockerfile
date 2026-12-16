@@ -14,7 +14,11 @@ FROM nginx:alpine
 
 COPY --from=builder /app/dist /usr/share/nginx/html
 
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+# The nginx image fills in the template at startup (writing conf.d/default.conf). Only NOC_* variables are
+# substituted, so nginx's own $host-style variables are left alone.
+COPY nginx.conf /etc/nginx/templates/default.conf.template
+ENV NOC_API_PORT=8101 \
+    NGINX_ENVSUBST_FILTER=^NOC_
 
 EXPOSE 5173
 

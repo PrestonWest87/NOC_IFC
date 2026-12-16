@@ -1,3 +1,4 @@
+# COMPOSE_PROJECT_NAME in .env overrides this name; a development checkout sets noc-ifc-dev.
 name: noc_ifc
 
 include:

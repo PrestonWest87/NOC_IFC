@@ -2,11 +2,11 @@
 
 **Path:** `.env.example`
 
-This is the single reference for every variable in the environment template for the C# API, Worker, Webhook, and migrator; other guides link here instead of repeating it. Copy the template to `.env` (`cp .env.example .env`); Compose injects the values into the backend containers. Configuration keys are case-insensitive, so the code may read `nws_api_user_agent` for `NWS_API_USER_AGENT`. Frontend-only `VITE_API_URL` values are defined in the included Compose file `compose.dev-c.yaml`.
+This is the single reference for every variable in the environment template for the C# API, Worker, Webhook, and migrator; other guides link here instead of repeating it. Copy the template to `.env` (`cp .env.example .env`); Compose injects the values into the backend containers. Configuration keys are case-insensitive, so the code may read `nws_api_user_agent` for `NWS_API_USER_AGENT`. Frontend-only `VITE_API_URL` values are defined in the included Compose file `compose.dev-c.yaml`. The Compose settings below are read by Docker Compose itself, not by the application.
 
 | Variable | Required | Default in template | Read by | Purpose |
 |---|---|---|---|---|
-| `DATABASE_URL` | No | SQLite container path `/app/data/noc_fusion.db` | C# hosts | Shared SQLite file; Compose maps `/app/data` to the v2-compatible `./data` |
+| `DATABASE_URL` | No | SQLite container path `/app/data/noc_fusion.db` | C# hosts | Shared SQLite file; Compose maps `/app/data` to `NOC_DATA_DIR` |
 | `DEMO_SEED_DATA` | No | `false` | C# `DatabaseSeeder` | Enable synthetic assets, resources, and dashboard trend history only for disposable databases |
 | `DEFAULT_ADMIN_PASSWORD` | First boot | change-me placeholder | C# `DatabaseSeeder` | Initial admin password when preparing a fresh database |
 | `DEFAULT_ADMIN_EMAIL` | Optional | empty | C# `DatabaseSeeder` | Trusted verified mailbox for the initial administrator |
@@ -38,6 +38,21 @@ This is the single reference for every variable in the environment template for 
 | `BACKUP_ENCRYPTION_ACTIVE_KEY_ID` | For backups | `primary` | C# backup service | Active key ID for new encrypted full backups |
 | `BACKUP_ENCRYPTION_KEYS` | For backups | empty | C# backup service | JSON map of 32-byte hex backup keys; never commit or include in backup packages |
 | `BACKUP_MAX_BYTES` | No | `10737418240` | C# backup service | Maximum encrypted backup/upload size; default 10 GiB, maximum 100 GiB |
+
+## Compose settings
+
+These choose the checkout's stack layout. `compose.yaml` and `compose.dev-c.yaml` are identical on `main` and `dev`; only `.env` differs, so merging one branch into the other never moves a deployment's data or ports. Unset values use main's production defaults.
+
+| Variable | Default | Development checkout | Purpose |
+|---|---|---|---|
+| `COMPOSE_PROJECT_NAME` | `noc_ifc` | `noc-ifc-dev` | Compose project, and so the container, volume, and image names |
+| `NOC_DATA_DIR` | `./data` | `./data-dev` | Host directory bound to `/app/data` (SQLite database, backups); it must already exist |
+| `NOC_API_PORT` | `8101` | `8102` | Host port for the API; Nginx and Vite proxy to it through the `noc-ifc-api` host-gateway alias |
+| `NOC_WEBHOOK_PORT` | `8100` | `8099` | Host port for the SolarWinds webhook |
+| `NOC_WEB_PORT` | `8501` | `8503` | Host port for the production web container |
+| `NOC_VITE_PORT` | `5173` | `5174` | Host port for the `web-dev` Vite server (`dev` profile) |
+
+A development checkout also sets `CORS_ORIGINS=http://localhost:8503,http://localhost:5174` and `PUBLIC_APP_URL=http://localhost:8503`.
 
 Variables marked *runtime settings* are fallbacks: a value saved in **Settings > Application Settings > Notification destinations and Elastic integration** takes precedence, an explicit blank disables that destination, and **Reset to environment** returns to the `.env` value. The API and Worker read the saved values on each use, so no restart is needed. Other variables are read at startup; recreate the container after changing them (for example `CORS_ORIGINS`, which must list the browser's exact origin with scheme and port).
 

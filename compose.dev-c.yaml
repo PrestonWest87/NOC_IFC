@@ -1,11 +1,12 @@
-# Main C# Compose topology. The filename is retained from the development branch.
+# C# Compose topology, identical on main and dev. Defaults are main's production layout; each checkout's
+# untracked .env overrides them (COMPOSE_PROJECT_NAME, NOC_DATA_DIR, NOC_*_PORT; see .env.example).
 
 x-backend-common: &backend-common
   env_file: .env
   user: "10001:10001"
   volumes:
     - type: bind
-      source: ./data
+      source: ${NOC_DATA_DIR:-./data}
       target: /app/data
       bind:
         create_host_path: false
@@ -65,7 +66,7 @@ services:
       CORS_ORIGINS: "${CORS_ORIGINS:-http://localhost:8501,http://localhost:5173}"
       PUBLIC_APP_URL: "${PUBLIC_APP_URL:-http://localhost:8501}"
     ports:
-      - "8101:8101"
+      - "${NOC_API_PORT:-8101}:8101"
 
   worker:
     <<: *backend-common
@@ -89,7 +90,7 @@ services:
     environment:
       <<: *backend-environment
     ports:
-      - "8100:8100"
+      - "${NOC_WEBHOOK_PORT:-8100}:8100"
 
   web:
     network_mode: bridge
@@ -97,7 +98,10 @@ services:
       context: ./web
       dockerfile: Dockerfile
     ports:
-      - "8501:5173"
+      - "${NOC_WEB_PORT:-8501}:5173"
+    environment:
+      # Nginx reaches the API through the host gateway, so it needs the API's host port.
+      NOC_API_PORT: "${NOC_API_PORT:-8101}"
     extra_hosts:
       - "noc-ifc-api:host-gateway"
     depends_on:
@@ -118,9 +122,9 @@ services:
     working_dir: /app
     command: sh ./dev-entrypoint.sh
     ports:
-      - "5173:5173"
+      - "${NOC_VITE_PORT:-5173}:5173"
     environment:
-      VITE_API_URL: http://noc-ifc-api:8101
+      VITE_API_URL: "http://noc-ifc-api:${NOC_API_PORT:-8101}"
     extra_hosts:
       - "noc-ifc-api:host-gateway"
     depends_on:
