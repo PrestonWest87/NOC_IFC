@@ -71,6 +71,22 @@ public sealed class ExecutiveIntelQueries(
         return intel.GetRecentScoredArticlesAsync(DateTime.UtcNow.AddHours(-hoursBack), limit, cancellationToken);
     }
 
+    public Task<IReadOnlyList<ThreatArticle>> GetRecentIntelArticlesAsync(
+        int hoursBack,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        if (hoursBack is < 1 or > 168)
+        {
+            throw new ArgumentOutOfRangeException(nameof(hoursBack), "hours_back must be between 1 and 168.");
+        }
+        if (limit is < 1 or > 500)
+        {
+            throw new ArgumentOutOfRangeException(nameof(limit), "limit must be between 1 and 500.");
+        }
+        return intel.GetRecentIntelArticlesAsync(DateTime.UtcNow.AddHours(-hoursBack), limit, cancellationToken);
+    }
+
     private async Task<ExecutiveIntelReport> GetAsync(
         int? activeWarningCount,
         IReadOnlyList<CrimeIncidentEntry>? recentCrimes,
@@ -137,32 +153,32 @@ public sealed class ExecutiveIntelQueries(
         var activeExploitation = pureCyber.Any(article =>
             ContainsAny($"{article.Article.Title} {article.Article.Summary}".ToLowerInvariant(),
                 ["actively exploited", "active exploitation", "exploited in the wild", "exploitation in the wild"]));
-        var evidence = new List<string>();
+        var automaticEvidence = new List<string>();
 
         var autoCyberLethality = 1;
         if (kevCount > 0 || activeExploitation)
         {
             autoCyberLethality = 5;
-            evidence.Add($"**Active Exploitation:** {kevCount} active CISA KEVs and {reportedCveIds.Count} reported CVEs. (L=5)");
+            automaticEvidence.Add($"**Active Exploitation:** {kevCount} active CISA KEVs and {reportedCveIds.Count} reported CVEs. (L=5)");
         }
         else if (nonKevCveCount > 10)
         {
             autoCyberLethality = 4;
-            evidence.Add($"**High CVE Volume:** {nonKevCveCount} current non-KEV CVEs. (L=4)");
+            automaticEvidence.Add($"**High CVE Volume:** {nonKevCveCount} current non-KEV CVEs. (L=4)");
         }
         else if (nonKevCveCount > 0)
         {
             autoCyberLethality = 3;
-            evidence.Add($"**Current CVE Activity:** {nonKevCveCount} current non-KEV CVEs. (L=3)");
+            automaticEvidence.Add($"**Current CVE Activity:** {nonKevCveCount} current non-KEV CVEs. (L=3)");
         }
         else if (pureCyber.Count > 5)
         {
             autoCyberLethality = 2;
-            evidence.Add($"**Elevated Cyber Activity:** {pureCyber.Count} threats. Potential for user-level access. (L=2)");
+            automaticEvidence.Add($"**Elevated Cyber Activity:** {pureCyber.Count} threats. Potential for user-level access. (L=2)");
         }
         else
         {
-            evidence.Add("**Routine Cyber Activity:** Normal probing and known low-risk activity. (L=1)");
+            automaticEvidence.Add("**Routine Cyber Activity:** Normal probing and known low-risk activity. (L=1)");
         }
 
         var criticalInfrastructureGroups = pureCyber.Count(article => IsCriticalInfrastructureTarget(article.Article));
@@ -174,26 +190,26 @@ public sealed class ExecutiveIntelQueries(
         if (criticalInfrastructureGroups > 0 || kevCount > 0 && kevTargetsCriticalInfrastructure)
         {
             autoCyberCriticality = 5;
-            evidence.Add($"**Critical Infrastructure Target:** {criticalInfrastructureGroups} high/critical groups or targeted KEV evidence. (C=5)");
+            automaticEvidence.Add($"**Critical Infrastructure Target:** {criticalInfrastructureGroups} high/critical groups or targeted KEV evidence. (C=5)");
         }
         else if (criticalIcsCount > 0)
         {
             autoCyberCriticality = 4;
-            evidence.Add($"**ICS/OT Advisory:** {criticalIcsCount} high/critical advisories. (C=4)");
+            automaticEvidence.Add($"**ICS/OT Advisory:** {criticalIcsCount} high/critical advisories. (C=4)");
         }
         else if (aptCount > 0 || ransomwareCount > 0)
         {
             autoCyberCriticality = 4;
-            evidence.Add($"**APT/Ransomware Activity:** {aptCount} APT, {ransomwareCount} Ransomware campaigns. Critical systems targeted. (C=4)");
+            automaticEvidence.Add($"**APT/Ransomware Activity:** {aptCount} APT, {ransomwareCount} Ransomware campaigns. Critical systems targeted. (C=4)");
         }
         else if (pureCyber.Count > 3)
         {
             autoCyberCriticality = 3;
-            evidence.Add($"**Elevated Threat Activity:** {pureCyber.Count} threats to less critical applications. (C=3)");
+            automaticEvidence.Add($"**Elevated Threat Activity:** {pureCyber.Count} threats to less critical applications. (C=3)");
         }
         else
         {
-            evidence.Add("**General Cyber Activity:** Business systems potentially affected. (C=2)");
+            automaticEvidence.Add("**General Cyber Activity:** Business systems potentially affected. (C=2)");
         }
 
         var systemCountermeasures = Math.Clamp(settings?.SysCountermeasures ?? 3, 1, 5);
@@ -252,17 +268,28 @@ public sealed class ExecutiveIntelQueries(
             cyberLethality = ClampOverride(settings?.CyberLethalityOverride);
             physicalCriticality = ClampOverride(settings?.PhysicalCriticalityOverride);
             physicalLethality = ClampOverride(settings?.PhysicalLethalityOverride);
-            evidence.Insert(0, $"**Scoring Mode: Manual Override** — C={cyberCriticality}, L={cyberLethality}, P_C={physicalCriticality}, P_L={physicalLethality} applied from config overrides");
+        }
+        else if (scoringMode != "hybrid")
+        {
+            scoringMode = string.IsNullOrEmpty(scoringMode) ? "auto" : scoringMode;
+        }
+
+        var evidence = new List<string>();
+        if (scoringMode == "manual")
+        {
+            evidence.Add($"**Scoring Mode: Manual Override** — Cyber C={cyberCriticality}, L={cyberLethality}; physical C={physicalCriticality}, L={physicalLethality}. Automatic indicators below are not applied to these overrides.");
+            evidence.AddRange(automaticEvidence.Select(FormatManualModeIndicator));
         }
         else if (scoringMode == "hybrid")
         {
             var signedOffset = globalOffset >= 0 ? $"+{globalOffset}" : globalOffset.ToString();
-            evidence.Insert(0, $"**Scoring Mode: Hybrid (offset={signedOffset})** — Auto-computed with {signedOffset} offset");
+            evidence.Add($"**Scoring Mode: Hybrid (offset={signedOffset})** — automatic C/L findings use this offset.");
+            evidence.AddRange(automaticEvidence);
         }
         else
         {
-            scoringMode = string.IsNullOrEmpty(scoringMode) ? "auto" : scoringMode;
-            evidence.Insert(0, "**Scoring Mode: Auto** — Fully algorithmic CIS scoring");
+            evidence.Add("**Scoring Mode: Auto** — fully algorithmic CIS scoring.");
+            evidence.AddRange(automaticEvidence);
         }
 
         var cyberCalculatedScore = CisRiskScoreCalculator.Calculate(
@@ -344,7 +371,7 @@ public sealed class ExecutiveIntelQueries(
             cyberEvidence.Concat(physicalEvidence).Take(10).ToArray(), [cyberComponent, physicalComponent],
             [cyberAdjustment, physicalAdjustment]);
 
-        evidence.AddRange(sourceStatuses.Select(source => $"**Source {source.Key}: {source.Status}**"));
+        evidence.AddRange(FormatSourceHealthEvidence(sourceStatuses));
         if (cyberScore is not null && physicalScore is not null)
         {
             await intel.SaveDailyThreatScoreAsync(
@@ -614,11 +641,59 @@ public sealed class ExecutiveIntelQueries(
             : CisRiskAssessmentStatuses.Partial;
     }
 
+    private static string FormatManualModeIndicator(string indicator)
+    {
+        var details = indicator.Replace("**", "", StringComparison.Ordinal)
+            .Replace("(L=", "(auto L=", StringComparison.Ordinal)
+            .Replace("(C=", "(auto C=", StringComparison.Ordinal);
+        return $"**Automatic indicator (not applied in Manual mode):** {details}";
+    }
+
+    private static IEnumerable<string> FormatSourceHealthEvidence(IEnumerable<SourceHealth> sources) =>
+        SummarizeSourceEvidence(sources)
+            .Select(source => $"**Source health — {source.Reference}:** {source.Summary}");
+
+    private static IReadOnlyList<CisRiskEvidence> SummarizeSourceEvidence(IEnumerable<SourceHealth> sources) =>
+        sources.GroupBy(source => source.Kind, StringComparer.Ordinal)
+            .OrderBy(group => group.Key, StringComparer.Ordinal)
+            .Select(group => new CisRiskEvidence(
+                "source_status", SourceKindLabel(group.Key), FormatSourceStatusCounts(group)))
+            .ToArray();
+
+    private static string FormatSourceStatusCounts(IEnumerable<SourceHealth> sources)
+    {
+        var counts = sources.GroupBy(source => source.Status, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
+        var order = new[]
+        {
+            ThreatSourceFreshnessStatuses.Current,
+            ThreatSourceFreshnessStatuses.Empty,
+            ThreatSourceFreshnessStatuses.Degraded,
+            ThreatSourceFreshnessStatuses.Stale,
+            ThreatSourceFreshnessStatuses.Error,
+            ThreatSourceFreshnessStatuses.Unknown,
+            ThreatSourceFreshnessStatuses.Disabled,
+        };
+        return string.Join(", ", order.Where(counts.ContainsKey)
+            .Select(status => $"{counts[status]} {status}")
+            .Concat(counts.Keys.Where(status => !order.Contains(status, StringComparer.Ordinal))
+                .Order(StringComparer.Ordinal)
+                .Select(status => $"{counts[status]} {status}")));
+    }
+
+    private static string SourceKindLabel(string kind) => kind switch
+    {
+        ThreatSourceKinds.RssFeed => "RSS feeds",
+        ThreatSourceKinds.CisaKev => "CISA KEV",
+        ThreatSourceKinds.Crime => "crime feed",
+        "regional" => "regional feeds",
+        _ => kind,
+    };
+
     private static IReadOnlyList<CisRiskEvidence> AssessmentEvidence(
         IEnumerable<ThreatArticle> articles,
         IEnumerable<SourceHealth> sources) =>
-        sources.Select(source => new CisRiskEvidence(
-                "source_status", source.Key, source.Status))
+        SummarizeSourceEvidence(sources)
             .Concat(articles.Take(10).Select(article => new CisRiskEvidence(
                 "article_group", EventKey(article), Truncate(article.Title ?? "Untitled article", 256), article.PublishedDate)))
             .Take(10)

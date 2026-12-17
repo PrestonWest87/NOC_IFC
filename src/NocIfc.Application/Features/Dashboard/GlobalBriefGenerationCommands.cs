@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using NocIfc.Application.Abstractions.Dashboard;
 using NocIfc.Application.Abstractions.Llm;
@@ -96,8 +97,8 @@ public sealed class GlobalBriefGenerationCommands(
         var now = DateTime.UtcNow;
         var since = now.AddHours(-24);
         var intel = await executiveIntel.GetAsync(cancellationToken);
-        var articles = await executiveIntel.GetRecentScoredArticlesAsync(24, 250, cancellationToken);
-        var cves = await cisaKev.GetRecentAsync(300, since, cancellationToken);
+        var articles = await executiveIntel.GetRecentIntelArticlesAsync(24, 500, cancellationToken);
+        var cves = await cisaKev.GetRecentAsync(300, DateTime.MinValue, cancellationToken);
         var outages = (await threatStatus.GetCloudOutagesAsync(false, 1, cancellationToken)).Where(outage => !outage.IsMaintenance).Take(30).ToArray();
         var hazards = (await dashboard.GetHazardsAsync(100, cancellationToken))
             .Where(hazard => hazard.UpdatedAt >= since && IsArkansasHazard(hazard.Location))
@@ -127,8 +128,8 @@ public sealed class GlobalBriefGenerationCommands(
         var contextWindow = Math.Max(1, config.LlmContextWindow ?? 128_000);
         var maxTokens = Math.Max(1, Math.Min(contextWindow / 2, 8192));
         var settings = await GetLlmSettingsAsync(config, cancellationToken);
-        var cyberPayload = usArticles.Select(article => $"[US] {article.Title ?? "None"} | {article.Source ?? "None"} | {ArticleContent(article, contextWindow)}")
-            .Concat(globalArticles.Select(article => $"[GLOBAL] {article.Title ?? "None"} | {article.Source ?? "None"} | {ArticleContent(article, contextWindow)}"))
+        var cyberPayload = usArticles.Select(article => FormatArticle(article, "US", contextWindow))
+            .Concat(globalArticles.Select(article => FormatArticle(article, "GLOBAL", contextWindow)))
             .Concat(cves.Select(cve => $"KEV: {cve.CveId ?? "None"} {cve.Vendor ?? "None"}/{cve.Product ?? "None"} - {cve.VulnerabilityName ?? "None"}"))
             .Concat(outages.Select(outage => $"Cloud: {outage.Provider ?? "None"}/{outage.Service ?? "None"} {(outage.IsResolved == true ? "Resolved" : "Down")} - {outage.Title ?? "None"}"))
             .ToArray();
@@ -141,7 +142,7 @@ public sealed class GlobalBriefGenerationCommands(
         }
 
         Report("cyber_map", $"Processing intelligence ({cyberPayload.Length} items)...", 5, total: cyberPayload.Length);
-        var cyberMaps = await MapAsync(cyberPayload, GlobalMapPrompt, 8, settings, maxTokens, contextWindow,
+        var cyberMaps = await MapAsync(cyberPayload, GlobalMapPrompt, settings, maxTokens, contextWindow,
             "cyber_map", 5, 89, reportProgress, cancellationToken);
         if (cyberMaps.Count == 0) return Fail("Intelligence processing failed.");
 
@@ -159,7 +160,7 @@ public sealed class GlobalBriefGenerationCommands(
         if (physicalPayload.Length > 0)
         {
             Report("phys_map", $"Processing physical intelligence ({physicalPayload.Length} items)...", 90, total: physicalPayload.Length);
-            physicalMaps = await MapAsync(physicalPayload, PhysicalMapPrompt, 6, settings, maxTokens, contextWindow,
+            physicalMaps = await MapAsync(physicalPayload, PhysicalMapPrompt, settings, maxTokens, contextWindow,
                 "phys_map", 90, 8, reportProgress, cancellationToken);
             if (physicalMaps.Count == 0) return Fail("Physical intelligence processing failed.");
         }
@@ -204,7 +205,6 @@ public sealed class GlobalBriefGenerationCommands(
     private async Task<IReadOnlyList<string>> MapAsync(
         IReadOnlyList<string> items,
         string mapPrompt,
-        int baseChunkSize,
         LlmProviderSettings settings,
         int maxTokens,
         int contextWindow,
@@ -214,7 +214,7 @@ public sealed class GlobalBriefGenerationCommands(
         Action<BriefGenerationProgress> reportProgress,
         CancellationToken cancellationToken)
     {
-        var chunkSize = Math.Max(baseChunkSize, (int)(baseChunkSize * Math.Max(1d, contextWindow / 128_000d)));
+        var chunkSize = Math.Clamp(contextWindow / 4096, 1, 24);
         var chunks = items.Chunk(chunkSize).ToArray();
         var outputs = new List<string>();
         for (var index = 0; index < chunks.Length; index++)
@@ -349,7 +349,7 @@ public sealed class GlobalBriefGenerationCommands(
             foreach (var sector in sectorGroups.Keys.Order(StringComparer.Ordinal))
             {
                 parts.Add($"### {sector}");
-                parts.Add(string.Join('\n', sectorGroups[sector].Take(15).Select(item => $"- {item.Text}")));
+                parts.Add(string.Join('\n', sectorGroups[sector].Select(item => $"- {item.Text}")));
             }
         }
         if (actorGroups.Count > 0)
@@ -358,10 +358,10 @@ public sealed class GlobalBriefGenerationCommands(
             foreach (var actor in actorGroups.Keys.Order(StringComparer.Ordinal))
             {
                 parts.Add($"### {actor}");
-                parts.Add(string.Join('\n', actorGroups[actor].Take(10).Select(item => $"- {item.Text}")));
+                parts.Add(string.Join('\n', actorGroups[actor].Select(item => $"- {item.Text}")));
             }
         }
-        var nonActorGlobal = globalItems.Where(item => item.Actors.Count == 0).Take(25).ToArray();
+        var nonActorGlobal = globalItems.Where(item => item.Actors.Count == 0).ToArray();
         if (nonActorGlobal.Length > 0)
         {
             parts.Add("## Global Threat Landscape");
@@ -375,13 +375,13 @@ public sealed class GlobalBriefGenerationCommands(
                 parts.Add("### CISA Known Exploited Vulnerabilities");
                 var lookup = kevItems.Where(item => !string.IsNullOrWhiteSpace(item.CveId))
                     .ToDictionary(item => item.CveId!.ToUpperInvariant(), StringComparer.Ordinal);
-                parts.Add(string.Join('\n', allCves.Take(25).Select(cve => lookup.TryGetValue(cve, out var kev)
+                parts.Add(string.Join('\n', allCves.Select(cve => lookup.TryGetValue(cve, out var kev)
                     ? $"- **{cve}** — {kev.Vendor}/{kev.Product}: {kev.VulnerabilityName}"
                     : $"- **{cve}**")));
             }
             parts.Add("### Ransomware & Cybercriminal Operations");
             var ransomware = items.Where(item => item.Actors.Any(actor => RansomwareActors.Contains(actor, StringComparer.Ordinal)))
-                .Take(10).ToArray();
+                .ToArray();
             parts.Add(ransomware.Length == 0
                 ? "- No named ransomware operations tracked in current window."
                 : string.Join('\n', ransomware.Select(item => $"- {item.Text}")));
@@ -411,10 +411,13 @@ public sealed class GlobalBriefGenerationCommands(
             ? ["### Local Perimeter Crimes", "- No perimeter crime incidents reported within the monitored radius."]
             : ["### Local Perimeter Crimes", .. crimes.GroupBy(crime => crime.Category, StringComparer.Ordinal).OrderBy(group => group.Key, StringComparer.Ordinal)
                 .Select(group => $"- **{group.Key}**: {group.Count()} incident(s), {group.Min(item => item.DistanceMiles):F2} mi nearest; severity {string.Join(", ", group.Select(item => item.Severity).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))}.")]);
-        if (mapOutputs.Count > 0 && hazards.Count == 0 && crimes.Count == 0)
+        if (mapOutputs.Count > 0)
         {
-            lines.Add("Physical map output:");
-            lines.AddRange(mapOutputs.SelectMany(output => output.Split('\n')).Where(line => line.Length > 0).Take(10));
+            lines.Add("### Physical intelligence analysis");
+            lines.AddRange(mapOutputs.SelectMany(output => output.Split('\n'))
+                .Select(line => line.Trim())
+                .Where(line => line.Length > 0)
+                .Distinct(StringComparer.Ordinal));
         }
         return string.Join('\n', lines);
     }
@@ -470,12 +473,20 @@ public sealed class GlobalBriefGenerationCommands(
     private static bool ContainsAny(string value, IReadOnlyList<string> keywords) =>
         keywords.Any(keyword => value.Contains(keyword, StringComparison.Ordinal));
 
-    private static string ArticleText(ThreatArticle article) => $"{article.Title ?? ""} {article.Summary ?? ""}".ToLowerInvariant();
+    private static string ArticleText(ThreatArticle article) =>
+        $"{article.Title ?? ""} {article.Summary ?? ""} {Truncate(article.FullContent, 3000)}".ToLowerInvariant();
+
+    private static string FormatArticle(ThreatArticle article, string scope, int contextWindow)
+    {
+        var published = article.PublishedDate?.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture) ?? "unknown date";
+        var band = article.ScoreAssessment?.PriorityBand ?? "unrated";
+        return $"[{scope}] Article #{article.Id} | {published} | {article.Category ?? "Uncategorized"} | {band} | {article.Title ?? "Untitled"} | source {article.Source ?? "Unknown"} | {ArticleContent(article, contextWindow)}";
+    }
 
     private static string ArticleContent(ThreatArticle article, int contextWindow)
     {
-        var maxSummary = contextWindow < 4000 ? 400 : 800;
-        var maxContent = contextWindow < 4000 ? 600 : 1200;
+        var maxSummary = contextWindow < 8000 ? 500 : 1200;
+        var maxContent = contextWindow < 8000 ? 800 : 2400;
         return !string.IsNullOrEmpty(article.FullContent) && article.FullContent.Length > 200
             ? Truncate(article.FullContent, maxContent)
             : Truncate(article.Summary, maxSummary);
@@ -525,18 +536,11 @@ public sealed class GlobalBriefGenerationCommands(
 
     private static readonly string[] RansomwareActors = ["LOCKBIT", "BLACKCAT", "ALPHV", "CLOP", "DARKSIDE", "REVIL", "CHAOS RANSOMWARE"];
     private static readonly string GlobalMapPrompt = """
-        For EACH threat item, extract these key facts as bullet points:
-        - THREAT: [actor if known] targeting [specific target/product] using [method/technique]
-        - SECTOR: [which CI sector: Energy, Water, Telecom, Healthcare, Transport, Gov, Defense, Finance, IT, Oil&Gas, SCADA/ICS/OT, or General]
-        - CVE: [CVE-ID if any, with product name]
-        - SCOPE: [US domestic or International]
-        - SEVERITY: [Critical/High/Medium/Low]
-        Include every detail from the source. No filler. One bullet set per item.
+        Analyze each input as a separate source item. Include relevant cyber threats, vulnerabilities and exploits, threat actors, ransomware, critical-infrastructure risks, and material technology disruptions. Do not discard an otherwise relevant item because its article score band is WATCH or its scope is international. Ignore unrelated reporting, generic politics, and weather (weather is processed separately).
 
-        IMPORTANT RULES:
-        1. If the input contains NO cyber threats, CVEs, threat actors, security vulnerabilities, or CI-relevant content, respond with ONLY the word NO_THREATS and nothing else. Do NOT describe what articles are about. Do NOT summarize non-threat content. Just output: NO_THREATS
-        2. SKIP any items about weather, severe weather alerts, natural disasters, heat warnings, storms, flooding, or environmental hazards. These are processed separately. Do not include them in your output.
-        3. Extract facts only. Do not assign or infer a CIS score or level.
+        For each relevant item, emit exactly ONE concise bullet containing the source item ID when present, the specific event, actor (if named), target/product and sector, method, CVE identifiers, U.S. or international scope, and severity when explicitly stated. Preserve dates, affected products, locations, and source uncertainty; distinguish confirmed facts from reported claims. Keep different events separate, include every distinct relevant item, and do not emit separate field-label bullets or invent missing details.
+
+        If an input contains no relevant cyber or critical-infrastructure intelligence, omit it. If the entire batch contains no relevant items, respond with only NO_THREATS. Extract facts only; do not assign or infer a CIS score or level.
         """;
     private static readonly string PhysicalMapPrompt = """
         Extract EVERY detail from each item. For weather hazards:

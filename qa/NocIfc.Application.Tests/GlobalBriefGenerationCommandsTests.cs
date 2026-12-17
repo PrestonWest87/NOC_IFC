@@ -22,6 +22,7 @@ public sealed class GlobalBriefGenerationCommandsTests
         var executive = new StubExecutiveIntelStore(Inputs(usArticle), [usArticle, internationalArticle]);
         var dashboard = new StubDashboardStore { Hazards = [Hazard("Tornado Warning", "Pulaski County")] };
         var settings = new StubSettingsStore(ActiveSettings());
+        var kev = new StubKevStore();
         var llm = new StubLlm(
             new LlmChatCompletionResult(true, "- APT29 targets Texas power grid using malware CVE-2026-1234\n- Ransomware attacks European hospitals", null),
             new LlmChatCompletionResult(true, "TYPE: Tornado Warning; LOCATION: Pulaski County", null),
@@ -30,7 +31,8 @@ public sealed class GlobalBriefGenerationCommandsTests
             executive,
             dashboard,
             settings,
-            llm);
+            llm,
+            kev);
         var progress = new List<BriefGenerationProgress>();
 
         var result = await command.GenerateAsync(progress.Add, CancellationToken.None);
@@ -49,8 +51,36 @@ public sealed class GlobalBriefGenerationCommandsTests
         Assert.Contains("C=5 L=1", result.Brief);
         Assert.DoesNotContain("THREAT LEVEL:", result.Brief, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(3, llm.Calls.Count);
+        Assert.NotNull(kev.AddedAfterUtc);
+        Assert.Equal(DateTime.MinValue, kev.AddedAfterUtc.Value);
         Assert.Equal("complete", progress[^1].Stage);
         Assert.Equal(100, progress[^1].Percent);
+    }
+
+    [Fact]
+    public async Task IncludesWatchBandFullContentAndEveryMappedThreatInTheBrief()
+    {
+        var articles = Enumerable.Range(1, 20)
+            .Select(index => Article(index, $"APT29 targets Texas power grid event {index}",
+                "Distinct threat activity reported.", "Cyber: Malware & Threats", 45))
+            .ToArray();
+        articles[0] = articles[0] with { FullContent = new string('x', 250) + " Full article body sentinel." };
+        var mappedThreats = string.Join('\n', Enumerable.Range(1, 20)
+            .Select(index => $"- APT29 targets Texas power grid event {index} using distinct technique {index}."));
+        var dashboard = new StubDashboardStore();
+        var executive = new StubExecutiveIntelStore(Inputs(articles[0]), articles);
+        var llm = new StubLlm(
+            new LlmChatCompletionResult(true, mappedThreats, null),
+            new LlmChatCompletionResult(true, "A comprehensive threat brief.", null));
+        var command = CreateCommand(executive, dashboard, new StubSettingsStore(ActiveSettings()), llm);
+
+        var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
+
+        Assert.True(result.Success);
+        Assert.Contains("event 20", result.Brief, StringComparison.Ordinal);
+        Assert.Contains("Full article body sentinel", llm.Calls[0].Messages[1].Content, StringComparison.Ordinal);
+        Assert.Contains("watch", llm.Calls[0].Messages[1].Content, StringComparison.Ordinal);
+        Assert.Equal(2, llm.Calls.Count);
     }
 
     [Fact]
@@ -75,7 +105,7 @@ public sealed class GlobalBriefGenerationCommandsTests
     [Fact]
     public async Task RejectsALaterFailedMapChunkInsteadOfSavingPartialSynthesis()
     {
-        var articles = Enumerable.Range(1, 8)
+        var articles = Enumerable.Range(1, 25)
             .Select(index => Article(index, $"APT29 targets power grid {index}", "Distinct threat activity.", "Cyber: Malware & Threats"))
             .ToArray();
         var dashboard = new StubDashboardStore();
@@ -117,9 +147,10 @@ public sealed class GlobalBriefGenerationCommandsTests
         StubExecutiveIntelStore executive,
         StubDashboardStore dashboard,
         StubSettingsStore settings,
-        StubLlm llm) => new(
+        StubLlm llm,
+        StubKevStore? kev = null) => new(
         new ExecutiveIntelQueries(executive),
-        new StubKevStore(),
+        kev ?? new StubKevStore(),
         new DashboardQueries(dashboard),
         new ThreatStatusQueries(new StubThreatStatusStore()),
         dashboard,
@@ -134,10 +165,10 @@ public sealed class GlobalBriefGenerationCommandsTests
         [], [], [], 0,
         [new FeedSourceEntry(1, "https://example.test/rss", "Example", true)], FreshSourceStates());
 
-    private static ThreatArticle Article(int id, string title, string summary, string category) => new(
-        id, title, $"https://example.test/{id}", summary, DateTime.UtcNow, "Threat Intel", 85, category,
+    private static ThreatArticle Article(int id, string title, string summary, string category, double score = 85) => new(
+        id, title, $"https://example.test/{id}", summary, DateTime.UtcNow, "Threat Intel", score, category,
         [], false, null, null, null, false, DateTime.UtcNow, null, null, null, null,
-        new ArticleScoreAssessment(85, 0, null, ArticleScoreBands.Critical, ArticleScoreStatuses.Scored,
+        new ArticleScoreAssessment(score, 0, null, ArticleScoreBands.FromScore(score), ArticleScoreStatuses.Scored,
             ArticleScoreConfidenceLevels.High, "medium", 2, DateTime.UtcNow, [], ["example.test"]));
 
     private static IReadOnlyList<ThreatSourceSyncState> FreshSourceStates()
@@ -165,6 +196,8 @@ public sealed class GlobalBriefGenerationCommandsTests
         public Task<ExecutiveIntelInputs> GetInputsAsync(DateTime sinceUtc, DateTime nowUtc, CancellationToken cancellationToken) =>
             Task.FromResult(inputs);
         public Task<IReadOnlyList<ThreatArticle>> GetRecentScoredArticlesAsync(DateTime sinceUtc, int limit, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ThreatArticle>>(scored ?? []);
+        public Task<IReadOnlyList<ThreatArticle>> GetRecentIntelArticlesAsync(DateTime sinceUtc, int limit, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ThreatArticle>>(scored ?? []);
         public Task SaveDailyThreatScoreAsync(
             DateTime recordDateUtc, int cyberPoints, int physicalPoints, double cyberBaseline, double physicalBaseline,
@@ -203,11 +236,15 @@ public sealed class GlobalBriefGenerationCommandsTests
 
     private sealed class StubKevStore : ICisaKevStore
     {
+        public DateTime? AddedAfterUtc { get; private set; }
         public Task<int> InsertMissingAsync(IReadOnlyList<CisaKevEntry> entries, CancellationToken cancellationToken) =>
             Task.FromResult(0);
-        public Task<IReadOnlyList<CisaKevEntry>> GetRecentAsync(int limit, DateTime addedAfterUtc, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<CisaKevEntry>>(
+        public Task<IReadOnlyList<CisaKevEntry>> GetRecentAsync(int limit, DateTime addedAfterUtc, CancellationToken cancellationToken)
+        {
+            AddedAfterUtc = addedAfterUtc;
+            return Task.FromResult<IReadOnlyList<CisaKevEntry>>(
                 [new CisaKevEntry(1, "CVE-2026-1234", "Vendor", "Router", "Command injection", DateTime.UtcNow, null, null, null)]);
+        }
     }
 
     private sealed class StubThreatStatusStore : IThreatStatusStore

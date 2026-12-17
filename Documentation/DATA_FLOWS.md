@@ -30,7 +30,7 @@ The API reads unresolved alerts and site metadata through `AiopsDashboardQueries
 
 ## Scoring, reports, and LLM work
 
-Global Risk and Internal Risk use the shared article bands, event groups, and source-freshness state to create explicit `CisRiskAssessment` values. Each reports score, level, evidence, component inputs, and completeness; Unified uses the more severe available Global/Internal score and marks missing or stale inputs partial. Internal snapshots retain their applied scoring details. Briefs include deterministic assessment blocks, and generated prose cannot replace those results; failed or incomplete map/reduce runs leave the last successful brief intact.
+Global Risk and Internal Risk use the shared article bands, event groups, and source-freshness state to create explicit `CisRiskAssessment` values. Each reports score, level, evidence, component inputs, and completeness; Unified uses the more severe available Global/Internal score and marks missing or stale inputs partial. Internal snapshots retain their applied scoring details. Global and Internal briefs include deterministic assessment blocks; Unified synthesis receives qualitative risk-posture labels only and does not append raw CIS components, applied settings, or source-sync diagnostics. Failed or incomplete map/reduce runs leave the last successful brief intact.
 
 ## Fiber Incident Console
 
