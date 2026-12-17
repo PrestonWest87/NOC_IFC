@@ -11,6 +11,20 @@ import { formatFiberLength, type FiberIncidentSpanOverlay } from "./fiberInciden
 
 type Bounds = [number, number, number, number];
 
+/** Click/hover target radius around each network point. */
+const HIT_RADIUS_PX = 16;
+
+/** The endpoint a network feature stands for, or null when it is not a selectable splice/handhole. */
+function endpointOf(feature: unknown): (FiberRouteEndpointSelection & { name: string }) | null {
+  const { properties, geometry } = (feature ?? {}) as { properties?: Record<string, unknown>; geometry?: { type?: string; coordinates?: unknown } };
+  const kind = properties?.kind;
+  if (typeof properties?.id !== "string" || typeof properties.stationId !== "string"
+    || (kind !== "SPLICE_POINT" && kind !== "HANDHOLE")
+    || geometry?.type !== "Point" || !Array.isArray(geometry.coordinates)) return null;
+  const name = typeof properties.name === "string" ? properties.name : properties.stationId;
+  return { id: properties.id, stationId: properties.stationId, kind, coordinates: geometry.coordinates as [number, number], name };
+}
+
 export type FiberRouteEndpointSelection = {
   id: string;
   stationId: string;
@@ -57,6 +71,8 @@ export function FiberNetworkMap({
   const [bounds, setBounds] = useState<Bounds | null>(null);
   const [zoom, setZoom] = useState(initialZoom);
   const [hover, setHover] = useState<{ x: number; y: number; lines: string[] } | null>(null);
+  // Points stacked under one endpoint click; only the topmost would be pickable otherwise.
+  const [stacked, setStacked] = useState<{ x: number; y: number; points: (FiberRouteEndpointSelection & { name: string })[] } | null>(null);
   const loadFailed = useRef(false);
   // Keep the loaded area while the view stays inside it, so zooming in or small pans reuse what is drawn instead of
   // refetching; otherwise request the view plus a quarter on each side.
@@ -118,9 +134,9 @@ export function FiberNetworkMap({
     filled: true,
     stroked: true,
     pointRadiusUnits: "pixels",
-    getPointRadius: 16,
-    pointRadiusMinPixels: 16,
-    pointRadiusMaxPixels: 16,
+    getPointRadius: HIT_RADIUS_PX,
+    pointRadiusMinPixels: HIT_RADIUS_PX,
+    pointRadiusMaxPixels: HIT_RADIUS_PX,
     getFillColor: [0, 0, 0, 0],
     getLineColor: [0, 0, 0, 0],
     lineWidthUnits: "pixels",
@@ -179,7 +195,8 @@ export function FiberNetworkMap({
       getTextPixelOffset: [0, NETWORK_SIZES[detail].handhole + 2],
     });
   }, [detail, labelsVisible, stationLabelData]);
-  const incidentData = useMemo(() => {
+  // Incidents on each network cable (by GIS span ID), so the cable and its incident spans share one popup and click.
+  const incidentsBySpan = useMemo(() => {
     // The incident's status is for the hover; each line is colored by its own span (see getLineColor).
     const statusByIncident = new Map<number, IncidentRestoration>();
     for (const span of spanOverlays) {
@@ -188,6 +205,22 @@ export function FiberNetworkMap({
       statusByIncident.set(span.incidentId, current === undefined ? (restored ? "RESTORED" : "UNREPAIRED")
         : current === (restored ? "RESTORED" : "UNREPAIRED") ? current : "PARTIALLY_RESTORED");
     }
+    const bySpan = new Map<string, { span: FiberIncidentSpanOverlay; status: IncidentRestoration }[]>();
+    for (const span of spanOverlays) {
+      const entries = bySpan.get(span.gisSpanId) ?? [];
+      if (!entries.some(entry => entry.span.incidentId === span.incidentId)) entries.push({ span, status: statusByIncident.get(span.incidentId)! });
+      bySpan.set(span.gisSpanId, entries);
+    }
+    return { statusByIncident, bySpan };
+  }, [spanOverlays]);
+  const cablesById = useMemo(() => {
+    const cables = new Map<string, Record<string, unknown>>();
+    for (const feature of Array.isArray(networkData?.features) ? networkData.features as Json[] : []) {
+      if (feature?.geometry?.type !== "Point" && typeof feature?.properties?.id === "string") cables.set(feature.properties.id, feature.properties);
+    }
+    return cables;
+  }, [networkData]);
+  const incidentData = useMemo(() => {
     const features: Json[] = [];
     for (const span of spanOverlays) {
       try {
@@ -197,69 +230,72 @@ export function FiberNetworkMap({
         features.push({
           type: "Feature",
           geometry,
-          properties: { incidentId: span.incidentId, restorationStatus: statusByIncident.get(span.incidentId), name: span.name, state: span.restorationState, lengthM: span.measuredLengthM },
+          properties: { incidentId: span.incidentId, gisSpanId: span.gisSpanId, restorationStatus: incidentsBySpan.statusByIncident.get(span.incidentId), state: span.restorationState },
         });
       } catch {
         // A corrupt saved row is omitted; never substitute an inferred path.
       }
     }
     return { type: "FeatureCollection", features } as Json;
-  }, [spanOverlays]);
+  }, [incidentsBySpan, spanOverlays]);
   const onHover = useCallback((info: PickingInfo) => {
     const properties = (info.object as { properties?: Record<string, unknown> } | null)?.properties;
-    if (!properties) {
+    const layerId = info.layer?.id;
+    if (!properties || (layerId !== "fiber-network-base" && layerId !== "fiber-network-hit-target" && layerId !== "fiber-incident-spans")) {
       setHover(null);
       return;
     }
-    if (info.layer?.id === "fiber-network-base" || info.layer?.id === "fiber-network-hit-target") {
+    if (typeof properties.kind === "string") {
       const name = typeof properties.name === "string" ? properties.name : "Fiber network feature";
-      const lines = [name];
-      if (typeof properties.kind === "string") lines.push(properties.kind === "SPLICE_POINT" ? "Splice point" : "Handhole");
-      if (typeof properties.span === "string") lines.push(`Span ${properties.span}`);
-      if (typeof properties.section === "string") lines.push(`Section ${properties.section}`);
-      if (typeof properties.cableClass === "string") lines.push(`Class ${properties.cableClass}`);
-      else if (typeof properties.classCode === "string") lines.push(`Class code ${properties.classCode}`);
-      if (properties.lengthM === null || typeof properties.lengthM === "number") {
-        lines.push(formatFiberLength(properties.lengthM, true));
-      }
-      setHover({ x: info.x, y: info.y, lines });
+      setHover({ x: info.x, y: info.y, lines: [name, properties.kind === "SPLICE_POINT" ? "Splice point" : "Handhole"] });
       return;
     }
-    const incidentProperties = properties as {
-      incidentId?: unknown;
-      restorationStatus?: IncidentRestoration;
-      name?: string;
-      state?: string;
-      lengthM?: number | null;
-    };
-    setHover(info.layer?.id === "fiber-incident-spans"
-      && typeof incidentProperties.incidentId === "number"
-      && incidentProperties.restorationStatus
-      ? { x: info.x, y: info.y, lines: [
-        incidentProperties.name ?? "Fiber span",
-        `Incident #${incidentProperties.incidentId} · ${RESTORATION_LABELS[incidentProperties.restorationStatus]}`,
-        `${formatFiberLength(incidentProperties.lengthM, true)} · this span ${incidentProperties.state === "RESTORED" ? "restored" : "damaged"}`,
-        "Click for incident details",
-      ] }
-      : null);
-  }, []);
+    // A cable and an incident span drawn over it describe the same fiber: one popup for both.
+    const spanId = String(layerId === "fiber-incident-spans" ? properties.gisSpanId : properties.id);
+    const incidents = incidentsBySpan.bySpan.get(spanId) ?? [];
+    const cable = cablesById.get(spanId) ?? (layerId === "fiber-incident-spans" ? undefined : properties);
+    const name = typeof cable?.name === "string" ? cable.name : incidents[0]?.span.name ?? "Fiber network feature";
+    const details = [
+      typeof cable?.span === "string" ? `Span ${cable.span}` : null,
+      typeof cable?.section === "string" ? `Section ${cable.section}` : null,
+      typeof cable?.cableClass === "string" ? `Class ${cable.cableClass}` : typeof cable?.classCode === "string" ? `Class code ${cable.classCode}` : null,
+    ].filter(Boolean).join(" · ");
+    const lengthM = cable && (cable.lengthM === null || typeof cable.lengthM === "number") ? cable.lengthM as number | null : incidents[0]?.span.measuredLengthM;
+    const lines = [name];
+    if (details) lines.push(details);
+    if (lengthM !== undefined) lines.push(formatFiberLength(lengthM, true));
+    for (const { span, status } of incidents) {
+      lines.push(`Incident #${span.incidentId} · ${RESTORATION_LABELS[status]} · this span ${span.restorationState === "RESTORED" ? "restored" : "damaged"}`);
+    }
+    if (incidents.length && onIncidentSelect) lines.push("Click for incident details");
+    setHover({ x: info.x, y: info.y, lines });
+  }, [cablesById, incidentsBySpan, onIncidentSelect]);
   const onMapClick = useCallback((info: PickingInfo) => {
     const properties = (info.object as { properties?: Record<string, unknown> } | null)?.properties;
     if (endpointSelection) {
+      setStacked(null);
       if (info.layer?.id !== "fiber-network-base" && info.layer?.id !== "fiber-network-hit-target") return;
-      if (!properties) return;
-      const id = typeof properties.id === "string" ? properties.id : null;
-      const stationId = typeof properties.stationId === "string" ? properties.stationId : null;
-      const kind = properties.kind;
-      const expectedKind = kind === "SPLICE_POINT" || kind === "HANDHOLE" ? kind : null;
-      const coordinates = (info.object as { geometry?: { type?: string; coordinates?: unknown } }).geometry;
-      if (id && stationId && expectedKind && coordinates?.type === "Point" && Array.isArray(coordinates.coordinates)) {
-        onEndpointSelect?.({ id, stationId, kind: expectedKind, coordinates: coordinates.coordinates as [number, number] });
-      }
+      const clicked = endpointOf(info.object);
+      if (!clicked || !info.coordinate) return;
+      const points = ((Array.isArray(networkData?.features) ? networkData.features : []) as unknown[])
+        .map(endpointOf).filter((point): point is NonNullable<typeof point> => point !== null);
+      // A station ID used by more than one loaded point can't say which was chosen; its GlobalID can.
+      const unique = (point: NonNullable<ReturnType<typeof endpointOf>>) =>
+        points.some(other => other.id !== point.id && other.stationId === point.stationId) ? { ...point, stationId: point.id } : point;
+      // Every point whose click target covers the cursor, so splices drawn close together can each be chosen.
+      const [longitude, latitude] = info.coordinate as [number, number];
+      const degreesPerPixel = 360 / (512 * 2 ** zoom);
+      const underCursor = points.filter(point => Math.hypot(
+        (point.coordinates[0] - longitude) / degreesPerPixel,
+        (point.coordinates[1] - latitude) / (degreesPerPixel * Math.cos(latitude * Math.PI / 180))) <= HIT_RADIUS_PX);
+      if (underCursor.length > 1) setStacked({ x: info.x, y: info.y, points: underCursor.map(unique) });
+      else onEndpointSelect?.(unique(clicked));
       return;
     }
-    if (typeof properties?.incidentId === "number") onIncidentSelect?.(properties.incidentId);
-  }, [endpointSelection, onEndpointSelect, onIncidentSelect]);
+    const incidentId = typeof properties?.incidentId === "number" ? properties.incidentId
+      : typeof properties?.id === "string" ? incidentsBySpan.bySpan.get(properties.id)?.[0]?.span.incidentId : undefined;
+    if (incidentId !== undefined) onIncidentSelect?.(incidentId);
+  }, [endpointSelection, incidentsBySpan, networkData, onEndpointSelect, onIncidentSelect, zoom]);
   const incidentLayer = useMemo(() => spanOverlays.length ? new GeoJsonLayer({
     id: "fiber-incident-spans",
     data: incidentData,
@@ -346,10 +382,26 @@ export function FiberNetworkMap({
             Click a splice or handhole to set the <strong>{endpointSelection}</strong> point.
           </div>
         )}
+        {stacked && endpointSelection && (
+          <div role="dialog" aria-label="Points at this location"
+            className="absolute z-40 grid max-w-72 gap-1 rounded-sm border border-accent-cyan/50 bg-card px-2 py-2 text-[11px] text-fg-secondary shadow-lg"
+            style={{ left: stacked.x + 12, top: stacked.y - 8 }}
+            onKeyDown={event => { if (event.key === "Escape") setStacked(null); }}>
+            <span className="px-1 font-semibold text-fg">{stacked.points.length} points here: choose the {endpointSelection} point</span>
+            {stacked.points.map((point, index) => (
+              <button key={point.id} type="button" autoFocus={index === 0}
+                className="rounded-sm px-2 py-1 text-left hover:bg-accent-cyan/15 focus-visible:bg-accent-cyan/15 focus-visible:outline-none"
+                onClick={() => { setStacked(null); onEndpointSelect?.(point); }}>
+                {point.name} · {point.kind === "SPLICE_POINT" ? "Splice" : "Handhole"}
+              </button>
+            ))}
+            <button type="button" className="rounded-sm px-2 py-1 text-left text-fg-muted hover:bg-line/40" onClick={() => setStacked(null)}>Cancel</button>
+          </div>
+        )}
         {hover && (
           <div className="pointer-events-none absolute z-30 grid max-w-72 gap-0.5 rounded-sm border border-line bg-card px-3 py-2 text-[11px] text-fg-secondary shadow-lg"
             style={{ left: hover.x + 12, top: hover.y - 8 }}>
-            {hover.lines.map((line, index) => <span key={line} className={index === 0 ? "font-semibold text-fg" : undefined}>{line}</span>)}
+            {hover.lines.map((line, index) => <span key={index} className={index === 0 ? "font-semibold text-fg" : undefined}>{line}</span>)}
           </div>
         )}
         <div role="group" aria-label="Map legend"
