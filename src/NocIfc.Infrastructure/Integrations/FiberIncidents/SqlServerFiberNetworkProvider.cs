@@ -426,6 +426,7 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
         var startNode = GetNode(start);
         var endNode = GetNode(end);
         var edges = new List<RouteGraphEdge>(cables.Count);
+        var cableEndpointCoordinates = new HashSet<RouteCoordinate>();
         var identifiers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var cable in cables)
         {
@@ -448,6 +449,8 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
 
             var fromNode = GetNode(cable.From);
             var toNode = GetNode(cable.To);
+            cableEndpointCoordinates.Add(cable.From);
+            cableEndpointCoordinates.Add(cable.To);
             if (fromNode != toNode)
             {
                 edges.Add(new RouteGraphEdge(cable, fromNode, toNode));
@@ -457,6 +460,14 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
         if (edges.Count > MaximumRouteCableRows)
         {
             return new(FiberNetworkFailure.OverLimit, "fiber_route_cable_limit_exceeded", null);
+        }
+        if (!cableEndpointCoordinates.Contains(start))
+        {
+            return new(FiberNetworkFailure.Disconnected, "fiber_route_start_unattached", null);
+        }
+        if (!cableEndpointCoordinates.Contains(end))
+        {
+            return new(FiberNetworkFailure.Disconnected, "fiber_route_end_unattached", null);
         }
 
         var adjacency = Enumerable.Range(0, coordinates.Count).Select(_ => new List<int>()).ToArray();

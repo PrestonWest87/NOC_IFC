@@ -131,10 +131,17 @@ public sealed class SqlServerFiberNetworkProviderTests
             [Cable("exact-only", new(0, 0), new(2, 0))],
             new(0.0000001, 0),
             new(2, 0));
+        var endUnattached = SqlServerFiberNetworkProvider.FindUniqueRoute(
+            [Cable("start-only", new(0, 0), new(1, 0))],
+            new(0, 0),
+            new(2, 0));
 
         Assert.Equal(NocIfc.Application.Abstractions.FiberIncidents.FiberNetworkFailure.Ambiguous, ambiguous.Failure);
         Assert.Equal(NocIfc.Application.Abstractions.FiberIncidents.FiberNetworkFailure.Disconnected, disconnected.Failure);
+        Assert.Equal("fiber_route_start_unattached", disconnected.ErrorCode);
         Assert.Equal(NocIfc.Application.Abstractions.FiberIncidents.FiberNetworkFailure.Disconnected, noTolerance.Failure);
+        Assert.Equal("fiber_route_start_unattached", noTolerance.ErrorCode);
+        Assert.Equal("fiber_route_end_unattached", endUnattached.ErrorCode);
     }
 
     [Fact]

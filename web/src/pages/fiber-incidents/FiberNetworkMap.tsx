@@ -60,10 +60,15 @@ export function FiberNetworkMap({
     pickable: true,
     filled: true,
     stroked: true,
-    pointRadiusMinPixels: 3,
-    getPointRadius: 4,
-    getFillColor: [60, 190, 245, 220],
-    getLineColor: [35, 115, 150, 220],
+    pointRadiusUnits: "pixels",
+    pointRadiusMinPixels: 6,
+    getPointRadius: (feature: Json) => feature.properties?.kind === "HANDHOLE" ? 9 : 6,
+    getFillColor: (feature: Json) => feature.geometry?.type === "Point"
+      ? feature.properties?.kind === "HANDHOLE" ? [255, 190, 76, 255] : [60, 205, 245, 255]
+      : String(feature.properties?.statusCode ?? "") === "11" ? [125, 145, 165, 190] : [35, 115, 150, 220],
+    getLineColor: (feature: Json) => feature.geometry?.type === "Point"
+      ? [5, 18, 30, 245]
+      : String(feature.properties?.statusCode ?? "") === "11" ? [80, 105, 130, 180] : [35, 115, 150, 220],
     lineWidthMinPixels: 1,
     getLineWidth: 2,
   }) : null, [network.data]);
@@ -114,7 +119,9 @@ export function FiberNetworkMap({
       textSizeUnits: "pixels",
       textSizeMinPixels: 9,
       textSizeMaxPixels: 12,
-      getTextColor: [232, 244, 255, 255],
+      getTextColor: (feature: Json) => String(feature.properties?.subtypeCode ?? "") === "6"
+        ? [255, 220, 150, 255]
+        : [218, 243, 255, 255],
       getTextBackgroundColor: [5, 16, 30, 220],
       textBackground: true,
       textBackgroundPadding: [3, 2],

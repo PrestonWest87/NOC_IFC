@@ -220,6 +220,8 @@ public sealed class FiberIncidentCommands(
         "fiber_route_end_station_id_ambiguous" => $"End station ID '{endStationId}' matches multiple network points. Use the selected point's GlobalID.",
         "fiber_route_start_global_id_ambiguous" => $"Start GlobalID '{startStationId}' matches multiple network points. Check the source feature IDs.",
         "fiber_route_end_global_id_ambiguous" => $"End GlobalID '{endStationId}' matches multiple network points. Check the source feature IDs.",
+        "fiber_route_start_unattached" => $"Start station ID '{startStationId}' resolves to a point, but no existing cable (status 101) endpoint exactly matches its Shape and SRID.",
+        "fiber_route_end_unattached" => $"End station ID '{endStationId}' resolves to a point, but no existing cable (status 101) endpoint exactly matches its Shape and SRID.",
         "fiber_route_endpoints_are_identical" => $"Start station ID '{startStationId}' and end station ID '{endStationId}' resolve to the same point.",
         "fiber_route_disconnected" => $"No connected route exists through existing cables (status 101) between station IDs '{startStationId}' and '{endStationId}'.",
         "fiber_route_multiple_paths" => $"Multiple existing-cable routes connect station IDs '{startStationId}' and '{endStationId}'. Choose endpoints that identify a unique path.",
