@@ -164,7 +164,7 @@ public sealed class GlobalBriefGenerationCommands(
         }
 
         Report("synthesizing", "Writing the executive global threat report...", 98);
-        var report = await GenerateReportAsync(cyberDigest, physicalDigest, settings, contextWindow, cancellationToken);
+        var report = await GenerateReportAsync(cyberDigest, physicalDigest, settings, contextWindow, reportProgress, cancellationToken);
         if (string.IsNullOrWhiteSpace(report) || report.Contains("[WARN]", StringComparison.Ordinal)
             || DashboardQueries.IsInternalRiskBriefFailureNotice(report))
         {
@@ -284,7 +284,7 @@ public sealed class GlobalBriefGenerationCommands(
         var batchSize = Math.Clamp(contextWindow / 4096, 2, 64);
         var maximumBatchCharacters = (int)Math.Clamp((long)contextWindow * 2, 4_000L, 384_000L);
         var maximumSummaryCharacters = Math.Max(512, maximumBatchCharacters / batchSize);
-        var maxTokens = Math.Max(1, Math.Min(contextWindow / 16, 4096));
+        var maxTokens = Math.Max(1, Math.Min(contextWindow / 8, 4096));
         var current = mapOutputs.ToArray();
         var roundBatchCounts = new List<int>();
         for (var count = current.Length; count > 1; count = (count + batchSize - 1) / batchSize)
@@ -333,21 +333,32 @@ public sealed class GlobalBriefGenerationCommands(
         string physicalDigest,
         LlmProviderSettings settings,
         int contextWindow,
+        Action<BriefGenerationProgress> reportProgress,
         CancellationToken cancellationToken)
     {
-        var evidenceContext = $"""
+        var evidenceContext = Truncate($"""
             ## Cyber and global intelligence digest
             {cyberDigest}
 
             ## Regional weather and perimeter digest
             {physicalDigest}
-            """;
-        return await CompleteAsync(
+            """, (int)Math.Clamp((long)contextWindow * 2, 8_000L, 512_000L));
+        IReadOnlyList<LlmChatMessage> messages =
+        [new LlmChatMessage("system", GlobalReportPrompt), new LlmChatMessage("user", evidenceContext)];
+        var maxTokens = Math.Max(1, Math.Min(contextWindow / 4, 4096));
+        var response = await CompleteAsync(
             settings,
-            [new LlmChatMessage("system", GlobalReportPrompt), new LlmChatMessage("user", evidenceContext)],
+            messages,
             0.35,
-            Math.Max(1, Math.Min(contextWindow / 4, 2048)),
+            maxTokens,
             cancellationToken);
+        if (!response.Contains("empty response", StringComparison.OrdinalIgnoreCase)) return response;
+
+        reportProgress(new BriefGenerationProgress(
+            "synthesizing", "The model returned empty content; retrying report synthesis with more response capacity.",
+            0, 0, 99, null));
+        var retryMaxTokens = Math.Max(maxTokens, Math.Min(contextWindow / 2, 8192));
+        return await CompleteAsync(settings, messages, 0.2, retryMaxTokens, cancellationToken);
     }
 
     private static bool IsFailedMapOutput(string? output) =>

@@ -183,9 +183,57 @@ public sealed class GlobalBriefGenerationCommandsTests
 
         Assert.True(result.Success);
         Assert.All(llm.Calls.Take(3), call => Assert.Equal(4096, call.MaxTokens));
-        Assert.All(llm.Calls.Skip(3).Take(3), call => Assert.Equal(512, call.MaxTokens));
+        Assert.All(llm.Calls.Skip(3).Take(3), call => Assert.Equal(1024, call.MaxTokens));
         Assert.Equal(2048, llm.Calls[^1].MaxTokens);
         Assert.Contains("combined cyber digest", llm.Calls[^1].Messages[1].Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RetriesAnEmptyFinalReportResponseWithMoreOutputCapacity()
+    {
+        var article = Article(1, "APT29 targets Texas power grid", "Distinct threat activity reported.", "Cyber: Malware & Threats");
+        var dashboard = new StubDashboardStore();
+        var progress = new List<BriefGenerationProgress>();
+        var llm = new StubLlm(
+            new LlmChatCompletionResult(true, "APT29 targets the Texas power grid.", null),
+            new LlmChatCompletionResult(false, null, "The model endpoint returned an empty response."),
+            new LlmChatCompletionResult(true, """
+                # Global Threat Brief
+
+                ## Executive Summary (BLUF)
+                Reporting describes APT29 activity targeting the Texas power grid. This public reporting does not establish local compromise.
+
+                ## U.S. Critical Infrastructure Threat Assessment
+                The reporting concerns electric-grid infrastructure and should be validated against internal telemetry.
+
+                ## Global Threat Landscape
+                No additional global campaign was established by the available evidence.
+
+                ## Vulnerability & Exploit Intelligence
+                Validate products and vulnerabilities cited in the source reporting against the internal inventory.
+
+                ## Local Weather & Perimeter Posture
+                No significant local hazards or perimeter incidents were reported.
+
+                ## Operational Assessment & Priority Actions
+                - Validate the reported products against internal assets.
+                - Monitor for corroborating reporting.
+                - Check internal telemetry for related activity.
+                """, null));
+        var command = CreateCommand(
+            new StubExecutiveIntelStore(Inputs(article), [article]), dashboard,
+            new StubSettingsStore(ActiveSettings()), llm);
+
+        var result = await command.GenerateAsync(progress.Add, CancellationToken.None);
+
+        Assert.True(result.Success);
+        Assert.Equal(4096, llm.Calls[1].MaxTokens);
+        Assert.Equal(8192, llm.Calls[2].MaxTokens);
+        Assert.Equal(llm.Calls[1].Messages[1].Content, llm.Calls[2].Messages[1].Content);
+        Assert.Contains(progress, item => item.Stage == "synthesizing"
+            && item.Message.Contains("retrying report synthesis", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains("Global Threat Brief", result.Brief);
+        Assert.Equal(3, llm.Calls.Count);
     }
 
     [Fact]
