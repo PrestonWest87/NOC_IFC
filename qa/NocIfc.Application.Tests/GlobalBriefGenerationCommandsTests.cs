@@ -222,6 +222,53 @@ public sealed class GlobalBriefGenerationCommandsTests
     }
 
     [Fact]
+    public async Task RetriesAnEmptyReducerResponseBeforeFailingGeneration()
+    {
+        var articles = Enumerable.Range(1, 25)
+            .Select(index => Article(index, $"APT29 targets power grid {index}", "Distinct threat activity.", "Cyber: Malware & Threats"))
+            .ToArray();
+        var dashboard = new StubDashboardStore();
+        var llm = new StubLlm(
+            new LlmChatCompletionResult(true, "first mapped batch", null),
+            new LlmChatCompletionResult(true, "second mapped batch", null),
+            new LlmChatCompletionResult(false, null, "The model endpoint returned an empty response."),
+            new LlmChatCompletionResult(true,
+                "The evidence describes repeated APT29 activity targeting power-grid infrastructure.", null),
+            new LlmChatCompletionResult(true, """
+                # Global Threat Brief
+
+                ## Executive Summary (BLUF)
+                Reporting describes a repeated APT29 campaign targeting power-grid infrastructure. The available evidence is open-source reporting and does not establish local compromise.
+
+                ## U.S. Critical Infrastructure Threat Assessment
+                The reports describe activity against electric infrastructure and should be validated against internal telemetry.
+
+                ## Global Threat Landscape
+                No additional global campaign was established by the mapped reporting.
+
+                ## Vulnerability & Exploit Intelligence
+                Validate products and vulnerabilities cited in the source reporting before prioritization.
+
+                ## Local Weather & Perimeter Posture
+                No significant local hazards or perimeter incidents were reported.
+
+                ## Operational Assessment & Priority Actions
+                - Validate affected products against the asset inventory.
+                - Monitor for corroborating reports.
+                - Check internal telemetry for related activity.
+                """, null));
+        var command = CreateCommand(
+            new StubExecutiveIntelStore(Inputs(articles[0]), articles), dashboard, new StubSettingsStore(ActiveSettings()), llm);
+
+        var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
+
+        Assert.True(result.Success);
+        Assert.Equal(llm.Calls[2].Messages[1].Content, llm.Calls[3].Messages[1].Content);
+        Assert.Contains("repeated APT29 campaign", result.Brief, StringComparison.Ordinal);
+        Assert.Equal(5, llm.Calls.Count);
+    }
+
+    [Fact]
     public async Task RejectsAReportThatClaimsAConflictingCisLevel()
     {
         var article = Article(1, "APT29 targets Texas power grid", "Attack activity observed.", "Cyber: Malware & Threats");

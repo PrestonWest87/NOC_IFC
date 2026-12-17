@@ -245,6 +245,28 @@ public sealed class GlobalBriefGenerationCommands(
         return outputs;
     }
 
+    private async Task<string> CompleteReductionAsync(
+        LlmProviderSettings settings,
+        string userContent,
+        int maxTokens,
+        CancellationToken cancellationToken)
+    {
+        var messages = new[]
+        {
+            new LlmChatMessage("system", GlobalReducePrompt),
+            new LlmChatMessage("user", userContent),
+        };
+        var response = await CompleteAsync(settings, messages, 0.2, maxTokens, cancellationToken);
+        if (!response.Contains("empty response", StringComparison.OrdinalIgnoreCase)) return response;
+
+        var retry = await CompleteAsync(settings, messages, 0.1, Math.Max(1, maxTokens / 2), cancellationToken);
+        if (IsFailedMapOutput(retry))
+        {
+            return $"[WARN] The provider returned empty content during reduction. Retry failed: {retry}";
+        }
+        return retry;
+    }
+
     private async Task<string> ReduceMapOutputsAsync(
         IReadOnlyList<string> mapOutputs,
         string stage,
@@ -258,10 +280,10 @@ public sealed class GlobalBriefGenerationCommands(
     {
         if (mapOutputs.Count == 0) return "[WARN] No mapped evidence was available to consolidate.";
 
-        var batchSize = Math.Clamp(contextWindow / 16_384, 2, 8);
-        var maximumBatchCharacters = (int)Math.Clamp((long)contextWindow * 3 / 4, 4_000L, 64_000L);
+        var batchSize = Math.Clamp(contextWindow / 32_768, 2, 4);
+        var maximumBatchCharacters = (int)Math.Clamp((long)contextWindow / 8, 2_048L, 16_000L);
         var maximumSummaryCharacters = Math.Max(512, maximumBatchCharacters / batchSize);
-        var maxTokens = Math.Max(1, Math.Min(contextWindow / 8, 1024));
+        var maxTokens = Math.Max(1, Math.Min(contextWindow / 16, 512));
         var current = mapOutputs.ToArray();
         var roundBatchCounts = new List<int>();
         for (var count = current.Length; count > 1; count = (count + batchSize - 1) / batchSize)
@@ -280,12 +302,7 @@ public sealed class GlobalBriefGenerationCommands(
             for (var index = 0; index < batches.Length; index++)
             {
                 var userContent = string.Join("\n\n", batches[index].Select(item => Truncate(item, maximumSummaryCharacters)));
-                var response = await CompleteAsync(
-                    settings,
-                    [new LlmChatMessage("system", GlobalReducePrompt), new LlmChatMessage("user", userContent)],
-                    0.2,
-                    maxTokens,
-                    cancellationToken);
+                var response = await CompleteReductionAsync(settings, userContent, maxTokens, cancellationToken);
                 if (IsFailedMapOutput(response))
                 {
                     var detail = response?.Trim() ?? "";
