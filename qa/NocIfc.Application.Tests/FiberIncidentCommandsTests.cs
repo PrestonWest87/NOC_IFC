@@ -58,6 +58,27 @@ public sealed class FiberIncidentCommandsTests
     }
 
     [Fact]
+    public async Task PreviewReportsRouteReasonOrPendingWithoutWriting()
+    {
+        var store = new CaptureIncidentStore();
+        var ready = await CreateCommands(store, new StubNetworkProvider(FiberNetworkResult<FiberNetworkRoute>.Success(FiberNetworkFixtures.ConnectedRoute())))
+            .PreviewRouteAsync("SPL-100", "SPL-220", CancellationToken.None);
+        var invalid = await CreateCommands(store, new StubNetworkProvider(FiberNetworkResult<FiberNetworkRoute>.Failed(FiberNetworkFailure.Ambiguous, "fiber_route_multiple_paths")))
+            .PreviewRouteAsync("SPL-100", "SPL-220", CancellationToken.None);
+        var unverified = await CreateCommands(store, new StubNetworkProvider(FiberNetworkFixtures.UnavailableRoute()))
+            .PreviewRouteAsync("SPL-100", "SPL-220", CancellationToken.None);
+
+        Assert.Equal("READY", ready.Status);
+        Assert.Equal(2, ready.Route!.Spans.Count);
+        Assert.Equal("INVALID", invalid.Status);
+        Assert.Contains("within 10%", invalid.Message);
+        Assert.Equal("UNVERIFIED", unverified.Status);
+        Assert.Equal(0, store.CreateCount);
+        await Assert.ThrowsAsync<ArgumentException>(() => CreateCommands(store, new StubNetworkProvider(FiberNetworkFixtures.UnavailableRoute()))
+            .PreviewRouteAsync(" ", "SPL-220", CancellationToken.None));
+    }
+
+    [Fact]
     public async Task ConnectedRouteSnapshotsProvenanceAndRejectsBrokenSpanOrder()
     {
         var store = new CaptureIncidentStore();

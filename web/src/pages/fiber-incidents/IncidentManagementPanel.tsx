@@ -6,7 +6,7 @@ import { getApiErrorMessage } from "../../utils/api";
 import api from "../../utils/api";
 import { Plus } from "lucide-react";
 import { CrewWizard } from "./CrewWizard";
-import { FiberRouteEndpointPicker } from "./FiberRouteEndpointPicker";
+import { FiberRouteEndpointPicker, type FiberRouteCheck } from "./FiberRouteEndpointPicker";
 import { CREW_IDENTITIES_KEY, type FiberIncidentDetailResponse, type IncidentCrewIdentity } from "./fiberIncidents";
 
 interface UpdateRequest {
@@ -36,6 +36,10 @@ export function IncidentManagementPanel({ incidentId, detail, onUpdated }: {
   const [rangeEnd, setRangeEnd] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // Field errors show after a submit attempt on that form, then update as fields are fixed.
+  const [routeAttempted, setRouteAttempted] = useState(false);
+  const [rangeAttempted, setRangeAttempted] = useState(false);
+  const [routeCheck, setRouteCheck] = useState<FiberRouteCheck | null>(null);
   const identities = useQuery({
     queryKey: CREW_IDENTITIES_KEY,
     queryFn: () => api.get<IncidentCrewIdentity[]>("/fiber-incidents/crew-identities").then(response => response.data),
@@ -53,7 +57,7 @@ export function IncidentManagementPanel({ incidentId, detail, onUpdated }: {
   });
   const readyRoutes = detail.routeSnapshots.filter(route => route.routeState === "READY");
   const selectedRouteId = Number(routeSnapshotId || readyRoutes[0]?.id || 0);
-  const routeSplicePoints = detail.routePoints.filter(point => point.routeSnapshotId === selectedRouteId && point.kind === "SPLICE_POINT");
+  const routeSplicePoints = detail.routePoints.filter(point => point.routeSnapshotId === selectedRouteId && (point.kind === "SPLICE_POINT" || point.kind === "HANDHOLE"));
 
   const recordMilestone = (assignmentId: number) => {
     const time = new Date(milestoneAt);
@@ -67,13 +71,30 @@ export function IncidentManagementPanel({ incidentId, detail, onUpdated }: {
     });
   };
 
+  const routeErrors = {
+    start: routeStart.trim() ? undefined : "Enter or pick the start station.",
+    end: !routeEnd.trim() ? "Enter or pick the end station."
+      : routeEnd.trim().toLowerCase() === routeStart.trim().toLowerCase() ? "Choose a different station from the start." : undefined,
+  };
+  const rangeErrors = {
+    start: rangeStart ? undefined : "Choose the range start splice.",
+    end: rangeEnd ? undefined : "Choose the range end splice.",
+  };
+
   const addRoute = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setRouteAttempted(true);
+    // An INVALID trace already shows its reason under the endpoints.
+    if (routeErrors.start || routeErrors.end || routeCheck?.status === "INVALID") return;
+    setRouteAttempted(false);
     update.mutate({ path: `/fiber-incidents/${incidentId}/routes`, body: { startSpliceId: routeStart, endSpliceId: routeEnd } });
   };
 
   const restoreRange = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setRangeAttempted(true);
+    if (rangeErrors.start || rangeErrors.end) return;
+    setRangeAttempted(false);
     update.mutate({
       path: `/fiber-incidents/${incidentId}/sections/restore-range`,
       body: { routeSnapshotId: selectedRouteId, startSpliceId: rangeStart, endSpliceId: rangeEnd },
@@ -126,12 +147,13 @@ export function IncidentManagementPanel({ incidentId, detail, onUpdated }: {
       </section>
 
       <section className="grid gap-2 sm:grid-cols-2">
-        <form onSubmit={addRoute} className="grid content-start gap-2 border border-line p-3">
+        <form onSubmit={addRoute} noValidate className="grid content-start gap-2 border border-line p-3">
           <h4 className="text-[11px] font-semibold text-fg-secondary">Add connected damage route</h4>
-          <FiberRouteEndpointPicker startId={routeStart} endId={routeEnd} onStartIdChange={setRouteStart} onEndIdChange={setRouteEnd} />
+          <FiberRouteEndpointPicker startId={routeStart} endId={routeEnd} onStartIdChange={setRouteStart} onEndIdChange={setRouteEnd}
+            onRouteCheck={setRouteCheck} startError={routeAttempted ? routeErrors.start : undefined} endError={routeAttempted ? routeErrors.end : undefined} />
           <Button size="sm" type="submit" disabled={update.isPending}>Query and add route</Button>
         </form>
-        <form onSubmit={restoreRange} className="grid content-start gap-2 border border-line p-3">
+        <form onSubmit={restoreRange} noValidate className="grid content-start gap-2 border border-line p-3">
           <h4 className="text-[11px] font-semibold text-fg-secondary">Restore a route range</h4>
           <Field label="Confirmed route" required>
             <Select required value={String(selectedRouteId || "")} onChange={event => {
@@ -140,12 +162,12 @@ export function IncidentManagementPanel({ incidentId, detail, onUpdated }: {
               {readyRoutes.map(route => <option key={route.id} value={route.id}>{route.kind} · {route.startSpliceId} → {route.endSpliceId}</option>)}
             </Select>
           </Field>
-          <Field label="Range start splice" required>
+          <Field label="Range start splice" required error={rangeAttempted ? rangeErrors.start : undefined}>
             <Select required value={rangeStart} onChange={event => setRangeStart(event.target.value)}>
               <option value="">Choose splice</option>{routeSplicePoints.map(point => <option key={point.id} value={point.gisFeatureId}>{point.name}</option>)}
             </Select>
           </Field>
-          <Field label="Range end splice" required>
+          <Field label="Range end splice" required error={rangeAttempted ? rangeErrors.end : undefined}>
             <Select required value={rangeEnd} onChange={event => setRangeEnd(event.target.value)}>
               <option value="">Choose splice</option>{routeSplicePoints.map(point => <option key={point.id} value={point.gisFeatureId}>{point.name}</option>)}
             </Select>

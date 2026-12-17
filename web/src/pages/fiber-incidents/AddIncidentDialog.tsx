@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, Check, Plus, Trash2 } from "lucide-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/ui/Button";
@@ -8,7 +8,7 @@ import { SearchableMultiSelect } from "../../components/SearchableMultiSelect";
 import { getApiErrorMessage } from "../../utils/api";
 import api from "../../utils/api";
 import type { CreateFiberIncidentInput, FiberIncident, FiberIncidentDetailResponse, NetworkOrderCircuit } from "./fiberIncidents";
-import { FiberRouteEndpointPicker } from "./FiberRouteEndpointPicker";
+import { FiberRouteEndpointPicker, type FiberRouteCheck } from "./FiberRouteEndpointPicker";
 
 interface CrewForm {
   crewType: "AECC" | "CONTRACTOR";
@@ -36,6 +36,40 @@ const localDateTime = () => {
   return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 };
 
+type Errors = Partial<Record<string, string>>;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Field errors for one wizard step; crew fields are keyed `crew.<index>.<field>`. */
+function stepErrors(step: number, form: IncidentForm, crews: CrewForm[], route: FiberRouteCheck | null): Errors {
+  const errors: Errors = {};
+  if (step === 0) {
+    if (!Number.isFinite(new Date(form.startedAt).getTime())) errors.startedAt = "Enter when the outage started.";
+    if (!form.aLocation.trim()) errors.aLocation = "Enter the A location.";
+    if (!form.zLocation.trim()) errors.zLocation = "Enter the Z location.";
+    if (!form.startSpliceId.trim()) errors.startSpliceId = "Enter or pick the start station.";
+    if (!form.endSpliceId.trim()) errors.endSpliceId = "Enter or pick the end station.";
+    else if (form.endSpliceId.trim().toLowerCase() === form.startSpliceId.trim().toLowerCase()) errors.endSpliceId = "Choose a different station from the start.";
+    // The picker shows the reason under the map; this only stops Next.
+    if (route?.status === "INVALID") errors.route = route.message ?? "These stations do not identify one route.";
+  }
+  if (step === 1) {
+    if (!form.onSiteContactName.trim()) errors.onSiteContactName = "Enter the on-site contact's name.";
+    if (!form.onSiteContactPhone.trim() && !form.onSiteContactEmail.trim()) {
+      errors.onSiteContactPhone = errors.onSiteContactEmail = "Enter a phone number or an email address.";
+    } else if (form.onSiteContactEmail.trim() && !EMAIL.test(form.onSiteContactEmail.trim())) {
+      errors.onSiteContactEmail = "Enter a valid email address.";
+    }
+  }
+  if (step === 3) {
+    crews.forEach((crew, index) => {
+      if (crew.crewType === "CONTRACTOR" && !crew.companyName.trim()) errors[`crew.${index}.companyName`] = "Enter the contractor's company.";
+      if (!crew.crewName.trim()) errors[`crew.${index}.crewName`] = "Enter a crew name.";
+      if (crew.email.trim() && !EMAIL.test(crew.email.trim())) errors[`crew.${index}.email`] = "Enter a valid email address.";
+    });
+  }
+  return errors;
+}
+
 const STEPS = ["Outage endpoints", "On-site contact", "Circuits", "Crews", "Review and create"] as const;
 
 const emptyForm = (): IncidentForm => ({
@@ -59,6 +93,10 @@ export function AddIncidentDialog({ open, onClose, onCreated }: {
   const [crews, setCrews] = useState<CrewForm[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [index, setIndex] = useState(0);
+  // Errors show once Next has been pressed on the current step, then update as fields are fixed.
+  const [attemptedStep, setAttemptedStep] = useState<number | null>(null);
+  const [routeCheck, setRouteCheck] = useState<FiberRouteCheck | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const orders = useQuery({
     queryKey: ["fiber-incidents", "network-orders"],
     queryFn: () => api.get<NetworkOrderCircuit[]>("/fiber-incidents/reference-data/network-orders").then(response => response.data),
@@ -68,26 +106,31 @@ export function AddIncidentDialog({ open, onClose, onCreated }: {
   const create = useMutation({
     mutationFn: (input: CreateFiberIncidentInput) => api.post<FiberIncidentDetailResponse>("/fiber-incidents", input).then(response => response.data.incident),
     onSuccess: incident => { onCreated(incident); onClose(); },
-    onError: reason => setError(getApiErrorMessage(reason, "The incident could not be created.")),
+    onError: reason => {
+      const message = getApiErrorMessage(reason, "The incident could not be created.");
+      // Route rejections belong to the endpoints step, so take the operator back there.
+      if (/station ID|GlobalID|route/i.test(message)) setIndex(0);
+      setError(message);
+    },
   });
 
-  // Each step renders only its own fields, so the browser's required/format checks validate one step per Next.
+  const errors = attemptedStep === index ? stepErrors(index, form, crews, routeCheck) : {};
+  const goTo = (step: number) => { setError(null); setAttemptedStep(null); setIndex(step); };
+
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const startedAt = new Date(form.startedAt);
-    if (index === 0 && !Number.isFinite(startedAt.getTime())) {
-      setError("Enter a valid incident start time.");
+    if (Object.keys(stepErrors(index, form, crews, routeCheck)).length) {
+      setAttemptedStep(index);
+      // Move focus to the first flagged field once its error has rendered.
+      requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>("[aria-invalid='true']")?.focus());
       return;
     }
-    if (index === 1 && !form.onSiteContactPhone.trim() && !form.onSiteContactEmail.trim()) {
-      setError("Enter an on-site contact phone or email address.");
+    if (index < STEPS.length - 1) {
+      goTo(index + 1);
       return;
     }
     setError(null);
-    if (index < STEPS.length - 1) {
-      setIndex(index + 1);
-      return;
-    }
+    const startedAt = new Date(form.startedAt);
     create.mutate({
       startedAt: startedAt.toISOString(),
       aLocation: form.aLocation,
@@ -118,11 +161,12 @@ export function AddIncidentDialog({ open, onClose, onCreated }: {
   const startedLabel = new Date(form.startedAt).toLocaleString();
 
   return (
-    <Dialog open={open} onClose={onClose} title={`Add fiber incident · ${STEPS[index]}`}
+    // A stray click or Escape must not discard a five-step form.
+    <Dialog open={open} onClose={onClose} dismissible={false} title={`Add fiber incident · ${STEPS[index]}`}
       description={`Step ${index + 1} of ${STEPS.length}. Nothing is saved until you create the incident on the last step. A confirmed network route will be snapshotted when available.`}
       size="lg" footer={<>
         <Button variant="ghost" onClick={onClose} className="mr-auto">Cancel</Button>
-        {index > 0 && <Button icon={ArrowLeft} onClick={() => { setError(null); setIndex(index - 1); }}>Back</Button>}
+        {index > 0 && <Button icon={ArrowLeft} onClick={() => goTo(index - 1)}>Back</Button>}
         {index === STEPS.length - 1
           ? <Button variant="primary" icon={Check} type="submit" form="fiber-incident-form" loading={create.isPending}>Create incident</Button>
           : <Button variant="primary" icon={ArrowRight} type="submit" form="fiber-incident-form">Next</Button>}
@@ -135,35 +179,36 @@ export function AddIncidentDialog({ open, onClose, onCreated }: {
           </li>
         ))}
       </ol>
-      <form id="fiber-incident-form" onSubmit={submit} className="grid gap-5">
+      <form id="fiber-incident-form" ref={formRef} onSubmit={submit} noValidate className="grid gap-5">
         {index === 0 && (
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Incident start" required>
+            <Field label="Incident start" required error={errors.startedAt}>
               <Input type="datetime-local" required autoFocus value={form.startedAt} onChange={event => setField("startedAt", event.target.value)} />
             </Field>
             <div className="hidden sm:block" />
-            <Field label="A location" required>
+            <Field label="A location" required error={errors.aLocation}>
               <Input required maxLength={255} value={form.aLocation} onChange={event => setField("aLocation", event.target.value)} />
             </Field>
-            <Field label="Z location" required>
+            <Field label="Z location" required error={errors.zLocation}>
               <Input required maxLength={255} value={form.zLocation} onChange={event => setField("zLocation", event.target.value)} />
             </Field>
             <FiberRouteEndpointPicker layout="wide" startId={form.startSpliceId} endId={form.endSpliceId}
               onStartIdChange={value => setField("startSpliceId", value)}
-              onEndIdChange={value => setField("endSpliceId", value)} />
+              onEndIdChange={value => setField("endSpliceId", value)}
+              onRouteCheck={setRouteCheck} startError={errors.startSpliceId} endError={errors.endSpliceId} />
           </div>
         )}
 
         {index === 1 && (
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="On-site contact name" required>
+            <Field label="On-site contact name" required error={errors.onSiteContactName}>
               <Input required autoFocus maxLength={128} value={form.onSiteContactName} onChange={event => setField("onSiteContactName", event.target.value)} />
             </Field>
             <div className="hidden sm:block" />
-            <Field label="On-site contact phone" hint="Enter a phone number or email address.">
+            <Field label="On-site contact phone" hint="Enter a phone number or email address." error={errors.onSiteContactPhone}>
               <Input type="tel" maxLength={64} value={form.onSiteContactPhone} onChange={event => setField("onSiteContactPhone", event.target.value)} />
             </Field>
-            <Field label="On-site contact email">
+            <Field label="On-site contact email" error={errors.onSiteContactEmail}>
               <Input type="email" maxLength={254} value={form.onSiteContactEmail} onChange={event => setField("onSiteContactEmail", event.target.value)} />
             </Field>
           </div>
@@ -193,10 +238,10 @@ export function AddIncidentDialog({ open, onClose, onCreated }: {
                     <option value="CONTRACTOR">Contractor</option>
                   </Select>
                 </Field>
-                {crew.crewType === "CONTRACTOR" && <Field label="Company" required><Input required maxLength={128} value={crew.companyName} onChange={event => setCrew(position, "companyName", event.target.value)} /></Field>}
-                <Field label="Crew name" required><Input required maxLength={128} value={crew.crewName} onChange={event => setCrew(position, "crewName", event.target.value)} /></Field>
+                {crew.crewType === "CONTRACTOR" && <Field label="Company" required error={errors[`crew.${position}.companyName`]}><Input required maxLength={128} value={crew.companyName} onChange={event => setCrew(position, "companyName", event.target.value)} /></Field>}
+                <Field label="Crew name" required error={errors[`crew.${position}.crewName`]}><Input required maxLength={128} value={crew.crewName} onChange={event => setCrew(position, "crewName", event.target.value)} /></Field>
                 <Field label="Lead name"><Input maxLength={128} value={crew.leadName} onChange={event => setCrew(position, "leadName", event.target.value)} /></Field>
-                <Field label="Crew email"><Input type="email" maxLength={254} value={crew.email} onChange={event => setCrew(position, "email", event.target.value)} /></Field>
+                <Field label="Crew email" error={errors[`crew.${position}.email`]}><Input type="email" maxLength={254} value={crew.email} onChange={event => setCrew(position, "email", event.target.value)} /></Field>
                 <Field label="Crew phone"><Input type="tel" maxLength={64} value={crew.phone} onChange={event => setCrew(position, "phone", event.target.value)} /></Field>
                 <div className="sm:col-span-2">
                   <Button variant="ghost" size="sm" icon={Trash2} onClick={() => setCrews(current => current.filter((_, other) => other !== position))}>Remove crew</Button>

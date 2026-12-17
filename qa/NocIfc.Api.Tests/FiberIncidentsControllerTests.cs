@@ -70,6 +70,25 @@ public sealed class FiberIncidentsControllerTests
     }
 
     [Fact]
+    public async Task RoutePreviewExplainsAnInvalidRouteAndRequiresBothEndpointsWithoutWriting()
+    {
+        var provider = new StubNetworkProvider
+        {
+            TraceResult = FiberNetworkResult<FiberNetworkRoute>.Failed(FiberNetworkFailure.Ambiguous, "fiber_route_multiple_paths"),
+        };
+        var store = new StubIncidentStore();
+        var controller = await CreateControllerAsync(Creator(), provider: provider, incidents: store);
+
+        var preview = Assert.IsType<OkObjectResult>(await controller.PreviewRoute("SPL-100", "SPL-220", CancellationToken.None));
+        var json = System.Text.Json.JsonSerializer.Serialize(preview.Value);
+        Assert.Contains("\"status\":\"INVALID\"", json);
+        Assert.Contains("within 10%", json);
+        Assert.IsType<UnprocessableEntityObjectResult>(await controller.PreviewRoute("SPL-100", null, CancellationToken.None));
+        Assert.Equal(1, provider.TraceCalls);
+        Assert.Equal(0, store.CreateCount);
+    }
+
+    [Fact]
     public async Task CreateRequiresAnExplicitTimestampOffsetBeforeQueryingGis()
     {
         var provider = new StubNetworkProvider();

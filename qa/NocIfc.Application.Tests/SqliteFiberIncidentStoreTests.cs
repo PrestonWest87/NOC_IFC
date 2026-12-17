@@ -154,7 +154,8 @@ public sealed class SqliteFiberIncidentStoreTests
                     new FiberNetworkPoint("SPL-220", "SPLICE_POINT", "Splice 220", 0, "SPAN-103", "{\"type\":\"Point\",\"coordinates\":[-92.25,34.77]}"),
                     new FiberNetworkPoint("SPL-300", "SPLICE_POINT", "Splice 300", 1, "SPAN-103", "{\"type\":\"Point\",\"coordinates\":[-92.24,34.78]}"),
                 ]);
-            var additional = new IncidentRouteSnapshot(0, incidentId, "ADDITIONAL", "SPL-220", "SPL-300", "READY",
+            // Operators type station IDs; stored route points hold source feature IDs, so connectivity must use the traced points.
+            var additional = new IncidentRouteSnapshot(0, incidentId, "ADDITIONAL", "Splice 220", "Splice 300", "READY",
                 now, "revision-2", "cable", "Cable spans", 500);
             var disconnected = extraRoute with
             {

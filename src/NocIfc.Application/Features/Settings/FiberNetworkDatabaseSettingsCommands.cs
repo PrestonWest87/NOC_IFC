@@ -359,6 +359,7 @@ public sealed class FiberNetworkDatabaseSettingsCommands(
             {
                 ValidateCableClassValues(root);
                 ValidateCableLengthUnit(root);
+                ValidateCableStatusValues(root, fields);
             }
             return root.GetRawText();
         }
@@ -399,6 +400,24 @@ public sealed class FiberNetworkDatabaseSettingsCommands(
             {
                 throw new ArgumentException("schemaJson.classValues values must be AERIAL or BURIED.");
             }
+        }
+    }
+
+    /// <summary>Optional: the status codes that mean "existing" (default 101) and the column marking a cable enabled.</summary>
+    private static void ValidateCableStatusValues(JsonElement root, JsonElement fields)
+    {
+        if (root.TryGetProperty("existingStatusValues", out var values)
+            && (values.ValueKind != JsonValueKind.Array
+                || values.GetArrayLength() is 0 or > 50
+                || values.EnumerateArray().Any(value => value.ValueKind != JsonValueKind.String
+                    || value.GetString()!.Trim().Length is 0 or > 128)))
+        {
+            throw new ArgumentException("schemaJson.existingStatusValues must list 1 to 50 status codes of up to 128 characters.");
+        }
+        if (fields.TryGetProperty("enabled", out var enabled)
+            && (enabled.ValueKind != JsonValueKind.String || enabled.GetString()!.Length > 128))
+        {
+            throw new ArgumentException("schemaJson.fields.enabled must name a source column.");
         }
     }
 

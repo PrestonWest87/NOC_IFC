@@ -80,7 +80,7 @@ export function FiberIncidentPage() {
             {board.error && <Notice tone="danger">{getApiErrorMessage(board.error, "Active incidents could not be loaded.")}</Notice>}
             <BoardSummary data={board.data} />
 
-            <FiberNetworkMap spanOverlays={board.data?.spanOverlays} selectedIncidentId={selectedId}
+            <FiberNetworkMap weather spanOverlays={board.data?.spanOverlays} selectedIncidentId={selectedId}
               onIncidentSelect={id => { setSelectedIncidentId(id); setDetailIncidentId(id); }} />
 
             <section aria-labelledby="fiber-active-incidents" className="grid gap-3">

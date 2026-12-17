@@ -16,7 +16,11 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
 {
     public const int MaximumLayerFeatures = 10_000;
     public const int MaximumRouteCableRows = 20_000;
+    // A runner-up path within 10% of the shortest leaves the route ambiguous.
+    internal const double AmbiguousRouteLengthRatio = 1.1;
     public const int MaximumRoutePointRows = 20_000;
+    // Windows widen up to this many times before one whole-table read.
+    private const int MaximumRouteWindowAttempts = 4;
     private const double UTMScaleFactor = 0.9996;
     private const double UTMFalseEasting = 500_000;
     private const double UTMSemiMajorAxis = 6_378_137;
@@ -84,13 +88,15 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
                 return RouteFailure(FiberNetworkFailure.UnsupportedQuery, "fiber_geography_requires_wkid_4326");
             }
 
-            var points = await ReadRoutePointsAsync(sqlConnection, pointTable, pointMapping, pointShapeType, cancellationToken);
-            if (points.OverLimit)
+            // Only rows matching the entered IDs, so the point table's size does not matter.
+            var candidates = await ReadRoutePointsAsync(sqlConnection, pointTable, pointMapping, pointShapeType,
+                [query.StartSpliceId, query.EndSpliceId], null, cancellationToken);
+            if (candidates.OverLimit)
             {
                 return RouteFailure(FiberNetworkFailure.OverLimit, "fiber_route_point_limit_exceeded");
             }
-            var start = ResolveRoutePoint(points.Points, query.StartSpliceId);
-            var end = ResolveRoutePoint(points.Points, query.EndSpliceId);
+            var start = ResolveRoutePoint(candidates.Points, query.StartSpliceId);
+            var end = ResolveRoutePoint(candidates.Points, query.EndSpliceId);
             if (start.Failure != FiberNetworkFailure.None)
             {
                 return RouteFailure(start.Failure, EndpointFailureCode("start", start.ErrorCode));
@@ -104,12 +110,7 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
                 return RouteFailure(FiberNetworkFailure.InvalidRoute, "fiber_route_endpoints_are_identical");
             }
 
-            var cables = await ReadRouteCablesAsync(sqlConnection, cableTable, cableMapping, cancellationToken);
-            if (cables.OverLimit)
-            {
-                return RouteFailure(FiberNetworkFailure.OverLimit, "fiber_route_cable_limit_exceeded");
-            }
-            var path = FindUniqueRouteFromPoints(cables.Cables, start.Point, end.Point);
+            var path = await FindRouteInWindowsAsync(sqlConnection, cableTable, cableMapping, cableShapeType, start.Point, end.Point, cancellationToken);
             if (path.Failure != FiberNetworkFailure.None)
             {
                 return RouteFailure(path.Failure, path.ErrorCode!);
@@ -132,7 +133,14 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
                     traversal.Cable.LengthM));
             }
 
-            var routePoints = BuildRoutePoints(traversals, start.Point, end.Point, points.Points);
+            // Junction names come from points on the route, read only within the route's extent.
+            var routeExtent = ExtentOf(traversals.SelectMany(traversal => traversal.Cable.SourceCoordinates), MinimumWindowPad(pointMapping.SourceWkid) / 100);
+            var routePointRows = await ReadRoutePointsAsync(sqlConnection, pointTable, pointMapping, pointShapeType, [], routeExtent, cancellationToken);
+            if (routePointRows.OverLimit)
+            {
+                return RouteFailure(FiberNetworkFailure.OverLimit, "fiber_route_point_limit_exceeded");
+            }
+            var routePoints = BuildRoutePoints(traversals, start.Point, end.Point, routePointRows.Points);
             if (routePoints.Failure != FiberNetworkFailure.None)
             {
                 return RouteFailure(routePoints.Failure, routePoints.ErrorCode!);
@@ -197,11 +205,28 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
         FiberNetworkTableDefinition table,
         PointMapping mapping,
         string spatialType,
+        IReadOnlyList<string> lookups,
+        (double West, double South, double East, double North)? window,
         CancellationToken cancellationToken)
     {
-        var sql = BuildRoutePointSql(table, mapping, spatialType);
+        var names = lookups.Select(value => value.Trim().ToUpperInvariant()).Distinct().ToArray();
+        // GlobalIDs may be stored with or without braces; try both forms of anything that parses as a GUID.
+        var ids = lookups.SelectMany(value => Guid.TryParse(value.Trim(), out var guid)
+                ? new[] { guid.ToString("D").ToUpperInvariant(), guid.ToString("B").ToUpperInvariant() }
+                : new[] { value.Trim().ToUpperInvariant() })
+            .Distinct().ToArray();
+        var kinds = mapping.PointKindValues.Keys.Select(key => key.Trim()).ToArray();
+        var sql = BuildRoutePointSql(table, mapping, spatialType, kinds.Length, names.Length, ids.Length, window is not null);
         await using var command = new SqlCommand(sql, connection) { CommandTimeout = 10 };
         command.Parameters.Add("@rowLimit", SqlDbType.Int).Value = MaximumRoutePointRows + 1;
+        for (var index = 0; index < kinds.Length; index++) command.Parameters.Add($"@kind{index}", SqlDbType.NVarChar, 128).Value = kinds[index];
+        for (var index = 0; index < names.Length; index++) command.Parameters.Add($"@name{index}", SqlDbType.NVarChar, 255).Value = names[index];
+        for (var index = 0; index < ids.Length; index++) command.Parameters.Add($"@id{index}", SqlDbType.NVarChar, 128).Value = ids[index];
+        if (window is { } bounds)
+        {
+            command.Parameters.Add("@window", SqlDbType.NVarChar, -1).Value = BoundsWkt(bounds);
+            command.Parameters.Add("@sourceWkid", SqlDbType.Int).Value = mapping.SourceWkid;
+        }
 
         var points = new List<RoutePointData>();
         var rowCount = 0;
@@ -222,14 +247,8 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
             {
                 continue;
             }
-            var subtypeCode = Convert.ToInt32(reader.GetValue(2), CultureInfo.InvariantCulture);
-            var kind = subtypeCode switch
-            {
-                1 => "SPLICE_POINT",
-                6 => "HANDHOLE",
-                _ => null,
-            };
-            if (kind is null)
+            var subtypeCode = Convert.ToString(reader.GetValue(2), CultureInfo.InvariantCulture)?.Trim() ?? "";
+            if (!mapping.PointKindValues.TryGetValue(subtypeCode, out var kind) || kind is not ("SPLICE_POINT" or "HANDHOLE"))
             {
                 continue;
             }
@@ -260,23 +279,41 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
         return (points, false);
     }
 
+    /// <summary>
+    /// Route point rows of the mapped kinds, optionally only those whose display name or feature ID matches one of
+    /// <c>@name*</c>/<c>@id*</c> (upper-cased, trimmed), and optionally only those inside <c>@window</c>.
+    /// </summary>
     internal static string BuildRoutePointSql(
         FiberNetworkTableDefinition table,
         PointMapping mapping,
-        string spatialType)
+        string spatialType,
+        int kindCount,
+        int nameCount,
+        int idCount,
+        bool windowed)
     {
         if (spatialType is not ("geometry" or "geography"))
         {
             throw new ArgumentException("The point Shape column must use SQL Server geometry or geography.", nameof(spatialType));
         }
+        if (kindCount < 1)
+        {
+            throw new ArgumentException("At least one point kind must be mapped.", nameof(kindCount));
+        }
 
+        static string List(string prefix, int count) => string.Join(", ", Enumerable.Range(0, count).Select(index => $"@{prefix}{index}"));
         var source = $"{QuoteIdentifier(table.SchemaName)}.{QuoteIdentifier(table.TableName)}";
         var geometry = $"p.{QuoteIdentifier(mapping.GeometryColumn)}";
         var featureId = $"p.{QuoteIdentifier(mapping.FeatureIdColumn)}";
         var displayName = $"p.{QuoteIdentifier(mapping.DisplayNameColumn)}";
-        var subtype = $"TRY_CONVERT(int, p.{QuoteIdentifier(mapping.PointKindColumn)})";
+        var subtype = $"LTRIM(RTRIM(CONVERT(nvarchar(128), p.{QuoteIdentifier(mapping.PointKindColumn)})))";
         var x = spatialType == "geography" ? $"{geometry}.Long" : $"{geometry}.STX";
         var y = spatialType == "geography" ? $"{geometry}.Lat" : $"{geometry}.STY";
+        var lookups = new List<string>();
+        if (nameCount > 0) lookups.Add($"UPPER(LTRIM(RTRIM(CONVERT(nvarchar(255), {displayName})))) IN ({List("name", nameCount)})");
+        if (idCount > 0) lookups.Add($"UPPER(LTRIM(RTRIM(CONVERT(nvarchar(128), {featureId})))) IN ({List("id", idCount)})");
+        var lookup = lookups.Count > 0 ? $"\n                AND ({string.Join(" OR ", lookups)})" : "";
+        var window = windowed ? $"\n                AND {geometry}.STIntersects({spatialType}::STGeomFromText(@window, @sourceWkid)) = 1" : "";
         return $"""
             SELECT TOP (@rowLimit)
                 {featureId},
@@ -289,21 +326,82 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
             WHERE {geometry} IS NOT NULL
                 AND {geometry}.STIsEmpty() = 0
                 AND {geometry}.STGeometryType() = 'Point'
-                AND {subtype} IN (1, 6)
+                AND {subtype} IN ({List("kind", kindCount)}){lookup}{window}
             ORDER BY {featureId};
             """;
+    }
+
+    /// <summary>
+    /// Trace within a window around the endpoints, widening it until the answer cannot change. Each endpoint is at
+    /// least <c>pad</c> inside the window, so a path using any cable wholly outside it is at least <c>2 × pad</c> long;
+    /// once the shortest path L has <c>ratio × L &lt; 2 × pad</c>, neither a shorter path nor a near tie can lie outside.
+    /// </summary>
+    private static async Task<RoutePathResult> FindRouteInWindowsAsync(
+        SqlConnection connection,
+        FiberNetworkTableDefinition table,
+        CableMapping mapping,
+        string spatialType,
+        RoutePointData start,
+        RoutePointData end,
+        CancellationToken cancellationToken)
+    {
+        var minimumPad = MinimumWindowPad(mapping.SourceWkid);
+        var separation = Math.Sqrt(Math.Pow(start.SourceCoordinate.X - end.SourceCoordinate.X, 2) + Math.Pow(start.SourceCoordinate.Y - end.SourceCoordinate.Y, 2));
+        var pad = Math.Max(separation, minimumPad);
+        var endpoints = ExtentOf([start.SourceCoordinate, end.SourceCoordinate], 0);
+        for (var attempt = 0; ; attempt++)
+        {
+            var whole = attempt >= MaximumRouteWindowAttempts;
+            var window = whole ? ((double, double, double, double)?)null
+                : (endpoints.West - pad, endpoints.South - pad, endpoints.East + pad, endpoints.North + pad);
+            var cables = await ReadRouteCablesAsync(connection, table, mapping, spatialType, window, cancellationToken);
+            if (cables.OverLimit)
+            {
+                return new(FiberNetworkFailure.OverLimit, "fiber_route_cable_limit_exceeded", null);
+            }
+            var path = FindRouteFromPoints(cables.Cables, start, end);
+            if (whole) return path;
+            if (path.Traversals is { } traversals)
+            {
+                var length = traversals.Sum(traversal => PolylineLength(traversal.Cable.SourceCoordinates));
+                if (length * AmbiguousRouteLengthRatio < 2 * pad) return path;
+                pad = Math.Max(pad * 2, length * AmbiguousRouteLengthRatio / 2 + minimumPad);
+                continue;
+            }
+            // Cables touching an endpoint always intersect the window, so only "no connection yet" can change.
+            if (path.ErrorCode != "fiber_route_disconnected") return path;
+            pad *= 4;
+        }
+    }
+
+    private static double MinimumWindowPad(int sourceWkid) => sourceWkid == 4326 ? 0.02 : 2_000;
+
+    private static (double West, double South, double East, double North) ExtentOf(IEnumerable<RouteCoordinate> coordinates, double pad)
+    {
+        var list = coordinates.ToArray();
+        return (list.Min(point => point.X) - pad, list.Min(point => point.Y) - pad, list.Max(point => point.X) + pad, list.Max(point => point.Y) + pad);
     }
 
     private static async Task<(IReadOnlyList<RouteCable> Cables, bool OverLimit)> ReadRouteCablesAsync(
         SqlConnection connection,
         FiberNetworkTableDefinition table,
         CableMapping mapping,
+        string spatialType,
+        (double West, double South, double East, double North)? window,
         CancellationToken cancellationToken)
     {
-        var sql = BuildRouteCableSql(table, mapping);
+        var sql = BuildRouteCableSql(table, mapping, spatialType, window is not null);
         await using var command = new SqlCommand(sql, connection) { CommandTimeout = 10 };
         command.Parameters.Add("@rowLimit", SqlDbType.Int).Value = MaximumRouteCableRows + 1;
-
+        for (var index = 0; index < mapping.ExistingStatusValues.Count; index++)
+        {
+            command.Parameters.Add($"@status{index}", SqlDbType.NVarChar, 128).Value = mapping.ExistingStatusValues[index];
+        }
+        if (window is { } bounds)
+        {
+            command.Parameters.Add("@window", SqlDbType.NVarChar, -1).Value = BoundsWkt(bounds);
+            command.Parameters.Add("@sourceWkid", SqlDbType.Int).Value = mapping.SourceWkid;
+        }
         var cables = new List<RouteCable>();
         var identifiers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var rowCount = 0;
@@ -364,12 +462,22 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
         return (cables, false);
     }
 
-    internal static string BuildRouteCableSql(FiberNetworkTableDefinition table, CableMapping mapping)
+    /// <summary>In-service cables: an existing status from the mapping and, when an Enabled column is mapped, not disabled.</summary>
+    internal static string BuildRouteCableSql(FiberNetworkTableDefinition table, CableMapping mapping, string spatialType, bool windowed)
     {
+        if (mapping.ExistingStatusValues.Count < 1)
+        {
+            throw new ArgumentException("At least one existing cable status must be mapped.", nameof(mapping));
+        }
         var source = $"{QuoteIdentifier(table.SchemaName)}.{QuoteIdentifier(table.TableName)}";
         var geometry = $"c.{QuoteIdentifier(mapping.GeometryColumn)}";
         var featureId = $"c.{QuoteIdentifier(mapping.FeatureIdColumn)}";
-        var status = $"c.{QuoteIdentifier(mapping.StatusColumn)}";
+        var status = $"LTRIM(RTRIM(CONVERT(nvarchar(128), c.{QuoteIdentifier(mapping.StatusColumn)})))";
+        var statuses = string.Join(", ", Enumerable.Range(0, mapping.ExistingStatusValues.Count).Select(index => $"@status{index}"));
+        // A NULL or non-numeric Enabled value counts as enabled; only an explicit 0 removes the cable.
+        var enabled = mapping.EnabledColumn is { } enabledColumn
+            ? $"\n                AND ISNULL(TRY_CONVERT(int, c.{QuoteIdentifier(enabledColumn)}), 1) <> 0" : "";
+        var window = windowed ? $"\n                AND {geometry}.STIntersects({spatialType}::STGeomFromText(@window, @sourceWkid)) = 1" : "";
         return $"""
             SELECT TOP (@rowLimit)
                 {featureId},
@@ -381,7 +489,7 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
             FROM {source} AS c
             WHERE {geometry} IS NOT NULL
                 AND {geometry}.STIsEmpty() = 0
-                AND TRY_CONVERT(int, {status}) = 101
+                AND {status} IN ({statuses}){enabled}{window}
             ORDER BY {featureId};
             """;
     }
@@ -403,13 +511,13 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
             : new(FiberNetworkFailure.InvalidRoute, "fiber_route_endpoint_not_found", null);
     }
 
-    internal static RoutePathResult FindUniqueRouteFromPoints(
+    internal static RoutePathResult FindRouteFromPoints(
         IReadOnlyList<RouteCable> cables,
         RoutePointData start,
         RoutePointData end) =>
-        FindUniqueRoute(cables, start.SourceCoordinate, end.SourceCoordinate);
+        FindRoute(cables, start.SourceCoordinate, end.SourceCoordinate);
 
-    internal static RoutePathResult FindUniqueRoute(
+    internal static RoutePathResult FindRoute(
         IReadOnlyList<RouteCable> cables,
         RouteCoordinate start,
         RouteCoordinate end)
@@ -492,166 +600,71 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
             adjacency[edge.FromNode].Add(edgeIndex);
             adjacency[edge.ToNode].Add(edgeIndex);
         }
+        // Weight by drawn length in the source SRID: always present, unlike the measured-length column.
+        var weights = edges.Select(edge => PolylineLength(edge.Cable.SourceCoordinates)).ToArray();
 
-        var discovery = new int[coordinates.Count];
-        var low = new int[coordinates.Count];
-        var parentNode = Enumerable.Repeat(-1, coordinates.Count).ToArray();
-        var parentEdge = Enumerable.Repeat(-1, coordinates.Count).ToArray();
-        var nextAdjacency = new int[coordinates.Count];
-        var bridges = new bool[edges.Count];
-        var stack = new Stack<int>();
-        var clock = 1;
-        discovery[startNode] = low[startNode] = clock++;
-        stack.Push(startNode);
-        while (stack.Count > 0)
+        (double Distance, int[] PreviousEdge) ShortestPath(int excludedEdge, double limit)
         {
-            var node = stack.Peek();
-            if (nextAdjacency[node] < adjacency[node].Count)
+            var distance = Enumerable.Repeat(double.PositiveInfinity, coordinates.Count).ToArray();
+            var previousEdge = Enumerable.Repeat(-1, coordinates.Count).ToArray();
+            var queue = new PriorityQueue<int, double>();
+            distance[startNode] = 0;
+            queue.Enqueue(startNode, 0);
+            while (queue.TryDequeue(out var node, out var nodeDistance))
             {
-                var edgeIndex = adjacency[node][nextAdjacency[node]++];
-                if (edgeIndex == parentEdge[node]) continue;
-                var next = OtherNode(edges[edgeIndex], node);
-                if (discovery[next] == 0)
+                if (node == endNode || nodeDistance > limit) break;
+                if (nodeDistance > distance[node]) continue;
+                foreach (var edgeIndex in adjacency[node])
                 {
-                    parentNode[next] = node;
-                    parentEdge[next] = edgeIndex;
-                    discovery[next] = low[next] = clock++;
-                    stack.Push(next);
-                }
-                else
-                {
-                    low[node] = Math.Min(low[node], discovery[next]);
+                    if (edgeIndex == excludedEdge) continue;
+                    var next = OtherNode(edges[edgeIndex], node);
+                    var candidate = nodeDistance + weights[edgeIndex];
+                    if (candidate >= distance[next]) continue;
+                    distance[next] = candidate;
+                    previousEdge[next] = edgeIndex;
+                    queue.Enqueue(next, candidate);
                 }
             }
-            else
-            {
-                stack.Pop();
-                var parent = parentNode[node];
-                if (parent >= 0)
-                {
-                    var edgeIndex = parentEdge[node];
-                    if (low[node] > discovery[parent]) bridges[edgeIndex] = true;
-                    low[parent] = Math.Min(low[parent], low[node]);
-                }
-            }
+            return (distance[endNode], previousEdge);
         }
 
-        if (discovery[endNode] == 0)
+        var (shortest, previous) = ShortestPath(-1, double.PositiveInfinity);
+        if (double.IsPositiveInfinity(shortest))
         {
             return new(FiberNetworkFailure.Disconnected, "fiber_route_disconnected", null);
         }
 
-        var componentOf = Enumerable.Repeat(-1, coordinates.Count).ToArray();
-        var componentNodes = new List<List<int>>();
-        for (var node = 0; node < coordinates.Count; node++)
+        var traversals = new List<RouteTraversal>();
+        for (var node = endNode; node != startNode;)
         {
-            if (discovery[node] == 0 || componentOf[node] >= 0) continue;
-            var componentId = componentNodes.Count;
-            var members = new List<int>();
-            var queue = new Queue<int>();
-            componentOf[node] = componentId;
-            queue.Enqueue(node);
-            while (queue.Count > 0)
-            {
-                var current = queue.Dequeue();
-                members.Add(current);
-                foreach (var edgeIndex in adjacency[current])
-                {
-                    if (bridges[edgeIndex]) continue;
-                    var next = OtherNode(edges[edgeIndex], current);
-                    if (componentOf[next] >= 0) continue;
-                    componentOf[next] = componentId;
-                    queue.Enqueue(next);
-                }
-            }
-            componentNodes.Add(members);
+            var edge = edges[previous[node]];
+            var fromNode = OtherNode(edge, node);
+            traversals.Add(new RouteTraversal(edge.Cable, coordinates[fromNode], coordinates[node], edge.FromNode != fromNode));
+            node = fromNode;
         }
+        traversals.Reverse();
 
-        var startComponent = componentOf[startNode];
-        var endComponent = componentOf[endNode];
-        if (startComponent == endComponent && startNode != endNode)
+        // The best path that avoids any one of its cables is the runner-up; a near tie means the endpoints don't say which way the damage runs.
+        var tieLimit = shortest * AmbiguousRouteLengthRatio;
+        foreach (var traversal in traversals)
         {
-            return new(FiberNetworkFailure.Ambiguous, "fiber_route_multiple_paths", null);
-        }
-
-        var componentAdjacency = Enumerable.Range(0, componentNodes.Count)
-            .Select(_ => new List<(int OtherComponent, int EdgeIndex)>()).ToArray();
-        for (var edgeIndex = 0; edgeIndex < edges.Count; edgeIndex++)
-        {
-            if (!bridges[edgeIndex]) continue;
-            var edge = edges[edgeIndex];
-            var fromComponent = componentOf[edge.FromNode];
-            var toComponent = componentOf[edge.ToNode];
-            if (fromComponent < 0 || toComponent < 0 || fromComponent == toComponent)
+            var edgeIndex = previous[nodeByCoordinate[traversal.To]];
+            if (ShortestPath(edgeIndex, tieLimit).Distance <= tieLimit)
             {
-                return new(FiberNetworkFailure.InvalidConfiguration, "fiber_route_topology_invalid", null);
-            }
-            componentAdjacency[fromComponent].Add((toComponent, edgeIndex));
-            componentAdjacency[toComponent].Add((fromComponent, edgeIndex));
-        }
-
-        var previousComponent = Enumerable.Repeat(-1, componentNodes.Count).ToArray();
-        var previousBridge = Enumerable.Repeat(-1, componentNodes.Count).ToArray();
-        var componentQueue = new Queue<int>();
-        previousComponent[startComponent] = startComponent;
-        componentQueue.Enqueue(startComponent);
-        while (componentQueue.Count > 0 && previousComponent[endComponent] < 0)
-        {
-            var component = componentQueue.Dequeue();
-            foreach (var (otherComponent, edgeIndex) in componentAdjacency[component])
-            {
-                if (previousComponent[otherComponent] >= 0) continue;
-                previousComponent[otherComponent] = component;
-                previousBridge[otherComponent] = edgeIndex;
-                componentQueue.Enqueue(otherComponent);
+                return new(FiberNetworkFailure.Ambiguous, "fiber_route_multiple_paths", traversals);
             }
         }
-        if (previousComponent[endComponent] < 0)
+        return new(FiberNetworkFailure.None, null, traversals);
+    }
+
+    private static double PolylineLength(IReadOnlyList<RouteCoordinate> points)
+    {
+        var length = 0d;
+        for (var index = 1; index < points.Count; index++)
         {
-            return new(FiberNetworkFailure.Disconnected, "fiber_route_disconnected", null);
+            length += Math.Sqrt(Math.Pow(points[index].X - points[index - 1].X, 2) + Math.Pow(points[index].Y - points[index - 1].Y, 2));
         }
-
-        var blockPath = new List<int>();
-        var bridgePath = new List<int>();
-        for (var component = endComponent; component != startComponent; component = previousComponent[component])
-        {
-            blockPath.Add(component);
-            bridgePath.Add(previousBridge[component]);
-        }
-        blockPath.Add(startComponent);
-        blockPath.Reverse();
-        bridgePath.Reverse();
-
-        var traversals = new List<RouteTraversal>(bridgePath.Count);
-        for (var index = 0; index < blockPath.Count; index++)
-        {
-            var component = blockPath[index];
-            var entryNode = index == 0
-                ? startNode
-                : EndpointInComponent(edges[bridgePath[index - 1]], component, componentOf);
-            var exitNode = index == blockPath.Count - 1
-                ? endNode
-                : EndpointInComponent(edges[bridgePath[index]], component, componentOf);
-            if (entryNode != exitNode)
-            {
-                return new(FiberNetworkFailure.Ambiguous, "fiber_route_multiple_paths", null);
-            }
-            if (index == blockPath.Count - 1) continue;
-
-            var bridge = edges[bridgePath[index]];
-            var nextComponent = blockPath[index + 1];
-            var fromNode = EndpointInComponent(bridge, component, componentOf);
-            var toNode = EndpointInComponent(bridge, nextComponent, componentOf);
-            traversals.Add(new RouteTraversal(
-                bridge.Cable,
-                coordinates[fromNode],
-                coordinates[toNode],
-                bridge.FromNode != fromNode));
-        }
-
-        return traversals.Count == 0
-            ? new(FiberNetworkFailure.Disconnected, "fiber_route_disconnected", null)
-            : new(FiberNetworkFailure.None, null, traversals);
+        return length;
     }
 
     private static RoutePointBuildResult BuildRoutePoints(
@@ -725,9 +738,6 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
 
     private static int OtherNode(RouteGraphEdge edge, int node) =>
         edge.FromNode == node ? edge.ToNode : edge.FromNode;
-
-    private static int EndpointInComponent(RouteGraphEdge edge, int component, IReadOnlyList<int> componentOf) =>
-        componentOf[edge.FromNode] == component ? edge.FromNode : edge.ToNode;
 
     private static string CoordinateNodeId(RouteCoordinate coordinate) =>
         $"coordinate:{coordinate.X.ToString("R", CultureInfo.InvariantCulture)}:{coordinate.Y.ToString("R", CultureInfo.InvariantCulture)}";
@@ -1089,7 +1099,8 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
                 {QuoteIdentifier(mapping.StatusColumn)},
                 {QuoteIdentifier(mapping.LengthColumn)},
                 {geometry}.STAsBinary(),
-                {geometry}.STSrid
+                {geometry}.STSrid,
+                {(mapping.EnabledColumn is { } enabledColumn ? QuoteIdentifier(enabledColumn) : "NULL")}
             FROM {QuoteIdentifier(table.SchemaName)}.{QuoteIdentifier(table.TableName)}
             WHERE {geometry} IS NOT NULL
                 AND {geometry}.STIntersects({spatialConstructor}::STGeomFromText(@boundsWkt, @sourceWkid)) = 1
@@ -1129,6 +1140,11 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
                 : null;
             var measuredLengthM = LengthInMeters(reader, 6, mapping.LengthUnit);
             var geometryJson = ParseLineWkb((byte[])reader.GetValue(7), srid);
+            // Same rule as route tracing: an existing status, and not explicitly disabled.
+            var enabledValue = reader.IsDBNull(9) ? null : Convert.ToString(reader.GetValue(9), CultureInfo.InvariantCulture)?.Trim();
+            var inService = statusCode is not null
+                && mapping.ExistingStatusValues.Contains(statusCode.Trim(), StringComparer.OrdinalIgnoreCase)
+                && (!int.TryParse(enabledValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var enabledFlag) || enabledFlag != 0);
             features.Add(new
             {
                 type = "Feature",
@@ -1143,6 +1159,7 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
                     cableClass,
                     classCode,
                     statusCode,
+                    inService,
                     lengthM = measuredLengthM,
                 },
             });
@@ -1353,8 +1370,31 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
             OptionalField(fields, "status", "status"),
             RequiredField(fields, "geometryColumn"),
             lengthUnit,
-            classValues);
+            classValues,
+            ExistingStatusValuesOf(root),
+            OptionalColumn(fields, "enabled"));
     }
+
+    /// <summary>Status codes that mean "existing"; mappings saved before the setting existed keep the contract's 101.</summary>
+    internal static IReadOnlyList<string> ExistingStatusValuesOf(JsonElement root)
+    {
+        if (!root.TryGetProperty("existingStatusValues", out var element) || element.ValueKind != JsonValueKind.Array)
+        {
+            return ["101"];
+        }
+        var values = element.EnumerateArray()
+            .Select(value => value.ValueKind == JsonValueKind.String ? value.GetString()?.Trim() : value.ToString())
+            .Where(value => !string.IsNullOrEmpty(value))
+            .Select(value => value!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        return values.Length > 0 ? values : ["101"];
+    }
+
+    private static string? OptionalColumn(JsonElement fields, string name) =>
+        fields.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString())
+            ? value.GetString()
+            : null;
 
     private static string? NullableString(SqlDataReader reader, int ordinal) =>
         reader.IsDBNull(ordinal)
@@ -1530,5 +1570,7 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
         string StatusColumn,
         string GeometryColumn,
         string LengthUnit,
-        IReadOnlyDictionary<string, string> ClassValues);
+        IReadOnlyDictionary<string, string> ClassValues,
+        IReadOnlyList<string> ExistingStatusValues,
+        string? EnabledColumn = null);
 }

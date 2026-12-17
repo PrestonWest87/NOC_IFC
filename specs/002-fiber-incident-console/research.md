@@ -137,7 +137,7 @@
 
 ### 11. Defer runtime geometry and route traversal until schema inspection
 
-**Decision**: Keep `UnverifiedFiberNetworkProvider` fail-closed while the operator configures the test/production connection and inspects actual table metadata. The Settings UI collects point geometry or coordinate columns, cable geometry, measured length, from/to node IDs, point-kind codes, and optional fields. Runtime ICM map/route queries are enabled only after the actual source geometry format, WKID, and endpoint topology semantics are confirmed. The test environment must not connect to production.
+**Decision** (superseded: `SqlServerFiberNetworkProvider` now serves layers and routes from the saved mappings): Keep `UnverifiedFiberNetworkProvider` fail-closed while the operator configures the test/production connection and inspects actual table metadata. The Settings UI collects point geometry or coordinate columns, cable geometry, measured length, from/to node IDs, point-kind codes, and optional fields. Runtime ICM map/route queries are enabled only after the actual source geometry format, WKID, and endpoint topology semantics are confirmed. The test environment must not connect to production.
 
 **Rationale**: Column names alone do not prove geometry representation, spatial reference, or graph connectivity. A route must be an ordered connected path; coordinate proximity must never fabricate topology. The metadata flow can be completed using mocked SQL results before the operator configures the intended read-only database login.
 

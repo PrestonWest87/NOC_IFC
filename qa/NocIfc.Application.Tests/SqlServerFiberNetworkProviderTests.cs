@@ -92,7 +92,7 @@ public sealed class SqlServerFiberNetworkProviderTests
     [Fact]
     public void FindsUniqueExactEndpointRouteAndOrientsEveryCableInTravelDirection()
     {
-        var path = SqlServerFiberNetworkProvider.FindUniqueRoute(
+        var path = SqlServerFiberNetworkProvider.FindRoute(
         [
             Cable("first", new(1, 0), new(0, 0)),
             Cable("second", new(1, 0), new(2, 0)),
@@ -137,8 +137,8 @@ public sealed class SqlServerFiberNetworkProviderTests
             [sourceStart, sourceEnd],
             [[-93, 35.2], [-92.99989, 35.2]]);
 
-        var route = SqlServerFiberNetworkProvider.FindUniqueRouteFromPoints([cable], start, end);
-        var incorrectCoordinates = SqlServerFiberNetworkProvider.FindUniqueRoute(
+        var route = SqlServerFiberNetworkProvider.FindRouteFromPoints([cable], start, end);
+        var incorrectCoordinates = SqlServerFiberNetworkProvider.FindRoute(
             [cable],
             new SqlServerFiberNetworkProvider.RouteCoordinate(start.Coordinate.Longitude, start.Coordinate.Latitude),
             new SqlServerFiberNetworkProvider.RouteCoordinate(end.Coordinate.Longitude, end.Coordinate.Latitude));
@@ -150,7 +150,7 @@ public sealed class SqlServerFiberNetworkProviderTests
     [Fact]
     public void IgnoresCycleThatOnlyBranchesOffTheUniqueRoute()
     {
-        var path = SqlServerFiberNetworkProvider.FindUniqueRoute(
+        var path = SqlServerFiberNetworkProvider.FindRoute(
         [
             Cable("start", new(0, 0), new(1, 0)),
             Cable("end", new(1, 0), new(2, 0)),
@@ -166,9 +166,10 @@ public sealed class SqlServerFiberNetworkProviderTests
     }
 
     [Fact]
-    public void RejectsAlternateAndDisconnectedCablePaths()
+    public void TakesTheShorterSideOfARing()
     {
-        var ambiguous = SqlServerFiberNetworkProvider.FindUniqueRoute(
+        // Direct side is 2 long, the other side 1 + sqrt(5) = 3.24: more than 10% longer.
+        var path = SqlServerFiberNetworkProvider.FindRoute(
         [
             Cable("direct-a", new(0, 0), new(1, 0)),
             Cable("direct-b", new(1, 0), new(2, 0)),
@@ -177,15 +178,33 @@ public sealed class SqlServerFiberNetworkProviderTests
         ],
         new(0, 0),
         new(2, 0));
-        var disconnected = SqlServerFiberNetworkProvider.FindUniqueRoute(
+
+        Assert.Equal(NocIfc.Application.Abstractions.FiberIncidents.FiberNetworkFailure.None, path.Failure);
+        Assert.Equal(new[] { "direct-a", "direct-b" }, path.Traversals!.Select(traversal => traversal.Cable.Id));
+    }
+
+    [Fact]
+    public void RejectsNearTieAndDisconnectedCablePaths()
+    {
+        // Sides of 2 and 2 * sqrt(1.04) = 2.04 are within 10% of each other.
+        var ambiguous = SqlServerFiberNetworkProvider.FindRoute(
+        [
+            Cable("direct-a", new(0, 0), new(1, 0)),
+            Cable("direct-b", new(1, 0), new(2, 0)),
+            Cable("alternate-a", new(0, 0), new(1, 0.2)),
+            Cable("alternate-b", new(1, 0.2), new(2, 0)),
+        ],
+        new(0, 0),
+        new(2, 0));
+        var disconnected = SqlServerFiberNetworkProvider.FindRoute(
             [Cable("isolated", new(4, 0), new(5, 0))],
             new(0, 0),
             new(2, 0));
-        var noTolerance = SqlServerFiberNetworkProvider.FindUniqueRoute(
+        var noTolerance = SqlServerFiberNetworkProvider.FindRoute(
             [Cable("exact-only", new(0, 0), new(2, 0))],
             new(0.0000001, 0),
             new(2, 0));
-        var endUnattached = SqlServerFiberNetworkProvider.FindUniqueRoute(
+        var endUnattached = SqlServerFiberNetworkProvider.FindRoute(
             [Cable("start-only", new(0, 0), new(1, 0))],
             new(0, 0),
             new(2, 0));
@@ -229,16 +248,38 @@ public sealed class SqlServerFiberNetworkProviderTests
             new Dictionary<string, string> { ["1"] = "SPLICE_POINT", ["6"] = "HANDHOLE" });
         var cableMapping = new SqlServerFiberNetworkProvider.CableMapping(
             26915, "GlobalID", "Span_Number", "Section_ID", "facilityID", "Mileage", "class", "status", "Shape", "MILES",
-            new Dictionary<string, string>());
+            new Dictionary<string, string>(), ["101"], "Enabled");
 
-        var pointSql = SqlServerFiberNetworkProvider.BuildRoutePointSql(pointTable, pointMapping, "geometry");
-        var cableSql = SqlServerFiberNetworkProvider.BuildRouteCableSql(cableTable, cableMapping);
+        var lookupSql = SqlServerFiberNetworkProvider.BuildRoutePointSql(pointTable, pointMapping, "geometry", 2, 2, 4, false);
+        var windowSql = SqlServerFiberNetworkProvider.BuildRoutePointSql(pointTable, pointMapping, "geometry", 2, 0, 0, true);
+        var cableSql = SqlServerFiberNetworkProvider.BuildRouteCableSql(cableTable, cableMapping, "geometry", true);
+        var wholeTableSql = SqlServerFiberNetworkProvider.BuildRouteCableSql(cableTable, cableMapping with { EnabledColumn = null }, "geometry", false);
 
-        Assert.Contains("TOP (@rowLimit)", pointSql, StringComparison.Ordinal);
-        Assert.Contains("TRY_CONVERT(int, p.[Subtype]) IN (1, 6)", pointSql, StringComparison.Ordinal);
+        // Point kinds and statuses come from the mapping as parameters, never literals in the SQL.
+        Assert.Contains("TOP (@rowLimit)", lookupSql, StringComparison.Ordinal);
+        Assert.Contains("p.[Subtype]))) IN (@kind0, @kind1)", lookupSql, StringComparison.Ordinal);
+        Assert.Contains("IN (@name0, @name1)", lookupSql, StringComparison.Ordinal);
+        Assert.Contains("IN (@id0, @id1, @id2, @id3)", lookupSql, StringComparison.Ordinal);
+        Assert.DoesNotContain("@window", lookupSql, StringComparison.Ordinal);
+        Assert.Contains("STIntersects(geometry::STGeomFromText(@window, @sourceWkid))", windowSql, StringComparison.Ordinal);
+        Assert.DoesNotContain("@name", windowSql, StringComparison.Ordinal);
         Assert.Contains("TOP (@rowLimit)", cableSql, StringComparison.Ordinal);
-        Assert.Contains("TRY_CONVERT(int, c.[status]) = 101", cableSql, StringComparison.Ordinal);
-        Assert.DoesNotContain("= 11", cableSql, StringComparison.Ordinal);
+        Assert.Contains("c.[status]))) IN (@status0)", cableSql, StringComparison.Ordinal);
+        Assert.Contains("ISNULL(TRY_CONVERT(int, c.[Enabled]), 1) <> 0", cableSql, StringComparison.Ordinal);
+        Assert.Contains("@window", cableSql, StringComparison.Ordinal);
+        Assert.DoesNotContain("101", cableSql, StringComparison.Ordinal);
+        Assert.DoesNotContain("Enabled", wholeTableSql, StringComparison.Ordinal);
+        Assert.DoesNotContain("@window", wholeTableSql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ExistingStatusValuesDefaultToTheContractCode()
+    {
+        using var legacy = JsonDocument.Parse("""{"fields":{}}""");
+        using var custom = JsonDocument.Parse("""{"existingStatusValues":[" 101 ","5","5"]}""");
+
+        Assert.Equal(["101"], SqlServerFiberNetworkProvider.ExistingStatusValuesOf(legacy.RootElement));
+        Assert.Equal(["101", "5"], SqlServerFiberNetworkProvider.ExistingStatusValuesOf(custom.RootElement));
     }
 
     [Fact]

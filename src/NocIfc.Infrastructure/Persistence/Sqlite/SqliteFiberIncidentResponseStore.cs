@@ -269,12 +269,13 @@ public sealed partial class SqliteFiberIncidentStore
             throw new ArgumentException("An additional route must belong to this incident.");
         }
 
-        var connectedByPoint = await ScalarLongAsync(connection, transaction, """
+        // Stored points keep the source feature ID, not the station ID the operator typed, so match the traced endpoints.
+        var connectedByPoint = networkRoute.Points.Count > 0 && await ScalarLongAsync(connection, transaction, """
             SELECT count(*) FROM fiber_incident_route_points
-            WHERE incident_id = $incident_id AND kind = 'SPLICE_POINT'
-              AND gis_feature_id IN ($start_splice_id, $end_splice_id)
-            """, ("$incident_id", incidentId), ("$start_splice_id", route.StartSpliceId),
-            ("$end_splice_id", route.EndSpliceId), cancellationToken) > 0;
+            WHERE incident_id = $incident_id AND kind IN ('SPLICE_POINT', 'HANDHOLE')
+              AND gis_feature_id IN ($start_point_id, $end_point_id)
+            """, ("$incident_id", incidentId), ("$start_point_id", networkRoute.Points[0].Id),
+            ("$end_point_id", networkRoute.Points[^1].Id), cancellationToken) > 0;
         var connectedBySpan = false;
         if (!connectedByPoint)
         {
@@ -531,7 +532,7 @@ public sealed partial class SqliteFiberIncidentStore
         query.CommandText = """
             SELECT sequence FROM fiber_incident_route_points
             WHERE incident_id = $incident_id AND route_snapshot_id = $route_id
-              AND gis_feature_id = $splice_id AND kind = 'SPLICE_POINT'
+              AND gis_feature_id = $splice_id AND kind IN ('SPLICE_POINT', 'HANDHOLE')
             """;
         Add(query, "$incident_id", incidentId);
         Add(query, "$route_id", routeSnapshotId);

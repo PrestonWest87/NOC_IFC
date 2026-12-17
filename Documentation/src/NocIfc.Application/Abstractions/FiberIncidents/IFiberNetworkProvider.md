@@ -2,6 +2,6 @@
 
 **Source:** [`src/NocIfc.Application/Abstractions/FiberIncidents/IFiberNetworkProvider.cs`](../../../../../src/NocIfc.Application/Abstractions/FiberIncidents/IFiberNetworkProvider.cs)
 
-Read-only network-source port for endpoint trace, viewport layer, and transient source status. Application creation accepts an unverified/unavailable trace as pending and rejects only source-confirmed invalid, disconnected, or ambiguous topology.
+Read-only network-source port for endpoint trace, viewport layer, and transient source status. Application creation accepts an unverified/unavailable trace as pending and rejects only source-confirmed invalid, disconnected, or ambiguous topology. The SQL Server adapter traces the shortest path between the endpoints, weighted by cable geometry length in the source SRID, and reports `fiber_route_multiple_paths` only when the best path that avoids any one of its cables is within 10% of that length.
 
-The registered `UnverifiedFiberNetworkProvider` returns unavailable without opening a SQL connection while the actual table geometry and cable endpoint topology are unverified. Replace it with a bounded SQL `SELECT` adapter only after the operator's schema mappings are confirmed.
+The registered implementation is [`SqlServerFiberNetworkProvider`](../../../NocIfc.Infrastructure/Integrations/FiberIncidents/SqlServerFiberNetworkProvider.md).

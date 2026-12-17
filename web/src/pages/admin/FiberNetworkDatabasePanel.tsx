@@ -43,6 +43,7 @@ type TableSchema = {
   pointKindValues?: Record<string, PointKind>;
   classValues?: Record<string, CableClass>;
   measuredLengthUnit?: LengthUnit;
+  existingStatusValues?: string[];
 };
 
 type TableRecord = {
@@ -64,7 +65,7 @@ type TableDraft = TableRecord & { columns?: Column[]; metadataStatus?: string; m
 type ConnectionTestResponse = { status: string; providerErrorNumber: number | null };
 type ColumnDiscoveryResponse = { status: string; columns: Column[]; providerErrorNumber: number | null };
 
-type MappingRole = { key: string; label: string };
+type MappingRole = { key: string; label: string; optional?: boolean };
 
 const SETTINGS_PATH = "/application-settings/fiber-network-database";
 const MAX_TABLES = 10;
@@ -138,6 +139,7 @@ function rolesFor(type: LayerType, geometryMode: GeometryMode): MappingRole[] {
       { key: "measuredLengthM", label: "Measured length source column" },
       { key: "class", label: "Cable class (aerial/buried)" },
       { key: "status", label: "Cable lifecycle status" },
+      { key: "enabled", label: "Enabled flag (0 = disabled)", optional: true },
       ...geometry.filter(role => role.key === "geometryColumn"),
   ];
 }
@@ -166,6 +168,7 @@ function suggestFieldsFromColumns(table: TableDraft, columns: Column[]): TableSc
       measuredLengthM: ["Mileage", "footage", "Kilometers", "meters"],
       class: ["class"],
       status: ["status"],
+      enabled: ["Enabled"],
     };
   const fields = { ...table.schemaJson.fields };
   for (const [role, candidates] of Object.entries(suggestions)) {
@@ -284,7 +287,11 @@ export function FiberNetworkDatabasePanel({ user }: { user: PermissionUser | nul
 
   const saveTables = useMutation({
     mutationFn: async () => api.put(`${SETTINGS_PATH}/tables`, {
-      tables: tables.map(({ columns: _columns, metadataStatus: _status, metadataErrorNumber: _errorNumber, ...table }) => table),
+      tables: tables.map(({ columns: _columns, metadataStatus: _status, metadataErrorNumber: _errorNumber, ...table }) => {
+        // The input keeps blanks while typing ("101, "); the server accepts only non-empty codes.
+        const statuses = table.schemaJson.existingStatusValues?.map(value => value.trim()).filter(Boolean);
+        return { ...table, schemaJson: { ...table.schemaJson, existingStatusValues: statuses?.length ? statuses : undefined } };
+      }),
     }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["fiber-network-database"] });
@@ -303,11 +310,11 @@ export function FiberNetworkDatabasePanel({ user }: { user: PermissionUser | nul
       <div className="grid gap-5">
         {!canManage && <Notice>Read-only. Editing or querying the database requires Manage Application Settings.</Notice>}
         <Notice>
-          IFC issues only `SELECT` and SQL Server metadata queries. No insert, update, delete, or schema-changing command is sent.
-          Configure the SQL login with read-only permissions and metadata visibility for the selected tables. Save the connection first; **Test connection** and **Discover columns** then make explicit requests to the saved target.
+          IFC issues only <code>SELECT</code> and SQL Server metadata queries. No insert, update, delete, or schema-changing command is sent.
+          Configure the SQL login with read-only permissions and metadata visibility for the selected tables. Save the connection first; <strong>Test connection</strong> and <strong>Discover columns</strong> then make explicit requests to the saved target.
         </Notice>
         <Notice tone="warning">Use the designated production-side dev environment for connection testing; do not point this local test checkout at production.</Notice>
-        <Notice tone="warning">Configured splice and cable shapes appear on the base map. Incident route tracing and incident-length totals remain pending until cable-to-splice topology is defined.</Notice>
+        <Notice>Incident routes follow the shortest path over existing cables whose ends meet exactly at a mapped splice point or handhole, or at another cable's end.</Notice>
 
         <section className="grid gap-3 rounded border border-line bg-surface-raised p-4">
           <div>
@@ -507,13 +514,13 @@ export function FiberNetworkDatabasePanel({ user }: { user: PermissionUser | nul
                     const selected = table.schemaJson.fields[role.key] ?? "";
                     const columns = table.columns ?? [];
                     return (
-                      <Field key={role.key} label={role.label} required>
+                      <Field key={role.key} label={role.label} required={!role.optional}>
                         <Select value={selected} disabled={!canManage || saveTables.isPending || columns.length === 0}
                           onChange={event => updateTable(table.id, value => ({
                             ...value,
                             schemaJson: { ...value.schemaJson, fields: { ...value.schemaJson.fields, [role.key]: event.target.value } },
                           }))}>
-                          <option value="">{columns.length ? "Select a column" : "Discover columns first"}</option>
+                          <option value="">{!columns.length ? "Discover columns first" : role.optional ? "Not mapped" : "Select a column"}</option>
                           {columns.map(column => (
                             <option key={column.name} value={column.name}>{column.name} · {column.dataType}{column.nullable ? " nullable" : ""}</option>
                           ))}
@@ -535,6 +542,17 @@ export function FiberNetworkDatabasePanel({ user }: { user: PermissionUser | nul
                       <option value="MILES">Miles / mileage</option>
                       <option value="KILOMETERS">Kilometers</option>
                     </Select>
+                  </Field>
+                )}
+
+                {table.layerType === "cable" && (
+                  <Field label="Existing (in-service) status codes" hint="Comma-separated status values for built cables. Only these, and only cables not flagged disabled, are routed; others draw as proposed/disabled.">
+                    <Input value={(table.schemaJson.existingStatusValues ?? ["101"]).join(", ")} placeholder="101"
+                      disabled={!canManage || saveTables.isPending}
+                      onChange={event => updateTable(table.id, value => ({
+                        ...value,
+                        schemaJson: { ...value.schemaJson, existingStatusValues: event.target.value.split(",").map(code => code.trimStart()) },
+                      }))} />
                   </Field>
                 )}
 

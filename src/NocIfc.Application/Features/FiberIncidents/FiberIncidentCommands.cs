@@ -27,6 +27,9 @@ public sealed record CreateFiberIncidentInput(
     IReadOnlyList<int>? CircuitIds,
     IReadOnlyList<InitialIncidentCrewInput>? InitialCrews);
 
+/// <summary>A trace without a write: READY with the route, INVALID with the reason, or UNVERIFIED when the source cannot confirm.</summary>
+public sealed record FiberRoutePreview(string Status, string? Message, FiberNetworkRoute? Route);
+
 public sealed class FiberIncidentCommands(
     IFiberIncidentStore incidents,
     IFiberNetworkProvider network,
@@ -117,6 +120,24 @@ public sealed class FiberIncidentCommands(
             route?.TotalMeasuredLengthM);
 
         return await incidents.CreateAsync(incident, circuits, initialCrews, routeSnapshot, route, actor, cancellationToken);
+    }
+
+    /// <summary>Trace the endpoints exactly as creation does, so a bad pair is caught before the last wizard step.</summary>
+    public async Task<FiberRoutePreview> PreviewRouteAsync(string? startSpliceId, string? endSpliceId, CancellationToken cancellationToken)
+    {
+        var start = Required(startSpliceId, "startSpliceId", 128);
+        var end = Required(endSpliceId, "endSpliceId", 128);
+        var trace = await network.TraceRouteAsync(new FiberRouteQuery(start, end), cancellationToken);
+        if (trace.Failure is FiberNetworkFailure.InvalidRoute or FiberNetworkFailure.Disconnected or FiberNetworkFailure.Ambiguous)
+        {
+            return new("INVALID", RouteFailureMessage(trace.ErrorCode, start, end), null);
+        }
+        if (!trace.Succeeded)
+        {
+            return new("UNVERIFIED", "The fiber network source cannot confirm this route right now. The incident can still be created; its route stays pending.", null);
+        }
+        ValidateRoute(trace.Value!, start, end);
+        return new("READY", null, trace.Value);
     }
 
     private async Task<IReadOnlyList<IncidentCircuitSnapshot>> ResolveCircuitSnapshotsAsync(
@@ -224,7 +245,7 @@ public sealed class FiberIncidentCommands(
         "fiber_route_end_unattached" => $"End station ID '{endStationId}' resolves to a point, but no existing cable (status 101) endpoint exactly matches its Shape and SRID.",
         "fiber_route_endpoints_are_identical" => $"Start station ID '{startStationId}' and end station ID '{endStationId}' resolve to the same point.",
         "fiber_route_disconnected" => $"No connected route exists through existing cables (status 101) between station IDs '{startStationId}' and '{endStationId}'.",
-        "fiber_route_multiple_paths" => $"Multiple existing-cable routes connect station IDs '{startStationId}' and '{endStationId}'. Choose endpoints that identify a unique path.",
+        "fiber_route_multiple_paths" => $"Multiple existing-cable routes of similar length (within 10%) connect station IDs '{startStationId}' and '{endStationId}', so the damaged path is unclear. Choose endpoints closer together, or add each section separately.",
         "fiber_route_intermediate_point_ambiguous" => "A junction on this route matches multiple splice/handhole points, so the topology is ambiguous.",
         _ => "The selected station IDs do not identify one connected route.",
     };

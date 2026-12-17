@@ -285,7 +285,8 @@ public sealed record FiberNetworkDatabaseConnectionResponse(
     string InstanceName,
     int? TcpPort,
     string? DatabaseName,
-    string Username);
+    string Username,
+    bool RequireTls);
 
 public sealed record FiberNetworkTableDefinitionResponse(
     string Id,
@@ -309,7 +310,8 @@ public sealed record FiberNetworkDatabaseSettingsResponse(
                 settings.Connection.InstanceName,
                 settings.Connection.TcpPort,
                 settings.Connection.DatabaseName,
-                settings.Connection.Username),
+                settings.Connection.Username,
+                settings.Connection.RequireTls ?? true),
         settings.Tables.Select(table => new FiberNetworkTableDefinitionResponse(
             table.Id,
             table.Name,

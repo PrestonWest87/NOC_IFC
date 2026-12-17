@@ -1,0 +1,7 @@
+# `FiberRouteEndpointPicker.tsx`
+
+**Source:** [`web/src/pages/fiber-incidents/FiberRouteEndpointPicker.tsx`](../../../../../web/src/pages/fiber-incidents/FiberRouteEndpointPicker.tsx)
+
+Start/end station inputs with a [`FiberNetworkMap`](FiberNetworkMap.md) picker, used by [`AddIncidentDialog`](AddIncidentDialog.md) (`layout="wide"`, map open from the start) and [`IncidentManagementPanel`](IncidentManagementPanel.md) (map opens on **Pick on map** or **Show map**). One endpoint is always the active pick target; clicking a splice or handhole fills it and, if the other endpoint is empty, makes that one active. **Pick on map** beside a field makes it the target. The map opens at a statewide view (zoom 6.3), keeps picking-size points at that zoom. Scrolling over the map zooms it, also in fullscreen; MapLibre consumes the wheel event, so the dialog scrolls only from outside the map.
+
+Once both IDs are set and have stopped changing for 400 ms, it calls `GET /fiber-incidents/route-preview` and shows the result under the fields: the span count and length (READY), the server's reason (INVALID, `role="alert"`), or that the source cannot confirm the route and the incident will be pending (UNVERIFIED). A READY route is highlighted on the map with Start/End markers and the camera frames it. `onRouteCheck` reports the outcome so the host form can stop on an INVALID route; `startError`/`endError` show the host's field errors.

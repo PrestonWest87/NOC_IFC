@@ -124,6 +124,25 @@ public sealed class FiberIncidentsController(
         return Content(result.Value.GeoJson, "application/geo+json");
     }
 
+    [HttpGet("route-preview")]
+    public Task<IActionResult> PreviewRoute([FromQuery] string? start, [FromQuery] string? end, CancellationToken cancellationToken) =>
+        Write(async _ =>
+        {
+            var preview = await incidents.PreviewRouteAsync(start, end, cancellationToken);
+            var route = preview.Route;
+            return Ok(new
+            {
+                status = preview.Status,
+                message = preview.Message,
+                spanCount = route?.Spans.Count ?? 0,
+                totalMeasuredLengthM = route?.TotalMeasuredLengthM,
+                spans = route?.Spans.Select(span => new { name = span.Name, geometry = span.GeometryGeoJson, measuredLengthM = span.MeasuredLengthM }).ToArray() ?? [],
+                // Route points are ordered: the first is the start endpoint and the last the end.
+                startGeometry = route?.Points.FirstOrDefault()?.GeometryGeoJson,
+                endGeometry = route?.Points.LastOrDefault()?.GeometryGeoJson,
+            });
+        });
+
     [HttpPost]
     [RequireAction("fiber.incidents.create")]
     public Task<IActionResult> Create(

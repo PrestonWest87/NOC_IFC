@@ -91,6 +91,7 @@ public sealed class FiberNetworkDatabaseControllerTests
         var getResult = Assert.IsType<OkObjectResult>(await controller.GetFiberNetworkDatabase(CancellationToken.None));
         var settings = Assert.IsType<FiberNetworkDatabaseSettingsResponse>(getResult.Value);
         Assert.True(settings.PasswordConfigured);
+        Assert.True(settings.Connection!.RequireTls); // stored without a choice means TLS required
         Assert.DoesNotContain("private-password", JsonSerializer.Serialize(settings), StringComparison.Ordinal);
 
         var discoverResult = Assert.IsType<OkObjectResult>(await controller.DiscoverFiberNetworkDatabaseColumns(
@@ -125,6 +126,10 @@ public sealed class FiberNetworkDatabaseControllerTests
         Assert.IsType<OkObjectResult>(result);
         var persisted = JsonSerializer.Deserialize<SqlServerConnectionInfo>(store.ConnectionJson!);
         Assert.False(persisted!.RequireTls);
+        // Reading it back must show the saved choice, or the settings checkbox re-ticks itself.
+        var reread = Assert.IsType<FiberNetworkDatabaseSettingsResponse>(
+            Assert.IsType<OkObjectResult>(await controller.GetFiberNetworkDatabase(CancellationToken.None)).Value);
+        Assert.False(reread.Connection!.RequireTls);
     }
 
     private static async Task<ApplicationSettingsController> CreateControllerAsync(
