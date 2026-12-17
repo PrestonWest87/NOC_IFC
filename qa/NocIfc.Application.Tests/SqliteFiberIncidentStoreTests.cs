@@ -151,8 +151,8 @@ public sealed class SqliteFiberIncidentStoreTests
                 [new FiberNetworkSpan("SPAN-103", "South feeder", 1, "SPL-220", "SPL-300",
                     "{\"type\":\"LineString\",\"coordinates\":[[-92.25,34.77],[-92.24,34.78]]}", 500)],
                 [
-                    new FiberNetworkPoint("SPL-220", "SPLICE_POINT", "Splice 220", 0, "SPAN-103", "{\"type\":\"Point\",\"coordinates\":[-92.25,34.77]}"),
-                    new FiberNetworkPoint("SPL-300", "SPLICE_POINT", "Splice 300", 1, "SPAN-103", "{\"type\":\"Point\",\"coordinates\":[-92.24,34.78]}"),
+                    new FiberNetworkPoint("SPL-220", "SPLICE_POINT", "Splice 220", 1, "SPAN-103", "{\"type\":\"Point\",\"coordinates\":[-92.25,34.77]}"),
+                    new FiberNetworkPoint("SPL-300", "SPLICE_POINT", "Splice 300", 2, "SPAN-103", "{\"type\":\"Point\",\"coordinates\":[-92.24,34.78]}"),
                 ]);
             // Operators type station IDs; stored route points hold source feature IDs, so connectivity must use the traced points.
             var additional = new IncidentRouteSnapshot(0, incidentId, "ADDITIONAL", "Splice 220", "Splice 300", "READY",
@@ -180,11 +180,15 @@ public sealed class SqliteFiberIncidentStoreTests
             await Assert.ThrowsAsync<ArgumentException>(() => store.RestoreRangeAsync(
                 incidentId, initialRouteId, "SPL-220", "SPL-100", actor, CancellationToken.None));
             Assert.Equal(0, (await store.GetAsync(incidentId, CancellationToken.None))!.Sections.Count(section => section.RestorationState == "RESTORED"));
+            // A range that starts at the route start restores the first span, not the one after the range end.
+            detail = await store.RestoreRangeAsync(
+                incidentId, initialRouteId, "SPL-100", "SPL-120", actor, CancellationToken.None);
+            Assert.Equal(["SPAN-101"], detail.Sections.Where(section => section.RestorationState == "RESTORED").Select(section => section.GisSpanId));
             detail = await store.RestoreRangeAsync(
                 incidentId, initialRouteId, "SPL-100", "SPL-220", actor, CancellationToken.None);
             Assert.Equal(2, detail.Sections.Count(section => section.RestorationState == "RESTORED"));
             Assert.Single(detail.Sections, section => section.GisSpanId == "SPAN-103" && section.RestorationState == "DAMAGED");
-            var restoredEvent = detail.Timeline.Single(item => item.EventType == "SECTION_RESTORED");
+            var restoredEvent = detail.Timeline.Last(item => item.EventType == "SECTION_RESTORED");
             Assert.Equal("SPL-100", restoredEvent.RangeStartSpliceId);
             Assert.Equal("SPL-220", restoredEvent.RangeEndSpliceId);
 

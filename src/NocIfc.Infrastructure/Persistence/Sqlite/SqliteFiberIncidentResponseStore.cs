@@ -338,9 +338,10 @@ public sealed partial class SqliteFiberIncidentStore
         {
             throw new ArgumentException("Range start and end splice points must be in route order.");
         }
+        // The point at the start of span N has route sequence N, so a range covers spans start .. end - 1.
         var count = await ScalarLongAsync(connection, transaction, """
             SELECT count(*) FROM fiber_incident_route_spans
-            WHERE route_snapshot_id = $route_id AND sequence > $start_sequence AND sequence <= $end_sequence
+            WHERE route_snapshot_id = $route_id AND sequence >= $start_sequence AND sequence < $end_sequence
             """, ("$route_id", routeSnapshotId), ("$start_sequence", startSequence),
             ("$end_sequence", endSequence), cancellationToken);
         if (count == 0) throw new ArgumentException("The selected splice points do not span any route sections.");
@@ -355,7 +356,7 @@ public sealed partial class SqliteFiberIncidentStore
                 WHERE incident_id = $incident_id AND restoration_state = 'DAMAGED'
                   AND id IN (
                     SELECT incident_section_id FROM fiber_incident_route_spans
-                    WHERE route_snapshot_id = $route_id AND sequence > $start_sequence AND sequence <= $end_sequence)
+                    WHERE route_snapshot_id = $route_id AND sequence >= $start_sequence AND sequence < $end_sequence)
                 """;
             Add(update, "$restored_at", Format(now));
             Add(update, "$actor_id", actor.Id);

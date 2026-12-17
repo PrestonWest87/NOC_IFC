@@ -102,7 +102,7 @@ All fiber SQL Server traffic goes through the `fiber-gateway` container, which s
 
 - `GATEWAY_UNAVAILABLE` in Administration → ArcGIS integration, or `fiber_gateway_*` codes on the fiber map and route checks, mean the gateway did not answer; a SQL Server problem shows its own status (for example `AUTHENTICATION_FAILED`).
 - `fiber_gateway_not_configured` or `fiber_gateway_unauthorized`: set the same `FIBER_GATEWAY_TOKEN` for both services in `.env`, then `docker compose up -d api fiber-gateway`.
-- `fiber_gateway_unavailable`: check `docker compose ps fiber-gateway` and `docker compose logs fiber-gateway`. After an API restart the gateway logs "No network interface is up", exits, and restarts within about 5 seconds; if it stays down, run `docker compose up -d fiber-gateway`.
+- `fiber_gateway_unavailable`: check `docker compose ps fiber-gateway` and `docker compose logs fiber-gateway`. After `docker compose restart api` the gateway logs "No network interface is up", exits, and restarts within about 5 seconds. When the API container is recreated instead (`docker compose up --build -d api` without naming the gateway), Docker cannot restart the gateway, because its network belonged to the removed container; `docker compose ps -a` shows it exited, and `docker compose up -d fiber-gateway` brings it back. A full `docker compose up --build -d` recreates both.
 - `fiber_gateway_timeout`: the SQL Server answered too slowly for the API's 90-second limit; check SQL Server load and the gateway log.
 
 ## No Emails, Tickets, or On-Page Alerts

@@ -161,7 +161,7 @@ export function FiberNetworkMap({
       textSizeMinPixels: 9,
       textSizeMaxPixels: 12,
       getTextColor: (feature: Json) => feature.properties?.kind === "HANDHOLE"
-        ? [255, 220, 150, 255]
+        ? [225, 200, 255, 255]
         : [218, 243, 255, 255],
       getTextBackgroundColor: [5, 16, 30, 220],
       textBackground: true,
@@ -174,7 +174,7 @@ export function FiberNetworkMap({
     });
   }, [detail, labelsVisible, stationLabelData]);
   const incidentData = useMemo(() => {
-    // Every line takes its incident's status: yellow while work is under way (some spans restored), green once all are.
+    // The incident's status is for the hover; each line is colored by its own span (see getLineColor).
     const statusByIncident = new Map<number, IncidentRestoration>();
     for (const span of spanOverlays) {
       const restored = span.restorationState === "RESTORED";
@@ -263,10 +263,10 @@ export function FiberNetworkMap({
     lineWidthMinPixels: 2,
     getLineColor: (feature: Json): [number, number, number, number] => {
       const selected = feature.properties?.incidentId === selectedIncidentId;
-      const status = feature.properties?.restorationStatus;
-      if (status === "RESTORED") return selected ? [40, 200, 125, 255] : [45, 170, 125, 185];
-      if (status === "PARTIALLY_RESTORED") return selected ? [240, 180, 45, 255] : [205, 150, 40, 185];
-      return selected ? [245, 65, 75, 255] : [205, 65, 75, 180];
+      // Damaged spans stay red; a repaired span is amber until the whole incident is restored, then green.
+      if (feature.properties?.state !== "RESTORED") return selected ? [245, 65, 75, 255] : [205, 65, 75, 180];
+      if (feature.properties?.restorationStatus === "RESTORED") return selected ? [40, 200, 125, 255] : [45, 170, 125, 185];
+      return selected ? [240, 180, 45, 255] : [205, 150, 40, 185];
     },
     getLineWidth: (feature: Json) => feature.properties?.incidentId === selectedIncidentId ? 5 : 3,
   }) : null, [incidentData, selectedIncidentId, spanOverlays.length]);
@@ -356,8 +356,8 @@ export function FiberNetworkMap({
           {!onEndpointSelect && (
             <>
               <span aria-hidden className="h-3 w-px bg-line" />
-              <LegendItem color="bg-accent-red" label={RESTORATION_LABELS.UNREPAIRED} />
-              <LegendItem color="bg-amber-400" label={RESTORATION_LABELS.PARTIALLY_RESTORED} />
+              <LegendItem color="bg-accent-red" label="Damaged span" />
+              <LegendItem color="bg-amber-400" label="Repaired span, incident in progress" />
               <LegendItem color="bg-emerald-500" label={RESTORATION_LABELS.RESTORED} />
             </>
           )}
@@ -405,7 +405,8 @@ const RESTORATION_LABELS: Record<IncidentRestoration, string> = {
 // Network base colors, shared by the map layer and its legend; all stay clear of the incident red/amber/green.
 const NETWORK_COLORS = {
   splice: [60, 205, 245],
-  handhole: [255, 190, 76],
+  // Violet: red, amber and green are reserved for incident spans.
+  handhole: [185, 130, 250],
   existing: [110, 170, 215],
   proposed: [130, 145, 165],
 } as const;

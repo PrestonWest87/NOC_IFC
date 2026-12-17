@@ -42,18 +42,19 @@ internal static class FiberNetworkFixtures
                 """{"type":"LineString","coordinates":[[-92.26,34.76],[-92.25,34.77]]}""",
                 3_000),
         ],
+        // Numbered as the tracer does: the point at the start of span N has sequence N, the route end N + 1.
         [
             new FiberNetworkPoint(
-                "SPL-100", "SPLICE_POINT", "Splice 100", 0, "SPAN-101",
+                "SPL-100", "SPLICE_POINT", "Splice 100", 1, "SPAN-101",
                 """{"type":"Point","coordinates":[-92.27,34.75]}"""),
             new FiberNetworkPoint(
-                "SPL-120", "SPLICE_POINT", "Splice 120", 1, "SPAN-101",
+                "SPL-120", "SPLICE_POINT", "Splice 120", 2, "SPAN-101",
                 """{"type":"Point","coordinates":[-92.26,34.76]}"""),
             new FiberNetworkPoint(
-                "HH-17", "HANDHOLE", "Handhole 17", 1, "SPAN-101",
+                "HH-17", "HANDHOLE", "Handhole 17", 2, "SPAN-101",
                 """{"type":"Point","coordinates":[-92.26,34.76]}"""),
             new FiberNetworkPoint(
-                "SPL-220", "SPLICE_POINT", "Splice 220", 2, "SPAN-102",
+                "SPL-220", "SPLICE_POINT", "Splice 220", 3, "SPAN-102",
                 """{"type":"Point","coordinates":[-92.25,34.77]}"""),
         ]);
 

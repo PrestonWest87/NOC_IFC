@@ -141,7 +141,7 @@ docker compose restart                               # All services
 ### Rebuild a Single Service
 
 ```bash
-docker compose up --build -d --force-recreate api   # API
+docker compose up --build -d --force-recreate api fiber-gateway   # API (the gateway shares its network, so recreate it too)
 docker compose up --build -d --force-recreate web    # Frontend
 docker compose up --build -d --force-recreate worker # Worker
 ```
