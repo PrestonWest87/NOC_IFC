@@ -74,19 +74,25 @@ export function FiberNetworkMap({
     refetchOnWindowFocus: false,
   });
   loadFailed.current = network.isError;
+  // Handholes are only endpoint candidates, so only the picker draws them.
+  const networkData = useMemo(() => {
+    const data = network.data;
+    if (!data || onEndpointSelect || !Array.isArray(data.features)) return data;
+    return { ...data, features: data.features.filter((feature: Json) => feature?.properties?.kind !== "HANDHOLE") } as Json;
+  }, [network.data, onEndpointSelect]);
   const onZoomChange = useCallback((current: number) => {
     setZoom(previous => previous === current ? previous : current);
   }, []);
   // While picking an endpoint, points keep a clickable size even when zoomed out.
   const detail: NetworkDetail = zoom < 8.5 && !endpointSelection ? "state" : zoom < 11 ? "region" : "local";
   const baseLayer = useMemo(() => {
-    if (!network.data) return null;
+    if (!networkData) return null;
     const size = NETWORK_SIZES[detail];
     // The server applies the mapping's existing-status and Enabled rules; anything else is proposed or disabled.
     const isProposed = (feature: Json) => feature.properties?.inService === false;
     return new GeoJsonLayer({
       id: "fiber-network-base",
-      data: network.data,
+      data: networkData,
       pickable: true,
       filled: true,
       stroked: true,
@@ -102,10 +108,10 @@ export function FiberNetworkMap({
       lineJointRounded: true,
       updateTriggers: { getPointRadius: detail, getLineWidth: detail },
     });
-  }, [detail, network.data]);
-  const hitLayer = useMemo(() => network.data ? new GeoJsonLayer({
+  }, [detail, networkData]);
+  const hitLayer = useMemo(() => networkData ? new GeoJsonLayer({
     id: "fiber-network-hit-target",
-    data: network.data,
+    data: networkData,
     pickable: true,
     autoHighlight: true,
     highlightColor: [100, 210, 255, 100],
@@ -123,10 +129,10 @@ export function FiberNetworkMap({
     lineWidthMaxPixels: 14,
     lineCapRounded: true,
     lineJointRounded: true,
-  }) : null, [network.data]);
+  }) : null, [networkData]);
   const labelZoom = Math.floor(zoom);
   const stationLabelData = useMemo(() => {
-    const features = network.data?.features;
+    const features = networkData?.features;
     // Keep one label per ~90 px screen cell so dense routes stay readable; hovering still shows every ID.
     const cell = 90 * 360 / (512 * 2 ** labelZoom);
     const taken = new Set<string>();
@@ -144,7 +150,7 @@ export function FiberNetworkMap({
         })
         : [],
     } as Json;
-  }, [labelZoom, network.data]);
+  }, [labelZoom, networkData]);
   const labelsVisible = zoom >= (showStationIds ? 7.5 : 9);
   const stationLabelLayer = useMemo(() => {
     if (!labelsVisible || !stationLabelData.features.length) return null;
@@ -349,7 +355,7 @@ export function FiberNetworkMap({
         <div role="group" aria-label="Map legend"
           className="absolute bottom-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-x-3 gap-y-1 rounded-sm border border-line bg-card/95 px-3 py-2 text-[11px] text-fg-secondary shadow-md">
           <LegendItem rgb={NETWORK_COLORS.splice} dot label="Splice" />
-          <LegendItem rgb={NETWORK_COLORS.handhole} dot label="Handhole" />
+          {onEndpointSelect && <LegendItem rgb={NETWORK_COLORS.handhole} dot label="Handhole" />}
           <LegendItem rgb={NETWORK_COLORS.existing} label="Existing cable" />
           <LegendItem rgb={NETWORK_COLORS.proposed} label="Proposed / disabled cable" />
           {/* The endpoint picker draws no incidents. */}
