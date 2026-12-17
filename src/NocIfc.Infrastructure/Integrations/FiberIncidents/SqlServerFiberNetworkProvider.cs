@@ -1016,7 +1016,7 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
                 type = "Feature",
                 id,
                 geometry = new { type = "Point", coordinates = new[] { longitude, latitude } },
-                properties = new { id, kind, name = displayName },
+                properties = new { id, kind, name = displayName, subtypeCode = subtype },
             });
         }
         return (features, false, DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture));

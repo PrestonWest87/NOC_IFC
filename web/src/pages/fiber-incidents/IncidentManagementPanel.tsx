@@ -6,6 +6,7 @@ import { getApiErrorMessage } from "../../utils/api";
 import api from "../../utils/api";
 import { Plus } from "lucide-react";
 import { CrewWizard } from "./CrewWizard";
+import { FiberRouteEndpointPicker } from "./FiberRouteEndpointPicker";
 import { CREW_IDENTITIES_KEY, type FiberIncidentDetailResponse, type IncidentCrewIdentity } from "./fiberIncidents";
 
 interface UpdateRequest {
@@ -127,8 +128,7 @@ export function IncidentManagementPanel({ incidentId, detail, onUpdated }: {
       <section className="grid gap-2 sm:grid-cols-2">
         <form onSubmit={addRoute} className="grid content-start gap-2 border border-line p-3">
           <h4 className="text-[11px] font-semibold text-fg-secondary">Add connected damage route</h4>
-          <Field label="Start splice ID" required><Input required maxLength={128} value={routeStart} onChange={event => setRouteStart(event.target.value)} /></Field>
-          <Field label="End splice ID" required><Input required maxLength={128} value={routeEnd} onChange={event => setRouteEnd(event.target.value)} /></Field>
+          <FiberRouteEndpointPicker startId={routeStart} endId={routeEnd} onStartIdChange={setRouteStart} onEndIdChange={setRouteEnd} />
           <Button size="sm" type="submit" disabled={update.isPending}>Query and add route</Button>
         </form>
         <form onSubmit={restoreRange} className="grid content-start gap-2 border border-line p-3">

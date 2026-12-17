@@ -8,6 +8,7 @@ import { SearchableMultiSelect } from "../../components/SearchableMultiSelect";
 import { getApiErrorMessage } from "../../utils/api";
 import api from "../../utils/api";
 import type { CreateFiberIncidentInput, FiberIncident, FiberIncidentDetailResponse, NetworkOrderCircuit } from "./fiberIncidents";
+import { FiberRouteEndpointPicker } from "./FiberRouteEndpointPicker";
 
 interface CrewForm {
   crewType: "AECC" | "CONTRACTOR";
@@ -147,12 +148,9 @@ export function AddIncidentDialog({ open, onClose, onCreated }: {
             <Field label="Z location" required>
               <Input required maxLength={255} value={form.zLocation} onChange={event => setField("zLocation", event.target.value)} />
             </Field>
-            <Field label="Start splice ID" required>
-              <Input required maxLength={128} value={form.startSpliceId} onChange={event => setField("startSpliceId", event.target.value)} />
-            </Field>
-            <Field label="End splice ID" required>
-              <Input required maxLength={128} value={form.endSpliceId} onChange={event => setField("endSpliceId", event.target.value)} />
-            </Field>
+            <FiberRouteEndpointPicker layout="wide" startId={form.startSpliceId} endId={form.endSpliceId}
+              onStartIdChange={value => setField("startSpliceId", value)}
+              onEndIdChange={value => setField("endSpliceId", value)} />
           </div>
         )}
 

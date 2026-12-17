@@ -11,10 +11,26 @@ import { formatFiberLength, type FiberIncidentSpanOverlay } from "./fiberInciden
 
 type Bounds = [number, number, number, number];
 
-export function FiberNetworkMap({ spanOverlays = [], selectedIncidentId = null, onIncidentSelect }: {
+export type FiberRouteEndpointSelection = {
+  id: string;
+  name: string;
+  kind: "SPLICE_POINT" | "HANDHOLE";
+};
+
+export function FiberNetworkMap({
+  spanOverlays = [],
+  selectedIncidentId = null,
+  onIncidentSelect,
+  endpointSelection = null,
+  onEndpointSelect,
+  height = "clamp(520px, calc(100dvh - 320px), 900px)",
+}: {
   spanOverlays?: FiberIncidentSpanOverlay[];
   selectedIncidentId?: number | null;
   onIncidentSelect?: (incidentId: number) => void;
+  endpointSelection?: "start" | "end" | null;
+  onEndpointSelect?: (point: FiberRouteEndpointSelection) => void;
+  height?: string;
 }) {
   const [bounds, setBounds] = useState<Bounds | null>(null);
   const [hover, setHover] = useState<{ x: number; y: number; lines: string[] } | null>(null);
@@ -108,9 +124,21 @@ export function FiberNetworkMap({ spanOverlays = [], selectedIncidentId = null, 
       : null);
   }, []);
   const onMapClick = useCallback((info: PickingInfo) => {
-    const properties = (info.object as { properties?: { incidentId?: unknown } } | null)?.properties;
+    const properties = (info.object as { properties?: Record<string, unknown> } | null)?.properties;
+    if (endpointSelection) {
+      if (info.layer?.id !== "fiber-network-base" || !properties) return;
+      const id = typeof properties.id === "string" ? properties.id : null;
+      const name = typeof properties.name === "string" ? properties.name : null;
+      const kind = properties.kind;
+      const subtypeCode = String(properties.subtypeCode ?? "");
+      const expectedKind = subtypeCode === "1" ? "SPLICE_POINT" : subtypeCode === "6" ? "HANDHOLE" : null;
+      if (id && name && expectedKind && kind === expectedKind) {
+        onEndpointSelect?.({ id, name, kind: expectedKind });
+      }
+      return;
+    }
     if (typeof properties?.incidentId === "number") onIncidentSelect?.(properties.incidentId);
-  }, [onIncidentSelect]);
+  }, [endpointSelection, onEndpointSelect, onIncidentSelect]);
   const incidentLayer = useMemo(() => spanOverlays.length ? new GeoJsonLayer({
     id: "fiber-incident-spans",
     data: incidentData,
@@ -133,8 +161,8 @@ export function FiberNetworkMap({ spanOverlays = [], selectedIncidentId = null, 
   ], [baseLayer, incidentLayer]);
 
   return (
-    <MapContainer height="clamp(520px, calc(100dvh - 320px), 900px)">
-      <div className="relative h-full min-h-[460px]">
+    <MapContainer height={height}>
+      <div className="relative h-full min-h-[280px]">
         <ConusMap
           roadless
           onViewportChange={onViewportChange}
@@ -142,8 +170,13 @@ export function FiberNetworkMap({ spanOverlays = [], selectedIncidentId = null, 
           layers={layers}
           onClick={onMapClick}
           onHover={onHover}
-          getCursor={({ isDragging, isHovering }) => isDragging ? "grabbing" : isHovering ? "pointer" : "grab"}
+          getCursor={({ isDragging, isHovering }) => isDragging ? "grabbing" : endpointSelection ? "crosshair" : isHovering ? "pointer" : "grab"}
         />
+        {endpointSelection && (
+          <div role="status" aria-live="polite" className="absolute top-3 left-3 z-20 max-w-[calc(100%-5rem)] rounded-sm border border-accent-cyan/50 bg-card/95 px-3 py-2 text-[11px] text-fg shadow-md">
+            Select the {endpointSelection} point: click a splice (subtype 1) or handhole (subtype 6).
+          </div>
+        )}
         {hover && (
           <div className="pointer-events-none absolute z-30 grid max-w-72 gap-0.5 rounded-sm border border-line bg-card px-3 py-2 text-[11px] text-fg-secondary shadow-lg"
             style={{ left: hover.x + 12, top: hover.y - 8 }}>
