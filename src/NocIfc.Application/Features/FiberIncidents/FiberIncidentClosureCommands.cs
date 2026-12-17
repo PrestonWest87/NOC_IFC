@@ -194,7 +194,9 @@ public sealed class FiberIncidentClosureCommands(
             "DAMAGED",
             null,
             null,
-            route.SourceRevision)).ToArray();
+            route.SourceRevision,
+            span.SpanNumber,
+            span.Section)).ToArray();
         var points = route.Points.Select((point, index) => new IncidentRoutePoint(
             transientId - index,
             0,

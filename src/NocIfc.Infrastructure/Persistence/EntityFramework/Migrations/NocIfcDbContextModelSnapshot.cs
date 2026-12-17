@@ -1705,9 +1705,17 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("restored_by");
 
+                    b.Property<string>("Section")
+                        .HasColumnType("VARCHAR(128)")
+                        .HasColumnName("section");
+
                     b.Property<string>("SourceRevision")
                         .HasColumnType("VARCHAR")
                         .HasColumnName("source_revision");
+
+                    b.Property<string>("SpanNumber")
+                        .HasColumnType("VARCHAR(128)")
+                        .HasColumnName("span_number");
 
                     b.Property<string>("ToNodeId")
                         .IsRequired()

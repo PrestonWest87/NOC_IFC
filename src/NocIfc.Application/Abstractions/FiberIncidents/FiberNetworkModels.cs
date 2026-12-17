@@ -75,7 +75,9 @@ public sealed record FiberNetworkSpan(
     string FromNodeId,
     string ToNodeId,
     string GeometryGeoJson,
-    double? MeasuredLengthM);
+    double? MeasuredLengthM,
+    string? SpanNumber = null,
+    string? Section = null);
 
 public sealed record FiberNetworkPoint(
     string Id,

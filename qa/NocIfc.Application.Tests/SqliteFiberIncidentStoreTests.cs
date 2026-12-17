@@ -149,7 +149,7 @@ public sealed class SqliteFiberIncidentStoreTests
 
             var extraRoute = new FiberNetworkRoute("SPL-220", "SPL-300", now, "cable", "Cable spans", "revision-2", 500,
                 [new FiberNetworkSpan("SPAN-103", "South feeder", 1, "SPL-220", "SPL-300",
-                    "{\"type\":\"LineString\",\"coordinates\":[[-92.25,34.77],[-92.24,34.78]]}", 500)],
+                    "{\"type\":\"LineString\",\"coordinates\":[[-92.25,34.77],[-92.24,34.78]]}", 500, "103", "S-7")],
                 [
                     new FiberNetworkPoint("SPL-220", "SPLICE_POINT", "Splice 220", 1, "SPAN-103", "{\"type\":\"Point\",\"coordinates\":[-92.25,34.77]}"),
                     new FiberNetworkPoint("SPL-300", "SPLICE_POINT", "Splice 300", 2, "SPAN-103", "{\"type\":\"Point\",\"coordinates\":[-92.24,34.78]}"),
@@ -174,6 +174,9 @@ public sealed class SqliteFiberIncidentStoreTests
 
             detail = await store.AddRouteAsync(incidentId, additional, extraRoute, actor, CancellationToken.None);
             Assert.Equal(3, detail.Sections.Count);
+            var labeled = detail.Sections.Single(section => section.GisSpanId == "SPAN-103");
+            Assert.Equal(("103", "S-7"), (labeled.SpanNumber, labeled.Section));
+            Assert.Null(detail.Sections.First().SpanNumber);
             Assert.Equal(2, detail.Routes.Count);
 
             var initialRouteId = detail.Routes.Single(savedRoute => savedRoute.Kind == "INITIAL").Id;

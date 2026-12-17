@@ -12,4 +12,6 @@ public sealed record IncidentSection(
     string RestorationState,
     DateTime? RestoredAtUtc,
     int? RestoredBy,
-    string? SourceRevision);
+    string? SourceRevision,
+    string? SpanNumber = null,
+    string? Section = null);

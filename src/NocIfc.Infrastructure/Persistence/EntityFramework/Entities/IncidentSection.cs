@@ -14,4 +14,6 @@ public sealed class IncidentSection
     public DateTime? RestoredAtUtc { get; set; }
     public int? RestoredBy { get; set; }
     public string? SourceRevision { get; set; }
+    public string? SpanNumber { get; set; }
+    public string? Section { get; set; }
 }

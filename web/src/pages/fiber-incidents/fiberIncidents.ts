@@ -46,6 +46,9 @@ export interface FiberIncidentDetailResponse {
     id: number;
     gisSpanId: string;
     name: string;
+    /** Source span number and section; null when the source had none or the incident predates them. */
+    spanNumber: string | null;
+    section: string | null;
     fromNodeId: string;
     toNodeId: string;
     measuredLengthM: number | null;

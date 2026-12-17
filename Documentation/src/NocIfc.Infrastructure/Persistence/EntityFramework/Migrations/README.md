@@ -34,6 +34,7 @@ EF Core migrations are the only schema history on `dev`; Alembic and its Python 
 | `*_AddResourceSiteStatusNote.cs` | Adds the operator's comment column to `resource_site_statuses` and deletes rows with no `updated_by` (derived values the old recompute stored; status is now derived on read). Generated, plus that one `DELETE`. |
 | `*_AddFiberIncidentAiBrief.cs` | Adds nullable `fiber_incidents.ai_brief` (TEXT) and `ai_brief_generated_at_utc` for the per-incident AI brief. Generated, additive. |
 | `*_FiberNetworkDatabaseSettings.cs` | Adds nullable SQL Server connection JSON, write-only password, and point/cable table-mapping JSON to `system_config`; no external connection is made by the migration. |
+| `*_FiberIncidentSectionSpanLabels.cs` | Adds nullable `span_number` and `section` (VARCHAR(128)) to `fiber_incident_sections` for display in the incident's Affected spans list. |
 | `*.Designer.cs`, `NocIfcDbContextModelSnapshot.cs` | EF-generated model snapshots used to compute the next migration. |
 | `alembic_20261125_0025.schema` | Embedded normalized snapshot of the Alembic schema; see [`SchemaSnapshot`](../SchemaSnapshot.md). |
 

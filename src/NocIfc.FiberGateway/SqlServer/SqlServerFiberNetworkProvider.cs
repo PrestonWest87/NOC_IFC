@@ -130,7 +130,9 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
                     fromNodeId,
                     toNodeId,
                     BuildRouteGeometryJson(traversal),
-                    traversal.Cable.LengthM));
+                    traversal.Cable.LengthM,
+                    traversal.Cable.SpanNumber,
+                    traversal.Cable.Section));
             }
 
             // Junction names come from points on the route, read only within the route's extent.
@@ -426,6 +428,7 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
             var displayName = NullableString(reader, 2)?.Trim();
             var name = !string.IsNullOrWhiteSpace(displayName) ? displayName : span ?? id;
             if (name.Length > 255) name = name[..255];
+            var section = NullableString(reader, 6)?.Trim();
 
             var srid = Convert.ToInt32(reader.GetValue(5), CultureInfo.InvariantCulture);
             if (srid != mapping.SourceWkid)
@@ -452,7 +455,8 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
                 }
                 var start = sourceCoordinates[0];
                 var end = sourceCoordinates[^1];
-                cables.Add(new RouteCable(routeId, name, measuredLength, start, end, sourceCoordinates, coordinates));
+                cables.Add(new RouteCable(routeId, name, measuredLength, start, end, sourceCoordinates, coordinates,
+                    Bounded(span), Bounded(section)));
                 if (cables.Count > MaximumRouteCableRows)
                 {
                     return ([], true);
@@ -485,7 +489,8 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
                 c.{QuoteIdentifier(mapping.DisplayNameColumn)},
                 c.{QuoteIdentifier(mapping.LengthColumn)},
                 {geometry}.STAsBinary(),
-                {geometry}.STSrid
+                {geometry}.STSrid,
+                c.{QuoteIdentifier(mapping.SectionColumn)}
             FROM {source} AS c
             WHERE {geometry} IS NOT NULL
                 AND {geometry}.STIsEmpty() = 0
@@ -765,7 +770,13 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
         RouteCoordinate From,
         RouteCoordinate To,
         IReadOnlyList<RouteCoordinate> SourceCoordinates,
-        IReadOnlyList<double[]> Coordinates);
+        IReadOnlyList<double[]> Coordinates,
+        string? SpanNumber = null,
+        string? Section = null);
+
+    /// <summary>Source span/section labels for display: blank is absent, and long values are cut to fit storage.</summary>
+    private static string? Bounded(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Length > 128 ? value[..128] : value;
 
     internal sealed record RouteTraversal(RouteCable Cable, RouteCoordinate From, RouteCoordinate To, bool Reversed);
 

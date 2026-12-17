@@ -91,7 +91,10 @@ export function IncidentDetailDialog({ incidentId, onClose }: { incidentId: numb
                   : <div className="divide-y divide-line border-y border-line">
                       {detail.data.sections.map(section => (
                         <div key={section.id} className="grid gap-1 py-2 sm:grid-cols-[1fr_auto] sm:items-center">
-                          <span className="text-xs text-fg">{section.name} <span className="text-fg-muted">· {section.gisSpanId}</span></span>
+                          <span className="text-xs text-fg">{section.name}
+                            {[section.spanNumber && `Span ${section.spanNumber}`, section.section && `Section ${section.section}`]
+                              .filter(Boolean).map(label => <span key={label} className="text-fg-muted"> · {label}</span>)}
+                          </span>
                           <span className="flex items-center gap-2 text-[11px] text-fg-secondary">
                             {formatFiberLength(section.measuredLengthM, true)}
                             <Badge tone={section.restorationState === "RESTORED" ? "success" : "danger"}>{section.restorationState === "RESTORED" ? "Restored" : "Damaged"}</Badge>

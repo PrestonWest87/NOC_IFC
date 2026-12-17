@@ -435,6 +435,13 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "column system_config.fiber_network_database_tables_json type=TEXT notnull=0 default=null pk=0",
     ];
 
+    // FiberIncidentSectionSpanLabels: source span number and section saved with each affected span.
+    private static readonly string[] FiberIncidentSectionSpanLabelLines =
+    [
+        "column fiber_incident_sections.section type=VARCHAR(128) notnull=0 default=null pk=0",
+        "column fiber_incident_sections.span_number type=VARCHAR(128) notnull=0 default=null pk=0",
+    ];
+
     private static IReadOnlyList<string> LatestSchema() => SchemaSnapshot.AlembicBaseline()
         .Where(line => !RemovedGmailColumns.Any(column => line.StartsWith($"column system_config.{column} ", StringComparison.Ordinal)))
         .Except(RemovedRoleLines, StringComparer.Ordinal)
@@ -455,6 +462,7 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         .Concat(FiberIncidentArtifactLines)
         .Concat(ResourceSiteNoteLines)
         .Concat(FiberNetworkDatabaseSettingsLines)
+        .Concat(FiberIncidentSectionSpanLabelLines)
         .Order(StringComparer.Ordinal)
         .ToArray();
 

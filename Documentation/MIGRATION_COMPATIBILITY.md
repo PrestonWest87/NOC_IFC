@@ -47,6 +47,7 @@ If the legacy crime-dispatch column is missing, adoption adds it, marks existing
 | `AddFiberIncidentArtifacts` | Creates the one-per-incident/type archived artifact table, including bounded KMZ BLOB metadata. | Additive only; no existing rows or backup conventions change. |
 | `AddFiberIncidentAiBrief` | Adds nullable `fiber_incidents.ai_brief` (TEXT) and `ai_brief_generated_at_utc` (DATETIME). | Additive only; existing incidents have no brief until one is generated. `Down` drops both columns. |
 | `FiberNetworkDatabaseSettings` | Adds nullable SQL Server connection JSON, write-only password, and point/cable table-mapping JSON to `system_config`. | Additive only; the existing legacy GIS settings remain untouched. No SQL Server connection is opened by the migration. |
+| `FiberIncidentSectionSpanLabels` | Adds nullable `fiber_incident_sections.span_number` and `section` (VARCHAR(128)). | Additive only; existing sections keep NULL labels and still show their cable name. |
 | `AddResourceSiteStatusNote` | Adds nullable `resource_site_statuses.note` (VARCHAR(500)) and deletes rows with no `updated_by`, which the old equipment recompute wrote. | Operator statuses are kept. The deleted rows held only derived values that the previous release also ignored on read, so nothing is lost. `Down` drops the column only. |
 
 A test pins the fresh schema to the Alembic baseline plus exactly the changes in this table.

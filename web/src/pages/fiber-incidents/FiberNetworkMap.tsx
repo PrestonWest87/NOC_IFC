@@ -90,11 +90,11 @@ export function FiberNetworkMap({
     refetchOnWindowFocus: false,
   });
   loadFailed.current = network.isError;
-  // Handholes are only endpoint candidates, so only the picker draws them.
+  // Splices and handholes are only endpoint candidates, so only the picker draws them.
   const networkData = useMemo(() => {
     const data = network.data;
     if (!data || onEndpointSelect || !Array.isArray(data.features)) return data;
-    return { ...data, features: data.features.filter((feature: Json) => feature?.properties?.kind !== "HANDHOLE") } as Json;
+    return { ...data, features: data.features.filter((feature: Json) => feature?.geometry?.type !== "Point") } as Json;
   }, [network.data, onEndpointSelect]);
   const onZoomChange = useCallback((current: number) => {
     setZoom(previous => previous === current ? previous : current);
@@ -406,8 +406,12 @@ export function FiberNetworkMap({
         )}
         <div role="group" aria-label="Map legend"
           className="absolute bottom-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-x-3 gap-y-1 rounded-sm border border-line bg-card/95 px-3 py-2 text-[11px] text-fg-secondary shadow-md">
-          <LegendItem rgb={NETWORK_COLORS.splice} dot label="Splice" />
-          {onEndpointSelect && <LegendItem rgb={NETWORK_COLORS.handhole} dot label="Handhole" />}
+          {onEndpointSelect && (
+            <>
+              <LegendItem rgb={NETWORK_COLORS.splice} dot label="Splice" />
+              <LegendItem rgb={NETWORK_COLORS.handhole} dot label="Handhole" />
+            </>
+          )}
           <LegendItem rgb={NETWORK_COLORS.existing} label="Existing cable" />
           <LegendItem rgb={NETWORK_COLORS.proposed} label="Proposed / disabled cable" />
           {/* The endpoint picker draws no incidents. */}
@@ -421,9 +425,9 @@ export function FiberNetworkMap({
           )}
         </div>
         <div className="pointer-events-none absolute right-3 bottom-10 z-20 grid max-w-sm justify-items-end gap-1 text-[11px]">
-          {network.data && !labelsVisible && (
+          {network.data && !labelsVisible && onEndpointSelect && (
             <div role="status" className="rounded-sm border border-line bg-card/95 px-3 py-2 text-fg-muted shadow-md">
-              {showStationIds ? "Zoom in to show station IDs; hover any point for its ID." : "Zoom in to reveal station-ID labels; hover points and cables for details."}
+              Zoom in to show station IDs; hover any point for its ID.
             </div>
           )}
           {/* Only the first load shows progress; later viewports keep the previous network drawn while they load. */}

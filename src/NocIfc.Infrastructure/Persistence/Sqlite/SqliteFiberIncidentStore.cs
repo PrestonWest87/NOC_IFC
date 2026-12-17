@@ -45,7 +45,7 @@ public sealed partial class SqliteFiberIncidentStore(SqliteConnectionFactory con
             command.CommandText = """
                 SELECT s.id, s.incident_id, s.gis_span_id, s.name, s.from_node_id, s.to_node_id,
                        s.geometry_geojson, s.measured_length_m, s.restoration_state, s.restored_at_utc,
-                       s.restored_by, s.source_revision
+                       s.restored_by, s.source_revision, s.span_number, s.section
                 FROM fiber_incident_sections AS s
                 JOIN fiber_incidents AS i ON i.id = s.incident_id
                 WHERE i.status = 'ACTIVE'
@@ -57,7 +57,7 @@ public sealed partial class SqliteFiberIncidentStore(SqliteConnectionFactory con
                 sections.Add(new IncidentSection(reader.GetInt32(0), reader.GetInt32(1), reader.GetString(2),
                     reader.GetString(3), reader.GetString(4), reader.GetString(5), reader.GetString(6),
                     reader.IsDBNull(7) ? null : reader.GetDouble(7), reader.GetString(8), ReadNullableDate(reader, 9),
-                    ReadNullableInt(reader, 10), ReadNullableString(reader, 11)));
+                    ReadNullableInt(reader, 10), ReadNullableString(reader, 11), ReadNullableString(reader, 12), ReadNullableString(reader, 13)));
             }
         }
 
@@ -304,9 +304,9 @@ public sealed partial class SqliteFiberIncidentStore(SqliteConnectionFactory con
         insert.CommandText = """
             INSERT INTO fiber_incident_sections
                 (incident_id, gis_span_id, name, from_node_id, to_node_id, geometry_geojson, measured_length_m,
-                 restoration_state, restored_at_utc, restored_by, source_revision)
+                 restoration_state, restored_at_utc, restored_by, source_revision, span_number, section)
             VALUES ($incident_id, $span_id, $name, $from_node_id, $to_node_id, $geometry, $length,
-                    'DAMAGED', NULL, NULL, $source_revision)
+                    'DAMAGED', NULL, NULL, $source_revision, $span_number, $section)
             """;
         Add(insert, "$incident_id", incidentId);
         Add(insert, "$span_id", span.Id);
@@ -316,6 +316,8 @@ public sealed partial class SqliteFiberIncidentStore(SqliteConnectionFactory con
         Add(insert, "$geometry", span.GeometryGeoJson);
         Add(insert, "$length", NormalizeLength(span.MeasuredLengthM));
         Add(insert, "$source_revision", sourceRevision);
+        Add(insert, "$span_number", span.SpanNumber);
+        Add(insert, "$section", span.Section);
         await insert.ExecuteNonQueryAsync(cancellationToken);
         return checked((int)(long)(await LastInsertIdAsync(connection, transaction, cancellationToken)));
     }
@@ -457,10 +459,11 @@ public sealed partial class SqliteFiberIncidentStore(SqliteConnectionFactory con
                 reader.GetString(5), ReadNullableDate(reader, 6), ReadNullableString(reader, 7), ReadNullableString(reader, 8),
                 ReadNullableString(reader, 9), reader.IsDBNull(10) ? null : reader.GetDouble(10)), cancellationToken);
         var sections = await ReadRowsAsync(connection, transaction, incidentId,
-            "SELECT id, incident_id, gis_span_id, name, from_node_id, to_node_id, geometry_geojson, measured_length_m, restoration_state, restored_at_utc, restored_by, source_revision FROM fiber_incident_sections WHERE incident_id = $id ORDER BY id",
+            "SELECT id, incident_id, gis_span_id, name, from_node_id, to_node_id, geometry_geojson, measured_length_m, restoration_state, restored_at_utc, restored_by, source_revision, span_number, section FROM fiber_incident_sections WHERE incident_id = $id ORDER BY id",
             reader => new IncidentSection(reader.GetInt32(0), reader.GetInt32(1), reader.GetString(2), reader.GetString(3), reader.GetString(4),
                 reader.GetString(5), reader.GetString(6), reader.IsDBNull(7) ? null : reader.GetDouble(7), reader.GetString(8),
-                ReadNullableDate(reader, 9), ReadNullableInt(reader, 10), ReadNullableString(reader, 11)), cancellationToken);
+                ReadNullableDate(reader, 9), ReadNullableInt(reader, 10), ReadNullableString(reader, 11),
+                ReadNullableString(reader, 12), ReadNullableString(reader, 13)), cancellationToken);
         var routeSpans = await ReadRowsAsync(connection, transaction, incidentId,
             "SELECT rs.route_snapshot_id, rs.incident_section_id, rs.sequence FROM fiber_incident_route_spans AS rs JOIN fiber_incident_routes AS r ON r.id = rs.route_snapshot_id WHERE r.incident_id = $id ORDER BY rs.route_snapshot_id, rs.sequence",
             reader => new IncidentRouteSpan(reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2)), cancellationToken);

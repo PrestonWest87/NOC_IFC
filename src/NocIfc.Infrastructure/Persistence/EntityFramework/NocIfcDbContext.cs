@@ -2359,6 +2359,8 @@ public partial class NocIfcDbContext : DbContext
             entity.Property(e => e.RestoredAtUtc).HasColumnType("DATETIME").HasColumnName("restored_at_utc");
             entity.Property(e => e.RestoredBy).HasColumnName("restored_by");
             entity.Property(e => e.SourceRevision).HasColumnType("VARCHAR").HasColumnName("source_revision");
+            entity.Property(e => e.SpanNumber).HasColumnType("VARCHAR(128)").HasColumnName("span_number");
+            entity.Property(e => e.Section).HasColumnType("VARCHAR(128)").HasColumnName("section");
             entity.HasOne<FiberIncident>().WithMany().HasForeignKey(e => e.IncidentId).OnDelete(DeleteBehavior.Cascade);
         });
 

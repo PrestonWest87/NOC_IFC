@@ -1146,7 +1146,7 @@ Copies the selected Network Order/Circuit directory fields so history survives r
 | `a_location`, `z_location` | String(250) | NO | — | Snapshot endpoint labels |
 | `display_order` | Integer | NO | — | Stable display ordering |
 
-### 2.52 `fiber_incident_sections` — Incident-Owned Source Spans (12 columns)
+### 2.52 `fiber_incident_sections` — Incident-Owned Source Spans (14 columns)
 
 One unique source span snapshot/restoration state per incident; unique `(incident_id, gis_span_id)`. The column name is retained for compatibility with the earlier GIS source model.
 
@@ -1162,6 +1162,7 @@ One unique source span snapshot/restoration state per incident; unique `(inciden
 | `restoration_state` | String(16) | NO | — | `DAMAGED` or `RESTORED` |
 | `restored_at_utc`, `restored_by` | DateTime/Integer | YES | NULL | Set on restoration |
 | `source_revision` | String | YES | NULL | Source provenance |
+| `span_number`, `section` | String(128) | YES | NULL | Source cable span number and section (mapped `span`/`section` columns) captured when traced; NULL for sections traced before `FiberIncidentSectionSpanLabels` or when the source value is blank |
 
 ### 2.53 `fiber_incident_routes` — Route Snapshots (11 columns)
 
