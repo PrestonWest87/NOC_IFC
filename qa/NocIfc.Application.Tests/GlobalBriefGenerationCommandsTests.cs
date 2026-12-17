@@ -15,7 +15,7 @@ namespace NocIfc.Application.Tests;
 public sealed class GlobalBriefGenerationCommandsTests
 {
     [Fact]
-    public async Task FiltersMapsClassifiesAndSavesGlobalBrief()
+    public async Task MapsEvidenceAndSavesNarrativeGlobalBriefWithoutCisDiagnostics()
     {
         var usArticle = Article(1, "APT29 targets Texas power grid", "Attack activity observed.", "Cyber: Malware & Threats");
         var internationalArticle = Article(2, "Ransomware attacks European hospitals", "Healthcare disruption reported.", "Cyber: Malware & Threats");
@@ -26,7 +26,29 @@ public sealed class GlobalBriefGenerationCommandsTests
         var llm = new StubLlm(
             new LlmChatCompletionResult(true, "- APT29 targets Texas power grid using malware CVE-2026-1234\n- Ransomware attacks European hospitals", null),
             new LlmChatCompletionResult(true, "TYPE: Tornado Warning; LOCATION: Pulaski County", null),
-            new LlmChatCompletionResult(true, "A targeted actor and vulnerability affect US power infrastructure while ransomware threatens international healthcare.", null));
+            new LlmChatCompletionResult(true, """
+                # Global Threat Brief
+
+                ## Executive Summary (BLUF)
+                A targeted actor and vulnerability affect U.S. power infrastructure, while ransomware threatens international healthcare. The evidence supports continued monitoring and validation against internal telemetry.
+
+                ## U.S. Critical Infrastructure Threat Assessment
+                Reporting identifies APT29 activity against the Texas Electric/Power Grid, including a reference to CVE-2026-1234. The article does not establish a compromise of local systems.
+
+                ## Global Threat Landscape
+                Separate reporting describes ransomware activity affecting European hospitals.
+
+                ## Vulnerability & Exploit Intelligence
+                CVE-2026-1234 is the specific vulnerability cited in the mapped power-grid reporting. Validate applicability before assigning internal exposure.
+
+                ## Local Weather & Perimeter Posture
+                A Tornado Warning affected Pulaski County during the reporting window.
+
+                ## Operational Assessment & Priority Actions
+                - Validate the cited vulnerability against applicable infrastructure.
+                - Monitor the Texas power-grid and healthcare reporting for confirmed updates.
+                - Review the Pulaski County warning against local continuity procedures.
+                """, null));
         var command = CreateCommand(
             executive,
             dashboard,
@@ -39,16 +61,18 @@ public sealed class GlobalBriefGenerationCommandsTests
 
         Assert.True(result.Success);
         Assert.Equal(result.Brief, dashboard.SavedGlobalBrief);
-        Assert.Contains("US Critical Infrastructure Threat Assessment", result.Brief);
+        Assert.Contains("U.S. Critical Infrastructure Threat Assessment", result.Brief);
         Assert.Contains("Electric/Power Grid", result.Brief);
         Assert.Contains("APT29", result.Brief);
         Assert.Contains("CVE-2026-1234", result.Brief);
         Assert.Contains("Global Threat Landscape", result.Brief);
         Assert.Contains("Tornado Warning", result.Brief);
-        Assert.Contains("US power infrastructure", result.Brief);
-        Assert.Contains("Global CIS Assessment", result.Brief);
-        Assert.Contains("Global Cyber: score 0 | YELLOW", result.Brief);
-        Assert.Contains("C=5 L=1", result.Brief);
+        Assert.Contains("U.S. power infrastructure", result.Brief);
+        Assert.Contains("Operational Assessment & Priority Actions", result.Brief);
+        Assert.DoesNotContain("Global CIS Assessment", result.Brief);
+        Assert.DoesNotContain("Applied scoring settings", result.Brief);
+        Assert.DoesNotContain("Source status and evidence", result.Brief);
+        Assert.DoesNotContain("C=5 L=1", result.Brief);
         Assert.DoesNotContain("THREAT LEVEL:", result.Brief, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(3, llm.Calls.Count);
         Assert.NotNull(kev.AddedAfterUtc);
@@ -58,29 +82,78 @@ public sealed class GlobalBriefGenerationCommandsTests
     }
 
     [Fact]
-    public async Task IncludesWatchBandFullContentAndEveryMappedThreatInTheBrief()
+    public async Task IncludesWatchBandFullContentAndReducesMappedThreatsIntoTheReport()
     {
-        var articles = Enumerable.Range(1, 20)
+        var articles = Enumerable.Range(1, 25)
             .Select(index => Article(index, $"APT29 targets Texas power grid event {index}",
                 "Distinct threat activity reported.", "Cyber: Malware & Threats", 45))
             .ToArray();
         articles[0] = articles[0] with { FullContent = new string('x', 250) + " Full article body sentinel." };
-        var mappedThreats = string.Join('\n', Enumerable.Range(1, 20)
+        var firstMappedBatch = string.Join('\n', Enumerable.Range(1, 24)
             .Select(index => $"- APT29 targets Texas power grid event {index} using distinct technique {index}."));
         var dashboard = new StubDashboardStore();
         var executive = new StubExecutiveIntelStore(Inputs(articles[0]), articles);
         var llm = new StubLlm(
-            new LlmChatCompletionResult(true, mappedThreats, null),
-            new LlmChatCompletionResult(true, "A comprehensive threat brief.", null));
+            new LlmChatCompletionResult(true, firstMappedBatch, null),
+            new LlmChatCompletionResult(true, "- APT29 targets Texas power grid event 25 using a distinct technique.", null),
+            new LlmChatCompletionResult(true,
+                "Mapped reporting describes repeated APT29 activity against the Texas power grid across distinct events.", null),
+            new LlmChatCompletionResult(true, """
+                # Global Threat Brief
+
+                ## Executive Summary (BLUF)
+                Multiple reports describe APT29 activity targeting the Texas power grid. The material is open-source reporting and does not establish local compromise.
+
+                ## U.S. Critical Infrastructure Threat Assessment
+                The reporting describes a repeated grid-focused campaign and calls for validation against internal telemetry.
+
+                ## Global Threat Landscape
+                No additional global campaign was established by this evidence.
+
+                ## Vulnerability & Exploit Intelligence
+                The mapped records should be validated against deployed products before patch prioritization.
+
+                ## Local Weather & Perimeter Posture
+                No significant local hazards or perimeter incidents were reported.
+
+                ## Operational Assessment & Priority Actions
+                - Validate affected products against the internal inventory.
+                - Monitor for corroborating reporting and technical indicators.
+                - Confirm no related activity in internal telemetry.
+                """, null));
         var command = CreateCommand(executive, dashboard, new StubSettingsStore(ActiveSettings()), llm);
 
         var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
 
         Assert.True(result.Success);
-        Assert.Contains("event 20", result.Brief, StringComparison.Ordinal);
         Assert.Contains("Full article body sentinel", llm.Calls[0].Messages[1].Content, StringComparison.Ordinal);
         Assert.Contains("watch", llm.Calls[0].Messages[1].Content, StringComparison.Ordinal);
-        Assert.Equal(2, llm.Calls.Count);
+        Assert.Contains("event 25", llm.Calls[2].Messages[1].Content, StringComparison.Ordinal);
+        Assert.Contains("repeated APT29 activity", llm.Calls[3].Messages[1].Content, StringComparison.Ordinal);
+        Assert.DoesNotContain("event 25", result.Brief, StringComparison.Ordinal);
+        Assert.DoesNotContain("Global CIS Assessment", result.Brief, StringComparison.Ordinal);
+        Assert.Equal(4, llm.Calls.Count);
+    }
+
+    [Fact]
+    public async Task NoDataBriefOmitsCisScoringDiagnostics()
+    {
+        var dashboard = new StubDashboardStore();
+        var llm = new StubLlm();
+        var command = CreateCommand(
+            new StubExecutiveIntelStore(EmptyInputs(), []),
+            dashboard,
+            new StubSettingsStore(ActiveSettings()),
+            llm,
+            new StubKevStore([]));
+
+        var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
+
+        Assert.True(result.Success);
+        Assert.Contains("No significant cyber threat intelligence", result.Brief, StringComparison.Ordinal);
+        Assert.DoesNotContain("Global CIS Assessment", result.Brief, StringComparison.Ordinal);
+        Assert.DoesNotContain("Applied scoring settings", result.Brief, StringComparison.Ordinal);
+        Assert.Empty(llm.Calls);
     }
 
     [Fact]
@@ -125,22 +198,22 @@ public sealed class GlobalBriefGenerationCommandsTests
     }
 
     [Fact]
-    public async Task KeepsCalculatedCisBlockWhenBlufClaimsAConflictingLevel()
+    public async Task RejectsAReportThatClaimsAConflictingCisLevel()
     {
         var article = Article(1, "APT29 targets Texas power grid", "Attack activity observed.", "Cyber: Malware & Threats");
         var dashboard = new StubDashboardStore();
+        dashboard.SeedGlobalBrief("last successful brief");
         var llm = new StubLlm(
             new LlmChatCompletionResult(true, "APT29 targets the power grid", null),
-            new LlmChatCompletionResult(true, "TYPE: Tornado Warning; LOCATION: Pulaski County", null),
             new LlmChatCompletionResult(true, "Global CIS risk level is RED. APT29 targets the power grid.", null));
         var command = CreateCommand(
             new StubExecutiveIntelStore(Inputs(article), [article]), dashboard, new StubSettingsStore(ActiveSettings()), llm);
 
         var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
 
-        Assert.True(result.Success);
-        Assert.Contains("Global CIS Assessment", result.Brief);
-        Assert.DoesNotContain("Global CIS risk level is RED", result.Brief);
+        Assert.False(result.Success);
+        Assert.Contains("conflicted with the calculated CIS assessment", result.Message ?? "", StringComparison.Ordinal);
+        Assert.Equal("last successful brief", dashboard.SavedGlobalBrief);
     }
 
     private static GlobalBriefGenerationCommands CreateCommand(
@@ -163,6 +236,11 @@ public sealed class GlobalBriefGenerationCommandsTests
         [article],
         [article],
         [], [], [], 0,
+        [new FeedSourceEntry(1, "https://example.test/rss", "Example", true)], FreshSourceStates());
+
+    private static ExecutiveIntelInputs EmptyInputs() => new(
+        new RiskScoringSettings("auto", null, null, null, null, null, null, null, null, 0, 0, 3, 3),
+        [], [], [], [], [], [], 0,
         [new FeedSourceEntry(1, "https://example.test/rss", "Example", true)], FreshSourceStates());
 
     private static ThreatArticle Article(int id, string title, string summary, string category, double score = 85) => new(
@@ -234,16 +312,17 @@ public sealed class GlobalBriefGenerationCommandsTests
             Task.FromResult(true);
     }
 
-    private sealed class StubKevStore : ICisaKevStore
+    private sealed class StubKevStore(IReadOnlyList<CisaKevEntry>? entries = null) : ICisaKevStore
     {
+        private readonly IReadOnlyList<CisaKevEntry> _entries = entries ??
+            [new CisaKevEntry(1, "CVE-2026-1234", "Vendor", "Router", "Command injection", DateTime.UtcNow, null, null, null)];
         public DateTime? AddedAfterUtc { get; private set; }
         public Task<int> InsertMissingAsync(IReadOnlyList<CisaKevEntry> entries, CancellationToken cancellationToken) =>
             Task.FromResult(0);
         public Task<IReadOnlyList<CisaKevEntry>> GetRecentAsync(int limit, DateTime addedAfterUtc, CancellationToken cancellationToken)
         {
             AddedAfterUtc = addedAfterUtc;
-            return Task.FromResult<IReadOnlyList<CisaKevEntry>>(
-                [new CisaKevEntry(1, "CVE-2026-1234", "Vendor", "Router", "Command injection", DateTime.UtcNow, null, null, null)]);
+            return Task.FromResult<IReadOnlyList<CisaKevEntry>>(_entries.Take(limit).ToArray());
         }
     }
 
