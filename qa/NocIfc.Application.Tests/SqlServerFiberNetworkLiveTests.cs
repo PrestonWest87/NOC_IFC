@@ -3,7 +3,7 @@ using Microsoft.Data.SqlClient;
 using NocIfc.Application.Abstractions.FiberIncidents;
 using NocIfc.Application.Abstractions.Settings;
 using NocIfc.Application.Features.Settings;
-using NocIfc.Infrastructure.Integrations.FiberIncidents;
+using NocIfc.FiberGateway.SqlServer;
 using Xunit;
 
 namespace NocIfc.Application.Tests;
@@ -195,12 +195,29 @@ public sealed class SqlServerFiberNetworkLiveTests
         Assert.Equal(229, error.Number); // permission denied
     }
 
+    [Fact]
+    public async Task TracesThroughTheGatewayService()
+    {
+        if (Live is null) return;
+        // The deployed path: API client -> HTTP -> gateway host -> SQL Server.
+        await using var gateway = NocIfc.FiberGateway.FiberGatewayApp.Create(["--urls=http://127.0.0.1:0", "--FIBER_GATEWAY_TOKEN=live"]);
+        await gateway.StartAsync();
+        var client = new NocIfc.Infrastructure.Integrations.FiberIncidents.FiberGatewayClient(new HttpClient(),
+            new(new Uri(gateway.Urls.Single()), "live"), Live.Settings);
+
+        var route = await client.TraceRouteAsync(new FiberRouteQuery("I40W-0048", "I40W-0030"), CancellationToken.None);
+        Assert.Equal(FiberNetworkFailure.None, route.Failure);
+        Assert.Equal(18, route.Value!.Spans.Count);
+    }
+
     private static Task<FiberNetworkResult<FiberNetworkRoute>> Trace(string start, string end) =>
         Live!.Provider.TraceRouteAsync(new FiberRouteQuery(start, end), CancellationToken.None);
 
     private sealed class Fixture(SqlServerConnectionInfo connection, string password)
     {
-        public SqlServerFiberNetworkProvider Provider { get; } = new(new Store(connection, password, PointMapping, CableMapping));
+        public IFiberNetworkDatabaseSettingsStore Settings { get; } = new Store(connection, password, PointMapping, CableMapping);
+
+        public SqlServerFiberNetworkProvider Provider => new(Settings);
 
         public SqlServerFiberNetworkProvider WithMappings(string pointMapping, string cableMapping) =>
             new(new Store(connection, password, pointMapping, cableMapping));

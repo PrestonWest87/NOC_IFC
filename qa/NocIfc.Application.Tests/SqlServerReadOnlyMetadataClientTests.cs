@@ -1,6 +1,6 @@
 using Microsoft.Data.SqlClient;
 using NocIfc.Application.Abstractions.Settings;
-using NocIfc.Infrastructure.Integrations.FiberIncidents;
+using NocIfc.FiberGateway.SqlServer;
 using Xunit;
 
 namespace NocIfc.Application.Tests;

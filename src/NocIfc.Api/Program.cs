@@ -140,8 +140,16 @@ builder.Services.AddScoped<DangerZoneCommands>();
 builder.Services.AddScoped<IOperationalIntegrationSettingsStore, SqliteOperationalIntegrationSettingsStore>();
 builder.Services.AddScoped<OperationalIntegrationSettingsCommands>();
 builder.Services.AddScoped<IFiberNetworkDatabaseSettingsStore, SqliteFiberNetworkDatabaseSettingsStore>();
-builder.Services.AddScoped<ISqlServerReadOnlyMetadataClient, SqlServerReadOnlyMetadataClient>();
-builder.Services.AddScoped<ISqlServerFiberTopologyDiagnosticClient, SqlServerFiberTopologyDiagnosticClient>();
+// Fiber SQL Server access runs in the separate fiber-gateway service; these ports forward to it over HTTP.
+builder.Services.AddSingleton(FiberGatewayOptions.FromConfiguration(builder.Configuration));
+builder.Services.AddHttpClient<FiberGatewayClient>(client =>
+{
+    // Route tracing can widen its search several times, each SQL query bounded at 10 s.
+    client.Timeout = TimeSpan.FromSeconds(90);
+    client.MaxResponseContentBufferSize = FiberGatewayClient.MaximumResponseBytes;
+});
+builder.Services.AddScoped<ISqlServerReadOnlyMetadataClient>(services => services.GetRequiredService<FiberGatewayClient>());
+builder.Services.AddScoped<ISqlServerFiberTopologyDiagnosticClient>(services => services.GetRequiredService<FiberGatewayClient>());
 builder.Services.AddScoped<FiberNetworkDatabaseSettingsCommands>();
 builder.Services.AddScoped<IOperationalEmailStore, SqliteOperationalEmailStore>();
 builder.Services.AddScoped<OperationalEmailCatalogQueries>();
@@ -155,7 +163,7 @@ builder.Services.AddScoped<ISchedulerSettingsStore, SqliteSchedulerSettingsStore
 builder.Services.AddScoped<SchedulerSettingsCommands>();
 builder.Services.AddScoped<ISettingsReferenceDirectoryStore, SqliteSettingsReferenceDirectoryStore>();
 builder.Services.AddScoped<SettingsReferenceDirectoryCommands>();
-builder.Services.AddScoped<IFiberNetworkProvider, SqlServerFiberNetworkProvider>();
+builder.Services.AddScoped<IFiberNetworkProvider>(services => services.GetRequiredService<FiberGatewayClient>());
 builder.Services.AddScoped<IFiberIncidentStore, SqliteFiberIncidentStore>();
 builder.Services.AddScoped<IFiberIncidentBriefStore, SqliteFiberIncidentStore>();
 builder.Services.AddScoped<FiberIncidentCommands>();

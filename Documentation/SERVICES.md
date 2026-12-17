@@ -36,6 +36,7 @@ Hosts bind HTTP, Worker jobs, and Webhook input to application use cases. Applic
 
 - `src/NocIfc.Api/Program.cs` registers request-facing feature use cases, middleware, controllers, WebSocket hub, and shared SQLite/provider adapters.
 - `src/NocIfc.Worker/Program.cs` registers the scheduler, background job handlers, integration clients, and queue processors.
+- `src/NocIfc.FiberGateway/FiberGatewayApp.cs` maps the token-protected fiber endpoints onto the SQL Server provider, metadata client, and topology diagnostics. The API registers `FiberGatewayClient` for `IFiberNetworkProvider`, `ISqlServerReadOnlyMetadataClient`, and `ISqlServerFiberTopologyDiagnosticClient`.
 - `src/NocIfc.Webhook/Program.cs` registers signature verification, the bounded webhook queue, persistence, readiness, and restore status.
 
 Each source page under `Documentation/src/` describes its file-level public surface, validation, side effects, errors, persistence/provider interactions, and related tests. The main route/job contracts are in [API](API.md), [Scheduler](SCHEDULER.md), and [Webhook](WEBHOOK.md).

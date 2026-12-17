@@ -5,6 +5,7 @@ import { Button } from "../../components/ui/Button";
 import { Badge, Notice } from "../../components/ui/Badge";
 import { Checkbox, Field, Input, Select } from "../../components/ui/Form";
 import { Panel } from "../../components/ui/PageShell";
+import { SectionHeader } from "../../components/ui/SectionNav";
 import api, { getApiErrorMessage } from "../../utils/api";
 import { hasActionPermission, type PermissionUser } from "../../utils/permissions";
 import { toast } from "../../utils/toast";
@@ -115,6 +116,7 @@ function connectionStatusMessage(status: string): string {
     case "AUTHENTICATION_FAILED": return "SQL Server rejected the login. Verify SQL authentication is enabled and the username/password are correct.";
     case "TLS_CERTIFICATE_FAILED": return "TLS certificate validation failed. Trust the issuing CA and ensure the certificate name matches the configured server name.";
     case "CONNECTION_TIMED_OUT": return "The connection timed out. Check the SQL TCP port and firewall; named instances also need SQL Browser UDP 1434.";
+    case "GATEWAY_UNAVAILABLE": return "The fiber gateway service did not answer or rejected the API's token. Check the fiber-gateway container and that FIBER_GATEWAY_TOKEN matches for both services.";
     case "SERVER_UNREACHABLE": return "The SQL Server target could not be reached. Check the IP, TCP/IP listener, port, firewall, and named-instance SQL Browser access.";
     default: return "The SQL client returned an unclassified error. Confirm encrypted connections are supported and share the SQL error number with support.";
   }
@@ -200,7 +202,18 @@ function suggestFieldsFromColumns(table: TableDraft, columns: Column[]): TableSc
   return { ...table.schemaJson, fields, geometryMode, pointKindValues, classValues, measuredLengthUnit };
 }
 
-export function FiberNetworkDatabasePanel({ user }: { user: PermissionUser | null }) {
+/** Settings → ArcGIS integration: the read-only SQL Server source of the fiber network (splices, handholes, cables). */
+export function ArcgisIntegrationSection({ user }: { user: PermissionUser | null }) {
+  return (
+    <div className="grid gap-5">
+      <SectionHeader title="ArcGIS integration"
+        description="Read-only connection to the ArcGIS fiber network database used by the Fiber Incident Console map and route tracing. All SQL Server queries run in the separate fiber-gateway service." />
+      <FiberNetworkSourcePanel user={user} />
+    </div>
+  );
+}
+
+function FiberNetworkSourcePanel({ user }: { user: PermissionUser | null }) {
   const canManage = hasActionPermission(user, "settings.application.manage");
   const queryClient = useQueryClient();
   const query = useQuery({
@@ -301,11 +314,11 @@ export function FiberNetworkDatabasePanel({ user }: { user: PermissionUser | nul
     onError: error => toast({ tone: "danger", title: "Table mappings not saved", message: getApiErrorMessage(error) }),
   });
 
-  if (query.isLoading) return <Panel title="Fiber network database"><div className="h-24 animate-pulse rounded bg-line/30" /></Panel>;
-  if (query.isError) return <Panel title="Fiber network database"><Notice tone="danger">{getApiErrorMessage(query.error, "Database settings could not be loaded.")}</Notice></Panel>;
+  if (query.isLoading) return <Panel title="ArcGIS fiber network database"><div className="h-24 animate-pulse rounded bg-line/30" /></Panel>;
+  if (query.isError) return <Panel title="ArcGIS fiber network database"><Notice tone="danger">{getApiErrorMessage(query.error, "Database settings could not be loaded.")}</Notice></Panel>;
 
   return (
-    <Panel title={<span className="inline-flex items-center gap-2"><Database className="size-4 text-fg-muted" aria-hidden />Fiber network database</span>}
+    <Panel title={<span className="inline-flex items-center gap-2"><Database className="size-4 text-fg-muted" aria-hidden />ArcGIS fiber network database</span>}
       description="Connect to SQL Server, discover configured table columns, and map read-only source data to ICM roles.">
       <div className="grid gap-5">
         {!canManage && <Notice>Read-only. Editing or querying the database requires Manage Application Settings.</Notice>}
@@ -492,6 +505,7 @@ export function FiberNetworkDatabasePanel({ user }: { user: PermissionUser | nul
                 {table.metadataStatus === "SERVER_UNREACHABLE" && <Notice tone="danger">SQL Server could not be reached. Check the IP, TCP/IP listener, firewall, and named-instance SQL Browser access.</Notice>}
                 {table.metadataStatus === "CREDENTIALS_NOT_CONFIGURED" && <Notice tone="warning">Save the SQL Server connection and read-only credentials before discovering columns.</Notice>}
                 {table.metadataStatus === "INVALID_CONFIGURATION" && <Notice tone="danger">The saved SQL Server connection settings are invalid.</Notice>}
+                {table.metadataStatus === "GATEWAY_UNAVAILABLE" && <Notice tone="danger">The fiber gateway service did not answer or rejected the API's token. Check the fiber-gateway container and FIBER_GATEWAY_TOKEN.</Notice>}
                 {table.metadataStatus === "UNAVAILABLE" && <Notice tone="danger">SQL Server could not be reached. Check the IP, named instance, SQL Browser UDP 1434, TCP firewall, and TLS certificate.</Notice>}
                 {table.metadataStatus === "OVER_LIMIT" && <Notice tone="danger">This table has more columns than the discovery limit.</Notice>}
                 {table.metadataStatus === "FAILED" && <Notice tone="danger">Column discovery failed.</Notice>}

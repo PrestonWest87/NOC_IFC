@@ -96,6 +96,15 @@ docker compose logs --tail=300 webhook
 
 Check port/firewall routing, JSON content type, body size, HMAC secret/header names, timestamp skew, and whether `ALLOW_UNSIGNED_WEBHOOKS` matches the migration state. The listener accepts the request before background processing completes; a successful HTTP response does not prove that persistence or correlation succeeded. Search subsequent webhook logs for extraction, classification, and database errors.
 
+## Fiber Map, Route Tracing, or ArcGIS Integration Says Gateway Unavailable
+
+All fiber SQL Server traffic goes through the `fiber-gateway` container, which shares the API container's network and listens on `127.0.0.1:8103`.
+
+- `GATEWAY_UNAVAILABLE` in Administration → ArcGIS integration, or `fiber_gateway_*` codes on the fiber map and route checks, mean the gateway did not answer; a SQL Server problem shows its own status (for example `AUTHENTICATION_FAILED`).
+- `fiber_gateway_not_configured` or `fiber_gateway_unauthorized`: set the same `FIBER_GATEWAY_TOKEN` for both services in `.env`, then `docker compose up -d api fiber-gateway`.
+- `fiber_gateway_unavailable`: check `docker compose ps fiber-gateway` and `docker compose logs fiber-gateway`. After an API restart the gateway logs "No network interface is up", exits, and restarts within about 5 seconds; if it stays down, run `docker compose up -d fiber-gateway`.
+- `fiber_gateway_timeout`: the SQL Server answered too slowly for the API's 90-second limit; check SQL Server load and the gateway log.
+
 ## No Emails, Tickets, or On-Page Alerts
 
 1. In Settings > AI & SMTP, confirm SMTP is enabled with a server and sender, and use Send Test Email after saving the configuration. The result and the API/Worker log line `SMTP delivery failed server=… reason=…` give the exact cause. `SMTP TLS handshake failed` means the relay certificate was rejected: install the relay's internal CA in the containers, or set `SMTP_TLS_VALIDATION=no-revocation` when only the revocation check fails (for example, no route to CRL/OCSP endpoints) or `none` to accept any certificate. Port 465 uses implicit TLS; other ports must offer STARTTLS. Installs that used the retired Gmail sender must configure the SMTP relay; Gmail settings were removed by migration `RemoveGmailSender`.

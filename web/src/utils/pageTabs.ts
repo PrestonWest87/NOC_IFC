@@ -1,5 +1,5 @@
 import {
-  Bot, ClipboardList, HardDrive, KeyRound, Mail, MapPin, Network, Palette, Rss, Server, Skull, SlidersHorizontal, Truck, UserRound, Users,
+  Bot, ClipboardList, HardDrive, KeyRound, Mail, MapPin, Network, Palette, Rss, Server, Skull, SlidersHorizontal, Truck, UserRound, Users, Waypoints,
   type LucideIcon,
 } from "lucide-react";
 import type { SectionGroup } from "../components/ui/SectionNav";
@@ -157,6 +157,8 @@ export const ADMIN_SECTIONS = source({
     { id: "rss", label: "RSS sources", icon: Rss, group: "Operations" },
     { id: "ai-smtp", label: "AI & integrations", icon: Bot, group: "Platform & access" },
     { id: "application", label: "Application settings", icon: SlidersHorizontal, group: "Platform & access" },
+    // Same grant as Application settings: its API routes are under /application-settings/fiber-network-database.
+    { id: "arcgis", label: "ArcGIS integration", icon: Waypoints, group: "Platform & access", grant: "application" },
     { id: "users", label: "Users & roles", icon: Users, group: "Platform & access" },
     { id: "audit-log", label: "Audit Log", icon: ClipboardList, group: "Platform & access" },
     { id: "backup", label: "Backup & restore", icon: HardDrive, group: "Platform & access" },

@@ -5,7 +5,7 @@ using System.Security.Authentication;
 using Microsoft.Data.SqlClient;
 using NocIfc.Application.Abstractions.Settings;
 
-namespace NocIfc.Infrastructure.Integrations.FiberIncidents;
+namespace NocIfc.FiberGateway.SqlServer;
 
 /// <summary>Provides only SQL Server connection tests and parameterized schema metadata reads.</summary>
 public sealed class SqlServerReadOnlyMetadataClient : ISqlServerReadOnlyMetadataClient

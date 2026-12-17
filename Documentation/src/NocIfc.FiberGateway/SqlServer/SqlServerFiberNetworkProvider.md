@@ -1,8 +1,8 @@
 # `SqlServerFiberNetworkProvider.cs`
 
-**Source:** [`src/NocIfc.Infrastructure/Integrations/FiberIncidents/SqlServerFiberNetworkProvider.cs`](../../../../../src/NocIfc.Infrastructure/Integrations/FiberIncidents/SqlServerFiberNetworkProvider.cs)
+**Source:** [`src/NocIfc.FiberGateway/SqlServer/SqlServerFiberNetworkProvider.cs`](../../../../src/NocIfc.FiberGateway/SqlServer/SqlServerFiberNetworkProvider.cs)
 
-Read-only `IFiberNetworkProvider` over the point and cable tables saved in Settings → Fiber network database. Every query is a parameterized `SELECT`; the source is never written.
+Read-only `IFiberNetworkProvider` over the point and cable tables saved in Settings → ArcGIS integration. Every query is a parameterized `SELECT`; the source is never written.
 
 ## Mapping
 

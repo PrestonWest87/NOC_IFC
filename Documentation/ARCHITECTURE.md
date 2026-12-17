@@ -11,6 +11,7 @@ The system is a modular C# monolith split into three process hosts. They share t
 | API | `src/NocIfc.Api/` | MVC REST controllers, authentication/authorization middleware, and `/ws` | 8101 |
 | Worker | `src/NocIfc.Worker/` | Persisted scheduler registry, job execution, ingestion, reporting, email queue, maintenance, and escalation | — |
 | Webhook | `src/NocIfc.Webhook/` | SolarWinds request validation, bounded in-memory queue, and persistence | 8100 |
+| Fiber gateway | `src/NocIfc.FiberGateway/` | The only process that connects to the ArcGIS fiber SQL Server: route tracing, map layer, connection test, column discovery, topology diagnostics. Stateless; shares the API container's network and listens on loopback | 8103 (loopback) |
 | Migrator | `src/NocIfc.Migrator/` | One-shot EF migration/adoption and seeding before the other hosts start; offline restore | — |
 | Web | `web/` | Existing React/Vite application, production Nginx image, and optional Vite HMR | 5173 |
 
@@ -26,12 +27,15 @@ Browser
 SolarWinds ──> NocIfc.Webhook ──┐
                                 ├──> shared SQLite file in ./data-dev
 NocIfc.Worker ──────────────────┘
+
+NocIfc.Api ── HTTP 127.0.0.1:8103 + token ──> NocIfc.FiberGateway ── read-only SQL ──> ArcGIS fiber SQL Server
 ```
 
 - `NocIfc.Domain` holds domain records and rules without transport or persistence dependencies.
 - `NocIfc.Application` owns feature use cases and narrow ports. Controllers and jobs call these shared use cases.
 - `NocIfc.Infrastructure` implements SQLite persistence and external provider clients.
-- `NocIfc.Api`, `NocIfc.Worker`, `NocIfc.Webhook`, and `NocIfc.Migrator` are composition roots and transport/host adapters.
+- `NocIfc.Api`, `NocIfc.Worker`, `NocIfc.Webhook`, `NocIfc.FiberGateway`, and `NocIfc.Migrator` are composition roots and transport/host adapters.
+- `NocIfc.FiberGateway` holds the SQL Server client and the fiber SQL code. It has no database or data volume: the API's `FiberGatewayClient` sends the saved settings and the `FIBER_GATEWAY_TOKEN` with each request. Other hosts do not reference `Microsoft.Data.SqlClient`.
 - `web/src/` contains the retained React client. The backend conversion does not replace the UI architecture.
 
 ## Startup and database lifecycle

@@ -7,7 +7,7 @@ using Microsoft.Data.SqlClient;
 using NocIfc.Application.Abstractions.Settings;
 using NocIfc.Application.Features.Settings;
 
-namespace NocIfc.Infrastructure.Integrations.FiberIncidents;
+namespace NocIfc.FiberGateway.SqlServer;
 
 /// <summary>Checks exact cable Shape endpoint matches to splice Shape points using a bounded, read-only query.</summary>
 public sealed class SqlServerFiberTopologyDiagnosticClient : ISqlServerFiberTopologyDiagnosticClient

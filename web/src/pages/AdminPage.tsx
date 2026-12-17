@@ -16,6 +16,7 @@ import { AssetsSection } from "./admin/AssetsSection";
 import { RssSection } from "./admin/RssSection";
 import { IntegrationsSection } from "./admin/IntegrationsSection";
 import { ApplicationSection } from "./admin/ApplicationSection";
+import { ArcgisIntegrationSection } from "./admin/ArcgisIntegrationSection";
 import { UsersSection } from "./admin/UsersSection";
 import { BackupSection } from "./admin/BackupSection";
 import { AuditLogSection } from "./admin/AuditLogSection";
@@ -69,6 +70,7 @@ function Sections({ groups }: { groups: SectionGroup<SectionId>[] }) {
       {section === "rss" && <RssSection canManage={can("settings.rss.manage")} />}
       {section === "ai-smtp" && <IntegrationsSection readOnly={!can("settings.ai-smtp.manage")} />}
       {section === "application" && <ApplicationSection user={user} />}
+      {section === "arcgis" && <ArcgisIntegrationSection user={user} />}
       {section === "users" && <UsersSection user={user} />}
       {section === "audit-log" && <AuditLogSection />}
       {section === "backup" && <BackupSection canManage={can("backup.manage")} />}

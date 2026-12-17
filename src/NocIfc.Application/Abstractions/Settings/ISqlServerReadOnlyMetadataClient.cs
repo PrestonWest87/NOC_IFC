@@ -27,6 +27,8 @@ public enum SqlServerMetadataStatus
     Unavailable,
     TableNotFoundOrNotVisible,
     OverLimit,
+    /// <summary>The fiber gateway process could not be reached or refused the API's token.</summary>
+    GatewayUnavailable,
 }
 
 public sealed record SqlServerConnectionTestResult(SqlServerMetadataStatus Status, int? ProviderErrorNumber = null);

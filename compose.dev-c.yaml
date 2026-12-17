@@ -64,6 +64,8 @@ services:
       ASPNETCORE_URLS: http://+:8101
       CORS_ORIGINS: "${CORS_ORIGINS:-http://localhost:8503,http://localhost:5174}"
       PUBLIC_APP_URL: "${PUBLIC_APP_URL:-http://localhost:8503}"
+      # fiber-gateway shares this container's network namespace and listens on loopback only.
+      FIBER_GATEWAY_URL: "http://127.0.0.1:8103"
     ports:
       - "${NOC_API_PORT:-8102}:8101"
 
@@ -90,6 +92,26 @@ services:
       <<: *backend-environment
     ports:
       - "${NOC_WEBHOOK_PORT:-8099}:8100"
+
+  # The only service that connects to the fiber (CrescentLink) SQL Server. It is stateless: no .env, no data
+  # volume, no database. The API sends the saved settings with each request and must present FIBER_GATEWAY_TOKEN.
+  # It joins the API's network namespace and binds loopback, so it publishes no host port and only the API can
+  # reach it. If the API container restarts, the gateway exits on losing its network and restarts into the new one.
+  fiber-gateway:
+    network_mode: "service:api"
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.backend
+      target: fiber-gateway
+    user: "10001:10001"
+    depends_on:
+      api:
+        condition: service_started
+        restart: true
+    environment:
+      ASPNETCORE_URLS: http://127.0.0.1:8103
+      FIBER_GATEWAY_TOKEN: "${FIBER_GATEWAY_TOKEN:-}"
+    restart: unless-stopped
 
   web:
     network_mode: bridge

@@ -14,6 +14,7 @@ This guide maps the `dev` source tree to its documentation and sets the rules fo
 | `NocIfc.Api` | REST/WebSocket transport, request contracts, authentication, and authorization. |
 | `NocIfc.Worker` | Registry-driven scheduler host and job execution. |
 | `NocIfc.Webhook` | SolarWinds request validation, bounded queue, and persistence host. |
+| `NocIfc.FiberGateway` | Stateless host for all ArcGIS fiber SQL Server access, called by the API over loopback HTTP. |
 | `NocIfc.Migrator` | One-shot EF migration, Alembic adoption, seeding, offline restore, and the long-running `restore-preparer` mode. |
 
 ## Coverage rules
@@ -34,7 +35,7 @@ This guide maps the `dev` source tree to its documentation and sets the rules fo
 |---|---|
 | `contracts/permission_catalog.json` | [Permissions](PERMISSIONS.md) |
 | `src/NocIfc.Api/Controllers/` | [API](API.md) |
-| `src/NocIfc.Application/Features/FiberIncidents/`, `src/NocIfc.Infrastructure/Integrations/FiberIncidents/`, `src/NocIfc.Application/Features/Settings/FiberNetworkDatabaseSettingsCommands.cs` | [Fiber Incident Console API](API.md#fiber-incident-console-fiber-incidents), [Data Flows](DATA_FLOWS.md#fiber-incident-console), and [Database Schema](DATABASE_SCHEMA.md) |
+| `src/NocIfc.Application/Features/FiberIncidents/`, `src/NocIfc.Infrastructure/Integrations/FiberIncidents/`, `src/NocIfc.FiberGateway/`, `src/NocIfc.Application/Features/Settings/FiberNetworkDatabaseSettingsCommands.cs` | [Fiber Incident Console API](API.md#fiber-incident-console-fiber-incidents), [Data Flows](DATA_FLOWS.md#fiber-incident-console), and [Database Schema](DATABASE_SCHEMA.md) |
 | `src/NocIfc.Worker/`, `SchedulerSettingsCommands.Registry` | [Scheduler](SCHEDULER.md) |
 | `src/NocIfc.Webhook/` | [Webhook](WEBHOOK.md) |
 | EF model, migrations, `contracts/column_defaults.json` | [Database Schema](DATABASE_SCHEMA.md), [Migration Compatibility](MIGRATION_COMPATIBILITY.md) |

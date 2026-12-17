@@ -1,6 +1,6 @@
 using System.Text.Json;
 using NocIfc.Application.Features.Settings;
-using NocIfc.Infrastructure.Integrations.FiberIncidents;
+using NocIfc.FiberGateway.SqlServer;
 using Xunit;
 
 namespace NocIfc.Application.Tests;

@@ -486,6 +486,8 @@ Associated circuit IDs must reference one existing Network Orders & Circuits row
 - `GET /application-settings/fiber-network-database` — returns the SQL Server target, configured point/cable tables, and `passwordConfigured`; never returns the password.
 - `PUT /application-settings/fiber-network-database/connection` — saves server name, IP, instance, optional TCP port/catalog, username, and optional write-only password; omission retains a saved password and `clearPassword` clears it.
 - `POST /application-settings/fiber-network-database/test-connection` — tests the saved SQL login with `SELECT 1`; requires `settings.application.manage`.
+
+All fiber SQL Server work (this test, column discovery, topology diagnostics, `/fiber-incidents/network-layer`, route tracing and preview) runs in the separate fiber gateway. When the gateway does not answer, metadata calls return status `GATEWAY_UNAVAILABLE` and fiber map/route calls report an `Unavailable` failure with a `fiber_gateway_*` code.
 - `POST /application-settings/fiber-network-database/discover-columns` — accepts `{schemaName,tableName}` and reads only `INFORMATION_SCHEMA.COLUMNS` with parameters; it returns column metadata and no row data.
 - `PUT /application-settings/fiber-network-database/tables` — saves the configured point/cable table mappings, including ICM role columns and optional selected columns.
 - `GET /application-settings/risk-scoring` and `PUT /application-settings/risk-scoring` — writes require `risk.scoring.manage`.

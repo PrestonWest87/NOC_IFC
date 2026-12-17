@@ -9,7 +9,7 @@ using NocIfc.Application.Abstractions.FiberIncidents;
 using NocIfc.Application.Abstractions.Settings;
 using NocIfc.Application.Features.Settings;
 
-namespace NocIfc.Infrastructure.Integrations.FiberIncidents;
+namespace NocIfc.FiberGateway.SqlServer;
 
 /// <summary>Reads configured fiber geometry and traces routes over a verified SQL Server cable topology.</summary>
 public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsStore settingsStore) : IFiberNetworkProvider

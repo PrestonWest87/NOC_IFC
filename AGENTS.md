@@ -329,6 +329,7 @@ On `dev`, canonical C# runtime documentation is in [`Documentation/`](Documentat
 | `api` | .NET 10 / ASP.NET Core | 8102 -> 8101 | REST + WebSocket |
 | `worker` | .NET 10 Worker | — | Background jobs, email queue, retention, escalation |
 | `webhook` | .NET 10 / ASP.NET Core | 8099 -> 8100 | SolarWinds webhook gateway |
+| `fiber-gateway` | .NET 10 / ASP.NET Core | none (API's network, 127.0.0.1:8103) | Only process that queries the ArcGIS fiber SQL Server; stateless, called by the API |
 | `web` | nginx / Vite | 8503 / 5174 | React SPA / Vite HMR |
 
 ### Developer Commands
@@ -422,6 +423,7 @@ On `dev`, the active backend source is the C# modular monolith; the Python paths
 | `src/NocIfc.Worker/SchedulerWorker.cs` | Persisted scheduler reload, startup groups, non-overlap, restore coordination |
 | `src/NocIfc.Worker/ScheduledJobExecutor.cs` | Mapping of 22 registry job keys to application operations |
 | `src/NocIfc.Webhook/Program.cs` | HMAC/body-bounded SolarWinds ingress and queue host |
+| `src/NocIfc.FiberGateway/FiberGatewayApp.cs` | Token-protected ArcGIS fiber SQL Server gateway; the API's `FiberGatewayClient` calls it |
 | `web/src/` | Retained React/Vite user interface |
 | `contracts/permission_catalog.json` | Shared page/tab/action permission contract |
 | `contracts/column_defaults.json` | App-side column defaults applied on EF saves |

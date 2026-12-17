@@ -1,5 +1,0 @@
-# `FiberNetworkDatabasePanel.tsx`
-
-**Source:** [`web/src/pages/admin/FiberNetworkDatabasePanel.tsx`](../../../../../web/src/pages/admin/FiberNetworkDatabasePanel.tsx)
-
-Application Settings editor for the SQL Server fiber source. It saves server name, explicit IP, named instance or optional TCP port, optional catalog, SQL username, and a write-only password. An operator can test the saved connection, manually enter a point/cable schema and table, discover column metadata, map required ICM roles (geometry, point kind, cable class, status), and select optional columns. Cables also take an optional Enabled column (an explicit `0` removes a cable from routing) and the comma-separated existing status codes (default `101`); both decide which cables are routable and drawn as in service. The connection's TLS choice is read back from the server, so an unchecked **Require TLS** stays unchecked. The UI never accepts an arbitrary connection string or SQL query. SQL metadata actions require `settings.application.manage` and never return source row values.

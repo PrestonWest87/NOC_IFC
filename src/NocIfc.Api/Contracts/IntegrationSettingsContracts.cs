@@ -344,6 +344,7 @@ public sealed record SqlServerConnectionTestResponse(string Status, int? Provide
         SqlServerMetadataStatus.ServerUnreachable => "SERVER_UNREACHABLE",
         SqlServerMetadataStatus.TableNotFoundOrNotVisible => "TABLE_NOT_FOUND_OR_NOT_VISIBLE",
         SqlServerMetadataStatus.OverLimit => "OVER_LIMIT",
+        SqlServerMetadataStatus.GatewayUnavailable => "GATEWAY_UNAVAILABLE",
         _ => "UNAVAILABLE",
     };
 }

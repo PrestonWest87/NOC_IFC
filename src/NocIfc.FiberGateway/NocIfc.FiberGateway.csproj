@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="../NocIfc.Application/NocIfc.Application.csproj" />
+    <InternalsVisibleTo Include="NocIfc.Application.Tests" />
+    <PackageReference Include="Microsoft.Data.SqlClient" />
+  </ItemGroup>
+</Project>

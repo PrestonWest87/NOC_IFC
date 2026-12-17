@@ -28,6 +28,7 @@ This is the single reference for every variable in the environment template for 
 | `WEBHOOK_TIMESTAMP_HEADER` | No | `X-SolarWinds-Timestamp` | C# Webhook | Replay timestamp header name |
 | `WEBHOOK_REPLAY_WINDOW_SECONDS` | No | `300` | C# Webhook | Accepted timestamp age |
 | `WEBHOOK_MAX_BODY_BYTES` | No | `1048576` | C# Webhook | Maximum request body size |
+| `FIBER_GATEWAY_TOKEN` | For Fiber Incident Console | — | API, fiber gateway | Shared secret the API presents to the fiber gateway; generate with `openssl rand -hex 32`. Without it every fiber SQL request reports the gateway unavailable |
 | `WEBSOCKET_MAX_MESSAGE_BYTES` | No | `65536` | C# API | Maximum client WebSocket message |
 | `ALLOW_PRIVATE_LLM_ENDPOINTS` | No | `false` | C# LLM settings | Permit private targets for generic OpenAI-compatible connection tests; selected Ollama/vLLM providers can use validated local targets |
 | `CORS_ORIGINS` | No | `http://localhost:8503,http://localhost:5174` | C# API | Comma-separated browser origin allowlist |

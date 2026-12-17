@@ -8,7 +8,6 @@
     <EmbeddedResource Include="Persistence/EntityFramework/Migrations/alembic_20261125_0025.schema" LogicalName="NocIfc.Infrastructure.alembic_20261125_0025.schema" />
     <PackageReference Include="BCrypt.Net-Next" />
     <PackageReference Include="Microsoft.Bcl.Cryptography" />
-    <PackageReference Include="Microsoft.Data.SqlClient" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />

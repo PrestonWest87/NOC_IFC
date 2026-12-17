@@ -12,7 +12,6 @@ import api, { getApiErrorMessage } from "../../utils/api";
 import { hasActionPermission, type PermissionUser } from "../../utils/permissions";
 import { toast } from "../../utils/toast";
 import { csvSafe, downloadCsv, parseCsvRecords } from "../../utils/csv";
-import { FiberNetworkDatabasePanel } from "./FiberNetworkDatabasePanel";
 import { NotificationSettingsPanel } from "./NotificationSettingsPanel";
 
 type ApplicationSettings = {
@@ -124,7 +123,6 @@ export function ApplicationSection({ user }: { user: PermissionUser | null }) {
       {!canManageApp && !canAdjustRisk && !canManageScheduler && (
         <Notice>View-only. Editing requires the Manage Application Settings, Adjust Risk Scoring Overrides, or Manage Scheduler Settings action.</Notice>
       )}
-      <FiberNetworkDatabasePanel user={user} />
       {canManageApp && <DefaultsPanel />}
       {canManageApp && <NotificationSettingsPanel />}
       {canAdjustRisk && <RiskPanel />}
