@@ -36,11 +36,14 @@ public sealed class InternalBriefGenerationCommandsTests
         Assert.Contains("Firewall (192.0.2.1) | OS: PAN-OS 11", llm.Calls[0].Messages[1].Content);
         Assert.Contains("Windows Server 2022", llm.Calls[0].Messages[1].Content);
         Assert.Contains("Total Assets Monitored: 2", llm.Calls[1].Messages[0].Content);
-        Assert.Contains("Internal CIS Risk Level: YELLOW (Score: 2)", llm.Calls[1].Messages[0].Content);
-        Assert.Contains("Internal CIS Assessment", result.Brief);
-        Assert.Contains("Score: 2 | Level: YELLOW", result.Brief);
-        Assert.Contains("C=5 L=3", result.Brief);
-        Assert.Contains("S=3; N=3", result.Brief);
+        Assert.Contains("Internal risk posture: Elevated", llm.Calls[1].Messages[0].Content);
+        Assert.DoesNotContain("Internal CIS Risk Level", llm.Calls[1].Messages[0].Content);
+        Assert.DoesNotContain("Internal CIS Assessment", result.Brief);
+        Assert.DoesNotContain("Applied scoring settings", result.Brief);
+        Assert.DoesNotContain("Source status and evidence", result.Brief);
+        Assert.DoesNotContain("Score: 2 | Level: YELLOW", result.Brief);
+        Assert.DoesNotContain("C=5 L=3", result.Brief);
+        Assert.DoesNotContain("S=3; N=3", result.Brief);
         Assert.Equal(2, llm.Calls.Count);
         Assert.Equal("complete", progress[^1].Stage);
         Assert.Equal(100, progress[^1].Percent);
@@ -106,6 +109,26 @@ public sealed class InternalBriefGenerationCommandsTests
 
         Assert.False(result.Success);
         Assert.Contains("conflicted with the calculated CIS assessment", result.Message);
+        Assert.Equal("last successful brief", store.SavedInternalBrief);
+    }
+
+    [Fact]
+    public async Task RejectsMatchingCisDiagnosticBlockFromFinalNarrative()
+    {
+        var store = new StubDashboardStore();
+        store.SeedInternalBrief("last successful brief");
+        var command = new InternalBriefGenerationCommands(
+            new InternalRiskQueries(new StubInternalRiskStore(Snapshot("[{\"Identifier\":\"Firewall\"}]", "[]"))),
+            new StubKevStore(), store, new StubSettingsStore(ActiveSettings()),
+            new StubLlm(
+                new LlmChatCompletionResult(true, "Asset correlation map", null),
+                new LlmChatCompletionResult(true,
+                    "## Internal CIS Assessment\nScore: 2 | Level: YELLOW | Status: complete\nApplied scoring settings\nC=5 L=3", null)));
+
+        var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Contains("included CIS scoring diagnostics", result.Message ?? "", StringComparison.Ordinal);
         Assert.Equal("last successful brief", store.SavedInternalBrief);
     }
 

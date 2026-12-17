@@ -100,7 +100,7 @@ public sealed class GlobalBriefGenerationCommands(
             (UsPattern.IsMatch(ArticleText(article)) ? usArticles : globalArticles).Add(article);
         }
 
-        var contextWindow = Math.Max(1, config.LlmContextWindow ?? 128_000);
+        var contextWindow = Math.Clamp(config.LlmContextWindow ?? 128_000, 4096, 1_000_000);
         var maxMapTokens = Math.Max(1, Math.Min(contextWindow / 2, 8192));
         var settings = await GetLlmSettingsAsync(config, cancellationToken);
         var cyberPayload = usArticles.Select(article => FormatArticle(article, "US", contextWindow))
@@ -170,7 +170,7 @@ public sealed class GlobalBriefGenerationCommands(
         {
             return Fail(LlmFailureMessage("Global brief synthesis failed", report));
         }
-        if (ContainsCisDiagnostics(report))
+        if (CisRiskAssessmentFormatter.ContainsDiagnosticOutput(report))
         {
             return Fail("Global brief output included CIS scoring diagnostics.");
         }
@@ -217,7 +217,7 @@ public sealed class GlobalBriefGenerationCommands(
         Action<BriefGenerationProgress> reportProgress,
         CancellationToken cancellationToken)
     {
-        var chunkSize = Math.Clamp(contextWindow / 4096, 1, 24);
+        var chunkSize = Math.Clamp(contextWindow / 4096, 1, 64);
         var chunks = items.Chunk(chunkSize).ToArray();
         var outputs = new List<string>();
         for (var index = 0; index < chunks.Length; index++)
@@ -259,7 +259,8 @@ public sealed class GlobalBriefGenerationCommands(
         var response = await CompleteAsync(settings, messages, 0.2, maxTokens, cancellationToken);
         if (!response.Contains("empty response", StringComparison.OrdinalIgnoreCase)) return response;
 
-        var retry = await CompleteAsync(settings, messages, 0.1, Math.Max(1, maxTokens / 2), cancellationToken);
+        var retryMaxTokens = Math.Max(maxTokens, Math.Min(8192, maxTokens * 2));
+        var retry = await CompleteAsync(settings, messages, 0.1, retryMaxTokens, cancellationToken);
         if (IsFailedMapOutput(retry))
         {
             return $"[WARN] The provider returned empty content during reduction. Retry failed: {retry}";
@@ -280,10 +281,10 @@ public sealed class GlobalBriefGenerationCommands(
     {
         if (mapOutputs.Count == 0) return "[WARN] No mapped evidence was available to consolidate.";
 
-        var batchSize = Math.Clamp(contextWindow / 32_768, 2, 4);
-        var maximumBatchCharacters = (int)Math.Clamp((long)contextWindow / 8, 2_048L, 16_000L);
+        var batchSize = Math.Clamp(contextWindow / 4096, 2, 64);
+        var maximumBatchCharacters = (int)Math.Clamp((long)contextWindow * 2, 4_000L, 384_000L);
         var maximumSummaryCharacters = Math.Max(512, maximumBatchCharacters / batchSize);
-        var maxTokens = Math.Max(1, Math.Min(contextWindow / 16, 512));
+        var maxTokens = Math.Max(1, Math.Min(contextWindow / 16, 4096));
         var current = mapOutputs.ToArray();
         var roundBatchCounts = new List<int>();
         for (var count = current.Length; count > 1; count = (count + batchSize - 1) / batchSize)
@@ -360,16 +361,6 @@ public sealed class GlobalBriefGenerationCommands(
         if (detail.StartsWith("[WARN]", StringComparison.Ordinal)) detail = detail[6..].Trim();
         return string.IsNullOrWhiteSpace(detail) ? stage : $"{stage}: {Truncate(detail, 400)}";
     }
-
-    private static bool ContainsCisDiagnostics(string report) =>
-        report.Contains("CIS Assessment", StringComparison.OrdinalIgnoreCase)
-        || report.Contains("CIS score", StringComparison.OrdinalIgnoreCase)
-        || report.Contains("CIS level", StringComparison.OrdinalIgnoreCase)
-        || report.Contains("Applied scoring settings", StringComparison.OrdinalIgnoreCase)
-        || report.Contains("Source status and evidence", StringComparison.OrdinalIgnoreCase)
-        || report.Contains("source_status:", StringComparison.OrdinalIgnoreCase)
-        || Regex.IsMatch(report, @"(?im)^\s*Score:\s*-?\d+\s*\|\s*Level:", RegexOptions.CultureInvariant)
-        || Regex.IsMatch(report, @"(?im)^\s*(?:Global Cyber|Global Physical|Global Overall|Internal):\s*score\s*-?\d+", RegexOptions.CultureInvariant);
 
     private static string NoDataBrief() => """
         # Global Threat Brief

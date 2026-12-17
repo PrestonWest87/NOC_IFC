@@ -46,6 +46,17 @@ public static class CisRiskAssessmentFormatter
         return string.Join('\n', lines);
     }
 
+    public static bool ContainsDiagnosticOutput(string? text) =>
+        !string.IsNullOrWhiteSpace(text)
+        && (text.Contains("CIS Assessment", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("CIS score", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("CIS level", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("Applied scoring settings", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("Source status and evidence", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("source_status:", StringComparison.OrdinalIgnoreCase)
+            || Regex.IsMatch(text, @"(?im)^\s*Score:\s*-?\d+\s*\|\s*Level:", RegexOptions.CultureInvariant)
+            || Regex.IsMatch(text, @"(?im)^\s*(?:Global Cyber|Global Physical|Global Overall|Internal):\s*score\s*-?\d+", RegexOptions.CultureInvariant));
+
     public static bool HasConflictingLevelClaim(string text, CisRiskAssessment assessment)
     {
         foreach (Match match in NamedLevelClaim.Matches(text))

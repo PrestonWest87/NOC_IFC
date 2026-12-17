@@ -121,7 +121,7 @@ public sealed class GlobalBriefGenerationCommandsTests
                 - Monitor for corroborating reporting and technical indicators.
                 - Confirm no related activity in internal telemetry.
                 """, null));
-        var command = CreateCommand(executive, dashboard, new StubSettingsStore(ActiveSettings()), llm);
+        var command = CreateCommand(executive, dashboard, new StubSettingsStore(ActiveSettings(contextWindow: 64_000)), llm);
 
         var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
 
@@ -133,6 +133,59 @@ public sealed class GlobalBriefGenerationCommandsTests
         Assert.DoesNotContain("event 25", result.Brief, StringComparison.Ordinal);
         Assert.DoesNotContain("Global CIS Assessment", result.Brief, StringComparison.Ordinal);
         Assert.Equal(4, llm.Calls.Count);
+    }
+
+    [Fact]
+    public async Task UsesConfiguredContextWindowForMapAndReductionBudgets()
+    {
+        var articles = Enumerable.Range(1, 5)
+            .Select(index => Article(index, $"APT29 targets Texas power grid event {index}",
+                "Distinct threat activity reported.", "Cyber: Malware & Threats"))
+            .ToArray();
+        var dashboard = new StubDashboardStore();
+        var llm = new StubLlm(
+            new LlmChatCompletionResult(true, "first map findings", null),
+            new LlmChatCompletionResult(true, "second map findings", null),
+            new LlmChatCompletionResult(true, "third map findings", null),
+            new LlmChatCompletionResult(true, "digest of first and second map findings", null),
+            new LlmChatCompletionResult(true, "digest of third map findings", null),
+            new LlmChatCompletionResult(true, "combined cyber digest", null),
+            new LlmChatCompletionResult(true, """
+                # Global Threat Brief
+
+                ## Executive Summary (BLUF)
+                Multiple reports describe APT29 activity targeting the Texas power grid. This public reporting should be validated against internal telemetry before drawing conclusions about local exposure.
+
+                ## U.S. Critical Infrastructure Threat Assessment
+                The reports concern electric-grid infrastructure and describe repeated activity across several source records.
+
+                ## Global Threat Landscape
+                No additional global campaign was established in the available evidence.
+
+                ## Vulnerability & Exploit Intelligence
+                Validate products and vulnerabilities cited in the source reports against the internal inventory.
+
+                ## Local Weather & Perimeter Posture
+                No significant local hazards or perimeter incidents were reported.
+
+                ## Operational Assessment & Priority Actions
+                - Validate the reported products against internal assets.
+                - Monitor for corroborating reporting and technical indicators.
+                - Review internal telemetry for related activity.
+                """, null));
+        var command = CreateCommand(
+            new StubExecutiveIntelStore(Inputs(articles[0]), articles),
+            dashboard,
+            new StubSettingsStore(ActiveSettings(contextWindow: 8192)),
+            llm);
+
+        var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
+
+        Assert.True(result.Success);
+        Assert.All(llm.Calls.Take(3), call => Assert.Equal(4096, call.MaxTokens));
+        Assert.All(llm.Calls.Skip(3).Take(3), call => Assert.Equal(512, call.MaxTokens));
+        Assert.Equal(2048, llm.Calls[^1].MaxTokens);
+        Assert.Contains("combined cyber digest", llm.Calls[^1].Messages[1].Content, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -187,7 +240,8 @@ public sealed class GlobalBriefGenerationCommandsTests
             new LlmChatCompletionResult(true, "first map chunk", null),
             new LlmChatCompletionResult(false, null, "offline"));
         var command = CreateCommand(
-            new StubExecutiveIntelStore(Inputs(articles[0]), articles), dashboard, new StubSettingsStore(ActiveSettings()), llm);
+            new StubExecutiveIntelStore(Inputs(articles[0]), articles), dashboard,
+            new StubSettingsStore(ActiveSettings(contextWindow: 64_000)), llm);
 
         var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
 
@@ -210,7 +264,8 @@ public sealed class GlobalBriefGenerationCommandsTests
             new LlmChatCompletionResult(true, "second mapped batch", null),
             new LlmChatCompletionResult(false, null, "The openai_compatible endpoint returned HTTP 413."));
         var command = CreateCommand(
-            new StubExecutiveIntelStore(Inputs(articles[0]), articles), dashboard, new StubSettingsStore(ActiveSettings()), llm);
+            new StubExecutiveIntelStore(Inputs(articles[0]), articles), dashboard,
+            new StubSettingsStore(ActiveSettings(contextWindow: 64_000)), llm);
 
         var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
 
@@ -258,12 +313,14 @@ public sealed class GlobalBriefGenerationCommandsTests
                 - Check internal telemetry for related activity.
                 """, null));
         var command = CreateCommand(
-            new StubExecutiveIntelStore(Inputs(articles[0]), articles), dashboard, new StubSettingsStore(ActiveSettings()), llm);
+            new StubExecutiveIntelStore(Inputs(articles[0]), articles), dashboard,
+            new StubSettingsStore(ActiveSettings(contextWindow: 64_000)), llm);
 
         var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
 
         Assert.True(result.Success);
         Assert.Equal(llm.Calls[2].Messages[1].Content, llm.Calls[3].Messages[1].Content);
+        Assert.True(llm.Calls[3].MaxTokens > llm.Calls[2].MaxTokens);
         Assert.Contains("repeated APT29 campaign", result.Brief, StringComparison.Ordinal);
         Assert.Equal(5, llm.Calls.Count);
     }
@@ -336,8 +393,8 @@ public sealed class GlobalBriefGenerationCommandsTests
         DateTime.UtcNow, DateTime.UtcNow, "active", null, null, null, DateTime.UtcNow.AddHours(1),
         null, "Alert", null, "state", "county");
 
-    private static AiSmtpSettings ActiveSettings() => new(
-        "https://llm.example.test", "openai_compatible", true, "test-model", true, 128_000,
+    private static AiSmtpSettings ActiveSettings(int contextWindow = 128_000) => new(
+        "https://llm.example.test", "openai_compatible", true, "test-model", true, contextWindow,
         false, null, null, null, null, null, false);
 
     private sealed class StubExecutiveIntelStore(ExecutiveIntelInputs inputs, IReadOnlyList<ThreatArticle>? scored = null) : IExecutiveIntelStore
@@ -416,7 +473,7 @@ public sealed class GlobalBriefGenerationCommandsTests
 
     private sealed class StubLlm(params LlmChatCompletionResult[] responses) : ILlmChatCompletionClient
     {
-        public List<(IReadOnlyList<LlmChatMessage> Messages, double Temperature)> Calls { get; } = [];
+        public List<(IReadOnlyList<LlmChatMessage> Messages, double Temperature, int MaxTokens)> Calls { get; } = [];
         public Task<LlmChatCompletionResult> CompleteAsync(
             LlmProviderSettings settings,
             IReadOnlyList<LlmChatMessage> messages,
@@ -425,7 +482,7 @@ public sealed class GlobalBriefGenerationCommandsTests
             TimeSpan timeout,
             CancellationToken cancellationToken)
         {
-            Calls.Add((messages, temperature));
+            Calls.Add((messages, temperature, maxTokens));
             return Task.FromResult(responses[Calls.Count - 1]);
         }
     }
