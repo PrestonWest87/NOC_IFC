@@ -318,7 +318,7 @@ public sealed class FiberNetworkDatabaseSettingsCommands(
 
             var roles = tableType == "point"
                 ? new[] { "featureId", "displayName", "pointKind" }
-                : new[] { "featureId", "span", "section", "displayName", "measuredLengthM", "class" };
+                : new[] { "featureId", "span", "section", "displayName", "measuredLengthM", "class", "status" };
             foreach (var role in roles)
             {
                 if (!fields.TryGetProperty(role, out var source)

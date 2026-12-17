@@ -204,6 +204,7 @@ public sealed class SqlServerFiberTopologyDiagnosticClient : ISqlServerFiberTopo
                     c.{cableShape}.STSrid AS ShapeSrid
                 FROM {cableSource} AS c
                 WHERE c.{cableShape} IS NOT NULL AND c.{cableShape}.STIsEmpty() = 0
+                    AND TRY_CONVERT(int, c.{QuoteIdentifier(cable.StatusColumn!)}) = 101
                 ORDER BY c.{QuoteIdentifier(cable.FeatureIdColumn)}
             ),
             Endpoints AS (
@@ -227,6 +228,7 @@ public sealed class SqlServerFiberTopologyDiagnosticClient : ISqlServerFiberTopo
                 WHERE p.{pointShape}.{xProperty} = e.X
                     AND p.{pointShape}.{yProperty} = e.Y
                     AND p.{pointShape}.STSrid = e.ShapeSrid
+                    AND TRY_CONVERT(int, p.{QuoteIdentifier(point.PointKindColumn)}) IN (1, 6)
                 ORDER BY p.{QuoteIdentifier(point.FeatureIdColumn)}
             ) AS p
             ORDER BY e.CableId, e.Endpoint, p.PointId;
@@ -277,6 +279,7 @@ public sealed class SqlServerFiberTopologyDiagnosticClient : ISqlServerFiberTopo
                 RequiredField(fields, "pointKind"),
                 RequiredField(fields, "geometryColumn"),
                 null,
+                null,
                 null)
             : new TopologyTableMapping(
                 wkid,
@@ -285,7 +288,8 @@ public sealed class SqlServerFiberTopologyDiagnosticClient : ISqlServerFiberTopo
                 RequiredField(fields, "class"),
                 RequiredField(fields, "geometryColumn"),
                 RequiredField(fields, "span"),
-                RequiredField(fields, "section"));
+                RequiredField(fields, "section"),
+                OptionalField(fields, "status", "status"));
     }
 
     private static string RequiredField(JsonElement fields, string key)
@@ -298,6 +302,13 @@ public sealed class SqlServerFiberTopologyDiagnosticClient : ISqlServerFiberTopo
         }
         return value.GetString()!;
     }
+
+    private static string OptionalField(JsonElement fields, string key, string fallback) =>
+        fields.TryGetProperty(key, out var value)
+        && value.ValueKind == JsonValueKind.String
+        && !string.IsNullOrWhiteSpace(value.GetString())
+            ? value.GetString()!
+            : fallback;
 
     private static string QuoteIdentifier(string value)
     {
@@ -326,5 +337,6 @@ public sealed class SqlServerFiberTopologyDiagnosticClient : ISqlServerFiberTopo
         string PointKindColumn,
         string GeometryColumn,
         string? SpanColumn,
-        string? SectionColumn);
+        string? SectionColumn,
+        string? StatusColumn);
 }

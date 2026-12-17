@@ -22,7 +22,7 @@ public sealed class SqlServerFiberTopologyDiagnosticClientTests
             "fiber data",
             "sdm_Cable",
             "cable",
-            """{"sourceWkid":26915,"geometryMode":"spatial","fields":{"featureId":"GlobalID","span":"Span_Number","section":"Section_ID","displayName":"facilityID","measuredLengthM":"Mileage","class":"class","geometryColumn":"Shape"},"classValues":{"A":"AERIAL","B":"BURIED"},"measuredLengthUnit":"MILES"}""");
+            """{"sourceWkid":26915,"geometryMode":"spatial","fields":{"featureId":"GlobalID","span":"Span_Number","section":"Section_ID","displayName":"facilityID","measuredLengthM":"Mileage","class":"class","status":"status","geometryColumn":"Shape"},"classValues":{"A":"AERIAL","B":"BURIED"},"measuredLengthUnit":"MILES"}""");
 
         var sql = SqlServerFiberTopologyDiagnosticClient.BuildDiagnosticSql(pointTable, cableTable);
 

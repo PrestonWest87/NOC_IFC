@@ -109,9 +109,9 @@ function FiberTopologyDiagnostic() {
     : unmatched > 0 || (result?.ambiguousEndpoints ?? 0) > 0 ? "warning" : "success";
 
   return (
-    <Panel title="Fiber topology check" description="Read-only check for exact cable Shape endpoint matches to splice Shape points.">
+    <Panel title="Fiber topology check" description="Read-only check for exact endpoint matches from existing cable Shapes to splice subtype 1 or handhole subtype 6 point Shapes.">
       <div className="grid gap-3">
-        <p className="text-[11px] text-fg-muted">Checks at most 500 cables. It runs only SELECTs and matches endpoint X/Y plus SRID exactly; it does not infer a nearby connection.</p>
+        <p className="text-[11px] text-fg-muted">Checks at most 500 existing cables (status 101) and matches only point subtypes 1 and 6. It runs only SELECTs and matches endpoint X/Y plus SRID exactly; it does not infer a nearby connection.</p>
         <Button size="sm" variant="secondary" loading={diagnostic.isPending} onClick={() => diagnostic.mutate()}>
           Run fiber topology check
         </Button>

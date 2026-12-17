@@ -137,6 +137,7 @@ function rolesFor(type: LayerType, geometryMode: GeometryMode): MappingRole[] {
       { key: "displayName", label: "Display name" },
       { key: "measuredLengthM", label: "Measured length source column" },
       { key: "class", label: "Cable class (aerial/buried)" },
+      { key: "status", label: "Cable lifecycle status" },
       ...geometry.filter(role => role.key === "geometryColumn"),
   ];
 }
@@ -164,6 +165,7 @@ function suggestFieldsFromColumns(table: TableDraft, columns: Column[]): TableSc
       displayName: ["facilityID", "Span_Number"],
       measuredLengthM: ["Mileage", "footage", "Kilometers", "meters"],
       class: ["class"],
+      status: ["status"],
     };
   const fields = { ...table.schemaJson.fields };
   for (const [role, candidates] of Object.entries(suggestions)) {

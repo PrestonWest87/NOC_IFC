@@ -66,6 +66,117 @@ public sealed class SqlServerFiberNetworkProviderTests
     }
 
     [Fact]
+    public void FindsUniqueExactEndpointRouteAndOrientsEveryCableInTravelDirection()
+    {
+        var path = SqlServerFiberNetworkProvider.FindUniqueRoute(
+        [
+            Cable("first", new(1, 0), new(0, 0)),
+            Cable("second", new(1, 0), new(2, 0)),
+        ],
+        new(0, 0),
+        new(2, 0));
+
+        Assert.Equal(NocIfc.Application.Abstractions.FiberIncidents.FiberNetworkFailure.None, path.Failure);
+        Assert.NotNull(path.Traversals);
+        Assert.Collection(path.Traversals!,
+            first =>
+            {
+                Assert.Equal("first", first.Cable.Id);
+                Assert.True(first.Reversed);
+                Assert.Equal(new SqlServerFiberNetworkProvider.RouteCoordinate(0, 0), first.From);
+                Assert.Equal(new SqlServerFiberNetworkProvider.RouteCoordinate(1, 0), first.To);
+            },
+            second =>
+            {
+                Assert.Equal("second", second.Cable.Id);
+                Assert.False(second.Reversed);
+            });
+    }
+
+    [Fact]
+    public void IgnoresCycleThatOnlyBranchesOffTheUniqueRoute()
+    {
+        var path = SqlServerFiberNetworkProvider.FindUniqueRoute(
+        [
+            Cable("start", new(0, 0), new(1, 0)),
+            Cable("end", new(1, 0), new(2, 0)),
+            Cable("loop-a", new(1, 0), new(1, 1)),
+            Cable("loop-b", new(1, 1), new(2, 1)),
+            Cable("loop-c", new(2, 1), new(1, 0)),
+        ],
+        new(0, 0),
+        new(2, 0));
+
+        Assert.Equal(NocIfc.Application.Abstractions.FiberIncidents.FiberNetworkFailure.None, path.Failure);
+        Assert.Equal(new[] { "start", "end" }, path.Traversals!.Select(traversal => traversal.Cable.Id));
+    }
+
+    [Fact]
+    public void RejectsAlternateAndDisconnectedCablePaths()
+    {
+        var ambiguous = SqlServerFiberNetworkProvider.FindUniqueRoute(
+        [
+            Cable("direct-a", new(0, 0), new(1, 0)),
+            Cable("direct-b", new(1, 0), new(2, 0)),
+            Cable("alternate-a", new(0, 0), new(0, 1)),
+            Cable("alternate-b", new(0, 1), new(2, 0)),
+        ],
+        new(0, 0),
+        new(2, 0));
+        var disconnected = SqlServerFiberNetworkProvider.FindUniqueRoute(
+            [Cable("isolated", new(4, 0), new(5, 0))],
+            new(0, 0),
+            new(2, 0));
+        var noTolerance = SqlServerFiberNetworkProvider.FindUniqueRoute(
+            [Cable("exact-only", new(0, 0), new(2, 0))],
+            new(0.0000001, 0),
+            new(2, 0));
+
+        Assert.Equal(NocIfc.Application.Abstractions.FiberIncidents.FiberNetworkFailure.Ambiguous, ambiguous.Failure);
+        Assert.Equal(NocIfc.Application.Abstractions.FiberIncidents.FiberNetworkFailure.Disconnected, disconnected.Failure);
+        Assert.Equal(NocIfc.Application.Abstractions.FiberIncidents.FiberNetworkFailure.Disconnected, noTolerance.Failure);
+    }
+
+    [Fact]
+    public void ResolvesRouteEndpointsByFeatureIdOrDisplayNameAndRejectsDuplicateNames()
+    {
+        var point = new SqlServerFiberNetworkProvider.RoutePointData(
+            "{A1B2C3D4-E5F6-4A1B-8C9D-0123456789AB}", "SPLICE_POINT", "SP-12",
+            new SqlServerFiberNetworkProvider.RouteCoordinate(0, 0));
+        var points = new[] { point };
+
+        Assert.Equal(point, SqlServerFiberNetworkProvider.ResolveRoutePoint(points, "sp-12").Point);
+        Assert.Equal(point, SqlServerFiberNetworkProvider.ResolveRoutePoint(points, "a1b2c3d4-e5f6-4a1b-8c9d-0123456789ab").Point);
+        Assert.Equal(
+            NocIfc.Application.Abstractions.FiberIncidents.FiberNetworkFailure.Ambiguous,
+            SqlServerFiberNetworkProvider.ResolveRoutePoint([point, point with { Id = "another-id" }], "SP-12").Failure);
+    }
+
+    [Fact]
+    public void RouteSqlBoundsRowsAndSelectsOnlyAllowedPointAndCableTypes()
+    {
+        var pointTable = new FiberNetworkTableDefinition(
+            "splice", "Splice points", "dbo", "sdm_SplicePoint", "point", "{}");
+        var cableTable = new FiberNetworkTableDefinition(
+            "cable", "Cable", "dbo", "sdm_Cable", "cable", "{}");
+        var pointMapping = new SqlServerFiberNetworkProvider.PointMapping(
+            26915, "GlobalID", "stationID", "Subtype", "Shape",
+            new Dictionary<string, string> { ["1"] = "SPLICE_POINT", ["6"] = "HANDHOLE" });
+        var cableMapping = new SqlServerFiberNetworkProvider.CableMapping(
+            26915, "GlobalID", "Span_Number", "Section_ID", "facilityID", "Mileage", "class", "status", "Shape", "MILES",
+            new Dictionary<string, string>());
+
+        var pointSql = SqlServerFiberNetworkProvider.BuildRoutePointSql(pointTable, pointMapping, "geometry");
+        var cableSql = SqlServerFiberNetworkProvider.BuildRouteCableSql(cableTable, cableMapping);
+
+        Assert.Contains("TOP (@rowLimit)", pointSql, StringComparison.Ordinal);
+        Assert.Contains("TRY_CONVERT(int, p.[Subtype]) IN (1, 6)", pointSql, StringComparison.Ordinal);
+        Assert.Contains("TOP (@rowLimit)", cableSql, StringComparison.Ordinal);
+        Assert.Contains("TRY_CONVERT(int, c.[status]) = 101", cableSql, StringComparison.Ordinal);
+        Assert.DoesNotContain("= 11", cableSql, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TopologyDiagnosticSqlUsesOnlyBoundedReadOnlyExactShapeMatches()
     {
         var pointTable = new FiberNetworkTableDefinition(
@@ -73,7 +184,7 @@ public sealed class SqlServerFiberNetworkProviderTests
             """{"sourceWkid":26915,"geometryMode":"spatial","fields":{"featureId":"GlobalID","displayName":"stationID","pointKind":"Subtype","geometryColumn":"Shape"},"pointKindValues":{"1":"SPLICE_POINT","6":"HANDHOLE"}}""");
         var cableTable = new FiberNetworkTableDefinition(
             "cable", "Cable", "dbo", "sdm_Cable", "cable",
-            """{"sourceWkid":26915,"geometryMode":"spatial","fields":{"featureId":"GlobalID","span":"Span_Number","section":"Section_ID","displayName":"facilityID","measuredLengthM":"Mileage","class":"class","geometryColumn":"Shape"},"classValues":{"A":"AERIAL","B":"BURIED"},"measuredLengthUnit":"MILES"}""");
+            """{"sourceWkid":26915,"geometryMode":"spatial","fields":{"featureId":"GlobalID","span":"Span_Number","section":"Section_ID","displayName":"facilityID","measuredLengthM":"Mileage","class":"class","status":"status","geometryColumn":"Shape"},"classValues":{"A":"AERIAL","B":"BURIED"},"measuredLengthUnit":"MILES"}""");
 
         var sql = SqlServerFiberTopologyDiagnosticClient.BuildDiagnosticSql(pointTable, cableTable);
 
@@ -82,11 +193,29 @@ public sealed class SqlServerFiberNetworkProviderTests
         Assert.Contains("STEndPoint()", sql, StringComparison.Ordinal);
         Assert.Contains("STX = e.X", sql, StringComparison.Ordinal);
         Assert.Contains("STY = e.Y", sql, StringComparison.Ordinal);
+        Assert.Contains("TRY_CONVERT(int, p.[Subtype]) IN (1, 6)", sql, StringComparison.Ordinal);
         Assert.Contains("[dbo].[sdm_Cable]", sql, StringComparison.Ordinal);
         Assert.Contains("[dbo].[sdm_SplicePoint]", sql, StringComparison.Ordinal);
+        Assert.Contains("TRY_CONVERT(int, c.[status]) = 101", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("INSERT", sql, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("UPDATE", sql, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("DELETE", sql, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("CREATE", sql, StringComparison.OrdinalIgnoreCase);
+
+        var legacyCableTable = cableTable with
+        {
+            SchemaJson = cableTable.SchemaJson.Replace(",\"status\":\"status\"", "", StringComparison.Ordinal),
+        };
+        Assert.Contains("TRY_CONVERT(int, c.[status]) = 101", SqlServerFiberTopologyDiagnosticClient.BuildDiagnosticSql(pointTable, legacyCableTable), StringComparison.Ordinal);
     }
+
+    private static SqlServerFiberNetworkProvider.RouteCable Cable(
+        string id,
+        SqlServerFiberNetworkProvider.RouteCoordinate from,
+        SqlServerFiberNetworkProvider.RouteCoordinate to) =>
+        new(id, id, 100, from, to,
+        [
+            [from.Longitude, from.Latitude],
+            [to.Longitude, to.Latitude],
+        ]);
 }
