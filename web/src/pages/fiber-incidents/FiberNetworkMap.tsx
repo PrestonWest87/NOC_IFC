@@ -13,7 +13,7 @@ type Bounds = [number, number, number, number];
 
 export type FiberRouteEndpointSelection = {
   id: string;
-  name: string;
+  stationId: string;
   kind: "SPLICE_POINT" | "HANDHOLE";
 };
 
@@ -23,6 +23,8 @@ export function FiberNetworkMap({
   onIncidentSelect,
   endpointSelection = null,
   onEndpointSelect,
+  showStationIds = false,
+  initialZoom = 6.7,
   height = "clamp(520px, calc(100dvh - 320px), 900px)",
 }: {
   spanOverlays?: FiberIncidentSpanOverlay[];
@@ -30,9 +32,12 @@ export function FiberNetworkMap({
   onIncidentSelect?: (incidentId: number) => void;
   endpointSelection?: "start" | "end" | null;
   onEndpointSelect?: (point: FiberRouteEndpointSelection) => void;
+  showStationIds?: boolean;
+  initialZoom?: number;
   height?: string;
 }) {
   const [bounds, setBounds] = useState<Bounds | null>(null);
+  const [zoom, setZoom] = useState(initialZoom);
   const [hover, setHover] = useState<{ x: number; y: number; lines: string[] } | null>(null);
   const onViewportChange = useCallback((current: Bounds) => {
     const rounded = current.map(value => Number(value.toFixed(3))) as Bounds;
@@ -46,6 +51,9 @@ export function FiberNetworkMap({
     staleTime: 30_000,
     refetchOnWindowFocus: false,
   });
+  const onZoomChange = useCallback((current: number) => {
+    setZoom(previous => previous === current ? previous : current);
+  }, []);
   const baseLayer = useMemo(() => network.data ? new GeoJsonLayer({
     id: "fiber-network-base",
     data: network.data,
@@ -59,6 +67,64 @@ export function FiberNetworkMap({
     lineWidthMinPixels: 1,
     getLineWidth: 2,
   }) : null, [network.data]);
+  const hitLayer = useMemo(() => network.data ? new GeoJsonLayer({
+    id: "fiber-network-hit-target",
+    data: network.data,
+    pickable: true,
+    autoHighlight: true,
+    highlightColor: [100, 210, 255, 100],
+    filled: true,
+    stroked: true,
+    pointRadiusUnits: "pixels",
+    getPointRadius: 16,
+    pointRadiusMinPixels: 16,
+    pointRadiusMaxPixels: 16,
+    getFillColor: [60, 170, 235, 18],
+    getLineColor: [60, 170, 235, 18],
+    lineWidthUnits: "pixels",
+    getLineWidth: 14,
+    lineWidthMinPixels: 14,
+    lineWidthMaxPixels: 14,
+    lineCapRounded: true,
+    lineJointRounded: true,
+  }) : null, [network.data]);
+  const stationLabelData = useMemo(() => {
+    const features = network.data?.features;
+    return {
+      type: "FeatureCollection",
+      features: Array.isArray(features)
+        ? features.filter((feature: Json) => feature?.geometry?.type === "Point"
+          && (String(feature.properties?.subtypeCode ?? "") === "1" || String(feature.properties?.subtypeCode ?? "") === "6")
+          && typeof feature.properties?.stationId === "string")
+        : [],
+    } as Json;
+  }, [network.data]);
+  const stationLabelLayer = useMemo(() => {
+    const minimumZoom = showStationIds ? 7.5 : 9;
+    if (zoom < minimumZoom || !stationLabelData.features.length) return null;
+    return new GeoJsonLayer({
+      id: "fiber-network-station-labels",
+      data: stationLabelData,
+      pointType: "text",
+      pickable: false,
+      filled: false,
+      stroked: false,
+      getText: (feature: Json) => String(feature.properties?.stationId ?? ""),
+      getTextSize: 10,
+      textSizeUnits: "pixels",
+      textSizeMinPixels: 9,
+      textSizeMaxPixels: 12,
+      getTextColor: [232, 244, 255, 255],
+      getTextBackgroundColor: [5, 16, 30, 220],
+      textBackground: true,
+      textBackgroundPadding: [3, 2],
+      textFontFamily: "Inter, sans-serif",
+      textCharacterSet: "auto",
+      getTextAnchor: "middle",
+      getTextAlignmentBaseline: "top",
+      getTextPixelOffset: [0, 10],
+    });
+  }, [showStationIds, stationLabelData, zoom]);
   const incidentData = useMemo(() => {
     // Every line takes its incident's status: yellow while work is under way (some spans restored), green once all are.
     const statusByIncident = new Map<number, IncidentRestoration>();
@@ -91,7 +157,7 @@ export function FiberNetworkMap({
       setHover(null);
       return;
     }
-    if (info.layer?.id === "fiber-network-base") {
+    if (info.layer?.id === "fiber-network-base" || info.layer?.id === "fiber-network-hit-target") {
       const name = typeof properties.name === "string" ? properties.name : "Fiber network feature";
       const lines = [name];
       if (typeof properties.kind === "string") lines.push(properties.kind === "SPLICE_POINT" ? "Splice point" : "Handhole");
@@ -126,14 +192,15 @@ export function FiberNetworkMap({
   const onMapClick = useCallback((info: PickingInfo) => {
     const properties = (info.object as { properties?: Record<string, unknown> } | null)?.properties;
     if (endpointSelection) {
-      if (info.layer?.id !== "fiber-network-base" || !properties) return;
+      if (info.layer?.id !== "fiber-network-base" && info.layer?.id !== "fiber-network-hit-target") return;
+      if (!properties) return;
       const id = typeof properties.id === "string" ? properties.id : null;
-      const name = typeof properties.name === "string" ? properties.name : null;
+      const stationId = typeof properties.stationId === "string" ? properties.stationId : null;
       const kind = properties.kind;
       const subtypeCode = String(properties.subtypeCode ?? "");
       const expectedKind = subtypeCode === "1" ? "SPLICE_POINT" : subtypeCode === "6" ? "HANDHOLE" : null;
-      if (id && name && expectedKind && kind === expectedKind) {
-        onEndpointSelect?.({ id, name, kind: expectedKind });
+      if (id && stationId && expectedKind && kind === expectedKind) {
+        onEndpointSelect?.({ id, stationId, kind: expectedKind });
       }
       return;
     }
@@ -157,8 +224,10 @@ export function FiberNetworkMap({
   }) : null, [incidentData, selectedIncidentId, spanOverlays.length]);
   const layers = useMemo(() => [
     ...(baseLayer ? [baseLayer] : []),
+    ...(hitLayer ? [hitLayer] : []),
+    ...(stationLabelLayer ? [stationLabelLayer] : []),
     ...(incidentLayer ? [incidentLayer] : []),
-  ], [baseLayer, incidentLayer]);
+  ], [baseLayer, hitLayer, incidentLayer, stationLabelLayer]);
 
   return (
     <MapContainer height={height}>
@@ -166,8 +235,9 @@ export function FiberNetworkMap({
         <ConusMap
           roadless
           onViewportChange={onViewportChange}
-          initialViewState={{ longitude: -92.4, latitude: 34.85, zoom: 6.7, pitch: 0 }}
+          initialViewState={{ longitude: -92.4, latitude: 34.85, zoom: initialZoom, pitch: 0 }}
           layers={layers}
+          onZoomChange={onZoomChange}
           onClick={onMapClick}
           onHover={onHover}
           getCursor={({ isDragging, isHovering }) => isDragging ? "grabbing" : endpointSelection ? "crosshair" : isHovering ? "pointer" : "grab"}
@@ -175,6 +245,16 @@ export function FiberNetworkMap({
         {endpointSelection && (
           <div role="status" aria-live="polite" className="absolute top-3 left-3 z-20 max-w-[calc(100%-5rem)] rounded-sm border border-accent-cyan/50 bg-card/95 px-3 py-2 text-[11px] text-fg shadow-md">
             Select the {endpointSelection} point: click a splice (subtype 1) or handhole (subtype 6).
+          </div>
+        )}
+        {showStationIds && zoom < 7.5 && (
+          <div role="status" className="absolute top-3 right-3 z-20 max-w-[calc(100%-5rem)] rounded-sm border border-line bg-card/95 px-3 py-2 text-[11px] text-fg-muted shadow-md">
+            Zoom in to show station IDs; hover any point for its ID.
+          </div>
+        )}
+        {!showStationIds && network.data && zoom < 9 && (
+          <div role="status" className="absolute top-3 right-3 z-20 max-w-[calc(100%-5rem)] rounded-sm border border-line bg-card/95 px-3 py-2 text-[11px] text-fg-muted shadow-md">
+            Zoom in to reveal station-ID labels; hover points and cables for details.
           </div>
         )}
         {hover && (

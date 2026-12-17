@@ -124,7 +124,7 @@ public sealed class FiberIncidentResponseCommands(
         var trace = await network.TraceRouteAsync(new FiberRouteQuery(start, end), cancellationToken);
         if (trace.Failure is FiberNetworkFailure.InvalidRoute or FiberNetworkFailure.Disconnected or FiberNetworkFailure.Ambiguous)
         {
-            throw new ArgumentException(FiberIncidentCommands.RouteFailureMessage(trace.ErrorCode));
+            throw new ArgumentException(FiberIncidentCommands.RouteFailureMessage(trace.ErrorCode, start, end));
         }
         if (trace.Failure != FiberNetworkFailure.None)
         {

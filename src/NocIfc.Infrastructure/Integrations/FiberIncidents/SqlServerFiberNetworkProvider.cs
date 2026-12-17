@@ -93,11 +93,11 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
             var end = ResolveRoutePoint(points.Points, query.EndSpliceId);
             if (start.Failure != FiberNetworkFailure.None)
             {
-                return RouteFailure(start.Failure, start.ErrorCode!);
+                return RouteFailure(start.Failure, EndpointFailureCode("start", start.ErrorCode));
             }
             if (end.Failure != FiberNetworkFailure.None)
             {
-                return RouteFailure(end.Failure, end.ErrorCode!);
+                return RouteFailure(end.Failure, EndpointFailureCode("end", end.ErrorCode));
             }
             if (start.Point!.Coordinate == end.Point!.Coordinate)
             {
@@ -689,6 +689,14 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
         string.Equals(left, right, StringComparison.OrdinalIgnoreCase)
         || Guid.TryParse(left, out var leftGuid) && Guid.TryParse(right, out var rightGuid) && leftGuid == rightGuid;
 
+    private static string EndpointFailureCode(string side, string? errorCode) => errorCode switch
+    {
+        "fiber_route_endpoint_not_found" => $"fiber_route_{side}_station_id_not_found",
+        "fiber_route_endpoint_name_ambiguous" => $"fiber_route_{side}_station_id_ambiguous",
+        "fiber_route_endpoint_id_ambiguous" => $"fiber_route_{side}_global_id_ambiguous",
+        _ => errorCode ?? $"fiber_route_{side}_endpoint_invalid",
+    };
+
     private static int OtherNode(RouteGraphEdge edge, int node) =>
         edge.FromNode == node ? edge.ToNode : edge.FromNode;
 
@@ -1009,14 +1017,16 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
             }
 
             var displayName = reader.IsDBNull(1)
-                ? id
-                : Convert.ToString(reader.GetValue(1), CultureInfo.InvariantCulture) ?? id;
+                ? null
+                : Convert.ToString(reader.GetValue(1), CultureInfo.InvariantCulture)?.Trim();
+            if (string.IsNullOrWhiteSpace(displayName)) displayName = id;
+            if (displayName.Length > 255) displayName = displayName[..255];
             features.Add(new
             {
                 type = "Feature",
                 id,
                 geometry = new { type = "Point", coordinates = new[] { longitude, latitude } },
-                properties = new { id, kind, name = displayName, subtypeCode = subtype },
+                properties = new { id, kind, name = displayName, stationId = displayName, subtypeCode = subtype },
             });
         }
         return (features, false, DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture));

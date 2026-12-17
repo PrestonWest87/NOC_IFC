@@ -123,6 +123,8 @@ interface ConusMapProps extends DeckOverlayProps {
   roadless?: boolean;
   /** Current WGS 84 viewport, emitted on mount and after map movement. */
   onViewportChange?: (bounds: [number, number, number, number]) => void;
+  /** Current zoom level, emitted on mount and after map movement. */
+  onZoomChange?: (zoom: number) => void;
   /** Draw the shared Tornado/Severe Thunderstorm warning and watch overlay; off where the page draws its own NWS layers. */
   sharedAlerts?: boolean;
 }
@@ -168,18 +170,22 @@ function ResizeMap() {
   return null;
 }
 
-function ViewportReporter({ onChange }: { onChange?: ConusMapProps["onViewportChange"] }) {
+function ViewportReporter({ onChange, onZoomChange }: {
+  onChange?: ConusMapProps["onViewportChange"];
+  onZoomChange?: ConusMapProps["onZoomChange"];
+}) {
   const { current: map } = useMap();
   useEffect(() => {
-    if (!map || !onChange) return;
+    if (!map || (!onChange && !onZoomChange)) return;
     const report = () => {
       const bounds = map.getBounds();
-      onChange([bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()]);
+      onChange?.([bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()]);
+      onZoomChange?.(map.getZoom());
     };
     report();
     map.on("moveend", report);
     return () => { map.off("moveend", report); };
-  }, [map, onChange]);
+  }, [map, onChange, onZoomChange]);
   return null;
 }
 
@@ -265,6 +271,7 @@ export function ConusMap({
   children,
   roadless = false,
   onViewportChange,
+  onZoomChange,
   sharedAlerts = true,
 }: ConusMapProps) {
   // Radar, warnings, and watches are switched by the enclosing MapContainer's controls.
@@ -317,7 +324,7 @@ export function ConusMap({
       <ViewControls view={initialViewState} />
       <FocusCamera focus={focus} />
       <ResizeMap />
-      <ViewportReporter onChange={onViewportChange} />
+      <ViewportReporter onChange={onViewportChange} onZoomChange={onZoomChange} />
       {weather.radar && <RadarTiles />}
       {children}
     </MapLibreMap>

@@ -32,12 +32,12 @@ export function FiberRouteEndpointPicker({
 
   const selectPoint = (point: FiberRouteEndpointSelection) => {
     if (!target) return;
-    const label = `${point.name} · ${point.kind === "SPLICE_POINT" ? "Splice" : "Handhole"}`;
+    const label = `${point.stationId} · ${point.kind === "SPLICE_POINT" ? "Splice" : "Handhole"}`;
     if (target === "start") {
-      onStartIdChange(point.name);
+      onStartIdChange(point.stationId);
       setSelectedLabels(current => ({ ...current, start: { label, globalId: point.id } }));
     } else {
-      onEndIdChange(point.name);
+      onEndIdChange(point.stationId);
       setSelectedLabels(current => ({ ...current, end: { label, globalId: point.id } }));
     }
     setTarget(null);
@@ -83,7 +83,7 @@ export function FiberRouteEndpointPicker({
             </p>
             <Button size="sm" variant="ghost" onClick={() => { setMapOpen(false); setTarget(null); }}>Hide map</Button>
           </div>
-          <FiberNetworkMap height="360px" endpointSelection={target} onEndpointSelect={selectPoint} />
+          <FiberNetworkMap height="360px" initialZoom={8.5} showStationIds endpointSelection={target} onEndpointSelect={selectPoint} />
         </div>
       )}
     </div>
