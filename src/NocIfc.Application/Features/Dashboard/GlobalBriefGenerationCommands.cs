@@ -131,7 +131,8 @@ public sealed class GlobalBriefGenerationCommands(
             Report("cyber_reduce", "Consolidating cyber and global findings...", 62, total: cyberMaps.Count);
             cyberDigest = await ReduceMapOutputsAsync(cyberMaps, "cyber_reduce", "cyber and global threat",
                 settings, contextWindow, reportProgress, 62, 18, cancellationToken);
-            if (IsFailedMapOutput(cyberDigest)) return Fail("Cyber intelligence synthesis failed.");
+            if (IsFailedMapOutput(cyberDigest))
+                return Fail(LlmFailureMessage("Cyber intelligence synthesis failed", cyberDigest));
         }
         else
         {
@@ -149,7 +150,8 @@ public sealed class GlobalBriefGenerationCommands(
             Report("phys_reduce", "Consolidating regional and perimeter findings...", 90, total: physicalMaps.Count);
             physicalDigest = await ReduceMapOutputsAsync(physicalMaps, "phys_reduce", "regional and perimeter",
                 settings, contextWindow, reportProgress, 90, 6, cancellationToken);
-            if (IsFailedMapOutput(physicalDigest)) return Fail("Physical intelligence synthesis failed.");
+            if (IsFailedMapOutput(physicalDigest))
+                return Fail(LlmFailureMessage("Physical intelligence synthesis failed", physicalDigest));
         }
         else
         {
@@ -166,7 +168,7 @@ public sealed class GlobalBriefGenerationCommands(
         if (string.IsNullOrWhiteSpace(report) || report.Contains("[WARN]", StringComparison.Ordinal)
             || DashboardQueries.IsInternalRiskBriefFailureNotice(report))
         {
-            return Fail("Global brief synthesis failed.");
+            return Fail(LlmFailureMessage("Global brief synthesis failed", report));
         }
         if (ContainsCisDiagnostics(report))
         {
@@ -256,10 +258,10 @@ public sealed class GlobalBriefGenerationCommands(
     {
         if (mapOutputs.Count == 0) return "[WARN] No mapped evidence was available to consolidate.";
 
-        var batchSize = Math.Clamp(contextWindow / 8192, 2, 16);
-        var maximumBatchCharacters = (int)Math.Clamp((long)contextWindow * 5 / 4, 1024L, 500_000L);
+        var batchSize = Math.Clamp(contextWindow / 16_384, 2, 8);
+        var maximumBatchCharacters = (int)Math.Clamp((long)contextWindow * 3 / 4, 4_000L, 64_000L);
         var maximumSummaryCharacters = Math.Max(512, maximumBatchCharacters / batchSize);
-        var maxTokens = Math.Max(1, Math.Min(contextWindow / 6, 1024));
+        var maxTokens = Math.Max(1, Math.Min(contextWindow / 8, 1024));
         var current = mapOutputs.ToArray();
         var roundBatchCounts = new List<int>();
         for (var count = current.Length; count > 1; count = (count + batchSize - 1) / batchSize)
@@ -284,7 +286,12 @@ public sealed class GlobalBriefGenerationCommands(
                     0.2,
                     maxTokens,
                     cancellationToken);
-                if (IsFailedMapOutput(response)) return "[WARN] Global threat evidence reduction failed.";
+                if (IsFailedMapOutput(response))
+                {
+                    var detail = response?.Trim() ?? "";
+                    if (detail.StartsWith("[WARN]", StringComparison.Ordinal)) detail = detail[6..].Trim();
+                    return $"[WARN] Global threat evidence reduction failed: {Truncate(detail, 400)}";
+                }
 
                 reduced.Add(response.Trim());
                 completedBatches++;
@@ -329,6 +336,13 @@ public sealed class GlobalBriefGenerationCommands(
         string.IsNullOrWhiteSpace(output)
         || output.Contains("[WARN]", StringComparison.Ordinal)
         || DashboardQueries.IsInternalRiskBriefFailureNotice(output);
+
+    private static string LlmFailureMessage(string stage, string? output)
+    {
+        var detail = output?.Trim() ?? "";
+        if (detail.StartsWith("[WARN]", StringComparison.Ordinal)) detail = detail[6..].Trim();
+        return string.IsNullOrWhiteSpace(detail) ? stage : $"{stage}: {Truncate(detail, 400)}";
+    }
 
     private static bool ContainsCisDiagnostics(string report) =>
         report.Contains("CIS Assessment", StringComparison.OrdinalIgnoreCase)

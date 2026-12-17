@@ -198,6 +198,30 @@ public sealed class GlobalBriefGenerationCommandsTests
     }
 
     [Fact]
+    public async Task ReportsReducerProviderFailureAndPreservesLastSuccessfulBrief()
+    {
+        var articles = Enumerable.Range(1, 25)
+            .Select(index => Article(index, $"APT29 targets power grid {index}", "Distinct threat activity.", "Cyber: Malware & Threats"))
+            .ToArray();
+        var dashboard = new StubDashboardStore();
+        dashboard.SeedGlobalBrief("last successful brief");
+        var llm = new StubLlm(
+            new LlmChatCompletionResult(true, "first mapped batch", null),
+            new LlmChatCompletionResult(true, "second mapped batch", null),
+            new LlmChatCompletionResult(false, null, "The openai_compatible endpoint returned HTTP 413."));
+        var command = CreateCommand(
+            new StubExecutiveIntelStore(Inputs(articles[0]), articles), dashboard, new StubSettingsStore(ActiveSettings()), llm);
+
+        var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Contains("Cyber intelligence synthesis failed", result.Message ?? "", StringComparison.Ordinal);
+        Assert.Contains("HTTP 413", result.Message ?? "", StringComparison.Ordinal);
+        Assert.Equal("last successful brief", dashboard.SavedGlobalBrief);
+        Assert.Equal(3, llm.Calls.Count);
+    }
+
+    [Fact]
     public async Task RejectsAReportThatClaimsAConflictingCisLevel()
     {
         var article = Article(1, "APT29 targets Texas power grid", "Attack activity observed.", "Cyber: Malware & Threats");
