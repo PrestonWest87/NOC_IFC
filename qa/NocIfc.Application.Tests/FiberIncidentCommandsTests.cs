@@ -38,6 +38,8 @@ public sealed class FiberIncidentCommandsTests
     [Theory]
     [InlineData(FiberNetworkFailure.InvalidRoute, "fiber_route_start_station_id_not_found", "Start station ID 'SPL-100' was not found")]
     [InlineData(FiberNetworkFailure.Disconnected, "fiber_route_disconnected", "No connected route exists")]
+    [InlineData(FiberNetworkFailure.Disconnected, "fiber_route_start_unattached", "Start station ID 'SPL-100' resolves to a point")]
+    [InlineData(FiberNetworkFailure.Disconnected, "fiber_route_end_unattached", "End station ID 'SPL-220' resolves to a point")]
     [InlineData(FiberNetworkFailure.Ambiguous, "fiber_route_multiple_paths", "Multiple existing-cable routes")]
     public async Task ConfirmedInvalidOrAmbiguousRouteIsExplainedAndNotSaved(
         FiberNetworkFailure failure,

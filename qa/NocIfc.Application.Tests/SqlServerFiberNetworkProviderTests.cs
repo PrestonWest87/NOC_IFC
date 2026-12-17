@@ -55,6 +55,30 @@ public sealed class SqlServerFiberNetworkProviderTests
         Assert.Equal(0, firstPoint[1].GetDouble(), 8);
     }
 
+    [Fact]
+    public void PreservesSourceShapeCoordinatesAlongsideWgs84RouteGeometry()
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true))
+        {
+            writer.Write((byte)1);
+            writer.Write((uint)2);
+            writer.Write((uint)2);
+            writer.Write(500_000d);
+            writer.Write(3_900_000d);
+            writer.Write(500_010d);
+            writer.Write(3_900_000d);
+        }
+
+        var parsed = SqlServerFiberNetworkProvider.ParseRouteWkb(stream.ToArray(), 26915);
+        var expectedStart = SqlServerFiberNetworkProvider.ToWgs84(500_000, 3_900_000, 26915);
+
+        Assert.Equal(new SqlServerFiberNetworkProvider.RouteCoordinate(500_000, 3_900_000), parsed.SourceCoordinates[0][0]);
+        Assert.Equal(new SqlServerFiberNetworkProvider.RouteCoordinate(500_010, 3_900_000), parsed.SourceCoordinates[0][1]);
+        Assert.Equal(expectedStart.Longitude, parsed.Coordinates[0][0][0], 10);
+        Assert.Equal(expectedStart.Latitude, parsed.Coordinates[0][0][1], 10);
+    }
+
     [Theory]
     [InlineData("MILES", 1_609.344)]
     [InlineData("FEET", 0.3048)]
@@ -91,6 +115,36 @@ public sealed class SqlServerFiberNetworkProviderTests
                 Assert.Equal("second", second.Cable.Id);
                 Assert.False(second.Reversed);
             });
+    }
+
+    [Fact]
+    public void ConnectsUsingRawSourceShapeCoordinatesWhileKeepingWgs84ForDrawing()
+    {
+        var sourceStart = new SqlServerFiberNetworkProvider.RouteCoordinate(500_000, 3_900_000);
+        var sourceEnd = new SqlServerFiberNetworkProvider.RouteCoordinate(500_010, 3_900_000);
+        var start = new SqlServerFiberNetworkProvider.RoutePointData(
+            "start-global-id", "SPLICE_POINT", "STATION-START", sourceStart,
+            new SqlServerFiberNetworkProvider.GeographicCoordinate(-93, 35.2));
+        var end = new SqlServerFiberNetworkProvider.RoutePointData(
+            "end-global-id", "HANDHOLE", "STATION-END", sourceEnd,
+            new SqlServerFiberNetworkProvider.GeographicCoordinate(-92.99989, 35.2));
+        var cable = new SqlServerFiberNetworkProvider.RouteCable(
+            "cable-global-id",
+            "Cable 1",
+            10,
+            sourceStart,
+            sourceEnd,
+            [sourceStart, sourceEnd],
+            [[-93, 35.2], [-92.99989, 35.2]]);
+
+        var route = SqlServerFiberNetworkProvider.FindUniqueRouteFromPoints([cable], start, end);
+        var incorrectCoordinates = SqlServerFiberNetworkProvider.FindUniqueRoute(
+            [cable],
+            new SqlServerFiberNetworkProvider.RouteCoordinate(start.Coordinate.Longitude, start.Coordinate.Latitude),
+            new SqlServerFiberNetworkProvider.RouteCoordinate(end.Coordinate.Longitude, end.Coordinate.Latitude));
+
+        Assert.Equal(NocIfc.Application.Abstractions.FiberIncidents.FiberNetworkFailure.None, route.Failure);
+        Assert.Equal(NocIfc.Application.Abstractions.FiberIncidents.FiberNetworkFailure.Disconnected, incorrectCoordinates.Failure);
     }
 
     [Fact]
@@ -149,7 +203,8 @@ public sealed class SqlServerFiberNetworkProviderTests
     {
         var point = new SqlServerFiberNetworkProvider.RoutePointData(
             "{A1B2C3D4-E5F6-4A1B-8C9D-0123456789AB}", "SPLICE_POINT", "SP-12",
-            new SqlServerFiberNetworkProvider.RouteCoordinate(0, 0));
+            new SqlServerFiberNetworkProvider.RouteCoordinate(500_000, 3_900_000),
+            new SqlServerFiberNetworkProvider.GeographicCoordinate(-93, 35.2));
         var points = new[] { point };
 
         Assert.Equal(point, SqlServerFiberNetworkProvider.ResolveRoutePoint(points, "sp-12").Point);
@@ -223,9 +278,9 @@ public sealed class SqlServerFiberNetworkProviderTests
         string id,
         SqlServerFiberNetworkProvider.RouteCoordinate from,
         SqlServerFiberNetworkProvider.RouteCoordinate to) =>
-        new(id, id, 100, from, to,
+        new(id, id, 100, from, to, [from, to],
         [
-            [from.Longitude, from.Latitude],
-            [to.Longitude, to.Latitude],
+            [from.X, from.Y],
+            [to.X, to.Y],
         ]);
 }

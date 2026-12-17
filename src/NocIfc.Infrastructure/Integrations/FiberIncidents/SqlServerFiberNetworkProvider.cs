@@ -99,7 +99,7 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
             {
                 return RouteFailure(end.Failure, EndpointFailureCode("end", end.ErrorCode));
             }
-            if (start.Point!.Coordinate == end.Point!.Coordinate)
+            if (start.Point!.SourceCoordinate == end.Point!.SourceCoordinate)
             {
                 return RouteFailure(FiberNetworkFailure.InvalidRoute, "fiber_route_endpoints_are_identical");
             }
@@ -109,7 +109,7 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
             {
                 return RouteFailure(FiberNetworkFailure.OverLimit, "fiber_route_cable_limit_exceeded");
             }
-            var path = FindUniqueRoute(cables.Cables, start.Point.Coordinate, end.Point.Coordinate);
+            var path = FindUniqueRouteFromPoints(cables.Cables, start.Point, end.Point);
             if (path.Failure != FiberNetworkFailure.None)
             {
                 return RouteFailure(path.Failure, path.ErrorCode!);
@@ -250,7 +250,12 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
             var name = NullableString(reader, 1)?.Trim();
             if (string.IsNullOrWhiteSpace(name)) name = id;
             if (name.Length > 255) name = name[..255];
-            points.Add(new RoutePointData(id, kind, name, new RouteCoordinate(longitude, latitude)));
+            points.Add(new RoutePointData(
+                id,
+                kind,
+                name,
+                new RouteCoordinate(sourceX, sourceY),
+                new GeographicCoordinate(longitude, latitude)));
         }
         return (points, false);
     }
@@ -330,9 +335,8 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
                 throw new InvalidDataException("The configured cable WKID does not match the SQL Shape SRID.");
             }
             var wkb = (byte[])reader.GetValue(4);
-            var offset = 0;
-            var (geometryType, parts) = ReadWkbGeometry(wkb, ref offset, srid);
-            if (offset != wkb.Length || geometryType is not (2 or 5) || parts.Count == 0)
+            var (geometryType, parts, sourceParts) = ParseRouteWkb(wkb, srid);
+            if (geometryType is not (2 or 5) || parts.Count == 0 || sourceParts.Count != parts.Count)
             {
                 throw new InvalidDataException("The cable Shape contains invalid line geometry data.");
             }
@@ -341,15 +345,16 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
             for (var index = 0; index < parts.Count; index++)
             {
                 var coordinates = parts[index];
-                if (coordinates.Count < 2) continue;
+                var sourceCoordinates = sourceParts[index];
+                if (coordinates.Count < 2 || sourceCoordinates.Count != coordinates.Count) continue;
                 var routeId = parts.Count == 1 ? id : $"{id}:part:{index + 1}";
                 if (routeId.Length > 128 || !identifiers.Add(routeId))
                 {
                     throw new InvalidDataException("Cable feature ids are not unique or exceed the route id limit.");
                 }
-                var start = new RouteCoordinate(coordinates[0][0], coordinates[0][1]);
-                var end = new RouteCoordinate(coordinates[^1][0], coordinates[^1][1]);
-                cables.Add(new RouteCable(routeId, name, measuredLength, start, end, coordinates));
+                var start = sourceCoordinates[0];
+                var end = sourceCoordinates[^1];
+                cables.Add(new RouteCable(routeId, name, measuredLength, start, end, sourceCoordinates, coordinates));
                 if (cables.Count > MaximumRouteCableRows)
                 {
                     return ([], true);
@@ -398,6 +403,12 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
             : new(FiberNetworkFailure.InvalidRoute, "fiber_route_endpoint_not_found", null);
     }
 
+    internal static RoutePathResult FindUniqueRouteFromPoints(
+        IReadOnlyList<RouteCable> cables,
+        RoutePointData start,
+        RoutePointData end) =>
+        FindUniqueRoute(cables, start.SourceCoordinate, end.SourceCoordinate);
+
     internal static RoutePathResult FindUniqueRoute(
         IReadOnlyList<RouteCable> cables,
         RouteCoordinate start,
@@ -435,10 +446,14 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
                 || cable.Coordinates.Count < 2
                 || cable.Coordinates[0].Length < 2
                 || cable.Coordinates[^1].Length < 2
-                || !IsValidCoordinate(cable.From.Longitude, cable.From.Latitude)
-                || !IsValidCoordinate(cable.To.Longitude, cable.To.Latitude)
-                || cable.From != new RouteCoordinate(cable.Coordinates[0][0], cable.Coordinates[0][1])
-                || cable.To != new RouteCoordinate(cable.Coordinates[^1][0], cable.Coordinates[^1][1]))
+                || cable.SourceCoordinates.Count != cable.Coordinates.Count
+                || !double.IsFinite(cable.From.X)
+                || !double.IsFinite(cable.From.Y)
+                || !double.IsFinite(cable.To.X)
+                || !double.IsFinite(cable.To.Y)
+                || cable.From != cable.SourceCoordinates[0]
+                || cable.To != cable.SourceCoordinates[^1]
+                || cable.Coordinates.Any(point => point.Length < 2 || !IsValidCoordinate(point[0], point[1])))
             {
                 return new(FiberNetworkFailure.InvalidConfiguration, "fiber_route_cable_geometry_invalid", null);
             }
@@ -648,7 +663,7 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
         var routePoints = new List<FiberNetworkPoint>();
         for (var index = 0; index <= traversals.Count; index++)
         {
-            var coordinate = index == 0 ? start.Coordinate : traversals[index - 1].To;
+            var sourceCoordinate = index == 0 ? start.SourceCoordinate : traversals[index - 1].To;
             RoutePointData? point;
             if (index == 0)
             {
@@ -660,7 +675,7 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
             }
             else
             {
-                var matches = points.Where(candidate => candidate.Coordinate == coordinate).ToArray();
+                var matches = points.Where(candidate => candidate.SourceCoordinate == sourceCoordinate).ToArray();
                 if (matches.Length > 1)
                 {
                     return new(FiberNetworkFailure.Ambiguous, "fiber_route_intermediate_point_ambiguous", null);
@@ -675,7 +690,7 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
             var pointGeometry = JsonSerializer.Serialize(new
             {
                 type = "Point",
-                coordinates = new[] { coordinate.Longitude, coordinate.Latitude },
+                coordinates = new[] { point.Coordinate.Longitude, point.Coordinate.Latitude },
             });
             routePoints.Add(new FiberNetworkPoint(
                 point.Id,
@@ -715,14 +730,21 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
         componentOf[edge.FromNode] == component ? edge.FromNode : edge.ToNode;
 
     private static string CoordinateNodeId(RouteCoordinate coordinate) =>
-        $"coordinate:{coordinate.Longitude.ToString("R", CultureInfo.InvariantCulture)}:{coordinate.Latitude.ToString("R", CultureInfo.InvariantCulture)}";
+        $"coordinate:{coordinate.X.ToString("R", CultureInfo.InvariantCulture)}:{coordinate.Y.ToString("R", CultureInfo.InvariantCulture)}";
 
     private static FiberNetworkResult<FiberNetworkRoute> RouteFailure(FiberNetworkFailure failure, string code) =>
         FiberNetworkResult<FiberNetworkRoute>.Failed(failure, code);
 
-    internal readonly record struct RouteCoordinate(double Longitude, double Latitude);
+    internal readonly record struct RouteCoordinate(double X, double Y);
 
-    internal sealed record RoutePointData(string Id, string Kind, string Name, RouteCoordinate Coordinate);
+    internal readonly record struct GeographicCoordinate(double Longitude, double Latitude);
+
+    internal sealed record RoutePointData(
+        string Id,
+        string Kind,
+        string Name,
+        RouteCoordinate SourceCoordinate,
+        GeographicCoordinate Coordinate);
 
     internal sealed record RoutePointResolution(FiberNetworkFailure Failure, string? ErrorCode, RoutePointData? Point);
 
@@ -732,6 +754,7 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
         double? LengthM,
         RouteCoordinate From,
         RouteCoordinate To,
+        IReadOnlyList<RouteCoordinate> SourceCoordinates,
         IReadOnlyList<double[]> Coordinates);
 
     internal sealed record RouteTraversal(RouteCable Cable, RouteCoordinate From, RouteCoordinate To, bool Reversed);
@@ -1129,12 +1152,7 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
 
     public static object ParseLineWkb(byte[] wkb, int sourceWkid)
     {
-        var offset = 0;
-        var (geometryType, coordinates) = ReadWkbGeometry(wkb, ref offset, sourceWkid);
-        if (offset != wkb.Length)
-        {
-            throw new InvalidDataException("The SQL Shape contains trailing WKB data.");
-        }
+        var (geometryType, coordinates, _) = ParseRouteWkb(wkb, sourceWkid);
         return geometryType switch
         {
             2 => new { type = "LineString", coordinates = coordinates[0] },
@@ -1143,7 +1161,20 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
         };
     }
 
-    private static (uint Type, List<List<double[]>> Coordinates) ReadWkbGeometry(
+    internal static (uint Type, List<List<double[]>> Coordinates, List<List<RouteCoordinate>> SourceCoordinates) ParseRouteWkb(
+        byte[] wkb,
+        int sourceWkid)
+    {
+        var offset = 0;
+        var parsed = ReadWkbGeometry(wkb, ref offset, sourceWkid);
+        if (offset != wkb.Length)
+        {
+            throw new InvalidDataException("The SQL Shape contains trailing WKB data.");
+        }
+        return parsed;
+    }
+
+    private static (uint Type, List<List<double[]>> Coordinates, List<List<RouteCoordinate>> SourceCoordinates) ReadWkbGeometry(
         byte[] wkb,
         ref int offset,
         int sourceWkid)
@@ -1158,35 +1189,38 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
             var pointCount = ReadUInt32(wkb, ref offset, littleEndian);
             if (pointCount is < 2 or > 1_000_000) throw new InvalidDataException("The cable Shape has an invalid vertex count.");
             var line = new List<double[]>((int)pointCount);
+            var sourceLine = new List<RouteCoordinate>((int)pointCount);
             for (var index = 0; index < pointCount; index++)
             {
-                var (longitude, latitude) = ToWgs84(
-                    ReadDouble(wkb, ref offset, littleEndian),
-                    ReadDouble(wkb, ref offset, littleEndian),
-                    sourceWkid);
+                var sourceX = ReadDouble(wkb, ref offset, littleEndian);
+                var sourceY = ReadDouble(wkb, ref offset, littleEndian);
+                sourceLine.Add(new RouteCoordinate(sourceX, sourceY));
+                var (longitude, latitude) = ToWgs84(sourceX, sourceY, sourceWkid);
                 if (!IsValidCoordinate(longitude, latitude))
                 {
                     throw new InvalidDataException("The cable Shape has coordinates outside WGS 84 bounds.");
                 }
                 line.Add([longitude, latitude]);
             }
-            return (type, [line]);
+            return (type, [line], [sourceLine]);
         }
         if (type == 5)
         {
             var lineCount = ReadUInt32(wkb, ref offset, littleEndian);
             if (lineCount is < 1 or > 100_000) throw new InvalidDataException("The cable Shape has an invalid part count.");
             var lines = new List<List<double[]>>((int)lineCount);
+            var sourceLines = new List<List<RouteCoordinate>>((int)lineCount);
             for (var index = 0; index < lineCount; index++)
             {
-                var (partType, partCoordinates) = ReadWkbGeometry(wkb, ref offset, sourceWkid);
+                var (partType, partCoordinates, partSourceCoordinates) = ReadWkbGeometry(wkb, ref offset, sourceWkid);
                 if (partType != 2 || partCoordinates.Count != 1)
                 {
                     throw new InvalidDataException("The cable Shape contains a non-line part.");
                 }
                 lines.Add(partCoordinates[0]);
+                sourceLines.Add(partSourceCoordinates[0]);
             }
-            return (type, lines);
+            return (type, lines, sourceLines);
         }
         throw new InvalidDataException($"The cable Shape has unsupported WKB geometry type {type}.");
     }
