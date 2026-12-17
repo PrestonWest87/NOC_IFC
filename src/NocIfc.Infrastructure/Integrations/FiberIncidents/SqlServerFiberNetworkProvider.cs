@@ -384,17 +384,17 @@ public sealed class SqlServerFiberNetworkProvider(IFiberNetworkDatabaseSettingsS
     internal static RoutePointResolution ResolveRoutePoint(IReadOnlyList<RoutePointData> points, string value)
     {
         var normalized = value.Trim();
-        var byId = points.Where(point => RouteIdentifierEquals(point.Id, normalized)).ToArray();
-        if (byId.Length == 1) return new(FiberNetworkFailure.None, null, byId[0]);
-        if (byId.Length > 1)
-        {
-            return new(FiberNetworkFailure.Ambiguous, "fiber_route_endpoint_id_ambiguous", null);
-        }
-
         var byName = points.Where(point => string.Equals(point.Name, normalized, StringComparison.OrdinalIgnoreCase)).ToArray();
         if (byName.Length == 1) return new(FiberNetworkFailure.None, null, byName[0]);
-        return byName.Length > 1
-            ? new(FiberNetworkFailure.Ambiguous, "fiber_route_endpoint_name_ambiguous", null)
+        if (byName.Length > 1)
+        {
+            return new(FiberNetworkFailure.Ambiguous, "fiber_route_endpoint_name_ambiguous", null);
+        }
+
+        var byId = points.Where(point => RouteIdentifierEquals(point.Id, normalized)).ToArray();
+        if (byId.Length == 1) return new(FiberNetworkFailure.None, null, byId[0]);
+        return byId.Length > 1
+            ? new(FiberNetworkFailure.Ambiguous, "fiber_route_endpoint_id_ambiguous", null)
             : new(FiberNetworkFailure.InvalidRoute, "fiber_route_endpoint_not_found", null);
     }
 

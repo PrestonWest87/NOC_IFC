@@ -67,7 +67,7 @@ public sealed class FiberIncidentCommands(
         var trace = await network.TraceRouteAsync(new FiberRouteQuery(startSpliceId, endSpliceId), cancellationToken);
         if (trace.Failure is FiberNetworkFailure.InvalidRoute or FiberNetworkFailure.Disconnected or FiberNetworkFailure.Ambiguous)
         {
-            throw new ArgumentException("The configured network source confirmed that the selected splice points do not identify one connected route.");
+            throw new ArgumentException(RouteFailureMessage(trace.ErrorCode));
         }
         if (trace.Failure == FiberNetworkFailure.None && trace.Value is null)
         {
@@ -210,6 +210,19 @@ public sealed class FiberIncidentCommands(
             throw new InvalidOperationException("The network provider returned an invalid or disconnected route for the requested endpoints.");
         }
     }
+
+    internal static string RouteFailureMessage(string? errorCode) => errorCode switch
+    {
+        "fiber_route_splice_id_required" => "Enter both start and end station IDs.",
+        "fiber_route_endpoint_not_found" => "A station ID was not found in the configured splice/handhole source. Use the station ID shown on the map or a valid GlobalID.",
+        "fiber_route_endpoint_name_ambiguous" => "This station ID matches multiple network points. Use the GlobalID shown beside the map selection.",
+        "fiber_route_endpoint_id_ambiguous" => "This GlobalID matches multiple network points. Check the source feature IDs.",
+        "fiber_route_endpoints_are_identical" => "The start and end station IDs resolve to the same point.",
+        "fiber_route_disconnected" => "No connected route exists between these station IDs using existing cables (status 101).",
+        "fiber_route_multiple_paths" => "Multiple existing-cable routes connect these station IDs. Choose endpoints that identify a unique path.",
+        "fiber_route_intermediate_point_ambiguous" => "A junction on this route matches multiple splice/handhole points, so the topology is ambiguous.",
+        _ => "The selected station IDs do not identify one connected route.",
+    };
 
     private static string Required(string? value, string field, int maximum)
     {

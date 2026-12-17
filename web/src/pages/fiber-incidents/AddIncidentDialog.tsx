@@ -211,7 +211,7 @@ export function AddIncidentDialog({ open, onClose, onCreated }: {
             <ReviewItem title="Outage endpoints">
               <p>Started {startedLabel}</p>
               <p>{form.aLocation} → {form.zLocation}</p>
-              <p><span className="text-fg-muted">Splices:</span> {form.startSpliceId} → {form.endSpliceId}</p>
+              <p><span className="text-fg-muted">Station IDs:</span> {form.startSpliceId} → {form.endSpliceId}</p>
             </ReviewItem>
             <ReviewItem title="On-site contact">
               <p>{[form.onSiteContactName, form.onSiteContactPhone, form.onSiteContactEmail].filter(Boolean).join(" · ")}</p>

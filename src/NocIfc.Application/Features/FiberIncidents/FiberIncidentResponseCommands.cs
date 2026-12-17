@@ -124,7 +124,7 @@ public sealed class FiberIncidentResponseCommands(
         var trace = await network.TraceRouteAsync(new FiberRouteQuery(start, end), cancellationToken);
         if (trace.Failure is FiberNetworkFailure.InvalidRoute or FiberNetworkFailure.Disconnected or FiberNetworkFailure.Ambiguous)
         {
-            throw new ArgumentException("The configured network source confirmed that the selected splice points do not identify one connected route.");
+            throw new ArgumentException(FiberIncidentCommands.RouteFailureMessage(trace.ErrorCode));
         }
         if (trace.Failure != FiberNetworkFailure.None)
         {

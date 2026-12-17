@@ -63,7 +63,7 @@ export function IncidentDetailDialog({ incidentId, onClose }: { incidentId: numb
               <section className="grid gap-3 sm:grid-cols-2">
                 <Detail label="Network route" value={incident.routeState.charAt(0) + incident.routeState.slice(1).toLowerCase()} />
                 <Detail label="Started" value={formatInChicago(incident.startedAtUtc)} />
-                <Detail label="A/Z splice points" value={`${incident.startSpliceId} → ${incident.endSpliceId}`} />
+                <Detail label="A/Z station IDs" value={`${incident.startSpliceId} → ${incident.endSpliceId}`} />
                 <Detail label="On-site contact" value={[incident.onSiteContactName, incident.onSiteContactPhone, incident.onSiteContactEmail].filter(Boolean).join(" · ")} />
                 <Detail label="Route source" value={incident.routeSourceRevision ?? "Not yet verified"} />
                 <Detail label="Last route retrieval" value={formatInChicago(incident.routeRetrievedAtUtc)} />

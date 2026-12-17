@@ -147,6 +147,9 @@ public sealed class SqlServerFiberNetworkProviderTests
 
         Assert.Equal(point, SqlServerFiberNetworkProvider.ResolveRoutePoint(points, "sp-12").Point);
         Assert.Equal(point, SqlServerFiberNetworkProvider.ResolveRoutePoint(points, "a1b2c3d4-e5f6-4a1b-8c9d-0123456789ab").Point);
+        var stationIdCollision = SqlServerFiberNetworkProvider.ResolveRoutePoint(
+            [point, point with { Id = "SP-12", Name = "Other station" }], "SP-12");
+        Assert.Equal(point, stationIdCollision.Point);
         Assert.Equal(
             NocIfc.Application.Abstractions.FiberIncidents.FiberNetworkFailure.Ambiguous,
             SqlServerFiberNetworkProvider.ResolveRoutePoint([point, point with { Id = "another-id" }], "SP-12").Failure);

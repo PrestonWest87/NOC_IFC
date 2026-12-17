@@ -26,6 +26,7 @@ public sealed class FiberIncidentCommandsTests
         Assert.Equal(new DateTime(2026, 12, 15, 15, 0, 0, DateTimeKind.Utc), store.Incident.StartedAtUtc);
         Assert.Equal("SPL-100", store.Incident.StartSpliceId);
         Assert.Equal("SPL-220", store.Incident.EndSpliceId);
+        Assert.Equal(new FiberRouteQuery("SPL-100", "SPL-220"), provider.LastQuery);
         Assert.Equal("NO-22", Assert.Single(store.Circuits).CircuitNetworkOrderId);
         var crew = Assert.Single(store.Crews);
         Assert.Equal("CONTRACTOR", crew.CrewType);
@@ -35,17 +36,22 @@ public sealed class FiberIncidentCommandsTests
     }
 
     [Theory]
-    [InlineData(FiberNetworkFailure.InvalidRoute)]
-    [InlineData(FiberNetworkFailure.Disconnected)]
-    [InlineData(FiberNetworkFailure.Ambiguous)]
-    public async Task ConfirmedInvalidOrAmbiguousRouteIsNotSaved(FiberNetworkFailure failure)
+    [InlineData(FiberNetworkFailure.InvalidRoute, "fiber_route_endpoint_not_found", "A station ID was not found")]
+    [InlineData(FiberNetworkFailure.Disconnected, "fiber_route_disconnected", "No connected route exists")]
+    [InlineData(FiberNetworkFailure.Ambiguous, "fiber_route_multiple_paths", "Multiple existing-cable routes")]
+    public async Task ConfirmedInvalidOrAmbiguousRouteIsExplainedAndNotSaved(
+        FiberNetworkFailure failure,
+        string errorCode,
+        string expectedMessage)
     {
         var store = new CaptureIncidentStore();
-        var provider = new StubNetworkProvider(FiberNetworkResult<FiberNetworkRoute>.Failed(failure, "route_invalid"));
+        var provider = new StubNetworkProvider(FiberNetworkResult<FiberNetworkRoute>.Failed(failure, errorCode));
         var command = CreateCommands(store, provider);
 
-        await Assert.ThrowsAsync<ArgumentException>(() => command.CreateAsync(ValidInput(), Actor(), CancellationToken.None));
+        var exception = await Assert.ThrowsAsync<ArgumentException>(
+            () => command.CreateAsync(ValidInput(), Actor(), CancellationToken.None));
 
+        Assert.Contains(expectedMessage, exception.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(0, store.CreateCount);
     }
 
@@ -111,6 +117,20 @@ public sealed class FiberIncidentCommandsTests
     }
 
     [Fact]
+    public async Task AdditionalRouteExplainsDisconnectedStationIds()
+    {
+        var provider = new StubNetworkProvider(FiberNetworkResult<FiberNetworkRoute>.Failed(
+            FiberNetworkFailure.Disconnected, "fiber_route_disconnected"));
+        var commands = new FiberIncidentResponseCommands(new CaptureIncidentStore(), provider);
+
+        var error = await Assert.ThrowsAsync<ArgumentException>(() => commands.AddRouteAsync(
+            1, "STATION-A", "STATION-Z", Actor(), CancellationToken.None));
+
+        Assert.Contains("No connected route exists", error.Message, StringComparison.Ordinal);
+        Assert.Equal(new FiberRouteQuery("STATION-A", "STATION-Z"), provider.LastQuery);
+    }
+
+    [Fact]
     public async Task TimelineCommandRejectsEmptyOrOversizedNotes()
     {
         var commands = new FiberIncidentTimelineCommands(new CaptureIncidentStore());
@@ -139,9 +159,11 @@ public sealed class FiberIncidentCommandsTests
     private sealed class StubNetworkProvider(FiberNetworkResult<FiberNetworkRoute> result) : IFiberNetworkProvider
     {
         public int TraceCalls { get; private set; }
+        public FiberRouteQuery? LastQuery { get; private set; }
         public Task<FiberNetworkResult<FiberNetworkRoute>> TraceRouteAsync(FiberRouteQuery query, CancellationToken cancellationToken)
         {
             TraceCalls++;
+            LastQuery = query;
             return Task.FromResult(result);
         }
         public Task<FiberNetworkResult<FiberNetworkLayer>> GetLayerAsync(FiberNetworkBounds bounds, CancellationToken cancellationToken) =>
