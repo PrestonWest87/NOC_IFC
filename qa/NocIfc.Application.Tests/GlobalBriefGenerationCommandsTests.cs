@@ -27,27 +27,27 @@ public sealed class GlobalBriefGenerationCommandsTests
             new LlmChatCompletionResult(true, "- APT29 targets Texas power grid using malware CVE-2026-1234\n- Ransomware attacks European hospitals", null),
             new LlmChatCompletionResult(true, "TYPE: Tornado Warning; LOCATION: Pulaski County", null),
             new LlmChatCompletionResult(true, """
-                # Global Threat Brief
-
-                ## Executive Summary (BLUF)
+                ## Executive Global Threat Assessment (BLUF)
                 A targeted actor and vulnerability affect U.S. power infrastructure, while ransomware threatens international healthcare. The evidence supports continued monitoring and validation against internal telemetry.
 
-                ## U.S. Critical Infrastructure Threat Assessment
+                ## U.S. Critical Infrastructure Threat Landscape
                 Reporting identifies APT29 activity against the Texas Electric/Power Grid, including a reference to CVE-2026-1234. The article does not establish a compromise of local systems.
 
-                ## Global Threat Landscape
+                ## Global Threat Campaigns & Material Disruptions
                 Separate reporting describes ransomware activity affecting European hospitals.
 
-                ## Vulnerability & Exploit Intelligence
+                ## Vulnerability & Exploit Trends
                 CVE-2026-1234 is the specific vulnerability cited in the mapped power-grid reporting. Validate applicability before assigning internal exposure.
 
-                ## Local Weather & Perimeter Posture
+                ## Regional Weather & Perimeter Summary
                 A Tornado Warning affected Pulaski County during the reporting window.
 
-                ## Operational Assessment & Priority Actions
-                - Validate the cited vulnerability against applicable infrastructure.
-                - Monitor the Texas power-grid and healthcare reporting for confirmed updates.
-                - Review the Pulaski County warning against local continuity procedures.
+                ## Recommended Actions (Prioritized)
+                1. IMMEDIATE: Validate the cited vulnerability against applicable infrastructure.
+                2. SHORT-TERM: Monitor the Texas power-grid and healthcare reporting for confirmed updates.
+                3. MONITORING: Review the Pulaski County warning against local continuity procedures.
+
+                **Scope note:** This summarizes external OSINT and regional conditions, not the Internal Asset Risk Brief or internal asset exposure.
                 """, null));
         var command = CreateCommand(
             executive,
@@ -61,14 +61,16 @@ public sealed class GlobalBriefGenerationCommandsTests
 
         Assert.True(result.Success);
         Assert.Equal(result.Brief, dashboard.SavedGlobalBrief);
-        Assert.Contains("U.S. Critical Infrastructure Threat Assessment", result.Brief);
+        Assert.StartsWith("## Executive Global Threat Assessment (BLUF)", result.Brief);
+        Assert.Contains("U.S. Critical Infrastructure Threat Landscape", result.Brief);
         Assert.Contains("Electric/Power Grid", result.Brief);
         Assert.Contains("APT29", result.Brief);
         Assert.Contains("CVE-2026-1234", result.Brief);
-        Assert.Contains("Global Threat Landscape", result.Brief);
+        Assert.Contains("Global Threat Campaigns & Material Disruptions", result.Brief);
         Assert.Contains("Tornado Warning", result.Brief);
         Assert.Contains("U.S. power infrastructure", result.Brief);
-        Assert.Contains("Operational Assessment & Priority Actions", result.Brief);
+        Assert.Contains("Recommended Actions (Prioritized)", result.Brief);
+        Assert.Contains("not the separate Internal Asset Risk Brief", llm.Calls[^1].Messages[0].Content, StringComparison.Ordinal);
         Assert.DoesNotContain("Global CIS Assessment", result.Brief);
         Assert.DoesNotContain("Applied scoring settings", result.Brief);
         Assert.DoesNotContain("Source status and evidence", result.Brief);
@@ -99,27 +101,27 @@ public sealed class GlobalBriefGenerationCommandsTests
             new LlmChatCompletionResult(true,
                 "Mapped reporting describes repeated APT29 activity against the Texas power grid across distinct events.", null),
             new LlmChatCompletionResult(true, """
-                # Global Threat Brief
-
-                ## Executive Summary (BLUF)
+                ## Executive Global Threat Assessment (BLUF)
                 Multiple reports describe APT29 activity targeting the Texas power grid. The material is open-source reporting and does not establish local compromise.
 
-                ## U.S. Critical Infrastructure Threat Assessment
+                ## U.S. Critical Infrastructure Threat Landscape
                 The reporting describes a repeated grid-focused campaign and calls for validation against internal telemetry.
 
-                ## Global Threat Landscape
+                ## Global Threat Campaigns & Material Disruptions
                 No additional global campaign was established by this evidence.
 
-                ## Vulnerability & Exploit Intelligence
+                ## Vulnerability & Exploit Trends
                 The mapped records should be validated against deployed products before patch prioritization.
 
-                ## Local Weather & Perimeter Posture
+                ## Regional Weather & Perimeter Summary
                 No significant local hazards or perimeter incidents were reported.
 
-                ## Operational Assessment & Priority Actions
-                - Validate affected products against the internal inventory.
-                - Monitor for corroborating reporting and technical indicators.
-                - Confirm no related activity in internal telemetry.
+                ## Recommended Actions (Prioritized)
+                1. IMMEDIATE: Validate affected products against the internal inventory.
+                2. SHORT-TERM: Monitor for corroborating reporting and technical indicators.
+                3. MONITORING: Confirm no related activity in internal telemetry.
+
+                **Scope note:** This is the Global Threat Brief, not the Internal Asset Risk Brief.
                 """, null));
         var command = CreateCommand(executive, dashboard, new StubSettingsStore(ActiveSettings(contextWindow: 64_000)), llm);
 
@@ -151,27 +153,27 @@ public sealed class GlobalBriefGenerationCommandsTests
             new LlmChatCompletionResult(true, "digest of third map findings", null),
             new LlmChatCompletionResult(true, "combined cyber digest", null),
             new LlmChatCompletionResult(true, """
-                # Global Threat Brief
-
-                ## Executive Summary (BLUF)
+                ## Executive Global Threat Assessment (BLUF)
                 Multiple reports describe APT29 activity targeting the Texas power grid. This public reporting should be validated against internal telemetry before drawing conclusions about local exposure.
 
-                ## U.S. Critical Infrastructure Threat Assessment
+                ## U.S. Critical Infrastructure Threat Landscape
                 The reports concern electric-grid infrastructure and describe repeated activity across several source records.
 
-                ## Global Threat Landscape
+                ## Global Threat Campaigns & Material Disruptions
                 No additional global campaign was established in the available evidence.
 
-                ## Vulnerability & Exploit Intelligence
+                ## Vulnerability & Exploit Trends
                 Validate products and vulnerabilities cited in the source reports against the internal inventory.
 
-                ## Local Weather & Perimeter Posture
+                ## Regional Weather & Perimeter Summary
                 No significant local hazards or perimeter incidents were reported.
 
-                ## Operational Assessment & Priority Actions
-                - Validate the reported products against internal assets.
-                - Monitor for corroborating reporting and technical indicators.
-                - Review internal telemetry for related activity.
+                ## Recommended Actions (Prioritized)
+                1. IMMEDIATE: Validate the reported products against internal assets.
+                2. SHORT-TERM: Monitor for corroborating reporting and technical indicators.
+                3. MONITORING: Review internal telemetry for related activity.
+
+                **Scope note:** This is the Global Threat Brief, not the Internal Asset Risk Brief.
                 """, null));
         var command = CreateCommand(
             new StubExecutiveIntelStore(Inputs(articles[0]), articles),
@@ -198,27 +200,27 @@ public sealed class GlobalBriefGenerationCommandsTests
             new LlmChatCompletionResult(true, "APT29 targets the Texas power grid.", null),
             new LlmChatCompletionResult(false, null, "The model endpoint returned an empty response."),
             new LlmChatCompletionResult(true, """
-                # Global Threat Brief
-
-                ## Executive Summary (BLUF)
+                ## Executive Global Threat Assessment (BLUF)
                 Reporting describes APT29 activity targeting the Texas power grid. This public reporting does not establish local compromise.
 
-                ## U.S. Critical Infrastructure Threat Assessment
+                ## U.S. Critical Infrastructure Threat Landscape
                 The reporting concerns electric-grid infrastructure and should be validated against internal telemetry.
 
-                ## Global Threat Landscape
+                ## Global Threat Campaigns & Material Disruptions
                 No additional global campaign was established by the available evidence.
 
-                ## Vulnerability & Exploit Intelligence
+                ## Vulnerability & Exploit Trends
                 Validate products and vulnerabilities cited in the source reporting against the internal inventory.
 
-                ## Local Weather & Perimeter Posture
+                ## Regional Weather & Perimeter Summary
                 No significant local hazards or perimeter incidents were reported.
 
-                ## Operational Assessment & Priority Actions
-                - Validate the reported products against internal assets.
-                - Monitor for corroborating reporting.
-                - Check internal telemetry for related activity.
+                ## Recommended Actions (Prioritized)
+                1. IMMEDIATE: Validate the reported products against internal assets.
+                2. SHORT-TERM: Monitor for corroborating reporting.
+                3. MONITORING: Check internal telemetry for related activity.
+
+                **Scope note:** This is the Global Threat Brief, not the Internal Asset Risk Brief.
                 """, null));
         var command = CreateCommand(
             new StubExecutiveIntelStore(Inputs(article), [article]), dashboard,
@@ -232,7 +234,7 @@ public sealed class GlobalBriefGenerationCommandsTests
         Assert.Equal(llm.Calls[1].Messages[1].Content, llm.Calls[2].Messages[1].Content);
         Assert.Contains(progress, item => item.Stage == "synthesizing"
             && item.Message.Contains("retrying report synthesis", StringComparison.OrdinalIgnoreCase));
-        Assert.Contains("Global Threat Brief", result.Brief);
+        Assert.StartsWith("## Executive Global Threat Assessment (BLUF)", result.Brief);
         Assert.Equal(3, llm.Calls.Count);
     }
 
@@ -338,27 +340,27 @@ public sealed class GlobalBriefGenerationCommandsTests
             new LlmChatCompletionResult(true,
                 "The evidence describes repeated APT29 activity targeting power-grid infrastructure.", null),
             new LlmChatCompletionResult(true, """
-                # Global Threat Brief
-
-                ## Executive Summary (BLUF)
+                ## Executive Global Threat Assessment (BLUF)
                 Reporting describes a repeated APT29 campaign targeting power-grid infrastructure. The available evidence is open-source reporting and does not establish local compromise.
 
-                ## U.S. Critical Infrastructure Threat Assessment
+                ## U.S. Critical Infrastructure Threat Landscape
                 The reports describe activity against electric infrastructure and should be validated against internal telemetry.
 
-                ## Global Threat Landscape
+                ## Global Threat Campaigns & Material Disruptions
                 No additional global campaign was established by the mapped reporting.
 
-                ## Vulnerability & Exploit Intelligence
+                ## Vulnerability & Exploit Trends
                 Validate products and vulnerabilities cited in the source reporting before prioritization.
 
-                ## Local Weather & Perimeter Posture
+                ## Regional Weather & Perimeter Summary
                 No significant local hazards or perimeter incidents were reported.
 
-                ## Operational Assessment & Priority Actions
-                - Validate affected products against the asset inventory.
-                - Monitor for corroborating reports.
-                - Check internal telemetry for related activity.
+                ## Recommended Actions (Prioritized)
+                1. IMMEDIATE: Validate affected products against the asset inventory.
+                2. SHORT-TERM: Monitor for corroborating reports.
+                3. MONITORING: Check internal telemetry for related activity.
+
+                **Scope note:** This is the Global Threat Brief, not the Internal Asset Risk Brief.
                 """, null));
         var command = CreateCommand(
             new StubExecutiveIntelStore(Inputs(articles[0]), articles), dashboard,
