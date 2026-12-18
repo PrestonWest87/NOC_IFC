@@ -4,18 +4,24 @@ namespace NocIfc.Application.Features.Identity;
 
 public static class RoleAccessPolicy
 {
-    private static readonly HashSet<string> ElevatedActions = new(StringComparer.Ordinal)
+    // Holding any of these makes a role (and its users) manageable only by full administrators.
+    private static readonly HashSet<string> ElevatedPermissions = new(StringComparer.Ordinal)
     {
-        "Action: Manage Users",
-        "Action: Manage Roles",
-        "Action: Review Account Recovery Requests",
-        "Action: Approve Recovery Email Changes",
+        EffectiveAccess.SystemAdmin,
+        "identity.users.manage",
+        "identity.roles.manage",
+        "identity.roles.delete",
+        "identity.recovery.review",
+        "identity.recovery-email.approve",
     };
 
-    public static bool IsAdministratorRole(string? name) =>
-        string.Equals(name, "admin", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(name, "administrator", StringComparison.OrdinalIgnoreCase);
+    // Roles DatabaseSeeder recreates on every start; deleting them would only be undone at the next restart.
+    public static readonly IReadOnlySet<string> BuiltInRoleNames =
+        new HashSet<string>(["admin", "analyst", "viewer", "user-admin"], StringComparer.Ordinal);
+
+    public static bool GrantsSystemAdmin(RoleDefinition? role) =>
+        role is not null && role.Permissions.Contains(EffectiveAccess.SystemAdmin, StringComparer.Ordinal);
 
     public static bool IsElevatedRole(RoleDefinition? role) =>
-        role is not null && role.AllowedActions.Any(ElevatedActions.Contains);
+        role is not null && role.Permissions.Any(ElevatedPermissions.Contains);
 }

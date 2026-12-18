@@ -26,8 +26,8 @@ export function ReportingPage() {
 function Reporting({ tabs }: { tabs: PageTab<TabId>[] }) {
   const { user } = useAuth();
   const [tab, setTab] = useTabParam(tabs);
-  const canGenerate = hasActionPermission(user, "Action: Generate Reports");
-  const canDispatch = hasActionPermission(user, "Action: Dispatch Exec Report");
+  const canGenerate = hasActionPermission(user, "reports.generate");
+  const canDispatch = hasActionPermission(user, "reports.dispatch");
   return (
     <PageShell title="Reporting & Briefings" tabs={tabs} activeTab={tab} onTabChange={setTab}>
       {tab === "daily" && <DailyFusionTab canGenerate={canGenerate} canDispatch={canDispatch} />}

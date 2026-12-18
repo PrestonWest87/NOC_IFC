@@ -1,3 +1,4 @@
+using NocIfc.Tests;
 using NocIfc.Domain.Identity;
 using NocIfc.Application.Abstractions.Settings;
 using NocIfc.Application.Features.Settings;
@@ -59,7 +60,7 @@ public sealed class SqliteDangerZoneStoreTests
             }
 
             var commands = new DangerZoneCommands(new SqliteDangerZoneStore(connections));
-            await commands.ClearTablesAsync(["MonitoredLocation", "Article", "NotAllowed"], new AuthenticatedUser(1, "admin", "admin", [], [], []), CancellationToken.None);
+            await commands.ClearTablesAsync(["MonitoredLocation", "Article", "NotAllowed"], TestIdentity.User(1, "admin", "admin", [], [], []), CancellationToken.None);
             Assert.Equal(0, await CountAsync(connections, "monitored_locations"));
             Assert.Equal(0, await CountAsync(connections, "monitored_location_contacts"));
             Assert.Equal(0, await CountAsync(connections, "articles"));

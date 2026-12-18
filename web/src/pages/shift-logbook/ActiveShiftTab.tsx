@@ -89,7 +89,7 @@ function Composer({ isAdmin, canDraft }: { isAdmin: boolean; canDraft: boolean }
   const roles = useLogRoles();
   const [shift, setShift] = useState(() => [...SHIFTS, "No Shift"].includes(user?.default_shift ?? "") ? user!.default_shift! : "No Shift");
   const [date, setDate] = useState(chicagoDateString);
-  const [role, setRole] = useState(user?.role ?? "analyst");
+  const [role, setRole] = useState(user?.roles?.[0] ?? "");
   const [content, setContent] = useState("");
 
   const append = (text: string) => setContent(current => (current.trim() ? `${current.trimEnd()}\n\n` : "") + text);
@@ -133,10 +133,10 @@ function Composer({ isAdmin, canDraft }: { isAdmin: boolean; canDraft: boolean }
               <Input type="date" value={date} max={chicagoDateString()} onChange={e => setDate(e.target.value)} required />
             </Field>
           )}
-          {isAdmin && (
+          {(isAdmin || (user?.roles?.length ?? 0) > 1) && (
             <Field label="Log as role">
               <Select value={role} onChange={e => setRole(e.target.value)}>
-                {(roles.data ?? [role]).map(option => <option key={option}>{option}</option>)}
+                {((isAdmin ? roles.data : user?.roles) ?? [role]).map(option => <option key={option}>{option}</option>)}
               </Select>
             </Field>
           )}
@@ -167,8 +167,8 @@ function HandoffPanel({ isAdmin }: { isAdmin: boolean }) {
 
   const generate = useMutation({
     mutationFn: () => api.post<SummaryResponse>("/logbook/generate-summary", {
-      // End of day covers the caller's own role; the server pins non-administrators to their role regardless.
-      role_filter: scope === "fullday" ? user?.role ?? "analyst" : role,
+      // End of day covers the caller's own role; the server pins non-administrators to one of their roles regardless.
+      role_filter: scope === "fullday" ? user?.roles?.[0] ?? "" : role,
       shift_period: shift,
       timeframe: scope,
       timeframe_label: SCOPE_LABEL[scope](shift),

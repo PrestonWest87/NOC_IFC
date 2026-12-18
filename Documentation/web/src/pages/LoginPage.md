@@ -12,7 +12,7 @@ The page renders inside [`AuthLayout`](../components/AuthLayout.md), the shared 
 
 1. The username field is focused on load; fields use `autocomplete="username"` and `current-password` for password managers.
 2. Submitting calls `login(username, password)` from `AuthContext`.
-3. On success, navigates to `homePath(user)`: the first page in `user.allowed_pages`, or `/`.
+3. On success, navigates to `homePath(user)`: the first navigation route whose page permission the user holds, or `/account` when none.
 4. On failure, shows an inline danger `Notice`: "Invalid credentials" for a 401, otherwise `getApiErrorMessage`. A form error stays inline next to the fields rather than as a toast.
 
 ## Password-reset request

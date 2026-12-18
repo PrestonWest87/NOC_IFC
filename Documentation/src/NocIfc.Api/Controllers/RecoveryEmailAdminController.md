@@ -4,7 +4,7 @@
 
 ## Route and permissions
 
-Route base: `/api/v1/user-admin/email-change-requests`. Class policy requires Settings & Admin plus Users & Roles; list and decision actions also require `Action: Approve Recovery Email Changes`.
+Route base: `/api/v1/user-admin/email-change-requests`. Class policy requires Settings & Admin plus Users & Roles; list and decision actions also require `identity.recovery-email.approve`.
 
 `GET` returns the pending recovery-email review queue through `RecoveryEmailRequestResponse`. `POST /{requestId}/decision` requires an authenticated reviewer, explicit `approve`, and reason <=1,000 characters, then delegates account state, self-review, uniqueness, and token checks to `RecoveryEmailCommands`.
 

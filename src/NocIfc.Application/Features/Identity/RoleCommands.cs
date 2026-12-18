@@ -5,15 +5,15 @@ namespace NocIfc.Application.Features.Identity;
 
 public sealed record RoleDefinitionInput(
     string? Name,
-    IReadOnlyList<string?>? AllowedPages,
-    IReadOnlyList<string?>? AllowedActions,
-    IReadOnlyList<string?>? AllowedSiteTypes);
+    IReadOnlyList<string?>? Permissions,
+    IReadOnlyList<string?>? SiteTypes);
 
-public sealed class RoleCommandException(string message, int statusCode = 400, bool permissionDenied = false)
+public sealed class RoleCommandException(string message, int statusCode = 400, bool permissionDenied = false, string? permission = null)
     : Exception(message)
 {
     public int StatusCode { get; } = statusCode;
     public bool PermissionDenied { get; } = permissionDenied;
+    public string? Permission { get; } = permission;
 }
 
 public sealed class RoleCommands(
@@ -29,10 +29,10 @@ public sealed class RoleCommands(
         ArgumentNullException.ThrowIfNull(actor);
         var role = Prepare(input);
         EnsureDelegation(actor, role);
-        ValidatePagesAndActions(role);
+        ValidatePermissions(role);
         var validSiteTypes = await siteTypes.ExecuteAsync(cancellationToken);
-        ValidateSiteTypes(role.AllowedSiteTypes, validSiteTypes);
-        return await writer.CreateAsync(role, cancellationToken);
+        ValidateSiteTypes(role.SiteTypes, validSiteTypes);
+        return await writer.CreateAsync(role, actor.Id, cancellationToken);
     }
 
     public async Task<bool> UpdateAsync(
@@ -43,10 +43,6 @@ public sealed class RoleCommands(
     {
         ArgumentNullException.ThrowIfNull(actor);
         ValidateNameShape(input.Name);
-        if (RoleAccessPolicy.IsAdministratorRole(routeName))
-        {
-            throw new RoleCommandException("The built-in administrator role cannot be edited.");
-        }
         if (!string.Equals(routeName, input.Name, StringComparison.Ordinal))
         {
             throw new RoleCommandException("Role names cannot be changed here.");
@@ -61,10 +57,48 @@ public sealed class RoleCommands(
             return false;
         }
 
-        ValidatePagesAndActions(role, current);
+        if (!actor.IsAdministrator && RoleAccessPolicy.GrantsSystemAdmin(current))
+        {
+            throw new RoleCommandException(
+                "Only a full administrator can edit a role with full administrative access.", 403, permissionDenied: true);
+        }
+
+        ValidatePermissions(role, current);
         var validSiteTypes = await siteTypes.ExecuteAsync(cancellationToken);
-        ValidateSiteTypes(role.AllowedSiteTypes, validSiteTypes, current.AllowedSiteTypes);
-        return await writer.UpdateAsync(role, cancellationToken);
+        ValidateSiteTypes(role.SiteTypes, validSiteTypes, current.SiteTypes);
+        return await writer.UpdateAsync(role, actor.Id, cancellationToken);
+    }
+
+    // Deletes a custom role only when nothing references it, so no user's access changes silently.
+    public async Task<bool> DeleteAsync(AuthenticatedUser actor, string name, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        if (RoleAccessPolicy.BuiltInRoleNames.Contains(name))
+        {
+            throw new RoleCommandException("Built-in roles are recreated at startup and cannot be deleted.");
+        }
+        var current = (await roles.GetAllAsync(cancellationToken))
+            .FirstOrDefault(existing => string.Equals(existing.Name, name, StringComparison.Ordinal));
+        if (current is null)
+        {
+            return false;
+        }
+        if (!actor.IsAdministrator && RoleAccessPolicy.GrantsSystemAdmin(current))
+        {
+            throw new RoleCommandException(
+                "Only a full administrator can delete a role with full administrative access.", 403, permissionDenied: true,
+                permission: EffectiveAccess.SystemAdmin);
+        }
+
+        var result = await writer.DeleteAsync(name, actor.Id, cancellationToken);
+        return result.Status switch
+        {
+            RoleDeleteStatus.Deleted => true,
+            RoleDeleteStatus.InUse => throw new RoleCommandException(
+                $"Role '{name}' is still assigned to {result.AssignedUsers} user(s) and named by {result.PendingInvitations} pending invitation(s). Reassign or revoke them first.",
+                409),
+            _ => false,
+        };
     }
 
     private static RoleDefinition Prepare(RoleDefinitionInput input)
@@ -80,9 +114,8 @@ public sealed class RoleCommands(
         return new RoleDefinition(
             0,
             name,
-            Normalize(input.AllowedPages),
-            Normalize(input.AllowedActions),
-            Normalize(input.AllowedSiteTypes));
+            Normalize(input.Permissions),
+            Normalize(input.SiteTypes));
     }
 
     private static void ValidateNameShape(string? name)
@@ -112,34 +145,27 @@ public sealed class RoleCommands(
             return;
         }
 
-        if (!role.AllowedPages.All(actor.AllowedPages.Contains))
+        if (!role.Permissions.All(actor.Access.Has))
         {
             throw new RoleCommandException(
-                "You cannot grant pages that your own role does not have.", 403, permissionDenied: true);
+                "You cannot grant permissions that your own roles do not have.", 403, permissionDenied: true);
         }
-        if (!role.AllowedActions.All(actor.AllowedActions.Contains))
-        {
-            throw new RoleCommandException(
-                "You cannot grant actions or tabs that your own role does not have.", 403, permissionDenied: true);
-        }
-        if (!role.AllowedSiteTypes.All(actor.AllowedSiteTypes.Contains))
+        if (!role.SiteTypes.All(actor.Access.CanAccessSiteType))
         {
             throw new RoleCommandException(
                 "You cannot grant site types that your own role does not have.", 403, permissionDenied: true);
         }
     }
 
-    private static void ValidatePagesAndActions(RoleDefinition role, RoleDefinition? existing = null)
+    // Unknown IDs the role already stores (for example from a newer backup) are preserved; only
+    // newly added IDs must exist in the catalog.
+    private static void ValidatePermissions(RoleDefinition role, RoleDefinition? existing = null)
     {
-        var existingPages = existing?.AllowedPages.ToHashSet(StringComparer.Ordinal) ?? [];
-        var existingActions = existing?.AllowedActions.ToHashSet(StringComparer.Ordinal) ?? [];
-        if (role.AllowedPages.Any(value => !PermissionCatalog.ContainsPage(value) && !existingPages.Contains(value)))
+        var existingPermissions = existing?.Permissions.ToHashSet(StringComparer.Ordinal) ?? [];
+        var unknown = role.Permissions.FirstOrDefault(value => !PermissionCatalog.ContainsId(value) && !existingPermissions.Contains(value));
+        if (unknown is not null)
         {
-            throw new RoleCommandException("Role contains an unknown page permission.");
-        }
-        if (role.AllowedActions.Any(value => !PermissionCatalog.ContainsGrant(value) && !existingActions.Contains(value)))
-        {
-            throw new RoleCommandException("Role contains an unknown action or tab permission.");
+            throw new RoleCommandException($"Role contains an unknown permission: {unknown}");
         }
     }
 

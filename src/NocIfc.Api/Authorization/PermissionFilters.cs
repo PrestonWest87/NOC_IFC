@@ -6,64 +6,27 @@ using NocIfc.Domain.Identity;
 
 namespace NocIfc.Api.Authorization;
 
-[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true, Inherited = true)]
-public abstract class RequirePermissionAttribute : Attribute, IAuthorizationFilter
+// HTTP adapter over EffectiveAccess: the request is allowed when the user holds any listed permission
+// ID. IDs are validated against the catalog at startup; denials keep the session (403) and are logged.
+public abstract class PermissionFilterAttribute : Attribute, IAuthorizationFilter
 {
-    private readonly string _permission;
+    private readonly string[] _permissions;
     private readonly string _scope;
 
-    protected RequirePermissionAttribute(string permission, string scope)
-    {
-        var isKnown = scope == "page"
-            ? PermissionCatalog.ContainsPage(permission)
-            : PermissionCatalog.ContainsGrant(permission);
-        if (!isKnown)
-        {
-            throw new ArgumentException($"Unknown {scope} permission: {permission}", nameof(permission));
-        }
-
-        _permission = permission;
-        _scope = scope;
-    }
-
-    public void OnAuthorization(AuthorizationFilterContext context)
-    {
-        var user = AuthenticatedUserContext.GetUser(context.HttpContext);
-        if (user is null)
-        {
-            context.Result = PermissionResponses.Unauthenticated();
-            return;
-        }
-
-        var grants = _scope == "page" ? user.AllowedPages : user.AllowedActions;
-        if (!user.IsAdministrator && !grants.Contains(_permission, StringComparer.Ordinal))
-        {
-            context.Result = PermissionResponses.Denied(_permission, _scope);
-        }
-    }
-}
-
-public sealed class RequirePageAttribute(string permission) : RequirePermissionAttribute(permission, "page")
-{
-}
-
-[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = false, Inherited = true)]
-public sealed class RequireAnyPageAttribute : Attribute, IAuthorizationFilter
-{
-    private readonly string[] _permissions;
-
-    public RequireAnyPageAttribute(params string[] permissions)
+    protected PermissionFilterAttribute(string scope, string[] permissions)
     {
         if (permissions.Length == 0)
         {
-            throw new ArgumentException("At least one page permission is required.", nameof(permissions));
+            throw new ArgumentException("At least one permission is required.", nameof(permissions));
         }
-        var unknown = permissions.FirstOrDefault(permission => !PermissionCatalog.ContainsPage(permission));
+        var unknown = permissions.FirstOrDefault(permission =>
+            !PermissionCatalog.ContainsId(permission) || scope == "page" != PermissionCatalog.IsPage(permission));
         if (unknown is not null)
         {
-            throw new ArgumentException($"Unknown page permission: {unknown}", nameof(permissions));
+            throw new ArgumentException($"Unknown {scope} permission: {unknown}", nameof(permissions));
         }
         _permissions = permissions;
+        _scope = scope == "action" && permissions.All(permission => PermissionCatalog.KindFor(permission) == "tab") ? "tab" : scope;
     }
 
     public void OnAuthorization(AuthorizationFilterContext context)
@@ -73,66 +36,25 @@ public sealed class RequireAnyPageAttribute : Attribute, IAuthorizationFilter
         {
             context.Result = PermissionResponses.Unauthenticated();
         }
-        else if (!user.IsAdministrator && !_permissions.Any(permission => user.AllowedPages.Contains(permission, StringComparer.Ordinal)))
+        else if (!user.Access.HasAny(_permissions))
         {
-            context.Result = PermissionResponses.Denied(string.Join(" or ", _permissions), "page");
-        }
-    }
-}
-
-public sealed class RequireActionAttribute(string permission) : RequirePermissionAttribute(permission, "action")
-{
-}
-
-[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = false, Inherited = true)]
-public sealed class RequireAnyActionAttribute : Attribute, IAuthorizationFilter
-{
-    private readonly string[] _permissions;
-
-    public RequireAnyActionAttribute(params string[] permissions)
-    {
-        if (permissions.Length == 0)
-        {
-            throw new ArgumentException("At least one action permission is required.", nameof(permissions));
-        }
-        var unknown = permissions.FirstOrDefault(permission => !PermissionCatalog.ContainsGrant(permission));
-        if (unknown is not null)
-        {
-            throw new ArgumentException($"Unknown action permission: {unknown}", nameof(permissions));
-        }
-        _permissions = permissions;
-    }
-
-    public void OnAuthorization(AuthorizationFilterContext context)
-    {
-        var user = AuthenticatedUserContext.GetUser(context.HttpContext);
-        if (user is null)
-        {
-            context.Result = PermissionResponses.Unauthenticated();
-        }
-        else if (!user.IsAdministrator && !_permissions.Any(permission => user.AllowedActions.Contains(permission, StringComparer.Ordinal)))
-        {
-            context.Result = PermissionResponses.Denied(string.Join(" or ", _permissions), "tab");
+            PermissionResponses.LogDenied(context.HttpContext, user, _permissions, $"{context.HttpContext.Request.Method} {context.HttpContext.Request.Path}");
+            context.Result = PermissionResponses.Denied(_permissions, _scope);
         }
     }
 }
 
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true, Inherited = true)]
-public sealed class RequireAdministratorAttribute : Attribute, IAuthorizationFilter
-{
-    public void OnAuthorization(AuthorizationFilterContext context)
-    {
-        var user = AuthenticatedUserContext.GetUser(context.HttpContext);
-        if (user is null)
-        {
-            context.Result = PermissionResponses.Unauthenticated();
-        }
-        else if (!user.IsAdministrator)
-        {
-            context.Result = PermissionResponses.Denied("Administrator", "role");
-        }
-    }
-}
+public sealed class RequirePageAttribute(string permission) : PermissionFilterAttribute("page", [permission]);
+
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = false, Inherited = true)]
+public sealed class RequireAnyPageAttribute(params string[] permissions) : PermissionFilterAttribute("page", permissions);
+
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true, Inherited = true)]
+public sealed class RequireActionAttribute(string permission) : PermissionFilterAttribute("action", [permission]);
+
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = false, Inherited = true)]
+public sealed class RequireAnyActionAttribute(params string[] permissions) : PermissionFilterAttribute("action", permissions);
 
 internal static class PermissionResponses
 {
@@ -144,14 +66,17 @@ internal static class PermissionResponses
         StatusCode = StatusCodes.Status401Unauthorized,
     };
 
-    public static ObjectResult Denied(string permission, string scope)
+    public static ObjectResult Denied(string permission, string scope) => Denied([permission], scope);
+
+    public static ObjectResult Denied(IReadOnlyList<string> permissions, string scope)
     {
+        var permission = string.Join(" or ", permissions);
+        var label = string.Join(" or ", permissions.Select(PermissionCatalog.LabelFor));
         var message = scope switch
         {
-            "role" => "Administrator role required",
-            "page" => $"Missing page permission: {permission}",
-            "tab" => $"Missing tab permission: {permission}",
-            _ => $"Missing permission: {permission}",
+            "page" => $"Missing page permission: {label}",
+            "tab" => $"Missing tab permission: {label}",
+            _ => $"Missing permission: {label}",
         };
         return new ObjectResult(new
         {
@@ -160,6 +85,7 @@ internal static class PermissionResponses
                 code = "permission_denied",
                 scope,
                 permission,
+                label,
                 message,
             },
         })
@@ -167,4 +93,10 @@ internal static class PermissionResponses
             StatusCode = StatusCodes.Status403Forbidden,
         };
     }
+
+    // FR-022: denials go to the application log only, never to the audit table.
+    public static void LogDenied(HttpContext context, AuthenticatedUser user, IReadOnlyList<string> permissions, string target) =>
+        context.RequestServices?.GetService<ILoggerFactory>()?.CreateLogger("NocIfc.Authorization")
+            .LogWarning("Authorization denied: user {UserId} ({Username}) lacks {Permission} for {Target}.",
+                user.Id, user.Username, string.Join(" or ", permissions), target);
 }

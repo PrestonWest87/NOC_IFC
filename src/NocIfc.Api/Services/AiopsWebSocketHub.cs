@@ -28,13 +28,11 @@ public sealed class AiopsWebSocketHub(
     public int Count => _clients.Count;
 
     public static bool HasBoardAccess(AuthenticatedUser? user) =>
-        user is not null && (user.IsAdministrator
-            || user.AllowedPages.Contains("AIOps RCA", StringComparer.Ordinal)
-            && user.AllowedActions.Contains("Tab: AIOps RCA -> Active Board", StringComparer.Ordinal));
+        user is not null && user.Access.Has("page.aiops-rca") && user.Access.Has("tab.aiops-rca.board");
 
     public static string? RequiredCommandAction(string? messageType) => messageType switch
     {
-        "INVESTIGATING_UPDATE" or "RCA_UPDATE" => "Action: Dispatch RCA Tickets",
+        "INVESTIGATING_UPDATE" or "RCA_UPDATE" => "aiops.tickets.dispatch",
         _ => null,
     };
 
@@ -69,6 +67,11 @@ public sealed class AiopsWebSocketHub(
 
             if (!HasBoardAccess(user))
             {
+                if (user is not null)
+                {
+                    logger.LogWarning("Authorization denied: user {UserId} ({Username}) lacks {Permission} for {Target}.",
+                        user.Id, user.Username, "page.aiops-rca and tab.aiops-rca.board", "WebSocket /ws connect");
+                }
                 await CloseUnregisteredAsync(socket, WebSocketCloseStatus.PolicyViolation,
                     "AIOps Active Board permission required");
                 return;
@@ -301,8 +304,10 @@ public sealed class AiopsWebSocketHub(
                     ? typeValue.GetString()
                     : null;
             var requiredAction = RequiredCommandAction(messageType);
-            if (requiredAction is null || !HasAction(client.User, requiredAction))
+            if (requiredAction is null || !client.User.Access.Has(requiredAction))
             {
+                logger.LogWarning("Authorization denied: user {UserId} ({Username}) lacks {Permission} for {Target}.",
+                    client.User.Id, client.User.Username, requiredAction ?? "a known command", $"WebSocket message {messageType ?? "(none)"}");
                 if (!await SendAsync(client, new
                 {
                     type = "error",
@@ -479,9 +484,6 @@ public sealed class AiopsWebSocketHub(
         var sessions = scope.ServiceProvider.GetRequiredService<IUserSessionResolver>();
         return await sessions.ResolveAsync(token, cancellationToken);
     }
-
-    private static bool HasAction(AuthenticatedUser user, string action) =>
-        user.IsAdministrator || user.AllowedActions.Contains(action, StringComparer.Ordinal);
 
     private async Task<string?> ReceiveTextAsync(WebSocket socket, CancellationToken cancellationToken)
     {

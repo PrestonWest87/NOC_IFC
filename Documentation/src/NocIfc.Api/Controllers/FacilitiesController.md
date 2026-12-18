@@ -6,11 +6,11 @@
 
 ### `FacilitiesController` — `/api/v1/settings`
 
-Class requires Settings & Admin page. `GET /facilities` additionally requires `Tab: Settings -> Facility Locations`; it passes the authenticated user to `FacilityDirectoryCommands.GetLocationsAsync`, which filters sites by the user's allowed site types, then maps to `MonitoredLocationResponse`.
+Class requires Settings & Admin page. `GET /facilities` additionally requires `tab.admin.facilities`; it passes the authenticated user to `FacilityDirectoryCommands.GetLocationsAsync`, which filters sites by the user's allowed site types, then maps to `MonitoredLocationResponse`.
 
 ### `FacilitiesAdminController` — `/api/v1/admin`
 
-Every action has `RequireAdministrator`:
+Every action requires `settings.facilities.manage`:
 
 - `GET /location` returns full administrator facility rows.
 - `GET /location/{locationId}/contacts` returns contact rows or 404 for missing site.

@@ -1,96 +1,111 @@
-/** Mirror backend tab grant keys to each React workspace's internal tab value. */
+/** Map backend tab permission IDs to each React workspace's internal tab value. */
 export const TAB_PERMISSION_MAP: Record<string, Record<string, string>> = {
   dashboard: {
-    "Tab: Dashboards -> Operational": "0",
-    "Tab: Dashboards -> Global Risk": "1",
-    "Tab: Dashboards -> Internal Risk": "2",
-    "Tab: Dashboards -> Unified Brief": "3",
+    "tab.dashboards.operational": "0",
+    "tab.dashboards.global-risk": "1",
+    "tab.dashboards.internal-risk": "2",
+    "tab.dashboards.unified-brief": "3",
   },
   threatTelemetry: {
-    "Tab: Threat Telemetry -> RSS Triage": "0",
-    "Tab: Threat Telemetry -> CISA KEV": "1",
-    "Tab: Threat Telemetry -> Cloud Services": "2",
-    "Tab: Threat Telemetry -> Perimeter Crime": "3",
+    "tab.threat-telemetry.rss": "0",
+    "tab.threat-telemetry.cisa-kev": "1",
+    "tab.threat-telemetry.cloud": "2",
+    "tab.threat-telemetry.crime": "3",
   },
   regionalGrid: {
-    "Tab: Regional Grid -> Geospatial Map": "geospatial",
-    "Tab: Regional Grid -> Executive Dash": "executive",
-    "Tab: Regional Grid -> Hazard Analytics": "hazard",
-    "Tab: Regional Grid -> Location Matrix": "matrix",
-    "Tab: Regional Grid -> Weather Alerts Log": "alerts",
-    "Tab: Regional Grid -> Atmos Weather": "atmos",
+    "tab.regional-grid.geospatial": "geospatial",
+    "tab.regional-grid.executive": "executive",
+    "tab.regional-grid.hazard": "hazard",
+    "tab.regional-grid.matrix": "matrix",
+    "tab.regional-grid.alerts": "alerts",
+    "tab.regional-grid.atmos": "atmos",
   },
   threatHunting: {
-    "Tab: Threat Hunting -> Global IOC Matrix": "ioc",
-    "Tab: Threat Hunting -> Deep Hunt Builder": "hunt",
-    "Tab: Reporting -> Elastic SIEM Report": "siem",
+    "tab.threat-hunting.ioc": "ioc",
+    "tab.threat-hunting.hunt": "hunt",
+    "tab.threat-hunting.siem": "siem",
   },
   aiopsRca: {
-    "Tab: AIOps RCA -> Active Board": "0",
-    "Tab: AIOps RCA -> Predictive Analytics": "1",
-    "Tab: AIOps RCA -> Global Correlation": "2",
+    "tab.aiops-rca.board": "0",
+    "tab.aiops-rca.predictive": "1",
+    "tab.aiops-rca.correlation": "2",
   },
   shiftLogbook: {
-    "Tab: Shift Log -> Active Shift": "active",
-    "Tab: Shift Log -> History": "history",
+    "tab.shift-logbook.active": "active",
+    "tab.shift-logbook.history": "history",
   },
   reporting: {
-    "Tab: Reporting -> Daily Fusion": "daily",
-    "Tab: Reporting -> Report Builder": "builder",
-    "Tab: Reporting -> Shared Library": "library",
+    "tab.reporting.daily-fusion": "daily",
+    "tab.reporting.builder": "builder",
+    "tab.reporting.library": "library",
   },
   settings: {
-    "Tab: Settings -> Facility Locations": "facilities",
-    "Tab: Settings -> Email Contacts": "email-contacts",
-    "Tab: Settings -> Network Orders & Circuits": "network-orders",
-    "Tab: Settings -> Internal Assets": "assets",
-    "Tab: Settings -> RSS Sources": "rss",
-    "Tab: Settings -> AI & SMTP": "ai-smtp",
-    "Tab: Settings -> Application Settings": "application",
-    "Tab: Settings -> Users & Roles": "users",
-    "Tab: Settings -> Audit Log": "audit-log",
-    "Tab: Settings -> Backup & Restore": "backup",
-    "Tab: Settings -> Danger Zone": "danger",
+    "tab.admin.facilities": "facilities",
+    "tab.admin.email-contacts": "email-contacts",
+    "tab.admin.network-orders": "network-orders",
+    "tab.admin.assets": "assets",
+    "tab.admin.rss": "rss",
+    "tab.admin.ai-smtp": "ai-smtp",
+    "tab.admin.application": "application",
+    "tab.admin.users": "users",
+    "tab.admin.audit-log": "audit-log",
+    "tab.admin.backup": "backup",
+    "tab.admin.danger": "danger",
+    // Not a catalog tab: the Resource Allocation settings section opens with its area permission.
+    "resources.settings.manage": "resources",
   },
   keywordAnalysis: {},
 };
 
-/** Minimal user fields consumed by frontend page/tab visibility checks. */
+/** Page labels (as used in routes, titles, and audit records) mapped to their permission IDs. */
+export const PAGE_PERMISSION_IDS: Record<string, string> = {
+  "Global Dashboards": "page.dashboards",
+  "Threat Telemetry": "page.threat-telemetry",
+  "Regional Grid": "page.regional-grid",
+  "Threat Hunting & IOCs": "page.threat-hunting",
+  "AIOps RCA": "page.aiops-rca",
+  "Shift Logbook": "page.shift-logbook",
+  "Reporting & Briefings": "page.reporting",
+  "Operational Email": "page.operational-email",
+  "Resource Allocation": "page.resources",
+  "Settings & Admin": "page.admin",
+  "Keyword Analysis": "page.keyword-analysis",
+};
+
+/** Minimal user fields consumed by frontend visibility checks; the server stays authoritative. */
 export interface PermissionUser {
-  role?: string;
-  allowed_pages?: string[];
-  allowed_actions?: string[];
+  roles?: string[];
+  permissions?: string[];
 }
 
-/** Match the backend administrator role-name override. */
+/** Full administrative access is a permission; the server expands it to every permission ID. */
 export function isAdministrator(user: PermissionUser | null | undefined): boolean {
-  return ["admin", "administrator"].includes(String(user?.role || "").toLowerCase());
+  return Boolean(user?.permissions?.includes("system.admin"));
 }
 
-/** Return whether the user has a page grant or the administrator override. */
+/** Return whether the user holds the page permission for a page label (or a page ID). */
 export function hasPagePermission(user: PermissionUser | null | undefined, page: string): boolean {
-  return isAdministrator(user) || Boolean(user?.allowed_pages?.includes(page));
+  return hasActionPermission(user, PAGE_PERMISSION_IDS[page] ?? page);
 }
 
-/** Return whether the user has an action/tab grant or the administrator override. */
-export function hasActionPermission(user: PermissionUser | null | undefined, action: string): boolean {
-  return isAdministrator(user) || Boolean(user?.allowed_actions?.includes(action));
+/** Return whether the user holds a permission ID. */
+export function hasActionPermission(user: PermissionUser | null | undefined, permission: string): boolean {
+  return Boolean(user?.permissions?.includes(permission));
 }
 
-/** Map granted tab strings to the component keys for one workspace. */
+/** Map granted permission IDs to the component keys for one workspace. */
 export function getAllowedTabs(
-  allowedActions: string[] | undefined,
+  permissions: string[] | undefined,
   pageKey: keyof typeof TAB_PERMISSION_MAP
 ): string[] {
   const map = TAB_PERMISSION_MAP[pageKey];
-  if (!allowedActions || allowedActions.length === 0) return [];
+  if (!permissions || permissions.length === 0) return [];
   return Object.entries(map)
-    .filter(([action]) => allowedActions.includes(action))
+    .filter(([permission]) => permissions.includes(permission))
     .map(([, tabKey]) => tabKey);
 }
 
-/** Admin is shown to users with the Settings & Admin page grant and at least one admin section. */
+/** Admin is shown to users with the Settings & Admin page and at least one admin section. */
 export function canOpenAdmin(user: PermissionUser | null | undefined): boolean {
-  return hasPagePermission(user, "Settings & Admin")
-    && (isAdministrator(user) || getAllowedTabs(user?.allowed_actions, "settings").length > 0);
+  return hasPagePermission(user, "Settings & Admin") && getAllowedTabs(user?.permissions, "settings").length > 0;
 }

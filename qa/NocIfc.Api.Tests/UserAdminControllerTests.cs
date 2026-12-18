@@ -1,3 +1,4 @@
+using NocIfc.Tests;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -19,9 +20,9 @@ public sealed class UserAdminControllerTests
     [Fact]
     public async Task RolesControllerReturnsSnakeCaseRoleGrantFields()
     {
-        var user = new AuthenticatedUser(1, "admin", "administrator", [], [], []);
+        var user = TestIdentity.User(1, "admin", "administrator", [], [], []);
         var controller = Controller(
-        [new RoleDefinition(2, "analyst", ["Threat Telemetry"], ["Action: Pin Articles"], ["NOC"])]);
+        [new RoleDefinition(2, "analyst", ["page.threat-telemetry", "threat.articles.pin", "future.permission"], ["NOC"])]);
         var context = new DefaultHttpContext();
         context.Request.Path = "/api/v1/user-admin/roles";
         context.Request.Headers["Authorization"] = "Bearer test-token";
@@ -41,20 +42,22 @@ public sealed class UserAdminControllerTests
 
         Assert.Equal(2, role.GetProperty("id").GetInt32());
         Assert.Equal("analyst", role.GetProperty("name").GetString());
-        Assert.Equal("Threat Telemetry", role.GetProperty("allowed_pages")[0].GetString());
-        Assert.Equal("Action: Pin Articles", role.GetProperty("allowed_actions")[0].GetString());
-        Assert.Equal("NOC", role.GetProperty("allowed_site_types")[0].GetString());
+        Assert.Equal("page.threat-telemetry", role.GetProperty("permissions")[0].GetString());
+        Assert.Equal("threat.articles.pin", role.GetProperty("permissions")[1].GetString());
+        Assert.Equal("NOC", role.GetProperty("site_types")[0].GetString());
+        Assert.Equal("future.permission", Assert.Single(role.GetProperty("unknown_permissions").EnumerateArray()).GetString());
+        Assert.False(role.TryGetProperty("allowed_pages", out _));
     }
 
     [Fact]
     public async Task DelegatedRoleDefinitionsHideAdministratorsButRetainElevatedDefinitions()
     {
-        var user = new AuthenticatedUser(3, "manager", "analyst", [], ["Action: Manage Roles"], []);
+        var user = TestIdentity.User(3, "manager", "analyst", [], ["identity.roles.manage"], []);
         var controller = Controller(
         [
-            new RoleDefinition(1, "admin", [], [], []),
-            new RoleDefinition(2, "user-manager", [], ["Action: Manage Users"], []),
-            new RoleDefinition(3, "analyst", [], [], []),
+            new RoleDefinition(1, "admin", ["system.admin"], []),
+            new RoleDefinition(2, "user-manager", ["identity.users.manage"], []),
+            new RoleDefinition(3, "analyst", [], []),
         ]);
         var context = new DefaultHttpContext();
         context.Request.Path = "/api/v1/user-admin/role-definitions";
@@ -77,7 +80,7 @@ public sealed class UserAdminControllerTests
     [Fact]
     public async Task SiteTypesControllerReturnsMergedCatalog()
     {
-        var user = new AuthenticatedUser(3, "manager", "manager", [], ["Action: Manage Roles"], []);
+        var user = TestIdentity.User(3, "manager", "manager", [], ["identity.roles.manage"], []);
         var controller = Controller([]);
         var context = new DefaultHttpContext();
         context.Request.Path = "/api/v1/user-admin/site-types";
@@ -99,10 +102,10 @@ public sealed class UserAdminControllerTests
     [Fact]
     public async Task UserDirectoryReturnsOnlyTheSanitizedContractFields()
     {
-        var user = new AuthenticatedUser(3, "manager", "manager", [], ["Action: Manage Users"], []);
+        var user = TestIdentity.User(3, "manager", "manager", [], ["identity.users.manage"], []);
         var row = new UserDirectoryEntry(
             8, "alice", "Alice", null, null, "alice@example.com", true, "verified", null,
-            "individual", "analyst", true, null, null, null, false);
+            "individual", ["analyst", "email-sender"], true, null, null, null, false);
         var controller = Controller([], [row]);
         var context = new DefaultHttpContext();
         context.Request.Path = "/api/v1/user-admin/users";
@@ -120,6 +123,7 @@ public sealed class UserAdminControllerTests
 
         Assert.Equal("alice", entry.GetProperty("username").GetString());
         Assert.Equal("verified", entry.GetProperty("email_status").GetString());
+        Assert.Equal(new[] { "analyst", "email-sender" }, entry.GetProperty("roles").EnumerateArray().Select(r => r.GetString()));
         Assert.False(entry.TryGetProperty("password_hash", out _));
         Assert.False(entry.TryGetProperty("session_token", out _));
     }
@@ -127,7 +131,7 @@ public sealed class UserAdminControllerTests
     [Fact]
     public async Task AdministratorCanCreateRoleThroughController()
     {
-        var user = new AuthenticatedUser(1, "admin", "admin", [], [], []);
+        var user = TestIdentity.User(1, "admin", "admin", [], [], []);
         var controller = Controller([]);
         var context = new DefaultHttpContext();
         context.Request.Path = "/api/v1/user-admin/roles";
@@ -142,9 +146,8 @@ public sealed class UserAdminControllerTests
             new RoleDefinitionRequest
             {
                 Name = "regional-operator",
-                AllowedPages = ["Global Dashboards"],
-                AllowedActions = ["Action: Generate Reports"],
-                AllowedSiteTypes = ["NOC"],
+                Permissions = ["page.dashboards", "reports.generate"],
+                SiteTypes = ["NOC"],
             },
             CancellationToken.None);
 
@@ -156,7 +159,7 @@ public sealed class UserAdminControllerTests
     [Fact]
     public async Task AdministratorCanCreateDisplayAccountThroughController()
     {
-        var user = new AuthenticatedUser(1, "admin", "admin", [], [], []);
+        var user = TestIdentity.User(1, "admin", "admin", [], [], []);
         var controller = Controller([]);
         var context = new DefaultHttpContext();
         context.Request.Path = "/api/v1/user-admin/display-accounts";
@@ -187,8 +190,8 @@ public sealed class UserAdminControllerTests
     [Fact]
     public async Task DelegatedRoleEditorCannotEscalateRoleGrants()
     {
-        var user = new AuthenticatedUser(
-            3, "manager", "role-editor", ["Settings & Admin"], ["Action: Manage Roles"], ["NOC"]);
+        var user = TestIdentity.User(
+            3, "manager", "role-editor", ["page.admin"], ["identity.roles.manage"], ["NOC"]);
         var controller = Controller([]);
         var context = new DefaultHttpContext();
         context.Request.Path = "/api/v1/user-admin/roles";
@@ -203,9 +206,8 @@ public sealed class UserAdminControllerTests
             new RoleDefinitionRequest
             {
                 Name = "elevated",
-                AllowedPages = ["Settings & Admin"],
-                AllowedActions = ["Action: Manage Users"],
-                AllowedSiteTypes = ["NOC"],
+                Permissions = ["page.admin", "identity.users.manage"],
+                SiteTypes = ["NOC"],
             },
             CancellationToken.None);
 
@@ -218,10 +220,10 @@ public sealed class UserAdminControllerTests
     [Fact]
     public async Task DelegatedManagerCannotDisableAnAdministratorAccount()
     {
-        var user = new AuthenticatedUser(3, "manager", "manager", [], ["Action: Manage Users"], []);
+        var user = TestIdentity.User(3, "manager", "manager", [], ["identity.users.manage"], []);
         var controller = Controller(
-            [new RoleDefinition(1, "admin", [], [], [])],
-            target: new UserAdminTarget(8, "protected-admin", "admin", "individual", "admin@example.com", true));
+            [new RoleDefinition(1, "admin", ["system.admin"], [])],
+            target: new UserAdminTarget(8, "protected-admin", ["admin"], "individual", "admin@example.com", true));
         var context = new DefaultHttpContext();
         context.Request.Path = "/api/v1/user-admin/users/protected-admin/status";
         context.Request.Headers["Authorization"] = "Bearer test-token";
@@ -241,17 +243,17 @@ public sealed class UserAdminControllerTests
         using var body = JsonDocument.Parse(JsonSerializer.Serialize(result.Value));
         var detail = body.RootElement.GetProperty("detail");
         Assert.Equal("permission_denied", detail.GetProperty("code").GetString());
-        Assert.Equal("role", detail.GetProperty("scope").GetString());
-        Assert.Equal("Administrator", detail.GetProperty("permission").GetString());
+        Assert.Equal("action", detail.GetProperty("scope").GetString());
+        Assert.Equal("system.admin", detail.GetProperty("permission").GetString());
     }
 
     [Fact]
     public async Task DelegatedManagerCannotAssistedResetAnIndividualAccount()
     {
-        var user = new AuthenticatedUser(3, "manager", "manager", [], ["Action: Manage Users"], []);
+        var user = TestIdentity.User(3, "manager", "manager", [], ["identity.users.manage"], []);
         var controller = Controller(
             [],
-            target: new UserAdminTarget(9, "alice", "analyst", "individual", "alice@example.com", true));
+            target: new UserAdminTarget(9, "alice", ["analyst"], "individual", "alice@example.com", true));
         var context = new DefaultHttpContext();
         context.Request.Path = "/api/v1/user-admin/users/alice/administrator-reset";
         context.Request.Headers["Authorization"] = "Bearer test-token";
@@ -268,7 +270,7 @@ public sealed class UserAdminControllerTests
         Assert.Equal(StatusCodes.Status403Forbidden, result.StatusCode);
         using var body = JsonDocument.Parse(JsonSerializer.Serialize(result.Value));
         var detail = body.RootElement.GetProperty("detail");
-        Assert.Equal("Action: Review Account Recovery Requests", detail.GetProperty("permission").GetString());
+        Assert.Equal("identity.recovery.review", detail.GetProperty("permission").GetString());
     }
 
     private static UserAdminController Controller(
@@ -291,9 +293,12 @@ public sealed class UserAdminControllerTests
         public Task<IReadOnlyList<RoleDefinition>> GetAllAsync(CancellationToken cancellationToken) =>
             Task.FromResult(roles);
 
-        public Task<bool> CreateAsync(RoleDefinition role, CancellationToken cancellationToken) => Task.FromResult(true);
+        public Task<bool> CreateAsync(RoleDefinition role, int actorUserId, CancellationToken cancellationToken) => Task.FromResult(true);
 
-        public Task<bool> UpdateAsync(RoleDefinition role, CancellationToken cancellationToken) => Task.FromResult(true);
+        public Task<bool> UpdateAsync(RoleDefinition role, int actorUserId, CancellationToken cancellationToken) => Task.FromResult(true);
+
+        public Task<RoleDeleteResult> DeleteAsync(string name, int actorUserId, CancellationToken cancellationToken) =>
+            Task.FromResult(new RoleDeleteResult(RoleDeleteStatus.Deleted));
     }
 
     private sealed class StubSiteTypeDirectory(IReadOnlyList<string> siteTypes) : ISiteTypeDirectory
@@ -313,7 +318,7 @@ public sealed class UserAdminControllerTests
         public Task<UserAdminTarget?> FindTargetAsync(string username, CancellationToken cancellationToken) =>
             Task.FromResult(target?.Username == username ? target : null);
 
-        public Task<bool> ChangeRoleAsync(UserAdminTarget user, string role, int actorUserId, CancellationToken cancellationToken) =>
+        public Task<bool> ReplaceRolesAsync(UserAdminTarget user, IReadOnlyList<string> roles, int actorUserId, CancellationToken cancellationToken) =>
             Task.FromResult(true);
 
         public Task<bool> SetActiveAsync(UserAdminTarget user, bool isActive, int actorUserId, CancellationToken cancellationToken) =>

@@ -11,7 +11,7 @@ namespace NocIfc.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/dashboard")]
-[RequirePage("Global Dashboards")]
+[RequirePage("page.dashboards")]
 public sealed class DashboardController(
     DashboardQueries dashboard,
     ExecutiveIntelQueries executiveIntel,
@@ -23,13 +23,13 @@ public sealed class DashboardController(
     DashboardBriefGenerationState briefGeneration) : ControllerBase
 {
     [HttpGet("metrics")]
-    [RequireAction("Tab: Dashboards -> Operational")]
+    [RequireAction("tab.dashboards.operational")]
     public async Task<IActionResult> GetMetrics(CancellationToken cancellationToken) =>
         Ok(DashboardMetricsResponse.From(await dashboard.GetMetricsAsync(cancellationToken)));
 
     /// <summary>Hourly history of the four Operational metrics (each hour's highest value), oldest first; 422 outside 1-720 hours.</summary>
     [HttpGet("metric-history")]
-    [RequireAction("Tab: Dashboards -> Operational")]
+    [RequireAction("tab.dashboards.operational")]
     public async Task<IActionResult> GetMetricHistory([FromQuery] int hours = 168, CancellationToken cancellationToken = default)
     {
         try
@@ -43,12 +43,12 @@ public sealed class DashboardController(
     }
 
     [HttpGet("pinned-articles")]
-    [RequireAction("Tab: Dashboards -> Operational")]
+    [RequireAction("tab.dashboards.operational")]
     public async Task<IActionResult> GetPinnedArticles(CancellationToken cancellationToken) =>
         Ok((await articles.GetPinnedAsync(cancellationToken)).Select(ThreatArticleResponse.From).ToArray());
 
     [HttpGet("live-articles")]
-    [RequireAction("Tab: Dashboards -> Operational")]
+    [RequireAction("tab.dashboards.operational")]
     public async Task<IActionResult> GetLiveArticles(
         [FromQuery] int limit = 15,
         CancellationToken cancellationToken = default)
@@ -65,7 +65,7 @@ public sealed class DashboardController(
     }
 
     [HttpGet("hazards")]
-    [RequireAction("Tab: Dashboards -> Operational")]
+    [RequireAction("tab.dashboards.operational")]
     public async Task<IActionResult> GetHazards(
         [FromQuery] int limit = 15,
         CancellationToken cancellationToken = default)
@@ -82,7 +82,7 @@ public sealed class DashboardController(
     }
 
     [HttpGet("threat-trends")]
-    [RequireAction("Tab: Dashboards -> Global Risk")]
+    [RequireAction("tab.dashboards.global-risk")]
     public async Task<IActionResult> GetThreatTrends(
         [FromQuery] int days = 14,
         CancellationToken cancellationToken = default)
@@ -99,12 +99,12 @@ public sealed class DashboardController(
     }
 
     [HttpGet("executive-intel")]
-    [RequireAction("Tab: Dashboards -> Global Risk")]
+    [RequireAction("tab.dashboards.global-risk")]
     public async Task<IActionResult> GetExecutiveIntel(CancellationToken cancellationToken) =>
         Ok(ExecutiveIntelResponse.From(await executiveIntel.GetAsync(cancellationToken)));
 
     [HttpGet("internal-risk")]
-    [RequireAction("Tab: Dashboards -> Internal Risk")]
+    [RequireAction("tab.dashboards.internal-risk")]
     public async Task<IActionResult> GetInternalRisk(CancellationToken cancellationToken)
     {
         var result = await internalRisk.GetLatestAsync(cancellationToken);
@@ -114,7 +114,7 @@ public sealed class DashboardController(
     }
 
     [HttpGet("internal-risk/history")]
-    [RequireAction("Tab: Dashboards -> Internal Risk")]
+    [RequireAction("tab.dashboards.internal-risk")]
     public async Task<IActionResult> GetInternalRiskHistory(
         [FromQuery] int days = 28,
         CancellationToken cancellationToken = default)
@@ -131,8 +131,8 @@ public sealed class DashboardController(
     }
 
     [HttpPost("generate-internal-risk")]
-    [RequireAction("Tab: Dashboards -> Internal Risk")]
-    [RequireAction("Action: Generate Risk Snapshot")]
+    [RequireAction("tab.dashboards.internal-risk")]
+    [RequireAction("risk.snapshot.generate")]
     public async Task<IActionResult> GenerateInternalRisk(CancellationToken cancellationToken) =>
         Ok(InternalRiskGenerationResponse.From(
             await internalRiskScoring.GenerateAndSaveAsync(cancellationToken)));
@@ -149,8 +149,8 @@ public sealed class DashboardController(
     }
 
     [HttpPost("generate-unified-brief")]
-    [RequireAction("Tab: Dashboards -> Unified Brief")]
-    [RequireAction("Action: Generate Reports")]
+    [RequireAction("tab.dashboards.unified-brief")]
+    [RequireAction("reports.generate")]
     public IActionResult GenerateUnifiedBrief()
     {
         var id = briefGeneration.StartUnified();
@@ -158,7 +158,7 @@ public sealed class DashboardController(
     }
 
     [HttpGet("brief-generation-status")]
-    [RequireAction("Tab: Dashboards -> Unified Brief")]
+    [RequireAction("tab.dashboards.unified-brief")]
     public IActionResult GetUnifiedBriefGenerationStatus([FromQuery(Name = "generation_id")] string? generationId)
     {
         if (string.IsNullOrWhiteSpace(generationId))
@@ -175,8 +175,8 @@ public sealed class DashboardController(
     }
 
     [HttpPost("generate-global-brief")]
-    [RequireAction("Tab: Dashboards -> Global Risk")]
-    [RequireAction("Action: Generate Reports")]
+    [RequireAction("tab.dashboards.global-risk")]
+    [RequireAction("reports.generate")]
     public IActionResult GenerateGlobalBrief()
     {
         var id = briefGeneration.StartGlobal();
@@ -184,7 +184,7 @@ public sealed class DashboardController(
     }
 
     [HttpGet("global-brief-generation-status")]
-    [RequireAction("Tab: Dashboards -> Global Risk")]
+    [RequireAction("tab.dashboards.global-risk")]
     public IActionResult GetGlobalBriefGenerationStatus([FromQuery(Name = "generation_id")] string? generationId)
     {
         if (string.IsNullOrWhiteSpace(generationId))
@@ -201,8 +201,8 @@ public sealed class DashboardController(
     }
 
     [HttpPost("generate-internal-brief")]
-    [RequireAction("Tab: Dashboards -> Internal Risk")]
-    [RequireAction("Action: Generate Reports")]
+    [RequireAction("tab.dashboards.internal-risk")]
+    [RequireAction("reports.generate")]
     public IActionResult GenerateInternalBrief()
     {
         var id = briefGeneration.StartInternal();
@@ -210,7 +210,7 @@ public sealed class DashboardController(
     }
 
     [HttpGet("internal-brief-generation-status")]
-    [RequireAction("Tab: Dashboards -> Internal Risk")]
+    [RequireAction("tab.dashboards.internal-risk")]
     public IActionResult GetInternalBriefGenerationStatus([FromQuery(Name = "generation_id")] string? generationId)
     {
         if (string.IsNullOrWhiteSpace(generationId))
@@ -227,8 +227,8 @@ public sealed class DashboardController(
     }
 
     [HttpPost("articles/toggle-pin")]
-    [RequireAction("Tab: Dashboards -> Operational")]
-    [RequireAction("Action: Pin Articles")]
+    [RequireAction("tab.dashboards.operational")]
+    [RequireAction("threat.articles.pin")]
     public async Task<IActionResult> TogglePin(
         [FromQuery(Name = "article_id")] int articleId,
         CancellationToken cancellationToken)
@@ -238,8 +238,8 @@ public sealed class DashboardController(
     }
 
     [HttpPost("articles/boost-score")]
-    [RequireAction("Tab: Dashboards -> Operational")]
-    [RequireAction("Action: Boost Threat Score")]
+    [RequireAction("tab.dashboards.operational")]
+    [RequireAction("threat.articles.boost")]
     public async Task<IActionResult> BoostScore(
         [FromQuery(Name = "article_id")] int articleId,
         [FromQuery] int amount = 15,
@@ -257,8 +257,8 @@ public sealed class DashboardController(
     }
 
     [HttpPost("articles/generate-bluf")]
-    [RequireAction("Tab: Dashboards -> Operational")]
-    [RequireAction("Action: Trigger AI Functions")]
+    [RequireAction("tab.dashboards.operational")]
+    [RequireAction("ai.functions.trigger")]
     public async Task<IActionResult> GenerateArticleBluf(
         [FromQuery(Name = "article_id")] int articleId = 0,
         CancellationToken cancellationToken = default)
@@ -274,8 +274,8 @@ public sealed class DashboardController(
     }
 
     [HttpPost("generate-rolling-summary")]
-    [RequireAction("Tab: Dashboards -> Operational")]
-    [RequireAction("Action: Generate Reports")]
+    [RequireAction("tab.dashboards.operational")]
+    [RequireAction("reports.generate")]
     public async Task<IActionResult> GenerateRollingSummary(CancellationToken cancellationToken)
     {
         var result = await sitrepActions.RefreshBriefingAsync(cancellationToken);
@@ -285,8 +285,8 @@ public sealed class DashboardController(
     }
 
     [HttpPost("generate-scoring-rationale")]
-    [RequireAction("Tab: Dashboards -> Global Risk")]
-    [RequireAction("Action: Trigger AI Functions")]
+    [RequireAction("tab.dashboards.global-risk")]
+    [RequireAction("ai.functions.trigger")]
     public async Task<IActionResult> GenerateScoringRationale(
         [FromBody] RcaSitrepActionRequest? request,
         CancellationToken cancellationToken)

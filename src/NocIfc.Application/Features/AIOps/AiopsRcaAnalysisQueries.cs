@@ -44,6 +44,6 @@ public sealed class AiopsRcaAnalysisQueries(
     {
         if (user.IsAdministrator) return true;
         var allSiteTypes = await siteTypes.ExecuteAsync(cancellationToken);
-        return new HashSet<string>(user.AllowedSiteTypes, StringComparer.Ordinal).IsSupersetOf(allSiteTypes);
+        return allSiteTypes.All(user.Access.CanAccessSiteType);
     }
 }

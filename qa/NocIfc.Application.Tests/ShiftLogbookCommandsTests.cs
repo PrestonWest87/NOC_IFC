@@ -1,3 +1,4 @@
+using NocIfc.Tests;
 using NocIfc.Application.Abstractions.Logbook;
 using NocIfc.Application.Abstractions.Llm;
 using NocIfc.Application.Abstractions.Settings;
@@ -43,6 +44,26 @@ public sealed class ShiftLogbookCommandsTests
         Assert.Equal(new DateTime(2026, 11, 25), createdCentral.Date);
         await Assert.ThrowsAsync<ArgumentException>(() => commands.CreateAsync(
             User("jane", "analyst"), "analyst", "Night", "Invalid period", null, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task MultiRoleUsersUseTheirRequestedRoleOrFallBackToTheirFirstRole()
+    {
+        var store = new StubStore { FullName = "Jane Operator" };
+        var commands = Commands(store);
+        var user = new AuthenticatedUser(1, "jane", ["analyst", "fiber-team"],
+            new EffectiveAccess(["page.shift-logbook", "logbook.entries.submit"], []));
+
+        await commands.CreateAsync(user, "fiber-team", "Morning", "Splice complete.", null, CancellationToken.None);
+        Assert.Equal("fiber-team", store.AuthorRole);
+
+        await commands.CreateAsync(user, "admin", "Morning", "Cannot borrow a role.", null, CancellationToken.None);
+        Assert.Equal("analyst", store.AuthorRole);
+
+        await commands.GetEntriesAsync(user, "fiber-team", null, null, CancellationToken.None);
+        Assert.Equal("fiber-team", store.RoleFilter);
+        await commands.GetEntriesAsync(user, "All", null, null, CancellationToken.None);
+        Assert.Equal("analyst", store.RoleFilter);
     }
 
     [Fact]
@@ -148,7 +169,7 @@ public sealed class ShiftLogbookCommandsTests
         new(store, new StubAiSmtpSettings(AiSettings(active: false)), new StubLlmClient());
 
     private static AuthenticatedUser User(string username, string role, IReadOnlyList<string>? actions = null) =>
-        new(username == "other" ? 2 : 1, username, role, ["Shift Logbook"], actions ?? [], []);
+        TestIdentity.User(username == "other" ? 2 : 1, username, role, ["Shift Logbook"], actions ?? [], []);
 
     private sealed class StubStore : IShiftLogbookStore
     {

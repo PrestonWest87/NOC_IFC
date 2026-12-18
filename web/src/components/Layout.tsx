@@ -72,7 +72,7 @@ function RecoveryEmailReminder({ user }: { user: NonNullable<ReturnType<typeof u
 export function Layout({ children }: { children: ReactNode }) {
   const { user, logout, refreshUser } = useAuth();
   const queryClient = useQueryClient();
-  const showCloud = hasPagePermission(user, "Threat Telemetry") && hasActionPermission(user, "Tab: Threat Telemetry -> Cloud Services");
+  const showCloud = hasPagePermission(user, "Threat Telemetry") && hasActionPermission(user, "tab.threat-telemetry.cloud");
   const { pathname, search } = useLocation();
   const [navOpen, setNavOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);

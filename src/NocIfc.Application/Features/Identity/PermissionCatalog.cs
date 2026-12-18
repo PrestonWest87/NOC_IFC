@@ -1,87 +1,96 @@
 using System.Text.Json;
+using NocIfc.Domain.Identity;
 
 namespace NocIfc.Application.Features.Identity;
 
+// Adapter for contracts/permission_catalog.json. Every entry has a stable "id" (what roles store and
+// code checks) and a "key" (the display label, free to rename).
 public static class PermissionCatalog
 {
     private static readonly IReadOnlyDictionary<string, string> TabGroupPages = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["dashboard"] = "Global Dashboards",
-        ["threatTelemetry"] = "Threat Telemetry",
-        ["regionalGrid"] = "Regional Grid",
-        ["threatHunting"] = "Threat Hunting & IOCs",
-        ["aiopsRca"] = "AIOps RCA",
-        ["shiftLogbook"] = "Shift Logbook",
-        ["reporting"] = "Reporting & Briefings",
-        ["settings"] = "Settings & Admin",
+        ["dashboard"] = "page.dashboards",
+        ["threatTelemetry"] = "page.threat-telemetry",
+        ["regionalGrid"] = "page.regional-grid",
+        ["threatHunting"] = "page.threat-hunting",
+        ["aiopsRca"] = "page.aiops-rca",
+        ["shiftLogbook"] = "page.shift-logbook",
+        ["reporting"] = "page.reporting",
+        ["settings"] = "page.admin",
     };
+
+    // UI tabs outside the catalog's tab grants that need an area permission to open.
+    private static readonly IReadOnlyDictionary<(string Page, string Tab), string> RestrictedTabs =
+        new Dictionary<(string, string), string>
+        {
+            [("page.admin", "resources")] = "resources.settings.manage",
+            [("page.operational-email", "templates")] = "email.templates.manage",
+            [("page.operational-email", "signatures")] = "email.templates.manage",
+        };
+
+    private sealed record Entry(string Id, string Label, string Kind, string? Route, string? Page, string? Tab);
+
     private static readonly JsonDocument Document = Load();
-    private static readonly string[] PageKeysValue = Document.RootElement.GetProperty("pages")
-        .EnumerateArray()
-        .Select(item => item.GetProperty("key").GetString()!)
-        .ToArray();
-    private static readonly string[] AdministratorActionKeysValue = Document.RootElement
-        .GetProperty("actions")
-        .EnumerateArray()
-        .Select(item => item.GetProperty("key").GetString()!)
-        .Concat(Document.RootElement.GetProperty("tabs").EnumerateObject()
-            .SelectMany(group => group.Value.EnumerateArray())
-            .Select(item => item.GetProperty("key").GetString()!))
-        .ToArray();
+    private static readonly Entry[] Entries = BuildEntries();
+    private static readonly Dictionary<string, Entry> ById = Entries.ToDictionary(e => e.Id, StringComparer.Ordinal);
+    private static readonly string[] AllIdsValue = Entries.Select(e => e.Id).ToArray();
+    private static readonly string[] PageIdsValue = Entries.Where(e => e.Kind == "page").Select(e => e.Id).ToArray();
 
     public static JsonElement Value => Document.RootElement;
-    public static IReadOnlyList<string> PageKeys => PageKeysValue;
-    public static IReadOnlyList<string> AdministratorActionKeys => AdministratorActionKeysValue;
+    public static IReadOnlyList<string> AllIds => AllIdsValue;
+    public static IReadOnlyList<string> PageIds => PageIdsValue;
 
-    public static bool ContainsPage(string key) =>
-        Contains(Document.RootElement.GetProperty("pages"), key);
+    public static bool ContainsId(string id) => ById.ContainsKey(id);
 
-    public static string? RouteForPage(string key)
-    {
-        foreach (var page in Document.RootElement.GetProperty("pages").EnumerateArray())
-        {
-            if (string.Equals(page.GetProperty("key").GetString(), key, StringComparison.Ordinal))
-            {
-                return page.GetProperty("route").GetString();
-            }
-        }
-        return null;
-    }
+    public static bool IsPage(string id) => ById.TryGetValue(id, out var entry) && entry.Kind == "page";
 
-    public static bool HasTabGrants(string pageKey) => TabGroupPages
-        .Where(pair => string.Equals(pair.Value, pageKey, StringComparison.Ordinal))
-        .Any(pair => Document.RootElement.GetProperty("tabs").GetProperty(pair.Key).GetArrayLength() > 0);
+    public static string LabelFor(string id) => ById.TryGetValue(id, out var entry) ? entry.Label : id;
 
-    public static bool ContainsTabForPage(string pageKey, string grant) => TabGroupPages
-        .Where(pair => string.Equals(pair.Value, pageKey, StringComparison.Ordinal))
-        .Any(pair => Contains(Document.RootElement.GetProperty("tabs").GetProperty(pair.Key), grant));
+    public static string KindFor(string id) => ById.TryGetValue(id, out var entry) ? entry.Kind : "action";
 
-    public static bool IsAdministratorOnlyTab(string pageKey, string tabId) =>
-        pageKey == "Settings & Admin" && tabId == "resources"
-        || pageKey == "Operational Email" && (tabId == "templates" || tabId == "signatures");
+    public static string? PageIdForLabel(string label) =>
+        Entries.FirstOrDefault(e => e.Kind == "page" && string.Equals(e.Label, label, StringComparison.Ordinal))?.Id;
 
-    public static bool ContainsGrant(string key)
+    public static string? RouteForPage(string pageId) => ById.TryGetValue(pageId, out var entry) ? entry.Route : null;
+
+    public static bool HasTabGrants(string pageId) => Entries.Any(e => e.Kind == "tab" && e.Page == pageId);
+
+    public static bool ContainsTabForPage(string pageId, string tabId) =>
+        ById.TryGetValue(tabId, out var entry) && entry.Kind == "tab" && entry.Page == pageId;
+
+    // The area permission needed to open a restricted UI tab, or null when the tab is not restricted.
+    public static string? RestrictedTabPermission(string pageId, string tabValue) =>
+        RestrictedTabs.TryGetValue((pageId, tabValue), out var permission) ? permission : null;
+
+    // Full administrative access expands to every catalog permission.
+    public static EffectiveAccess ExpandAdministrator(IEnumerable<string> siteTypes) => new(AllIdsValue, siteTypes);
+
+    private static Entry[] BuildEntries()
     {
         var root = Document.RootElement;
-        if (Contains(root.GetProperty("actions"), key))
+        var entries = new List<Entry>();
+        foreach (var page in root.GetProperty("pages").EnumerateArray())
         {
-            return true;
+            entries.Add(new Entry(Id(page), Key(page), "page", page.GetProperty("route").GetString(), null, null));
         }
-
-        foreach (var tabs in root.GetProperty("tabs").EnumerateObject())
+        foreach (var action in root.GetProperty("actions").EnumerateArray())
         {
-            if (Contains(tabs.Value, key))
+            entries.Add(new Entry(Id(action), Key(action), "action", null, null, null));
+        }
+        foreach (var group in root.GetProperty("tabs").EnumerateObject())
+        {
+            var page = TabGroupPages[group.Name];
+            foreach (var tab in group.Value.EnumerateArray())
             {
-                return true;
+                entries.Add(new Entry(Id(tab), Key(tab), "tab", null, page, tab.GetProperty("tab").GetString()));
             }
         }
-
-        return false;
+        return entries.ToArray();
     }
 
-    private static bool Contains(JsonElement entries, string key) =>
-        entries.EnumerateArray().Any(item =>
-            string.Equals(item.GetProperty("key").GetString(), key, StringComparison.Ordinal));
+    private static string Id(JsonElement item) => item.GetProperty("id").GetString()!;
+
+    private static string Key(JsonElement item) => item.GetProperty("key").GetString()!;
 
     private static JsonDocument Load()
     {

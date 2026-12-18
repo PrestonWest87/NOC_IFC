@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using NocIfc.Api.Authorization;
 using NocIfc.Api.Validation;
 using NocIfc.Application.Abstractions.Elastic;
 using NocIfc.Application.Abstractions.AIOps;
@@ -47,7 +48,7 @@ SensitiveDataLogSanitizer.InstallConsoleRedaction();
 var builder = WebApplication.CreateBuilder(args);
 builder.Logging.ClearProviders();
 builder.Logging.AddProvider(new SanitizingConsoleLoggerProvider());
-builder.Services.AddControllers();
+builder.Services.AddControllers(options => options.Filters.Add<LastAdministratorExceptionFilter>());
 builder.Services.Configure<ApiBehaviorOptions>(options =>
     options.InvalidModelStateResponseFactory = FastApiValidationResponseFactory.Create);
 builder.Services.AddOpenApi();

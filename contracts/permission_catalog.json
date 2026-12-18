@@ -1,56 +1,67 @@
 {
   "pages": [
     {
+      "id": "page.dashboards",
       "key": "Global Dashboards",
       "route": "/",
       "description": "Operational and risk dashboards."
     },
     {
+      "id": "page.threat-telemetry",
       "key": "Threat Telemetry",
       "route": "/threat-telemetry",
       "description": "RSS, vulnerabilities, cloud outages, and crime."
     },
     {
+      "id": "page.regional-grid",
       "key": "Regional Grid",
       "route": "/regional-grid",
       "description": "Geospatial site and hazard information."
     },
     {
+      "id": "page.threat-hunting",
       "key": "Threat Hunting & IOCs",
       "route": "/threat-hunting",
       "description": "IOC search, pivots, and Elastic events."
     },
     {
+      "id": "page.aiops-rca",
       "key": "AIOps RCA",
       "route": "/aiops-rca",
       "description": "Operational alerts, correlation, and RCA."
     },
     {
+      "id": "page.shift-logbook",
       "key": "Shift Logbook",
       "route": "/shift-logbook",
       "description": "Shift notes and handoff history."
     },
     {
+      "id": "page.reporting",
       "key": "Reporting & Briefings",
       "route": "/reporting",
       "description": "Reports, briefings, and shared reports."
     },
     {
+      "id": "page.operational-email",
       "key": "Operational Email",
       "route": "/operational-email",
       "description": "Compose, send, schedule, and review operational email."
     },
     {
+      "id": "page.resources",
       "key": "Resource Allocation",
       "route": "/resources",
       "description": "Allocation board and equipment/field technician tracking."
     },
     {
+      "id": "page.admin",
       "key": "Settings & Admin",
       "route": "/admin",
       "description": "Application administration, user access, and audit history."
     },
     {
+      "id": "page.keyword-analysis",
       "key": "Keyword Analysis",
       "route": "/keyword-analysis",
       "description": "Scoring and keyword analytics."
@@ -58,121 +69,235 @@
   ],
   "actions": [
     {
+      "id": "threat.articles.pin",
       "key": "Action: Pin Articles",
       "group": "Threat Telemetry",
       "description": "Pin and unpin articles."
     },
     {
+      "id": "threat.articles.boost",
       "key": "Action: Boost Threat Score",
       "group": "Threat Telemetry",
       "description": "Manually change an article score."
     },
     {
+      "id": "data.sync",
       "key": "Action: Manually Sync Data",
       "group": "Data Operations",
       "description": "Manually trigger external data synchronization."
     },
     {
+      "id": "reports.generate",
       "key": "Action: Generate Reports",
       "group": "Reports and AI",
       "description": "Generate or regenerate operational reports and briefs."
     },
     {
+      "id": "risk.snapshot.generate",
       "key": "Action: Generate Risk Snapshot",
       "group": "Risk Operations",
       "description": "Run the internal asset-risk calculation."
     },
     {
+      "id": "aiops.rca.run",
       "key": "Action: Run RCA Analysis",
       "group": "AIOps RCA",
       "description": "Run root-cause analysis and correlation."
     },
     {
+      "id": "aiops.data.clear",
       "key": "Action: Clear AIOps Data",
       "group": "AIOps RCA",
       "description": "Delete timeline events or active alert data."
     },
     {
+      "id": "reports.dispatch",
       "key": "Action: Dispatch Exec Report",
       "group": "Reports and Email",
       "description": "Send or broadcast executive and generated reports."
     },
     {
+      "id": "email.send",
       "key": "Action: Send Email",
       "group": "Reports and Email",
       "description": "Send an arbitrary operational email."
     },
     {
+      "id": "logbook.entries.submit",
       "key": "Action: Submit Shift Log",
       "group": "Shift Logbook",
       "description": "Create, edit, or delete shift-log entries."
     },
     {
+      "id": "logbook.entries.manage",
       "key": "Action: Manage Shift Logs",
       "group": "Shift Logbook",
       "description": "Edit or delete entries created by other users."
     },
     {
+      "id": "aiops.tickets.dispatch",
       "key": "Action: Dispatch RCA Tickets",
       "group": "AIOps RCA",
       "description": "Investigate, dispatch, and send RCA tickets."
     },
     {
+      "id": "aiops.alerts.acknowledge",
       "key": "Action: Acknowledge RCA Alerts",
       "group": "AIOps RCA",
       "description": "Acknowledge or resolve RCA alerts."
     },
     {
+      "id": "aiops.maintenance.manage",
       "key": "Action: Manage Site Maintenance",
       "group": "AIOps RCA",
       "description": "Change site maintenance status and ETR."
     },
     {
+      "id": "resources.allocate",
       "key": "Action: Allocate Resources",
       "group": "Resource Allocation",
       "description": "Assign equipment and technicians to sites and change their status."
     },
     {
+      "id": "resources.manage",
       "key": "Action: Manage Resources",
       "group": "Resource Allocation",
       "description": "Add, edit, and delete equipment and technician records."
     },
     {
+      "id": "risk.scoring.manage",
       "key": "Action: Adjust Risk Scoring Overrides",
       "group": "Application Settings",
       "description": "Change scoring modes, baselines, overrides, and risk offsets."
     },
     {
+      "id": "settings.scheduler.manage",
       "key": "Action: Manage Scheduler Settings",
       "group": "Application Settings",
       "description": "Change validated scheduler timing settings."
     },
     {
+      "id": "settings.application.manage",
       "key": "Action: Manage Application Settings",
       "group": "Application Settings",
       "description": "Change global defaults, alert destinations, and external integration settings."
     },
     {
+      "id": "identity.users.manage",
       "key": "Action: Manage Users",
       "group": "Users and Recovery",
       "description": "Create and manage individual and display accounts."
     },
     {
+      "id": "identity.roles.manage",
       "key": "Action: Manage Roles",
       "group": "Users and Recovery",
       "description": "Create roles and edit permission grants."
     },
     {
+      "id": "identity.roles.delete",
+      "key": "Action: Delete Roles",
+      "group": "Users and Recovery",
+      "description": "Delete custom roles that have no assigned users or pending invitations."
+    },
+    {
+      "id": "identity.recovery.review",
       "key": "Action: Review Account Recovery Requests",
       "group": "Users and Recovery",
       "description": "Approve or deny password-reset requests."
     },
     {
+      "id": "identity.recovery-email.approve",
       "key": "Action: Approve Recovery Email Changes",
       "group": "Users and Recovery",
       "description": "Approve or deny recovery-email changes."
     },
     {
+      "id": "system.admin",
+      "key": "System: Full Administrative Access",
+      "group": "System",
+      "description": "Every permission and every site type, including granting full administrative access."
+    },
+    {
+      "id": "email.operational.send",
+      "key": "Action: Send Operational Email",
+      "group": "Operational Email",
+      "description": "Send operational email and linked follow-ups."
+    },
+    {
+      "id": "email.operational.schedule",
+      "key": "Action: Schedule Operational Email",
+      "group": "Operational Email",
+      "description": "Schedule and cancel scheduled operational email."
+    },
+    {
+      "id": "email.templates.manage",
+      "key": "Admin: Manage Email Template Defaults & Signatures",
+      "group": "Administration",
+      "description": "Edit shared Operational Email template defaults and signatures."
+    },
+    {
+      "id": "settings.facilities.manage",
+      "key": "Admin: Manage Facility Locations",
+      "group": "Administration",
+      "description": "Replace and edit facility locations and site contacts."
+    },
+    {
+      "id": "settings.email-contacts.manage",
+      "key": "Admin: Manage Email Contacts",
+      "group": "Administration",
+      "description": "Replace Fiber and ONPAGE email contact directories."
+    },
+    {
+      "id": "settings.network-orders.manage",
+      "key": "Admin: Manage Network Orders & Circuits",
+      "group": "Administration",
+      "description": "Replace the network order and circuit directory."
+    },
+    {
+      "id": "settings.assets.manage",
+      "key": "Admin: Manage Internal Assets",
+      "group": "Administration",
+      "description": "Import hardware and software asset inventories."
+    },
+    {
+      "id": "resources.settings.manage",
+      "key": "Admin: Manage Resource Allocation Settings",
+      "group": "Administration",
+      "description": "Change the resource home base and equipment categories."
+    },
+    {
+      "id": "settings.rss.manage",
+      "key": "Admin: Manage RSS Sources & Keywords",
+      "group": "Administration",
+      "description": "Bulk edit, import, and delete RSS feeds and keyword weights."
+    },
+    {
+      "id": "settings.ai-smtp.manage",
+      "key": "Admin: Manage AI, SMTP & LLM Settings",
+      "group": "Administration",
+      "description": "Change AI provider, SMTP, and LLM connection settings."
+    },
+    {
+      "id": "backup.manage",
+      "key": "Admin: Backup & Restore",
+      "group": "Administration",
+      "description": "Create, download, delete, stage, and restore backups."
+    },
+    {
+      "id": "danger-zone.execute",
+      "key": "Admin: Danger Zone Operations",
+      "group": "Administration",
+      "description": "Delete records, clear tables, and run database maintenance."
+    },
+    {
+      "id": "admin.legacy-api",
+      "key": "Admin: Legacy Administrator API",
+      "group": "Administration",
+      "description": "Use the retained /api/v1/admin/* compatibility routes."
+    },
+    {
+      "id": "ai.functions.trigger",
       "key": "Action: Trigger AI Functions",
       "group": "Legacy",
       "description": "Legacy grant; migrate to narrower report-generation permissions.",
@@ -182,21 +307,25 @@
   "tabs": {
     "dashboard": [
       {
+        "id": "tab.dashboards.operational",
         "key": "Tab: Dashboards -> Operational",
         "tab": "0",
         "label": "Operational"
       },
       {
+        "id": "tab.dashboards.global-risk",
         "key": "Tab: Dashboards -> Global Risk",
         "tab": "1",
         "label": "Global Risk"
       },
       {
+        "id": "tab.dashboards.internal-risk",
         "key": "Tab: Dashboards -> Internal Risk",
         "tab": "2",
         "label": "Internal Risk"
       },
       {
+        "id": "tab.dashboards.unified-brief",
         "key": "Tab: Dashboards -> Unified Brief",
         "tab": "3",
         "label": "Unified Brief"
@@ -204,21 +333,25 @@
     ],
     "threatTelemetry": [
       {
+        "id": "tab.threat-telemetry.rss",
         "key": "Tab: Threat Telemetry -> RSS Triage",
         "tab": "0",
         "label": "RSS Triage"
       },
       {
+        "id": "tab.threat-telemetry.cisa-kev",
         "key": "Tab: Threat Telemetry -> CISA KEV",
         "tab": "1",
         "label": "CISA KEV"
       },
       {
+        "id": "tab.threat-telemetry.cloud",
         "key": "Tab: Threat Telemetry -> Cloud Services",
         "tab": "2",
         "label": "Cloud Services"
       },
       {
+        "id": "tab.threat-telemetry.crime",
         "key": "Tab: Threat Telemetry -> Perimeter Crime",
         "tab": "3",
         "label": "Perimeter Crime"
@@ -226,31 +359,37 @@
     ],
     "regionalGrid": [
       {
+        "id": "tab.regional-grid.geospatial",
         "key": "Tab: Regional Grid -> Geospatial Map",
         "tab": "geospatial",
         "label": "Geospatial Map"
       },
       {
+        "id": "tab.regional-grid.executive",
         "key": "Tab: Regional Grid -> Executive Dash",
         "tab": "executive",
         "label": "Executive Dash"
       },
       {
+        "id": "tab.regional-grid.hazard",
         "key": "Tab: Regional Grid -> Hazard Analytics",
         "tab": "hazard",
         "label": "Hazard Analytics"
       },
       {
+        "id": "tab.regional-grid.matrix",
         "key": "Tab: Regional Grid -> Location Matrix",
         "tab": "matrix",
         "label": "Location Matrix"
       },
       {
+        "id": "tab.regional-grid.alerts",
         "key": "Tab: Regional Grid -> Weather Alerts Log",
         "tab": "alerts",
         "label": "Weather Alerts Log"
       },
       {
+        "id": "tab.regional-grid.atmos",
         "key": "Tab: Regional Grid -> Atmos Weather",
         "tab": "atmos",
         "label": "Atmos Weather"
@@ -258,16 +397,19 @@
     ],
     "threatHunting": [
       {
+        "id": "tab.threat-hunting.ioc",
         "key": "Tab: Threat Hunting -> Global IOC Matrix",
         "tab": "ioc",
         "label": "Global IOC Matrix"
       },
       {
+        "id": "tab.threat-hunting.hunt",
         "key": "Tab: Threat Hunting -> Deep Hunt Builder",
         "tab": "hunt",
         "label": "Deep Hunt Builder"
       },
       {
+        "id": "tab.threat-hunting.siem",
         "key": "Tab: Reporting -> Elastic SIEM Report",
         "tab": "siem",
         "label": "Elastic SIEM Report"
@@ -275,16 +417,19 @@
     ],
     "aiopsRca": [
       {
+        "id": "tab.aiops-rca.board",
         "key": "Tab: AIOps RCA -> Active Board",
         "tab": "0",
         "label": "Active Board"
       },
       {
+        "id": "tab.aiops-rca.predictive",
         "key": "Tab: AIOps RCA -> Predictive Analytics",
         "tab": "1",
         "label": "Predictive Analytics"
       },
       {
+        "id": "tab.aiops-rca.correlation",
         "key": "Tab: AIOps RCA -> Global Correlation",
         "tab": "2",
         "label": "Global Correlation"
@@ -292,11 +437,13 @@
     ],
     "shiftLogbook": [
       {
+        "id": "tab.shift-logbook.active",
         "key": "Tab: Shift Log -> Active Shift",
         "tab": "active",
         "label": "Active Shift"
       },
       {
+        "id": "tab.shift-logbook.history",
         "key": "Tab: Shift Log -> History",
         "tab": "history",
         "label": "History"
@@ -304,16 +451,19 @@
     ],
     "reporting": [
       {
+        "id": "tab.reporting.daily-fusion",
         "key": "Tab: Reporting -> Daily Fusion",
         "tab": "0",
         "label": "Daily Fusion"
       },
       {
+        "id": "tab.reporting.builder",
         "key": "Tab: Reporting -> Report Builder",
         "tab": "1",
         "label": "Report Builder"
       },
       {
+        "id": "tab.reporting.library",
         "key": "Tab: Reporting -> Shared Library",
         "tab": "2",
         "label": "Shared Library"
@@ -321,56 +471,67 @@
     ],
     "settings": [
       {
+        "id": "tab.admin.facilities",
         "key": "Tab: Settings -> Facility Locations",
         "tab": "facilities",
         "label": "Facility Locations"
       },
       {
+        "id": "tab.admin.email-contacts",
         "key": "Tab: Settings -> Email Contacts",
         "tab": "email-contacts",
         "label": "Email Contacts"
       },
       {
+        "id": "tab.admin.network-orders",
         "key": "Tab: Settings -> Network Orders & Circuits",
         "tab": "network-orders",
         "label": "Network Orders & Circuits"
       },
       {
+        "id": "tab.admin.assets",
         "key": "Tab: Settings -> Internal Assets",
         "tab": "assets",
         "label": "Internal Assets"
       },
       {
+        "id": "tab.admin.rss",
         "key": "Tab: Settings -> RSS Sources",
         "tab": "rss",
         "label": "RSS Sources"
       },
       {
+        "id": "tab.admin.ai-smtp",
         "key": "Tab: Settings -> AI & SMTP",
         "tab": "ai-smtp",
         "label": "AI & SMTP"
       },
       {
+        "id": "tab.admin.application",
         "key": "Tab: Settings -> Application Settings",
         "tab": "application",
         "label": "Application Settings"
       },
       {
+        "id": "tab.admin.users",
         "key": "Tab: Settings -> Users & Roles",
         "tab": "users",
         "label": "Users & Roles"
       },
       {
+        "id": "tab.admin.audit-log",
         "key": "Tab: Settings -> Audit Log",
         "tab": "audit-log",
         "label": "Audit Log"
       },
       {
+        "id": "tab.admin.backup",
         "key": "Tab: Settings -> Backup & Restore",
         "tab": "backup",
         "label": "Backup & Restore"
       },
       {
+        "id": "tab.admin.danger",
         "key": "Tab: Settings -> Danger Zone",
         "tab": "danger",
         "label": "Danger Zone"

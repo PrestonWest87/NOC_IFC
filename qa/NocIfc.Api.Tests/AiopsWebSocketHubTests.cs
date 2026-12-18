@@ -1,3 +1,4 @@
+using NocIfc.Tests;
 using System.Collections.Concurrent;
 using System.Net.WebSockets;
 using System.Text;
@@ -23,14 +24,14 @@ public sealed class AiopsWebSocketHubTests
         var pageOnly = User(["AIOps RCA"], []);
         var tabOnly = User([], ["Tab: AIOps RCA -> Active Board"]);
         var fullyGranted = User(["AIOps RCA"], ["Tab: AIOps RCA -> Active Board"]);
-        var administrator = new AuthenticatedUser(4, "admin", "administrator", [], [], []);
+        var administrator = TestIdentity.User(4, "admin", "administrator", [], [], []);
 
         Assert.False(AiopsWebSocketHub.HasBoardAccess(null));
         Assert.False(AiopsWebSocketHub.HasBoardAccess(pageOnly));
         Assert.False(AiopsWebSocketHub.HasBoardAccess(tabOnly));
         Assert.True(AiopsWebSocketHub.HasBoardAccess(fullyGranted));
         Assert.True(AiopsWebSocketHub.HasBoardAccess(administrator));
-        Assert.Equal("Action: Dispatch RCA Tickets",
+        Assert.Equal("aiops.tickets.dispatch",
             AiopsWebSocketHub.RequiredCommandAction("RCA_UPDATE"));
         Assert.Null(AiopsWebSocketHub.RequiredCommandAction("UNSUPPORTED"));
     }
@@ -143,7 +144,7 @@ public sealed class AiopsWebSocketHubTests
     }
 
     private static AuthenticatedUser User(IReadOnlyList<string> pages, IReadOnlyList<string> actions) =>
-        new(2, "operator", "analyst", pages, actions, []);
+        TestIdentity.User(2, "operator", "analyst", pages, actions, []);
 
     private sealed class StubSessionResolver(params AuthenticatedUser?[] users) : IUserSessionResolver
     {

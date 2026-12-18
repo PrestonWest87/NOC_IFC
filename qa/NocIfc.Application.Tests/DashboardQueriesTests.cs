@@ -1,3 +1,4 @@
+using NocIfc.Tests;
 using NocIfc.Application.Abstractions.Dashboard;
 using NocIfc.Application.Features.Dashboard;
 using NocIfc.Domain.Dashboard;
@@ -19,7 +20,7 @@ public sealed class DashboardQueriesTests
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => queries.GetThreatTrendsAsync(0, CancellationToken.None));
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => queries.GetThreatTrendsAsync(91, CancellationToken.None));
 
-        var reader = new AuthenticatedUser(
+        var reader = TestIdentity.User(
             8,
             "viewer",
             "analyst",
@@ -33,7 +34,7 @@ public sealed class DashboardQueriesTests
         Assert.DoesNotContain("unified_brief", briefs.Keys);
 
         var admin = await queries.GetBriefsAsync(
-            new AuthenticatedUser(1, "admin", "admin", [], [], []), CancellationToken.None);
+            TestIdentity.User(1, "admin", "admin", [], [], []), CancellationToken.None);
         Assert.Equal("global", admin["global_brief"]);
         Assert.Equal("unified", admin["unified_brief"]);
     }

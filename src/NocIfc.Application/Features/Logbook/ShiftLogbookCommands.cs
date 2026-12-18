@@ -25,8 +25,8 @@ public sealed class ShiftLogbookCommands(
     IAiSmtpSettingsStore aiSettings,
     ILlmChatCompletionClient llm)
 {
-    private const string HistoryGrant = "Tab: Shift Log -> History";
-    private const string ManageGrant = "Action: Manage Shift Logs";
+    private const string HistoryGrant = "tab.shift-logbook.history";
+    private const string ManageGrant = "logbook.entries.manage";
     private const int MaxSummaryLogs = 200;
     private static readonly TimeSpan SummaryTimeout = TimeSpan.FromSeconds(30);
     private static readonly string[] DefaultSummaryLabels =
@@ -44,11 +44,11 @@ public sealed class ShiftLogbookCommands(
         string? endDate,
         CancellationToken cancellationToken)
     {
-        var role = user.IsAdministrator ? roleFilter : user.Role;
+        var role = ScopedRole(user, roleFilter);
         var startUtc = ParseCentralDate(startDate);
         var endUtc = ParseCentralDate(endDate);
         var endExclusiveUtc = endUtc?.AddDays(1);
-        if (!user.IsAdministrator && !user.AllowedActions.Contains(HistoryGrant, StringComparer.Ordinal))
+        if (!user.Access.Has(HistoryGrant))
         {
             var localToday = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, SchedulerScheduleClock.CentralTimeZone).Date;
             var localMidnight = DateTime.SpecifyKind(localToday, DateTimeKind.Unspecified);
@@ -82,7 +82,7 @@ public sealed class ShiftLogbookCommands(
             throw new ArgumentException("Shift log content is required and must be 20,000 characters or fewer.");
         }
 
-        var authorRole = user.IsAdministrator ? role : user.Role;
+        var authorRole = ScopedRole(user, role);
         var analyst = await logs.GetUserFullNameAsync(user.Id, cancellationToken);
         if (string.IsNullOrWhiteSpace(analyst)) analyst = user.Username;
         var createdAtUtc = DateTime.UtcNow;
@@ -108,7 +108,7 @@ public sealed class ShiftLogbookCommands(
         string timeframe,
         CancellationToken cancellationToken)
     {
-        if (!user.IsAdministrator) roleFilter = user.Role;
+        if (!user.IsAdministrator) roleFilter = ScopedRole(user, roleFilter);
         else if (!string.Equals(roleFilter, "All", StringComparison.Ordinal)
                  && !(await logs.GetRoleNamesAsync(cancellationToken)).Contains(roleFilter, StringComparer.Ordinal))
         {
@@ -117,7 +117,7 @@ public sealed class ShiftLogbookCommands(
         var generatedBy = await logs.GetUserFullNameAsync(user.Id, cancellationToken);
         if (string.IsNullOrWhiteSpace(generatedBy)) generatedBy = user.Username;
         var generatedByRole = string.Equals(roleFilter, "All", StringComparison.Ordinal)
-            ? user.Role
+            ? user.Roles.FirstOrDefault() ?? ""
             : roleFilter;
         if (timeframe is not ("shift" or "fullday" or "week")) timeframe = "shift";
         if (timeframe == "shift" && shiftPeriod is not ("Morning" or "Afternoon" or "Evening" or "No Shift"))
@@ -205,7 +205,7 @@ public sealed class ShiftLogbookCommands(
         var fullName = await logs.GetUserFullNameAsync(user.Id, cancellationToken);
         var ownsEntry = string.Equals(entry.Analyst, user.Username, StringComparison.Ordinal)
             || !string.IsNullOrEmpty(fullName) && string.Equals(entry.Analyst, fullName, StringComparison.Ordinal);
-        var canManage = user.AllowedActions.Contains(ManageGrant, StringComparer.Ordinal);
+        var canManage = user.Access.Has(ManageGrant);
         if (!user.IsAdministrator && !ownsEntry && !canManage)
         {
             return new ShiftLogbookUpdateResult("forbidden", "Missing action permission.", entryId, entry.IsDeleted, true);
@@ -459,4 +459,12 @@ public sealed class ShiftLogbookCommands(
         }
         return TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), SchedulerScheduleClock.CentralTimeZone);
     }
+
+    // Shift logs are partitioned by role name. Administrators may use any role; other users may use one
+    // of their own roles and otherwise fall back to their first role (research R8).
+    private static string ScopedRole(AuthenticatedUser user, string requested) =>
+        user.IsAdministrator || user.Roles.Contains(requested, StringComparer.Ordinal)
+            ? requested
+            : user.Roles.FirstOrDefault() ?? "";
+
 }

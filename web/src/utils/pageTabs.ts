@@ -4,7 +4,9 @@ import {
 } from "lucide-react";
 import type { SectionGroup } from "../components/ui/SectionNav";
 import type { User } from "./AuthContext";
-import { getAllowedTabs, isAdministrator, TAB_PERMISSION_MAP } from "./permissions";
+import { getAllowedTabs, hasActionPermission, TAB_PERMISSION_MAP, type PermissionUser } from "./permissions";
+
+const canManageEmailTemplates = (user: PermissionUser | null) => hasActionPermission(user, "email.templates.manage");
 
 /**
  * Tab (or settings section) metadata for each page, kept out of the lazily loaded page modules so the shell's quick-open
@@ -36,7 +38,7 @@ const source = <T extends string>(definition: TabSource<T>) => definition;
 
 /** The tabs a user may open: each needs its grant (administrators have all) and must pass its `when` rule. */
 export function visibleTabs<T extends string>(user: User | null, { grants, tabs }: TabSource<T>): PageTabDef<T>[] {
-  const allowed = grants && !isAdministrator(user) ? new Set(getAllowedTabs(user?.allowed_actions, grants)) : null;
+  const allowed = grants ? new Set(getAllowedTabs(user?.permissions, grants)) : null;
   return tabs.filter(tab => (tab.when?.(user) ?? true) && (!allowed || allowed.has(tab.grant ?? tab.id)));
 }
 
@@ -132,18 +134,18 @@ export const KEYWORD_ANALYSIS_TABS = source({
   ],
 });
 
-/** Shared template defaults and signatures are administrator-only, like their API. */
+/** Shared template defaults and signatures need their area permission, like their API. */
 export const OPERATIONAL_EMAIL_TABS = source({
   tabs: [
     { id: "compose", label: "Compose" },
     { id: "scheduled", label: "Scheduled" },
     { id: "history", label: "History" },
-    { id: "templates", label: "Template defaults", when: isAdministrator },
-    { id: "signatures", label: "Signatures", when: isAdministrator },
+    { id: "templates", label: "Template defaults", when: canManageEmailTemplates },
+    { id: "signatures", label: "Signatures", when: canManageEmailTemplates },
   ],
 });
 
-/** Section ids match the `Tab: Settings -> ...` grant ids; Resource Allocation has none, so only administrators see it. */
+/** Section ids match the `tab.admin.*` grants; Resource Allocation opens with `resources.settings.manage`. */
 export const ADMIN_SECTIONS = source({
   grants: "settings",
   tabs: [

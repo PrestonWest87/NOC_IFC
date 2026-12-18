@@ -56,7 +56,7 @@ export function BackupSection({ isAdmin }: { isAdmin: boolean }) {
   return (
     <div className="grid gap-5">
       <SectionHeader title="Backup & restore" description="Encrypted full snapshots of the database, restore with automatic safety backup, and legacy migration tools." />
-      {!isAdmin ? <Notice>Backup and restore operations require administrator access.</Notice> : <BackupWorkspace />}
+      {!isAdmin ? <Notice>Backup and restore operations need the Backup & Restore permission.</Notice> : <BackupWorkspace />}
     </div>
   );
 }

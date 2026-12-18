@@ -32,7 +32,7 @@ public sealed class ApplicationSettingsCommands(IApplicationSettingsStore settin
         var current = await settings.GetAsync(cancellationToken);
         if (current is null
             || user.IsAdministrator
-            || user.AllowedActions.Contains("Action: Manage Application Settings", StringComparer.Ordinal))
+            || user.Access.Has("settings.application.manage"))
         {
             return current;
         }

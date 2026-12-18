@@ -10,8 +10,8 @@ namespace NocIfc.Api.Controllers;
 public sealed class LegacySettingsCompatibilityController(UserDirectoryQueries users) : ControllerBase
 {
     [HttpGet("users")]
-    [RequireAction("Tab: Settings -> Users & Roles")]
-    [RequireAction("Action: Manage Users")]
+    [RequireAction("tab.admin.users")]
+    [RequireAction("identity.users.manage")]
     public async Task<IActionResult> GetUsers(CancellationToken cancellationToken) =>
         Ok((await users.ExecuteAsync(cancellationToken)).Select(UserDirectoryResponse.From).ToArray());
 }

@@ -12,7 +12,7 @@ namespace NocIfc.Api.Controllers.Regional;
 
 [ApiController]
 [Route("api/v1/regional")]
-[RequirePage("Regional Grid")]
+[RequirePage("page.regional-grid")]
 public sealed class RegionalController(
     FacilityDirectoryCommands facilities,
     SiteTypeQueries siteTypes,
@@ -25,12 +25,12 @@ public sealed class RegionalController(
 {
     [HttpGet("locations")]
     [RequireAnyAction(
-        "Tab: Regional Grid -> Geospatial Map",
-        "Tab: Regional Grid -> Executive Dash",
-        "Tab: Regional Grid -> Hazard Analytics",
-        "Tab: Regional Grid -> Location Matrix",
-        "Tab: Regional Grid -> Weather Alerts Log",
-        "Tab: Regional Grid -> Atmos Weather")]
+        "tab.regional-grid.geospatial",
+        "tab.regional-grid.executive",
+        "tab.regional-grid.hazard",
+        "tab.regional-grid.matrix",
+        "tab.regional-grid.alerts",
+        "tab.regional-grid.atmos")]
     public async Task<IActionResult> GetLocations(CancellationToken cancellationToken)
     {
         var user = AuthenticatedUserContext.GetUser(HttpContext);
@@ -44,11 +44,11 @@ public sealed class RegionalController(
 
     [HttpGet("geojson")]
     [RequireAnyAction(
-        "Tab: Regional Grid -> Geospatial Map",
-        "Tab: Regional Grid -> Executive Dash",
-        "Tab: Regional Grid -> Hazard Analytics",
-        "Tab: Regional Grid -> Weather Alerts Log",
-        "Tab: Regional Grid -> Atmos Weather")]
+        "tab.regional-grid.geospatial",
+        "tab.regional-grid.executive",
+        "tab.regional-grid.hazard",
+        "tab.regional-grid.alerts",
+        "tab.regional-grid.atmos")]
     public async Task<IActionResult> GetGeoJson(
         [FromQuery] string? layers,
         [FromQuery] string? bbox,
@@ -65,12 +65,12 @@ public sealed class RegionalController(
     }
 
     [HttpGet("weather-alerts-log")]
-    [RequireAction("Tab: Regional Grid -> Weather Alerts Log")]
+    [RequireAction("tab.regional-grid.alerts")]
     public async Task<IActionResult> GetWeatherAlertsLog(CancellationToken cancellationToken) =>
         Ok(await regionalData.GetWeatherAlertsLogAsync(cancellationToken));
 
     [HttpGet("forecast")]
-    [RequireAction("Tab: Regional Grid -> Atmos Weather")]
+    [RequireAction("tab.regional-grid.atmos")]
     public async Task<IActionResult> GetForecast(
         [FromQuery] double lat = 34.8,
         [FromQuery] double lon = -92.2,
@@ -87,7 +87,7 @@ public sealed class RegionalController(
     }
 
     [HttpGet("wildfires")]
-    [RequireAction("Tab: Regional Grid -> Geospatial Map")]
+    [RequireAction("tab.regional-grid.geospatial")]
     public async Task<IActionResult> GetWildfires(
         [FromQuery] string? bbox,
         CancellationToken cancellationToken)
@@ -104,12 +104,12 @@ public sealed class RegionalController(
 
     [HttpPost("compile-map")]
     [RequireAnyAction(
-        "Tab: Regional Grid -> Geospatial Map",
-        "Tab: Regional Grid -> Executive Dash",
-        "Tab: Regional Grid -> Hazard Analytics",
-        "Tab: Regional Grid -> Location Matrix",
-        "Tab: Regional Grid -> Weather Alerts Log",
-        "Tab: Regional Grid -> Atmos Weather")]
+        "tab.regional-grid.geospatial",
+        "tab.regional-grid.executive",
+        "tab.regional-grid.hazard",
+        "tab.regional-grid.matrix",
+        "tab.regional-grid.alerts",
+        "tab.regional-grid.atmos")]
     public async Task<IActionResult> CompileMap(
         [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] JsonObject? data,
         CancellationToken cancellationToken)
@@ -132,10 +132,10 @@ public sealed class RegionalController(
 
     [HttpPost("sync-hazards")]
     [RequireAnyAction(
-        "Tab: Regional Grid -> Geospatial Map",
-        "Tab: Regional Grid -> Executive Dash",
-        "Tab: Regional Grid -> Hazard Analytics")]
-    [RequireAction("Action: Manually Sync Data")]
+        "tab.regional-grid.geospatial",
+        "tab.regional-grid.executive",
+        "tab.regional-grid.hazard")]
+    [RequireAction("data.sync")]
     public async Task<IActionResult> SyncHazards(CancellationToken cancellationToken)
     {
         try
@@ -158,7 +158,7 @@ public sealed class RegionalController(
         Ok(await siteTypes.ExecuteAsync(cancellationToken));
 
     [HttpGet("weather-prefs")]
-    [RequireAction("Tab: Regional Grid -> Atmos Weather")]
+    [RequireAction("tab.regional-grid.atmos")]
     public async Task<IActionResult> GetWeatherPreferences(CancellationToken cancellationToken)
     {
         var user = AuthenticatedUserContext.GetUser(HttpContext);
@@ -170,7 +170,7 @@ public sealed class RegionalController(
     }
 
     [HttpPost("weather-prefs")]
-    [RequireAction("Tab: Regional Grid -> Atmos Weather")]
+    [RequireAction("tab.regional-grid.atmos")]
     public async Task<IActionResult> SetWeatherPreferences(
         [FromBody] List<string?>? alerts,
         CancellationToken cancellationToken)

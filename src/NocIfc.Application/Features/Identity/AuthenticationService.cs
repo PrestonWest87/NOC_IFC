@@ -214,11 +214,10 @@ public sealed class AuthenticationService(
     }
 
     private async Task<LoginUser> ApplyAdministratorGrantsAsync(LoginUser user, CancellationToken cancellationToken) =>
-        RoleAccessPolicy.IsAdministratorRole(user.Role)
+        user.Permissions.Contains(EffectiveAccess.SystemAdmin, StringComparer.Ordinal)
             ? user with
             {
-                AllowedPages = PermissionCatalog.PageKeys,
-                AllowedActions = PermissionCatalog.AdministratorActionKeys,
+                Permissions = PermissionCatalog.AllIds,
                 AllowedSiteTypes = await siteTypes.ExecuteAsync(cancellationToken),
             }
             : user;

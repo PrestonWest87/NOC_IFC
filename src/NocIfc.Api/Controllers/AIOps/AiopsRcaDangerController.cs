@@ -7,12 +7,12 @@ namespace NocIfc.Api.Controllers.AIOps;
 
 [ApiController]
 [Route("api/v1/rca")]
-[RequirePage("AIOps RCA")]
+[RequirePage("page.aiops-rca")]
 public sealed class AiopsRcaDangerController(DangerZoneCommands dangerZone, AiopsWebSocketHub websockets) : ControllerBase
 {
     [HttpPost("clear-events")]
-    [RequireAction("Tab: Settings -> Danger Zone")]
-    [RequireAction("Action: Clear AIOps Data")]
+    [RequireAction("tab.admin.danger")]
+    [RequireAction("aiops.data.clear")]
     public async Task<IActionResult> ClearTimelineEvents(CancellationToken cancellationToken)
     {
         await dangerZone.ClearTimelineEventsAsync(cancellationToken);
@@ -21,8 +21,8 @@ public sealed class AiopsRcaDangerController(DangerZoneCommands dangerZone, Aiop
     }
 
     [HttpPost("nuke-alerts")]
-    [RequireAction("Tab: Settings -> Danger Zone")]
-    [RequireAction("Action: Clear AIOps Data")]
+    [RequireAction("tab.admin.danger")]
+    [RequireAction("aiops.data.clear")]
     public async Task<IActionResult> ClearAlerts(CancellationToken cancellationToken)
     {
         await dangerZone.ClearActiveAlertsAsync(cancellationToken);

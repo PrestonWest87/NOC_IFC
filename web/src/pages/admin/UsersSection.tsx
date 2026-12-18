@@ -13,6 +13,7 @@ import api, { getApiErrorMessage } from "../../utils/api";
 import { formatInChicago } from "../../utils/timezone";
 import { hasActionPermission, isAdministrator, type PermissionUser } from "../../utils/permissions";
 import { toast } from "../../utils/toast";
+import { SearchableMultiSelect } from "../../components/SearchableMultiSelect";
 import { RoleEditor, type RoleRecord } from "./RoleEditor";
 
 /** Sanitized directory row returned by the user-administration API. */
@@ -27,7 +28,7 @@ type UserRecord = {
   email_verified: boolean;
   email_status: string;
   pending_email?: string | null;
-  role: string;
+  roles: string[];
   is_active: boolean;
   last_login_at?: string | null;
   last_activity_at?: string | null;
@@ -38,8 +39,6 @@ type ResetRequest = { id: number; user_id: number; username: string; full_name?:
 type EmailRequest = { id: number; user_id: number; username: string; full_name?: string | null; current_email?: string | null; requested_email: string };
 type AdminUser = PermissionUser & { id?: number };
 
-const ADMIN_ROLES = ["admin", "administrator"];
-const isAdminRole = (role: string) => ADMIN_ROLES.includes(role.toLowerCase());
 const when = (value?: string | null) => value ? formatInChicago(value) : "Not recorded";
 
 /**
@@ -61,10 +60,10 @@ function useAdminMutation<T, R = unknown>(mutationFn: (value: T) => Promise<R>, 
 
 /** Account directory, invitations, display accounts, recovery reviews, and the role editor. */
 export function UsersSection({ user }: { user: AdminUser | null }) {
-  const canManageUsers = hasActionPermission(user, "Action: Manage Users");
-  const canManageRoles = hasActionPermission(user, "Action: Manage Roles");
-  const canReviewRecovery = hasActionPermission(user, "Action: Review Account Recovery Requests");
-  const canApproveEmail = hasActionPermission(user, "Action: Approve Recovery Email Changes");
+  const canManageUsers = hasActionPermission(user, "identity.users.manage");
+  const canManageRoles = hasActionPermission(user, "identity.roles.manage");
+  const canReviewRecovery = hasActionPermission(user, "identity.recovery.review");
+  const canApproveEmail = hasActionPermission(user, "identity.recovery-email.approve");
 
   const rolesQuery = useQuery({
     queryKey: ["admin-roles"],
@@ -94,14 +93,14 @@ export function UsersSection({ user }: { user: AdminUser | null }) {
       {canManageUsers && <Directory user={user} roles={roles} />}
       {canManageUsers && <Invitations />}
       {(canReviewRecovery || canApproveEmail) && <SecurityRequests user={user} canReviewRecovery={canReviewRecovery} canApproveEmail={canApproveEmail} />}
-      {canManageRoles && <RoleEditor roles={roles} />}
+      {canManageRoles && <RoleEditor roles={roles} canDelete={hasActionPermission(user, "identity.roles.delete")} />}
     </div>
   );
 }
 
 function CreateAccounts({ user, roles }: { user: AdminUser | null; roles: RoleRecord[] }) {
-  // Only administrators may hand out administrator roles.
-  const assignable = roles.filter(role => isAdministrator(user) || !isAdminRole(role.name));
+  // The server lists only the roles this user may assign; elevated roles are left out for non-administrators.
+  const assignable = roles.filter(role => isAdministrator(user) || !role.permissions.includes("system.admin"));
   const [invite, setInvite] = useState({ username: "", email: "", role: "analyst", ttl_hours: 72 });
   const [display, setDisplay] = useState({ username: "", full_name: "", password: "", role: "viewer" });
   const [inviteUrl, setInviteUrl] = useState("");
@@ -174,7 +173,7 @@ function Directory({ user, roles }: { user: AdminUser | null; roles: RoleRecord[
   const [resetting, setResetting] = useState<string | null>(null);
   const isAdmin = isAdministrator(user);
 
-  const changeRole = useAdminMutation((data: { username: string; role: string }) => api.put(`/user-admin/users/${encodeURIComponent(data.username)}/role`, { role: data.role }), "Role updated", [["admin-users"]]);
+  const changeRoles = useAdminMutation((data: { username: string; roles: string[] }) => api.put(`/user-admin/users/${encodeURIComponent(data.username)}/roles`, { roles: data.roles }), "Roles updated", [["admin-users"]]);
   const changeStatus = useAdminMutation((data: { username: string; is_active: boolean }) => api.patch(`/user-admin/users/${encodeURIComponent(data.username)}/status`, { is_active: data.is_active }), "Account status updated", [["admin-users"]]);
   const changeType = useAdminMutation((data: { username: string; account_type: string }) => api.patch(`/user-admin/users/${encodeURIComponent(data.username)}/account-type`, { account_type: data.account_type }), "Account type updated", [["admin-users"]]);
   const revokeSessions = useAdminMutation((username: string) => api.post(`/user-admin/users/${encodeURIComponent(username)}/revoke-sessions`), "All sessions revoked", [["admin-users"]]);
@@ -186,7 +185,7 @@ function Directory({ user, roles }: { user: AdminUser | null; roles: RoleRecord[
       if (statusFilter === "active" && !row.is_active) return false;
       if (statusFilter === "disabled" && row.is_active) return false;
       if (statusFilter === "email-missing" && row.email_status !== "missing") return false;
-      return !q || [row.username, row.full_name, row.email, row.role, row.account_type].some(value => String(value || "").toLocaleLowerCase().includes(q));
+      return !q || [row.username, row.full_name, row.email, row.roles.join(" "), row.account_type].some(value => String(value || "").toLocaleLowerCase().includes(q));
     });
   }, [usersQuery.data, search, typeFilter, statusFilter]);
 
@@ -210,11 +209,11 @@ function Directory({ user, roles }: { user: AdminUser | null; roles: RoleRecord[
         <div className="p-5"><Notice tone="danger">{getApiErrorMessage(usersQuery.error, "Unable to load users.")}</Notice></div>
       ) : (
         <Table minWidth={980} compact>
-          <thead><tr><Th className="min-w-44">User</Th><Th>Account</Th><Th>Email / recovery</Th><Th>Role</Th><Th>Status</Th><Th>Activity</Th><Th className="text-right">Actions</Th></tr></thead>
+          <thead><tr><Th className="min-w-44">User</Th><Th>Account</Th><Th>Email / recovery</Th><Th>Roles</Th><Th>Status</Th><Th>Activity</Th><Th className="text-right">Actions</Th></tr></thead>
           <tbody>
             {rows.map(row => {
-              // Non-administrators cannot change administrator accounts.
-              const locked = !isAdmin && isAdminRole(row.role);
+              // Non-administrators cannot change accounts holding a role they may not assign (administrator or user-admin roles).
+              const locked = !isAdmin && row.roles.some(name => !roles.some(role => role.name === name));
               return (
                 <tr key={row.id}>
                   <Td>
@@ -233,11 +232,11 @@ function Directory({ user, roles }: { user: AdminUser | null; roles: RoleRecord[
                     {row.pending_email && <p className="mt-1 text-[11px] text-fg-muted">Pending: {row.pending_email}</p>}
                   </Td>
                   <Td>
-                    <Select aria-label={`Role for ${row.username}`} value={row.role} disabled={changeRole.isPending || locked} className="w-32"
-                      onChange={e => changeRole.mutate({ username: row.username, role: e.target.value })}>
-                      {!roles.some(role => role.name === row.role) && <option value={row.role}>{row.role}</option>}
-                      {roles.map(role => <option key={role.name} value={role.name}>{role.name}</option>)}
-                    </Select>
+                    <div className="w-52">
+                      <SearchableMultiSelect label={`Roles for ${row.username}`} value={row.roles} disabled={changeRoles.isPending || locked}
+                        options={[...new Set([...roles.map(role => role.name), ...row.roles])].map(name => ({ value: name, label: name }))}
+                        placeholder="No roles" onChange={next => changeRoles.mutate({ username: row.username, roles: next })} />
+                    </div>
                   </Td>
                   <Td>
                     <Badge tone={row.is_active ? "success" : "danger"}>{row.is_active ? "Active" : "Disabled"}</Badge>

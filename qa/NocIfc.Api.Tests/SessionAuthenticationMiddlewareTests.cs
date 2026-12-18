@@ -1,3 +1,4 @@
+using NocIfc.Tests;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -16,7 +17,7 @@ public sealed class SessionAuthenticationMiddlewareTests
     [Fact]
     public async Task AcceptsBearerSessionAndSetsCurrentUser()
     {
-        var user = new AuthenticatedUser(7, "operator", "analyst", [], [], []);
+        var user = TestIdentity.User(7, "operator", "analyst", [], [], []);
         var resolver = new StubSessionResolver(user);
         var context = CreateContext("/api/v1/permissions/catalog");
         context.Request.Headers["Authorization"] = "Bearer session-token";
@@ -100,7 +101,7 @@ public sealed class SessionAuthenticationMiddlewareTests
                 _ => Task.CompletedTask, NullLogger<SessionAuthenticationMiddleware>.Instance);
 
             var preparingRequest = CreateContext("/api/v1/permissions/catalog");
-            var preparingUser = new AuthenticatedUser(1, "admin", "administrator", [], [], []);
+            var preparingUser = TestIdentity.User(1, "admin", "administrator", [], [], []);
             var preparingNextCalled = false;
             await new SessionAuthenticationMiddleware(
                 _ => { preparingNextCalled = true; return Task.CompletedTask; },
@@ -127,7 +128,7 @@ public sealed class SessionAuthenticationMiddlewareTests
 
             var restoreStart = CreateContext("/api/v1/admin/backups/staged/stage-0123456789abcdef0123456789abcdef.nocbackup/restore");
             restoreStart.Request.Headers["Authorization"] = "Bearer admin-session";
-            var user = new AuthenticatedUser(1, "admin", "administrator", [], [], []);
+            var user = TestIdentity.User(1, "admin", "administrator", [], [], []);
             var restoreStartCalled = false;
             await new SessionAuthenticationMiddleware(
                 _ => { restoreStartCalled = true; return Task.CompletedTask; },

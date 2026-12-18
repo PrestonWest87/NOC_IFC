@@ -1,3 +1,4 @@
+using NocIfc.Tests;
 using System.Security.Cryptography;
 using System.Text;
 using NocIfc.Application.Abstractions.Identity;
@@ -16,7 +17,7 @@ public sealed class UserAdminCommandsTests
         var commands = new UserAdminCommands(users, new StubRoleDirectory([]), new StubPasswordHasher());
 
         var userId = await commands.CreateDisplayAccountAsync(
-            new AuthenticatedUser(1, "admin", "admin", [], [], []),
+            TestIdentity.User(1, "admin", "admin", [], [], []),
             "wall-screen",
             "wall-screen-password-123",
             "viewer",
@@ -33,14 +34,14 @@ public sealed class UserAdminCommandsTests
     {
         var users = new StubUserAdminStore(null);
         var roles = new StubRoleDirectory(
-        [new RoleDefinition(1, "recovery-reviewer", [], ["Action: Review Account Recovery Requests"], [])]);
+        [new RoleDefinition(1, "recovery-reviewer", ["identity.recovery.review"], [])]);
         var commands = new UserAdminCommands(users, roles, new StubPasswordHasher());
 
         var error = await Assert.ThrowsAsync<UserAdminCommandException>(() => commands.CreateDisplayAccountAsync(
             Manager(), "wall-screen", "wall-screen-password-123", "recovery-reviewer", "", CancellationToken.None));
 
         Assert.Equal(403, error.StatusCode);
-        Assert.Equal("Action: Manage Roles", error.Permission);
+        Assert.Equal("system.admin", error.Permission);
         Assert.Null(users.DisplayAccount);
     }
 
@@ -51,7 +52,7 @@ public sealed class UserAdminCommandsTests
         var commands = new UserAdminCommands(users, new StubRoleDirectory([]), new StubPasswordHasher());
 
         var invitation = await commands.CreateInvitationAsync(
-            new AuthenticatedUser(1, "admin", "admin", [], [], []),
+            TestIdentity.User(1, "admin", "admin", [], [], []),
             " bob ",
             " Bob.Example@example.com ",
             " analyst ",
@@ -74,25 +75,25 @@ public sealed class UserAdminCommandsTests
     {
         var users = new StubUserAdminStore(null);
         var roles = new StubRoleDirectory(
-        [new RoleDefinition(1, "recovery-reviewer", [], ["Action: Review Account Recovery Requests"], [])]);
+        [new RoleDefinition(1, "recovery-reviewer", ["identity.recovery.review"], [])]);
         var commands = new UserAdminCommands(users, roles, new StubPasswordHasher());
 
         var error = await Assert.ThrowsAsync<UserAdminCommandException>(() => commands.CreateInvitationAsync(
             Manager(), "person", "person@example.com", "recovery-reviewer", "manager", 72, CancellationToken.None));
 
         Assert.Equal(403, error.StatusCode);
-        Assert.Equal("Action: Manage Roles", error.Permission);
+        Assert.Equal("system.admin", error.Permission);
         Assert.Null(users.Invitation);
     }
 
     [Fact]
     public async Task DelegatedManagersCannotMutateElevatedTargets()
     {
-        var users = new StubUserAdminStore(new UserAdminTarget(8, "reviewer", "recovery-reviewer", "individual", null, false));
+        var users = new StubUserAdminStore(new UserAdminTarget(8, "reviewer", ["recovery-reviewer"], "individual", null, false));
         var roles = new StubRoleDirectory(
         [
-            new RoleDefinition(1, "recovery-reviewer", [], ["Action: Review Account Recovery Requests"], []),
-            new RoleDefinition(2, "analyst", [], [], []),
+            new RoleDefinition(1, "recovery-reviewer", ["identity.recovery.review"], []),
+            new RoleDefinition(2, "analyst", [], []),
         ]);
         var commands = new UserAdminCommands(users, roles, new StubPasswordHasher());
 
@@ -100,36 +101,38 @@ public sealed class UserAdminCommandsTests
             Manager(), "reviewer", false, CancellationToken.None));
 
         Assert.Equal(403, error.StatusCode);
-        Assert.Equal("role", error.Scope);
-        Assert.Equal("Administrator", error.Permission);
+        Assert.Equal("action", error.Scope);
+        Assert.Equal("system.admin", error.Permission);
         Assert.Equal(0, users.MutationCount);
     }
 
     [Fact]
     public async Task AdministratorRoleChangeDelegatesAtomicRevocationAndAuditToStore()
     {
-        var target = new UserAdminTarget(8, "analyst", "viewer", "individual", null, false);
+        var target = new UserAdminTarget(8, "analyst", ["viewer"], "individual", null, false);
         var users = new StubUserAdminStore(target);
         var roles = new StubRoleDirectory(
         [
-            new RoleDefinition(1, "administrator", [], [], []),
-            new RoleDefinition(2, "viewer", [], [], []),
+            new RoleDefinition(1, "administrator", ["system.admin"], []),
+            new RoleDefinition(2, "viewer", [], []),
         ]);
         var commands = new UserAdminCommands(users, roles, new StubPasswordHasher());
 
         Assert.True(await commands.ChangeRoleAsync(
-            new AuthenticatedUser(1, "admin", "admin", [], [], []),
+            TestIdentity.User(1, "admin", "admin", [], [], []),
             "analyst",
             "viewer",
             CancellationToken.None));
 
-        Assert.Equal((target, "viewer", 1), users.RoleChange);
+        Assert.Equal(target, users.RoleChange?.Target);
+        Assert.Equal(new[] { "viewer" }, users.RoleChange?.Roles);
+        Assert.Equal(1, users.RoleChange?.ActorId);
     }
 
     [Fact]
     public async Task DelegatedManagerCanEditManageableProfileAndChangeAccountType()
     {
-        var target = new UserAdminTarget(8, "wall-screen", "viewer", "individual", null, false);
+        var target = new UserAdminTarget(8, "wall-screen", ["viewer"], "individual", null, false);
         var users = new StubUserAdminStore(target);
         var commands = new UserAdminCommands(users, new StubRoleDirectory([]), new StubPasswordHasher());
 
@@ -144,7 +147,7 @@ public sealed class UserAdminCommandsTests
     [Fact]
     public async Task DelegatedManagerCannotAssistedResetIndividualAccount()
     {
-        var target = new UserAdminTarget(8, "alice", "analyst", "individual", "alice@example.com", true);
+        var target = new UserAdminTarget(8, "alice", ["analyst"], "individual", "alice@example.com", true);
         var users = new StubUserAdminStore(target);
         var commands = new UserAdminCommands(users, new StubRoleDirectory([]), new StubPasswordHasher());
 
@@ -152,12 +155,48 @@ public sealed class UserAdminCommandsTests
             Manager(), "alice", "new-password-123", CancellationToken.None));
 
         Assert.Equal(403, error.StatusCode);
-        Assert.Equal("Action: Review Account Recovery Requests", error.Permission);
+        Assert.Equal("identity.recovery.review", error.Permission);
+        Assert.Equal(0, users.MutationCount);
+    }
+
+    [Fact]
+    public async Task ReplaceRolesAssignsEveryRequestedRoleAndRejectsUnknownOnes()
+    {
+        var target = new UserAdminTarget(8, "analyst", ["analyst"], "individual", null, false);
+        var users = new StubUserAdminStore(target);
+        var roles = new StubRoleDirectory(
+        [
+            new RoleDefinition(2, "analyst", ["page.dashboards"], []),
+            new RoleDefinition(3, "email-sender", ["page.operational-email", "email.operational.send"], []),
+        ]);
+        var commands = new UserAdminCommands(users, roles, new StubPasswordHasher());
+
+        Assert.True(await commands.ReplaceRolesAsync(
+            Manager(), "analyst", ["analyst", " email-sender ", "analyst"], CancellationToken.None));
+        Assert.Equal(new[] { "analyst", "email-sender" }, users.RoleChange?.Roles);
+
+        var unknown = await Assert.ThrowsAsync<UserAdminCommandException>(() => commands.ReplaceRolesAsync(
+            Manager(), "analyst", ["missing"], CancellationToken.None));
+        Assert.Equal(400, unknown.StatusCode);
+    }
+
+    [Fact]
+    public async Task DelegatedManagerCannotAssignFullAdministrativeRole()
+    {
+        var users = new StubUserAdminStore(new UserAdminTarget(8, "bob", [], "individual", null, false));
+        var roles = new StubRoleDirectory([new RoleDefinition(1, "superusers", ["system.admin"], [])]);
+        var commands = new UserAdminCommands(users, roles, new StubPasswordHasher());
+
+        var error = await Assert.ThrowsAsync<UserAdminCommandException>(() => commands.ReplaceRolesAsync(
+            Manager(), "bob", ["superusers"], CancellationToken.None));
+
+        Assert.Equal(403, error.StatusCode);
+        Assert.Equal("system.admin", error.Permission);
         Assert.Equal(0, users.MutationCount);
     }
 
     private static AuthenticatedUser Manager() =>
-        new(2, "manager", "manager", ["Settings & Admin"], ["Action: Manage Users"], []);
+        TestIdentity.User(2, "manager", "manager", ["page.admin"], ["identity.users.manage"], []);
 
     private sealed class StubRoleDirectory(IReadOnlyList<RoleDefinition> roles) : IRoleDirectory
     {
@@ -173,7 +212,7 @@ public sealed class UserAdminCommandsTests
     private sealed class StubUserAdminStore(UserAdminTarget? target) : IUserAdminStore
     {
         public int MutationCount { get; private set; }
-        public (UserAdminTarget Target, string Role, int ActorId)? RoleChange { get; private set; }
+        public (UserAdminTarget Target, IReadOnlyList<string> Roles, int ActorId)? RoleChange { get; private set; }
         public (string Username, string PasswordHash, string Role, string FullName)? DisplayAccount { get; private set; }
         public (string Username, string Email, string NormalizedEmail, string Role, string TokenHash, string CreatedBy, int TtlHours)? Invitation { get; private set; }
         public (string FullName, string JobTitle, string ContactInfo, int ActorId)? IdentityChange { get; private set; }
@@ -182,14 +221,14 @@ public sealed class UserAdminCommandsTests
         public Task<UserAdminTarget?> FindTargetAsync(string username, CancellationToken cancellationToken) =>
             Task.FromResult(target?.Username == username ? target : null);
 
-        public Task<bool> ChangeRoleAsync(
+        public Task<bool> ReplaceRolesAsync(
             UserAdminTarget user,
-            string role,
+            IReadOnlyList<string> roles,
             int actorUserId,
             CancellationToken cancellationToken)
         {
             MutationCount++;
-            RoleChange = (user, role, actorUserId);
+            RoleChange = (user, roles, actorUserId);
             return Task.FromResult(true);
         }
 

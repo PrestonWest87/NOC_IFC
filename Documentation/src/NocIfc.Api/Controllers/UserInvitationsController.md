@@ -4,7 +4,7 @@
 
 ## Route and access policy
 
-Route base `/api/v1/user-admin/invitations`; class filters require Settings & Admin and Users & Roles. Every action additionally requires `Action: Manage Users`.
+Route base `/api/v1/user-admin/invitations`; class filters require Settings & Admin and Users & Roles. Every action additionally requires `identity.users.manage`.
 
 - `GET` lists only pending/unexpired invitations.
 - `POST` creates an individual invite using the authenticated actor, username/email/role/TTL, creates a registration URL, and queues email after response completion.

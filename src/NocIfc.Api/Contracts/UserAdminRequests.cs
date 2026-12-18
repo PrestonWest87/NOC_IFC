@@ -41,6 +41,12 @@ public sealed class RoleChangeRequest
     public string? Role { get; init; }
 }
 
+public sealed class RolesChangeRequest
+{
+    [JsonPropertyName("roles")]
+    public IReadOnlyList<string?>? Roles { get; init; }
+}
+
 public sealed class UserStatusRequest
 {
     [JsonPropertyName("is_active")]

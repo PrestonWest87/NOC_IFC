@@ -33,7 +33,7 @@ export function KeywordAnalysisPage() {
       actions={RANGED.has(tab) && <SegmentedControl label="Date range" options={RANGES} value={range} onChange={setRange} />}>
       {tab === "overview" && <OverviewTab days={days} onOpenCategory={openCategory} onOpenKeyword={word => setKeyword({ word })} />}
       {tab === "keywords" && <KeywordsTab onOpenKeyword={stat => setKeyword({ word: stat.word, stat })} />}
-      {tab === "categories" && <CategoriesTab days={days} selected={category} onSelect={setCategory} canRecategorize={hasActionPermission(user, "Action: Trigger AI Functions")} />}
+      {tab === "categories" && <CategoriesTab days={days} selected={category} onSelect={setCategory} canRecategorize={hasActionPermission(user, "ai.functions.trigger")} />}
       {tab === "timeline" && <TimelineTab days={days} />}
       {tab === "matrix" && <MatrixTab />}
       <KeywordDialog word={keyword?.word ?? null} stat={keyword?.stat} onClose={() => setKeyword(null)} />

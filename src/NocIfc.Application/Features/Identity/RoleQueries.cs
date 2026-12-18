@@ -16,9 +16,7 @@ public sealed class RoleQueries(IRoleDirectory roles)
             return available;
         }
 
-        return available.Where(role =>
-            !RoleAccessPolicy.IsAdministratorRole(role.Name)
-            && !RoleAccessPolicy.IsElevatedRole(role)).ToArray();
+        return available.Where(role => !RoleAccessPolicy.IsElevatedRole(role)).ToArray();
     }
 
     public async Task<IReadOnlyList<RoleDefinition>> ListRoleDefinitionsAsync(
@@ -29,6 +27,6 @@ public sealed class RoleQueries(IRoleDirectory roles)
         var available = await roles.GetAllAsync(cancellationToken);
         return actor.IsAdministrator
             ? available
-            : available.Where(role => !RoleAccessPolicy.IsAdministratorRole(role.Name)).ToArray();
+            : available.Where(role => !RoleAccessPolicy.GrantsSystemAdmin(role)).ToArray();
     }
 }

@@ -24,13 +24,14 @@ public sealed class RecoveryReviewerQueries(IUserDirectory users, IRoleDirectory
                 continue;
             }
 
-            var isAdmin = RoleAccessPolicy.IsAdministratorRole(reviewer.Role);
-            var role = roleDefinitions.FirstOrDefault(item =>
-                string.Equals(item.Name, reviewer.Role, StringComparison.OrdinalIgnoreCase));
-            var authorized = isAdmin || role is not null
-                && role.AllowedActions.Contains(requiredAction, StringComparer.Ordinal)
-                && role.AllowedActions.Contains("Tab: Settings -> Users & Roles", StringComparer.Ordinal)
-                && role.AllowedPages.Contains("Settings & Admin", StringComparer.Ordinal);
+            var granted = roleDefinitions
+                .Where(item => reviewer.Roles.Contains(item.Name, StringComparer.Ordinal))
+                .SelectMany(item => item.Permissions)
+                .ToHashSet(StringComparer.Ordinal);
+            var authorized = granted.Contains(EffectiveAccess.SystemAdmin)
+                || granted.Contains(requiredAction)
+                && granted.Contains("tab.admin.users")
+                && granted.Contains("page.admin");
             if (authorized && seen.Add(reviewer.Email))
             {
                 reviewers.Add(reviewer.Email);
