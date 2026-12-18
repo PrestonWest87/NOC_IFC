@@ -2477,9 +2477,6 @@ public partial class NocIfcDbContext : DbContext
             entity.Property(e => e.Id).HasColumnName("id");
             entity.Property(e => e.CompanyId).HasColumnName("company_id");
             entity.Property(e => e.Name).UseCollation("NOCASE").HasColumnType("VARCHAR(128)").HasColumnName("name");
-            entity.Property(e => e.LeadName).HasColumnType("VARCHAR(128)").HasColumnName("lead_name");
-            entity.Property(e => e.Phone).HasColumnType("VARCHAR(64)").HasColumnName("phone");
-            entity.Property(e => e.Email).HasColumnType("VARCHAR(254)").HasColumnName("email");
             entity.Property(e => e.CreatedAtUtc).HasColumnType("DATETIME").HasColumnName("created_at_utc");
             entity.Property(e => e.CreatedBy).HasColumnName("created_by");
             entity.Property(e => e.UpdatedAtUtc).HasColumnType("DATETIME").HasColumnName("updated_at_utc");
@@ -2499,6 +2496,9 @@ public partial class NocIfcDbContext : DbContext
             entity.Property(e => e.CrewTypeNameSnapshot).HasColumnType("VARCHAR(128)").HasColumnName("crew_type_name_snapshot");
             entity.Property(e => e.CrewCount).HasColumnName("crew_count");
             entity.Property(e => e.LeadNamesJson).HasColumnType("TEXT").HasColumnName("lead_names_json");
+            entity.Property(e => e.LeadName).HasColumnType("VARCHAR(128)").HasColumnName("lead_name");
+            entity.Property(e => e.Phone).HasColumnType("VARCHAR(64)").HasColumnName("phone");
+            entity.Property(e => e.Email).HasColumnType("VARCHAR(254)").HasColumnName("email");
             entity.Property(e => e.DispatchedAtUtc).HasColumnType("DATETIME").HasColumnName("dispatched_at_utc");
             entity.Property(e => e.OnSiteAtUtc).HasColumnType("DATETIME").HasColumnName("on_site_at_utc");
             entity.Property(e => e.WorkStartedAtUtc).HasColumnType("DATETIME").HasColumnName("work_started_at_utc");

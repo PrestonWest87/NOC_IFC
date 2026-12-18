@@ -386,6 +386,18 @@ public sealed class FiberIncidentsController(
         {
             return NotFound(new { detail = exception.Message });
         }
+        catch (FiberIncidentFieldValidationException exception)
+        {
+            return UnprocessableEntity(new
+            {
+                detail = new
+                {
+                    code = "field_validation",
+                    fields = exception.Fields,
+                    message = exception.Message,
+                },
+            });
+        }
         catch (IncidentCrewTypeValidationException exception)
         {
             return UnprocessableEntity(new

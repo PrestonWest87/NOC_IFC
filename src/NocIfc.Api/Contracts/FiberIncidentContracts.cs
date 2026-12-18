@@ -10,8 +10,11 @@ public sealed class InitialIncidentCrewGroupRequest
     public int? CrewTypeId { get; init; }
     public int? CrewCount { get; init; }
     public IReadOnlyList<string?>? LeadNames { get; init; }
+    public string? LeadName { get; init; }
+    public string? Phone { get; init; }
+    public string? Email { get; init; }
 
-    public InitialIncidentCrewGroupInput ToInput() => new(CrewTypeId, CrewCount, LeadNames);
+    public InitialIncidentCrewGroupInput ToInput() => new(CrewTypeId, CrewCount, LeadNames, LeadName, Phone, Email);
 }
 
 public sealed class CreateFiberIncidentRequest
@@ -50,11 +53,8 @@ public sealed class IncidentCompanyRequest
 public sealed class IncidentCrewTypeRequest
 {
     public string? Name { get; init; }
-    public string? LeadName { get; init; }
-    public string? Phone { get; init; }
-    public string? Email { get; init; }
 
-    public IncidentCrewTypeInput ToInput() => new(Name, LeadName, Phone, Email);
+    public IncidentCrewTypeInput ToInput() => new(Name);
 }
 
 public sealed class CreateIncidentCrewGroupRequest
@@ -62,16 +62,22 @@ public sealed class CreateIncidentCrewGroupRequest
     public int? CrewTypeId { get; init; }
     public int? CrewCount { get; init; }
     public IReadOnlyList<string?>? LeadNames { get; init; }
+    public string? LeadName { get; init; }
+    public string? Phone { get; init; }
+    public string? Email { get; init; }
 
-    public IncidentCrewGroupInput ToInput() => new(CrewTypeId, CrewCount, LeadNames);
+    public IncidentCrewGroupInput ToInput() => new(CrewTypeId, CrewCount, LeadNames, LeadName, Phone, Email);
 }
 
 public sealed class UpdateIncidentCrewGroupRequest
 {
     public int? CrewCount { get; init; }
     public IReadOnlyList<string?>? LeadNames { get; init; }
+    public string? LeadName { get; init; }
+    public string? Phone { get; init; }
+    public string? Email { get; init; }
 
-    public UpdateIncidentCrewGroupInput ToInput() => new(CrewCount, LeadNames);
+    public UpdateIncidentCrewGroupInput ToInput() => new(CrewCount, LeadNames, LeadName, Phone, Email);
 }
 
 public sealed class CrewGroupMilestoneRequest

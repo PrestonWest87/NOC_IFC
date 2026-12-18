@@ -9,6 +9,9 @@ public sealed class FiberIncidentCrewGroup
     public string CrewTypeNameSnapshot { get; set; } = null!;
     public int CrewCount { get; set; }
     public string LeadNamesJson { get; set; } = "[]";
+    public string? LeadName { get; set; }
+    public string? Phone { get; set; }
+    public string? Email { get; set; }
     public DateTime? DispatchedAtUtc { get; set; }
     public DateTime? OnSiteAtUtc { get; set; }
     public DateTime? WorkStartedAtUtc { get; set; }

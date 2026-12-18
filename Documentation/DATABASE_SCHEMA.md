@@ -2,7 +2,7 @@
 
 > **Schema authority:** EF Core migrations under `src/NocIfc.Infrastructure/Persistence/EntityFramework/Migrations/`, applied by the `migrate` service; baseline `Baseline_Alembic_20261125_0025` reproduces the retired Alembic head `20261125_0025`
 > **Active runtime:** C# API/Worker/Webhook over SQLite through raw-SQL stores in `NocIfc.Infrastructure.Persistence.Sqlite` and the EF Core model `NocIfcDbContext`
-> **Last aligned with dev after Fiber Incident crew-type contacts:** 2026-12-18
+> **Last aligned with dev after moving Fiber Incident lead contacts onto incident groups:** 2026-12-18
 
 The table inventory and column names reflect the shared SQLite schema used by the C# runtime, including RBAC role-assignment and Fiber Incident state. EF migrations define the persisted schema. The EF entity model mirrors it, and the raw-SQL stores issue explicit SQL against the same tables.
 
@@ -1310,7 +1310,7 @@ Reusable company configuration, separate from incident staffing.
 
 Companies cannot be deleted while crew types reference them. Renaming a company does not update incident snapshots.
 
-### 2.63 `fiber_incident_crew_types` — Company Crew Types (10 columns)
+### 2.63 `fiber_incident_crew_types` — Company Crew Types (7 columns)
 
 Reusable crew-type options owned by a company.
 
@@ -1319,16 +1319,13 @@ Reusable crew-type options owned by a company.
 | `id` | Integer | NO | Auto | Primary key |
 | `company_id` | Integer | NO | — | FK to `fiber_incident_companies.id`, delete restricted |
 | `name` | String(128) | NO | — | Trimmed display name; unique case-insensitively within company |
-| `lead_name` | String(128) | YES | NULL | Optional reusable crew-type lead name; blank input is stored as NULL |
-| `phone` | String(64) | YES | NULL | Optional phone; at least one of phone or email is required when saving |
-| `email` | String(254) | YES | NULL | Optional single email address; at least one of phone or email is required when saving |
 | `created_at_utc`, `created_by`, `updated_at_utc`, `updated_by` | DateTime/Integer | Mixed | — | Configuration audit fields |
 
-Crew types cannot be deleted while incident groups reference them. Crew-type lead contact details are reusable configuration; incident groups continue to snapshot their own lead names, counts, and milestones.
+Crew types cannot be deleted while incident groups reference them. They contain only reusable company/type configuration; lead contact details belong to an incident-specific group.
 
-### 2.64 `fiber_incident_crew_groups` — Counted Incident Staffing (16 columns)
+### 2.64 `fiber_incident_crew_groups` — Counted Incident Staffing (19 columns)
 
-Incident-owned counted group with company/type label snapshots, lead names, and server-recorded milestones.
+Incident-owned counted group with company/type label snapshots, an incident-specific lead contact, roster names, and server-recorded milestones.
 
 | Column | Type | Nullable | Default | Notes |
 |---|---|---|---|---|
@@ -1338,10 +1335,13 @@ Incident-owned counted group with company/type label snapshots, lead names, and 
 | `company_name_snapshot`, `crew_type_name_snapshot` | String(128) | NO | — | Labels copied at group creation |
 | `crew_count` | Integer | NO | — | Count from 1 to 500 |
 | `lead_names_json` | Text | NO | — | One to 20 unique lead names, each at most 128 characters |
+| `lead_name` | String(128) | YES | NULL | Optional primary lead contact name; separate from the lead-name roster |
+| `phone` | String(64) | YES | NULL | Optional validated phone; each group must have a valid phone or email |
+| `email` | String(254) | YES | NULL | Optional validated single email address; each group must have a valid phone or email |
 | `dispatched_at_utc`, `on_site_at_utc`, `work_started_at_utc`, `work_completed_at_utc`, `released_at_utc` | DateTime | YES | NULL | Optional group-level milestones; server assigned and nondecreasing |
 | `created_at_utc`, `created_by`, `updated_at_utc`, `updated_by` | DateTime/Integer | Mixed | — | Group audit fields |
 
-An incident has at most one group per crew type. Released is terminal, does not require work completion, and stops the group count from being included in deployed or incomplete metrics.
+An incident has at most one group per crew type. The primary lead name may be blank; contact validation requires a phone number or single email. The `lead_names_json` roster is retained independently. Released is terminal, does not require work completion, and stops the group count from being included in deployed or incomplete metrics.
 
 ---
 

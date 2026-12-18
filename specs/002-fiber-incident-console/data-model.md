@@ -139,19 +139,16 @@ A company cannot be deleted while it has crew types. Renaming it changes current
 
 ### IncidentCrewType — `fiber_incident_crew_types`
 
-A reusable crew type belonging to one configured company, including reusable contact details for the type's lead.
+A reusable name-only crew type belonging to one configured company. Lead contacts are incident-specific and are never shared through this directory.
 
 | Field | Meaning / rule |
 |---|---|
 | `id` | Local crew-type identifier. |
 | `company_id` | Required reference to `IncidentCompany`; deletion is restricted. |
 | `name` | Required trimmed display name, at most 128 characters; unique case-insensitively within its company. |
-| `lead_name` | Optional trimmed reusable lead name, at most 128 characters. |
-| `phone` | Optional trimmed and validated phone number, at most 64 characters, using the shared contact rules. |
-| `email` | Optional trimmed and validated single email address, at most 254 characters, using the shared contact rules. |
 | `created_at_utc`, `created_by`, `updated_at_utc`, `updated_by` | Configuration audit metadata. |
 
-A crew type must have at least one valid phone number or email address when created or updated; the reusable lead name may be blank. Existing rows are preserved with NULL contact columns by the additive migration and must receive a contact before they can be saved again. A crew type cannot be deleted while an incident group uses it. Incident-specific lead names, crew counts, and milestones remain on incident groups.
+A crew type cannot be deleted while an incident group uses it. Migration `MoveCrewTypeContactsToIncidentGroups` copies each type's saved contact to every matching existing incident group, then removes the type-level contact columns. Contacts belonging to types with no incident group are discarded because they have no incident-specific destination.
 
 ### IncidentCrewGroup — `fiber_incident_crew_groups`
 
@@ -163,7 +160,10 @@ One counted staffing group for a configured crew type on one incident.
 | `crew_type_id` | Required reference to a configured crew type; deletion is restricted. Each incident has at most one group per crew type. |
 | `company_name_snapshot`, `crew_type_name_snapshot` | Required company/type labels copied when the group is created; configuration edits never rewrite them. |
 | `crew_count` | Integer from 1 to 500. |
-| `lead_names_json` | One to 20 trimmed, unique lead names; each is at most 128 characters. Leads are entered on the incident, not on company/type configuration. |
+| `lead_names_json` | Existing roster: one to 20 trimmed, unique names, each at most 128 characters. This list remains separate from the primary lead contact. |
+| `lead_name` | Optional trimmed primary lead contact name, at most 128 characters; blank is stored as NULL. |
+| `phone` | Optional trimmed and validated phone number, at most 64 characters. Each group must provide a valid phone or single email address. |
+| `email` | Optional trimmed and validated single email address, at most 254 characters. Each group must provide a valid phone or single email address. |
 | `dispatched_at_utc`, `on_site_at_utc`, `work_started_at_utc`, `work_completed_at_utc`, `released_at_utc` | Optional group-level milestones. IFC assigns the current server UTC time; clients do not supply timestamps. |
 | `created_at_utc`, `created_by`, `updated_at_utc`, `updated_by` | Group audit metadata. |
 
@@ -263,7 +263,7 @@ No routine delete operation is defined. Reference-directory replacement and SQL 
 - A restoration action names a route snapshot and any two splice points in route order; every linked span between the endpoints changes state atomically. Invalid, disconnected, or out-of-order endpoints change no span rows. The timeline stores the route snapshot and both splice IDs.
 - Future SQL route and viewport-layer responses have a 10-second timeout, 20 MiB maximum body, and 5,000-feature limit. Exceeding any bound rejects the route snapshot or layer response as incomplete; do not render partial data as confirmed.
 - Affected source span rows transition from `DAMAGED` to `RESTORED`; an operator selects any two splice points in a route snapshot to restore the connected range between them, possibly updating multiple span rows in one transaction. Restoration records both endpoint IDs, event time, and actor. A closure with outstanding damage requires explicit confirmation and a non-empty closure reason of at most 2,000 characters; the reason and unresolved spans are preserved in history.
-- Each incident has at most one group per crew type. Group counts are 1–500; lead lists contain 1–20 unique non-empty names of at most 128 characters. Crew types store reusable contacts separately from incident staffing; each crew group stores its own lead names and snapshots company/type names at creation.
+- Each incident has at most one group per crew type. Group counts are 1–500; `lead_names_json` contains 1–20 unique non-empty roster names of at most 128 characters. Every crew group independently stores an optional primary lead name and requires a valid phone or single email address; company/type configuration stores names only.
 - Dispatch, on-site, work-start, work-completion, and release milestones are assigned the server's current UTC time and must remain nondecreasing. Milestones may be skipped. `RELEASED` is terminal and does not require `WORK_COMPLETED`; released groups are excluded from deployed and incomplete counts and cannot be changed afterwards.
 - Length-weighted restoration is `sum(restored measured section lengths) / sum(all measured affected section lengths)`. The configured cable measured-length column supplies source length; zero/null values are unknown and become `measured_length_m=null`. If any affected length is unknown, mark the result incomplete and do not present a complete percentage. The active-board total counts each unique source span once across active incidents and includes restored sections until closure. Conflicting known lengths for a shared span make the aggregate incomplete.
 - Closing an incident removes it from active totals and overlays but preserves its timeline, crew/contact snapshots, circuit snapshots, unresolved work, brief, email outcomes, and artifact state.

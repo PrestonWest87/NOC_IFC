@@ -116,28 +116,38 @@ public sealed class FiberIncidentCommandsTests
     }
 
     [Fact]
-    public async Task InitialCrewGroupsRequireConfiguredTypesValidCountsAndLeadNames()
+    public async Task InitialCrewGroupsRequireConfiguredTypesValidCountsLeadNamesAndContacts()
     {
         var store = new CaptureIncidentStore();
         var provider = new StubNetworkProvider(FiberNetworkFixtures.UnavailableRoute());
         var command = CreateCommands(store, provider);
 
         await Assert.ThrowsAsync<ArgumentException>(() => command.CreateAsync(
-            ValidInput() with { InitialCrewGroups = [new InitialIncidentCrewGroupInput(999, 1, ["Lead"])] },
+            ValidInput() with { InitialCrewGroups = [new InitialIncidentCrewGroupInput(999, 1, ["Lead"], "Lead", "501-555-0101")] },
             Actor(), CancellationToken.None));
         await Assert.ThrowsAsync<ArgumentException>(() => command.CreateAsync(
-            ValidInput() with { InitialCrewGroups = [new InitialIncidentCrewGroupInput(4, 0, ["Lead"])] },
+            ValidInput() with { InitialCrewGroups = [new InitialIncidentCrewGroupInput(4, 0, ["Lead"], "Lead", "501-555-0101")] },
             Actor(), CancellationToken.None));
         await Assert.ThrowsAsync<ArgumentException>(() => command.CreateAsync(
-            ValidInput() with { InitialCrewGroups = [new InitialIncidentCrewGroupInput(4, 1, ["Lead", " lead "])] },
+            ValidInput() with { InitialCrewGroups = [new InitialIncidentCrewGroupInput(4, 1, ["Lead", " lead "], "Lead", "501-555-0101")] },
             Actor(), CancellationToken.None));
+
+        var missingContact = await Assert.ThrowsAsync<FiberIncidentFieldValidationException>(() => command.CreateAsync(
+            ValidInput() with { InitialCrewGroups = [new InitialIncidentCrewGroupInput(4, 1, ["Lead"])] },
+            Actor(), CancellationToken.None));
+        Assert.Equal(["initialCrewGroups[0].phone", "initialCrewGroups[0].email"], missingContact.Fields);
+
+        var invalidEmail = await Assert.ThrowsAsync<FiberIncidentFieldValidationException>(() => command.CreateAsync(
+            ValidInput() with { InitialCrewGroups = [new InitialIncidentCrewGroupInput(4, 1, ["Lead"], "Lead", null, "bad")] },
+            Actor(), CancellationToken.None));
+        Assert.Equal(["initialCrewGroups[0].email"], invalidEmail.Fields);
 
         Assert.Equal(0, store.CreateCount);
         Assert.Equal(0, provider.TraceCalls);
     }
 
     [Fact]
-    public async Task CrewTypeContactsRequireValidPhoneOrEmailAndAllowBlankLeadName()
+    public async Task CrewTypeConfigurationRequiresOnlyAValidName()
     {
         var company = new IncidentCompany(3, "FiberCo", DateTime.UnixEpoch, null, DateTime.UnixEpoch, null, []);
         var store = new CaptureIncidentStore { Companies = [company] };
@@ -145,57 +155,62 @@ public sealed class FiberIncidentCommandsTests
             new StubNetworkProvider(FiberNetworkFixtures.UnavailableRoute()));
 
         var created = await commands.CreateCrewTypeAsync(
-            company.Id,
-            new IncidentCrewTypeInput(" Splicing ", "  ", " (501) 555-0101 x2 ", " "),
-            Actor(),
-            CancellationToken.None);
-
+            company.Id, new IncidentCrewTypeInput(" Splicing "), Actor(), CancellationToken.None);
         Assert.Equal("Splicing", created.Name);
-        Assert.Null(created.LeadName);
-        Assert.Equal("(501) 555-0101 x2", created.Phone);
-        Assert.Null(created.Email);
+        Assert.Equal(company.Name, created.CompanyName);
 
-        var missingContact = await Assert.ThrowsAsync<IncidentCrewTypeValidationException>(() =>
-            commands.CreateCrewTypeAsync(company.Id, new IncidentCrewTypeInput("Splicing", "Optional lead"),
-                Actor(), CancellationToken.None));
-        Assert.Equal(["phone", "email"], missingContact.Fields);
+        var invalidName = await Assert.ThrowsAsync<IncidentCrewTypeValidationException>(() =>
+            commands.CreateCrewTypeAsync(company.Id, new IncidentCrewTypeInput(" "), Actor(), CancellationToken.None));
+        Assert.Equal(["name"], invalidName.Fields);
 
-        var invalidPhone = await Assert.ThrowsAsync<IncidentCrewTypeValidationException>(() =>
-            commands.CreateCrewTypeAsync(company.Id, new IncidentCrewTypeInput("Splicing", null, "not a phone", "lead@example.com"),
-                Actor(), CancellationToken.None));
-        Assert.Equal(["phone"], invalidPhone.Fields);
-
-        var invalidEmail = await Assert.ThrowsAsync<IncidentCrewTypeValidationException>(() =>
-            commands.CreateCrewTypeAsync(company.Id, new IncidentCrewTypeInput("Splicing", null, "501-555-0101", "not an email"),
-                Actor(), CancellationToken.None));
-        Assert.Equal(["email"], invalidEmail.Fields);
+        var updated = await commands.UpdateCrewTypeAsync(
+            company.Id, 4, new IncidentCrewTypeInput(" Updated Splicing "), Actor(), CancellationToken.None);
+        Assert.Equal("Updated Splicing", updated.Name);
     }
 
     [Fact]
-    public async Task CrewTypeUpdatesRequireValidContactAndNormalizeReusableDetails()
+    public async Task CrewGroupLeadContactsAreRequiredValidatedAndNormalizedOnAssignmentAndUpdate()
     {
         var store = new CaptureIncidentStore();
         var commands = new FiberIncidentResponseCommands(store,
             new StubNetworkProvider(FiberNetworkFixtures.UnavailableRoute()));
 
-        var missingContact = await Assert.ThrowsAsync<IncidentCrewTypeValidationException>(() =>
-            commands.UpdateCrewTypeAsync(3, 4, new IncidentCrewTypeInput("Updated Splicing"), Actor(), CancellationToken.None));
+        var missingContact = await Assert.ThrowsAsync<FiberIncidentFieldValidationException>(() =>
+            commands.AssignCrewGroupAsync(1, new IncidentCrewGroupInput(4, 2, ["Lead"], "Contact Lead"),
+                Actor(), CancellationToken.None));
         Assert.Equal(["phone", "email"], missingContact.Fields);
 
-        var invalidPhone = await Assert.ThrowsAsync<IncidentCrewTypeValidationException>(() =>
-            commands.UpdateCrewTypeAsync(3, 4,
-                new IncidentCrewTypeInput("Updated Splicing", "  ", "not a phone", "lead@example.com"),
+        var invalidPhone = await Assert.ThrowsAsync<FiberIncidentFieldValidationException>(() =>
+            commands.UpdateCrewGroupAsync(1, 2,
+                new UpdateIncidentCrewGroupInput(2, ["Lead"], "Contact Lead", "not a phone", "lead@example.com"),
                 Actor(), CancellationToken.None));
         Assert.Equal(["phone"], invalidPhone.Fields);
 
-        var updated = await commands.UpdateCrewTypeAsync(3, 4,
-            new IncidentCrewTypeInput(" Updated Splicing ", "  ", " ", " lead@example.com "),
-            Actor(), CancellationToken.None);
+        await Assert.ThrowsAsync<NotImplementedException>(() => commands.AssignCrewGroupAsync(1,
+            new IncidentCrewGroupInput(4, 2, ["Lead"], "  Contact Lead  ", " (501) 555-0101 x2 ", " lead@example.com "),
+            Actor(), CancellationToken.None));
+        Assert.Equal(("Contact Lead", "(501) 555-0101 x2", "lead@example.com"), store.LastCrewGroupContact!.Value);
 
-        Assert.Equal("Updated Splicing", updated.Name);
-        Assert.Null(updated.LeadName);
-        Assert.Null(updated.Phone);
-        Assert.Equal("lead@example.com", updated.Email);
+        await Assert.ThrowsAsync<NotImplementedException>(() => commands.AssignCrewGroupAsync(1,
+            new IncidentCrewGroupInput(4, 2, ["Lead"], "  ", "501-555-0110", null),
+            Actor(), CancellationToken.None));
+        Assert.Equal(((string?)null, "501-555-0110", (string?)null), store.LastCrewGroupContact!.Value);
+
+        await Assert.ThrowsAsync<NotImplementedException>(() => commands.AssignCrewGroupAsync(1,
+            new IncidentCrewGroupInput(4, 2, ["Lead"], " ", null, " lead@example.com "),
+            Actor(), CancellationToken.None));
+        Assert.Equal(((string?)null, (string?)null, "lead@example.com"), store.LastCrewGroupContact!.Value);
+
+        var invalidLeadName = await Assert.ThrowsAsync<FiberIncidentFieldValidationException>(() =>
+            commands.AssignCrewGroupAsync(1,
+                new IncidentCrewGroupInput(4, 2, ["Lead"], new string('x', 129), "501-555-0101"),
+                Actor(), CancellationToken.None));
+        Assert.Equal(["leadName"], invalidLeadName.Fields);
+
+        await Assert.ThrowsAsync<NotImplementedException>(() => commands.UpdateCrewGroupAsync(1, 2,
+            new UpdateIncidentCrewGroupInput(2, ["Lead"], "  Updated Lead ", "501-555-0101", null),
+            Actor(), CancellationToken.None));
+        Assert.Equal(("Updated Lead", "501-555-0101", null), store.LastCrewGroupContact!.Value);
     }
 
     [Fact]
@@ -246,7 +261,7 @@ public sealed class FiberIncidentCommandsTests
         "501-555-0101",
         null,
         [3],
-        [new InitialIncidentCrewGroupInput(4, 2, ["Lead 7", "Lead 8"])]);
+        [new InitialIncidentCrewGroupInput(4, 2, ["Lead 7", "Lead 8"], "Crew Lead", "501-555-0199", "crewlead@example.com")]);
 
     private static AuthenticatedUser Actor() => TestIdentity.User(5, "operator", "analyst", [], [], []);
 
@@ -278,6 +293,7 @@ public sealed class FiberIncidentCommandsTests
             new IncidentCrewType(4, 3, "FiberCo", "Splicing", DateTime.UnixEpoch, null, DateTime.UnixEpoch, null),
         ];
         public IncidentCrewType? SavedCrewType { get; private set; }
+        public (string? LeadName, string? Phone, string? Email)? LastCrewGroupContact { get; private set; }
 
         public Task<FiberIncidentDetail?> GetAsync(int incidentId, CancellationToken cancellationToken) =>
             Task.FromResult<FiberIncidentDetail?>(null);
@@ -319,11 +335,17 @@ public sealed class FiberIncidentCommandsTests
         public Task DeleteCrewTypeAsync(int crewTypeId, AuthenticatedUser actor, CancellationToken cancellationToken) =>
             throw new NotImplementedException();
 
-        public Task<FiberIncidentDetail> AssignCrewGroupAsync(int incidentId, int crewTypeId, int crewCount, IReadOnlyList<string> leadNames, AuthenticatedUser actor, CancellationToken cancellationToken) =>
-            throw new NotImplementedException();
+        public Task<FiberIncidentDetail> AssignCrewGroupAsync(int incidentId, int crewTypeId, int crewCount, IReadOnlyList<string> leadNames, string? leadName, string? phone, string? email, AuthenticatedUser actor, CancellationToken cancellationToken)
+        {
+            LastCrewGroupContact = (leadName, phone, email);
+            return Task.FromException<FiberIncidentDetail>(new NotImplementedException());
+        }
 
-        public Task<FiberIncidentDetail> UpdateCrewGroupAsync(int incidentId, int crewGroupId, int crewCount, IReadOnlyList<string> leadNames, AuthenticatedUser actor, CancellationToken cancellationToken) =>
-            throw new NotImplementedException();
+        public Task<FiberIncidentDetail> UpdateCrewGroupAsync(int incidentId, int crewGroupId, int crewCount, IReadOnlyList<string> leadNames, string? leadName, string? phone, string? email, AuthenticatedUser actor, CancellationToken cancellationToken)
+        {
+            LastCrewGroupContact = (leadName, phone, email);
+            return Task.FromException<FiberIncidentDetail>(new NotImplementedException());
+        }
 
         public Task<FiberIncidentDetail> UpdateCrewGroupMilestoneAsync(int incidentId, int crewGroupId, string milestone, AuthenticatedUser actor, CancellationToken cancellationToken) =>
             throw new NotImplementedException();

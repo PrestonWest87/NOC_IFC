@@ -9,10 +9,9 @@ import api from "../../utils/api";
 import { CONTACT_FIELD_LIMITS, validateContactField } from "../../utils/contactValidation";
 import { COMPANIES_KEY, type IncidentCompany, type IncidentCrewType } from "./fiberIncidents";
 
-type CrewTypeField = "name" | "leadName" | "phone" | "email";
-type CrewTypeValues = Record<CrewTypeField, string>;
-type CrewTypePayload = { name: string; leadName: string | null; phone: string | null; email: string | null };
-type CrewTypeErrors = Partial<Record<CrewTypeField, string>>;
+type CrewTypeValues = { name: string };
+type CrewTypePayload = { name: string };
+type CrewTypeErrors = { name?: string };
 type Request = {
   method: "post" | "put" | "delete";
   path: string;
@@ -20,50 +19,21 @@ type Request = {
   scope?: "page" | "crewType";
 };
 
-const EMPTY_CREW_TYPE: CrewTypeValues = { name: "", leadName: "", phone: "", email: "" };
-
-function isCrewTypeField(value: unknown): value is CrewTypeField {
-  return value === "name" || value === "leadName" || value === "phone" || value === "email";
-}
+const EMPTY_CREW_TYPE: CrewTypeValues = { name: "" };
 
 function crewTypeValuesFromRecord(type: IncidentCrewType): CrewTypeValues {
-  return {
-    name: type.name,
-    leadName: type.leadName ?? "",
-    phone: type.phone ?? "",
-    email: type.email ?? "",
-  };
+  return { name: type.name };
 }
 
 function validateCrewType(values: CrewTypeValues): CrewTypeErrors {
-  const errors: CrewTypeErrors = {};
   const name = values.name.trim();
-  if (!name) errors.name = "Crew type name is required.";
-  else {
-    const error = validateContactField("name", values.name);
-    if (error) errors.name = error;
-  }
-  const leadNameError = validateContactField("name", values.leadName);
-  if (leadNameError) errors.leadName = leadNameError;
-  const phoneError = validateContactField("phone", values.phone);
-  if (phoneError) errors.phone = phoneError;
-  const emailError = validateContactField("email", values.email);
-  if (emailError) errors.email = emailError;
-  if (!values.phone.trim() && !values.email.trim()) {
-    const contactRequired = "Enter at least a phone number or an email address.";
-    errors.phone = contactRequired;
-    errors.email = contactRequired;
-  }
-  return errors;
+  if (!name) return { name: "Crew type name is required." };
+  const error = validateContactField("name", values.name);
+  return error ? { name: error } : {};
 }
 
 function crewTypePayload(values: CrewTypeValues): CrewTypePayload {
-  return {
-    name: values.name.trim(),
-    leadName: values.leadName.trim() || null,
-    phone: values.phone.trim() || null,
-    email: values.email.trim() || null,
-  };
+  return { name: values.name.trim() };
 }
 
 function crewTypeErrorsFromApi(error: unknown): CrewTypeErrors {
@@ -71,12 +41,8 @@ function crewTypeErrorsFromApi(error: unknown): CrewTypeErrors {
   const detail = response?.data?.detail;
   if (detail && typeof detail === "object" && !Array.isArray(detail)) {
     const value = detail as { fields?: unknown; message?: unknown };
-    if (Array.isArray(value.fields) && typeof value.message === "string") {
-      const fieldErrors: CrewTypeErrors = {};
-      for (const field of value.fields.filter(isCrewTypeField)) {
-        fieldErrors[field] = value.message;
-      }
-      if (Object.keys(fieldErrors).length) return fieldErrors;
+    if (Array.isArray(value.fields) && typeof value.message === "string" && value.fields.includes("name")) {
+      return { name: value.message };
     }
   }
   return { name: getApiErrorMessage(error, "The crew type could not be saved.") };
@@ -125,8 +91,7 @@ export function CompaniesTab({ canEdit }: { canEdit: boolean }) {
       <header className="grid gap-1">
         <h2 className="text-sm font-semibold text-fg">Companies & crew types</h2>
         <p className="text-[11px] text-fg-muted">
-          Configure companies, crew types, and reusable lead contact details. Lead name is optional; provide a phone number or email address.
-          Incident crew counts, individual lead names, and milestones remain on each incident.
+          Configure reusable companies and crew types. Each incident crew group has its own lead contact, staffing, and milestones.
         </p>
       </header>
       {error && <p role="alert" className="border border-accent-red/40 bg-accent-red/10 px-3 py-2 text-xs text-accent-red">{error}</p>}
@@ -199,8 +164,8 @@ function CompanyCard({ company, canEdit, pending, onSaveCompany, onDeleteCompany
   const [crewTypeAttempted, setCrewTypeAttempted] = useState<Record<number, boolean>>({});
   const [crewTypeErrors, setCrewTypeErrors] = useState<Record<number, CrewTypeErrors>>({});
 
-  const updateNewCrewType = (field: CrewTypeField, value: string) => {
-    const next = { ...newCrewType, [field]: value };
+  const updateNewCrewType = (value: string) => {
+    const next = { name: value };
     setNewCrewType(next);
     if (newCrewTypeAttempted) setNewCrewTypeErrors(validateCrewType(next));
   };
@@ -223,8 +188,8 @@ function CompanyCard({ company, canEdit, pending, onSaveCompany, onDeleteCompany
 
   const valuesFor = (type: IncidentCrewType) => crewTypeValues[type.id] ?? crewTypeValuesFromRecord(type);
 
-  const updateExistingCrewType = (type: IncidentCrewType, field: CrewTypeField, value: string) => {
-    const next = { ...valuesFor(type), [field]: value };
+  const updateExistingCrewType = (type: IncidentCrewType, value: string) => {
+    const next = { name: value };
     setCrewTypeValues(current => ({ ...current, [type.id]: next }));
     if (crewTypeAttempted[type.id]) {
       setCrewTypeErrors(current => ({ ...current, [type.id]: validateCrewType(next) }));
@@ -240,15 +205,7 @@ function CompanyCard({ company, canEdit, pending, onSaveCompany, onDeleteCompany
     try {
       const payload = crewTypePayload(values);
       await onSaveCrewType(type, payload);
-      setCrewTypeValues(current => ({
-        ...current,
-        [type.id]: {
-          name: payload.name,
-          leadName: payload.leadName ?? "",
-          phone: payload.phone ?? "",
-          email: payload.email ?? "",
-        },
-      }));
+      setCrewTypeValues(current => ({ ...current, [type.id]: { name: payload.name } }));
       setCrewTypeErrors(current => ({ ...current, [type.id]: {} }));
     } catch (reason) {
       setCrewTypeErrors(current => ({ ...current, [type.id]: crewTypeErrorsFromApi(reason) }));
@@ -275,73 +232,32 @@ function CompanyCard({ company, canEdit, pending, onSaveCompany, onDeleteCompany
         {company.crewTypes.map(type => {
           const values = valuesFor(type);
           const errors = crewTypeErrors[type.id] ?? {};
-          const changed = values.name.trim() !== type.name
-            || optionalValue(values.leadName) !== optionalValue(type.leadName)
-            || optionalValue(values.phone) !== optionalValue(type.phone)
-            || optionalValue(values.email) !== optionalValue(type.email);
+          const changed = values.name.trim() !== type.name;
           return (
-            <div key={type.id} className="grid gap-2 rounded-sm border border-line p-2">
-              <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-                <Field label="Crew type" error={errors.name} required>
-                  <Input maxLength={CONTACT_FIELD_LIMITS.name} value={values.name} disabled={!canEdit}
-                    onChange={event => updateExistingCrewType(type, "name", event.target.value)} />
-                </Field>
-                <Field label="Lead name" error={errors.leadName}>
-                  <Input maxLength={CONTACT_FIELD_LIMITS.name} value={values.leadName} disabled={!canEdit}
-                    onChange={event => updateExistingCrewType(type, "leadName", event.target.value)} />
-                </Field>
-                <Field label="Lead phone" error={errors.phone}>
-                  <Input type="tel" maxLength={CONTACT_FIELD_LIMITS.phone} value={values.phone} disabled={!canEdit}
-                    autoComplete="tel" placeholder="+1 (555) 555-0123 ext 4"
-                    onChange={event => updateExistingCrewType(type, "phone", event.target.value)} />
-                </Field>
-                <Field label="Lead email" error={errors.email}>
-                  <Input type="email" maxLength={CONTACT_FIELD_LIMITS.email} value={values.email} disabled={!canEdit}
-                    autoComplete="email" placeholder="lead@example.com"
-                    onChange={event => updateExistingCrewType(type, "email", event.target.value)} />
-                </Field>
-              </div>
-              {canEdit && <div className="flex flex-wrap items-center gap-2">
+            <div key={type.id} className="flex flex-wrap items-end gap-2 rounded-sm border border-line p-2">
+              <Field label="Crew type" error={errors.name} required className="min-w-60 flex-1">
+                <Input maxLength={CONTACT_FIELD_LIMITS.name} value={values.name} disabled={!canEdit}
+                  onChange={event => updateExistingCrewType(type, event.target.value)} />
+              </Field>
+              {canEdit && <>
                 <Button size="sm" icon={Save} disabled={pending || !changed}
                   onClick={() => void saveCrewType(type)}>Save crew type</Button>
                 <Button size="sm" variant="danger" icon={Trash2} disabled={pending}
                   onClick={() => onDeleteCrewType(type)}>Delete</Button>
-              </div>}
+              </>}
             </div>
           );
         })}
         {canEdit && (
-          <form onSubmit={event => void addCrewType(event)} noValidate className="grid gap-2 rounded-sm border border-dashed border-line p-2">
-            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-              <Field label="Add crew type" error={newCrewTypeErrors.name} required>
-                <Input maxLength={CONTACT_FIELD_LIMITS.name} value={newCrewType.name}
-                  onChange={event => updateNewCrewType("name", event.target.value)} />
-              </Field>
-              <Field label="Lead name" error={newCrewTypeErrors.leadName}>
-                <Input maxLength={CONTACT_FIELD_LIMITS.name} value={newCrewType.leadName}
-                  onChange={event => updateNewCrewType("leadName", event.target.value)} />
-              </Field>
-              <Field label="Lead phone" error={newCrewTypeErrors.phone}>
-                <Input type="tel" maxLength={CONTACT_FIELD_LIMITS.phone} value={newCrewType.phone}
-                  autoComplete="tel" placeholder="+1 (555) 555-0123 ext 4"
-                  onChange={event => updateNewCrewType("phone", event.target.value)} />
-              </Field>
-              <Field label="Lead email" error={newCrewTypeErrors.email}>
-                <Input type="email" maxLength={CONTACT_FIELD_LIMITS.email} value={newCrewType.email}
-                  autoComplete="email" placeholder="lead@example.com"
-                  onChange={event => updateNewCrewType("email", event.target.value)} />
-              </Field>
-            </div>
-            <div>
-              <Button size="sm" icon={Plus} type="submit" disabled={pending}>Add crew type</Button>
-            </div>
+          <form onSubmit={event => void addCrewType(event)} noValidate className="flex flex-wrap items-end gap-2 rounded-sm border border-dashed border-line p-2">
+            <Field label="Add crew type" error={newCrewTypeErrors.name} required className="min-w-60 flex-1">
+              <Input maxLength={CONTACT_FIELD_LIMITS.name} value={newCrewType.name}
+                onChange={event => updateNewCrewType(event.target.value)} />
+            </Field>
+            <Button size="sm" icon={Plus} type="submit" disabled={pending}>Add crew type</Button>
           </form>
         )}
       </section>
     </article>
   );
-}
-
-function optionalValue(value: string | null | undefined): string | null {
-  return value?.trim() || null;
 }

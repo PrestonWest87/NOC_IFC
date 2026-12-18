@@ -29,6 +29,9 @@ public interface IFiberIncidentStore
         int crewTypeId,
         int crewCount,
         IReadOnlyList<string> leadNames,
+        string? leadName,
+        string? phone,
+        string? email,
         AuthenticatedUser actor,
         CancellationToken cancellationToken);
 
@@ -37,6 +40,9 @@ public interface IFiberIncidentStore
         int crewGroupId,
         int crewCount,
         IReadOnlyList<string> leadNames,
+        string? leadName,
+        string? phone,
+        string? email,
         AuthenticatedUser actor,
         CancellationToken cancellationToken);
 

@@ -1094,9 +1094,17 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                         .HasColumnType("DATETIME")
                         .HasColumnName("dispatched_at_utc");
 
+                    b.Property<string>("Email")
+                        .HasColumnType("VARCHAR(254)")
+                        .HasColumnName("email");
+
                     b.Property<int>("IncidentId")
                         .HasColumnType("INTEGER")
                         .HasColumnName("incident_id");
+
+                    b.Property<string>("LeadName")
+                        .HasColumnType("VARCHAR(128)")
+                        .HasColumnName("lead_name");
 
                     b.Property<string>("LeadNamesJson")
                         .IsRequired()
@@ -1106,6 +1114,10 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                     b.Property<string>("OnSiteAtUtc")
                         .HasColumnType("DATETIME")
                         .HasColumnName("on_site_at_utc");
+
+                    b.Property<string>("Phone")
+                        .HasColumnType("VARCHAR(64)")
+                        .HasColumnName("phone");
 
                     b.Property<string>("ReleasedAtUtc")
                         .HasColumnType("DATETIME")
@@ -1163,18 +1175,6 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                         .HasColumnType("VARCHAR(128)")
                         .HasColumnName("name")
                         .UseCollation("NOCASE");
-
-                    b.Property<string>("LeadName")
-                        .HasColumnType("VARCHAR(128)")
-                        .HasColumnName("lead_name");
-
-                    b.Property<string>("Phone")
-                        .HasColumnType("VARCHAR(64)")
-                        .HasColumnName("phone");
-
-                    b.Property<string>("Email")
-                        .HasColumnType("VARCHAR(254)")
-                        .HasColumnName("email");
 
                     b.Property<string>("UpdatedAtUtc")
                         .IsRequired()

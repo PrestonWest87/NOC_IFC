@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Shared optional normalization for site, crew-type, and other application contact name, phone, and email fields.
+Shared optional normalization for site, incident-crew-group, and other application contact name, phone, and email fields. Crew-type configuration itself stores no contact values.
 
 ## Rules
 

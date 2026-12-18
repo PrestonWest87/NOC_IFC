@@ -10,7 +10,10 @@ namespace NocIfc.Application.Features.FiberIncidents;
 public sealed record InitialIncidentCrewGroupInput(
     int? CrewTypeId,
     int? CrewCount,
-    IReadOnlyList<string?>? LeadNames);
+    IReadOnlyList<string?>? LeadNames,
+    string? LeadName = null,
+    string? Phone = null,
+    string? Email = null);
 
 public sealed record CreateFiberIncidentInput(
     DateTimeOffset? StartedAt,
@@ -191,8 +194,9 @@ public sealed class FiberIncidentCommands(
         var types = (await incidents.GetCrewTypesAsync(cancellationToken)).ToDictionary(type => type.Id);
         var crewGroups = new List<IncidentCrewGroup>(input.Count);
         var usedTypes = new HashSet<int>();
-        foreach (var item in input)
+        for (var index = 0; index < input.Count; index++)
         {
+            var item = input[index];
             var crewTypeId = item.CrewTypeId is > 0
                 ? item.CrewTypeId.Value
                 : throw new ArgumentException("crewTypeId must be a positive integer.");
@@ -204,6 +208,8 @@ public sealed class FiberIncidentCommands(
             {
                 throw new ArgumentException($"crewTypeId {crewTypeId} does not identify a configured crew type.");
             }
+            var contact = FiberIncidentStaffingRules.LeadContact(
+                item.LeadName, item.Phone, item.Email, $"initialCrewGroups[{index}]");
             crewGroups.Add(new IncidentCrewGroup(
                 0,
                 0,
@@ -220,7 +226,10 @@ public sealed class FiberIncidentCommands(
                 now,
                 actor.Id,
                 now,
-                actor.Id));
+                actor.Id,
+                contact.LeadName,
+                contact.Phone,
+                contact.Email));
         }
         return crewGroups;
     }
