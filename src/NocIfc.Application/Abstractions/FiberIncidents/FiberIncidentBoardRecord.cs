@@ -5,4 +5,4 @@ namespace NocIfc.Application.Abstractions.FiberIncidents;
 public sealed record FiberIncidentBoardRecord(
     FiberIncident Incident,
     IReadOnlyList<IncidentSection> Sections,
-    IReadOnlyList<IncidentCrewAssignment> Crews);
+    IReadOnlyList<IncidentCrewGroup> CrewGroups);

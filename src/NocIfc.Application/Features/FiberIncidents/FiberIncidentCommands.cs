@@ -7,13 +7,10 @@ using NocIfc.Domain.Settings;
 
 namespace NocIfc.Application.Features.FiberIncidents;
 
-public sealed record InitialIncidentCrewInput(
-    string? CrewType,
-    string? CompanyName,
-    string? CrewName,
-    string? LeadName,
-    string? Email,
-    string? Phone);
+public sealed record InitialIncidentCrewGroupInput(
+    int? CrewTypeId,
+    int? CrewCount,
+    IReadOnlyList<string?>? LeadNames);
 
 public sealed record CreateFiberIncidentInput(
     DateTimeOffset? StartedAt,
@@ -25,7 +22,7 @@ public sealed record CreateFiberIncidentInput(
     string? OnSiteContactPhone,
     string? OnSiteContactEmail,
     IReadOnlyList<int>? CircuitIds,
-    IReadOnlyList<InitialIncidentCrewInput>? InitialCrews);
+    IReadOnlyList<InitialIncidentCrewGroupInput>? InitialCrewGroups);
 
 /// <summary>A trace without a write: READY with the route, INVALID with the reason, or UNVERIFIED when the source cannot confirm.</summary>
 public sealed record FiberRoutePreview(string Status, string? Message, FiberNetworkRoute? Route);
@@ -66,7 +63,7 @@ public sealed class FiberIncidentCommands(
 
         var circuits = await ResolveCircuitSnapshotsAsync(input.CircuitIds ?? [], cancellationToken);
         var now = DateTime.UtcNow;
-        var initialCrews = NormalizeInitialCrews(input.InitialCrews ?? [], actor, now);
+        var initialCrewGroups = await NormalizeInitialCrewGroupsAsync(input.InitialCrewGroups ?? [], actor, now, cancellationToken);
         var trace = await network.TraceRouteAsync(new FiberRouteQuery(startSpliceId, endSpliceId), cancellationToken);
         if (trace.Failure is FiberNetworkFailure.InvalidRoute or FiberNetworkFailure.Disconnected or FiberNetworkFailure.Ambiguous)
         {
@@ -119,7 +116,7 @@ public sealed class FiberIncidentCommands(
             route?.SourceLinkName,
             route?.TotalMeasuredLengthM);
 
-        return await incidents.CreateAsync(incident, circuits, initialCrews, routeSnapshot, route, actor, cancellationToken);
+        return await incidents.CreateAsync(incident, circuits, initialCrewGroups, routeSnapshot, route, actor, cancellationToken);
     }
 
     /// <summary>Trace the endpoints exactly as creation does, so a bad pair is caught before the last wizard step.</summary>
@@ -179,31 +176,53 @@ public sealed class FiberIncidentCommands(
         return snapshots;
     }
 
-    private static IReadOnlyList<IncidentCrewIdentity> NormalizeInitialCrews(
-        IReadOnlyList<InitialIncidentCrewInput> input,
+    private async Task<IReadOnlyList<IncidentCrewGroup>> NormalizeInitialCrewGroupsAsync(
+        IReadOnlyList<InitialIncidentCrewGroupInput> input,
         AuthenticatedUser actor,
-        DateTime now)
+        DateTime now,
+        CancellationToken cancellationToken)
     {
-        var crews = new List<IncidentCrewIdentity>(input.Count);
+        if (input.Count > 100)
+        {
+            throw new ArgumentException("At most 100 company/crew-type groups may be added when creating an incident.");
+        }
+        if (input.Count == 0) return [];
+
+        var types = (await incidents.GetCrewTypesAsync(cancellationToken)).ToDictionary(type => type.Id);
+        var crewGroups = new List<IncidentCrewGroup>(input.Count);
+        var usedTypes = new HashSet<int>();
         foreach (var item in input)
         {
-            var crewType = Required(item.CrewType, "crewType", 16).ToUpperInvariant();
-            if (crewType is not ("AECC" or "CONTRACTOR"))
+            var crewTypeId = item.CrewTypeId is > 0
+                ? item.CrewTypeId.Value
+                : throw new ArgumentException("crewTypeId must be a positive integer.");
+            if (!usedTypes.Add(crewTypeId))
             {
-                throw new ArgumentException("crewType must be AECC or CONTRACTOR.");
+                throw new ArgumentException("An incident may contain only one staffing group for each company/crew type.");
             }
-            var company = Optional(item.CompanyName, "companyName", 128);
-            if (crewType == "CONTRACTOR" && company is null)
+            if (!types.TryGetValue(crewTypeId, out var crewType))
             {
-                throw new ArgumentException("companyName is required for a contractor crew.");
+                throw new ArgumentException($"crewTypeId {crewTypeId} does not identify a configured crew type.");
             }
-            var crewName = Required(item.CrewName, "crewName", 128);
-            var leadName = Optional(item.LeadName, "leadName", 128);
-            var email = SiteContactRules.NormalizeOptional("email", item.Email);
-            crews.Add(new IncidentCrewIdentity(0, crewType, crewType == "AECC" ? "AECC" : company, crewName,
-                leadName, email, SiteContactRules.NormalizeOptional("phone", item.Phone), now, actor.Id, now));
+            crewGroups.Add(new IncidentCrewGroup(
+                0,
+                0,
+                crewType.Id,
+                crewType.CompanyName,
+                crewType.Name,
+                FiberIncidentStaffingRules.CrewCount(item.CrewCount),
+                FiberIncidentStaffingRules.LeadNames(item.LeadNames),
+                null,
+                null,
+                null,
+                null,
+                null,
+                now,
+                actor.Id,
+                now,
+                actor.Id));
         }
-        return crews;
+        return crewGroups;
     }
 
     internal static void ValidateRoute(FiberNetworkRoute route, string startSpliceId, string endSpliceId)
@@ -268,18 +287,4 @@ public sealed class FiberIncidentCommands(
         return normalized;
     }
 
-    private static string? Optional(string? value, string field, int maximum)
-    {
-        var normalized = value?.Trim();
-        if (string.IsNullOrEmpty(normalized)) return null;
-        if (normalized.Length > maximum)
-        {
-            throw new ArgumentException($"{field} must be no longer than {maximum} characters.");
-        }
-        if (normalized.Any(char.IsControl))
-        {
-            throw new ArgumentException($"{field} cannot contain control characters.");
-        }
-        return normalized;
-    }
 }

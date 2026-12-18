@@ -57,3 +57,16 @@ External feeds, LLM responses, SMTP delivery, and credentials are environment-de
 
 ## Known issues found (not fixed here)
 - **Facility coordinates:** the Facilities editor sends a cleared coordinate as empty, but the store keeps the stored value for empty or zero, so a coordinate cannot be cleared from the UI.
+
+## Follow-up — Counted Fiber Incident staffing (2026-12-18)
+
+Updated the operator/API/schema and per-file references for separate company/type configuration and counted incident groups. The docs describe immutable group snapshots, server-timestamped milestones, terminal `RELEASED` behavior, and refreshed Affected spans after adding damage. Removed references to the retired individual-crew UI; legacy identity/assignment tables are documented as migration-retained and unused by current application paths.
+
+| Check | Result |
+|---|---|
+| .NET tests | 763 passed: 605 application and 158 API tests. Restore/build emitted NU1903 for `Microsoft.Bcl.Cryptography` 10.0.15 (GHSA-jhxf-6qff-p2jg). |
+| Markdown links | 1,139 local link targets across 565 Documentation/spec Markdown files; all exist. |
+| Frontend | Production build passed in the Node 22 `web/Dockerfile` builder. Vite reports the existing >500 kB chunk-size warning. |
+| Whitespace | `git diff --check` passed. |
+
+Browser-based and two-client quickstart scenarios were not run.

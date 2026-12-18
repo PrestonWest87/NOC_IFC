@@ -8,34 +8,42 @@ public interface IFiberIncidentStore
 {
     Task<IReadOnlyList<FiberIncidentBoardRecord>> GetActiveBoardAsync(CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<IncidentCrewIdentity>> GetCrewIdentitiesAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<IncidentCompany>> GetCompaniesAsync(CancellationToken cancellationToken);
 
-    Task<IncidentCrewIdentity> CreateCrewIdentityAsync(
-        IncidentCrewIdentity crew,
-        AuthenticatedUser actor,
-        CancellationToken cancellationToken);
+    Task<IReadOnlyList<IncidentCrewType>> GetCrewTypesAsync(CancellationToken cancellationToken);
 
-    Task<IncidentCrewIdentity> UpdateCrewIdentityAsync(
-        IncidentCrewIdentity crew,
-        AuthenticatedUser actor,
-        CancellationToken cancellationToken);
+    Task<IncidentCompany> CreateCompanyAsync(IncidentCompany company, AuthenticatedUser actor, CancellationToken cancellationToken);
 
-    /// <summary>Throws InvalidOperationException when the crew was ever assigned: assignments keep it as their source.</summary>
-    Task DeleteCrewIdentityAsync(int crewIdentityId, AuthenticatedUser actor, CancellationToken cancellationToken);
+    Task<IncidentCompany> UpdateCompanyAsync(IncidentCompany company, AuthenticatedUser actor, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<ActiveCrewAssignment>> GetActiveCrewAssignmentsAsync(CancellationToken cancellationToken);
+    Task DeleteCompanyAsync(int companyId, AuthenticatedUser actor, CancellationToken cancellationToken);
 
-    Task<FiberIncidentDetail> AssignCrewAsync(
+    Task<IncidentCrewType> CreateCrewTypeAsync(IncidentCrewType crewType, AuthenticatedUser actor, CancellationToken cancellationToken);
+
+    Task<IncidentCrewType> UpdateCrewTypeAsync(IncidentCrewType crewType, AuthenticatedUser actor, CancellationToken cancellationToken);
+
+    Task DeleteCrewTypeAsync(int crewTypeId, AuthenticatedUser actor, CancellationToken cancellationToken);
+
+    Task<FiberIncidentDetail> AssignCrewGroupAsync(
         int incidentId,
-        int crewIdentityId,
+        int crewTypeId,
+        int crewCount,
+        IReadOnlyList<string> leadNames,
         AuthenticatedUser actor,
         CancellationToken cancellationToken);
 
-    Task<FiberIncidentDetail> UpdateCrewMilestoneAsync(
+    Task<FiberIncidentDetail> UpdateCrewGroupAsync(
         int incidentId,
-        int assignmentId,
+        int crewGroupId,
+        int crewCount,
+        IReadOnlyList<string> leadNames,
+        AuthenticatedUser actor,
+        CancellationToken cancellationToken);
+
+    Task<FiberIncidentDetail> UpdateCrewGroupMilestoneAsync(
+        int incidentId,
+        int crewGroupId,
         string milestone,
-        DateTime milestoneAtUtc,
         AuthenticatedUser actor,
         CancellationToken cancellationToken);
 
@@ -130,7 +138,7 @@ public interface IFiberIncidentStore
     Task<FiberIncidentDetail> CreateAsync(
         FiberIncident incident,
         IReadOnlyList<IncidentCircuitSnapshot> circuits,
-        IReadOnlyList<IncidentCrewIdentity> initialCrewIdentities,
+        IReadOnlyList<IncidentCrewGroup> initialCrewGroups,
         IncidentRouteSnapshot initialRoute,
         FiberNetworkRoute? route,
         AuthenticatedUser actor,

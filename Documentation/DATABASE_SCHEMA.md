@@ -2,7 +2,7 @@
 
 > **Schema authority:** EF Core migrations under `src/NocIfc.Infrastructure/Persistence/EntityFramework/Migrations/`, applied by the `migrate` service; baseline `Baseline_Alembic_20261125_0025` reproduces the retired Alembic head `20261125_0025`
 > **Active runtime:** C# API/Worker/Webhook over SQLite through raw-SQL stores in `NocIfc.Infrastructure.Persistence.Sqlite` and the EF Core model `NocIfcDbContext`
-> **Last aligned with dev after the CIS/RBAC/ICM integration:** 2026-12-16
+> **Last aligned with dev after counted Fiber Incident staffing:** 2026-12-18
 
 The table inventory and column names reflect the shared SQLite schema used by the C# runtime, including RBAC role-assignment and Fiber Incident state. EF migrations define the persisted schema. The EF entity model mirrors it, and the raw-SQL stores issue explicit SQL against the same tables.
 
@@ -22,7 +22,7 @@ The table inventory and column names reflect the shared SQLite schema used by th
 
 ## 1. Entity-Relationship Overview
 
-Most operational relationships are logical rather than enforced foreign keys. The account-session, recovery-request/token, account-audit, Operational Email, site-contact, role-assignment (`role_permissions`, `role_site_types`, `user_roles`), Resource Management (`equipment`, `equipment_categories`, `personnel`, `resource_site_statuses`), and Fiber Incident child-snapshot/delivery/artifact tables declare database foreign keys; `scheduler_job_config` and legacy name-based relationships do not. The bundled SQLite library enforces declared foreign keys on the C# connections (see Section 6); application deletion/import paths still check and clean dependent rows themselves so callers get clear errors.
+Most operational relationships are logical rather than enforced foreign keys. The account-session, recovery-request/token, account-audit, Operational Email, site-contact, role-assignment (`role_permissions`, `role_site_types`, `user_roles`), Resource Management (`equipment`, `equipment_categories`, `personnel`, `resource_site_statuses`), and Fiber Incident child-snapshot, staffing-configuration, delivery, and artifact tables declare database foreign keys; `scheduler_job_config` and legacy name-based relationships do not. The bundled SQLite library enforces declared foreign keys on the C# connections (see Section 6); application deletion/import paths still check and clean dependent rows themselves so callers get clear errors.
 
 The legacy ER diagram is conceptual: its `(FK→)` labels do not distinguish enforced constraints from logical joins. In particular, `user_weather_prefs.username`, and `extracted_iocs.article_id` are not SQL-enforced foreign keys; Section 6 lists the actual constraints.
 
@@ -1206,9 +1206,9 @@ Stores source points separately from their route-line geometries.
 | `geometry_geojson` | Text | NO | — | Validated WGS 84 Point snapshot |
 | `source_revision` | String | YES | NULL | Source provenance |
 
-### 2.56 `fiber_incident_crew_identities` — Stable Response Crews (10 columns)
+### 2.56 `fiber_incident_crew_identities` — Retired Individual Crew Roster (10 columns)
 
-Reusable AECC/contractor identities; contact values are available only behind Fiber Incident Console page authorization.
+Legacy table created by the original Fiber Incident Console migration. The current application no longer reads or writes individual crew identities; it remains in the EF migration-owned schema and is not converted into counted groups.
 
 | Column | Type | Nullable | Default | Notes |
 |---|---|---|---|---|
@@ -1221,9 +1221,9 @@ Reusable AECC/contractor identities; contact values are available only behind Fi
 | `phone` | String(64) | YES | NULL | Optional contact number |
 | `created_at_utc`, `created_by`, `updated_at_utc` | DateTime/Integer | NO/YES | — | Identity audit fields |
 
-### 2.57 `fiber_incident_crews` — Incident Crew Assignments (15 columns)
+### 2.57 `fiber_incident_crews` — Retired Individual Crew Assignments (15 columns)
 
-Assignment-time snapshots plus nondecreasing response milestones.
+Legacy assignment table. It remains in the schema for migration compatibility but is not used by current incident-detail, board, or staffing reads/writes.
 
 | Column | Type | Nullable | Default | Notes |
 |---|---|---|---|---|
@@ -1236,7 +1236,7 @@ Assignment-time snapshots plus nondecreasing response milestones.
 
 ### 2.58 `fiber_incident_timeline` — Incident Response Timeline (14 columns)
 
-Append-only creation, crew, restoration, note, communication, closure, and artifact events.
+Append-only creation, crew-group milestone, restoration, note, communication, closure, and artifact events.
 
 | Column | Type | Nullable | Default | Notes |
 |---|---|---|---|---|
@@ -1247,7 +1247,8 @@ Append-only creation, crew, restoration, note, communication, closure, and artif
 | `event_at_utc`, `recorded_at_utc` | DateTime | NO | — | Event and recording times |
 | `actor_user_id` | Integer | YES | NULL | Actor user ID |
 | `actor_display_name` | String(128) | YES | NULL | Actor snapshot |
-| `crew_assignment_id`, `section_id`, `communication_id`, `route_snapshot_id` | Integer | YES | NULL | Logical child references |
+| `crew_assignment_id` | Integer | YES | NULL | Legacy individual-assignment reference retained for history; current group events leave it NULL, and the ID is not resolved against the retired assignment table |
+| `section_id`, `communication_id`, `route_snapshot_id` | Integer | YES | NULL | Optional current child references |
 | `range_start_splice_id`, `range_end_splice_id` | String(128) | YES | NULL | Range-restoration endpoints |
 
 ### 2.59 `fiber_incident_communications` — Reviewed Update Drafts (9 columns)
@@ -1296,6 +1297,48 @@ One replaceable KMZ state per incident/type; unavailable/failed rows have no par
 | `sha256` | String(64) | YES | NULL | SHA-256 integrity digest |
 | `generated_at_utc` | DateTime | YES | NULL | Last successful/failed generation time |
 | `source_revision` | String | YES | NULL | Source revision used for the archive |
+
+### 2.62 `fiber_incident_companies` — Staffing Companies (6 columns)
+
+Reusable company configuration, separate from incident staffing.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `id` | Integer | NO | Auto | Primary key |
+| `name` | String(128) | NO | — | Trimmed display name; unique case-insensitively |
+| `created_at_utc`, `created_by`, `updated_at_utc`, `updated_by` | DateTime/Integer | Mixed | — | Configuration audit fields |
+
+Companies cannot be deleted while crew types reference them. Renaming a company does not update incident snapshots.
+
+### 2.63 `fiber_incident_crew_types` — Company Crew Types (7 columns)
+
+Reusable crew-type options owned by a company.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `id` | Integer | NO | Auto | Primary key |
+| `company_id` | Integer | NO | — | FK to `fiber_incident_companies.id`, delete restricted |
+| `name` | String(128) | NO | — | Trimmed display name; unique case-insensitively within company |
+| `created_at_utc`, `created_by`, `updated_at_utc`, `updated_by` | DateTime/Integer | Mixed | — | Configuration audit fields |
+
+Crew types cannot be deleted while incident groups reference them. Company/type configuration stores no incident leads, counts, or milestones.
+
+### 2.64 `fiber_incident_crew_groups` — Counted Incident Staffing (16 columns)
+
+Incident-owned counted group with company/type label snapshots, lead names, and server-recorded milestones.
+
+| Column | Type | Nullable | Default | Notes |
+|---|---|---|---|---|
+| `id` | Integer | NO | Auto | Primary key |
+| `incident_id` | Integer | NO | — | FK to `fiber_incidents.id`, cascade delete |
+| `crew_type_id` | Integer | NO | — | FK to `fiber_incident_crew_types.id`, delete restricted |
+| `company_name_snapshot`, `crew_type_name_snapshot` | String(128) | NO | — | Labels copied at group creation |
+| `crew_count` | Integer | NO | — | Count from 1 to 500 |
+| `lead_names_json` | Text | NO | — | One to 20 unique lead names, each at most 128 characters |
+| `dispatched_at_utc`, `on_site_at_utc`, `work_started_at_utc`, `work_completed_at_utc`, `released_at_utc` | DateTime | YES | NULL | Optional group-level milestones; server assigned and nondecreasing |
+| `created_at_utc`, `created_by`, `updated_at_utc`, `updated_by` | DateTime/Integer | Mixed | — | Group audit fields |
+
+An incident has at most one group per crew type. Released is terminal, does not require work completion, and stops the group count from being included in deployed or incomplete metrics.
 
 ---
 
@@ -1372,8 +1415,12 @@ Entries may group independent indexes for brevity; a grouped row does not imply 
 | `fiber_incident_routes` | `incident_id`, `kind` | Composite B-tree | Incident route snapshots |
 | `fiber_incident_route_spans` | `route_snapshot_id`, `sequence` | UNIQUE composite | Ordered route membership |
 | `fiber_incident_route_points` | `route_snapshot_id`, `sequence` | B-tree | Ordered splice/handhole snapshots |
-| `fiber_incident_crew_identities` | `crew_type` | B-tree | Stable crew identities |
-| `fiber_incident_crews` | `incident_id`, `crew_identity_id` | B-tree | Assignment and active-use queries |
+| `fiber_incident_crew_identities` | `crew_type` | B-tree | Retired roster-table index; not queried by the current application |
+| `fiber_incident_crews` | `incident_id`, `crew_identity_id` | B-tree | Retired assignment-table index; not queried by the current application |
+| `fiber_incident_companies` | `name` | UNIQUE | Case-insensitive company name |
+| `fiber_incident_crew_types` | `company_id`, `name` | UNIQUE composite | Case-insensitive type name within company |
+| `fiber_incident_crew_groups` | `incident_id`, `crew_type_id` | UNIQUE composite | One group per crew type per incident |
+| `fiber_incident_crew_groups` | `crew_type_id` | B-tree | Incident group references |
 | `fiber_incident_timeline` | `incident_id`, `event_at_utc` | Composite B-tree | Chronological incident history |
 | `fiber_incident_communications` | `incident_id`, `created_at_utc` | Composite B-tree | Draft/history lookup by incident |
 | `fiber_incident_communication_deliveries` | `communication_id` | B-tree | Company delivery attempt history |
@@ -1537,14 +1584,14 @@ The schema declares foreign keys for independently revocable sessions, account-r
 - `operational_email_attachments.operational_email_id` and `operational_email_deliveries.operational_email_id` → `operational_emails.id` (`ON DELETE CASCADE` declaration).
 - `equipment.site_id` and `personnel.site_id` → `monitored_locations.id`; `equipment.tech_id` → `personnel.id` (all `ON DELETE RESTRICT`).
 - `role_permissions.role_id` and `role_site_types.role_id` → `roles.id` (`ON DELETE CASCADE`); `user_roles.user_id` → `users.id` (`ON DELETE CASCADE`) and `user_roles.role_id` → `roles.id` (`ON DELETE RESTRICT`).
-- Fiber Incident circuit snapshots, sections, routes, route points, crew assignments, timeline rows, communications, and artifacts reference `fiber_incidents.id` with `ON DELETE CASCADE`.
-- `fiber_incident_route_spans.route_snapshot_id` → `fiber_incident_routes.id` and `incident_section_id` → `fiber_incident_sections.id` (both cascade); `fiber_incident_crews.crew_identity_id` → `fiber_incident_crew_identities.id` (`RESTRICT`); `fiber_incident_communication_deliveries.communication_id` → `fiber_incident_communications.id` (cascade).
+- Fiber Incident circuit snapshots, sections, routes, route points, legacy crew assignments, counted crew groups, timeline rows, communications, and artifacts reference `fiber_incidents.id` with `ON DELETE CASCADE`.
+- `fiber_incident_route_spans.route_snapshot_id` → `fiber_incident_routes.id` and `incident_section_id` → `fiber_incident_sections.id` (both cascade); legacy `fiber_incident_crews.crew_identity_id` → `fiber_incident_crew_identities.id` (`RESTRICT`); `fiber_incident_crew_types.company_id` → `fiber_incident_companies.id` (`RESTRICT`); `fiber_incident_crew_groups.crew_type_id` → `fiber_incident_crew_types.id` (`RESTRICT`); `fiber_incident_communication_deliveries.communication_id` → `fiber_incident_communications.id` (cascade).
 
 The bundled native SQLite library (`e_sqlite3`) enables `PRAGMA foreign_keys` by default and the connection setup does not turn it off, so these declarations are enforced on the raw-SQL connections (`SqliteResourceStoreTests.ForeignKeysAreEnforcedOnRawConnections` pins this). Stores still handle references themselves (returning Resource Management rows to the home base, or a clear 422 for an unknown site/tech) instead of surfacing a constraint error; backup restore switches enforcement off only around its bulk copy. Other relationships—including `user_weather_prefs.username`, `extracted_iocs.article_id`, and alert/site-name mappings—are logical joins without declared foreign keys. Hourly maintenance removes orphaned IOC rows.
 
 ### JSON Columns for Flexible Data
 
-Used in nine tables:
+Used in these tables:
 
 | Table | Column | Contents |
 |---|---|---|
@@ -1557,6 +1604,7 @@ Used in nine tables:
 | `operational_email_deliveries` | Recipient lists, `fields_json`, `attachment_names` | Immutable SMTP attempt snapshots |
 | `fiber_incident_communications` | `recipient_snapshot_json` | Reviewed recipient groups and company associations |
 | `fiber_incident_communication_deliveries` | `recipient_snapshot_json` | Exact recipient group used for each delivery attempt |
+| `fiber_incident_crew_groups` | `lead_names_json` | Incident-specific lead-name list |
 
 SQLite stores JSON as TEXT. Queries use string matching, not native JSON operators.
 

@@ -7,5 +7,5 @@ public sealed record FiberIncidentDetail(
     IReadOnlyList<IncidentRouteSpan> RouteSpans,
     IReadOnlyList<IncidentRoutePoint> RoutePoints,
     IReadOnlyList<IncidentCircuitSnapshot> Circuits,
-    IReadOnlyList<IncidentCrewAssignment> Crews,
+    IReadOnlyList<IncidentCrewGroup> CrewGroups,
     IReadOnlyList<IncidentTimelineEntry> Timeline);

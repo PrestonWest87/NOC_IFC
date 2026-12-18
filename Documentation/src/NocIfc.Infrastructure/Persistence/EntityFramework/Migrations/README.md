@@ -28,13 +28,14 @@ EF Core migrations are the only schema history on `dev`; Alembic and its Python 
 | `*_AddArticleScoringAndSourceSync.cs` | Adds contextual article score/boost/provenance fields, feed reliability, Internal snapshot scoring details, and the latest RSS/CISA/crime sync-state table. Copies existing `articles.score` to `legacy_score` once; it does not run the separate historical rescore. |
 | `*_AddCloudMaintenanceWindow.cs` | Adds `cloud_outages.is_maintenance` (BOOLEAN NOT NULL, default `false`), `window_start`, and `window_end` (DATETIME) with plain `ADD COLUMN`. Generated unedited. `Down` drops the columns. |
 | `*_AddFiberIncidentGisSettings.cs` | Adds write-only GIS link/credential JSON and settings update metadata to `system_config`; no GIS request is made by the migration. |
-| `*_FiberIncidentCore.cs` | Creates incident, circuit/span/route/point snapshot, crew identity/assignment, and timeline tables with the documented cascade/restrict relationships and indexes. |
+| `*_FiberIncidentCore.cs` | Creates incident, circuit/span/route/point snapshot, legacy individual-crew identity/assignment, and timeline tables with the documented cascade/restrict relationships and indexes. The original crew tables remain mapped but are no longer used by current application paths. |
 | `*_AddFiberIncidentCommunications.cs` | Creates incident draft and company delivery-history tables; send outcomes link to the existing Operational Email records. |
 | `*_AddFiberIncidentArtifacts.cs` | Creates the one-per-incident/type archived artifact table for bounded KMZ bytes and integrity/provenance metadata. |
 | `*_AddResourceSiteStatusNote.cs` | Adds the operator's comment column to `resource_site_statuses` and deletes rows with no `updated_by` (derived values the old recompute stored; status is now derived on read). Generated, plus that one `DELETE`. |
 | `*_AddFiberIncidentAiBrief.cs` | Adds nullable `fiber_incidents.ai_brief` (TEXT) and `ai_brief_generated_at_utc` for the per-incident AI brief. Generated, additive. |
 | `*_FiberNetworkDatabaseSettings.cs` | Adds nullable SQL Server connection JSON, write-only password, and point/cable table-mapping JSON to `system_config`; no external connection is made by the migration. |
 | `*_FiberIncidentSectionSpanLabels.cs` | Adds nullable `span_number` and `section` (VARCHAR(128)) to `fiber_incident_sections` for display in the incident's Affected spans list. |
+| `*_FiberIncidentCrewGroups.cs` | Creates separate company and crew-type configuration plus counted incident crew groups with company/type snapshots, lead-name JSON, server-recorded milestones, and Released state. It does not convert or drop the prior individual-crew tables. |
 | `*.Designer.cs`, `NocIfcDbContextModelSnapshot.cs` | EF-generated model snapshots used to compute the next migration. |
 | `alembic_20261125_0025.schema` | Embedded normalized snapshot of the Alembic schema; see [`SchemaSnapshot`](../SchemaSnapshot.md). |
 

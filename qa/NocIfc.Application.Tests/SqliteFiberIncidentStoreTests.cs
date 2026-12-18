@@ -47,11 +47,19 @@ public sealed class SqliteFiberIncidentStoreTests
                 "READY", networkRoute.RetrievedAtUtc, networkRoute.SourceRevision, networkRoute.SourceLinkId,
                 networkRoute.SourceLinkName, networkRoute.TotalMeasuredLengthM);
             var circuits = new[] { new IncidentCircuitSnapshot(0, 0, 44, "NO-22", "FiberCo", "North Substation", "River Crossing", 0) };
-            var crews = new[] { new IncidentCrewIdentity(0, "CONTRACTOR", "FiberCo", "Crew 7", "Lead 7",
-                "lead@fiber.example", "501-555-0102", now, actorId, now) };
             var store = new SqliteFiberIncidentStore(new SqliteConnectionFactory($"sqlite:///{path}"));
+            var company = await store.CreateCompanyAsync(
+                new IncidentCompany(0, "FiberCo", now, actorId, now, actorId, []), actor, CancellationToken.None);
+            var crewType = await store.CreateCrewTypeAsync(
+                new IncidentCrewType(0, company.Id, company.Name, "Splicing", now, actorId, now, actorId),
+                actor, CancellationToken.None);
+            var crewGroups = new[]
+            {
+                new IncidentCrewGroup(0, 0, crewType.Id, crewType.CompanyName, crewType.Name, 2,
+                    ["Lead 7", "Lead 8"], null, null, null, null, null, now, actorId, now, actorId),
+            };
 
-            var saved = await store.CreateAsync(incident, circuits, crews, route, networkRoute, actor, CancellationToken.None);
+            var saved = await store.CreateAsync(incident, circuits, crewGroups, route, networkRoute, actor, CancellationToken.None);
 
             Assert.True(saved.Incident.Id > 0);
             Assert.Equal("READY", saved.Incident.RouteState);
@@ -62,7 +70,9 @@ public sealed class SqliteFiberIncidentStoreTests
             Assert.Equal(4, saved.RoutePoints.Count);
             Assert.All(saved.RoutePoints, point => Assert.Equal("fixture-revision-1", point.SourceRevision));
             Assert.Equal("NO-22", Assert.Single(saved.Circuits).CircuitNetworkOrderId);
-            Assert.Equal("Crew 7", Assert.Single(saved.Crews).CrewName);
+            var savedGroup = Assert.Single(saved.CrewGroups);
+            Assert.Equal((2, "FiberCo", "Splicing"), (savedGroup.CrewCount, savedGroup.CompanyName, savedGroup.CrewTypeName));
+            Assert.Equal(["Lead 7", "Lead 8"], savedGroup.LeadNames);
             Assert.Equal("INCIDENT_CREATED", Assert.Single(saved.Timeline).EventType);
             Assert.Equal(saved.Incident.Id, Assert.Single(saved.Routes).IncidentId);
 
@@ -74,7 +84,7 @@ public sealed class SqliteFiberIncidentStoreTests
             var active = Assert.Single(activeBoard);
             Assert.Equal(saved.Incident.Id, active.Incident.Id);
             Assert.Equal(2, active.Sections.Count);
-            Assert.Single(active.Crews);
+            Assert.Equal(2, Assert.Single(active.CrewGroups).CrewCount);
             Assert.Equal(1L, Scalar(path, "SELECT count(*) FROM account_audit_events WHERE event_type = 'fiber_incident_created'"));
             var auditDetail = Scalar(path, "SELECT event_detail FROM account_audit_events WHERE event_type = 'fiber_incident_created'")?.ToString();
             Assert.DoesNotContain("FiberCo", auditDetail, StringComparison.Ordinal);
@@ -86,7 +96,7 @@ public sealed class SqliteFiberIncidentStoreTests
             };
             var duplicateSnapshot = route with { IncidentId = 0 };
             await Assert.ThrowsAsync<ArgumentException>(() => store.CreateAsync(
-                incident, circuits, crews, duplicateSnapshot, duplicateRoute, actor, CancellationToken.None));
+                incident, circuits, crewGroups, duplicateSnapshot, duplicateRoute, actor, CancellationToken.None));
 
             Assert.Equal(1L, Scalar(path, "SELECT count(*) FROM fiber_incidents"));
             Assert.Equal(1L, Scalar(path, "SELECT count(*) FROM account_audit_events WHERE event_type = 'fiber_incident_created'"));
@@ -98,7 +108,7 @@ public sealed class SqliteFiberIncidentStoreTests
     }
 
     [Fact]
-    public async Task CrewRoutesRestorationAndNotesUseOrderedTransactionalHistory()
+    public async Task CrewGroupsRoutesRestorationAndNotesUseOrderedTransactionalHistory()
     {
         var path = Path.Combine(Path.GetTempPath(), $"fiber-response-{Guid.NewGuid():N}.sqlite");
         using (File.Create(path)) { }
@@ -122,30 +132,71 @@ public sealed class SqliteFiberIncidentStoreTests
             var snapshot = new IncidentRouteSnapshot(0, 0, "INITIAL", route.StartSpliceId, route.EndSpliceId,
                 "READY", route.RetrievedAtUtc, route.SourceRevision, route.SourceLinkId, route.SourceLinkName,
                 route.TotalMeasuredLengthM);
-            var identity = new IncidentCrewIdentity(0, "CONTRACTOR", "FiberCo", "Crew 7", "Lead 7",
-                "lead@fiber.example", "501-555-0102", now, actorId, now);
-            var detail = await store.CreateAsync(incident, [], [identity], snapshot, route, actor, CancellationToken.None);
+            var company = await store.CreateCompanyAsync(
+                new IncidentCompany(0, "FiberCo", now, actorId, now, actorId, []), actor, CancellationToken.None);
+            var splicing = await store.CreateCrewTypeAsync(
+                new IncidentCrewType(0, company.Id, company.Name, "Splicing", now, actorId, now, actorId),
+                actor, CancellationToken.None);
+            var boring = await store.CreateCrewTypeAsync(
+                new IncidentCrewType(0, company.Id, company.Name, "Boring", now, actorId, now, actorId),
+                actor, CancellationToken.None);
+            var initialGroup = new IncidentCrewGroup(0, 0, splicing.Id, company.Name, splicing.Name, 2,
+                ["Lead 7"], null, null, null, null, null, now, actorId, now, actorId);
+            var detail = await store.CreateAsync(incident, [], [initialGroup], snapshot, route, actor, CancellationToken.None);
             var incidentId = detail.Incident.Id;
-            var assignment = Assert.Single(detail.Crews);
+            var firstGroup = Assert.Single(detail.CrewGroups);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => store.AssignCrewGroupAsync(
+                incidentId, splicing.Id, 1, ["Duplicate"], actor, CancellationToken.None));
+            detail = await store.UpdateCrewGroupAsync(incidentId, firstGroup.Id, 3, ["Lead 7", "Lead 9"],
+                actor, CancellationToken.None);
+            Assert.Equal(3, detail.CrewGroups.Single(group => group.Id == firstGroup.Id).CrewCount);
+            detail = await store.UpdateCrewGroupMilestoneAsync(
+                incidentId, firstGroup.Id, "DISPATCHED", actor, CancellationToken.None);
+            detail = await store.UpdateCrewGroupMilestoneAsync(
+                incidentId, firstGroup.Id, "ON_SITE", actor, CancellationToken.None);
+            detail = await store.UpdateCrewGroupMilestoneAsync(
+                incidentId, firstGroup.Id, "WORK_STARTED", actor, CancellationToken.None);
+            detail = await store.UpdateCrewGroupMilestoneAsync(
+                incidentId, firstGroup.Id, "WORK_COMPLETED", actor, CancellationToken.None);
+            Assert.NotNull(detail.CrewGroups.Single(group => group.Id == firstGroup.Id).WorkCompletedAtUtc);
 
-            await Assert.ThrowsAsync<InvalidOperationException>(() => store.AssignCrewAsync(
-                incidentId, assignment.CrewIdentityId, actor, CancellationToken.None));
+            detail = await store.AssignCrewGroupAsync(incidentId, boring.Id, 1, ["Lead 8"], actor, CancellationToken.None);
+            var releasedGroup = detail.CrewGroups.Single(group => group.CrewTypeId == boring.Id);
+            detail = await store.UpdateCrewGroupMilestoneAsync(
+                incidentId, releasedGroup.Id, "DISPATCHED", actor, CancellationToken.None);
+            detail = await store.UpdateCrewGroupMilestoneAsync(
+                incidentId, releasedGroup.Id, "RELEASED", actor, CancellationToken.None);
+            releasedGroup = detail.CrewGroups.Single(group => group.Id == releasedGroup.Id);
+            Assert.NotNull(releasedGroup.ReleasedAtUtc);
+            Assert.Null(releasedGroup.WorkCompletedAtUtc);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => store.UpdateCrewGroupMilestoneAsync(
+                incidentId, releasedGroup.Id, "WORK_COMPLETED", actor, CancellationToken.None));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => store.UpdateCrewGroupAsync(
+                incidentId, releasedGroup.Id, 2, ["Lead 8"], actor, CancellationToken.None));
 
-            var dispatched = now.AddMinutes(-30);
-            detail = await store.UpdateCrewMilestoneAsync(
-                incidentId, assignment.Id, "DISPATCHED", dispatched, actor, CancellationToken.None);
-            Assert.Equal(dispatched.Ticks / 10, Assert.Single(detail.Crews).DispatchedAtUtc!.Value.Ticks / 10);
-            await Assert.ThrowsAsync<ArgumentException>(() => store.UpdateCrewMilestoneAsync(
-                incidentId, assignment.Id, "ON_SITE", dispatched.AddMinutes(-1), actor, CancellationToken.None));
-            detail = await store.UpdateCrewMilestoneAsync(
-                incidentId, assignment.Id, "ON_SITE", dispatched.AddMinutes(10), actor, CancellationToken.None);
-            detail = await store.UpdateCrewMilestoneAsync(
-                incidentId, assignment.Id, "WORK_STARTED", dispatched.AddMinutes(20), actor, CancellationToken.None);
-            detail = await store.UpdateCrewMilestoneAsync(
-                incidentId, assignment.Id, "WORK_COMPLETED", dispatched.AddMinutes(30), actor, CancellationToken.None);
-            Assert.NotNull(detail.Crews.Single(crew => crew.Id == assignment.Id).WorkCompletedAtUtc);
-            detail = await store.AssignCrewAsync(incidentId, assignment.CrewIdentityId, actor, CancellationToken.None);
-            Assert.Equal(2, detail.Crews.Count);
+            var renamedCompany = await store.UpdateCompanyAsync(
+                company with { Name = "FiberCo renamed" }, actor, CancellationToken.None);
+            var renamedType = await store.UpdateCrewTypeAsync(
+                splicing with { Name = "Splicing renamed" }, actor, CancellationToken.None);
+            Assert.Equal("FiberCo renamed", renamedCompany.Name);
+            Assert.Equal("Splicing renamed", renamedType.Name);
+            var afterConfigurationEdit = await store.GetAsync(incidentId, CancellationToken.None);
+            var savedSplicingGroup = afterConfigurationEdit!.CrewGroups.Single(group => group.CrewTypeId == splicing.Id);
+            Assert.Equal(("FiberCo", "Splicing"), (savedSplicingGroup.CompanyName, savedSplicingGroup.CrewTypeName));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => store.DeleteCrewTypeAsync(
+                splicing.Id, actor, CancellationToken.None));
+
+            var board = FiberIncidentBoardMetrics.Build(
+                await store.GetActiveBoardAsync(CancellationToken.None), DateTime.UtcNow, []);
+            Assert.Equal(4, board.Totals.AssignedCrewCount);
+            Assert.Equal(4, board.Totals.DispatchedCrewCount);
+            Assert.Equal(0, board.Totals.DeployedCrewCount);
+            Assert.Equal(0, board.Totals.IncompleteCrewCount);
+            var crewGroupAudit = Scalar(path,
+                "SELECT event_detail FROM account_audit_events WHERE event_type = 'fiber_incident_crew_group_assigned'")?.ToString();
+            Assert.DoesNotContain("Lead 8", crewGroupAudit, StringComparison.Ordinal);
+            Assert.Contains(detail.Timeline, entry => entry.EventType == "CREW_MILESTONE"
+                && entry.Body!.Contains("RELEASED", StringComparison.Ordinal));
 
             var extraRoute = new FiberNetworkRoute("SPL-220", "SPL-300", now, "cable", "Cable spans", "revision-2", 500,
                 [new FiberNetworkSpan("SPAN-103", "South feeder", 1, "SPL-220", "SPL-300",
@@ -178,6 +229,9 @@ public sealed class SqliteFiberIncidentStoreTests
             Assert.Equal(("103", "S-7"), (labeled.SpanNumber, labeled.Section));
             Assert.Null(detail.Sections.First().SpanNumber);
             Assert.Equal(2, detail.Routes.Count);
+            var reloadedDetail = await store.GetAsync(incidentId, CancellationToken.None);
+            var newlyAddedDamage = Assert.Single(reloadedDetail!.Sections, section => section.GisSpanId == "SPAN-103");
+            Assert.Equal("DAMAGED", newlyAddedDamage.RestorationState);
 
             var initialRouteId = detail.Routes.Single(savedRoute => savedRoute.Kind == "INITIAL").Id;
             await Assert.ThrowsAsync<ArgumentException>(() => store.RestoreRangeAsync(
@@ -198,43 +252,8 @@ public sealed class SqliteFiberIncidentStoreTests
             detail = await store.AddNoteAsync(incidentId, "Carrier confirms repair window.", actor, CancellationToken.None);
             Assert.Equal("Carrier confirms repair window.", detail.Timeline.Single(item => item.EventType == "OPERATOR_NOTE").Body);
 
-            var createdIdentity = await store.CreateCrewIdentityAsync(
-                new IncidentCrewIdentity(0, "AECC", "AECC", "Crew 8", "Lead 8", "lead8@aecc.example",
-                    "501-555-0103", now, actorId, now), actor, CancellationToken.None);
-            Assert.Equal("Crew 8", createdIdentity.CrewName);
-            Assert.Equal(2, (await store.GetCrewIdentitiesAsync(CancellationToken.None)).Count);
-            var identityAudit = Scalar(path, "SELECT event_detail FROM account_audit_events WHERE event_type = 'fiber_incident_crew_identity_created'")?.ToString();
-            Assert.DoesNotContain("lead8@aecc.example", identityAudit, StringComparison.Ordinal);
-            var assignmentAudit = Scalar(path, "SELECT event_detail FROM account_audit_events WHERE event_type = 'fiber_incident_crew_assigned'")?.ToString();
-            Assert.DoesNotContain("lead@fiber.example", assignmentAudit, StringComparison.Ordinal);
-
-            var edited = await store.UpdateCrewIdentityAsync(createdIdentity with { CrewName = "Crew 8B", Phone = null },
-                actor, CancellationToken.None);
-            Assert.Equal(("Crew 8B", null, createdIdentity.CreatedAtUtc), (edited.CrewName, edited.Phone, edited.CreatedAtUtc));
-            await store.DeleteCrewIdentityAsync(createdIdentity.Id, actor, CancellationToken.None);
-            await Assert.ThrowsAsync<KeyNotFoundException>(() => store.DeleteCrewIdentityAsync(createdIdentity.Id, actor, CancellationToken.None));
-            await Assert.ThrowsAsync<InvalidOperationException>(() => store.DeleteCrewIdentityAsync(assignment.CrewIdentityId, actor, CancellationToken.None));
-            Assert.All(detail.Crews, crew => Assert.Equal("Crew 7", crew.CrewName));
-            // Only the crew's latest (re)assignment counts, not its completed earlier one.
-            var active = Assert.Single(await store.GetActiveCrewAssignmentsAsync(CancellationToken.None));
-            Assert.Equal((assignment.CrewIdentityId, incidentId, "ASSIGNED"), (active.CrewIdentityId, active.IncidentId, active.Milestone));
-
-            var concurrentIdentity = await store.CreateCrewIdentityAsync(
-                new IncidentCrewIdentity(0, "AECC", "AECC", "Concurrent Crew", null, null, null, now, actorId, now),
-                actor, CancellationToken.None);
-            var secondIncident = await store.CreateAsync(
-                incident with { Id = 0, ALocation = "Second A", ZLocation = "Second Z" }, [], [],
-                snapshot with { IncidentId = 0 }, route, actor, CancellationToken.None);
-            static async Task<Exception?> TryAssign(Task<FiberIncidentDetail> assignmentTask)
-            {
-                try { await assignmentTask; return null; }
-                catch (Exception exception) { return exception; }
-            }
-            var races = await Task.WhenAll(
-                TryAssign(store.AssignCrewAsync(incidentId, concurrentIdentity.Id, actor, CancellationToken.None)),
-                TryAssign(store.AssignCrewAsync(secondIncident.Incident.Id, concurrentIdentity.Id, actor, CancellationToken.None)));
-            Assert.Single(races, result => result is null);
-            Assert.Single(races, result => result is InvalidOperationException);
+            Assert.Equal(2, detail.CrewGroups.Count);
+            Assert.Single(detail.CrewGroups, group => group.CrewTypeId == boring.Id && group.ReleasedAtUtc is not null);
         }
         finally
         {

@@ -111,15 +111,17 @@ export function IncidentDetailDialog({ incidentId, onClose }: { incidentId: numb
                     : detail.data.circuits.map(circuit => <p key={circuit.id} className="text-[11px] text-fg-secondary">{circuit.circuitNetworkOrderId} · {circuit.company} · {circuit.aLocation} → {circuit.zLocation}</p>)}
                 </section>
                 <section className="grid content-start gap-2">
-                  <h3 className="text-xs font-semibold text-fg">Crews ({detail.data.crews.length})</h3>
-                  {detail.data.crews.length === 0 ? <p className="text-[11px] text-fg-muted">No crews assigned.</p>
-                    : detail.data.crews.map(crew => <p key={crew.id} className="text-[11px] text-fg-secondary">
-                        {crew.crewName} · {crew.companyName ?? crew.crewType}
+                  <h3 className="text-xs font-semibold text-fg">Staffing ({detail.data.crewGroups.reduce((total, group) => total + group.crewCount, 0)} crews)</h3>
+                  {detail.data.crewGroups.length === 0 ? <p className="text-[11px] text-fg-muted">No staffing groups assigned.</p>
+                    : detail.data.crewGroups.map(group => <p key={group.id} className="text-[11px] text-fg-secondary">
+                        {group.companyName} · {group.crewTypeName}: {group.crewCount} {group.crewCount === 1 ? "crew" : "crews"}
+                        <span className="block text-[10px] text-fg-muted">Leads: {group.leadNames.join(", ")}</span>
                         <span className="block text-[10px] text-fg-muted">{[
-                          crew.dispatchedAtUtc && `Dispatch ${formatInChicago(crew.dispatchedAtUtc)}`,
-                          crew.onSiteAtUtc && `On site ${formatInChicago(crew.onSiteAtUtc)}`,
-                          crew.workStartedAtUtc && `Work started ${formatInChicago(crew.workStartedAtUtc)}`,
-                          crew.workCompletedAtUtc && `Complete ${formatInChicago(crew.workCompletedAtUtc)}`,
+                          group.dispatchedAtUtc && `Dispatched ${formatInChicago(group.dispatchedAtUtc)}`,
+                          group.onSiteAtUtc && `On site ${formatInChicago(group.onSiteAtUtc)}`,
+                          group.workStartedAtUtc && `Work started ${formatInChicago(group.workStartedAtUtc)}`,
+                          group.workCompletedAtUtc && `Work completed ${formatInChicago(group.workCompletedAtUtc)}`,
+                          group.releasedAtUtc && `Released ${formatInChicago(group.releasedAtUtc)}`,
                         ].filter(Boolean).join(" · ") || "No milestones recorded"}</span>
                       </p>)}
                 </section>
@@ -142,6 +144,7 @@ export function IncidentDetailDialog({ incidentId, onClose }: { incidentId: numb
               {canManage && <IncidentManagementPanel incidentId={incident.id} detail={detail.data} onUpdated={updated => {
                 queryClient.setQueryData(["fiber-incidents", "detail", incident.id], updated);
                 void queryClient.invalidateQueries({ queryKey: ["fiber-incidents", "active-board"] });
+                void queryClient.invalidateQueries({ queryKey: ["fiber-incidents", "detail", incident.id] });
               }} />}
               {canSend && <IncidentEmailPanel incidentId={incident.id} />}
             </div>
@@ -167,8 +170,8 @@ function FiberSummary({ detail }: { detail: FiberIncidentDetailResponse }) {
         hint={affected ? `${affected.km} · ${sections.length} ${sections.length === 1 ? "span" : "spans"}` : "No measured spans"} />
       <Stat className="bg-card px-4 py-3" label="Restored fiber" value={restored ? restored.mi : "—"} tone={restoredSections.length && restoredSections.length === sections.length ? "success" : "neutral"}
         hint={restored ? `${restored.km} · ${restoredSections.length} of ${sections.length} spans` : undefined} />
-      <Stat className="bg-card px-4 py-3" label="Crews" value={String(detail.crews.length)}
-        hint={`${detail.crews.filter(crew => crew.dispatchedAtUtc && !crew.workCompletedAtUtc).length} deployed`} />
+       <Stat className="bg-card px-4 py-3" label="Crews" value={String(detail.crewGroups.reduce((total, group) => total + group.crewCount, 0))}
+         hint={`${detail.crewGroups.filter(group => group.dispatchedAtUtc && !group.workCompletedAtUtc && !group.releasedAtUtc).reduce((total, group) => total + group.crewCount, 0)} deployed`} />
     </section>
   );
 }

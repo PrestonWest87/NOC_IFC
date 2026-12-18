@@ -38,7 +38,7 @@ public sealed class FiberIncidentBriefCommands(
         ## Impacted Circuits
         Each circuit with its company and A/Z locations, or one line saying none are linked.
         ## Crew Status
-        Each crew, its company, and its latest milestone. Call out crews assigned but not yet dispatched.
+        Each company and crew type, total crew count, lead names, and recorded milestones. Call out assigned groups that are not yet dispatched and released groups separately from completed work.
         ## Timeline Highlights
         The key events in order.
         ## Recommended Next Steps
@@ -122,17 +122,18 @@ public sealed class FiberIncidentBriefCommands(
         }
 
         facts.AppendLine();
-        facts.AppendLine($"Crews: {detail.Crews.Count}");
-        foreach (var crew in detail.Crews)
+        facts.AppendLine($"Company/crew-type groups: {detail.CrewGroups.Count}");
+        foreach (var group in detail.CrewGroups)
         {
             var milestones = new[]
             {
-                crew.DispatchedAtUtc is { } dispatched ? $"dispatched {Central(dispatched)}" : "not dispatched",
-                crew.OnSiteAtUtc is { } onSite ? $"on site {Central(onSite)}" : null,
-                crew.WorkStartedAtUtc is { } started ? $"work started {Central(started)}" : null,
-                crew.WorkCompletedAtUtc is { } completed ? $"work complete {Central(completed)}" : null,
+                group.DispatchedAtUtc is { } dispatched ? $"dispatched {Central(dispatched)}" : "not dispatched",
+                group.OnSiteAtUtc is { } onSite ? $"on site {Central(onSite)}" : null,
+                group.WorkStartedAtUtc is { } started ? $"work started {Central(started)}" : null,
+                group.WorkCompletedAtUtc is { } completed ? $"work complete {Central(completed)}" : null,
+                group.ReleasedAtUtc is { } released ? $"released {Central(released)}" : null,
             }.Where(value => value is not null);
-            facts.AppendLine($"- {crew.CrewName} ({crew.CompanyName ?? crew.CrewType}{(crew.LeadName is null ? "" : $", lead {crew.LeadName}")}): {string.Join("; ", milestones)}");
+            facts.AppendLine($"- {group.CompanyName} · {group.CrewTypeName}: {group.CrewCount} crews; leads: {string.Join(", ", group.LeadNames)}; {string.Join("; ", milestones)}");
         }
 
         var timeline = detail.Timeline.OrderBy(entry => entry.EventAtUtc).TakeLast(MaxTimelineEntries).ToArray();

@@ -12,7 +12,7 @@ namespace NocIfc.Application.Tests;
 public sealed class FiberIncidentCommandsTests
 {
     [Fact]
-    public async Task UnavailableGisCreatesPendingIncidentWithCircuitAndCrewSnapshots()
+    public async Task UnavailableGisCreatesPendingIncidentWithCircuitAndCrewGroupSnapshots()
     {
         var store = new CaptureIncidentStore();
         var provider = new StubNetworkProvider(FiberNetworkFixtures.UnavailableRoute());
@@ -28,11 +28,11 @@ public sealed class FiberIncidentCommandsTests
         Assert.Equal("SPL-220", store.Incident.EndSpliceId);
         Assert.Equal(new FiberRouteQuery("SPL-100", "SPL-220"), provider.LastQuery);
         Assert.Equal("NO-22", Assert.Single(store.Circuits).CircuitNetworkOrderId);
-        var crew = Assert.Single(store.Crews);
-        Assert.Equal("CONTRACTOR", crew.CrewType);
-        Assert.Equal("FiberCo", crew.CompanyName);
-        Assert.Equal("Lead 7", crew.LeadName);
-        Assert.Equal("lead@fiber.example", crew.Email);
+        var crewGroup = Assert.Single(store.CrewGroups);
+        Assert.Equal(2, crewGroup.CrewCount);
+        Assert.Equal("FiberCo", crewGroup.CompanyName);
+        Assert.Equal("Splicing", crewGroup.CrewTypeName);
+        Assert.Equal(["Lead 7", "Lead 8"], crewGroup.LeadNames);
     }
 
     [Theory]
@@ -116,15 +116,24 @@ public sealed class FiberIncidentCommandsTests
     }
 
     [Fact]
-    public async Task CrewCreationRequiresKnownTypeAndContractorCompany()
+    public async Task InitialCrewGroupsRequireConfiguredTypesValidCountsAndLeadNames()
     {
-        var commands = new FiberIncidentResponseCommands(new CaptureIncidentStore(),
-            new StubNetworkProvider(FiberNetworkFixtures.UnavailableRoute()));
+        var store = new CaptureIncidentStore();
+        var provider = new StubNetworkProvider(FiberNetworkFixtures.UnavailableRoute());
+        var command = CreateCommands(store, provider);
 
-        await Assert.ThrowsAsync<ArgumentException>(() => commands.CreateCrewIdentityAsync(
-            new CreateIncidentCrewIdentityInput("UNKNOWN", null, "Crew", null, null, null), Actor(), CancellationToken.None));
-        await Assert.ThrowsAsync<ArgumentException>(() => commands.CreateCrewIdentityAsync(
-            new CreateIncidentCrewIdentityInput("CONTRACTOR", " ", "Crew", null, null, null), Actor(), CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => command.CreateAsync(
+            ValidInput() with { InitialCrewGroups = [new InitialIncidentCrewGroupInput(999, 1, ["Lead"])] },
+            Actor(), CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => command.CreateAsync(
+            ValidInput() with { InitialCrewGroups = [new InitialIncidentCrewGroupInput(4, 0, ["Lead"])] },
+            Actor(), CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => command.CreateAsync(
+            ValidInput() with { InitialCrewGroups = [new InitialIncidentCrewGroupInput(4, 1, ["Lead", " lead "])] },
+            Actor(), CancellationToken.None));
+
+        Assert.Equal(0, store.CreateCount);
+        Assert.Equal(0, provider.TraceCalls);
     }
 
     [Fact]
@@ -175,7 +184,7 @@ public sealed class FiberIncidentCommandsTests
         "501-555-0101",
         null,
         [3],
-        [new InitialIncidentCrewInput("CONTRACTOR", "FiberCo", "Crew 7", "Lead 7", "lead@fiber.example", "501-555-0102")]);
+        [new InitialIncidentCrewGroupInput(4, 2, ["Lead 7", "Lead 8"])]);
 
     private static AuthenticatedUser Actor() => TestIdentity.User(5, "operator", "analyst", [], [], []);
 
@@ -200,7 +209,11 @@ public sealed class FiberIncidentCommandsTests
         public FiberIncident? Incident { get; private set; }
         public IncidentRouteSnapshot? Route { get; private set; }
         public IReadOnlyList<IncidentCircuitSnapshot> Circuits { get; private set; } = [];
-        public IReadOnlyList<IncidentCrewIdentity> Crews { get; private set; } = [];
+        public IReadOnlyList<IncidentCrewGroup> CrewGroups { get; private set; } = [];
+        public IReadOnlyList<IncidentCrewType> CrewTypes { get; } =
+        [
+            new IncidentCrewType(4, 3, "FiberCo", "Splicing", DateTime.UnixEpoch, null, DateTime.UnixEpoch, null),
+        ];
 
         public Task<FiberIncidentDetail?> GetAsync(int incidentId, CancellationToken cancellationToken) =>
             Task.FromResult<FiberIncidentDetail?>(null);
@@ -208,25 +221,37 @@ public sealed class FiberIncidentCommandsTests
         public Task<IReadOnlyList<FiberIncidentBoardRecord>> GetActiveBoardAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<FiberIncidentBoardRecord>>([]);
 
-        public Task<IReadOnlyList<IncidentCrewIdentity>> GetCrewIdentitiesAsync(CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<IncidentCrewIdentity>>([]);
+        public Task<IReadOnlyList<IncidentCompany>> GetCompaniesAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<IncidentCompany>>([]);
 
-        public Task<IncidentCrewIdentity> CreateCrewIdentityAsync(IncidentCrewIdentity crew, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+        public Task<IReadOnlyList<IncidentCrewType>> GetCrewTypesAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(CrewTypes);
+
+        public Task<IncidentCompany> CreateCompanyAsync(IncidentCompany company, AuthenticatedUser actor, CancellationToken cancellationToken) =>
             throw new NotImplementedException();
 
-        public Task<IncidentCrewIdentity> UpdateCrewIdentityAsync(IncidentCrewIdentity crew, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+        public Task<IncidentCompany> UpdateCompanyAsync(IncidentCompany company, AuthenticatedUser actor, CancellationToken cancellationToken) =>
             throw new NotImplementedException();
 
-        public Task DeleteCrewIdentityAsync(int crewIdentityId, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+        public Task DeleteCompanyAsync(int companyId, AuthenticatedUser actor, CancellationToken cancellationToken) =>
             throw new NotImplementedException();
 
-        public Task<IReadOnlyList<ActiveCrewAssignment>> GetActiveCrewAssignmentsAsync(CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<ActiveCrewAssignment>>([]);
-
-        public Task<FiberIncidentDetail> AssignCrewAsync(int incidentId, int crewIdentityId, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+        public Task<IncidentCrewType> CreateCrewTypeAsync(IncidentCrewType crewType, AuthenticatedUser actor, CancellationToken cancellationToken) =>
             throw new NotImplementedException();
 
-        public Task<FiberIncidentDetail> UpdateCrewMilestoneAsync(int incidentId, int assignmentId, string milestone, DateTime milestoneAtUtc, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+        public Task<IncidentCrewType> UpdateCrewTypeAsync(IncidentCrewType crewType, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task DeleteCrewTypeAsync(int crewTypeId, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task<FiberIncidentDetail> AssignCrewGroupAsync(int incidentId, int crewTypeId, int crewCount, IReadOnlyList<string> leadNames, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task<FiberIncidentDetail> UpdateCrewGroupAsync(int incidentId, int crewGroupId, int crewCount, IReadOnlyList<string> leadNames, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task<FiberIncidentDetail> UpdateCrewGroupMilestoneAsync(int incidentId, int crewGroupId, string milestone, AuthenticatedUser actor, CancellationToken cancellationToken) =>
             throw new NotImplementedException();
 
         public Task<FiberIncidentDetail> AddRouteAsync(int incidentId, IncidentRouteSnapshot route, FiberNetworkRoute networkRoute, AuthenticatedUser actor, CancellationToken cancellationToken) =>
@@ -274,7 +299,7 @@ public sealed class FiberIncidentCommandsTests
         public Task<FiberIncidentDetail> CreateAsync(
             FiberIncident incident,
             IReadOnlyList<IncidentCircuitSnapshot> circuits,
-            IReadOnlyList<IncidentCrewIdentity> initialCrewIdentities,
+            IReadOnlyList<IncidentCrewGroup> initialCrewGroups,
             IncidentRouteSnapshot initialRoute,
             FiberNetworkRoute? route,
             AuthenticatedUser actor,
@@ -284,8 +309,8 @@ public sealed class FiberIncidentCommandsTests
             Incident = incident;
             Route = initialRoute;
             Circuits = circuits;
-            Crews = initialCrewIdentities;
-            return Task.FromResult(new FiberIncidentDetail(incident, [initialRoute], [], [], [], circuits, [], []));
+            CrewGroups = initialCrewGroups;
+            return Task.FromResult(new FiberIncidentDetail(incident, [initialRoute], [], [], [], circuits, initialCrewGroups, []));
         }
     }
 

@@ -11,8 +11,8 @@ public sealed record FiberIncidentBoardTotals(
     int AssignedCrewCount,
     int DispatchedCrewCount,
     int IncompleteCrewCount,
-    int DeployedAeccCrewCount,
-    int DeployedContractorCrewCount);
+    int DeployedCrewCount,
+    IReadOnlyList<FiberIncidentCrewBreakdown> CrewBreakdown);
 
 public sealed record FiberIncidentBoardIncident(
     FiberIncident Incident,
@@ -20,12 +20,20 @@ public sealed record FiberIncidentBoardIncident(
     int AssignedCrewCount,
     int DispatchedCrewCount,
     int IncompleteCrewCount,
-    int DeployedAeccCrewCount,
-    int DeployedContractorCrewCount,
+    int DeployedCrewCount,
+    IReadOnlyList<FiberIncidentCrewBreakdown> CrewBreakdown,
     double? TotalMeasuredLengthM,
     double? RestoredMeasuredLengthM,
     double? RestorationPercent,
     bool LengthMeasurementsComplete);
+
+public sealed record FiberIncidentCrewBreakdown(
+    string CompanyName,
+    string CrewTypeName,
+    int AssignedCount,
+    int DispatchedCount,
+    int DeployedCount,
+    int IncompleteCount);
 
 public sealed record FiberIncidentSpanOverlay(
     int IncidentId,
@@ -87,8 +95,8 @@ public static class FiberIncidentBoardMetrics
             incidents.Sum(item => item.AssignedCrewCount),
             incidents.Sum(item => item.DispatchedCrewCount),
             incidents.Sum(item => item.IncompleteCrewCount),
-            incidents.Sum(item => item.DeployedAeccCrewCount),
-            incidents.Sum(item => item.DeployedContractorCrewCount));
+            incidents.Sum(item => item.DeployedCrewCount),
+            CombineCrewBreakdowns(incidents.SelectMany(item => item.CrewBreakdown)));
         var overlays = active.SelectMany(record => record.Sections.Select(section => new FiberIncidentSpanOverlay(
             record.Incident.Id,
             section.Id,
@@ -102,8 +110,17 @@ public static class FiberIncidentBoardMetrics
 
     private static FiberIncidentBoardIncident Summarize(FiberIncidentBoardRecord record, DateTime nowUtc)
     {
-        var crews = record.Crews;
-        var deployed = crews.Where(crew => crew.DispatchedAtUtc is not null && crew.WorkCompletedAtUtc is null).ToArray();
+        var crewBreakdown = BuildCrewBreakdown(record);
+        var groupAssigned = record.CrewGroups.Sum(group => group.CrewCount);
+        var groupDispatched = record.CrewGroups.Where(group => group.DispatchedAtUtc is not null).Sum(group => group.CrewCount);
+        var groupDeployed = record.CrewGroups
+            .Where(group => group.DispatchedAtUtc is not null
+                && group.WorkCompletedAtUtc is null
+                && group.ReleasedAtUtc is null)
+            .Sum(group => group.CrewCount);
+        var groupIncomplete = record.CrewGroups
+            .Where(group => group.WorkCompletedAtUtc is null && group.ReleasedAtUtc is null)
+            .Sum(group => group.CrewCount);
         var totalLength = SumKnown(record.Sections.Select(section => section.MeasuredLengthM));
         var restored = record.Sections.Where(section => section.RestorationState == "RESTORED").ToArray();
         var restoredLength = SumKnown(restored.Select(section => section.MeasuredLengthM));
@@ -116,16 +133,47 @@ public static class FiberIncidentBoardMetrics
         return new FiberIncidentBoardIncident(
             record.Incident,
             Math.Max(0, (nowUtc - record.Incident.StartedAtUtc).TotalMinutes),
-            crews.Count,
-            crews.Count(crew => crew.DispatchedAtUtc is not null),
-            crews.Count(crew => crew.WorkCompletedAtUtc is null),
-            deployed.Count(crew => string.Equals(crew.CrewType, "AECC", StringComparison.OrdinalIgnoreCase)),
-            deployed.Count(crew => string.Equals(crew.CrewType, "CONTRACTOR", StringComparison.OrdinalIgnoreCase)),
+            groupAssigned,
+            groupDispatched,
+            groupIncomplete,
+            groupDeployed,
+            crewBreakdown,
             totalLength,
             restoredLength,
             restorationPercent,
             complete);
     }
+
+    private static IReadOnlyList<FiberIncidentCrewBreakdown> BuildCrewBreakdown(FiberIncidentBoardRecord record)
+    {
+        var values = new List<(string Company, string Type, int Assigned, int Dispatched, int Deployed, int Incomplete)>();
+        values.AddRange(record.CrewGroups.Select(group => (
+            group.CompanyName,
+            group.CrewTypeName,
+            group.CrewCount,
+            group.DispatchedAtUtc is null ? 0 : group.CrewCount,
+            group.DispatchedAtUtc is not null
+                && group.WorkCompletedAtUtc is null
+                && group.ReleasedAtUtc is null ? group.CrewCount : 0,
+            group.WorkCompletedAtUtc is null && group.ReleasedAtUtc is null ? group.CrewCount : 0)));
+
+        return CombineCrewBreakdowns(values.Select(value => new FiberIncidentCrewBreakdown(
+            value.Company, value.Type, value.Assigned, value.Dispatched, value.Deployed, value.Incomplete)));
+    }
+
+    private static IReadOnlyList<FiberIncidentCrewBreakdown> CombineCrewBreakdowns(
+        IEnumerable<FiberIncidentCrewBreakdown> entries) =>
+        entries.GroupBy(entry => (entry.CompanyName, entry.CrewTypeName))
+            .Select(group => new FiberIncidentCrewBreakdown(
+                group.Key.CompanyName,
+                group.Key.CrewTypeName,
+                group.Sum(entry => entry.AssignedCount),
+                group.Sum(entry => entry.DispatchedCount),
+                group.Sum(entry => entry.DeployedCount),
+                group.Sum(entry => entry.IncompleteCount)))
+            .OrderBy(entry => entry.CompanyName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(entry => entry.CrewTypeName, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
 
     private static double? SumKnown(IEnumerable<double?> lengths)
     {

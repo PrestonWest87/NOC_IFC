@@ -5,16 +5,13 @@ using NocIfc.Domain.FiberIncidents;
 
 namespace NocIfc.Api.Contracts;
 
-public sealed class InitialIncidentCrewRequest
+public sealed class InitialIncidentCrewGroupRequest
 {
-    public string? CrewType { get; init; }
-    public string? CompanyName { get; init; }
-    public string? CrewName { get; init; }
-    public string? LeadName { get; init; }
-    public string? Email { get; init; }
-    public string? Phone { get; init; }
+    public int? CrewTypeId { get; init; }
+    public int? CrewCount { get; init; }
+    public IReadOnlyList<string?>? LeadNames { get; init; }
 
-    public InitialIncidentCrewInput ToInput() => new(CrewType, CompanyName, CrewName, LeadName, Email, Phone);
+    public InitialIncidentCrewGroupInput ToInput() => new(CrewTypeId, CrewCount, LeadNames);
 }
 
 public sealed class CreateFiberIncidentRequest
@@ -28,7 +25,7 @@ public sealed class CreateFiberIncidentRequest
     public string? OnSiteContactPhone { get; init; }
     public string? OnSiteContactEmail { get; init; }
     public IReadOnlyList<int>? CircuitIds { get; init; }
-    public IReadOnlyList<InitialIncidentCrewRequest>? InitialCrews { get; init; }
+    public IReadOnlyList<InitialIncidentCrewGroupRequest>? InitialCrewGroups { get; init; }
 
     public CreateFiberIncidentInput ToInput() => new(
         FiberIncidentTimestamp.Parse(StartedAt),
@@ -40,32 +37,43 @@ public sealed class CreateFiberIncidentRequest
         OnSiteContactPhone,
         OnSiteContactEmail,
         CircuitIds,
-        InitialCrews?.Select(crew => crew.ToInput()).ToArray());
+        InitialCrewGroups?.Select(group => group.ToInput()).ToArray());
 }
 
-public sealed class CreateIncidentCrewIdentityRequest
+public sealed class IncidentCompanyRequest
 {
-    public string? CrewType { get; init; }
-    public string? CompanyName { get; init; }
-    public string? CrewName { get; init; }
-    public string? LeadName { get; init; }
-    public string? Email { get; init; }
-    public string? Phone { get; init; }
+    public string? Name { get; init; }
 
-    public CreateIncidentCrewIdentityInput ToInput() =>
-        new(CrewType, CompanyName, CrewName, LeadName, Email, Phone);
+    public IncidentCompanyInput ToInput() => new(Name);
 }
 
-public sealed class AssignIncidentCrewRequest
+public sealed class IncidentCrewTypeRequest
 {
-    public int? CrewIdentityId { get; init; }
+    public string? Name { get; init; }
+
+    public IncidentCrewTypeInput ToInput() => new(Name);
 }
 
-public sealed class CrewMilestoneRequest
+public sealed class CreateIncidentCrewGroupRequest
+{
+    public int? CrewTypeId { get; init; }
+    public int? CrewCount { get; init; }
+    public IReadOnlyList<string?>? LeadNames { get; init; }
+
+    public IncidentCrewGroupInput ToInput() => new(CrewTypeId, CrewCount, LeadNames);
+}
+
+public sealed class UpdateIncidentCrewGroupRequest
+{
+    public int? CrewCount { get; init; }
+    public IReadOnlyList<string?>? LeadNames { get; init; }
+
+    public UpdateIncidentCrewGroupInput ToInput() => new(CrewCount, LeadNames);
+}
+
+public sealed class CrewGroupMilestoneRequest
 {
     public string? Milestone { get; init; }
-    public string? MilestoneAt { get; init; }
-    public DateTimeOffset? ToInput() => FiberIncidentTimestamp.Parse(MilestoneAt);
 }
 
 public sealed class AdditionalIncidentRouteRequest
@@ -143,7 +151,7 @@ public sealed record FiberIncidentDetailResponse(
     IReadOnlyList<IncidentRouteSpan> RouteSpans,
     IReadOnlyList<IncidentRoutePoint> RoutePoints,
     IReadOnlyList<IncidentCircuitSnapshot> Circuits,
-    IReadOnlyList<IncidentCrewAssignment> Crews,
+    IReadOnlyList<IncidentCrewGroup> CrewGroups,
     IReadOnlyList<IncidentTimelineEntry> Timeline,
     IncidentArtifactResponse? Artifact = null)
 {
@@ -154,7 +162,7 @@ public sealed record FiberIncidentDetailResponse(
         detail.RouteSpans,
         detail.RoutePoints,
         detail.Circuits,
-        detail.Crews,
+        detail.CrewGroups,
         detail.Timeline,
         artifact is null ? null : IncidentArtifactResponse.From(artifact));
 }

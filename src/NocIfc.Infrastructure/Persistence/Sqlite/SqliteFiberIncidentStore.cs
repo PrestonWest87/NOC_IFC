@@ -61,43 +61,32 @@ public sealed partial class SqliteFiberIncidentStore(SqliteConnectionFactory con
             }
         }
 
-        var crews = new List<IncidentCrewAssignment>();
-        await using (var command = connection.CreateCommand())
-        {
-            command.CommandText = """
-                SELECT c.id, c.incident_id, c.crew_identity_id, c.crew_type, c.company_name, c.crew_name,
-                       c.lead_name, c.email, c.phone, c.dispatched_at_utc, c.on_site_at_utc,
-                       c.work_started_at_utc, c.work_completed_at_utc, c.created_at_utc, c.created_by
-                FROM fiber_incident_crews AS c
-                JOIN fiber_incidents AS i ON i.id = c.incident_id
-                WHERE i.status = 'ACTIVE'
-                ORDER BY c.incident_id, c.id
-                """;
-            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-            while (await reader.ReadAsync(cancellationToken))
-            {
-                crews.Add(new IncidentCrewAssignment(reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2),
-                    reader.GetString(3), ReadNullableString(reader, 4), reader.GetString(5), ReadNullableString(reader, 6),
-                    ReadNullableString(reader, 7), ReadNullableString(reader, 8), ReadNullableDate(reader, 9),
-                    ReadNullableDate(reader, 10), ReadNullableDate(reader, 11), ReadNullableDate(reader, 12),
-                    ParseDate(reader.GetString(13)), ReadNullableInt(reader, 14)));
-            }
-        }
+        var crewGroups = await ReadRowsAsync(connection, null, 0,
+            """
+            SELECT g.id, g.incident_id, g.crew_type_id, g.company_name_snapshot, g.crew_type_name_snapshot,
+                   g.crew_count, g.lead_names_json, g.dispatched_at_utc, g.on_site_at_utc, g.work_started_at_utc,
+                   g.work_completed_at_utc, g.released_at_utc, g.created_at_utc, g.created_by, g.updated_at_utc, g.updated_by
+            FROM fiber_incident_crew_groups AS g
+            JOIN fiber_incidents AS i ON i.id = g.incident_id
+            WHERE i.status = 'ACTIVE'
+            ORDER BY g.incident_id, g.id
+            """,
+            ReadCrewGroup, cancellationToken);
 
         var sectionsByIncident = sections.GroupBy(section => section.IncidentId)
             .ToDictionary(group => group.Key, group => (IReadOnlyList<IncidentSection>)group.ToArray());
-        var crewsByIncident = crews.GroupBy(crew => crew.IncidentId)
-            .ToDictionary(group => group.Key, group => (IReadOnlyList<IncidentCrewAssignment>)group.ToArray());
+        var crewGroupsByIncident = crewGroups.GroupBy(group => group.IncidentId)
+            .ToDictionary(group => group.Key, group => (IReadOnlyList<IncidentCrewGroup>)group.ToArray());
         return incidents.Select(incident => new FiberIncidentBoardRecord(
             incident,
             sectionsByIncident.GetValueOrDefault(incident.Id) ?? [],
-            crewsByIncident.GetValueOrDefault(incident.Id) ?? [])).ToArray();
+            crewGroupsByIncident.GetValueOrDefault(incident.Id) ?? [])).ToArray();
     }
 
     public async Task<FiberIncidentDetail> CreateAsync(
         FiberIncident incident,
         IReadOnlyList<IncidentCircuitSnapshot> circuits,
-        IReadOnlyList<IncidentCrewIdentity> initialCrewIdentities,
+        IReadOnlyList<IncidentCrewGroup> initialCrewGroups,
         IncidentRouteSnapshot initialRoute,
         FiberNetworkRoute? route,
         AuthenticatedUser actor,
@@ -161,29 +150,10 @@ public sealed partial class SqliteFiberIncidentStore(SqliteConnectionFactory con
             await insert.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        foreach (var crew in initialCrewIdentities)
+        foreach (var crewGroup in initialCrewGroups)
         {
-            var crewIdentityId = await InsertCrewIdentityAsync(connection, transaction, crew, cancellationToken);
-            await using var assignment = connection.CreateCommand();
-            assignment.Transaction = transaction;
-            assignment.CommandText = """
-                INSERT INTO fiber_incident_crews
-                    (incident_id, crew_identity_id, crew_type, company_name, crew_name, lead_name, email, phone,
-                     dispatched_at_utc, on_site_at_utc, work_started_at_utc, work_completed_at_utc, created_at_utc, created_by)
-                VALUES ($incident_id, $identity_id, $crew_type, $company, $crew_name, $lead_name, $email, $phone,
-                        NULL, NULL, NULL, NULL, $created_at, $created_by)
-                """;
-            Add(assignment, "$incident_id", incidentId);
-            Add(assignment, "$identity_id", crewIdentityId);
-            Add(assignment, "$crew_type", crew.CrewType);
-            Add(assignment, "$company", crew.CompanyName);
-            Add(assignment, "$crew_name", crew.CrewName);
-            Add(assignment, "$lead_name", crew.LeadName);
-            Add(assignment, "$email", crew.Email);
-            Add(assignment, "$phone", crew.Phone);
-            Add(assignment, "$created_at", Format(crew.CreatedAtUtc));
-            Add(assignment, "$created_by", crew.CreatedBy ?? actor.Id);
-            await assignment.ExecuteNonQueryAsync(cancellationToken);
+            await InsertCrewGroupAsync(connection, transaction, incidentId, crewGroup.CrewTypeId, crewGroup.CrewCount,
+                crewGroup.LeadNames, actor, crewGroup.CreatedAtUtc, cancellationToken);
         }
 
         var storedRoute = initialRoute with
@@ -234,32 +204,6 @@ public sealed partial class SqliteFiberIncidentStore(SqliteConnectionFactory con
             ?? throw new InvalidOperationException("The newly created fiber incident could not be reloaded.");
         transaction.Commit();
         return detail;
-    }
-
-    private static async Task<int> InsertCrewIdentityAsync(
-        SqliteConnection connection,
-        SqliteTransaction transaction,
-        IncidentCrewIdentity crew,
-        CancellationToken cancellationToken)
-    {
-        await using var insert = connection.CreateCommand();
-        insert.Transaction = transaction;
-        insert.CommandText = """
-            INSERT INTO fiber_incident_crew_identities
-                (crew_type, company_name, crew_name, lead_name, email, phone, created_at_utc, created_by, updated_at_utc)
-            VALUES ($crew_type, $company, $crew_name, $lead_name, $email, $phone, $created_at, $created_by, $updated_at)
-            """;
-        Add(insert, "$crew_type", crew.CrewType);
-        Add(insert, "$company", crew.CompanyName);
-        Add(insert, "$crew_name", crew.CrewName);
-        Add(insert, "$lead_name", crew.LeadName);
-        Add(insert, "$email", crew.Email);
-        Add(insert, "$phone", crew.Phone);
-        Add(insert, "$created_at", Format(crew.CreatedAtUtc));
-        Add(insert, "$created_by", crew.CreatedBy);
-        Add(insert, "$updated_at", Format(crew.UpdatedAtUtc));
-        await insert.ExecuteNonQueryAsync(cancellationToken);
-        return checked((int)(long)(await LastInsertIdAsync(connection, transaction, cancellationToken)));
     }
 
     private static async Task<int> InsertRouteSnapshotAsync(
@@ -471,12 +415,9 @@ public sealed partial class SqliteFiberIncidentStore(SqliteConnectionFactory con
             "SELECT id, route_snapshot_id, incident_id, gis_feature_id, kind, name, on_span_id, sequence, geometry_geojson, source_revision FROM fiber_incident_route_points WHERE incident_id = $id ORDER BY route_snapshot_id, sequence, id",
             reader => new IncidentRoutePoint(reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2), reader.GetString(3), reader.GetString(4),
                 reader.GetString(5), ReadNullableString(reader, 6), ReadNullableInt(reader, 7), reader.GetString(8), ReadNullableString(reader, 9)), cancellationToken);
-        var crews = await ReadRowsAsync(connection, transaction, incidentId,
-            "SELECT id, incident_id, crew_identity_id, crew_type, company_name, crew_name, lead_name, email, phone, dispatched_at_utc, on_site_at_utc, work_started_at_utc, work_completed_at_utc, created_at_utc, created_by FROM fiber_incident_crews WHERE incident_id = $id ORDER BY id",
-            reader => new IncidentCrewAssignment(reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2), reader.GetString(3),
-                ReadNullableString(reader, 4), reader.GetString(5), ReadNullableString(reader, 6), ReadNullableString(reader, 7), ReadNullableString(reader, 8),
-                ReadNullableDate(reader, 9), ReadNullableDate(reader, 10), ReadNullableDate(reader, 11), ReadNullableDate(reader, 12),
-                ParseDate(reader.GetString(13)), ReadNullableInt(reader, 14)), cancellationToken);
+        var crewGroups = await ReadRowsAsync(connection, transaction, incidentId,
+            "SELECT id, incident_id, crew_type_id, company_name_snapshot, crew_type_name_snapshot, crew_count, lead_names_json, dispatched_at_utc, on_site_at_utc, work_started_at_utc, work_completed_at_utc, released_at_utc, created_at_utc, created_by, updated_at_utc, updated_by FROM fiber_incident_crew_groups WHERE incident_id = $id ORDER BY id",
+            ReadCrewGroup, cancellationToken);
         var timeline = await ReadRowsAsync(connection, transaction, incidentId,
             "SELECT id, incident_id, event_type, body, event_at_utc, recorded_at_utc, actor_user_id, actor_display_name, crew_assignment_id, section_id, communication_id, route_snapshot_id, range_start_splice_id, range_end_splice_id FROM fiber_incident_timeline WHERE incident_id = $id ORDER BY event_at_utc, id",
             reader => new IncidentTimelineEntry(reader.GetInt32(0), reader.GetInt32(1), reader.GetString(2), ReadNullableString(reader, 3),
@@ -484,7 +425,29 @@ public sealed partial class SqliteFiberIncidentStore(SqliteConnectionFactory con
                 ReadNullableInt(reader, 8), ReadNullableInt(reader, 9), ReadNullableInt(reader, 10), ReadNullableInt(reader, 11),
                 ReadNullableString(reader, 12), ReadNullableString(reader, 13)), cancellationToken);
 
-        return new FiberIncidentDetail(incident, routes, sections, routeSpans, points, circuits, crews, timeline);
+        return new FiberIncidentDetail(incident, routes, sections, routeSpans, points, circuits, crewGroups, timeline);
+    }
+
+    private static IncidentCrewGroup ReadCrewGroup(SqliteDataReader reader)
+    {
+        var leads = JsonSerializer.Deserialize<string[]>(reader.GetString(6)) ?? [];
+        return new IncidentCrewGroup(
+            reader.GetInt32(0),
+            reader.GetInt32(1),
+            reader.GetInt32(2),
+            reader.GetString(3),
+            reader.GetString(4),
+            reader.GetInt32(5),
+            leads,
+            ReadNullableDate(reader, 7),
+            ReadNullableDate(reader, 8),
+            ReadNullableDate(reader, 9),
+            ReadNullableDate(reader, 10),
+            ReadNullableDate(reader, 11),
+            ParseDate(reader.GetString(12)),
+            ReadNullableInt(reader, 13),
+            ParseDate(reader.GetString(14)),
+            ReadNullableInt(reader, 15));
     }
 
     private static async Task<IReadOnlyList<T>> ReadRowsAsync<T>(

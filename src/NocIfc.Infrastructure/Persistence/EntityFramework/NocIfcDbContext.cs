@@ -62,6 +62,12 @@ public partial class NocIfcDbContext : DbContext
 
     public virtual DbSet<IncidentCrewAssignment> IncidentCrewAssignments { get; set; }
 
+    public virtual DbSet<FiberIncidentCompany> FiberIncidentCompanies { get; set; }
+
+    public virtual DbSet<FiberIncidentCrewType> FiberIncidentCrewTypes { get; set; }
+
+    public virtual DbSet<FiberIncidentCrewGroup> FiberIncidentCrewGroups { get; set; }
+
     public virtual DbSet<IncidentTimelineEntry> IncidentTimelineEntries { get; set; }
 
     public virtual DbSet<IncidentCommunication> IncidentCommunications { get; set; }
@@ -2450,6 +2456,57 @@ public partial class NocIfcDbContext : DbContext
             entity.Property(e => e.CreatedBy).HasColumnName("created_by");
             entity.HasOne<FiberIncident>().WithMany().HasForeignKey(e => e.IncidentId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne<IncidentCrewIdentity>().WithMany().HasForeignKey(e => e.CrewIdentityId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<FiberIncidentCompany>(entity =>
+        {
+            entity.ToTable("fiber_incident_companies");
+            entity.HasIndex(e => e.Name, "ux_fiber_incident_companies_name").IsUnique();
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.Name).UseCollation("NOCASE").HasColumnType("VARCHAR(128)").HasColumnName("name");
+            entity.Property(e => e.CreatedAtUtc).HasColumnType("DATETIME").HasColumnName("created_at_utc");
+            entity.Property(e => e.CreatedBy).HasColumnName("created_by");
+            entity.Property(e => e.UpdatedAtUtc).HasColumnType("DATETIME").HasColumnName("updated_at_utc");
+            entity.Property(e => e.UpdatedBy).HasColumnName("updated_by");
+        });
+
+        modelBuilder.Entity<FiberIncidentCrewType>(entity =>
+        {
+            entity.ToTable("fiber_incident_crew_types");
+            entity.HasIndex(e => new { e.CompanyId, e.Name }, "ux_fiber_incident_crew_types_company_name").IsUnique();
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.CompanyId).HasColumnName("company_id");
+            entity.Property(e => e.Name).UseCollation("NOCASE").HasColumnType("VARCHAR(128)").HasColumnName("name");
+            entity.Property(e => e.CreatedAtUtc).HasColumnType("DATETIME").HasColumnName("created_at_utc");
+            entity.Property(e => e.CreatedBy).HasColumnName("created_by");
+            entity.Property(e => e.UpdatedAtUtc).HasColumnType("DATETIME").HasColumnName("updated_at_utc");
+            entity.Property(e => e.UpdatedBy).HasColumnName("updated_by");
+            entity.HasOne<FiberIncidentCompany>().WithMany().HasForeignKey(e => e.CompanyId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<FiberIncidentCrewGroup>(entity =>
+        {
+            entity.ToTable("fiber_incident_crew_groups");
+            entity.HasIndex(e => new { e.IncidentId, e.CrewTypeId }, "ux_fiber_incident_crew_groups_incident_type").IsUnique();
+            entity.HasIndex(e => e.CrewTypeId, "ix_fiber_incident_crew_groups_crew_type_id");
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.IncidentId).HasColumnName("incident_id");
+            entity.Property(e => e.CrewTypeId).HasColumnName("crew_type_id");
+            entity.Property(e => e.CompanyNameSnapshot).HasColumnType("VARCHAR(128)").HasColumnName("company_name_snapshot");
+            entity.Property(e => e.CrewTypeNameSnapshot).HasColumnType("VARCHAR(128)").HasColumnName("crew_type_name_snapshot");
+            entity.Property(e => e.CrewCount).HasColumnName("crew_count");
+            entity.Property(e => e.LeadNamesJson).HasColumnType("TEXT").HasColumnName("lead_names_json");
+            entity.Property(e => e.DispatchedAtUtc).HasColumnType("DATETIME").HasColumnName("dispatched_at_utc");
+            entity.Property(e => e.OnSiteAtUtc).HasColumnType("DATETIME").HasColumnName("on_site_at_utc");
+            entity.Property(e => e.WorkStartedAtUtc).HasColumnType("DATETIME").HasColumnName("work_started_at_utc");
+            entity.Property(e => e.WorkCompletedAtUtc).HasColumnType("DATETIME").HasColumnName("work_completed_at_utc");
+            entity.Property(e => e.ReleasedAtUtc).HasColumnType("DATETIME").HasColumnName("released_at_utc");
+            entity.Property(e => e.CreatedAtUtc).HasColumnType("DATETIME").HasColumnName("created_at_utc");
+            entity.Property(e => e.CreatedBy).HasColumnName("created_by");
+            entity.Property(e => e.UpdatedAtUtc).HasColumnType("DATETIME").HasColumnName("updated_at_utc");
+            entity.Property(e => e.UpdatedBy).HasColumnName("updated_by");
+            entity.HasOne<FiberIncident>().WithMany().HasForeignKey(e => e.IncidentId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<FiberIncidentCrewType>().WithMany().HasForeignKey(e => e.CrewTypeId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<IncidentTimelineEntry>(entity =>

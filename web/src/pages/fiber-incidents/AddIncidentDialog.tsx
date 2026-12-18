@@ -3,20 +3,17 @@ import { ArrowLeft, ArrowRight, Check, Plus, Trash2 } from "lucide-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/ui/Button";
 import { Dialog } from "../../components/ui/Dialog";
-import { Field, Input, Select } from "../../components/ui/Form";
+import { Field, Input, Select, Textarea } from "../../components/ui/Form";
 import { SearchableMultiSelect } from "../../components/SearchableMultiSelect";
 import { getApiErrorMessage } from "../../utils/api";
 import api from "../../utils/api";
-import type { CreateFiberIncidentInput, FiberIncident, FiberIncidentDetailResponse, NetworkOrderCircuit } from "./fiberIncidents";
+import { COMPANIES_KEY, type CreateFiberIncidentInput, type FiberIncident, type FiberIncidentDetailResponse, type IncidentCompany, type NetworkOrderCircuit } from "./fiberIncidents";
 import { FiberRouteEndpointPicker, type FiberRouteCheck } from "./FiberRouteEndpointPicker";
 
-interface CrewForm {
-  crewType: "AECC" | "CONTRACTOR";
-  companyName: string;
-  crewName: string;
-  leadName: string;
-  email: string;
-  phone: string;
+interface CrewGroupForm {
+  crewTypeId: string;
+  crewCount: string;
+  leadNames: string;
 }
 
 interface IncidentForm {
@@ -39,8 +36,8 @@ const localDateTime = () => {
 type Errors = Partial<Record<string, string>>;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** Field errors for one wizard step; crew fields are keyed `crew.<index>.<field>`. */
-function stepErrors(step: number, form: IncidentForm, crews: CrewForm[], route: FiberRouteCheck | null): Errors {
+/** Field errors for one wizard step; group fields are keyed `group.<index>.<field>`. */
+function stepErrors(step: number, form: IncidentForm, groups: CrewGroupForm[], route: FiberRouteCheck | null): Errors {
   const errors: Errors = {};
   if (step === 0) {
     if (!Number.isFinite(new Date(form.startedAt).getTime())) errors.startedAt = "Enter when the outage started.";
@@ -61,16 +58,25 @@ function stepErrors(step: number, form: IncidentForm, crews: CrewForm[], route: 
     }
   }
   if (step === 3) {
-    crews.forEach((crew, index) => {
-      if (crew.crewType === "CONTRACTOR" && !crew.companyName.trim()) errors[`crew.${index}.companyName`] = "Enter the contractor's company.";
-      if (!crew.crewName.trim()) errors[`crew.${index}.crewName`] = "Enter a crew name.";
-      if (crew.email.trim() && !EMAIL.test(crew.email.trim())) errors[`crew.${index}.email`] = "Enter a valid email address.";
+    const typeIds: string[] = [];
+    groups.forEach((group, index) => {
+      if (!group.crewTypeId || Number(group.crewTypeId) <= 0) errors[`group.${index}.crewTypeId`] = "Choose a company and crew type.";
+      else typeIds.push(group.crewTypeId);
+      const count = Number(group.crewCount);
+      if (!Number.isInteger(count) || count < 1 || count > 500) errors[`group.${index}.crewCount`] = "Enter a count from 1 to 500.";
+      const leads = group.leadNames.split(/\r?\n/).map(name => name.trim()).filter(Boolean);
+      if (leads.length === 0 || leads.length > 20 || leads.some(name => name.length > 128)) {
+        errors[`group.${index}.leadNames`] = "Enter 1–20 lead names, up to 128 characters each (one per line).";
+      } else if (new Set(leads.map(name => name.toLocaleLowerCase())).size !== leads.length) {
+        errors[`group.${index}.leadNames`] = "Lead names must not contain duplicates.";
+      }
     });
+    if (new Set(typeIds).size !== typeIds.length) errors.groups = "A company/crew-type group can be added only once.";
   }
   return errors;
 }
 
-const STEPS = ["Outage endpoints", "On-site contact", "Circuits", "Crews", "Review and create"] as const;
+const STEPS = ["Outage endpoints", "On-site contact", "Circuits", "Initial staffing", "Review and create"] as const;
 
 const emptyForm = (): IncidentForm => ({
   startedAt: localDateTime(),
@@ -90,7 +96,7 @@ export function AddIncidentDialog({ open, onClose, onCreated }: {
   onCreated: (incident: FiberIncident) => void;
 }) {
   const [form, setForm] = useState(emptyForm);
-  const [crews, setCrews] = useState<CrewForm[]>([]);
+  const [groups, setGroups] = useState<CrewGroupForm[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [index, setIndex] = useState(0);
   // Errors show once Next has been pressed on the current step, then update as fields are fixed.
@@ -103,6 +109,12 @@ export function AddIncidentDialog({ open, onClose, onCreated }: {
     enabled: open,
     staleTime: 60_000,
   });
+  const companies = useQuery({
+    queryKey: COMPANIES_KEY,
+    queryFn: () => api.get<IncidentCompany[]>("/fiber-incidents/companies").then(response => response.data),
+    enabled: open,
+    staleTime: 30_000,
+  });
   const create = useMutation({
     mutationFn: (input: CreateFiberIncidentInput) => api.post<FiberIncidentDetailResponse>("/fiber-incidents", input).then(response => response.data.incident),
     onSuccess: incident => { onCreated(incident); onClose(); },
@@ -114,12 +126,12 @@ export function AddIncidentDialog({ open, onClose, onCreated }: {
     },
   });
 
-  const errors = attemptedStep === index ? stepErrors(index, form, crews, routeCheck) : {};
+  const errors = attemptedStep === index ? stepErrors(index, form, groups, routeCheck) : {};
   const goTo = (step: number) => { setError(null); setAttemptedStep(null); setIndex(step); };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (Object.keys(stepErrors(index, form, crews, routeCheck)).length) {
+    if (Object.keys(stepErrors(index, form, groups, routeCheck)).length) {
       setAttemptedStep(index);
       // Move focus to the first flagged field once its error has rendered.
       requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>("[aria-invalid='true']")?.focus());
@@ -141,23 +153,25 @@ export function AddIncidentDialog({ open, onClose, onCreated }: {
       onSiteContactPhone: form.onSiteContactPhone || null,
       onSiteContactEmail: form.onSiteContactEmail || null,
       circuitIds: form.circuitIds,
-      initialCrews: crews.map(crew => ({
-        crewType: crew.crewType,
-        companyName: crew.companyName || null,
-        crewName: crew.crewName,
-        leadName: crew.leadName || null,
-        email: crew.email || null,
-        phone: crew.phone || null,
-      })),
+       initialCrewGroups: groups.map(group => ({
+         crewTypeId: Number(group.crewTypeId),
+         crewCount: Number(group.crewCount),
+         leadNames: group.leadNames.split(/\r?\n/).map(name => name.trim()).filter(Boolean),
+       })),
     });
   };
 
   const setField = <K extends keyof IncidentForm,>(field: K, value: IncidentForm[K]) =>
     setForm(current => ({ ...current, [field]: value }));
-  const setCrew = <K extends keyof CrewForm,>(index: number, field: K, value: CrewForm[K]) =>
-    setCrews(current => current.map((crew, position) => position === index ? { ...crew, [field]: value } : crew));
+  const setGroup = <K extends keyof CrewGroupForm,>(groupIndex: number, field: K, value: CrewGroupForm[K]) =>
+    setGroups(current => current.map((group, position) => position === groupIndex ? { ...group, [field]: value } : group));
 
   const selectedOrders = (orders.data ?? []).filter(order => form.circuitIds.includes(order.id));
+  const crewTypes = companies.data?.flatMap(company => company.crewTypes) ?? [];
+  const groupName = (group: CrewGroupForm) => {
+    const type = crewTypes.find(candidate => candidate.id === Number(group.crewTypeId));
+    return type ? `${type.companyName} · ${type.name}` : "Choose crew type";
+  };
   const startedLabel = new Date(form.startedAt).toLocaleString();
 
   return (
@@ -226,28 +240,41 @@ export function AddIncidentDialog({ open, onClose, onCreated }: {
         {index === 3 && (
           <section className="grid gap-3">
             <div className="flex items-center justify-between gap-3">
-              <h2 className="text-xs font-semibold text-fg">Initial crews <span className="font-normal text-fg-muted">(optional)</span></h2>
-              <Button size="sm" icon={Plus} onClick={() => setCrews(current => [...current, { crewType: "AECC", companyName: "", crewName: "", leadName: "", email: "", phone: "" }])}>Add crew</Button>
+              <h2 className="text-xs font-semibold text-fg">Initial company / crew-type groups <span className="font-normal text-fg-muted">(optional)</span></h2>
+              <Button size="sm" icon={Plus} disabled={!crewTypes.length}
+                onClick={() => setGroups(current => [...current, { crewTypeId: "", crewCount: "1", leadNames: "" }])}>Add group</Button>
             </div>
-            {crews.length === 0 && <p className="text-xs text-fg-muted">No crews yet. You can also add crews after the incident is created.</p>}
-            {crews.map((crew, position) => (
+            {companies.isLoading && <p role="status" className="text-[11px] text-fg-muted">Loading configured crew types…</p>}
+            {companies.error && <p role="alert" className="text-[11px] text-accent-red">{getApiErrorMessage(companies.error, "Configured crew types could not be loaded.")}</p>}
+            {!companies.isLoading && !companies.error && crewTypes.length === 0
+              && <p className="text-[11px] text-fg-muted">No crew types are configured yet. An authorized manager can add companies and crew types in the Companies & Crew Types tab.</p>}
+            {groups.length === 0 && <p className="text-xs text-fg-muted">No staffing groups yet. You can also add groups after the incident is created.</p>}
+            {groups.map((group, position) => (
               <div key={position} className="grid gap-3 border border-line p-3 sm:grid-cols-2">
-                <Field label="Crew type" required>
-                  <Select value={crew.crewType} onChange={event => setCrew(position, "crewType", event.target.value as CrewForm["crewType"])}>
-                    <option value="AECC">AECC</option>
-                    <option value="CONTRACTOR">Contractor</option>
+                <Field label="Company / crew type" required error={errors[`group.${position}.crewTypeId`]}>
+                  <Select required value={group.crewTypeId} onChange={event => setGroup(position, "crewTypeId", event.target.value)}>
+                    <option value="">Choose a crew type</option>
+                    {(companies.data ?? []).map(company => (
+                      <optgroup key={company.id} label={company.name}>
+                        {company.crewTypes.map(type => <option key={type.id} value={type.id}>{type.name}</option>)}
+                      </optgroup>
+                    ))}
                   </Select>
                 </Field>
-                {crew.crewType === "CONTRACTOR" && <Field label="Company" required error={errors[`crew.${position}.companyName`]}><Input required maxLength={128} value={crew.companyName} onChange={event => setCrew(position, "companyName", event.target.value)} /></Field>}
-                <Field label="Crew name" required error={errors[`crew.${position}.crewName`]}><Input required maxLength={128} value={crew.crewName} onChange={event => setCrew(position, "crewName", event.target.value)} /></Field>
-                <Field label="Lead name"><Input maxLength={128} value={crew.leadName} onChange={event => setCrew(position, "leadName", event.target.value)} /></Field>
-                <Field label="Crew email" error={errors[`crew.${position}.email`]}><Input type="email" maxLength={254} value={crew.email} onChange={event => setCrew(position, "email", event.target.value)} /></Field>
-                <Field label="Crew phone"><Input type="tel" maxLength={64} value={crew.phone} onChange={event => setCrew(position, "phone", event.target.value)} /></Field>
+                <Field label="Crew count" required error={errors[`group.${position}.crewCount`]}>
+                  <Input required type="number" min={1} max={500} step={1} value={group.crewCount}
+                    onChange={event => setGroup(position, "crewCount", event.target.value)} />
+                </Field>
+                <Field label="Lead names" required hint="Enter one or more names, one per line." error={errors[`group.${position}.leadNames`]} className="sm:col-span-2">
+                  <Textarea required rows={2} maxLength={2600} value={group.leadNames}
+                    onChange={event => setGroup(position, "leadNames", event.target.value)} />
+                </Field>
                 <div className="sm:col-span-2">
-                  <Button variant="ghost" size="sm" icon={Trash2} onClick={() => setCrews(current => current.filter((_, other) => other !== position))}>Remove crew</Button>
+                  <Button variant="ghost" size="sm" icon={Trash2} onClick={() => setGroups(current => current.filter((_, other) => other !== position))}>Remove group</Button>
                 </div>
               </div>
             ))}
+            {errors.groups && <p role="alert" className="text-[11px] text-accent-red">{errors.groups}</p>}
           </section>
         )}
 
@@ -266,9 +293,9 @@ export function AddIncidentDialog({ open, onClose, onCreated }: {
                 ? selectedOrders.map(order => <p key={order.id}>{order.circuitNetworkOrderId} · {order.company}</p>)
                 : <p>None</p>}
             </ReviewItem>
-            <ReviewItem title="Crews">
-              {crews.length
-                ? crews.map((crew, position) => <p key={position}>{crew.crewName} · {crew.crewType === "CONTRACTOR" ? crew.companyName : "AECC"}{crew.leadName && ` · ${crew.leadName}`}</p>)
+            <ReviewItem title="Initial staffing">
+              {groups.length
+                ? groups.map((group, position) => <p key={position}>{groupName(group)} · {group.crewCount} {Number(group.crewCount) === 1 ? "crew" : "crews"} · leads: {group.leadNames.split(/\r?\n/).map(name => name.trim()).filter(Boolean).join(", ")}</p>)
                 : <p>None</p>}
             </ReviewItem>
           </dl>

@@ -124,35 +124,48 @@ Stores the route's splice points and handholes as snapshots.
 
 This supports map selection, detail views, and KMZ export without querying the source again.
 
-### IncidentCrewIdentity — `fiber_incident_crew_identities`
+### IncidentCompany — `fiber_incident_companies`
 
-A stable, feature-owned identity that can be selected or created inline in the incident workflow. It is not automatically linked to Resource Allocation personnel or equipment.
-
-| Field | Meaning / rule |
-|---|---|
-| `id` | Stable local crew identity used to detect assignment conflicts. |
-| `crew_type` | `AECC` or `CONTRACTOR`. |
-| `company_name` | Required for contractors, at most 128 characters; AECC is the explicit internal affiliation. |
-| `crew_name` | Required display name, at most 128 characters. |
-| `lead_name` | Optional lead name, at most 128 characters. |
-| `email`, `phone` | Optional contact details; email at most 254 characters and a single address, phone at most 64 characters. |
-| `created_at_utc`, `created_by`, `updated_at_utc` | Identity creation/update metadata. |
-
-### IncidentCrewAssignment — `fiber_incident_crews`
-
-An incident-specific assignment and response timeline that references a stable crew identity and snapshots its displayed contact values.
+Reusable company configuration, separate from incident staffing.
 
 | Field | Meaning / rule |
 |---|---|
-| `id`, `incident_id` | Local assignment identifier and owning incident. |
-| `crew_identity_id` | Required reference to the stable incident crew identity. |
-| `crew_type`, `company_name`, `crew_name` | Immutable assignment-time snapshots of affiliation and display names. |
-| `lead_name` | Optional lead name, at most 128 characters. |
-| `email`, `phone` | Optional contact snapshot; email at most 254 characters and a single address, phone at most 64 characters. |
-| `dispatched_at_utc`, `on_site_at_utc`, `work_started_at_utc`, `work_completed_at_utc` | Optional response milestones, recorded as entered and displayed in Central time. |
-| `created_at_utc`, `created_by` | Assignment audit metadata. |
+| `id` | Local company identifier. |
+| `name` | Required trimmed display name, at most 128 characters; unique case-insensitively. |
+| `created_at_utc`, `created_by`, `updated_at_utc`, `updated_by` | Configuration audit metadata. |
 
-An active `crew_identity_id` may appear on only one active incident. Enforce this transactionally; a completed assignment or closed incident no longer blocks reuse. The dashboard counts a crew as deployed only when it has a dispatch time and no completion time and its incident remains active.
+A company cannot be deleted while it has crew types. Renaming it changes current configuration but not incident snapshots.
+
+### IncidentCrewType — `fiber_incident_crew_types`
+
+A reusable crew type belonging to one configured company.
+
+| Field | Meaning / rule |
+|---|---|
+| `id` | Local crew-type identifier. |
+| `company_id` | Required reference to `IncidentCompany`; deletion is restricted. |
+| `name` | Required trimmed display name, at most 128 characters; unique case-insensitively within its company. |
+| `created_at_utc`, `created_by`, `updated_at_utc`, `updated_by` | Configuration audit metadata. |
+
+A crew type cannot be deleted while an incident group uses it. Company/type configuration does not contain incident-specific leads, crew counts, or milestones.
+
+### IncidentCrewGroup — `fiber_incident_crew_groups`
+
+One counted staffing group for a configured crew type on one incident.
+
+| Field | Meaning / rule |
+|---|---|
+| `id`, `incident_id` | Local group identifier and owning incident. |
+| `crew_type_id` | Required reference to a configured crew type; deletion is restricted. Each incident has at most one group per crew type. |
+| `company_name_snapshot`, `crew_type_name_snapshot` | Required company/type labels copied when the group is created; configuration edits never rewrite them. |
+| `crew_count` | Integer from 1 to 500. |
+| `lead_names_json` | One to 20 trimmed, unique lead names; each is at most 128 characters. Leads are entered on the incident, not on company/type configuration. |
+| `dispatched_at_utc`, `on_site_at_utc`, `work_started_at_utc`, `work_completed_at_utc`, `released_at_utc` | Optional group-level milestones. IFC assigns the current server UTC time; clients do not supply timestamps. |
+| `created_at_utc`, `created_by`, `updated_at_utc`, `updated_by` | Group audit metadata. |
+
+Milestones are recorded in nondecreasing order. `RELEASED` is terminal, does not require `WORK_COMPLETED`, and stops the entire `crew_count` from counting as deployed or incomplete. A released group cannot be edited or receive further milestones.
+
+The original `fiber_incident_crew_identities` and `fiber_incident_crews` tables remain in the EF migration history but are retired: current application reads and writes do not use them, and this feature does not migrate old individual crew records into counted groups.
 
 ### IncidentTimelineEntry — `fiber_incident_timeline`
 
@@ -165,7 +178,8 @@ Append-only operator note or lifecycle event.
 | `body` | Optional explanatory text; operator notes are non-empty and at most 20,000 characters. |
 | `event_at_utc`, `recorded_at_utc` | When the event occurred and when IFC recorded it. |
 | `actor_user_id`, `actor_display_name` | Actor reference plus display-name snapshot; generated events may have no user ID. |
-| `crew_assignment_id`, `section_id`, `communication_id`, `route_snapshot_id` | Optional related-record identifiers. |
+| `crew_assignment_id` | Legacy nullable column retained with the original timeline schema; current application paths do not populate or resolve it. |
+| `section_id`, `communication_id`, `route_snapshot_id` | Optional related-record identifiers used by current events. |
 | `range_start_splice_id`, `range_end_splice_id` | Optional splice IDs for a range-based restoration event; each is at most 128 characters and must identify endpoints on the referenced route snapshot. |
 
 Timeline entries include creation, crew milestones, section changes, operator text updates, email outcomes, closure, and artifact results. Corrected timestamps or text are represented by a new entry rather than deleting the original.
@@ -220,7 +234,7 @@ FiberIncident
   │      ├── 1..n IncidentRouteSpan ──> IncidentSection (unique incident/source span state)
   │      └── 0..n IncidentRoutePoint
   ├── 0..n IncidentCircuitSnapshot
-  ├── 0..n IncidentCrewAssignment ──> IncidentCrewIdentity
+  ├── 0..n IncidentCrewGroup ──> IncidentCrewType ──> IncidentCompany
   ├── 0..n IncidentTimelineEntry
   ├── 0..n IncidentCommunication
   │      └── 0..n IncidentCommunicationDelivery
@@ -245,7 +259,8 @@ No routine delete operation is defined. Reference-directory replacement and SQL 
 - A restoration action names a route snapshot and any two splice points in route order; every linked span between the endpoints changes state atomically. Invalid, disconnected, or out-of-order endpoints change no span rows. The timeline stores the route snapshot and both splice IDs.
 - Future SQL route and viewport-layer responses have a 10-second timeout, 20 MiB maximum body, and 5,000-feature limit. Exceeding any bound rejects the route snapshot or layer response as incomplete; do not render partial data as confirmed.
 - Affected source span rows transition from `DAMAGED` to `RESTORED`; an operator selects any two splice points in a route snapshot to restore the connected range between them, possibly updating multiple span rows in one transaction. Restoration records both endpoint IDs, event time, and actor. A closure with outstanding damage requires explicit confirmation and a non-empty closure reason of at most 2,000 characters; the reason and unresolved spans are preserved in history.
-- Dispatch, on-site, work-start, and work-completion timestamps must be nondecreasing when provided. An incomplete milestone sequence is allowed; the system never invents missing times. A stable crew identity ID can have only one assignment on an active incident at a time.
+- Each incident has at most one group per crew type. Group counts are 1–500; lead lists contain 1–20 unique non-empty names of at most 128 characters. Company/type configuration is separate from incident staffing, and the group snapshots company/type names at creation.
+- Dispatch, on-site, work-start, work-completion, and release milestones are assigned the server's current UTC time and must remain nondecreasing. Milestones may be skipped. `RELEASED` is terminal and does not require `WORK_COMPLETED`; released groups are excluded from deployed and incomplete counts and cannot be changed afterwards.
 - Length-weighted restoration is `sum(restored measured section lengths) / sum(all measured affected section lengths)`. The configured cable measured-length column supplies source length; zero/null values are unknown and become `measured_length_m=null`. If any affected length is unknown, mark the result incomplete and do not present a complete percentage. The active-board total counts each unique source span once across active incidents and includes restored sections until closure. Conflicting known lengths for a shared span make the aggregate incomplete.
 - Closing an incident removes it from active totals and overlays but preserves its timeline, crew/contact snapshots, circuit snapshots, unresolved work, brief, email outcomes, and artifact state.
 - A KMZ retry is allowed only for a closed incident whose artifact is `UNAVAILABLE` or `FAILED`. Use saved geometry when present; otherwise, query the currently verified SQL source using the stored route endpoints and topology, and build a complete artifact from that result. Record the artifact generation time/source revision without overwriting incident route snapshots or changing closed lifecycle/restoration state. Never save a partial KMZ as `READY`.

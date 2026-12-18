@@ -16,7 +16,8 @@
 - Q: Can operators add a damaged splice-to-splice section outside the incident’s original start-to-end route? → A: Yes, when the new section is along or attached to the same fiber route/span; add it to the same incident and keep the original A/Z endpoints.
 - Q: What contact details must an incident’s on-site contact include? → A: Require a name and at least one contact method: phone or email.
 - Q: May an operator close an incident while affected sections remain unrestored? → A: Yes, after explicit confirmation and a written closure reason; preserve the unresolved sections and reason in history.
-- Q: Should the console use a stable crew identity record to prevent duplicate assignments, or treat normalized crew type/company/name as the crew’s identity? → A: Use a stable crew identity that operators select or create inline.
+- Q: How should incident staffing and its reusable options be represented? → A: Manage companies and their crew types separately from incidents. Each incident has at most one counted group per configured crew type; operators enter one or more lead names on the incident group.
+- Q: Who records crew milestone times, and what does Released mean? → A: IFC assigns the server's current UTC time when an operator records a group milestone. Released is terminal, ends deployed and incomplete counting, and does not require Work completed.
 - Q: Which network data source should ICM use? → A: Connect directly to SQL Server rather than using ArcGIS REST.
 - Q: How should the SQL Server be reached and authenticated? → A: Configure server name, explicit IP, named instance (SQL Browser/UDP 1434), optional fixed TCP port/catalog, and SQL Authentication username/password with trusted TLS.
 - Q: How should source tables and columns be selected? → A: The operator enters schema/table names, requests column metadata, classifies each table as point or cable, and maps required ICM roles plus optional selected columns.
@@ -28,15 +29,15 @@
 
 ### User Story 1 - Open a fiber incident and locate its route (Priority: P1)
 
-As a NOC operator, I can record a new fiber incident with its start time, A/Z locations, starting and ending splice points, on-site contact, and any crews initially assigned, so responders share a clear starting record and see the affected network path.
+As a NOC operator, I can record a new fiber incident with its start time, A/Z locations, starting and ending splice points, on-site contact, and any company/crew-type groups initially assigned, so responders share a clear starting record and see the affected network path.
 
 **Why this priority**: Incident response needs a trusted incident record and affected route before crews can coordinate restoration.
 
-**Independent Test**: With a fake SQL-backed network source containing a connected route, create one incident and verify its saved details, route snapshot, and active map highlight. Until the source geometry/topology mapping is confirmed, verify creation remains pending without drawing an inferred route.
+**Independent Test**: Configure a company and crew type, then with a fake SQL-backed network source containing a connected route create one incident with a counted group and lead names. Verify its saved details, route snapshot, staffing snapshot, and active map highlight. Until the source geometry/topology mapping is confirmed, verify creation remains pending without drawing an inferred route.
 
 **Acceptance Scenarios**:
 
-1. **Given** a user authorized to create incidents and a verified SQL-backed route source, **When** they select the Add Incident button, complete the dialog with an on-site contact and save, **Then** the incident appears with the entered details and its confirmed affected route is highlighted red.
+1. **Given** a user authorized to create incidents, a configured crew type, and a verified SQL-backed route source, **When** they select the Add Incident button, complete the dialog with an on-site contact and optional counted staffing groups with lead names, and save, **Then** the incident appears with the entered details and its confirmed affected route is highlighted red.
 2. **Given** the SQL source or required geometry/topology mapping is unavailable, **When** the user saves an otherwise valid incident, **Then** the incident and updates are retained, its route is marked pending/unavailable, and the console does not draw an invented path.
 3. **Given** the configured source confirms a selected splice point does not exist or endpoints are disconnected, **When** the user attempts to save, **Then** the form identifies the invalid route and retains the entered values for correction.
 4. **Given** a user can view incidents but lacks incident-creation permission, **When** they attempt to create an incident, **Then** the incident is not created and the user is told they lack permission.
@@ -53,32 +54,34 @@ As a NOC operator, I can see the response load and current restoration state acr
 
 **Acceptance Scenarios**:
 
-1. **Given** active incidents with AECC and contractor crews and measured damaged spans, **When** an operator views the console, **Then** the top bar shows deployed crew totals by type and total damaged fiber in miles and kilometers, and the incident summary shows active duration, deployed crews, damaged length, and restoration percentage for each incident.
+1. **Given** active incidents with counted company/crew-type groups and measured damaged spans, **When** an operator views the console, **Then** the top bar shows assigned, dispatched, deployed, and incomplete crew totals with a company/crew-type breakdown and total damaged fiber in miles and kilometers; released groups are no longer deployed or incomplete.
 2. **Given** more than one active incident, **When** the rotating summary is running, **Then** it changes incidents every 10 seconds, and an operator can select an incident directly to see its breakdown.
 3. **Given** an incident has unrepaired and restored sections, **When** the map is displayed, **Then** unrepaired sections are red and restored sections are yellow; when every affected section is restored, the incident route is green.
 4. **Given** two active incidents share or overlap a fiber span, **When** one incident is closed, **Then** only that incident's highlight is removed and the other incident remains visible and selectable.
 5. **Given** the fiber network layer is displayed, **When** an operator views the map, **Then** it contains no roadway layer, its base appearance is distinct from incident status colors, and incident overlays remain visible when the base appearance changes.
-6. **Given** an operator selects an incident or affected span from the map, **When** its breakdown opens, **Then** the operator can review the A/Z locations, splice points, span names, handholes, associated circuits, crews, restoration state, and timeline.
+6. **Given** an operator selects an incident or affected span from the map, **When** its breakdown opens, **Then** the operator can review the A/Z locations, splice points, span names, handholes, associated circuits, counted staffing groups and leads, restoration state, and timeline.
 
 ---
 
 ### User Story 3 - Coordinate crews and record restoration (Priority: P2)
 
-As an incident coordinator, I can select or create an AECC or contractor crew identity, record its response milestones, identify damaged spans, mark repairs complete, and keep a chronological record of decisions and progress.
+As an incident coordinator, I can use configured companies and crew types to assign counted incident groups with lead names, record group response milestones, identify damaged spans, mark repairs complete, and keep a chronological record of decisions and progress.
 
 **Why this priority**: Reliable crew timing and span-level repair status make the board's totals and restoration progress useful for field coordination.
 
-**Independent Test**: On an active incident, add one crew of each type, enter dispatch/on-site/work/completion times, add affected spans, restore a splice-to-splice range, and verify the timeline and length-based progress.
+**Independent Test**: Configure a company and crew type, add a counted group with leads to an active incident, record dispatch/on-site/work/release milestones, add affected spans, restore a splice-to-splice range, and verify the timeline and length-based progress.
 
 **Acceptance Scenarios**:
 
-1. **Given** an active incident, **When** an authorized operator selects an existing crew identity or creates one inline in the management panel, **Then** the incident records its AECC/contractor affiliation, crew/company names, available contact details, and dispatch, on-site, work-start, and work-completion times as they are entered.
-2. **Given** an active incident with several affected spans, **When** an operator marks the route segment between two splice points as restored, **Then** every source span in that connected segment is updated together, the timeline records both splice-point endpoints, and the incident percentage is recalculated by restored fiber length rather than span count.
-3. **Given** an incident is in progress, **When** an operator adds a text update, **Then** the update appears in chronological order with its author and time and remains part of the incident record.
-4. **Given** crew and incident events have been recorded, **When** an operator reviews them, **Then** event times appear in America/Chicago time and miles and kilometers agree for the same measured lengths.
-5. **Given** an affected section has no usable length, **When** an operator reviews restoration progress, **Then** the missing measurement is identified and no complete restoration percentage is shown.
-6. **Given** a crew is still deployed to another active incident, **When** an operator attempts to assign that crew to a second incident, **Then** the second assignment is refused and the current assignment is identified.
-7. **Given** an active incident and newly discovered damage along or attached to its existing source route/span, **When** an operator adds a source-confirmed section using its splice-point endpoints, **Then** it is attached to the same incident, its unique spans contribute to the active damage totals/map/history, and the original A/Z endpoints remain unchanged.
+1. **Given** an authorized manager, **When** they configure a company and one or more crew types in the separate Companies & Crew Types area, **Then** those options are available for incident staffing and no incident-specific leads or milestones are stored in the company configuration.
+2. **Given** an active incident and a configured crew type, **When** an authorized operator assigns a group, **Then** the group records its crew count and one or more lead names on the incident, snapshots the company and crew-type names, and supports group-level dispatch, on-site, work-start, work-completion, and release milestones using server timestamps.
+3. **Given** a group has not completed work, **When** an operator records Released, **Then** the server records the time, the group becomes terminal and stops counting as deployed or incomplete, and Work completed is not required.
+4. **Given** an operator tries to edit a released group or record another milestone for it, **When** the request is submitted, **Then** the API refuses the change.
+5. **Given** an active incident with several affected spans, **When** an operator marks the route segment between two splice points as restored, **Then** every source span in that connected segment is updated together, the timeline records both splice-point endpoints, and the incident percentage is recalculated by restored fiber length rather than span count.
+6. **Given** an incident is in progress, **When** an operator adds a text update, **Then** the update appears in chronological order with its author and time and remains part of the incident record.
+7. **Given** crew-group and incident events have been recorded, **When** an operator reviews them, **Then** event times appear in America/Chicago time and miles and kilometers agree for the same measured lengths.
+8. **Given** an affected section has no usable length, **When** an operator reviews restoration progress, **Then** the missing measurement is identified and no complete restoration percentage is shown.
+9. **Given** an active incident and newly discovered damage along or attached to its existing source route/span, **When** an operator adds a source-confirmed section using its splice-point endpoints, **Then** it is attached to the same incident, its unique spans contribute to the active damage totals/map/history, the incident detail's Affected spans list shows the new damaged span without closing/reopening the dialog, and the original A/Z endpoints remain unchanged.
 
 ---
 
@@ -118,7 +121,7 @@ As an authorized application settings manager, I can configure a SQL Server targ
 
 ### User Story 6 - Close and review an incident (Priority: P3)
 
-As a NOC operator, I can close a completed incident and later review its brief, full response timeline, crew and contractor details, affected network information, and downloadable span map.
+As a NOC operator, I can close a completed incident and later review its brief, full response timeline, company/crew-type group and lead snapshots, affected network information, and downloadable span map.
 
 **Why this priority**: A complete archive supports handoffs, after-action review, and future communications after the live response has ended.
 
@@ -140,7 +143,10 @@ As a NOC operator, I can close a completed incident and later review its brief, 
 - Multiple incidents affect the same network span; each incident keeps its own repair state, while aggregate length totals do not count the same physical span twice.
 - A restoration range whose splice-point endpoints are not both on the confirmed incident route or are not connected in route order is rejected without changing any span state.
 - No incidents are active or no crews have yet been assigned; the console shows zero totals and a clear empty state without blocking incident creation.
-- A crew is already assigned to another active incident; the operator is warned and cannot accidentally double-assign the same crew.
+- A company or crew type is renamed after an incident group is created; the group retains its original company/type name snapshots.
+- An incident cannot have duplicate groups for the same crew type; the operator edits that group's count/leads instead. Company or crew-type deletion is refused while dependent types or incident groups exist.
+- A group count is outside 1–500, its lead list is empty, has more than 20 entries, or includes duplicate/invalid names; the write is rejected.
+- A group is Released before Work completed; it remains a valid terminal state, is no longer deployed or incomplete, and cannot be changed afterwards.
 - No email contacts are available, the recipient list is empty, or delivery fails; no email is reported as sent and the incident record remains available for retry.
 - An incident is closed with unrepaired spans or without a generated KMZ; closure preserves the outstanding work and clearly identifies unavailable artifacts in history.
 - A SQL connection fails authentication, a table is not visible, or a required column mapping is invalid; the password remains secret and the last valid table configuration is preserved. Runtime route/map access remains unavailable until geometry and connectivity mappings are confirmed.
@@ -151,24 +157,24 @@ As a NOC operator, I can close a completed incident and later review its brief, 
 
 - **FR-001**: The system MUST provide Active Incidents and Incident History tabs and a top-right Add Incident button that opens the new-incident form in a dialog.
 - **FR-002**: The system MUST restrict incident viewing and each management action to users with the corresponding IFC permissions; viewing permission alone MUST NOT grant editing, closing, or email-sending rights.
-- **FR-003**: The new-incident form MUST capture incident start time, A/Z locations, starting and ending splice-point identifiers supplied by the configured source, an on-site contact name and at least one phone number or email address, and zero or more initial AECC or contractor crews.
+- **FR-003**: The new-incident form MUST capture incident start time, A/Z locations, starting and ending splice-point identifiers supplied by the configured source, an on-site contact name and at least one phone number or email address, and zero or more initial company/crew-type groups with a count and one or more lead names.
 - **FR-004**: The form MUST allow an incident to be associated with applicable Network Order and Circuit ID records so affected network details and contacts can be found later.
 - **FR-005**: The system MUST use mapped point/cable data and explicit cable from/to node IDs to determine the connected ordered route between selected splice points, including associated spans, names, geometry, and measured lengths. IFC MUST NOT infer connectivity from coordinate proximity and MUST make only validated route details available from the incident and map.
 - **FR-006**: A temporary SQL Server outage, missing table, or unverified geometry/topology mapping MUST NOT discard an otherwise valid incident; the system MUST identify pending or unavailable source data and avoid presenting an unverified route as fact.
 - **FR-007**: The active board map MUST show the pre-rendered fiber network without roadway layers. The base fiber appearance MUST be independently changeable, and incident-state colors MUST take precedence over the base style.
 - **FR-008**: Each restoration section MUST be a connected route segment between any two selected splice points on a confirmed route snapshot associated with the incident and MAY include multiple source spans. For each open incident, unrepaired spans MUST display red; spans restored through a splice-to-splice section MUST display yellow while any affected span remains unrepaired; and all affected route snapshots MUST display green when all affected spans are restored. Closing an incident MUST remove only that incident's highlight.
-- **FR-009**: Selecting an incident summary, map path, or affected span MUST open a breakdown of the incident, including its A/Z locations, splice points, spans, handholes, associated circuits, crews, damage/restoration state, and timeline.
-- **FR-010**: The top summary MUST show AECC and contractor crews with a recorded dispatch time and no completion time, and total affected fiber length in both miles and kilometers. Each active-incident summary MUST show active duration, deployed crews, damaged length, and restoration percentage and MUST rotate every 10 seconds when multiple incidents are active. Aggregate length MUST count each unique source span ID once across active incidents and include restored spans until the incident closes.
-- **FR-011**: The selected incident MUST provide a management panel below the active board for assigning crews, recording dispatch, on-site, work-start, and work-completion times, adding source-confirmed damaged sections between splice points on or connected to the incident topology, marking splice-to-splice route segments restored, adding text updates, preparing email, and closing the incident. Added sections MUST remain linked to the incident without changing its original A/Z endpoints.
-- **FR-012**: Crew assignments MUST reference a stable crew identity that an operator can select or create inline, identify AECC or contractor affiliation, and retain crew/contractor names and available contact information as an assignment snapshot. The same crew identity MUST NOT be assigned to more than one active incident at a time without first being released from the prior assignment.
+- **FR-009**: Selecting an incident summary, map path, or affected span MUST open a breakdown of the incident, including its A/Z locations, splice points, spans, handholes, associated circuits, counted staffing groups and leads, damage/restoration state, and timeline. A newly added damaged span MUST appear in the detail dialog's Affected spans list after the mutation succeeds.
+- **FR-010**: The top summary MUST show assigned, dispatched, deployed, and incomplete crew counts by company and crew type, and total affected fiber length in both miles and kilometers. Each active-incident summary MUST show active duration, deployed crews, damaged length, and restoration percentage and MUST rotate every 10 seconds when multiple incidents are active. Released groups MUST stop counting as deployed or incomplete without requiring Work completed. Aggregate length MUST count each unique source span ID once across active incidents and include restored spans until the incident closes.
+- **FR-011**: The selected incident MUST provide a management panel below the active board for assigning and editing counted company/crew-type groups and their lead names, recording group-level dispatch/on-site/work-start/work-completion/release milestones, adding source-confirmed damaged sections between splice points on or connected to the incident topology, marking splice-to-splice route segments restored, adding text updates, preparing email, and closing the incident. The server MUST assign milestone timestamps. Added sections MUST remain linked to the incident without changing its original A/Z endpoints.
+- **FR-012**: Authorized managers MUST be able to configure companies and crew types separately from incidents. An incident group MUST reference a configured crew type, snapshot its company and crew-type names, record a crew count from 1 to 500, and contain one to 20 unique lead names. Each incident MUST have at most one group per crew type. Configuration edits MUST NOT rewrite existing incident snapshots. A Released group MUST be terminal; it need not have Work completed and MUST no longer count as deployed or incomplete.
 - **FR-013**: Restoration percentage MUST be calculated from source-measured lengths of spans restored within splice-to-splice sections divided by total measured affected fiber length. The cable table's configured measured-length column is authoritative; zero or null values MUST be treated as unknown. When any affected length is unknown, the console MUST identify the incomplete measurement and MUST NOT present the percentage as complete.
-- **FR-014**: The incident timeline MUST retain chronological text updates with author and time and include crew milestones, damage/restoration changes, email outcomes, and closure.
+- **FR-014**: The incident timeline MUST retain chronological text updates with author and time and include group assignment/updates/milestones, damage/restoration changes, email outcomes, and closure.
 - **FR-015**: The system MUST generate an editable incident summary from recorded incident facts and updates for use in quick email communications.
 - **FR-016**: For email updates, the system MUST suggest affected-party contacts using linked Network Orders/Circuit IDs and the existing email contact directory, show the complete recipient list and content for operator review, and allow authorized operators to correct the draft before sending.
 - **FR-017**: Incident email MUST use the existing Operational Email service. The system MUST retain the message, recipients, send time, and delivery outcome with the incident and MUST preserve a failed draft for correction or retry.
 - **FR-018**: Closing an incident with unrepaired sections MUST require explicit confirmation and a non-empty closure reason (maximum 2,000 characters). The closure brief and history MUST preserve the unresolved sections and reason. Closure MUST remove the incident from active totals, rotation, and map highlights.
 - **FR-019**: On closure, the system MUST generate and retain a factual incident brief and a downloadable KMZ of affected source spans when geometry is available. If geometry is unavailable, history MUST show the KMZ as unavailable without losing the incident or blocking closure; an authorized operator MUST be able to retry KMZ generation when the configured source becomes available, with the retry outcome retained and the closed incident's lifecycle/restoration state unchanged.
-- **FR-020**: Incident History MUST retain the incident details, full timeline, generated brief, crew and contractor names/contact details, associated network orders/circuit IDs, affected spans, and KMZ availability or download.
+- **FR-020**: Incident History MUST retain the incident details, full timeline, generated brief, company/crew-type/lead snapshots and group counts, associated network orders/circuit IDs, affected spans, and KMZ availability or download.
 - **FR-021**: Incident start and event times MUST be entered and displayed in the application's America/Chicago time zone, with event order preserved. Fiber lengths MUST use consistent mile/kilometer conversions throughout the console.
 - **FR-022**: The system MUST retain closed incidents during normal operation; routine closure MUST NOT delete their history or associated artifacts.
 - **FR-023**: Application Settings MUST provide an authorized Fiber Network Database panel where users with `settings.application.manage` can configure SQL Server server name, explicit IP, named instance or optional TCP port, optional catalog, SQL username, and a write-only password. SQL credentials MUST NOT be returned by ordinary reads or included in logs/audit details. TLS certificate validation MUST remain enabled. The source login MUST be read-only.
@@ -182,8 +188,9 @@ As a NOC operator, I can close a completed incident and later review its brief, 
 - **Incident Route Snapshot**: An initial or added source-confirmed route between splice points, with ordered spans and source revision; an added route must connect to the incident's existing topology and does not change the original A/Z endpoints.
 - **Fiber Network Feature**: A source-table row mapped to IFC point, span, splice-point, or handhole identity, names, geometry, and measured length.
 - **Affected Fiber Section**: A connected route segment bounded by two selected splice points; it may contain one or more source spans and may be added after incident creation when it connects to the incident's existing topology. Restoring the section updates every constituent span together and records the splice-point endpoints, measured length, and restoration time.
-- **Crew Identity**: A stable, feature-owned identity for an AECC or contractor crew, selectable or creatable inline; it is not automatically a Resource Allocation person or piece of equipment.
-- **Crew Assignment**: A crew identity assigned to an incident, including affiliation/name/contact snapshots and dispatch/on-site/work/completion milestones.
+- **Incident Company**: A reusable company configured separately from incident staffing.
+- **Incident Crew Type**: A reusable crew type belonging to a company. Company/type configuration contains no incident-specific leads or milestones.
+- **Incident Crew Group**: A counted group on one incident, tied to a configured crew type and storing company/type name snapshots, a crew count, one or more lead-name snapshots, and group-level dispatch/on-site/work/completion/release milestones.
 - **Incident Timeline Entry**: A timestamped operator note or incident event, including its author and any related crew, span, restoration, email, or closure action.
 - **Incident Communication**: A summary or update draft and its recipient, content, send-time, and delivery-outcome record.
 - **Incident Closure Archive**: The final brief, complete timeline, affected-span details, and KMZ artifact or its unavailable status.
@@ -194,20 +201,20 @@ As a NOC operator, I can close a completed incident and later review its brief, 
 ### Measurable Outcomes
 
 - **SC-001**: In a workflow exercise with a verified SQL-backed source, an authorized operator can create an incident and see its connected fiber route on the board in under 3 minutes.
-- **SC-002**: Within 5 seconds of a saved crew, restoration, or timeline change, active-board users see the updated crew totals, incident details, and route status.
+- **SC-002**: Within 5 seconds of a saved crew-group, restoration, damage-route, or timeline change, active-board users see updated group totals and the incident detail shows the saved groups, spans, and route status.
 - **SC-003**: At least 90% of all operators expected to receive the `Fiber Incident Console` page grant correctly identify unrepaired, partially restored, and fully restored route sections from the map in a usability exercise. Measure the full eligible operator roster; report roster size and participation, and count nonparticipants as not demonstrated.
 - **SC-004**: When associated contact data is available, an operator can review and send a factual incident update in under 2 minutes, and no update is sent before the recipients and message are shown for review.
 - **SC-005**: Every closed incident appears in history with its final brief and complete timeline; incidents with complete source geometry also have a downloadable KMZ, while unavailable geometry is explicitly identified.
-- **SC-006**: Active-board crew totals match dispatched, incomplete crew assignments and damaged-fiber totals match unique measured source span IDs; when any affected length is unknown, the console visibly flags the gap and withholds a complete restoration percentage.
+- **SC-006**: Active-board staffing totals match group counts and their recorded milestones; Released groups do not count as deployed or incomplete. Damaged-fiber totals match unique measured source span IDs; when any affected length is unknown, the console visibly flags the gap and withholds a complete restoration percentage.
 - **SC-007**: An authorized settings manager can save a SQL Server target and read-only login, discover columns for point/cable tables, and map each table independently; invalid updates leave the last valid configuration active, and ordinary settings reads never expose the password.
 
 ## Assumptions
 
-- The Resource Allocation page is a visual and workflow precedent; crew identities are feature-owned, selectable/creatable inline, and are not automatically treated as Resource Allocation personnel or equipment.
+- Company and crew-type configuration is separate from incident-specific staffing and leads. Each incident group snapshots its company/type labels so later configuration edits do not rewrite history.
 - A SQL Server database will provide fiber topology and descriptive details through a login configured with read-only permissions. The production database/catalog and actual schema are operator-provided; a database outage must not prevent recording an incident or timeline update.
 - Existing Network Orders/Circuits and Fiber email contacts are the default source for affected-party recipient suggestions. Operators review all suggested recipients before sending and may correct the recipient list.
 - The database table names, source column names, spatial types/SRID, point-kind codes, measured-length column, and cable endpoint relationships are unknown until column discovery is performed in the intended environment. The operator maps these columns in Application Settings. IFC does not infer route connectivity from coordinate proximity. Every source operation MUST remain read-only, and the test environment MUST NOT connect to production.
-- A stable crew identity can belong to only one active incident at a time. A crew counts as deployed after dispatch is recorded and remains deployed until completion is recorded. Aggregate damaged length counts each unique source span ID once and includes restored spans while its incident remains active.
+- Each incident can contain at most one group for a configured crew type. A group counts as deployed after dispatch until Work completed or Released; Released is terminal and does not require Work completed. Released groups are also excluded from incomplete counts. Aggregate damaged length counts each unique source span ID once and includes restored spans while its incident remains active.
 - A repair section is selected between any two splice points on the confirmed incident route; it may include multiple source spans, and all constituent spans change restoration state together.
 - Newly identified damage may be added as a source-confirmed splice-to-splice section only when it is connected to the incident's existing route/span topology; the original incident A/Z endpoints remain the initial report values.
 - Restoration percentage is length-weighted. If any affected section lacks a usable measurement, the console flags the missing length and withholds a complete percentage.

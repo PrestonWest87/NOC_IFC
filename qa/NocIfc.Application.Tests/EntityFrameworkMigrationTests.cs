@@ -36,6 +36,20 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         Assert.True(LatestSchema().SequenceEqual(actual), SchemaSnapshot.Diff(LatestSchema(), actual));
     }
 
+    [Fact]
+    public void CrewGroupMigrationDoesNotSeedLegacyCrewTypes()
+    {
+        var path = NewPath();
+        DatabaseMigrator.Migrate(path);
+        using var context = NocIfcDbContext.Create(path);
+
+        DatabaseSeeder.Seed(context, new SeedOptions("test-admin-password", null, false), NullLogger.Instance);
+
+        Assert.Empty(context.FiberIncidentCompanies);
+        Assert.Empty(context.FiberIncidentCrewTypes);
+        Assert.Empty(context.FiberIncidentCrewGroups);
+    }
+
     private static readonly string[] RemovedGmailColumns =
     [
         "active_smtp_provider", "gmail_smtp_client_id", "gmail_smtp_client_secret", "gmail_smtp_enabled",
@@ -442,6 +456,53 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "column fiber_incident_sections.span_number type=VARCHAR(128) notnull=0 default=null pk=0",
     ];
 
+    // FiberIncidentCrewGroups: editable company/type directories and incident-owned counted staffing snapshots.
+    private static readonly string[] FiberIncidentCrewGroupLines =
+    [
+        "autoincrement fiber_incident_companies",
+        "autoincrement fiber_incident_crew_groups",
+        "autoincrement fiber_incident_crew_types",
+        "column fiber_incident_companies.created_at_utc type=DATETIME notnull=1 default=null pk=0",
+        "column fiber_incident_companies.created_by type=INTEGER notnull=0 default=null pk=0",
+        "column fiber_incident_companies.id type=INTEGER notnull=1 default=null pk=1",
+        "column fiber_incident_companies.name type=VARCHAR(128) notnull=1 default=null pk=0",
+        "column fiber_incident_companies.updated_at_utc type=DATETIME notnull=1 default=null pk=0",
+        "column fiber_incident_companies.updated_by type=INTEGER notnull=0 default=null pk=0",
+        "column fiber_incident_crew_groups.company_name_snapshot type=VARCHAR(128) notnull=1 default=null pk=0",
+        "column fiber_incident_crew_groups.created_at_utc type=DATETIME notnull=1 default=null pk=0",
+        "column fiber_incident_crew_groups.created_by type=INTEGER notnull=0 default=null pk=0",
+        "column fiber_incident_crew_groups.crew_count type=INTEGER notnull=1 default=null pk=0",
+        "column fiber_incident_crew_groups.crew_type_id type=INTEGER notnull=1 default=null pk=0",
+        "column fiber_incident_crew_groups.crew_type_name_snapshot type=VARCHAR(128) notnull=1 default=null pk=0",
+        "column fiber_incident_crew_groups.dispatched_at_utc type=DATETIME notnull=0 default=null pk=0",
+        "column fiber_incident_crew_groups.id type=INTEGER notnull=1 default=null pk=1",
+        "column fiber_incident_crew_groups.incident_id type=INTEGER notnull=1 default=null pk=0",
+        "column fiber_incident_crew_groups.lead_names_json type=TEXT notnull=1 default=null pk=0",
+        "column fiber_incident_crew_groups.on_site_at_utc type=DATETIME notnull=0 default=null pk=0",
+        "column fiber_incident_crew_groups.released_at_utc type=DATETIME notnull=0 default=null pk=0",
+        "column fiber_incident_crew_groups.updated_at_utc type=DATETIME notnull=1 default=null pk=0",
+        "column fiber_incident_crew_groups.updated_by type=INTEGER notnull=0 default=null pk=0",
+        "column fiber_incident_crew_groups.work_completed_at_utc type=DATETIME notnull=0 default=null pk=0",
+        "column fiber_incident_crew_groups.work_started_at_utc type=DATETIME notnull=0 default=null pk=0",
+        "column fiber_incident_crew_types.company_id type=INTEGER notnull=1 default=null pk=0",
+        "column fiber_incident_crew_types.created_at_utc type=DATETIME notnull=1 default=null pk=0",
+        "column fiber_incident_crew_types.created_by type=INTEGER notnull=0 default=null pk=0",
+        "column fiber_incident_crew_types.id type=INTEGER notnull=1 default=null pk=1",
+        "column fiber_incident_crew_types.name type=VARCHAR(128) notnull=1 default=null pk=0",
+        "column fiber_incident_crew_types.updated_at_utc type=DATETIME notnull=1 default=null pk=0",
+        "column fiber_incident_crew_types.updated_by type=INTEGER notnull=0 default=null pk=0",
+        "fk fiber_incident_crew_groups(crew_type_id) -> fiber_incident_crew_types(id) on_update=NO ACTION on_delete=RESTRICT",
+        "fk fiber_incident_crew_groups(incident_id) -> fiber_incidents(id) on_update=NO ACTION on_delete=CASCADE",
+        "fk fiber_incident_crew_types(company_id) -> fiber_incident_companies(id) on_update=NO ACTION on_delete=RESTRICT",
+        "index fiber_incident_companies(name) unique=1 origin=c",
+        "index fiber_incident_crew_groups(crew_type_id) unique=0 origin=c",
+        "index fiber_incident_crew_groups(incident_id,crew_type_id) unique=1 origin=c",
+        "index fiber_incident_crew_types(company_id,name) unique=1 origin=c",
+        "table fiber_incident_companies",
+        "table fiber_incident_crew_groups",
+        "table fiber_incident_crew_types",
+    ];
+
     private static IReadOnlyList<string> LatestSchema() => SchemaSnapshot.AlembicBaseline()
         .Where(line => !RemovedGmailColumns.Any(column => line.StartsWith($"column system_config.{column} ", StringComparison.Ordinal)))
         .Except(RemovedRoleLines, StringComparer.Ordinal)
@@ -463,6 +524,7 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         .Concat(ResourceSiteNoteLines)
         .Concat(FiberNetworkDatabaseSettingsLines)
         .Concat(FiberIncidentSectionSpanLabelLines)
+        .Concat(FiberIncidentCrewGroupLines)
         .Order(StringComparer.Ordinal)
         .ToArray();
 

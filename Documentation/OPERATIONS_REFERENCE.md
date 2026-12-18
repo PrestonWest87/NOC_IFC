@@ -45,7 +45,7 @@ Fiber Outage ONPAGE adds optional free-text Rcount, Maps URL, and Closest Hand H
 
 ## Fiber Incident Console
 
-The incident page uses `page.fiber-incidents` and separate `fiber.incidents.create`, `fiber.incidents.manage`, `fiber.incidents.communications.send`, and `fiber.incidents.close` action grants. Board summaries refresh every three seconds; crew identity/milestone, route restoration, timeline, company-group email, close, KMZ download, and retry behavior is documented in the [User Guide](USER_GUIDE.md).
+The incident page uses `page.fiber-incidents` and separate `fiber.incidents.create`, `fiber.incidents.manage`, `fiber.incidents.communications.send`, and `fiber.incidents.close` action grants. Board summaries refresh every three seconds; company/type configuration, counted staffing groups and milestones, route restoration, timeline, company-group email, close, KMZ download, and retry behavior is documented in the [User Guide](USER_GUIDE.md).
 
 The fiber network database editor is in Administration → ArcGIS integration. Enter the SQL Server name/IP/instance, optional database/port, and read-only SQL login; then add schema/table names, discover columns, and map point/cable fields. All SQL Server traffic comes from the `fiber-gateway` container (`FIBER_GATEWAY_TOKEN` must be set in `.env`); it uses certificate-validated TLS unless **Require TLS** is cleared, and runs only parameterized `SELECT` and metadata queries. It has no write operation.
 

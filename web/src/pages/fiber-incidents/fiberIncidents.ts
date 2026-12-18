@@ -58,18 +58,7 @@ export interface FiberIncidentDetailResponse {
   routeSpans: { routeSnapshotId: number; incidentSectionId: number; sequence: number }[];
   routePoints: { id: number; routeSnapshotId: number; gisFeatureId: string; kind: string; name: string; sequence: number | null }[];
   circuits: { id: number; circuitNetworkOrderId: string; company: string; aLocation: string; zLocation: string }[];
-  crews: {
-    id: number;
-    crewIdentityId: number;
-    crewType: string;
-    companyName: string | null;
-    crewName: string;
-    leadName: string | null;
-    dispatchedAtUtc: string | null;
-    onSiteAtUtc: string | null;
-    workStartedAtUtc: string | null;
-    workCompletedAtUtc: string | null;
-  }[];
+  crewGroups: FiberIncidentCrewGroup[];
   timeline: {
     id: number;
     eventType: string;
@@ -97,19 +86,46 @@ export interface FiberIncidentClosureResponse {
   artifact: IncidentArtifact;
 }
 
-export const CREW_IDENTITIES_KEY = ["fiber-incidents", "crew-identities"] as const;
+export const COMPANIES_KEY = ["fiber-incidents", "companies"] as const;
 
-export interface IncidentCrewIdentity {
+export interface IncidentCrewType {
   id: number;
-  crewType: "AECC" | "CONTRACTOR";
-  companyName: string | null;
-  crewName: string;
-  leadName: string | null;
-  email: string | null;
-  phone: string | null;
+  companyId: number;
+  companyName: string;
+  name: string;
   createdAtUtc: string;
   createdBy: number | null;
   updatedAtUtc: string;
+  updatedBy: number | null;
+}
+
+export interface FiberIncidentCrewGroup {
+  id: number;
+  incidentId: number;
+  crewTypeId: number;
+  companyName: string;
+  crewTypeName: string;
+  crewCount: number;
+  leadNames: string[];
+  dispatchedAtUtc: string | null;
+  onSiteAtUtc: string | null;
+  workStartedAtUtc: string | null;
+  workCompletedAtUtc: string | null;
+  releasedAtUtc: string | null;
+  createdAtUtc: string;
+  createdBy: number | null;
+  updatedAtUtc: string;
+  updatedBy: number | null;
+}
+
+export interface IncidentCompany {
+  id: number;
+  name: string;
+  createdAtUtc: string;
+  createdBy: number | null;
+  updatedAtUtc: string;
+  updatedBy: number | null;
+  crewTypes: IncidentCrewType[];
 }
 
 export interface IncidentCommunicationRecipientGroup {
@@ -160,12 +176,21 @@ export interface FiberIncidentBoardIncident {
   assignedCrewCount: number;
   dispatchedCrewCount: number;
   incompleteCrewCount: number;
-  deployedAeccCrewCount: number;
-  deployedContractorCrewCount: number;
+  deployedCrewCount: number;
+  crewBreakdown: FiberIncidentCrewBreakdown[];
   totalMeasuredLengthM: number | null;
   restoredMeasuredLengthM: number | null;
   restorationPercent: number | null;
   lengthMeasurementsComplete: boolean;
+}
+
+export interface FiberIncidentCrewBreakdown {
+  companyName: string;
+  crewTypeName: string;
+  assignedCount: number;
+  dispatchedCount: number;
+  deployedCount: number;
+  incompleteCount: number;
 }
 
 export interface FiberIncidentSpanOverlay {
@@ -187,8 +212,8 @@ export interface FiberIncidentBoardResponse {
     assignedCrewCount: number;
     dispatchedCrewCount: number;
     incompleteCrewCount: number;
-    deployedAeccCrewCount: number;
-    deployedContractorCrewCount: number;
+    deployedCrewCount: number;
+    crewBreakdown: FiberIncidentCrewBreakdown[];
   };
   incidents: FiberIncidentBoardIncident[];
   spanOverlays: FiberIncidentSpanOverlay[];
@@ -212,13 +237,10 @@ export interface CreateFiberIncidentInput {
   onSiteContactPhone: string | null;
   onSiteContactEmail: string | null;
   circuitIds: number[];
-  initialCrews: {
-    crewType: "AECC" | "CONTRACTOR";
-    companyName: string | null;
-    crewName: string;
-    leadName: string | null;
-    email: string | null;
-    phone: string | null;
+  initialCrewGroups: {
+    crewTypeId: number;
+    crewCount: number;
+    leadNames: string[];
   }[];
 }
 

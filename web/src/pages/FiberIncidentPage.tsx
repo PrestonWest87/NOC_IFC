@@ -7,7 +7,7 @@ import { FiberNetworkMap } from "./fiber-incidents/FiberNetworkMap";
 import { IncidentHistoryTab } from "./fiber-incidents/IncidentHistoryTab";
 import { IncidentDetailDialog } from "./fiber-incidents/IncidentDetailDialog";
 import { IncidentBriefDialog } from "./fiber-incidents/IncidentBriefDialog";
-import { CrewsTab } from "./fiber-incidents/CrewsTab";
+import { CompaniesTab } from "./fiber-incidents/CompaniesTab";
 import { fiberLength, formatAge, formatFiberLength, type FiberIncidentBoardIncident, type FiberIncidentBoardResponse } from "./fiber-incidents/fiberIncidents";
 import { Button } from "../components/ui/Button";
 import { Badge, Notice } from "../components/ui/Badge";
@@ -22,10 +22,10 @@ import { cx } from "../utils/cx";
 import { getApiErrorMessage } from "../utils/api";
 import api from "../utils/api";
 
-const TABS: readonly PageTab<"active" | "history" | "crews">[] = [
+const TABS: readonly PageTab<"active" | "history" | "companies">[] = [
   { id: "active", label: "Active Incidents" },
   { id: "history", label: "Incident History" },
-  { id: "crews", label: "Crews" },
+  { id: "companies", label: "Companies & Crew Types" },
 ];
 const EMPTY_INCIDENTS: FiberIncidentBoardIncident[] = [];
 
@@ -104,7 +104,7 @@ export function FiberIncidentPage() {
         ) : tab === "history" ? (
           <IncidentHistoryTab onDetails={id => setDetailIncidentId(id)} />
         ) : (
-          <CrewsTab canEdit={canManage} onIncident={id => setDetailIncidentId(id)} />
+          <CompaniesTab canEdit={canManage} />
         )}
       </PageShell>
       {dialogOpen && <AddIncidentDialog open onClose={() => setDialogOpen(false)} onCreated={incident => {
@@ -128,14 +128,17 @@ function BoardSummary({ data }: { data?: FiberIncidentBoardResponse }) {
   const totals = data?.totals;
   const length = fiberLength(totals?.totalUniqueSpanLengthM);
   const incomplete = totals && !totals.lengthMeasurementsComplete;
-  const deployed = totals ? totals.deployedAeccCrewCount + totals.deployedContractorCrewCount : 0;
+  const deployedGroups = totals?.crewBreakdown.filter(group => group.deployedCount > 0) ?? [];
+  const deployedHint = deployedGroups.length
+    ? deployedGroups.map(group => `${group.companyName} · ${group.crewTypeName}: ${group.deployedCount}`).join(" · ")
+    : "No crews currently deployed";
   const figures: { label: string; value: string; hint?: string; tone: Tone; icon: LucideIcon }[] = [
     { label: "Active incidents", value: totals ? String(totals.activeIncidentCount) : "—", icon: Cable,
       tone: totals?.activeIncidentCount ? "danger" : "success" },
     { label: "Affected fiber", value: length ? `${incomplete ? "≥ " : ""}${length.mi}` : "—", icon: Ruler, tone: length ? "warning" : "neutral",
       hint: totals ? `${length ? `${length.km} · ` : ""}${totals.uniqueActiveSpanCount} unique ${totals.uniqueActiveSpanCount === 1 ? "span" : "spans"}${incomplete && totals.uniqueActiveSpanCount ? " · some lengths unknown" : ""}` : undefined },
-    { label: "Deployed crews", value: totals ? String(deployed) : "—", icon: HardHat, tone: "neutral",
-      hint: totals ? `AECC ${totals.deployedAeccCrewCount} · Contractor ${totals.deployedContractorCrewCount}` : undefined },
+    { label: "Deployed crews", value: totals ? String(totals.deployedCrewCount) : "—", icon: HardHat, tone: "neutral",
+      hint: totals ? deployedHint : undefined },
     { label: "Dispatched / incomplete", value: totals ? `${totals.dispatchedCrewCount} / ${totals.incompleteCrewCount}` : "—", icon: Truck, tone: "neutral",
       hint: totals ? `${totals.assignedCrewCount} assigned ${totals.assignedCrewCount === 1 ? "crew" : "crews"}` : undefined },
   ];
@@ -172,7 +175,7 @@ function IncidentCard({ item, selected, onSelect, onDetails, onBrief, onClose }:
         <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-fg-secondary">
           <span className="inline-flex items-center gap-1"><Ruler className="size-3 text-fg-muted" aria-hidden />{formatFiberLength(item.totalMeasuredLengthM, item.lengthMeasurementsComplete)}</span>
           <span className="inline-flex items-center gap-1" title={`Started ${formatInChicago(incident.startedAtUtc)}`}><Clock className="size-3 text-fg-muted" aria-hidden />{formatAge(item.ageMinutes)}</span>
-          <span className="inline-flex items-center gap-1"><HardHat className="size-3 text-fg-muted" aria-hidden />{item.deployedAeccCrewCount} AECC · {item.deployedContractorCrewCount} contractor</span>
+          <span className="inline-flex items-center gap-1"><HardHat className="size-3 text-fg-muted" aria-hidden />{item.deployedCrewCount} deployed{item.crewBreakdown.some(group => group.deployedCount > 0) && ` · ${item.crewBreakdown.filter(group => group.deployedCount > 0).map(group => `${group.companyName} ${group.crewTypeName}: ${group.deployedCount}`).join(", ")}`}</span>
         </span>
       </button>
       <div className="grid gap-1">

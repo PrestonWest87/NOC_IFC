@@ -22,7 +22,7 @@
 **Alternatives considered**:
 
 - A separate incident service or project: rejected because the API and data are already shared by the existing modular monolith and no independent deployment requirement was requested.
-- Reusing Resource Allocation personnel, equipment, or site status as incident state: rejected because those records describe allocation/readiness, not incident-specific crew identity, dispatch milestones, restored spans, or closed history.
+- Reusing Resource Allocation personnel, equipment, or site status as incident state: rejected because those records describe allocation/readiness, not incident-specific staffing groups, dispatch milestones, restored spans, or closed history.
 
 ### 2. Superseded ArcGIS REST research
 
@@ -75,7 +75,7 @@
 **Alternatives considered**:
 
 - Depend on live Network Orders/GIS rows for historical display: rejected because reference edits and GIS updates would rewrite the meaning of the archived incident.
-- Reuse the global AIOps timeline as the sole incident history: rejected because it does not own fiber spans, contractor contacts, restoration state, or incident lifecycle.
+- Reuse the global AIOps timeline as the sole incident history: rejected because it does not own fiber spans, company communications, restoration state, or incident lifecycle.
 
 ### 6. Reuse Operational Email's sender and delivery history, not its Fiber Outage follow-up source
 

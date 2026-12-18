@@ -29,37 +29,62 @@ public sealed class FiberIncidentsController(
     public async Task<IActionResult> GetActiveBoard(CancellationToken cancellationToken) =>
         Ok(FiberIncidentBoardResponse.From(await board.GetAsync(cancellationToken)));
 
-    [HttpGet("crew-identities")]
-    public async Task<IActionResult> GetCrewIdentities(CancellationToken cancellationToken) =>
-        Ok(await response.GetCrewIdentitiesAsync(cancellationToken));
+    [HttpGet("companies")]
+    public async Task<IActionResult> GetCompanies(CancellationToken cancellationToken) =>
+        Ok(await response.GetCompaniesAsync(cancellationToken));
 
-    [HttpPost("crew-identities")]
+    [HttpPost("companies")]
     [RequireAction("fiber.incidents.manage")]
-    public Task<IActionResult> CreateCrewIdentity(
-        [FromBody] CreateIncidentCrewIdentityRequest request,
+    public Task<IActionResult> CreateCompany(
+        [FromBody] IncidentCompanyRequest request,
         CancellationToken cancellationToken) =>
-        Write(async user => Ok(await response.CreateCrewIdentityAsync(request.ToInput(), user, cancellationToken)));
+        Write(async user => StatusCode(StatusCodes.Status201Created,
+            await response.CreateCompanyAsync(request.ToInput(), user, cancellationToken)));
 
-    [HttpPut("crew-identities/{crewIdentityId:int}")]
+    [HttpPut("companies/{companyId:int}")]
     [RequireAction("fiber.incidents.manage")]
-    public Task<IActionResult> UpdateCrewIdentity(
-        int crewIdentityId,
-        [FromBody] CreateIncidentCrewIdentityRequest request,
+    public Task<IActionResult> UpdateCompany(
+        int companyId,
+        [FromBody] IncidentCompanyRequest request,
         CancellationToken cancellationToken) =>
-        Write(async user => Ok(await response.UpdateCrewIdentityAsync(crewIdentityId, request.ToInput(), user, cancellationToken)));
+        Write(async user => Ok(await response.UpdateCompanyAsync(companyId, request.ToInput(), user, cancellationToken)));
 
-    [HttpDelete("crew-identities/{crewIdentityId:int}")]
+    [HttpDelete("companies/{companyId:int}")]
     [RequireAction("fiber.incidents.manage")]
-    public Task<IActionResult> DeleteCrewIdentity(int crewIdentityId, CancellationToken cancellationToken) =>
+    public Task<IActionResult> DeleteCompany(int companyId, CancellationToken cancellationToken) =>
         Write(async user =>
         {
-            await response.DeleteCrewIdentityAsync(crewIdentityId, user, cancellationToken);
+            await response.DeleteCompanyAsync(companyId, user, cancellationToken);
             return NoContent();
         });
 
-    [HttpGet("crew-identities/active-assignments")]
-    public async Task<IActionResult> GetActiveCrewAssignments(CancellationToken cancellationToken) =>
-        Ok(await response.GetActiveCrewAssignmentsAsync(cancellationToken));
+    [HttpPost("companies/{companyId:int}/crew-types")]
+    [RequireAction("fiber.incidents.manage")]
+    public Task<IActionResult> CreateCrewType(
+        int companyId,
+        [FromBody] IncidentCrewTypeRequest request,
+        CancellationToken cancellationToken) =>
+        Write(async user => StatusCode(StatusCodes.Status201Created,
+            await response.CreateCrewTypeAsync(companyId, request.ToInput(), user, cancellationToken)));
+
+    [HttpPut("companies/{companyId:int}/crew-types/{crewTypeId:int}")]
+    [RequireAction("fiber.incidents.manage")]
+    public Task<IActionResult> UpdateCrewType(
+        int companyId,
+        int crewTypeId,
+        [FromBody] IncidentCrewTypeRequest request,
+        CancellationToken cancellationToken) =>
+        Write(async user => Ok(await response.UpdateCrewTypeAsync(
+            companyId, crewTypeId, request.ToInput(), user, cancellationToken)));
+
+    [HttpDelete("companies/{companyId:int}/crew-types/{crewTypeId:int}")]
+    [RequireAction("fiber.incidents.manage")]
+    public Task<IActionResult> DeleteCrewType(int companyId, int crewTypeId, CancellationToken cancellationToken) =>
+        Write(async user =>
+        {
+            await response.DeleteCrewTypeAsync(companyId, crewTypeId, user, cancellationToken);
+            return NoContent();
+        });
 
     [HttpGet("reference-data/network-orders")]
     public async Task<IActionResult> GetNetworkOrders(CancellationToken cancellationToken) =>
@@ -155,33 +180,35 @@ public sealed class FiberIncidentsController(
                 FiberIncidentDetailResponse.From(detail));
         });
 
-    [HttpPost("{incidentId:int}/crews")]
+    [HttpPost("{incidentId:int}/crew-groups")]
     [RequireAction("fiber.incidents.manage")]
-    public Task<IActionResult> AssignCrew(
+    public Task<IActionResult> AssignCrewGroup(
         int incidentId,
-        [FromBody] AssignIncidentCrewRequest request,
+        [FromBody] CreateIncidentCrewGroupRequest request,
         CancellationToken cancellationToken) =>
-        Write(async user =>
-        {
-            var crewIdentityId = request.CrewIdentityId
-                ?? throw new ArgumentException("crewIdentityId is required.");
-            var detail = await response.AssignCrewAsync(incidentId, crewIdentityId, user, cancellationToken);
-            return Ok(FiberIncidentDetailResponse.From(detail));
-        });
+        Write(async user => StatusCode(StatusCodes.Status201Created,
+            FiberIncidentDetailResponse.From(await response.AssignCrewGroupAsync(
+                incidentId, request.ToInput(), user, cancellationToken))));
 
-    [HttpPost("{incidentId:int}/crews/{assignmentId:int}/milestones")]
+    [HttpPut("{incidentId:int}/crew-groups/{crewGroupId:int}")]
     [RequireAction("fiber.incidents.manage")]
-    public Task<IActionResult> RecordCrewMilestone(
+    public Task<IActionResult> UpdateCrewGroup(
         int incidentId,
-        int assignmentId,
-        [FromBody] CrewMilestoneRequest request,
+        int crewGroupId,
+        [FromBody] UpdateIncidentCrewGroupRequest request,
         CancellationToken cancellationToken) =>
-        Write(async user =>
-        {
-            var detail = await response.RecordMilestoneAsync(
-                incidentId, assignmentId, request.Milestone, request.ToInput(), user, cancellationToken);
-            return Ok(FiberIncidentDetailResponse.From(detail));
-        });
+        Write(async user => Ok(FiberIncidentDetailResponse.From(await response.UpdateCrewGroupAsync(
+            incidentId, crewGroupId, request.ToInput(), user, cancellationToken))));
+
+    [HttpPost("{incidentId:int}/crew-groups/{crewGroupId:int}/milestones")]
+    [RequireAction("fiber.incidents.manage")]
+    public Task<IActionResult> RecordCrewGroupMilestone(
+        int incidentId,
+        int crewGroupId,
+        [FromBody] CrewGroupMilestoneRequest request,
+        CancellationToken cancellationToken) =>
+        Write(async user => Ok(FiberIncidentDetailResponse.From(await response.RecordCrewGroupMilestoneAsync(
+            incidentId, crewGroupId, request.Milestone, user, cancellationToken))));
 
     [HttpPost("{incidentId:int}/routes")]
     [RequireAction("fiber.incidents.manage")]

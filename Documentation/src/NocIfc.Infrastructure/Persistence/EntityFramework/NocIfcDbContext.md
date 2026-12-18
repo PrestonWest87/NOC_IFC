@@ -18,7 +18,7 @@ These were added after scaffolding and are not obvious from the entity classes:
 - `system_config.resource_home_base_site_id` is a logical reference to `monitored_locations.id` with no foreign key, because adding one would rebuild `system_config`. [`SqliteResourceStore`](../Sqlite/SqliteResourceStore.md) resets the home base when Facilities removes that site, and reads any other dangling ID as the default home base.
 - `dashboard_metric_history.recorded_hour` has a unique index: one row per hour, updated in place.
 
-Fiber Incident Console adds forward-only tables for incident/circuit/route/span/point snapshots, reusable crew identities and incident assignments, timeline rows, company-scoped communication drafts/deliveries, and the KMZ artifact. Legacy GIS settings and the current SQL Server connection/password/table mappings are nullable `system_config` columns. The SQL password is write-only at the API boundary; raw-SQL settings stores use the same names/types as this model.
+Fiber Incident Console adds forward-only tables for incident/circuit/route/span/point snapshots, company and crew-type configuration, counted incident crew groups, timeline rows, company-scoped communication drafts/deliveries, and the KMZ artifact. The original EF migration-owned individual-crew identity/assignment tables remain mapped for schema history but are inactive and are no longer read or written by the application. Legacy GIS settings and the current SQL Server connection/password/table mappings are nullable `system_config` columns. The SQL password is write-only at the API boundary; raw-SQL settings stores use the same names/types as this model.
 
 ## Adding or changing schema
 

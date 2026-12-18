@@ -31,7 +31,7 @@ public sealed class FiberIncidentsControllerTests
         var getFilters = FiltersFor(nameof(FiberIncidentsController.Get));
         var createFilters = FiltersFor(nameof(FiberIncidentsController.Create));
         var contactsFilters = FiltersFor(nameof(FiberIncidentsController.GetEmailContacts));
-        var manageFilters = FiltersFor(nameof(FiberIncidentsController.AssignCrew));
+        var manageFilters = FiltersFor(nameof(FiberIncidentsController.AssignCrewGroup));
         var pageViewer = PageViewer();
 
         Assert.Equal(StatusCodes.Status403Forbidden,
@@ -194,13 +194,15 @@ public sealed class FiberIncidentsControllerTests
     }
 
     [Fact]
-    public async Task CrewAndAdditionalRouteMutationsRequireManageActionAndOfflineGisDoesNotWrite()
+    public async Task StaffingAndAdditionalRouteMutationsRequireManageActionAndOfflineGisDoesNotWrite()
     {
         foreach (var method in new[]
                  {
-                     nameof(FiberIncidentsController.CreateCrewIdentity),
-                     nameof(FiberIncidentsController.AssignCrew),
-                     nameof(FiberIncidentsController.RecordCrewMilestone),
+                     nameof(FiberIncidentsController.CreateCompany),
+                     nameof(FiberIncidentsController.CreateCrewType),
+                     nameof(FiberIncidentsController.AssignCrewGroup),
+                     nameof(FiberIncidentsController.UpdateCrewGroup),
+                     nameof(FiberIncidentsController.RecordCrewGroupMilestone),
                      nameof(FiberIncidentsController.AddRoute),
                      nameof(FiberIncidentsController.RestoreRange),
                      nameof(FiberIncidentsController.AddNote),
@@ -224,12 +226,12 @@ public sealed class FiberIncidentsControllerTests
     {
         var controller = await CreateControllerAsync(Creator("fiber.incidents.manage"));
 
-        Assert.IsType<UnprocessableEntityObjectResult>(await controller.CreateCrewIdentity(
-            new CreateIncidentCrewIdentityRequest { CrewType = "UNKNOWN", CrewName = "Crew" }, CancellationToken.None));
-        Assert.IsType<UnprocessableEntityObjectResult>(await controller.AssignCrew(
-            7, new AssignIncidentCrewRequest { CrewIdentityId = -1 }, CancellationToken.None));
-        Assert.IsType<UnprocessableEntityObjectResult>(await controller.RecordCrewMilestone(
-            7, 1, new CrewMilestoneRequest { Milestone = "UNKNOWN", MilestoneAt = "2026-12-15T10:00:00Z" }, CancellationToken.None));
+        Assert.IsType<UnprocessableEntityObjectResult>(await controller.CreateCompany(
+            new IncidentCompanyRequest { Name = " " }, CancellationToken.None));
+        Assert.IsType<UnprocessableEntityObjectResult>(await controller.AssignCrewGroup(
+            7, new CreateIncidentCrewGroupRequest { CrewTypeId = 1, CrewCount = 0, LeadNames = ["Lead"] }, CancellationToken.None));
+        Assert.IsType<UnprocessableEntityObjectResult>(await controller.RecordCrewGroupMilestone(
+            7, 1, new CrewGroupMilestoneRequest { Milestone = "UNKNOWN" }, CancellationToken.None));
         Assert.IsType<UnprocessableEntityObjectResult>(await controller.RestoreRange(
             7, new RestoreIncidentRangeRequest { RouteSnapshotId = 1, StartSpliceId = " ", EndSpliceId = "SPL-2" }, CancellationToken.None));
         Assert.IsType<UnprocessableEntityObjectResult>(await controller.AddNote(
@@ -369,7 +371,7 @@ public sealed class FiberIncidentsControllerTests
         OnSiteContactName = "NOC Operator",
         OnSiteContactPhone = "501-555-0101",
         CircuitIds = [],
-        InitialCrews = [],
+        InitialCrewGroups = [],
     };
 
     private static FiberIncidentDetail SampleDetail() => new(
@@ -501,25 +503,37 @@ public sealed class FiberIncidentsControllerTests
         public Task<IReadOnlyList<FiberIncidentBoardRecord>> GetActiveBoardAsync(CancellationToken cancellationToken) =>
             Task.FromResult(BoardRecords);
 
-        public Task<IReadOnlyList<IncidentCrewIdentity>> GetCrewIdentitiesAsync(CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<IncidentCrewIdentity>>([]);
+        public Task<IReadOnlyList<IncidentCompany>> GetCompaniesAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<IncidentCompany>>([]);
 
-        public Task<IncidentCrewIdentity> CreateCrewIdentityAsync(IncidentCrewIdentity crew, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+        public Task<IReadOnlyList<IncidentCrewType>> GetCrewTypesAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<IncidentCrewType>>([]);
+
+        public Task<IncidentCompany> CreateCompanyAsync(IncidentCompany company, AuthenticatedUser actor, CancellationToken cancellationToken) =>
             throw new NotImplementedException();
 
-        public Task<IncidentCrewIdentity> UpdateCrewIdentityAsync(IncidentCrewIdentity crew, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+        public Task<IncidentCompany> UpdateCompanyAsync(IncidentCompany company, AuthenticatedUser actor, CancellationToken cancellationToken) =>
             throw new NotImplementedException();
 
-        public Task DeleteCrewIdentityAsync(int crewIdentityId, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+        public Task DeleteCompanyAsync(int companyId, AuthenticatedUser actor, CancellationToken cancellationToken) =>
             throw new NotImplementedException();
 
-        public Task<IReadOnlyList<ActiveCrewAssignment>> GetActiveCrewAssignmentsAsync(CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<ActiveCrewAssignment>>([]);
-
-        public Task<FiberIncidentDetail> AssignCrewAsync(int incidentId, int crewIdentityId, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+        public Task<IncidentCrewType> CreateCrewTypeAsync(IncidentCrewType crewType, AuthenticatedUser actor, CancellationToken cancellationToken) =>
             throw new NotImplementedException();
 
-        public Task<FiberIncidentDetail> UpdateCrewMilestoneAsync(int incidentId, int assignmentId, string milestone, DateTime milestoneAtUtc, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+        public Task<IncidentCrewType> UpdateCrewTypeAsync(IncidentCrewType crewType, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task DeleteCrewTypeAsync(int crewTypeId, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task<FiberIncidentDetail> AssignCrewGroupAsync(int incidentId, int crewTypeId, int crewCount, IReadOnlyList<string> leadNames, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task<FiberIncidentDetail> UpdateCrewGroupAsync(int incidentId, int crewGroupId, int crewCount, IReadOnlyList<string> leadNames, AuthenticatedUser actor, CancellationToken cancellationToken) =>
+            throw new NotImplementedException();
+
+        public Task<FiberIncidentDetail> UpdateCrewGroupMilestoneAsync(int incidentId, int crewGroupId, string milestone, AuthenticatedUser actor, CancellationToken cancellationToken) =>
             throw new NotImplementedException();
 
         public Task<FiberIncidentDetail> AddRouteAsync(int incidentId, IncidentRouteSnapshot route, FiberNetworkRoute networkRoute, AuthenticatedUser actor, CancellationToken cancellationToken) =>
@@ -567,7 +581,7 @@ public sealed class FiberIncidentsControllerTests
         public Task<FiberIncidentDetail> CreateAsync(
             FiberIncident incident,
             IReadOnlyList<IncidentCircuitSnapshot> circuits,
-            IReadOnlyList<IncidentCrewIdentity> initialCrewIdentities,
+            IReadOnlyList<IncidentCrewGroup> initialCrewGroups,
             IncidentRouteSnapshot initialRoute,
             FiberNetworkRoute? route,
             AuthenticatedUser actor,
@@ -577,7 +591,7 @@ public sealed class FiberIncidentsControllerTests
             CreatedIncident = incident;
             CreatedRoute = initialRoute;
             Actor = actor;
-            return Task.FromResult(new FiberIncidentDetail(incident, [initialRoute], [], [], [], circuits, [], []));
+            return Task.FromResult(new FiberIncidentDetail(incident, [initialRoute], [], [], [], circuits, initialCrewGroups, []));
         }
     }
 

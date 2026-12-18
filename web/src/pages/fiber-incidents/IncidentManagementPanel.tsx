@@ -1,23 +1,19 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "../../components/ui/Button";
 import { Field, Input, Select, Textarea } from "../../components/ui/Form";
 import { getApiErrorMessage } from "../../utils/api";
 import api from "../../utils/api";
 import { Plus } from "lucide-react";
-import { CrewWizard } from "./CrewWizard";
 import { FiberRouteEndpointPicker, type FiberRouteCheck } from "./FiberRouteEndpointPicker";
-import { CREW_IDENTITIES_KEY, type FiberIncidentDetailResponse, type IncidentCrewIdentity } from "./fiberIncidents";
+import { COMPANIES_KEY, type FiberIncidentCrewGroup, type FiberIncidentDetailResponse, type IncidentCompany } from "./fiberIncidents";
+import { formatInChicago } from "../../utils/timezone";
 
 interface UpdateRequest {
   path: string;
   body: unknown;
+  method?: "post" | "put";
 }
-
-const localDateTime = () => {
-  const now = new Date();
-  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-};
 
 export function IncidentManagementPanel({ incidentId, detail, onUpdated }: {
   incidentId: number;
@@ -25,10 +21,9 @@ export function IncidentManagementPanel({ incidentId, detail, onUpdated }: {
   onUpdated: (detail: FiberIncidentDetailResponse) => void;
 }) {
   const queryClient = useQueryClient();
-  const [selectedCrewId, setSelectedCrewId] = useState("");
-  const [creatingCrew, setCreatingCrew] = useState(false);
-  const [milestone, setMilestone] = useState("DISPATCHED");
-  const [milestoneAt, setMilestoneAt] = useState(localDateTime);
+  const [crewTypeId, setCrewTypeId] = useState("");
+  const [crewCount, setCrewCount] = useState("1");
+  const [leadNames, setLeadNames] = useState("");
   const [routeStart, setRouteStart] = useState("");
   const [routeEnd, setRouteEnd] = useState("");
   const [routeSnapshotId, setRouteSnapshotId] = useState("");
@@ -40,18 +35,27 @@ export function IncidentManagementPanel({ incidentId, detail, onUpdated }: {
   const [routeAttempted, setRouteAttempted] = useState(false);
   const [rangeAttempted, setRangeAttempted] = useState(false);
   const [routeCheck, setRouteCheck] = useState<FiberRouteCheck | null>(null);
-  const identities = useQuery({
-    queryKey: CREW_IDENTITIES_KEY,
-    queryFn: () => api.get<IncidentCrewIdentity[]>("/fiber-incidents/crew-identities").then(response => response.data),
+  const companies = useQuery({
+    queryKey: COMPANIES_KEY,
+    queryFn: () => api.get<IncidentCompany[]>("/fiber-incidents/companies").then(response => response.data),
     staleTime: 30_000,
   });
   const update = useMutation({
-    mutationFn: ({ path, body }: UpdateRequest) => api.post<FiberIncidentDetailResponse>(path, body).then(response => response.data),
+    mutationFn: ({ path, body, method = "post" }: UpdateRequest) =>
+      (method === "put" ? api.put<FiberIncidentDetailResponse>(path, body) : api.post<FiberIncidentDetailResponse>(path, body))
+        .then(response => response.data),
     onSuccess: (detail, request) => {
       setError(null);
       if (request.path.endsWith("/timeline")) setNote("");
+      if (request.path.endsWith("/crew-groups")) {
+        setCrewTypeId("");
+        setCrewCount("1");
+        setLeadNames("");
+      }
       onUpdated(detail);
       void queryClient.invalidateQueries({ queryKey: ["fiber-incidents", "active-board"] });
+      // Re-read the saved span snapshot after a route mutation so newly-added damage is immediately visible in Details.
+      void queryClient.invalidateQueries({ queryKey: ["fiber-incidents", "detail", incidentId] });
     },
     onError: reason => setError(getApiErrorMessage(reason, "The incident update could not be saved.")),
   });
@@ -59,18 +63,30 @@ export function IncidentManagementPanel({ incidentId, detail, onUpdated }: {
   const selectedRouteId = Number(routeSnapshotId || readyRoutes[0]?.id || 0);
   const routeSplicePoints = detail.routePoints.filter(point => point.routeSnapshotId === selectedRouteId && (point.kind === "SPLICE_POINT" || point.kind === "HANDHOLE"));
 
-  const recordMilestone = (assignmentId: number) => {
-    const time = new Date(milestoneAt);
-    if (!Number.isFinite(time.getTime())) {
-      setError("Enter a valid milestone time.");
-      return;
-    }
+  const recordMilestone = (groupId: number, milestone: string) => {
     update.mutate({
-      path: `/fiber-incidents/${incidentId}/crews/${assignmentId}/milestones`,
-      body: { milestone, milestoneAt: time.toISOString() },
+      path: `/fiber-incidents/${incidentId}/crew-groups/${groupId}/milestones`,
+      body: { milestone },
     });
   };
 
+  const addCrewGroup = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const parsedCount = Number(crewCount);
+    const leads = leadNames.split(/\r?\n/).map(name => name.trim()).filter(Boolean);
+    if (!crewTypeId || !Number.isInteger(parsedCount) || parsedCount < 1 || parsedCount > 500 || !leads.length) {
+      setError("Choose a crew type, enter a count from 1 to 500, and provide at least one lead name.");
+      return;
+    }
+    update.mutate({
+      path: `/fiber-incidents/${incidentId}/crew-groups`,
+      body: { crewTypeId: Number(crewTypeId), crewCount: parsedCount, leadNames: leads },
+    });
+  };
+
+  const availableTypes = companies.data?.flatMap(company => company.crewTypes) ?? [];
+  const assignedTypeIds = new Set(detail.crewGroups.map(group => group.crewTypeId));
+  const unassignedTypes = availableTypes.filter(type => !assignedTypeIds.has(type.id));
   const routeErrors = {
     start: routeStart.trim() ? undefined : "Enter or pick the start station.",
     end: !routeEnd.trim() ? "Enter or pick the end station."
@@ -112,38 +128,38 @@ export function IncidentManagementPanel({ incidentId, detail, onUpdated }: {
       {error && <p role="alert" className="border border-accent-red/40 bg-accent-red/10 px-3 py-2 text-xs text-accent-red">{error}</p>}
 
       <section className="grid gap-2">
-        <h4 className="text-[11px] font-semibold text-fg-secondary">Crew assignments</h4>
-        <div className="flex flex-wrap items-end gap-2">
-          <Field label="Crew identity" className="min-w-60 flex-1">
-            <Select value={selectedCrewId} onChange={event => setSelectedCrewId(event.target.value)}>
-              <option value="">Select a crew</option>
-              {(identities.data ?? []).map(identity => <option key={identity.id} value={identity.id}>
-                {identity.crewName} · {identity.companyName ?? identity.crewType}
-              </option>)}
+        <h4 className="text-[11px] font-semibold text-fg-secondary">Company / crew-type groups</h4>
+        {companies.error && <p role="alert" className="text-[11px] text-accent-red">{getApiErrorMessage(companies.error, "Configured crew types could not be loaded.")}</p>}
+        {detail.crewGroups.map(group => <CrewGroupCard key={group.id} group={group} pending={update.isPending}
+          onSave={(count, leads) => update.mutate({
+            method: "put",
+            path: `/fiber-incidents/${incidentId}/crew-groups/${group.id}`,
+            body: { crewCount: count, leadNames: leads },
+          })}
+          onMilestone={milestone => recordMilestone(group.id, milestone)} />)}
+        {detail.crewGroups.length === 0 && <p className="text-[11px] text-fg-muted">No staffing groups assigned.</p>}
+        <form onSubmit={addCrewGroup} className="grid gap-2 border border-line p-3 sm:grid-cols-[minmax(12rem,1fr)_8rem_1fr_auto] sm:items-end">
+          <Field label="Company / crew type" required>
+            <Select required value={crewTypeId} onChange={event => setCrewTypeId(event.target.value)}>
+              <option value="">Choose a type</option>
+              {(companies.data ?? []).map(company => {
+                const types = company.crewTypes.filter(type => !assignedTypeIds.has(type.id));
+                return types.length ? <optgroup key={company.id} label={company.name}>
+                  {types.map(type => <option key={type.id} value={type.id}>{type.name}</option>)}
+                </optgroup> : null;
+              })}
             </Select>
           </Field>
-          <Button size="sm" disabled={!selectedCrewId || update.isPending} onClick={() => update.mutate({
-            path: `/fiber-incidents/${incidentId}/crews`, body: { crewIdentityId: Number(selectedCrewId) },
-          })}>Assign crew</Button>
-          <Button size="sm" variant="ghost" icon={Plus} onClick={() => setCreatingCrew(true)}>New crew</Button>
-        </div>
-        {creatingCrew && <CrewWizard onClose={() => setCreatingCrew(false)} onCreated={crew => setSelectedCrewId(String(crew.id))} />}
-        {identities.error && <p role="alert" className="text-[11px] text-accent-red">{getApiErrorMessage(identities.error, "Crew identities could not be loaded.")}</p>}
-        {detail.crews.map(crew => <div key={crew.id} className="grid gap-2 border border-line p-3 sm:grid-cols-[1fr_auto_auto] sm:items-end">
-          <p className="text-xs text-fg">{crew.crewName} · {crew.companyName ?? crew.crewType}
-            <span className="block text-[10px] text-fg-muted">{crew.workCompletedAtUtc ? "Completed" : crew.dispatchedAtUtc ? "Deployed" : "Assigned"}</span>
-          </p>
-          <Field label="Milestone">
-            <Select value={milestone} onChange={event => setMilestone(event.target.value)}>
-              <option value="DISPATCHED">Dispatched</option><option value="ON_SITE">On site</option>
-              <option value="WORK_STARTED">Work started</option><option value="WORK_COMPLETED">Work completed</option>
-            </Select>
+          <Field label="Crew count" required>
+            <Input required type="number" min={1} max={500} step={1} value={crewCount} onChange={event => setCrewCount(event.target.value)} />
           </Field>
-          <div className="flex items-end gap-2">
-            <Field label="Milestone time"><Input type="datetime-local" value={milestoneAt} onChange={event => setMilestoneAt(event.target.value)} /></Field>
-            <Button size="sm" disabled={update.isPending} onClick={() => recordMilestone(crew.id)}>Record</Button>
-          </div>
-        </div>)}
+          <Field label="Lead names" required hint="One per line.">
+            <Textarea required rows={2} maxLength={2600} value={leadNames} onChange={event => setLeadNames(event.target.value)} />
+          </Field>
+          <Button size="sm" icon={Plus} type="submit"
+            disabled={update.isPending || !unassignedTypes.length || !leadNames.trim()}>Add group</Button>
+          {companies.data?.length === 0 && <p className="text-[11px] text-fg-muted sm:col-span-4">Configure companies and crew types in the Companies & Crew Types tab first.</p>}
+        </form>
       </section>
 
       <section className="grid gap-2 sm:grid-cols-2">
@@ -181,5 +197,73 @@ export function IncidentManagementPanel({ incidentId, detail, onUpdated }: {
         <div><Button size="sm" type="submit" disabled={!note.trim() || update.isPending}>Add note</Button></div>
       </form>
     </section>
+  );
+}
+
+function CrewGroupCard({ group, pending, onSave, onMilestone }: {
+  group: FiberIncidentCrewGroup;
+  pending: boolean;
+  onSave: (count: number, leads: string[]) => void;
+  onMilestone: (milestone: string) => void;
+}) {
+  const [count, setCount] = useState(String(group.crewCount));
+  const [leadsText, setLeadsText] = useState(group.leadNames.join("\n"));
+  const [milestone, setMilestone] = useState("DISPATCHED");
+  const released = group.releasedAtUtc !== null;
+  useEffect(() => {
+    setCount(String(group.crewCount));
+    setLeadsText(group.leadNames.join("\n"));
+  }, [group.crewCount, group.leadNames]);
+
+  const leads = leadsText.split(/\r?\n/).map(name => name.trim()).filter(Boolean);
+  const parsedCount = Number(count);
+  const canSave = Number.isInteger(parsedCount) && parsedCount >= 1 && parsedCount <= 500
+    && leads.length > 0 && leads.length <= 20 && leads.every(name => name.length <= 128)
+    && !released && (parsedCount !== group.crewCount || leads.join("\n") !== group.leadNames.join("\n"));
+  const timestamps = [
+    group.dispatchedAtUtc && `Dispatched ${formatInChicago(group.dispatchedAtUtc)}`,
+    group.onSiteAtUtc && `On site ${formatInChicago(group.onSiteAtUtc)}`,
+    group.workStartedAtUtc && `Work started ${formatInChicago(group.workStartedAtUtc)}`,
+    group.workCompletedAtUtc && `Work completed ${formatInChicago(group.workCompletedAtUtc)}`,
+    group.releasedAtUtc && `Released ${formatInChicago(group.releasedAtUtc)}`,
+  ].filter(Boolean);
+
+  return (
+    <article className="grid gap-3 border border-line p-3">
+      <header className="flex flex-wrap items-baseline justify-between gap-2">
+        <h5 className="text-xs font-semibold text-fg">{group.companyName} · {group.crewTypeName}</h5>
+        <span className="text-[10px] text-fg-muted">
+          {released ? "Released · no longer deployed" : group.workCompletedAtUtc ? "Work completed" : group.dispatchedAtUtc ? "Deployed" : "Assigned"}
+        </span>
+      </header>
+      <div className="grid gap-2 sm:grid-cols-[8rem_1fr_auto] sm:items-end">
+        <Field label="Crew count">
+          <Input type="number" min={1} max={500} step={1} value={count} disabled={released}
+            onChange={event => setCount(event.target.value)} />
+        </Field>
+        <Field label="Lead names" hint="One per line.">
+          <Textarea rows={2} maxLength={2600} value={leadsText} disabled={released}
+            onChange={event => setLeadsText(event.target.value)} />
+        </Field>
+        <Button size="sm" disabled={pending || !canSave}
+          onClick={() => onSave(parsedCount, leads)}>Save group</Button>
+      </div>
+      {timestamps.length > 0 && <p className="text-[10px] text-fg-muted">{timestamps.join(" · ")}</p>}
+      {!released && (
+        <div className="flex flex-wrap items-end gap-2 border-t border-line pt-2">
+          <Field label="Record milestone">
+            <Select value={milestone} onChange={event => setMilestone(event.target.value)}>
+              <option value="DISPATCHED">Dispatched</option>
+              <option value="ON_SITE">On site</option>
+              <option value="WORK_STARTED">Work started</option>
+              <option value="WORK_COMPLETED">Work completed</option>
+              <option value="RELEASED">Released</option>
+            </Select>
+          </Field>
+          <Button size="sm" disabled={pending} onClick={() => onMilestone(milestone)}>Record now</Button>
+          <span className="text-[10px] text-fg-muted">Timestamp is set automatically. Released is terminal and does not require Work completed.</span>
+        </div>
+      )}
+    </article>
   );
 }
