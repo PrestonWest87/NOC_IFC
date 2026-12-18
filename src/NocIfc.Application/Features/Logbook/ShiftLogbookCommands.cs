@@ -28,7 +28,7 @@ public sealed class ShiftLogbookCommands(
     private const string HistoryGrant = "Tab: Shift Log -> History";
     private const string ManageGrant = "Action: Manage Shift Logs";
     private const int MaxSummaryLogs = 200;
-    private static readonly TimeSpan SummaryTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan SummaryTimeout = TimeSpan.FromMinutes(5);
     private static readonly string[] DefaultSummaryLabels =
         ["Morning Shift", "Afternoon Shift", "Evening Shift", "No Shift Shift"];
     private static readonly string[] OperationalMarkers =
@@ -262,7 +262,7 @@ public sealed class ShiftLogbookCommands(
                 var map = await CompleteSummaryCallAsync(settings, mapPrompt, context, 0.1, maxTokens, timeout.Token);
                 if (!map.Success || string.IsNullOrWhiteSpace(map.Content) || map.Content.Contains("[WARN]", StringComparison.OrdinalIgnoreCase))
                 {
-                    return (null, "LLM summary processing failed; a deterministic source-only summary was generated.");
+                    return (null, SummaryFailureMessage(map.Error));
                 }
                 batchSummaries.Add(map.Content.Trim());
             }
@@ -275,7 +275,7 @@ public sealed class ShiftLogbookCommands(
                 if (!reduced.Success || string.IsNullOrWhiteSpace(reduced.Content)
                     || reduced.Content.Contains("[WARN]", StringComparison.OrdinalIgnoreCase))
                 {
-                    return (null, "LLM summary processing failed; a deterministic source-only summary was generated.");
+                    return (null, SummaryFailureMessage(reduced.Error));
                 }
                 digest = reduced.Content.Trim();
             }
@@ -335,7 +335,7 @@ public sealed class ShiftLogbookCommands(
             if (!final.Success || string.IsNullOrWhiteSpace(final.Content)
                 || final.Content.TrimStart().StartsWith("[WARN]", StringComparison.OrdinalIgnoreCase))
             {
-                return (null, "LLM summary processing failed; a deterministic source-only summary was generated.");
+                return (null, SummaryFailureMessage(final.Error));
             }
             return (final.Content.Trim(), null);
         }
@@ -349,9 +349,14 @@ public sealed class ShiftLogbookCommands(
         }
         catch (Exception)
         {
-            return (null, "LLM summary processing failed; a deterministic source-only summary was generated.");
+            return (null, SummaryFailureMessage());
         }
     }
+
+    private static string SummaryFailureMessage(string? providerError = null) =>
+        string.IsNullOrWhiteSpace(providerError)
+            ? "LLM summary processing failed; a deterministic source-only summary was generated."
+            : $"LLM summary processing failed: {providerError} A deterministic source-only summary was generated.";
 
     private async Task<LlmChatCompletionResult> CompleteSummaryCallAsync(
         LlmProviderSettings settings,

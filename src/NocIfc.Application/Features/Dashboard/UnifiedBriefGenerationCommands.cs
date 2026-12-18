@@ -95,8 +95,8 @@ public sealed class UnifiedBriefGenerationCommands(
         var internalData = FormatInternalExposure(internalSnapshot?.HardwareData, internalSnapshot?.SoftwareData);
         var compiledIntel = $"""
             === MACRO THREAT POSTURE ===
-            Global OSINT Risk Level: {global.UnifiedRisk}
-            Internal Exposure Level: {internalSnapshot?.RiskLevel ?? "NONE"}
+            Global OSINT Risk Level: {ThreatLevelLabel(global.UnifiedRisk)}
+            Internal Exposure Level: {ThreatLevelLabel(internalSnapshot?.RiskLevel)}
 
             === DEEP CYBER OSINT DIGEST (Includes KEVs & Cloud Outages) ===
             {cyberDigest}
@@ -123,6 +123,7 @@ public sealed class UnifiedBriefGenerationCommands(
             3. THREAT LEVEL TERMINOLOGY: Use Low, Guarded, Elevated, High, or Severe. Do NOT use colors to describe threat levels.
             4. EXPAND THE NARRATIVE: Synthesize and group similar threats; explain relevance to continuity, personnel safety, or infrastructure.
             5. WORDING PRECISION — INTERNAL CYBER RISK: Use "continued attention" rather than "immediate attention".
+            6. RISK POSTURE: Use only the qualitative posture labels supplied in the macro summary. Do not generate numeric scores, CIS components, applied scoring settings, or source synchronization diagnostics.
 
             REQUIRED STRUCTURE:
             ## Executive OSINT Summary (BLUF)
@@ -211,10 +212,11 @@ public sealed class UnifiedBriefGenerationCommands(
                 0.1,
                 maxTokens,
                 cancellationToken);
-            if (!string.IsNullOrWhiteSpace(response) && !response.Contains("[WARN]", StringComparison.Ordinal))
-            {
-                summaries.Add(response.Trim());
-            }
+            if (string.IsNullOrWhiteSpace(response)
+                || response.Contains("[WARN]", StringComparison.Ordinal)
+                || DashboardQueries.IsInternalRiskBriefFailureNotice(response))
+                return "[WARN] A map batch failed; the summary is incomplete.";
+            summaries.Add(response.Trim());
         }
 
         if (summaries.Count == 0) return "[WARN] AI batch processing produced no usable summaries.";
@@ -321,5 +323,15 @@ public sealed class UnifiedBriefGenerationCommands(
 
     private static bool IsFailedSummary(string summary) =>
         summary.Contains("[WARN]", StringComparison.Ordinal)
-        || summary.Contains("AI failed to process batch", StringComparison.Ordinal);
+        || DashboardQueries.IsInternalRiskBriefFailureNotice(summary);
+
+    private static string ThreatLevelLabel(string? level) => level?.ToUpperInvariant() switch
+    {
+        "GREEN" or "LOW" => "Low",
+        "BLUE" or "GUARDED" => "Guarded",
+        "YELLOW" or "MEDIUM" or "MODERATE" or "ELEVATED" => "Elevated",
+        "ORANGE" or "HIGH" => "High",
+        "RED" or "CRITICAL" or "SEVERE" => "Severe",
+        _ => "Unavailable",
+    };
 }

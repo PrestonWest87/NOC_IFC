@@ -9,6 +9,10 @@ public interface IExecutiveIntelStore
         DateTime sinceUtc,
         int limit,
         CancellationToken cancellationToken);
+    Task<IReadOnlyList<NocIfc.Domain.Threat.ThreatArticle>> GetRecentIntelArticlesAsync(
+        DateTime sinceUtc,
+        int limit,
+        CancellationToken cancellationToken);
     Task SaveDailyThreatScoreAsync(
         DateTime recordDateUtc,
         int cyberPoints,

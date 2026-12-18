@@ -36,7 +36,9 @@ public sealed class InternalBriefGenerationCommandsTests
         Assert.Contains("Firewall (192.0.2.1) | OS: PAN-OS 11", llm.Calls[0].Messages[1].Content);
         Assert.Contains("Windows Server 2022", llm.Calls[0].Messages[1].Content);
         Assert.Contains("Total Assets Monitored: 2", llm.Calls[1].Messages[0].Content);
-        Assert.Contains("Internal CIS Risk Level: HIGH (Score: 75)", llm.Calls[1].Messages[0].Content);
+        Assert.Contains("Internal risk posture: High", llm.Calls[1].Messages[0].Content);
+        Assert.DoesNotContain("Internal CIS Risk Level:", llm.Calls[1].Messages[0].Content);
+        Assert.DoesNotContain("Score: 75", llm.Calls[1].Messages[0].Content);
         Assert.Equal(2, llm.Calls.Count);
         Assert.Equal("complete", progress[^1].Stage);
         Assert.Equal(100, progress[^1].Percent);

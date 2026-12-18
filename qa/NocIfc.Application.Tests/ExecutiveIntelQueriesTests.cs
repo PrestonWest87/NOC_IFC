@@ -124,6 +124,10 @@ public sealed class ExecutiveIntelQueriesTests
             DateTime sinceUtc, int limit, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ThreatArticle>>([]);
 
+        public Task<IReadOnlyList<ThreatArticle>> GetRecentIntelArticlesAsync(
+            DateTime sinceUtc, int limit, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ThreatArticle>>([]);
+
         public Task SaveDailyThreatScoreAsync(
             DateTime recordDateUtc,
             int cyberPoints,

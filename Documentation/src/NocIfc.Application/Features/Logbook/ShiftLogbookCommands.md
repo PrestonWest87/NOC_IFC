@@ -12,7 +12,7 @@ Non-administrators see only their role; without History tab access they are rest
 
 ## Summary flow
 
-Shift/full-day/week summaries query at most 200 entries. Full-day/week requests exclude generated summaries. LLM input is marked untrusted, each log is truncated for context, all map/reduce calls must succeed, and incomplete/failure output falls back to a deterministic source-only summary. A 30-second timeout bounds LLM work; `autoAppend` writes the final summary with generator attribution.
+Shift/full-day/week summaries query at most 200 entries. Full-day/week requests exclude generated summaries. LLM input is marked untrusted, each log is truncated for context, all map/reduce calls must succeed, and incomplete/failure output falls back to a deterministic source-only summary. A five-minute total timeout bounds LLM work; sanitized provider errors are added to the fallback notice when available. `autoAppend` writes the final summary with generator attribution.
 
 ## Delete/restore
 

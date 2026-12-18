@@ -204,7 +204,7 @@ function HandoffPanel({ isAdmin }: { isAdmin: boolean }) {
         )}
         <p className="text-[11px] text-fg-muted">
           {scope === "shift" ? `Today's ${shift.toLowerCase()} entries.` : scope === "fullday" ? "All of today's entries, without earlier reports." : "The last seven days, without earlier reports."}
-          {" "}AI generation can take up to 30 seconds.
+          {" "}AI generation can take up to 5 minutes for large summaries.
         </p>
         <Button variant="primary" icon={Sparkles} loading={generate.isPending} onClick={() => generate.mutate()}>
           {generate.isPending ? "Generating…" : "Generate and add to log"}

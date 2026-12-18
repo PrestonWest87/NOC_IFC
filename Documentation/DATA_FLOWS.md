@@ -30,7 +30,7 @@ The API reads unresolved alerts and site metadata through `AiopsDashboardQueries
 
 ## Scoring, reports, and LLM work
 
-Global Risk combines article categories, CISA, crime, warning counts, history, and configured scoring overrides, then persists daily scores. Internal Risk correlates hardware/software inventory with recent articles and CISA, serializes annotated asset data, and saves a snapshot. Unified, Global, Internal, Daily Fusion, custom, and handoff reports call the configured provider-aware LLM client with bounded inputs and token budgets; incomplete map/reduce responses are rejected instead of replacing the last successful brief.
+Global Risk combines article categories, CISA, crime, warning counts, history, and configured scoring overrides, then persists daily scores. Internal Risk correlates hardware/software inventory with recent articles and CISA, serializes annotated asset data, and saves a snapshot. The Global Threat Brief separately reads up to 500 recent RSS/OSINT records without an application score/status filter, plus bounded CISA, cloud, regional-hazard, and 10-mile/24-hour crime inputs; fixed sections and scope-limited no-data language are validated before save. Internal and Unified Brief prompts use qualitative risk labels rather than CIS scoring diagnostics. All map batches must succeed for Global, Internal, and Unified briefs; incomplete output leaves the previous successful brief unchanged. Handoff summaries allow up to five minutes for bounded map/reduce work and otherwise return a source-only fallback with sanitized provider details when available.
 
 ## Operational Email and backups
 
