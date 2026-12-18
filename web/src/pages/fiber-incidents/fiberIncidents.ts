@@ -94,9 +94,6 @@ export interface IncidentCrewType {
   companyId: number;
   companyName: string;
   name: string;
-  leadName: string | null;
-  phone: string | null;
-  email: string | null;
   createdAtUtc: string;
   createdBy: number | null;
   updatedAtUtc: string;
@@ -111,6 +108,9 @@ export interface FiberIncidentCrewGroup {
   crewTypeName: string;
   crewCount: number;
   leadNames: string[];
+  leadName: string | null;
+  phone: string | null;
+  email: string | null;
   dispatchedAtUtc: string | null;
   onSiteAtUtc: string | null;
   workStartedAtUtc: string | null;
@@ -245,6 +245,9 @@ export interface CreateFiberIncidentInput {
     crewTypeId: number;
     crewCount: number;
     leadNames: string[];
+    leadName: string | null;
+    phone: string | null;
+    email: string | null;
   }[];
 }
 

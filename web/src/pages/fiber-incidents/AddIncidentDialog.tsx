@@ -9,11 +9,16 @@ import { getApiErrorMessage } from "../../utils/api";
 import api from "../../utils/api";
 import { COMPANIES_KEY, type CreateFiberIncidentInput, type FiberIncident, type FiberIncidentDetailResponse, type IncidentCompany, type NetworkOrderCircuit } from "./fiberIncidents";
 import { FiberRouteEndpointPicker, type FiberRouteCheck } from "./FiberRouteEndpointPicker";
+import { CONTACT_FIELD_LIMITS } from "../../utils/contactValidation";
+import { readFieldValidation, validateCrewContact, type CrewContactField } from "./crewContactValidation";
 
 interface CrewGroupForm {
   crewTypeId: string;
   crewCount: string;
   leadNames: string;
+  leadName: string;
+  phone: string;
+  email: string;
 }
 
 interface IncidentForm {
@@ -70,6 +75,14 @@ function stepErrors(step: number, form: IncidentForm, groups: CrewGroupForm[], r
       } else if (new Set(leads.map(name => name.toLocaleLowerCase())).size !== leads.length) {
         errors[`group.${index}.leadNames`] = "Lead names must not contain duplicates.";
       }
+      const contactErrors = validateCrewContact({
+        leadName: group.leadName,
+        phone: group.phone,
+        email: group.email,
+      });
+      for (const [field, message] of Object.entries(contactErrors)) {
+        if (message) errors[`group.${index}.${field}`] = message;
+      }
     });
     if (new Set(typeIds).size !== typeIds.length) errors.groups = "A company/crew-type group can be added only once.";
   }
@@ -97,6 +110,7 @@ export function AddIncidentDialog({ open, onClose, onCreated }: {
 }) {
   const [form, setForm] = useState(emptyForm);
   const [groups, setGroups] = useState<CrewGroupForm[]>([]);
+  const [serverGroupErrors, setServerGroupErrors] = useState<Errors>({});
   const [error, setError] = useState<string | null>(null);
   const [index, setIndex] = useState(0);
   // Errors show once Next has been pressed on the current step, then update as fields are fixed.
@@ -119,6 +133,19 @@ export function AddIncidentDialog({ open, onClose, onCreated }: {
     mutationFn: (input: CreateFiberIncidentInput) => api.post<FiberIncidentDetailResponse>("/fiber-incidents", input).then(response => response.data.incident),
     onSuccess: incident => { onCreated(incident); onClose(); },
     onError: reason => {
+      const fieldProblem = readFieldValidation(reason);
+      const groupErrors: Errors = {};
+      for (const field of fieldProblem?.fields ?? []) {
+        const match = /^initialCrewGroups\[(\d+)\]\.(leadName|phone|email)$/.exec(field);
+        if (match && fieldProblem) groupErrors[`group.${match[1]}.${match[2] as CrewContactField}`] = fieldProblem.message;
+      }
+      if (Object.keys(groupErrors).length) {
+        setServerGroupErrors(groupErrors);
+        setIndex(3);
+        setAttemptedStep(3);
+        setError(null);
+        return;
+      }
       const message = getApiErrorMessage(reason, "The incident could not be created.");
       // Route rejections belong to the endpoints step, so take the operator back there.
       if (/station ID|GlobalID|route/i.test(message)) setIndex(0);
@@ -126,7 +153,9 @@ export function AddIncidentDialog({ open, onClose, onCreated }: {
     },
   });
 
-  const errors = attemptedStep === index ? stepErrors(index, form, groups, routeCheck) : {};
+  const errors = attemptedStep === index
+    ? { ...stepErrors(index, form, groups, routeCheck), ...serverGroupErrors }
+    : {};
   const goTo = (step: number) => { setError(null); setAttemptedStep(null); setIndex(step); };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -153,18 +182,23 @@ export function AddIncidentDialog({ open, onClose, onCreated }: {
       onSiteContactPhone: form.onSiteContactPhone || null,
       onSiteContactEmail: form.onSiteContactEmail || null,
       circuitIds: form.circuitIds,
-       initialCrewGroups: groups.map(group => ({
-         crewTypeId: Number(group.crewTypeId),
-         crewCount: Number(group.crewCount),
-         leadNames: group.leadNames.split(/\r?\n/).map(name => name.trim()).filter(Boolean),
-       })),
+      initialCrewGroups: groups.map(group => ({
+        crewTypeId: Number(group.crewTypeId),
+        crewCount: Number(group.crewCount),
+        leadNames: group.leadNames.split(/\r?\n/).map(name => name.trim()).filter(Boolean),
+        leadName: group.leadName.trim() || null,
+        phone: group.phone.trim() || null,
+        email: group.email.trim() || null,
+      })),
     });
   };
 
   const setField = <K extends keyof IncidentForm,>(field: K, value: IncidentForm[K]) =>
     setForm(current => ({ ...current, [field]: value }));
-  const setGroup = <K extends keyof CrewGroupForm,>(groupIndex: number, field: K, value: CrewGroupForm[K]) =>
+  const setGroup = <K extends keyof CrewGroupForm,>(groupIndex: number, field: K, value: CrewGroupForm[K]) => {
+    setServerGroupErrors({});
     setGroups(current => current.map((group, position) => position === groupIndex ? { ...group, [field]: value } : group));
+  };
 
   const selectedOrders = (orders.data ?? []).filter(order => form.circuitIds.includes(order.id));
   const crewTypes = companies.data?.flatMap(company => company.crewTypes) ?? [];
@@ -242,7 +276,12 @@ export function AddIncidentDialog({ open, onClose, onCreated }: {
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-xs font-semibold text-fg">Initial company / crew-type groups <span className="font-normal text-fg-muted">(optional)</span></h2>
               <Button size="sm" icon={Plus} disabled={!crewTypes.length}
-                onClick={() => setGroups(current => [...current, { crewTypeId: "", crewCount: "1", leadNames: "" }])}>Add group</Button>
+                onClick={() => {
+                  setServerGroupErrors({});
+                  setGroups(current => [...current, {
+                    crewTypeId: "", crewCount: "1", leadNames: "", leadName: "", phone: "", email: "",
+                  }]);
+                }}>Add group</Button>
             </div>
             {companies.isLoading && <p role="status" className="text-[11px] text-fg-muted">Loading configured crew types…</p>}
             {companies.error && <p role="alert" className="text-[11px] text-accent-red">{getApiErrorMessage(companies.error, "Configured crew types could not be loaded.")}</p>}
@@ -269,8 +308,23 @@ export function AddIncidentDialog({ open, onClose, onCreated }: {
                   <Textarea required rows={2} maxLength={2600} value={group.leadNames}
                     onChange={event => setGroup(position, "leadNames", event.target.value)} />
                 </Field>
+                <Field label="Lead name" error={errors[`group.${position}.leadName`]}>
+                  <Input maxLength={CONTACT_FIELD_LIMITS.name} value={group.leadName}
+                    onChange={event => setGroup(position, "leadName", event.target.value)} />
+                </Field>
+                <Field label="Lead phone" hint="Provide a phone number or email address." error={errors[`group.${position}.phone`]}>
+                  <Input type="tel" maxLength={CONTACT_FIELD_LIMITS.phone} autoComplete="tel" value={group.phone}
+                    onChange={event => setGroup(position, "phone", event.target.value)} />
+                </Field>
+                <Field label="Lead email" error={errors[`group.${position}.email`]}>
+                  <Input type="email" maxLength={CONTACT_FIELD_LIMITS.email} autoComplete="email" value={group.email}
+                    onChange={event => setGroup(position, "email", event.target.value)} />
+                </Field>
                 <div className="sm:col-span-2">
-                  <Button variant="ghost" size="sm" icon={Trash2} onClick={() => setGroups(current => current.filter((_, other) => other !== position))}>Remove group</Button>
+                  <Button variant="ghost" size="sm" icon={Trash2} onClick={() => {
+                    setServerGroupErrors({});
+                    setGroups(current => current.filter((_, other) => other !== position));
+                  }}>Remove group</Button>
                 </div>
               </div>
             ))}
@@ -295,7 +349,11 @@ export function AddIncidentDialog({ open, onClose, onCreated }: {
             </ReviewItem>
             <ReviewItem title="Initial staffing">
               {groups.length
-                ? groups.map((group, position) => <p key={position}>{groupName(group)} · {group.crewCount} {Number(group.crewCount) === 1 ? "crew" : "crews"} · leads: {group.leadNames.split(/\r?\n/).map(name => name.trim()).filter(Boolean).join(", ")}</p>)
+                ? groups.map((group, position) => <p key={position}>
+                    {groupName(group)} · {group.crewCount} {Number(group.crewCount) === 1 ? "crew" : "crews"}
+                    · leads: {group.leadNames.split(/\r?\n/).map(name => name.trim()).filter(Boolean).join(", ")}
+                    · lead contact: {[group.leadName, group.phone, group.email].filter(Boolean).join(" · ")}
+                  </p>)
                 : <p>None</p>}
             </ReviewItem>
           </dl>

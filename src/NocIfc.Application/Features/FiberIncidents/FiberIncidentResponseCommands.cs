@@ -1,5 +1,4 @@
 using NocIfc.Application.Abstractions.FiberIncidents;
-using NocIfc.Application.Features.Settings;
 using NocIfc.Domain.FiberIncidents;
 using NocIfc.Domain.Identity;
 
@@ -7,11 +6,7 @@ namespace NocIfc.Application.Features.FiberIncidents;
 
 public sealed record IncidentCompanyInput(string? Name);
 
-public sealed record IncidentCrewTypeInput(
-    string? Name,
-    string? LeadName = null,
-    string? Phone = null,
-    string? Email = null);
+public sealed record IncidentCrewTypeInput(string? Name);
 
 public sealed class IncidentCrewTypeValidationException(IReadOnlyList<string> fields, string message)
     : ArgumentException(message)
@@ -22,11 +17,17 @@ public sealed class IncidentCrewTypeValidationException(IReadOnlyList<string> fi
 public sealed record IncidentCrewGroupInput(
     int? CrewTypeId,
     int? CrewCount,
-    IReadOnlyList<string?>? LeadNames);
+    IReadOnlyList<string?>? LeadNames,
+    string? LeadName = null,
+    string? Phone = null,
+    string? Email = null);
 
 public sealed record UpdateIncidentCrewGroupInput(
     int? CrewCount,
-    IReadOnlyList<string?>? LeadNames);
+    IReadOnlyList<string?>? LeadNames,
+    string? LeadName = null,
+    string? Phone = null,
+    string? Email = null);
 
 public sealed class FiberIncidentUnavailableException(string errorCode)
     : Exception("The fiber network data source is not currently available.")
@@ -91,8 +92,7 @@ public sealed class FiberIncidentResponseCommands(
         input = NormalizeCrewTypeInput(input);
         var now = DateTime.UtcNow;
         return await incidents.CreateCrewTypeAsync(
-            new IncidentCrewType(0, companyId, "", input.Name!, now, actor.Id, now, actor.Id,
-                input.LeadName, input.Phone, input.Email), actor, cancellationToken);
+            new IncidentCrewType(0, companyId, "", input.Name!, now, actor.Id, now, actor.Id), actor, cancellationToken);
     }
 
     public async Task<IncidentCrewType> UpdateCrewTypeAsync(
@@ -111,9 +111,6 @@ public sealed class FiberIncidentResponseCommands(
         return await incidents.UpdateCrewTypeAsync(existing with
         {
             Name = input.Name!,
-            LeadName = input.LeadName,
-            Phone = input.Phone,
-            Email = input.Email,
             UpdatedAtUtc = DateTime.UtcNow,
             UpdatedBy = actor.Id,
         }, actor, cancellationToken);
@@ -143,15 +140,16 @@ public sealed class FiberIncidentResponseCommands(
             : throw new ArgumentException("crewTypeId must be a positive integer.");
         var crewCount = FiberIncidentStaffingRules.CrewCount(input.CrewCount);
         var leadNames = FiberIncidentStaffingRules.LeadNames(input.LeadNames);
+        var contact = FiberIncidentStaffingRules.LeadContact(input.LeadName, input.Phone, input.Email);
         if (!(await incidents.GetCrewTypesAsync(cancellationToken)).Any(type => type.Id == crewTypeId))
         {
             throw new KeyNotFoundException("Crew type not found.");
         }
-        return await incidents.AssignCrewGroupAsync(incidentId, crewTypeId,
-            crewCount, leadNames, actor, cancellationToken);
+        return await incidents.AssignCrewGroupAsync(incidentId, crewTypeId, crewCount, leadNames,
+            contact.LeadName, contact.Phone, contact.Email, actor, cancellationToken);
     }
 
-    public Task<FiberIncidentDetail> UpdateCrewGroupAsync(
+    public async Task<FiberIncidentDetail> UpdateCrewGroupAsync(
         int incidentId,
         int crewGroupId,
         UpdateIncidentCrewGroupInput input,
@@ -160,9 +158,11 @@ public sealed class FiberIncidentResponseCommands(
     {
         Positive(incidentId, "incidentId");
         Positive(crewGroupId, "crewGroupId");
-        return incidents.UpdateCrewGroupAsync(incidentId, crewGroupId,
-            FiberIncidentStaffingRules.CrewCount(input.CrewCount), FiberIncidentStaffingRules.LeadNames(input.LeadNames),
-            actor, cancellationToken);
+        var crewCount = FiberIncidentStaffingRules.CrewCount(input.CrewCount);
+        var leadNames = FiberIncidentStaffingRules.LeadNames(input.LeadNames);
+        var contact = FiberIncidentStaffingRules.LeadContact(input.LeadName, input.Phone, input.Email);
+        return await incidents.UpdateCrewGroupAsync(incidentId, crewGroupId, crewCount, leadNames,
+            contact.LeadName, contact.Phone, contact.Email, actor, cancellationToken);
     }
 
     public Task<FiberIncidentDetail> RecordCrewGroupMilestoneAsync(
@@ -254,16 +254,7 @@ public sealed class FiberIncidentResponseCommands(
 
     private static IncidentCrewTypeInput NormalizeCrewTypeInput(IncidentCrewTypeInput input)
     {
-        var name = NormalizeRequiredCrewTypeName(input.Name);
-        var leadName = NormalizeCrewTypeOptional("name", "leadName", input.LeadName);
-        var phone = NormalizeCrewTypeOptional("phone", "phone", input.Phone);
-        var email = NormalizeCrewTypeOptional("email", "email", input.Email);
-        if (phone is null && email is null)
-        {
-            throw new IncidentCrewTypeValidationException(
-                ["phone", "email"], "Enter at least a phone number or an email address.");
-        }
-        return new IncidentCrewTypeInput(name, leadName, phone, email);
+        return new IncidentCrewTypeInput(NormalizeRequiredCrewTypeName(input.Name));
     }
 
     private static string NormalizeRequiredCrewTypeName(string? value)
@@ -275,18 +266,6 @@ public sealed class FiberIncidentResponseCommands(
         catch (ArgumentException exception)
         {
             throw new IncidentCrewTypeValidationException(["name"], exception.Message);
-        }
-    }
-
-    private static string? NormalizeCrewTypeOptional(string ruleField, string inputField, string? value)
-    {
-        try
-        {
-            return SiteContactRules.NormalizeOptional(ruleField, value);
-        }
-        catch (ArgumentException exception)
-        {
-            throw new IncidentCrewTypeValidationException([inputField], exception.Message);
         }
     }
 

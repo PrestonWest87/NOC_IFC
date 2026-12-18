@@ -98,6 +98,9 @@ export function IncidentDetailDialog({ incidentId, onClose }: { incidentId: numb
                     : detail.data.crewGroups.map(group => <p key={group.id} className="text-[11px] text-fg-secondary">
                         {group.companyName} · {group.crewTypeName}: {group.crewCount} {group.crewCount === 1 ? "crew" : "crews"}
                         <span className="block text-[10px] text-fg-muted">Leads: {group.leadNames.join(", ")}</span>
+                        {(group.leadName || group.phone || group.email) && <span className="block text-[10px] text-fg-muted">
+                          Lead contact: {[group.leadName, group.phone, group.email].filter(Boolean).join(" · ")}
+                        </span>}
                         <span className="block text-[10px] text-fg-muted">{[
                           group.dispatchedAtUtc && `Dispatched ${formatInChicago(group.dispatchedAtUtc)}`,
                           group.onSiteAtUtc && `On site ${formatInChicago(group.onSiteAtUtc)}`,

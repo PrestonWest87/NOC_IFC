@@ -64,8 +64,9 @@ public sealed partial class SqliteFiberIncidentStore(SqliteConnectionFactory con
         var crewGroups = await ReadRowsAsync(connection, null, 0,
             """
             SELECT g.id, g.incident_id, g.crew_type_id, g.company_name_snapshot, g.crew_type_name_snapshot,
-                   g.crew_count, g.lead_names_json, g.dispatched_at_utc, g.on_site_at_utc, g.work_started_at_utc,
-                   g.work_completed_at_utc, g.released_at_utc, g.created_at_utc, g.created_by, g.updated_at_utc, g.updated_by
+                   g.crew_count, g.lead_names_json, g.lead_name, g.phone, g.email, g.dispatched_at_utc, g.on_site_at_utc,
+                   g.work_started_at_utc, g.work_completed_at_utc, g.released_at_utc, g.created_at_utc, g.created_by,
+                   g.updated_at_utc, g.updated_by
             FROM fiber_incident_crew_groups AS g
             JOIN fiber_incidents AS i ON i.id = g.incident_id
             WHERE i.status = 'ACTIVE'
@@ -153,7 +154,7 @@ public sealed partial class SqliteFiberIncidentStore(SqliteConnectionFactory con
         foreach (var crewGroup in initialCrewGroups)
         {
             await InsertCrewGroupAsync(connection, transaction, incidentId, crewGroup.CrewTypeId, crewGroup.CrewCount,
-                crewGroup.LeadNames, actor, crewGroup.CreatedAtUtc, cancellationToken);
+                crewGroup.LeadNames, crewGroup.LeadName, crewGroup.Phone, crewGroup.Email, actor, crewGroup.CreatedAtUtc, cancellationToken);
         }
 
         var storedRoute = initialRoute with
@@ -416,7 +417,7 @@ public sealed partial class SqliteFiberIncidentStore(SqliteConnectionFactory con
             reader => new IncidentRoutePoint(reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2), reader.GetString(3), reader.GetString(4),
                 reader.GetString(5), ReadNullableString(reader, 6), ReadNullableInt(reader, 7), reader.GetString(8), ReadNullableString(reader, 9)), cancellationToken);
         var crewGroups = await ReadRowsAsync(connection, transaction, incidentId,
-            "SELECT id, incident_id, crew_type_id, company_name_snapshot, crew_type_name_snapshot, crew_count, lead_names_json, dispatched_at_utc, on_site_at_utc, work_started_at_utc, work_completed_at_utc, released_at_utc, created_at_utc, created_by, updated_at_utc, updated_by FROM fiber_incident_crew_groups WHERE incident_id = $id ORDER BY id",
+            "SELECT id, incident_id, crew_type_id, company_name_snapshot, crew_type_name_snapshot, crew_count, lead_names_json, lead_name, phone, email, dispatched_at_utc, on_site_at_utc, work_started_at_utc, work_completed_at_utc, released_at_utc, created_at_utc, created_by, updated_at_utc, updated_by FROM fiber_incident_crew_groups WHERE incident_id = $id ORDER BY id",
             ReadCrewGroup, cancellationToken);
         var timeline = await ReadRowsAsync(connection, transaction, incidentId,
             "SELECT id, incident_id, event_type, body, event_at_utc, recorded_at_utc, actor_user_id, actor_display_name, crew_assignment_id, section_id, communication_id, route_snapshot_id, range_start_splice_id, range_end_splice_id FROM fiber_incident_timeline WHERE incident_id = $id ORDER BY event_at_utc, id",
@@ -439,15 +440,18 @@ public sealed partial class SqliteFiberIncidentStore(SqliteConnectionFactory con
             reader.GetString(4),
             reader.GetInt32(5),
             leads,
-            ReadNullableDate(reader, 7),
-            ReadNullableDate(reader, 8),
-            ReadNullableDate(reader, 9),
             ReadNullableDate(reader, 10),
             ReadNullableDate(reader, 11),
-            ParseDate(reader.GetString(12)),
-            ReadNullableInt(reader, 13),
-            ParseDate(reader.GetString(14)),
-            ReadNullableInt(reader, 15));
+            ReadNullableDate(reader, 12),
+            ReadNullableDate(reader, 13),
+            ReadNullableDate(reader, 14),
+            ParseDate(reader.GetString(15)),
+            ReadNullableInt(reader, 16),
+            ParseDate(reader.GetString(17)),
+            ReadNullableInt(reader, 18),
+            ReadNullableString(reader, 7),
+            ReadNullableString(reader, 8),
+            ReadNullableString(reader, 9));
     }
 
     private static async Task<IReadOnlyList<T>> ReadRowsAsync<T>(

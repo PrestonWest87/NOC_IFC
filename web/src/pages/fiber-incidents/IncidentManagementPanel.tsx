@@ -8,6 +8,15 @@ import { Plus } from "lucide-react";
 import { FiberRouteEndpointPicker, type FiberRouteCheck } from "./FiberRouteEndpointPicker";
 import { COMPANIES_KEY, type FiberIncidentCrewGroup, type FiberIncidentDetailResponse, type IncidentCompany } from "./fiberIncidents";
 import { formatInChicago } from "../../utils/timezone";
+import { CONTACT_FIELD_LIMITS } from "../../utils/contactValidation";
+import {
+  hasCrewContactErrors,
+  readFieldValidation,
+  validateCrewContact,
+  type CrewContactErrors,
+  type CrewContactField,
+  type CrewContactValues,
+} from "./crewContactValidation";
 
 interface UpdateRequest {
   path: string;
@@ -24,6 +33,10 @@ export function IncidentManagementPanel({ incidentId, detail }: {
   const [crewTypeId, setCrewTypeId] = useState("");
   const [crewCount, setCrewCount] = useState("1");
   const [leadNames, setLeadNames] = useState("");
+  const [leadContact, setLeadContact] = useState<CrewContactValues>({ leadName: "", phone: "", email: "" });
+  const [newContactAttempted, setNewContactAttempted] = useState(false);
+  const [newContactErrors, setNewContactErrors] = useState<CrewContactErrors>({});
+  const [crewGroupContactErrors, setCrewGroupContactErrors] = useState<Record<number, CrewContactErrors>>({});
   const [routeStart, setRouteStart] = useState("");
   const [routeEnd, setRouteEnd] = useState("");
   const [routeSnapshotId, setRouteSnapshotId] = useState("");
@@ -55,6 +68,14 @@ export function IncidentManagementPanel({ incidentId, detail }: {
         setCrewTypeId("");
         setCrewCount("1");
         setLeadNames("");
+        setLeadContact({ leadName: "", phone: "", email: "" });
+        setNewContactAttempted(false);
+        setNewContactErrors({});
+        setCrewGroupContactErrors({});
+      }
+      const groupMatch = /\/crew-groups\/(\d+)$/.exec(request.path);
+      if (groupMatch) {
+        setCrewGroupContactErrors(current => ({ ...current, [Number(groupMatch[1])]: {} }));
       }
       queryClient.setQueryData(detailKey, updated);
       await Promise.all([
@@ -63,7 +84,28 @@ export function IncidentManagementPanel({ incidentId, detail }: {
         queryClient.invalidateQueries({ queryKey: detailKey, exact: true, refetchType: "active" }),
       ]);
     },
-    onError: reason => setError(getApiErrorMessage(reason, "The incident update could not be saved.")),
+    onError: (reason, request) => {
+      const fieldProblem = readFieldValidation(reason);
+      if (fieldProblem) {
+        const contactErrors: CrewContactErrors = {};
+        for (const field of fieldProblem.fields) {
+          if (field === "leadName" || field === "phone" || field === "email") contactErrors[field] = fieldProblem.message;
+        }
+        if (hasCrewContactErrors(contactErrors) && request.path.endsWith("/crew-groups")) {
+          setNewContactAttempted(true);
+          setNewContactErrors(contactErrors);
+          setError(null);
+          return;
+        }
+        const groupMatch = /\/crew-groups\/(\d+)$/.exec(request.path);
+        if (hasCrewContactErrors(contactErrors) && groupMatch) {
+          setCrewGroupContactErrors(current => ({ ...current, [Number(groupMatch[1])]: contactErrors }));
+          setError(null);
+          return;
+        }
+      }
+      setError(getApiErrorMessage(reason, "The incident update could not be saved."));
+    },
   });
   const readyRoutes = detail.routeSnapshots.filter(route => route.routeState === "READY");
   const selectedRouteId = Number(routeSnapshotId || readyRoutes[0]?.id || 0);
@@ -78,16 +120,34 @@ export function IncidentManagementPanel({ incidentId, detail }: {
 
   const addCrewGroup = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setError(null);
     const parsedCount = Number(crewCount);
     const leads = leadNames.split(/\r?\n/).map(name => name.trim()).filter(Boolean);
     if (!crewTypeId || !Number.isInteger(parsedCount) || parsedCount < 1 || parsedCount > 500 || !leads.length) {
       setError("Choose a crew type, enter a count from 1 to 500, and provide at least one lead name.");
       return;
     }
+    setNewContactAttempted(true);
+    const contactErrors = validateCrewContact(leadContact);
+    setNewContactErrors(contactErrors);
+    if (hasCrewContactErrors(contactErrors)) return;
     update.mutate({
       path: `/fiber-incidents/${incidentId}/crew-groups`,
-      body: { crewTypeId: Number(crewTypeId), crewCount: parsedCount, leadNames: leads },
+      body: {
+        crewTypeId: Number(crewTypeId),
+        crewCount: parsedCount,
+        leadNames: leads,
+        leadName: leadContact.leadName.trim() || null,
+        phone: leadContact.phone.trim() || null,
+        email: leadContact.email.trim() || null,
+      },
     });
+  };
+
+  const setNewLeadContact = (field: CrewContactField, value: string) => {
+    const next = { ...leadContact, [field]: value };
+    setLeadContact(next);
+    if (newContactAttempted) setNewContactErrors(validateCrewContact(next));
   };
 
   const availableTypes = companies.data?.flatMap(company => company.crewTypes) ?? [];
@@ -137,14 +197,21 @@ export function IncidentManagementPanel({ incidentId, detail }: {
         <h4 className="text-[11px] font-semibold text-fg-secondary">Company / crew-type groups</h4>
         {companies.error && <p role="alert" className="text-[11px] text-accent-red">{getApiErrorMessage(companies.error, "Configured crew types could not be loaded.")}</p>}
         {detail.crewGroups.map(group => <CrewGroupCard key={group.id} group={group} pending={update.isPending}
-          onSave={(count, leads) => update.mutate({
+          serverErrors={crewGroupContactErrors[group.id] ?? {}}
+          onSave={(count, leads, contact) => update.mutate({
             method: "put",
             path: `/fiber-incidents/${incidentId}/crew-groups/${group.id}`,
-            body: { crewCount: count, leadNames: leads },
+            body: {
+              crewCount: count,
+              leadNames: leads,
+              leadName: contact.leadName.trim() || null,
+              phone: contact.phone.trim() || null,
+              email: contact.email.trim() || null,
+            },
           })}
           onMilestone={milestone => recordMilestone(group.id, milestone)} />)}
         {detail.crewGroups.length === 0 && <p className="text-[11px] text-fg-muted">No staffing groups assigned.</p>}
-        <form onSubmit={addCrewGroup} className="grid gap-2 border border-line p-3 sm:grid-cols-[minmax(12rem,1fr)_8rem_1fr_auto] sm:items-end">
+        <form onSubmit={addCrewGroup} noValidate className="grid gap-2 border border-line p-3 sm:grid-cols-2 xl:grid-cols-4">
           <Field label="Company / crew type" required>
             <Select required value={crewTypeId} onChange={event => setCrewTypeId(event.target.value)}>
               <option value="">Choose a type</option>
@@ -162,9 +229,24 @@ export function IncidentManagementPanel({ incidentId, detail }: {
           <Field label="Lead names" required hint="One per line.">
             <Textarea required rows={2} maxLength={2600} value={leadNames} onChange={event => setLeadNames(event.target.value)} />
           </Field>
-          <Button size="sm" icon={Plus} type="submit"
-            disabled={update.isPending || !unassignedTypes.length || !leadNames.trim()}>Add group</Button>
-          {companies.data?.length === 0 && <p className="text-[11px] text-fg-muted sm:col-span-4">Configure companies and crew types in the Companies & Crew Types tab first.</p>}
+          <Field label="Lead name" error={newContactAttempted ? newContactErrors.leadName : undefined}>
+            <Input maxLength={CONTACT_FIELD_LIMITS.name} value={leadContact.leadName}
+              onChange={event => setNewLeadContact("leadName", event.target.value)} />
+          </Field>
+          <Field label="Lead phone" hint="Provide a phone number or email address."
+            error={newContactAttempted ? newContactErrors.phone : undefined}>
+            <Input type="tel" maxLength={CONTACT_FIELD_LIMITS.phone} autoComplete="tel" value={leadContact.phone}
+              onChange={event => setNewLeadContact("phone", event.target.value)} />
+          </Field>
+          <Field label="Lead email" error={newContactAttempted ? newContactErrors.email : undefined}>
+            <Input type="email" maxLength={CONTACT_FIELD_LIMITS.email} autoComplete="email" value={leadContact.email}
+              onChange={event => setNewLeadContact("email", event.target.value)} />
+          </Field>
+          <div className="flex items-end">
+            <Button size="sm" icon={Plus} type="submit"
+              disabled={update.isPending || !unassignedTypes.length}>Add group</Button>
+          </div>
+          {companies.data?.length === 0 && <p className="text-[11px] text-fg-muted sm:col-span-2 xl:col-span-4">Configure companies and crew types in the Companies & Crew Types tab first.</p>}
         </form>
       </section>
 
@@ -206,26 +288,51 @@ export function IncidentManagementPanel({ incidentId, detail }: {
   );
 }
 
-function CrewGroupCard({ group, pending, onSave, onMilestone }: {
+function CrewGroupCard({ group, pending, serverErrors, onSave, onMilestone }: {
   group: FiberIncidentCrewGroup;
   pending: boolean;
-  onSave: (count: number, leads: string[]) => void;
+  serverErrors: CrewContactErrors;
+  onSave: (count: number, leads: string[], contact: CrewContactValues) => void;
   onMilestone: (milestone: string) => void;
 }) {
   const [count, setCount] = useState(String(group.crewCount));
   const [leadsText, setLeadsText] = useState(group.leadNames.join("\n"));
+  const [contact, setContact] = useState<CrewContactValues>({
+    leadName: group.leadName ?? "",
+    phone: group.phone ?? "",
+    email: group.email ?? "",
+  });
+  const [contactAttempted, setContactAttempted] = useState(false);
   const [milestone, setMilestone] = useState("DISPATCHED");
   const released = group.releasedAtUtc !== null;
   useEffect(() => {
     setCount(String(group.crewCount));
     setLeadsText(group.leadNames.join("\n"));
-  }, [group.crewCount, group.leadNames]);
+    setContact({
+      leadName: group.leadName ?? "",
+      phone: group.phone ?? "",
+      email: group.email ?? "",
+    });
+    setContactAttempted(false);
+  }, [group.crewCount, group.leadNames, group.leadName, group.phone, group.email]);
 
   const leads = leadsText.split(/\r?\n/).map(name => name.trim()).filter(Boolean);
   const parsedCount = Number(count);
-  const canSave = Number.isInteger(parsedCount) && parsedCount >= 1 && parsedCount <= 500
+  const contactErrors = contactAttempted ? validateCrewContact(contact) : serverErrors;
+  const canSaveCore = Number.isInteger(parsedCount) && parsedCount >= 1 && parsedCount <= 500
     && leads.length > 0 && leads.length <= 20 && leads.every(name => name.length <= 128)
-    && !released && (parsedCount !== group.crewCount || leads.join("\n") !== group.leadNames.join("\n"));
+    && !released;
+  const changed = parsedCount !== group.crewCount || leads.join("\n") !== group.leadNames.join("\n")
+    || contact.leadName !== (group.leadName ?? "") || contact.phone !== (group.phone ?? "") || contact.email !== (group.email ?? "");
+  const save = () => {
+    setContactAttempted(true);
+    if (hasCrewContactErrors(validateCrewContact(contact))) return;
+    onSave(parsedCount, leads, contact);
+  };
+  const setLeadContact = (field: CrewContactField, value: string) => {
+    setContact(current => ({ ...current, [field]: value }));
+    setContactAttempted(true);
+  };
   const timestamps = [
     group.dispatchedAtUtc && `Dispatched ${formatInChicago(group.dispatchedAtUtc)}`,
     group.onSiteAtUtc && `On site ${formatInChicago(group.onSiteAtUtc)}`,
@@ -242,7 +349,7 @@ function CrewGroupCard({ group, pending, onSave, onMilestone }: {
           {released ? "Released · no longer deployed" : group.workCompletedAtUtc ? "Work completed" : group.dispatchedAtUtc ? "Deployed" : "Assigned"}
         </span>
       </header>
-      <div className="grid gap-2 sm:grid-cols-[8rem_1fr_auto] sm:items-end">
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
         <Field label="Crew count">
           <Input type="number" min={1} max={500} step={1} value={count} disabled={released}
             onChange={event => setCount(event.target.value)} />
@@ -251,8 +358,22 @@ function CrewGroupCard({ group, pending, onSave, onMilestone }: {
           <Textarea rows={2} maxLength={2600} value={leadsText} disabled={released}
             onChange={event => setLeadsText(event.target.value)} />
         </Field>
-        <Button size="sm" disabled={pending || !canSave}
-          onClick={() => onSave(parsedCount, leads)}>Save group</Button>
+        <Field label="Lead name" error={contactErrors.leadName}>
+          <Input maxLength={CONTACT_FIELD_LIMITS.name} value={contact.leadName} disabled={released}
+            onChange={event => setLeadContact("leadName", event.target.value)} />
+        </Field>
+        <Field label="Lead phone" hint="Provide a phone number or email address." error={contactErrors.phone}>
+          <Input type="tel" maxLength={CONTACT_FIELD_LIMITS.phone} autoComplete="tel" value={contact.phone} disabled={released}
+            onChange={event => setLeadContact("phone", event.target.value)} />
+        </Field>
+        <Field label="Lead email" error={contactErrors.email}>
+          <Input type="email" maxLength={CONTACT_FIELD_LIMITS.email} autoComplete="email" value={contact.email} disabled={released}
+            onChange={event => setLeadContact("email", event.target.value)} />
+        </Field>
+        <div className="flex items-end">
+          <Button size="sm" disabled={pending || !canSaveCore || !changed}
+            onClick={save}>Save group</Button>
+        </div>
       </div>
       {timestamps.length > 0 && <p className="text-[10px] text-fg-muted">{timestamps.join(" · ")}</p>}
       {!released && (

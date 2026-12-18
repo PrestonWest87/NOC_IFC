@@ -50,6 +50,55 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         Assert.Empty(context.FiberIncidentCrewGroups);
     }
 
+    [Fact]
+    public void MoveCrewTypeContactsMigrationCopiesContactsToEveryMatchingIncidentGroup()
+    {
+        var path = NewPath();
+        using (var context = NocIfcDbContext.Create(path))
+        {
+            context.GetService<IMigrator>().Migrate("20261218203500_AddCrewTypeLeadContacts");
+        }
+
+        Execute(path, """
+            INSERT INTO fiber_incident_companies (id, name, created_at_utc, updated_at_utc)
+            VALUES (1, 'FiberCo', '2026-12-01', '2026-12-01');
+            INSERT INTO fiber_incident_crew_types
+                (id, company_id, name, lead_name, phone, email, created_at_utc, updated_at_utc)
+            VALUES
+                (10, 1, 'Splicing', 'Crew Lead', '501-555-0101', 'lead@example.com', '2026-12-01', '2026-12-01'),
+                (11, 1, 'Unused', 'Unused Lead', '501-555-0199', 'unused@example.com', '2026-12-01', '2026-12-01');
+            INSERT INTO fiber_incidents
+                (id, status, started_at_utc, a_location, z_location, start_splice_id, end_splice_id,
+                 on_site_contact_name, route_state, created_at_utc, updated_at_utc)
+            VALUES
+                (1, 'ACTIVE', '2026-12-01', 'A', 'Z', 'S-1', 'S-2', 'NOC', 'PENDING', '2026-12-01', '2026-12-01'),
+                (2, 'ACTIVE', '2026-12-02', 'B', 'Y', 'S-3', 'S-4', 'NOC', 'PENDING', '2026-12-02', '2026-12-02');
+            INSERT INTO fiber_incident_crew_groups
+                (id, incident_id, crew_type_id, company_name_snapshot, crew_type_name_snapshot, crew_count,
+                 lead_names_json, created_at_utc, updated_at_utc)
+            VALUES
+                (100, 1, 10, 'FiberCo', 'Splicing', 2, '["Roster One"]', '2026-12-01', '2026-12-01'),
+                (101, 2, 10, 'FiberCo', 'Splicing', 1, '["Roster Two"]', '2026-12-02', '2026-12-02');
+            """);
+
+        DatabaseMigrator.Migrate(path);
+
+        Assert.Equal("Crew Lead|501-555-0101|lead@example.com",
+            Scalar(path, """
+                SELECT lead_name || '|' || phone || '|' || email
+                FROM fiber_incident_crew_groups WHERE id = 100
+                """));
+        Assert.Equal("Crew Lead|501-555-0101|lead@example.com",
+            Scalar(path, """
+                SELECT lead_name || '|' || phone || '|' || email
+                FROM fiber_incident_crew_groups WHERE id = 101
+                """));
+        Assert.Equal(0L, Scalar(path, """
+            SELECT count(*) FROM fiber_incident_crew_groups WHERE crew_type_id = 11
+            """));
+        Assert.Equal(2L, Scalar(path, "SELECT count(*) FROM fiber_incident_crew_types"));
+    }
+
     private static readonly string[] RemovedGmailColumns =
     [
         "active_smtp_provider", "gmail_smtp_client_id", "gmail_smtp_client_secret", "gmail_smtp_enabled",
@@ -456,12 +505,12 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "column fiber_incident_sections.span_number type=VARCHAR(128) notnull=0 default=null pk=0",
     ];
 
-    // AddCrewTypeLeadContacts: reusable lead contact details on the company crew-type directory.
-    private static readonly string[] FiberIncidentCrewTypeContactLines =
+    // MoveCrewTypeContactsToIncidentGroups: contact fields belong to each incident group.
+    private static readonly string[] FiberIncidentCrewGroupContactLines =
     [
-        "column fiber_incident_crew_types.email type=VARCHAR(254) notnull=0 default=null pk=0",
-        "column fiber_incident_crew_types.lead_name type=VARCHAR(128) notnull=0 default=null pk=0",
-        "column fiber_incident_crew_types.phone type=VARCHAR(64) notnull=0 default=null pk=0",
+        "column fiber_incident_crew_groups.email type=VARCHAR(254) notnull=0 default=null pk=0",
+        "column fiber_incident_crew_groups.lead_name type=VARCHAR(128) notnull=0 default=null pk=0",
+        "column fiber_incident_crew_groups.phone type=VARCHAR(64) notnull=0 default=null pk=0",
     ];
 
     // FiberIncidentCrewGroups: editable company/type directories and incident-owned counted staffing snapshots.
@@ -533,7 +582,7 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         .Concat(FiberNetworkDatabaseSettingsLines)
         .Concat(FiberIncidentSectionSpanLabelLines)
         .Concat(FiberIncidentCrewGroupLines)
-        .Concat(FiberIncidentCrewTypeContactLines)
+        .Concat(FiberIncidentCrewGroupContactLines)
         .Order(StringComparer.Ordinal)
         .ToArray();
 

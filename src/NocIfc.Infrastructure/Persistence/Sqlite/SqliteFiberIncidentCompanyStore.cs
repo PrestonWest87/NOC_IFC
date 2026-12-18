@@ -154,14 +154,11 @@ public sealed partial class SqliteFiberIncidentStore
             insert.Transaction = transaction;
             insert.CommandText = """
                 INSERT INTO fiber_incident_crew_types
-                    (company_id, name, lead_name, phone, email, created_at_utc, created_by, updated_at_utc, updated_by)
-                VALUES ($company_id, $name, $lead_name, $phone, $email, $created_at, $created_by, $updated_at, $updated_by)
+                    (company_id, name, created_at_utc, created_by, updated_at_utc, updated_by)
+                VALUES ($company_id, $name, $created_at, $created_by, $updated_at, $updated_by)
                 """;
             Add(insert, "$company_id", crewType.CompanyId);
             Add(insert, "$name", crewType.Name);
-            Add(insert, "$lead_name", crewType.LeadName);
-            Add(insert, "$phone", crewType.Phone);
-            Add(insert, "$email", crewType.Email);
             Add(insert, "$created_at", Format(now));
             Add(insert, "$created_by", actor.Id);
             Add(insert, "$updated_at", Format(now));
@@ -177,8 +174,7 @@ public sealed partial class SqliteFiberIncidentStore
         await InsertResponseAuditAsync(connection, transaction, actor, "fiber_incident_crew_type_created",
             new { crew_type_id = crewTypeId, company_id = crewType.CompanyId, outcome = "created" }, cancellationToken);
         transaction.Commit();
-        return new IncidentCrewType(crewTypeId, crewType.CompanyId, companyName, crewType.Name, now, actor.Id, now, actor.Id,
-            crewType.LeadName, crewType.Phone, crewType.Email);
+        return new IncidentCrewType(crewTypeId, crewType.CompanyId, companyName, crewType.Name, now, actor.Id, now, actor.Id);
     }
 
     public async Task<IncidentCrewType> UpdateCrewTypeAsync(
@@ -195,16 +191,12 @@ public sealed partial class SqliteFiberIncidentStore
             update.Transaction = transaction;
             update.CommandText = """
                 UPDATE fiber_incident_crew_types
-                SET name = $name, lead_name = $lead_name, phone = $phone, email = $email,
-                    updated_at_utc = $updated_at, updated_by = $updated_by
+                SET name = $name, updated_at_utc = $updated_at, updated_by = $updated_by
                 WHERE id = $id AND company_id = $company_id
                 """;
             Add(update, "$id", crewType.Id);
             Add(update, "$company_id", crewType.CompanyId);
             Add(update, "$name", crewType.Name);
-            Add(update, "$lead_name", crewType.LeadName);
-            Add(update, "$phone", crewType.Phone);
-            Add(update, "$email", crewType.Email);
             Add(update, "$updated_at", Format(DateTime.UtcNow));
             Add(update, "$updated_by", actor.Id);
             if (await update.ExecuteNonQueryAsync(cancellationToken) == 0) throw new KeyNotFoundException("Crew type not found.");
@@ -252,6 +244,9 @@ public sealed partial class SqliteFiberIncidentStore
         int crewTypeId,
         int crewCount,
         IReadOnlyList<string> leadNames,
+        string? leadName,
+        string? phone,
+        string? email,
         AuthenticatedUser actor,
         CancellationToken cancellationToken)
     {
@@ -269,7 +264,7 @@ public sealed partial class SqliteFiberIncidentStore
 
         var now = DateTime.UtcNow;
         var group = await InsertCrewGroupAsync(connection, transaction, incidentId, crewTypeId, crewCount, leadNames,
-            actor, now, cancellationToken);
+            leadName, phone, email, actor, now, cancellationToken);
         var detail = await CompleteMutationAsync(connection, transaction, incidentId, actor, "CREW_GROUP_ASSIGNED",
             DescribeGroup(group, "assigned"), now, "fiber_incident_crew_group_assigned", "assigned", cancellationToken);
         transaction.Commit();
@@ -281,6 +276,9 @@ public sealed partial class SqliteFiberIncidentStore
         int crewGroupId,
         int crewCount,
         IReadOnlyList<string> leadNames,
+        string? leadName,
+        string? phone,
+        string? email,
         AuthenticatedUser actor,
         CancellationToken cancellationToken)
     {
@@ -301,19 +299,30 @@ public sealed partial class SqliteFiberIncidentStore
             update.Transaction = transaction;
             update.CommandText = """
                 UPDATE fiber_incident_crew_groups
-                SET crew_count = $crew_count, lead_names_json = $leads, updated_at_utc = $updated_at, updated_by = $updated_by
+                SET crew_count = $crew_count, lead_names_json = $leads, lead_name = $lead_name, phone = $phone, email = $email,
+                    updated_at_utc = $updated_at, updated_by = $updated_by
                 WHERE id = $id AND incident_id = $incident_id
                 """;
             Add(update, "$id", crewGroupId);
             Add(update, "$incident_id", incidentId);
             Add(update, "$crew_count", crewCount);
             Add(update, "$leads", JsonSerializer.Serialize(leadNames));
+            Add(update, "$lead_name", leadName);
+            Add(update, "$phone", phone);
+            Add(update, "$email", email);
             Add(update, "$updated_at", Format(now));
             Add(update, "$updated_by", actor.Id);
             await update.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        var updated = existing with { CrewCount = crewCount, LeadNames = leadNames };
+        var updated = existing with
+        {
+            CrewCount = crewCount,
+            LeadNames = leadNames,
+            LeadName = leadName,
+            Phone = phone,
+            Email = email,
+        };
         var detail = await CompleteMutationAsync(connection, transaction, incidentId, actor, "CREW_GROUP_UPDATED",
             DescribeGroup(updated, "updated"), now, "fiber_incident_crew_group_updated", "updated", cancellationToken);
         transaction.Commit();
@@ -400,6 +409,9 @@ public sealed partial class SqliteFiberIncidentStore
         int crewTypeId,
         int crewCount,
         IReadOnlyList<string> leadNames,
+        string? leadName,
+        string? phone,
+        string? email,
         AuthenticatedUser actor,
         DateTime now,
         CancellationToken cancellationToken)
@@ -411,11 +423,11 @@ public sealed partial class SqliteFiberIncidentStore
         insert.CommandText = """
             INSERT INTO fiber_incident_crew_groups
                 (incident_id, crew_type_id, company_name_snapshot, crew_type_name_snapshot, crew_count, lead_names_json,
-                 dispatched_at_utc, on_site_at_utc, work_started_at_utc, work_completed_at_utc, released_at_utc,
-                 created_at_utc, created_by, updated_at_utc, updated_by)
+                 lead_name, phone, email, dispatched_at_utc, on_site_at_utc, work_started_at_utc, work_completed_at_utc,
+                 released_at_utc, created_at_utc, created_by, updated_at_utc, updated_by)
             VALUES
                 ($incident_id, $crew_type_id, $company_name, $crew_type_name, $crew_count, $lead_names,
-                 NULL, NULL, NULL, NULL, NULL, $created_at, $created_by, $updated_at, $updated_by)
+                 $lead_name, $phone, $email, NULL, NULL, NULL, NULL, NULL, $created_at, $created_by, $updated_at, $updated_by)
             """;
         Add(insert, "$incident_id", incidentId);
         Add(insert, "$crew_type_id", crewTypeId);
@@ -423,6 +435,9 @@ public sealed partial class SqliteFiberIncidentStore
         Add(insert, "$crew_type_name", crewType.Name);
         Add(insert, "$crew_count", crewCount);
         Add(insert, "$lead_names", JsonSerializer.Serialize(leadNames));
+        Add(insert, "$lead_name", leadName);
+        Add(insert, "$phone", phone);
+        Add(insert, "$email", email);
         Add(insert, "$created_at", Format(now));
         Add(insert, "$created_by", actor.Id);
         Add(insert, "$updated_at", Format(now));
@@ -441,7 +456,7 @@ public sealed partial class SqliteFiberIncidentStore
         await using var query = connection.CreateCommand();
         query.Transaction = transaction;
         query.CommandText = """
-            SELECT t.id, t.company_id, c.name, t.name, t.lead_name, t.phone, t.email,
+            SELECT t.id, t.company_id, c.name, t.name,
                    t.created_at_utc, t.created_by, t.updated_at_utc, t.updated_by
             FROM fiber_incident_crew_types AS t
             JOIN fiber_incident_companies AS c ON c.id = t.company_id
@@ -465,7 +480,7 @@ public sealed partial class SqliteFiberIncidentStore
         await using var query = connection.CreateCommand();
         query.Transaction = transaction;
         query.CommandText = """
-            SELECT t.id, t.company_id, c.name, t.name, t.lead_name, t.phone, t.email,
+            SELECT t.id, t.company_id, c.name, t.name,
                    t.created_at_utc, t.created_by, t.updated_at_utc, t.updated_by
             FROM fiber_incident_crew_types AS t
             JOIN fiber_incident_companies AS c ON c.id = t.company_id
@@ -481,13 +496,10 @@ public sealed partial class SqliteFiberIncidentStore
         reader.GetInt32(1),
         reader.GetString(2),
         reader.GetString(3),
-        ParseDate(reader.GetString(7)),
-        ReadNullableInt(reader, 8),
-        ParseDate(reader.GetString(9)),
-        ReadNullableInt(reader, 10),
-        ReadNullableString(reader, 4),
-        ReadNullableString(reader, 5),
-        ReadNullableString(reader, 6));
+        ParseDate(reader.GetString(4)),
+        ReadNullableInt(reader, 5),
+        ParseDate(reader.GetString(6)),
+        ReadNullableInt(reader, 7));
 
     private static async Task<IncidentCompany?> ReadCompanyAsync(
         SqliteConnection connection,
@@ -538,8 +550,8 @@ public sealed partial class SqliteFiberIncidentStore
         query.Transaction = transaction;
         query.CommandText = """
             SELECT id, incident_id, crew_type_id, company_name_snapshot, crew_type_name_snapshot, crew_count,
-                   lead_names_json, dispatched_at_utc, on_site_at_utc, work_started_at_utc, work_completed_at_utc,
-                   released_at_utc, created_at_utc, created_by, updated_at_utc, updated_by
+                   lead_names_json, lead_name, phone, email, dispatched_at_utc, on_site_at_utc, work_started_at_utc,
+                   work_completed_at_utc, released_at_utc, created_at_utc, created_by, updated_at_utc, updated_by
             FROM fiber_incident_crew_groups WHERE id = $group_id AND incident_id = $incident_id
             """;
         Add(query, "$group_id", crewGroupId);
@@ -558,8 +570,8 @@ public sealed partial class SqliteFiberIncidentStore
         query.Transaction = transaction;
         query.CommandText = """
             SELECT id, incident_id, crew_type_id, company_name_snapshot, crew_type_name_snapshot, crew_count,
-                   lead_names_json, dispatched_at_utc, on_site_at_utc, work_started_at_utc, work_completed_at_utc,
-                   released_at_utc, created_at_utc, created_by, updated_at_utc, updated_by
+                   lead_names_json, lead_name, phone, email, dispatched_at_utc, on_site_at_utc, work_started_at_utc,
+                   work_completed_at_utc, released_at_utc, created_at_utc, created_by, updated_at_utc, updated_by
             FROM fiber_incident_crew_groups WHERE id = $group_id
             """;
         Add(query, "$group_id", crewGroupId);

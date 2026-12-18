@@ -1,3 +1,5 @@
+using NocIfc.Application.Features.Settings;
+
 namespace NocIfc.Application.Features.FiberIncidents;
 
 internal static class FiberIncidentStaffingRules
@@ -29,6 +31,24 @@ internal static class FiberIncidentStaffingRules
         return names;
     }
 
+    public static (string? LeadName, string? Phone, string? Email) LeadContact(
+        string? leadName,
+        string? phone,
+        string? email,
+        string? fieldPrefix = null)
+    {
+        var normalizedName = OptionalContact("name", "leadName", leadName, fieldPrefix);
+        var normalizedPhone = OptionalContact("phone", "phone", phone, fieldPrefix);
+        var normalizedEmail = OptionalContact("email", "email", email, fieldPrefix);
+        if (normalizedPhone is null && normalizedEmail is null)
+        {
+            throw new FiberIncidentFieldValidationException(
+                [QualifyField("phone", fieldPrefix), QualifyField("email", fieldPrefix)],
+                "Enter at least a phone number or an email address.");
+        }
+        return (normalizedName, normalizedPhone, normalizedEmail);
+    }
+
     public static string Required(string? value, string field, int maximum)
     {
         var normalized = value?.Trim();
@@ -37,4 +57,25 @@ internal static class FiberIncidentStaffingRules
         if (normalized.Any(char.IsControl)) throw new ArgumentException($"{field} cannot contain control characters.");
         return normalized;
     }
+
+    private static string? OptionalContact(string ruleField, string inputField, string? value, string? fieldPrefix)
+    {
+        try
+        {
+            return SiteContactRules.NormalizeOptional(ruleField, value);
+        }
+        catch (ArgumentException exception)
+        {
+            throw new FiberIncidentFieldValidationException([QualifyField(inputField, fieldPrefix)], exception.Message);
+        }
+    }
+
+    private static string QualifyField(string field, string? prefix) =>
+        string.IsNullOrWhiteSpace(prefix) ? field : $"{prefix}.{field}";
+}
+
+public sealed class FiberIncidentFieldValidationException(IReadOnlyList<string> fields, string message)
+    : ArgumentException(message)
+{
+    public IReadOnlyList<string> Fields { get; } = fields;
 }

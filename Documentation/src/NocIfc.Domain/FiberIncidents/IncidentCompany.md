@@ -2,4 +2,4 @@
 
 **Source:** [`src/NocIfc.Domain/FiberIncidents/IncidentCompany.cs`](../../../../src/NocIfc.Domain/FiberIncidents/IncidentCompany.cs)
 
-Reusable company configuration and its configured crew types. Lead contact details belong to the reusable crew type, not the company or any incident; incident-specific lead names, crew counts, and milestones are still saved on incident groups. Renaming a company does not change saved incident-group snapshots.
+Reusable company configuration and its configured name-only crew types. Lead contact details belong to each incident crew group, separate from the retained lead-name roster. Renaming a company does not change saved incident-group snapshots.
