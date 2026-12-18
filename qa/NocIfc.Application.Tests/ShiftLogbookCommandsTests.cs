@@ -115,29 +115,7 @@ public sealed class ShiftLogbookCommandsTests
         Assert.False(result.UsedFallback);
         Assert.Equal("final operational handoff", result.Summary);
         Assert.Equal(4, llm.Calls.Count);
-        Assert.All(llm.Calls, call => Assert.Equal(TimeSpan.FromMinutes(5), call.Timeout));
         Assert.Contains("Prepared by", llm.Calls[^1].SystemPrompt, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task ExposesProviderFailureAlongsideTheSourceOnlyFallback()
-    {
-        var store = new StubStore
-        {
-            SummaryEntries = [new ShiftLogEntry(
-                1, "Analyst", "analyst", null, "Morning", "Network maintenance completed", DateTime.UtcNow, false)],
-        };
-        var llm = new StubLlmClient(new LlmChatCompletionResult(
-            false, null, "The openai_compatible endpoint returned HTTP 404."));
-        var commands = new ShiftLogbookCommands(store,
-            new StubAiSmtpSettings(AiSettings(active: true)), llm);
-
-        var result = await commands.GenerateSummaryAsync(
-            User("admin", "admin"), "All", "Morning", "Morning Shift Handoff", false, "shift", CancellationToken.None);
-
-        Assert.True(result.UsedFallback);
-        Assert.Contains("HTTP 404", result.Message ?? "", StringComparison.Ordinal);
-        Assert.Contains("source-only summary was generated", result.Message ?? "", StringComparison.Ordinal);
     }
 
     [Fact]

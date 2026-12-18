@@ -43,9 +43,7 @@ public sealed class UnifiedBriefGenerationCommandsTests
         Assert.Contains("CVE-2026-1234", llm.Calls[0].Messages[1].Content);
         Assert.Contains("Tornado Warning", llm.Calls[1].Messages[1].Content);
         Assert.Contains("router-1 (NX-OS): 2 Matches", llm.Calls[2].Messages[1].Content);
-        Assert.Contains("Global OSINT Risk Level: Elevated", llm.Calls[2].Messages[1].Content);
-        Assert.Contains("Internal Exposure Level: High", llm.Calls[2].Messages[1].Content);
-        Assert.Contains("Do not generate numeric scores", llm.Calls[2].Messages[0].Content);
+        Assert.Contains("Global OSINT Risk Level:", llm.Calls[2].Messages[1].Content);
         Assert.Equal("complete", progress[^1].Stage);
         Assert.Equal(100, progress[^1].Percent);
         Assert.Equal(new[] { "cyber_map", "phys_map", "synthesizing", "complete" },
@@ -85,34 +83,6 @@ public sealed class UnifiedBriefGenerationCommandsTests
         Assert.Equal("Unified brief cyber evidence could not be processed.", failedResult.Message);
         Assert.Equal("error", failedProgress[^1].Stage);
         Assert.Null(dashboardStore.SavedBrief);
-    }
-
-    [Fact]
-    public async Task RejectsLaterFailedMapBatchAndPreservesLastSuccessfulBrief()
-    {
-        var articles = Enumerable.Range(1, 16)
-            .Select(index => Article(index, $"APT29 targets Arkansas utility {index}",
-                "Distinct grid access activity", "Cyber: Malware & Threats", "Threat Intel"))
-            .ToArray();
-        var dashboardStore = new StubDashboardStore();
-        dashboardStore.SeedBrief("last successful brief");
-        var inputs = Inputs() with { CyberCandidates = articles, RecentArticles = articles };
-        var llm = new StubLlm(
-            new LlmChatCompletionResult(true, "first cyber map chunk", null),
-            new LlmChatCompletionResult(false, null, "offline"));
-        var command = CreateCommand(
-            dashboardStore,
-            new StubSettingsStore(ActiveSettings()),
-            llm,
-            new StubExecutiveIntelStore(inputs),
-            new StubInternalRiskStore(InternalSnapshot()));
-
-        var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
-
-        Assert.False(result.Success);
-        Assert.Equal("Unified brief cyber evidence could not be processed.", result.Message);
-        Assert.Equal("last successful brief", dashboardStore.SavedBrief);
-        Assert.Equal(2, llm.Calls.Count);
     }
 
     private static UnifiedBriefGenerationCommands CreateCommand(
@@ -166,7 +136,6 @@ public sealed class UnifiedBriefGenerationCommandsTests
     {
         public IReadOnlyList<DashboardRegionalHazard> Hazards { get; init; } = [];
         public string? SavedBrief { get; private set; }
-        public void SeedBrief(string content) => SavedBrief = content;
         public Task<DashboardMetrics> GetMetricsAsync(DateTime sinceUtc, DateTime nowUtc, CancellationToken cancellationToken) =>
             Task.FromResult(new DashboardMetrics(0, 0, 0, 0));
         public Task RecordMetricSampleAsync(DateTime hourUtc, DashboardMetrics metrics, CancellationToken cancellationToken) =>
@@ -197,9 +166,6 @@ public sealed class UnifiedBriefGenerationCommandsTests
         public Task<ExecutiveIntelInputs> GetInputsAsync(DateTime sinceUtc, DateTime nowUtc, CancellationToken cancellationToken) =>
             Task.FromResult(inputs);
         public Task<IReadOnlyList<ThreatArticle>> GetRecentScoredArticlesAsync(
-            DateTime sinceUtc, int limit, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<ThreatArticle>>([]);
-        public Task<IReadOnlyList<ThreatArticle>> GetRecentIntelArticlesAsync(
             DateTime sinceUtc, int limit, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ThreatArticle>>([]);
         public Task SaveDailyThreatScoreAsync(

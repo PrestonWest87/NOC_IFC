@@ -58,22 +58,6 @@ public sealed class ExecutiveIntelQueries(IExecutiveIntelStore intel)
         return intel.GetRecentScoredArticlesAsync(DateTime.UtcNow.AddHours(-hoursBack), limit, cancellationToken);
     }
 
-    public Task<IReadOnlyList<ThreatArticle>> GetRecentIntelArticlesAsync(
-        int hoursBack,
-        int limit,
-        CancellationToken cancellationToken)
-    {
-        if (hoursBack is < 1 or > 168)
-        {
-            throw new ArgumentOutOfRangeException(nameof(hoursBack), "hours_back must be between 1 and 168.");
-        }
-        if (limit is < 1 or > 500)
-        {
-            throw new ArgumentOutOfRangeException(nameof(limit), "limit must be between 1 and 500.");
-        }
-        return intel.GetRecentIntelArticlesAsync(DateTime.UtcNow.AddHours(-hoursBack), limit, cancellationToken);
-    }
-
     private async Task<ExecutiveIntelReport> GetAsync(
         int? activeWarningCount,
         IReadOnlyList<CrimeIncidentEntry>? recentCrimes,

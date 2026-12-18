@@ -151,19 +151,19 @@ Runs the full CIS scoring algorithm and returns the executive grid intel.
 Generates and saves a new InternalRiskSnapshot.
 
 ### POST /dashboard/generate-unified-brief
-Spawns background generation of the Unified Risk Brief and returns `{"status": "started", "generation_id": "uuid"}`. Global and internal risk inputs are supplied as qualitative labels, not scoring diagnostics. Every cyber and physical map batch must succeed before synthesis; a failed batch preserves the previous successful brief.
+Spawns background thread to generate Unified Risk Brief. Returns `{"status": "started", "generation_id": "uuid"}`.
 
 ### GET /dashboard/brief-generation-status?generation_id=
 Returns progress: `{stage, message, total_items, processed_items, percent}` or `{"status": "unknown"}`.
-Stage values vary by pipeline and include gathering, filtering, asset_analysis, correlation, cyber_map, cyber_reduce, phys_map, phys_reduce, synthesizing, complete, and error.
+Stage values: starting, gathering, cyber_map, phys_map, synthesizing, complete, error.
 
 ### POST /dashboard/generate-global-brief and GET /dashboard/global-brief-generation-status?generation_id=
 
-Starts the Global Threat Brief asynchronously and returns a generation ID. Its bounded evidence includes up to 500 RSS/OSINT records from the preceding 24 hours regardless of application score/status, 300 stored CISA KEVs, 30 recent non-maintenance cloud-status records, and up to 100 active hazard rows filtered to Arkansas/border coverage. It also includes up to 50 crime records from the preceding 24 hours within 10 stored miles. The report uses fixed domain headings and is not an internal asset assessment. Failed/incomplete map, reduction, or synthesis output preserves the previous successful brief; an empty input set produces a scope-limited no-data report. The status endpoint returns progress or `{"status": "unknown"}`.
+Starts the US critical-infrastructure brief asynchronously and returns a generation ID. The status endpoint returns its progress record or `{"status": "unknown"}`.
 
 ### POST /dashboard/generate-internal-brief and GET /dashboard/internal-brief-generation-status?generation_id=
 
-Starts the internal asset-risk brief asynchronously and returns a generation ID. The narrative receives a qualitative risk-posture label and asset-correlation evidence; numeric CIS scores, color levels, component values, scoring settings, and source-sync diagnostics are excluded from its prompt. Every asset-correlation map batch and final synthesis must succeed; failures report an error and leave the last successful brief unchanged. The status endpoint returns progress or `{"status": "unknown"}`. Previously saved failure/skeleton notices are hidden from dashboard reads and rejected by the internal-brief broadcast endpoint.
+Starts the internal asset-risk brief asynchronously and returns a generation ID. The status endpoint returns its progress record or `{"status": "unknown"}`. Every asset-correlation map batch and final synthesis must succeed; failures report an error and leave the last successful brief unchanged. Previously saved failure/skeleton notices are hidden from dashboard reads and rejected by the internal-brief broadcast endpoint.
 
 ### GET /dashboard/briefs
 Returns only saved dashboard briefs whose tabs the caller is allowed to view. Recognized internal-risk batch-failure/skeleton text from older generations is withheld with its timestamp.
@@ -406,7 +406,7 @@ Requires Active Shift tab and `Action: Submit Shift Log`. Accepted `shift_period
 Body: `{"is_deleted": true|false}`. Soft delete/restore; only the author, an administrator, or a caller with `Action: Manage Shift Logs` may change another user's entry.
 
 ### POST /logbook/generate-summary
-Requires Active Shift tab and `Action: Generate Reports`. Body: `{role_filter, shift_period, timeframe_label, auto_append, timeframe}`. Supported timeframes are `shift`, `fullday`, and `week`; end-of-day and end-of-week include all shift periods and omit prior generated rollups. The service reads at most 200 non-deleted entries and allows up to five minutes for a complete LLM summary. If the provider fails, returns partial batches, or times out, it returns a deterministic source-based fallback with `used_fallback`; sanitized provider failure details are included when available.
+Requires Active Shift tab and `Action: Generate Reports`. Body: `{role_filter, shift_period, timeframe_label, auto_append, timeframe}`. Supported timeframes are `shift`, `fullday`, and `week`; end-of-day and end-of-week include all shift periods and omit prior generated rollups. The service reads at most 200 non-deleted entries, waits up to 30 seconds for a complete LLM summary, then returns a deterministic source-based fallback with `used_fallback` and a message if the provider fails, returns partial batches, or times out.
 
 ## Reporting Endpoints (/reporting)
 

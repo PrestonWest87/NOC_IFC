@@ -8,6 +8,6 @@ Implements `IExecutiveIntelStore`. `GetInputsAsync(sinceUtc, nowUtc)` reads risk
 
 Caps are 200 cyber articles (score >=50), 150 recent articles (all categories), 100 physical articles (score >=50), 15 recent crime rows (within 1 mile and selected operational categories). KEVs and warnings are bounded by supplied time; warning count honors active, effective, and expiration timestamps. Query ordering is source-defined and used by the scoring/brief pipeline.
 
-`GetRecentScoredArticlesAsync` returns a bounded recent corpus with score >=50 for consumers that need a single scored list. `GetRecentIntelArticlesAsync` returns recent article rows ordered by publication date and ID, without score/status filtering, up to the caller's limit. `SaveDailyThreatScoreAsync` upserts by UTC record date; repeated same-day execution keeps the maximum cyber/physical points observed but refreshes baselines, preventing a later lower partial run from erasing the day's peak.
+`GetRecentScoredArticlesAsync` returns a bounded recent corpus with score >=50 for consumers that need a single scored list. `SaveDailyThreatScoreAsync` upserts by UTC record date; repeated same-day execution keeps the maximum cyber/physical points observed but refreshes baselines, preventing a later lower partial run from erasing the day's peak.
 
 Risk scoring itself is not performed here. [`ExecutiveIntelQueries`](../../../NocIfc.Application/Features/Dashboard/ExecutiveIntelQueries.md) consumes these inputs and applies mode/override rules; the Dashboard store reads the resulting history separately.
