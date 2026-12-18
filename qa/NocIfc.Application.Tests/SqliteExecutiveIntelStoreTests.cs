@@ -123,7 +123,7 @@ public sealed class SqliteExecutiveIntelStoreTests
             var recentScored = await store.GetRecentScoredArticlesAsync(now.AddHours(-24), 250, CancellationToken.None);
             Assert.Equal(new[] { 1, 3, 7 }, recentScored.Select(article => article.Id).Order());
             var recentIntel = await store.GetRecentIntelArticlesAsync(now.AddHours(-24), 500, CancellationToken.None);
-            Assert.Equal(new[] { 1, 3, 6, 7 }, recentIntel.Select(article => article.Id).Order());
+            Assert.Equal(new[] { 1, 2, 3, 5, 6, 7 }, recentIntel.Select(article => article.Id).Order());
 
             await store.SaveDailyThreatScoreAsync(now.Date, 5, 2, 20, 25, CancellationToken.None);
             await store.SaveDailyThreatScoreAsync(now.Date, 3, 4, 22, 26, CancellationToken.None);

@@ -108,8 +108,8 @@ public sealed class SqliteExecutiveIntelStore(SqliteConnectionFactory connection
         await connection.OpenAsync(cancellationToken);
         return await ReadArticlesAsync(
             connection,
-            $"published_date >= $since AND {SqliteArticleScoreSql.RiskEvidenceWatchOrHigher}",
-            "score DESC, published_date DESC",
+            "published_date >= $since",
+            "published_date DESC, id DESC",
             limit,
             cancellationToken,
             command => AddDate(command, "$since", sinceUtc));
