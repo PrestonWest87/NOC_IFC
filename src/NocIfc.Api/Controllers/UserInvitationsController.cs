@@ -10,8 +10,8 @@ namespace NocIfc.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/user-admin/invitations")]
-[RequirePage("page.admin")]
-[RequireAction("tab.admin.users")]
+[RequirePage("Settings & Admin")]
+[RequireAction("Tab: Settings -> Users & Roles")]
 public sealed class UserInvitationsController(
     UserAdminCommands commands,
     IEmailSender emailSender,
@@ -19,7 +19,7 @@ public sealed class UserInvitationsController(
     ILogger<UserInvitationsController> logger) : ControllerBase
 {
     [HttpGet]
-    [RequireAction("identity.users.manage")]
+    [RequireAction("Action: Manage Users")]
     public async Task<ActionResult<IReadOnlyList<PendingInvitationResponse>>> List(CancellationToken cancellationToken)
     {
         var invitations = await commands.ListPendingInvitationsAsync(cancellationToken);
@@ -27,7 +27,7 @@ public sealed class UserInvitationsController(
     }
 
     [HttpPost]
-    [RequireAction("identity.users.manage")]
+    [RequireAction("Action: Manage Users")]
     public async Task<IActionResult> Create(
         [FromBody] IndividualInviteRequest request,
         CancellationToken cancellationToken)
@@ -68,7 +68,7 @@ public sealed class UserInvitationsController(
     }
 
     [HttpPost("{inviteId:int}/resend")]
-    [RequireAction("identity.users.manage")]
+    [RequireAction("Action: Manage Users")]
     public async Task<IActionResult> Resend(int inviteId, CancellationToken cancellationToken)
     {
         var actor = AuthenticatedUserContext.GetUser(HttpContext);
@@ -97,7 +97,7 @@ public sealed class UserInvitationsController(
     }
 
     [HttpDelete("{inviteId:int}")]
-    [RequireAction("identity.users.manage")]
+    [RequireAction("Action: Manage Users")]
     public async Task<IActionResult> Revoke(int inviteId, CancellationToken cancellationToken)
     {
         var actor = AuthenticatedUserContext.GetUser(HttpContext);

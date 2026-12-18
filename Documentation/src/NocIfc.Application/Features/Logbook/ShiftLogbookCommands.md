@@ -8,12 +8,12 @@ Applies role/date ownership, write validation, soft-delete authorization, and so
 
 ## Read/write rules
 
-Users without `logbook.roles.all` read, summarize, and write one of their own roles at a time (the requested role if they hold it, otherwise their first role); holders (administrators included) may use any role or `All`; without History tab access they are restricted to the current America/Chicago day. Entry content is required and capped at 20,000 characters; shift period is one of Morning/Afternoon/Evening/No Shift. Custom dates are interpreted in Central time and stored as UTC.
+Non-administrators see only their role; without History tab access they are restricted to the current America/Chicago day. Entry content is required and capped at 20,000 characters; shift period is one of Morning/Afternoon/Evening/No Shift. Custom dates are interpreted in Central time and stored as UTC.
 
 ## Summary flow
 
-Shift/full-day/week summaries query at most 200 entries. Full-day/week requests exclude generated summaries. LLM input is marked untrusted, each log is truncated for context, all map/reduce calls must succeed, and incomplete/failure output falls back to a deterministic source-only summary. A five-minute total timeout accommodates multi-batch generation; provider failure messages are surfaced with the fallback. Nginx allows six minutes specifically for this endpoint. `autoAppend` writes the final summary with generator attribution.
+Shift/full-day/week summaries query at most 200 entries. Full-day/week requests exclude generated summaries. LLM input is marked untrusted, each log is truncated for context, all map/reduce calls must succeed, and incomplete/failure output falls back to a deterministic source-only summary. A 30-second timeout bounds LLM work; `autoAppend` writes the final summary with generator attribution.
 
 ## Delete/restore
 
-The entry owner, a user with `logbook.entries.manage`, or an administrator can toggle soft-delete state. Missing/forbidden outcomes return a result record instead of throwing, allowing the controller to preserve the established response shape.
+The entry owner, a user with `Action: Manage Shift Logs`, or an administrator can toggle soft-delete state. Missing/forbidden outcomes return a result record instead of throwing, allowing the controller to preserve the established response shape.

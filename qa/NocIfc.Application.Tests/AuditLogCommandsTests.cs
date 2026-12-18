@@ -1,4 +1,3 @@
-using NocIfc.Tests;
 using NocIfc.Application.Abstractions.Identity;
 using NocIfc.Application.Features.Identity;
 using NocIfc.Domain.Identity;
@@ -13,15 +12,15 @@ public sealed class AuditLogCommandsTests
     {
         var store = new RecordingAuditLogStore();
         var commands = new AuditLogCommands(store);
-        var actor = TestIdentity.User(7, "operator", "analyst", ["Global Dashboards"],
+        var actor = new AuthenticatedUser(7, "operator", "analyst", ["Global Dashboards"],
             ["Tab: Dashboards -> Operational"], []);
 
         await commands.RecordPageViewAsync(actor,
-            new("Global Dashboards", "/", "operational", "Operational", "tab.dashboards.operational"),
+            new("Global Dashboards", "/", "operational", "Operational", "Tab: Dashboards -> Operational"),
             CancellationToken.None);
 
         Assert.Equal(7, store.ActorUserId);
-        Assert.Equal(new AuditPageView("Global Dashboards", "/", "operational", "Operational", "tab.dashboards.operational"), store.View);
+        Assert.Equal(new AuditPageView("Global Dashboards", "/", "operational", "Operational", "Tab: Dashboards -> Operational"), store.View);
     }
 
     [Fact]
@@ -29,21 +28,21 @@ public sealed class AuditLogCommandsTests
     {
         var store = new RecordingAuditLogStore();
         var commands = new AuditLogCommands(store);
-        var actor = TestIdentity.User(7, "operator", "analyst", ["Global Dashboards"], [], []);
+        var actor = new AuthenticatedUser(7, "operator", "analyst", ["Global Dashboards"], [], []);
 
         var pageDenied = await Assert.ThrowsAsync<AuditPermissionDeniedException>(() => commands.RecordPageViewAsync(actor,
-            new("Settings & Admin", "/admin", "audit-log", "Audit Log", "tab.admin.audit-log"), CancellationToken.None));
+            new("Settings & Admin", "/admin", "audit-log", "Audit Log", "Tab: Settings -> Audit Log"), CancellationToken.None));
         Assert.Equal("page", pageDenied.Scope);
 
         var tabDenied = await Assert.ThrowsAsync<AuditPermissionDeniedException>(() => commands.RecordPageViewAsync(actor,
-            new("Global Dashboards", "/", "operational", "Operational", "tab.dashboards.operational"), CancellationToken.None));
+            new("Global Dashboards", "/", "operational", "Operational", "Tab: Dashboards -> Operational"), CancellationToken.None));
         Assert.Equal("tab", tabDenied.Scope);
 
-        var restrictedTabDenied = await Assert.ThrowsAsync<AuditPermissionDeniedException>(() => commands.RecordPageViewAsync(
-            TestIdentity.User(7, "operator", "analyst", ["page.dashboards", "page.operational-email"], [], []),
-            new("Operational Email", "/operational-email", "templates", "Template defaults", null), CancellationToken.None));
-        Assert.Equal("action", restrictedTabDenied.Scope);
-        Assert.Equal("email.templates.manage", restrictedTabDenied.Permission);
+        var administratorTabDenied = await Assert.ThrowsAsync<AuditPermissionDeniedException>(() => commands.RecordPageViewAsync(actor with
+        {
+            AllowedPages = ["Global Dashboards", "Operational Email"],
+        }, new("Operational Email", "/operational-email", "templates", "Template defaults", null), CancellationToken.None));
+        Assert.Equal("role", administratorTabDenied.Scope);
 
         var displayAccountDenied = await Assert.ThrowsAsync<AuditPermissionDeniedException>(() => commands.RecordPageViewAsync(actor with
         {
@@ -57,13 +56,13 @@ public sealed class AuditLogCommandsTests
     public async Task RejectsWrongPageRouteAndCrossPageTabGrants()
     {
         var commands = new AuditLogCommands(new RecordingAuditLogStore());
-        var actor = TestIdentity.User(7, "operator", "analyst", ["Global Dashboards"],
+        var actor = new AuthenticatedUser(7, "operator", "analyst", ["Global Dashboards"],
             ["Tab: Dashboards -> Operational", "Tab: Settings -> Audit Log"], []);
 
         await Assert.ThrowsAsync<ArgumentException>(() => commands.RecordPageViewAsync(actor,
-            new("Global Dashboards", "/admin", "operational", "Operational", "tab.dashboards.operational"), CancellationToken.None));
+            new("Global Dashboards", "/admin", "operational", "Operational", "Tab: Dashboards -> Operational"), CancellationToken.None));
         await Assert.ThrowsAsync<ArgumentException>(() => commands.RecordPageViewAsync(actor,
-            new("Global Dashboards", "/", "audit-log", "Audit Log", "tab.admin.audit-log"), CancellationToken.None));
+            new("Global Dashboards", "/", "audit-log", "Audit Log", "Tab: Settings -> Audit Log"), CancellationToken.None));
     }
 
     [Fact]
@@ -71,12 +70,12 @@ public sealed class AuditLogCommandsTests
     {
         var store = new RecordingAuditLogStore();
         var commands = new AuditLogCommands(store);
-        var admin = TestIdentity.User(1, "admin", "administrator", [], [], []);
+        var admin = new AuthenticatedUser(1, "admin", "administrator", [], [], []);
 
         await commands.RecordPageViewAsync(admin,
             new("Settings & Admin", "/admin", "resources", "Resource Allocation", null), CancellationToken.None);
         await commands.RecordPageViewAsync(admin,
-            new("Settings & Admin", "/admin", "audit-log", "Audit Log", "tab.admin.audit-log"), CancellationToken.None);
+            new("Settings & Admin", "/admin", "audit-log", "Audit Log", "Tab: Settings -> Audit Log"), CancellationToken.None);
 
         Assert.Equal("Settings & Admin", store.View?.Page);
     }

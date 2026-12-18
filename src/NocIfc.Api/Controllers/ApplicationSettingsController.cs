@@ -8,13 +8,12 @@ namespace NocIfc.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/application-settings")]
-[RequirePage("page.admin")]
-[RequireAction("tab.admin.application")]
+[RequirePage("Settings & Admin")]
+[RequireAction("Tab: Settings -> Application Settings")]
 public sealed class ApplicationSettingsController(
     ApplicationSettingsCommands settings,
     RiskScoringCommands riskScoring,
     OperationalIntegrationSettingsCommands integrations,
-    GisLinkSettingsCommands gisLinks,
     SchedulerSettingsCommands scheduler) : ControllerBase
 {
     [HttpGet]
@@ -33,7 +32,7 @@ public sealed class ApplicationSettingsController(
     }
 
     [HttpPut]
-    [RequireAction("settings.application.manage")]
+    [RequireAction("Action: Manage Application Settings")]
     public async Task<IActionResult> Update(
         [FromBody] ApplicationSettingsUpdateRequest request,
         CancellationToken cancellationToken)
@@ -57,7 +56,7 @@ public sealed class ApplicationSettingsController(
     }
 
     [HttpPut("risk-scoring")]
-    [RequireAction("risk.scoring.manage")]
+    [RequireAction("Action: Adjust Risk Scoring Overrides")]
     public async Task<IActionResult> UpdateRiskScoring(
         [FromBody] RiskScoringSettingsRequest request,
         CancellationToken cancellationToken)
@@ -74,7 +73,7 @@ public sealed class ApplicationSettingsController(
     }
 
     [HttpGet("integrations")]
-    [RequireAction("settings.application.manage")]
+    [RequireAction("Action: Manage Application Settings")]
     public async Task<IActionResult> GetIntegrations(CancellationToken cancellationToken)
     {
         var result = await integrations.GetAsync(cancellationToken);
@@ -82,7 +81,7 @@ public sealed class ApplicationSettingsController(
     }
 
     [HttpPut("integrations")]
-    [RequireAction("settings.application.manage")]
+    [RequireAction("Action: Manage Application Settings")]
     public async Task<IActionResult> UpdateIntegrations(
         [FromBody] IntegrationSettingsUpdateRequest request,
         CancellationToken cancellationToken)
@@ -103,46 +102,12 @@ public sealed class ApplicationSettingsController(
         }
     }
 
-    [HttpGet("gis-links")]
-    public async Task<IActionResult> GetGisLinks(CancellationToken cancellationToken)
-    {
-        var user = AuthenticatedUserContext.GetUser(HttpContext);
-        if (user is null)
-        {
-            return Unauthorized(new { detail = new { code = "unauthenticated", message = "Not authenticated" } });
-        }
-
-        return Ok(GisLinkSettingsResponse.From(await gisLinks.GetAsync(cancellationToken)));
-    }
-
-    [HttpPut("gis-links")]
-    [RequireAction("settings.application.manage")]
-    public async Task<IActionResult> UpdateGisLinks(
-        [FromBody] GisLinksUpdateRequest request,
-        CancellationToken cancellationToken)
-    {
-        var user = AuthenticatedUserContext.GetUser(HttpContext);
-        if (user is null)
-        {
-            return Unauthorized(new { detail = new { code = "unauthenticated", message = "Not authenticated" } });
-        }
-        try
-        {
-            await gisLinks.SaveAsync(request.ToUpdate(), user.Id, user.Username, cancellationToken);
-            return Ok(new { status = "updated" });
-        }
-        catch (ArgumentException exception)
-        {
-            return UnprocessableEntity(new { detail = exception.Message });
-        }
-    }
-
     [HttpGet("scheduler")]
     public async Task<IActionResult> GetScheduler(CancellationToken cancellationToken) =>
         Ok(SchedulerSettingsResponse.From(await scheduler.GetAsync(cancellationToken)));
 
     [HttpPatch("scheduler/jobs/{jobKey}")]
-    [RequireAction("settings.scheduler.manage")]
+    [RequireAction("Action: Manage Scheduler Settings")]
     public async Task<IActionResult> UpdateSchedulerJob(
         string jobKey,
         [FromBody] SchedulerUpdateRequest request,

@@ -635,6 +635,20 @@
       }
     }
   },
+  "roles": {
+    "allowed_actions": {
+      "insert": {
+        "kind": "json",
+        "value": "[]"
+      }
+    },
+    "allowed_site_types": {
+      "insert": {
+        "kind": "json",
+        "value": "[]"
+      }
+    }
+  },
   "saved_reports": {
     "created_at": {
       "insert": {
@@ -980,6 +994,12 @@
       "insert": {
         "kind": "value",
         "value": true
+      }
+    },
+    "role": {
+      "insert": {
+        "kind": "value",
+        "value": "analyst"
       }
     },
     "theme": {

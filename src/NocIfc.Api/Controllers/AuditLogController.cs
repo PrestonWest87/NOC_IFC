@@ -36,8 +36,8 @@ public sealed class AuditLogController(AuditLogCommands commands, AuditLogQuerie
     }
 
     [HttpGet]
-    [RequirePage("page.admin")]
-    [RequireAction("tab.admin.audit-log")]
+    [RequirePage("Settings & Admin")]
+    [RequireAction("Tab: Settings -> Audit Log")]
     public async Task<IActionResult> GetPage(
         [FromQuery(Name = "before_id")] int? beforeId,
         [FromQuery] int limit = AuditLogQueries.DefaultPageSize,

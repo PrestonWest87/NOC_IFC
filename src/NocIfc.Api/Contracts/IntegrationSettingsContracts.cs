@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using NocIfc.Application.Abstractions.FiberIncidents;
 using NocIfc.Application.Features.Settings;
 
 namespace NocIfc.Api.Contracts;
@@ -130,96 +129,4 @@ public sealed record IntegrationSettingsResponse(
         settings.CrimeAlertEmail,
         settings.SapStatusFeedUrl,
         settings.Sources);
-}
-
-public sealed class GisLinksUpdateRequest
-{
-    public List<GisLinkDefinitionRequest>? Links { get; init; }
-
-    [JsonExtensionData]
-    public Dictionary<string, JsonElement> Extra { get; init; } = new(StringComparer.Ordinal);
-
-    public GisLinkSettingsUpdate ToUpdate()
-    {
-        var unknown = Extra.Keys.Where(key => key != "sharedCredentialJson").Order(StringComparer.Ordinal).FirstOrDefault();
-        if (unknown is not null)
-        {
-            throw new ArgumentException($"Unsupported GIS link setting: {unknown}");
-        }
-        if (Links is null)
-        {
-            throw new ArgumentException("links must be an array.");
-        }
-
-        var credentialProvided = Extra.TryGetValue("sharedCredentialJson", out var credentialValue);
-        string? credentialJson = null;
-        if (credentialProvided && credentialValue.ValueKind != JsonValueKind.Null)
-        {
-            if (credentialValue.ValueKind != JsonValueKind.Object)
-            {
-                throw new ArgumentException("sharedCredentialJson must be an object or null.");
-            }
-            credentialJson = credentialValue.GetRawText();
-        }
-
-        return new GisLinkSettingsUpdate(
-            Links.Select(link => link.ToDefinition()).ToArray(),
-            credentialJson,
-            credentialProvided);
-    }
-}
-
-public sealed class GisLinkDefinitionRequest
-{
-    public string? Id { get; init; }
-    public string? Name { get; init; }
-    public string? EndpointUrl { get; init; }
-    public JsonElement SchemaJson { get; init; }
-
-    public GisLinkDefinition ToDefinition() => new(
-        Id ?? "",
-        Name ?? "",
-        EndpointUrl ?? "",
-        SchemaJson.ValueKind == JsonValueKind.Undefined ? "" : SchemaJson.GetRawText());
-}
-
-public sealed record GisLinkSettingsEntryResponse(
-    string Id,
-    string Name,
-    string EndpointUrl,
-    JsonElement SchemaJson,
-    bool IsEnabled,
-    string Status);
-
-public sealed record GisLinkSettingsResponse(
-    IReadOnlyList<GisLinkSettingsEntryResponse> Links,
-    bool SharedCredentialConfigured)
-{
-    public static GisLinkSettingsResponse From(GisLinkSettingsView settings) => new(
-        settings.Links.Select(link => new GisLinkSettingsEntryResponse(
-            link.Id,
-            link.Name,
-            link.EndpointUrl,
-            ParseSchema(link.SchemaJson),
-            link.IsEnabled,
-            StatusCode(link.Status.Status))).ToArray(),
-        settings.SharedCredentialConfigured);
-
-    private static JsonElement ParseSchema(string schemaJson)
-    {
-        using var document = JsonDocument.Parse(schemaJson);
-        return document.RootElement.Clone();
-    }
-
-    private static string StatusCode(GisLinkStatus status) => status switch
-    {
-        GisLinkStatus.NotVerified => "NOT_VERIFIED",
-        GisLinkStatus.Available => "AVAILABLE",
-        GisLinkStatus.Unavailable => "UNAVAILABLE",
-        GisLinkStatus.AuthenticationFailed => "AUTHENTICATION_FAILED",
-        GisLinkStatus.InvalidConfiguration => "INVALID_CONFIGURATION",
-        GisLinkStatus.UnsupportedQuery => "UNSUPPORTED_QUERY",
-        GisLinkStatus.OverLimit => "OVER_LIMIT",
-        _ => "NOT_VERIFIED",
-    };
 }

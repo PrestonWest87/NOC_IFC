@@ -11,6 +11,8 @@ public partial class User
 
     public string? PasswordHash { get; set; }
 
+    public string? Role { get; set; }
+
     public string? SessionToken { get; set; }
 
     public string? FullName { get; set; }

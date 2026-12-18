@@ -38,14 +38,12 @@ type Delivery = {
 };
 
 /** Template picker and delivery settings; the message itself remounts per template so switching starts a fresh draft. */
-/** Sending and scheduling are separate permissions; a page-only user can draft but not deliver. */
-export function ComposeTab({ canManageTemplates, canSend, canSchedule }: { canManageTemplates: boolean; canSend: boolean; canSchedule: boolean }) {
+export function ComposeTab({ isAdmin }: { isAdmin: boolean }) {
   const [selectedKey, setSelectedKey] = useState("maintenance_notice");
   const catalog = useTemplates(selectedKey === "morning_report");
-  const signatures = useSignatures(canManageTemplates);
-  const modes = MODES.filter(mode => mode.id === "send" ? canSend : canSchedule);
+  const signatures = useSignatures(isAdmin);
   const [delivery, setDelivery] = useState<Delivery>(() => ({
-    mode: canSend || !canSchedule ? "send" : "schedule", cadence: "once", scheduledAt: chicagoInputValue(new Date(Date.now() + 30 * 60 * 1000)), time: "07:00", weekday: 0,
+    mode: "send", cadence: "once", scheduledAt: chicagoInputValue(new Date(Date.now() + 30 * 60 * 1000)), time: "07:00", weekday: 0,
   }));
 
   const templates = catalog.data?.templates ?? [];
@@ -53,12 +51,11 @@ export function ComposeTab({ canManageTemplates, canSend, canSchedule }: { canMa
   if (!catalog.data || !template) return null;
   return (
     <Composer key={template.key} template={template} templates={templates} catalog={catalog.data} onSelectTemplate={setSelectedKey}
-      signatures={(signatures.data ?? []).filter(signature => signature.is_active)} delivery={delivery} setDelivery={setDelivery} modes={modes} />
+      signatures={(signatures.data ?? []).filter(signature => signature.is_active)} delivery={delivery} setDelivery={setDelivery} />
   );
 }
 
-function Composer({ template: selectedTemplate, templates, catalog, onSelectTemplate, signatures: activeSignatures, delivery, setDelivery, modes }: {
-  modes: (typeof MODES)[number][];
+function Composer({ template: selectedTemplate, templates, catalog, onSelectTemplate, signatures: activeSignatures, delivery, setDelivery }: {
   template: EmailTemplate;
   templates: EmailTemplate[];
   catalog: TemplateCatalog;
@@ -580,7 +577,7 @@ function Composer({ template: selectedTemplate, templates, catalog, onSelectTemp
 
         <Panel title="Delivery">
           <div className="grid gap-3">
-            {modes.length > 1 && <SegmentedControl label="Delivery" options={modes} value={delivery.mode} onChange={mode => setDelivery(current => ({ ...current, mode }))} />}
+            <SegmentedControl label="Delivery" options={MODES} value={delivery.mode} onChange={mode => setDelivery(current => ({ ...current, mode }))} />
             {delivery.mode === "schedule" && (
               <div className="grid gap-3">
                 <SegmentedControl label="Repeat" options={CADENCES} value={delivery.cadence} onChange={cadence => setDelivery(current => ({ ...current, cadence }))} />
@@ -629,12 +626,11 @@ function Composer({ template: selectedTemplate, templates, catalog, onSelectTemp
               </ul>
             )}
 
-            {modes.length === 0 ? <Notice>Your roles can view Operational Email but cannot send or schedule messages.</Notice> : (
-              <Button variant="primary" icon={delivery.mode === "send" ? Send : CalendarClock} loading={busy}
-                disabled={delivery.mode === "send" && !email} title={delivery.mode === "send" && !email ? EMAIL_OFF : undefined} onClick={submit}>
-                {sendMutation.isPending ? "Sending…" : scheduleMutation.isPending ? "Scheduling…" : delivery.mode === "send" ? "Send email" : "Save schedule"}
-              </Button>
-            )}
+            {/* Schedules may be saved while SMTP is off; they send once it is on. */}
+            <Button variant="primary" icon={delivery.mode === "send" ? Send : CalendarClock} loading={busy} disabled={delivery.mode === "send" && !email}
+              title={delivery.mode === "send" && !email ? EMAIL_OFF : undefined} onClick={submit}>
+              {sendMutation.isPending ? "Sending…" : scheduleMutation.isPending ? "Scheduling…" : delivery.mode === "send" ? "Send email" : "Save schedule"}
+            </Button>
             <p className="text-[11px] leading-5 text-fg-muted">Sent from the Global From address. Template and signature changes apply to new messages, not saved schedules.</p>
           </div>
         </Panel>

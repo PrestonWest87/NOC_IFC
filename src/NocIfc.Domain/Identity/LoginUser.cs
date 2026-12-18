@@ -3,7 +3,7 @@ namespace NocIfc.Domain.Identity;
 public sealed record LoginUser(
     int Id,
     string Username,
-    IReadOnlyList<string> Roles,
+    string? Role,
     string? FullName,
     string? JobTitle,
     string? ContactInfo,
@@ -20,6 +20,7 @@ public sealed record LoginUser(
     DateTime? LastActivityAt,
     string RecoveryEmailStatus,
     string? PendingEmail,
-    IReadOnlyList<string> Permissions,
+    IReadOnlyList<string> AllowedPages,
+    IReadOnlyList<string> AllowedActions,
     IReadOnlyList<string> AllowedSiteTypes,
     IReadOnlyList<FavoriteView> Favorites);

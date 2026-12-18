@@ -10,7 +10,7 @@ namespace NocIfc.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/threat")]
-[RequirePage("page.threat-telemetry")]
+[RequirePage("Threat Telemetry")]
 public sealed class ThreatController(
     CisaKevQueries kev,
     CisaKevSyncCommands kevSync,
@@ -19,11 +19,12 @@ public sealed class ThreatController(
     RssFeedFetchCommands rssSync,
     ThreatArticleQueries articles,
     ThreatStatusQueries threatStatus,
+    ThreatHuntingCommands huntingCommands,
     OperationalIntegrationSettingsCommands integrationSettings,
     ILogger<ThreatController> logger) : ControllerBase
 {
     [HttpGet("cloud-outages")]
-    [RequireAction("tab.threat-telemetry.cloud")]
+    [RequireAction("Tab: Threat Telemetry -> Cloud Services")]
     public async Task<IActionResult> ListCloudOutages(
         [FromQuery(Name = "active_only")] bool activeOnly = true,
         [FromQuery(Name = "days_back")] int daysBack = 7,
@@ -41,18 +42,18 @@ public sealed class ThreatController(
     }
 
     [HttpGet("microsoft-365-status")]
-    [RequireAction("tab.threat-telemetry.cloud")]
+    [RequireAction("Tab: Threat Telemetry -> Cloud Services")]
     public async Task<IActionResult> GetMicrosoft365Status(CancellationToken cancellationToken) =>
         Ok(Microsoft365StatusResponse.From(await threatStatus.GetMicrosoft365StatusAsync(cancellationToken)));
 
     /// <summary>Whether an administrator configured the SAP tenant status feed, without exposing the URL.</summary>
     [HttpGet("cloud-provider-config")]
-    [RequireAction("tab.threat-telemetry.cloud")]
+    [RequireAction("Tab: Threat Telemetry -> Cloud Services")]
     public async Task<IActionResult> GetCloudProviderConfig(CancellationToken cancellationToken) =>
         Ok(new { sap_configured = !string.IsNullOrWhiteSpace((await integrationSettings.GetAsync(cancellationToken)).SapStatusFeedUrl) });
 
     [HttpGet("crime-incidents")]
-    [RequireAction("tab.threat-telemetry.crime")]
+    [RequireAction("Tab: Threat Telemetry -> Perimeter Crime")]
     public async Task<IActionResult> ListCrimeIncidents(
         [FromQuery(Name = "hours_back")] int hoursBack = 24,
         [FromQuery(Name = "max_distance")] double maxDistance = 1.0,
@@ -70,7 +71,7 @@ public sealed class ThreatController(
     }
 
     [HttpGet("articles")]
-    [RequireAction("tab.threat-telemetry.rss")]
+    [RequireAction("Tab: Threat Telemetry -> RSS Triage")]
     public async Task<IActionResult> ListArticles(
         [FromQuery] string category = "live",
         [FromQuery(Name = "cat_filter")] string categoryFilter = "All",
@@ -93,7 +94,7 @@ public sealed class ThreatController(
     }
 
     [HttpGet("articles/{articleId:int}")]
-    [RequireAction("tab.threat-telemetry.rss")]
+    [RequireAction("Tab: Threat Telemetry -> RSS Triage")]
     public async Task<IActionResult> GetArticle(int articleId, CancellationToken cancellationToken)
     {
         var article = await articles.GetDetailAsync(articleId, cancellationToken);
@@ -103,7 +104,7 @@ public sealed class ThreatController(
     }
 
     [HttpGet("cves")]
-    [RequireAction("tab.threat-telemetry.cisa-kev")]
+    [RequireAction("Tab: Threat Telemetry -> CISA KEV")]
     public async Task<IActionResult> ListCves(
         [FromQuery] int limit = 50,
         [FromQuery(Name = "days_back")] int daysBack = 30,
@@ -123,8 +124,8 @@ public sealed class ThreatController(
     }
 
     [HttpPost("sync-cisa-kev")]
-    [RequireAction("tab.threat-telemetry.cisa-kev")]
-    [RequireAction("data.sync")]
+    [RequireAction("Tab: Threat Telemetry -> CISA KEV")]
+    [RequireAction("Action: Manually Sync Data")]
     public async Task<IActionResult> SyncCisaKev(CancellationToken cancellationToken)
     {
         try
@@ -144,8 +145,8 @@ public sealed class ThreatController(
     }
 
     [HttpPost("sync-cloud-status")]
-    [RequireAction("tab.threat-telemetry.cloud")]
-    [RequireAction("data.sync")]
+    [RequireAction("Tab: Threat Telemetry -> Cloud Services")]
+    [RequireAction("Action: Manually Sync Data")]
     public async Task<IActionResult> SyncCloudStatus(CancellationToken cancellationToken)
     {
         try
@@ -168,8 +169,8 @@ public sealed class ThreatController(
     }
 
     [HttpPost("fetch-crime-data")]
-    [RequireAction("tab.threat-telemetry.crime")]
-    [RequireAction("data.sync")]
+    [RequireAction("Tab: Threat Telemetry -> Perimeter Crime")]
+    [RequireAction("Action: Manually Sync Data")]
     public async Task<IActionResult> FetchCrimeData(CancellationToken cancellationToken)
     {
         try
@@ -210,16 +211,16 @@ public sealed class ThreatController(
     };
 
     [HttpPost("fetch-feeds")]
-    [RequireAction("tab.threat-telemetry.rss")]
-    [RequireAction("data.sync")]
+    [RequireAction("Tab: Threat Telemetry -> RSS Triage")]
+    [RequireAction("Action: Manually Sync Data")]
     public async Task<IActionResult> FetchFeeds(CancellationToken cancellationToken)
     {
         try
         {
             var result = await rssSync.ExecuteAsync(cancellationToken);
             logger.LogInformation(
-                "Manual RSS fetch added {Added} articles, failed feeds {Failed}, grouped events {GroupedEvents}.",
-                result.AddedCount, result.FailedFeeds, result.GroupedEvents);
+                "Manual RSS fetch added {Added} articles, failed feeds {Failed}, removed duplicates {Duplicates}.",
+                result.AddedCount, result.FailedFeeds, result.RemovedDuplicates);
             return Ok(new { status = "ok", message = "Feeds fetched successfully." });
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -230,6 +231,52 @@ public sealed class ThreatController(
         {
             logger.LogError(exception, "Manual RSS fetch failed.");
             return Ok(new { status = "error", message = exception.Message });
+        }
+    }
+
+    [HttpPost("sync-elastic-cache")]
+    [RequireAction("Tab: Reporting -> Elastic SIEM Report")]
+    [RequireAction("Action: Manually Sync Data")]
+    public async Task<IActionResult> SyncElasticCache(
+        [FromQuery(Name = "hours_back")] int hoursBack = 24,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var result = await huntingCommands.SyncElasticCacheAsync(hoursBack, cancellationToken);
+            if (result.Status is "error" or "skipped")
+            {
+                return StatusCode(result.Status == "skipped" ? 503 : 502,
+                    new { detail = result.Message ?? "Elastic cache sync failed." });
+            }
+            return Ok(new { status = "ok", message = "Elastic cache synced.", result = new { status = result.Status, imported = result.Imported } });
+        }
+        catch (ArgumentOutOfRangeException exception)
+        {
+            return UnprocessableEntity(new { detail = exception.Message });
+        }
+    }
+
+    [HttpPost("generate-siem-triage")]
+    [RequireAction("Tab: Reporting -> Elastic SIEM Report")]
+    [RequireAction("Action: Trigger AI Functions")]
+    public async Task<IActionResult> GenerateSiemTriage(
+        [FromBody] SiemTriageRequest? request,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var events = request?.ToEvents() ?? throw new ArgumentException("Provide between 1 and 50 SIEM events.");
+            var summary = await huntingCommands.GenerateSiemTriageAsync(events, cancellationToken);
+            return Ok(new { summary = summary.Length == 0 ? "Unable to generate triage summary." : summary });
+        }
+        catch (SiemTriagePayloadTooLargeException exception)
+        {
+            return StatusCode(413, new { detail = exception.Message });
+        }
+        catch (ArgumentException exception)
+        {
+            return UnprocessableEntity(new { detail = exception.Message });
         }
     }
 }

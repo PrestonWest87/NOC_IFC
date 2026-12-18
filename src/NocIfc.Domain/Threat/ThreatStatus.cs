@@ -75,9 +75,4 @@ public sealed record CloudStatusSyncOutcome(
     int FilteredCount,
     IReadOnlyList<string> FailedProviders);
 
-public sealed record CrimeDataSyncOutcome(
-    int AddedCount,
-    int AlertsDispatched,
-    int ItemsSeen = 0,
-    int? LastHttpStatus = null,
-    int? LastDurationMs = null);
+public sealed record CrimeDataSyncOutcome(int AddedCount, int AlertsDispatched);

@@ -8,8 +8,8 @@ namespace NocIfc.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/user-admin")]
-[RequirePage("page.admin")]
-[RequireAction("tab.admin.users")]
+[RequirePage("Settings & Admin")]
+[RequireAction("Tab: Settings -> Users & Roles")]
 public sealed class UserAdminController(
     RoleQueries roleQueries,
     SiteTypeQueries siteTypeQueries,
@@ -18,7 +18,7 @@ public sealed class UserAdminController(
     UserAdminCommands userAdminCommands) : ControllerBase
 {
     [HttpPost("display-accounts")]
-    [RequireAction("identity.users.manage")]
+    [RequireAction("Action: Manage Users")]
     public async Task<IActionResult> CreateDisplayAccount(
         [FromBody] DisplayAccountRequest request,
         CancellationToken cancellationToken)
@@ -46,11 +46,11 @@ public sealed class UserAdminController(
         }
     }
 
-    [HttpPut("users/{username}/roles")]
-    [RequireRoleAssignment]
-    public async Task<IActionResult> ReplaceUserRoles(
+    [HttpPut("users/{username}/role")]
+    [RequireAction("Action: Manage Users")]
+    public async Task<IActionResult> ChangeUserRole(
         string username,
-        [FromBody] RolesChangeRequest request,
+        [FromBody] RoleChangeRequest request,
         CancellationToken cancellationToken)
     {
         var user = AuthenticatedUserContext.GetUser(HttpContext);
@@ -58,10 +58,14 @@ public sealed class UserAdminController(
         {
             return Unauthorized(new { detail = new { code = "unauthenticated", message = "Not authenticated" } });
         }
+        if (request.Role is null || request.Role.Length is < 1 or > 64)
+        {
+            return BadRequest(new { detail = "Role name must contain 1-64 characters." });
+        }
 
         try
         {
-            return await userAdminCommands.ReplaceRolesAsync(user, username, request.Roles, cancellationToken)
+            return await userAdminCommands.ChangeRoleAsync(user, username, request.Role, cancellationToken)
                 ? Ok(new { status = "updated" })
                 : NotFound(new { detail = "User not found." });
         }
@@ -72,7 +76,7 @@ public sealed class UserAdminController(
     }
 
     [HttpPatch("users/{username}/status")]
-    [RequireAction("identity.users.manage")]
+    [RequireAction("Action: Manage Users")]
     public async Task<IActionResult> SetUserStatus(
         string username,
         [FromBody] UserStatusRequest request,
@@ -101,7 +105,7 @@ public sealed class UserAdminController(
     }
 
     [HttpPost("users/{username}/revoke-sessions")]
-    [RequireAction("identity.users.manage")]
+    [RequireAction("Action: Manage Users")]
     public async Task<IActionResult> RevokeUserSessions(string username, CancellationToken cancellationToken)
     {
         var user = AuthenticatedUserContext.GetUser(HttpContext);
@@ -123,7 +127,7 @@ public sealed class UserAdminController(
     }
 
     [HttpPost("users/{username}/administrator-reset")]
-    [RequireAction("identity.users.manage")]
+    [RequireAction("Action: Manage Users")]
     public async Task<IActionResult> AdministratorReset(
         string username,
         [FromBody] AdministratorResetRequest request,
@@ -152,7 +156,7 @@ public sealed class UserAdminController(
     }
 
     [HttpPut("users/{username}/profile")]
-    [RequireAction("identity.users.manage")]
+    [RequireAction("Action: Manage Users")]
     public async Task<IActionResult> UpdateUserIdentity(
         string username,
         [FromBody] UserIdentityRequest request,
@@ -183,7 +187,7 @@ public sealed class UserAdminController(
     }
 
     [HttpPatch("users/{username}/account-type")]
-    [RequireAction("identity.users.manage")]
+    [RequireAction("Action: Manage Users")]
     public async Task<IActionResult> SetAccountType(
         string username,
         [FromBody] AccountTypeRequest request,
@@ -213,7 +217,7 @@ public sealed class UserAdminController(
     }
 
     [HttpGet("users")]
-    [RequireRoleAssignment]
+    [RequireAction("Action: Manage Users")]
     public async Task<ActionResult<IReadOnlyList<UserDirectoryResponse>>> ListUsers(
         CancellationToken cancellationToken)
     {
@@ -224,14 +228,11 @@ public sealed class UserAdminController(
         }
 
         var users = await userDirectoryQueries.ExecuteAsync(cancellationToken);
-        var elevatedRoles = await roleQueries.ElevatedRoleNamesAsync(cancellationToken);
-        // Area moderators see only what role assignment needs: no email, contact, or activity details.
-        var full = user.Access.Has(RoleAccessPolicy.UserManagement);
-        return Ok(users.Select(entry => UserDirectoryResponse.From(entry, entry.Roles.Any(elevatedRoles.Contains), full)).ToArray());
+        return Ok(users.Select(UserDirectoryResponse.From).ToArray());
     }
 
     [HttpGet("roles")]
-    [RequireRoleAssignment]
+    [RequireAction("Action: Manage Users")]
     public async Task<ActionResult<IReadOnlyList<RoleResponse>>> ListAssignableRoles(
         CancellationToken cancellationToken)
     {
@@ -246,7 +247,7 @@ public sealed class UserAdminController(
     }
 
     [HttpGet("role-definitions")]
-    [RequireAction("identity.roles.manage")]
+    [RequireAction("Action: Manage Roles")]
     public async Task<ActionResult<IReadOnlyList<RoleResponse>>> ListRoleDefinitions(
         CancellationToken cancellationToken)
     {
@@ -261,7 +262,7 @@ public sealed class UserAdminController(
     }
 
     [HttpGet("site-types")]
-    [RequireAction("identity.roles.manage")]
+    [RequireAction("Action: Manage Roles")]
     public async Task<ActionResult<IReadOnlyList<string>>> ListSiteTypes(CancellationToken cancellationToken)
     {
         var user = AuthenticatedUserContext.GetUser(HttpContext);
@@ -274,7 +275,7 @@ public sealed class UserAdminController(
     }
 
     [HttpPost("roles")]
-    [RequireAction("identity.roles.manage")]
+    [RequireAction("Action: Manage Roles")]
     public async Task<IActionResult> CreateRole(
         [FromBody] RoleDefinitionRequest request,
         CancellationToken cancellationToken)
@@ -299,7 +300,7 @@ public sealed class UserAdminController(
     }
 
     [HttpPut("roles/{name}")]
-    [RequireAction("identity.roles.manage")]
+    [RequireAction("Action: Manage Roles")]
     public async Task<IActionResult> UpdateRole(
         string name,
         [FromBody] RoleDefinitionRequest request,
@@ -324,35 +325,13 @@ public sealed class UserAdminController(
         }
     }
 
-    [HttpDelete("roles/{name}")]
-    [RequireAction("identity.roles.delete")]
-    public async Task<IActionResult> DeleteRole(string name, CancellationToken cancellationToken)
-    {
-        var user = AuthenticatedUserContext.GetUser(HttpContext);
-        if (user is null)
-        {
-            return Unauthorized(new { detail = new { code = "unauthenticated", message = "Not authenticated" } });
-        }
-
-        try
-        {
-            return await roleCommands.DeleteAsync(user, name, cancellationToken)
-                ? Ok(new { status = "deleted" })
-                : NotFound(new { detail = "Role not found." });
-        }
-        catch (RoleCommandException exception)
-        {
-            return RoleCommandFailure(exception);
-        }
-    }
-
     private IActionResult RoleCommandFailure(RoleCommandException exception) => exception.PermissionDenied
         ? StatusCode(exception.StatusCode, new
         {
             detail = new
             {
                 code = "permission_denied",
-                permission = exception.Permission ?? "identity.roles.manage",
+                permission = "Action: Manage Roles",
                 message = exception.Message,
             },
         })

@@ -15,7 +15,7 @@ public sealed class AccountRecoveryCommands(
     RecoveryReviewerQueries reviewers,
     IPasswordHasher passwordHasher)
 {
-    private const string ReviewAction = "identity.recovery.review";
+    private const string ReviewAction = "Action: Review Account Recovery Requests";
 
     public async Task<PasswordResetSubmissionResult> SubmitPasswordResetRequestAsync(
         string? identifier,

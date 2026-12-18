@@ -2,18 +2,18 @@
 
 **Source:** [`web/src/pages/ResourcesPage.tsx`](../../../../web/src/pages/ResourcesPage.tsx) and [`web/src/pages/resources/`](../../../../web/src/pages/resources/)
 **Route:** `#/resources`
-**Permission:** `Resource Allocation` and a `tab.resources.*` tab (viewing); `resources.allocate` or `resources.manage` (allocation board changes); `resources.manage` (record edits); `reports.generate` (readiness brief generation)
+**Permission:** `Resource Allocation` (viewing); `Action: Allocate Resources` or `Action: Manage Resources` (allocation board changes); `Action: Manage Resources` (record edits)
 
 ## Frame
 
-`PageShell` with URL-backed tabs (`?tab=<id>`, via `useTabParam`) and the read-only home base at the right of the tab row. Each tab needs its `tab.resources.*` grant; administrators see every tab. With no granted tabs, an empty state asks the user to request access. Sites, equipment, techs, and equipment types load only when the user has a tab other than the readiness brief (the server refuses them otherwise). Actions follow the grants above, and the server enforces the same rules.
+`PageShell` with URL-backed tabs (`?tab=<id>`, via `useTabParam`) and the read-only home base at the right of the tab row. Everyone with the page grant sees every tab; actions follow the grants above, and the server enforces the same rules.
 
-| Tab id | Label | Component | Grant |
-|---|---|---|---|
-| `board` | Allocation board | `resources/BoardTab.tsx` | `tab.resources.board` |
-| `brief` | Readiness brief | `resources/BriefTab.tsx` | `tab.resources.brief` |
-| `equipment` | Equipment | `resources/RecordsTabs.tsx` (`EquipmentTab`) | `tab.resources.equipment` |
-| `personnel` | Personnel | `resources/RecordsTabs.tsx` (`PersonnelTab`) | `tab.resources.personnel` |
+| Tab id | Label | Component |
+|---|---|---|
+| `board` | Allocation board | `resources/BoardTab.tsx` |
+| `brief` | Readiness brief | `resources/BriefTab.tsx` |
+| `equipment` | Equipment | `resources/RecordsTabs.tsx` (`EquipmentTab`) |
+| `personnel` | Personnel | `resources/RecordsTabs.tsx` (`PersonnelTab`) |
 
 ## Data (`resources/resources.ts`)
 
@@ -67,14 +67,14 @@ Returned equipment comes back `READY`; whether it should go to `MAINTENANCE` for
 
 ## Readiness brief
 
-`resources/BriefTab.tsx` loads `GET /resources/readiness-brief` (query key `resources-readiness-brief`) and renders the shared dashboard `BriefPanel` with kind `readiness`. Holders of `reports.generate` get **Regenerate**, which starts `POST /resources/readiness-brief/generate` and polls the status every 2 seconds with a progress bar. The generation ID is kept in sessionStorage (`readiness_brief_gen_id`), so polling resumes after navigating away. On completion the brief query is refetched; a failure shows the error and keeps the previous brief. The brief renders as Markdown with its generation time in Central. There is no broadcast.
+`resources/BriefTab.tsx` loads `GET /resources/readiness-brief` (query key `resources-readiness-brief`) and renders the shared dashboard `BriefPanel` with kind `readiness`. Allocators (`Action: Allocate Resources` or `Action: Manage Resources`) get **Regenerate**, which starts `POST /resources/readiness-brief/generate` and polls the status every 2 seconds with a progress bar. The generation ID is kept in sessionStorage (`readiness_brief_gen_id`), so polling resumes after navigating away. On completion the brief query is refetched; a failure shows the error and keeps the previous brief. The brief renders as Markdown with its generation time in Central. There is no broadcast.
 
 ## Equipment and Personnel
 
 Each tab has a search box, filters (equipment by status, category, and location kind; personnel by status and home base or monitored site), a shown/total count and a table. Equipment rows show name (with "installed" for permanent installs), category, a status badge with the status description, the server-resolved `location.label`, and the last change time in America/Chicago with the editor. Personnel rows show name, email (a `mailto:` link), phone (a `tel:` link), status, site, the equipment the tech carries, and the last change.
 
-With `resources.manage` (`system.admin` holders have every permission), **Add** and per-row edit and delete controls appear. The editors are `EquipmentDialog` and `PersonnelDialog` in `resources/RecordDialogs.tsx`; each creates (no ID) or updates the record, refreshes affected lists, toasts, and closes. The equipment editor switches its location input with the chosen kind: a site picker (with a "Permanently installed at this site" checkbox), a tech picker (listing each tech's current site), or a custodian field. It checks the status against the location with the server's rules (`statusAllowed`), flags a mismatch on the Location field, and does not submit it; until the rules load, the server's 422 is the check. Status description is required except for `READY` equipment. On the board, an equipment item's quick status actions set `READY` directly (clearing the description) and open `StatusReasonDialog` to ask for the reason for any other status. The equipment and tech forms validate fields on save and show field-specific server errors when available; other server messages appear in the dialog. Saving a tech refreshes both lists, because equipment shows its holder's site. The tech editor has separate Email and Phone fields; either one is required.
+With `Action: Manage Resources` (administrators always have it), **Add** and per-row edit and delete controls appear. The editors are `EquipmentDialog` and `PersonnelDialog` in `resources/RecordDialogs.tsx`; each creates (no ID) or updates the record, refreshes affected lists, toasts, and closes. The equipment editor switches its location input with the chosen kind: a site picker (with a "Permanently installed at this site" checkbox), a tech picker (listing each tech's current site), or a custodian field. It checks the status against the location with the server's rules (`statusAllowed`), flags a mismatch on the Location field, and does not submit it; until the rules load, the server's 422 is the check. Status description is required except for `READY` equipment. On the board, an equipment item's quick status actions set `READY` directly (clearing the description) and open `StatusReasonDialog` to ask for the reason for any other status. The equipment and tech forms validate fields on save and show field-specific server errors when available; other server messages appear in the dialog. Saving a tech refreshes both lists, because equipment shows its holder's site. The tech editor has separate Email and Phone fields; either one is required.
 
 CSV import and export live in Administration → Resource Allocation (see [admin sections](admin/README.md)). Delete confirms in a dialog; for a tech carrying equipment it says how many items return to the home base and that deployed items go into Maintenance.
 
-**Home base.** The `CAMPUS` location kind stands for the home base, shown read-only in the tab row. Holders of `resources.settings.manage` change it in Administration → Resource Allocation (`HomeBasePanel` in `pages/admin/ResourceAllocationSection.tsx`). Location options and filters read "Home base (<name>)". See [Resource Allocation API](../../../API.md).
+**Home base.** The `CAMPUS` location kind stands for the home base, shown read-only in the tab row. Administrators change it in Administration → Resource Allocation (`HomeBasePanel` in `pages/admin/ResourceAllocationSection.tsx`). Location options and filters read "Home base (<name>)". See [Resource Allocation API](../../../API.md).

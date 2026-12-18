@@ -4,7 +4,7 @@
 
 ## Runtime role
 
-This is the ASP.NET Core API composition root. It registers MVC controllers (with the global [`LastAdministratorExceptionFilter`](Authorization/LastAdministratorExceptionFilter.md) mapping the last-administrator rule to 409), OpenAPI, CORS, the full application/infrastructure graph, singleton WebSocket/restore coordinators, HTTP clients, and SQLite. `DATABASE_URL` is mandatory. The API does not run schema migrations; readiness requires the latest EF migration, applied beforehand by [`NocIfc.Migrator`](../NocIfc.Migrator/Program.md).
+This is the ASP.NET Core API composition root. It registers MVC controllers, OpenAPI, CORS, the full application/infrastructure graph, singleton WebSocket/restore coordinators, HTTP clients, and SQLite. `DATABASE_URL` is mandatory. The API does not run schema migrations; readiness requires the latest EF migration, applied beforehand by [`NocIfc.Migrator`](../NocIfc.Migrator/Program.md).
 
 ## HTTP pipeline
 
@@ -16,7 +16,7 @@ Controller model-validation failures are mapped through [`FastApiValidationRespo
 
 The audit feature registers `AuditLogCommands` and `AuditLogQueries` with `IAuditLogStore` backed by `SqliteAuditLogStore`; page/tab access records and the existing feature-change events share `account_audit_events`.
 
-The host registers feature commands/queries as scoped services with their SQLite port implementations, including `IThreatSourceSyncStore`, typed external clients with explicit timeouts, shared `SqliteConnectionFactory`, backup encryption settings/manager, and singleton restore control/coordinator. Fiber Incident Console registers its transactional SQLite store, board/response/communication/closure commands, process-local GIS status store, and KMZ writer. `IFiberNetworkProvider` is currently bound to `UnverifiedFiberNetworkProvider`, which performs no outbound request until GIS auth/trace approval. `OperationalEmailIncidentSender` adapts the existing Operational Email send/history command for incident-scoped grouped sends. `SqliteEmailSender` is exposed through both normal and Operational Email sender interfaces. `ProviderAwareLlmClient` backs both LLM chat and connection-test ports. `ArkansasFireCoverage` is loaded from its required embedded resource during startup; missing geometry prevents API startup.
+The host registers feature commands/queries as scoped services with their SQLite port implementations, typed external clients with explicit timeouts, shared `SqliteConnectionFactory`, backup encryption settings/manager, and singleton restore control/coordinator. `SqliteEmailSender` is exposed through both normal and Operational Email sender interfaces. `ProviderAwareLlmClient` backs both LLM chat and connection-test ports. `ArkansasFireCoverage` is loaded from its required embedded resource during startup; missing geometry prevents API startup.
 
 `DashboardBriefGenerationState` and `CustomReportGenerationState` hold asynchronous progress in process memory. `AiopsWebSocketHub` is a hosted background service that sends dashboard snapshots and revalidates connected sessions. `RestoreCoordinator` resumes an active marker after API restart and gates API/background writers before restore.
 

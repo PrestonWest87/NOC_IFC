@@ -10,7 +10,7 @@ namespace NocIfc.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/admin")]
-[RequireAction("danger-zone.execute")]
+[RequireAdministrator]
 public sealed class DangerZoneController(DangerZoneCommands dangerZone, AiopsWebSocketHub websockets) : ControllerBase
 {
     [HttpDelete("record")]

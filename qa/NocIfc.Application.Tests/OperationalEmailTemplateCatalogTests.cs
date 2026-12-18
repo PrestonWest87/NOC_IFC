@@ -8,7 +8,7 @@ public sealed class OperationalEmailTemplateCatalogTests
     [Fact]
     public void ContainsTheComposeTemplatesAndSpecialRoutingCapabilities()
     {
-        Assert.Equal(12, OperationalEmailTemplateCatalog.All.Count);
+        Assert.Equal(11, OperationalEmailTemplateCatalog.All.Count);
         var templates = OperationalEmailTemplateCatalog.All.ToDictionary(template => template.Key, StringComparer.Ordinal);
         Assert.Equal(OperationalEmailRouting.ToOnly, templates["after_hours_onpage"].Routing);
         Assert.False(templates["after_hours_onpage"].AllowsCc);
@@ -40,7 +40,6 @@ public sealed class OperationalEmailTemplateCatalogTests
             ["maintenance_notice"] = (OperationalEmailRouting.Manual, false),
             ["outage_dispatch"] = (OperationalEmailRouting.Manual, false),
             ["morning_report"] = (OperationalEmailRouting.Manual, false),
-            ["fiber_incident_update"] = (OperationalEmailRouting.Manual, false),
             ["after_hours_onpage"] = (OperationalEmailRouting.ToOnly, false),
             ["fiber_maintenance_notice"] = (OperationalEmailRouting.CompanyContacts, false),
             ["fiber_outage"] = (OperationalEmailRouting.FiberOutage, true),

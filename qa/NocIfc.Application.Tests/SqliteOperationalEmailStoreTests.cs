@@ -64,7 +64,7 @@ public sealed class SqliteOperationalEmailStoreTests
                 template.Key, template.Label, template.Description, template.DefaultSubject, template.DefaultBody,
                 "", "", "", null)).ToArray();
             await store.EnsureTemplateDefaultsAsync(defaults, CancellationToken.None);
-            Assert.Equal(12, (await store.GetTemplateDefaultsAsync(CancellationToken.None)).Count);
+            Assert.Equal(11, (await store.GetTemplateDefaultsAsync(CancellationToken.None)).Count);
 
             Assert.True(await store.UpdateTemplateDefaultsAsync(
                 "maintenance_notice", new Dictionary<string, string> { ["default_subject"] = "Custom {{ticket_title}}" },

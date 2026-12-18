@@ -1,4 +1,3 @@
-using NocIfc.Tests;
 using Microsoft.Extensions.Logging.Abstractions;
 using NocIfc.Application.Abstractions.Llm;
 using NocIfc.Application.Abstractions.Settings;
@@ -108,7 +107,7 @@ public sealed class ReadinessBriefCommandsTests : IDisposable
         }
         var store = new SqliteResourceStore(new SqliteConnectionFactory($"sqlite:///{_path}"));
         // An administrator-added type flows into the brief by its label.
-        var admin = TestIdentity.User(1, "admin", "admin", [], [], []);
+        var admin = new NocIfc.Domain.Identity.AuthenticatedUser(1, "admin", "admin", [], [], []);
         var resources = new ResourceCommands(store);
         var trailer = await resources.CreateEquipmentCategoryAsync("Fuel trailer", admin, CancellationToken.None);
         await resources.CreateEquipmentAsync(new EquipmentInput("Trailer 1", trailer.Key, "READY", "Full", "CAMPUS", null, null, null), admin, CancellationToken.None);

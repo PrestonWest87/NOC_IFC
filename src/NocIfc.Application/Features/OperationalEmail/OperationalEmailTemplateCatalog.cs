@@ -330,20 +330,6 @@ public static class OperationalEmailTemplateCatalog
             routing: OperationalEmailRouting.Manual,
             liveSource: "global_shift_analysis"),
 
-        Template("fiber_incident_update", "Fiber Incident Update",
-            "Send a reviewed fiber incident update through the shared Operational Email sender and history.",
-            false, false, false,
-            [
-                Field("incident_id", "Incident ID", true, 32),
-                Field("a_location", "A location", true, 255),
-                Field("z_location", "Z location", true, 255),
-                Field("incident_status", "Incident status", true, 64),
-                Field("circuit_details", "Company-scoped circuit details", false, 100000, multiline: true),
-            ],
-            "FIBER INCIDENT UPDATE — {{incident_id}}",
-            "FIBER INCIDENT UPDATE\n\nIncident: {{incident_id}}\nA/Z locations: {{a_location}} → {{z_location}}\nStatus: {{incident_status}}\nAffected circuits:\n{{circuit_details}}",
-            routing: OperationalEmailRouting.Manual),
-
     ];
 
     private static OperationalEmailTemplateDefinition Template(

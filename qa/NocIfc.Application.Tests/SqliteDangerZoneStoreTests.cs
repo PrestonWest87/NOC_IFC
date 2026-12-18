@@ -1,4 +1,3 @@
-using NocIfc.Tests;
 using NocIfc.Domain.Identity;
 using NocIfc.Application.Abstractions.Settings;
 using NocIfc.Application.Features.Settings;
@@ -60,7 +59,7 @@ public sealed class SqliteDangerZoneStoreTests
             }
 
             var commands = new DangerZoneCommands(new SqliteDangerZoneStore(connections));
-            await commands.ClearTablesAsync(["MonitoredLocation", "Article", "NotAllowed"], TestIdentity.User(1, "admin", "admin", [], [], []), CancellationToken.None);
+            await commands.ClearTablesAsync(["MonitoredLocation", "Article", "NotAllowed"], new AuthenticatedUser(1, "admin", "admin", [], [], []), CancellationToken.None);
             Assert.Equal(0, await CountAsync(connections, "monitored_locations"));
             Assert.Equal(0, await CountAsync(connections, "monitored_location_contacts"));
             Assert.Equal(0, await CountAsync(connections, "articles"));
@@ -113,10 +112,7 @@ public sealed class SqliteDangerZoneStoreTests
                 await connection.OpenAsync();
                 await using var setup = connection.CreateCommand();
                 setup.CommandText = """
-                    CREATE TABLE articles (
-                        id INTEGER PRIMARY KEY, score REAL, published_date DATETIME, is_pinned INTEGER,
-                        score_status TEXT NOT NULL DEFAULT 'scored'
-                    );
+                    CREATE TABLE articles (id INTEGER PRIMARY KEY, score REAL, published_date DATETIME, is_pinned INTEGER);
                     CREATE TABLE solarwinds_alerts (id INTEGER PRIMARY KEY, received_at DATETIME);
                     CREATE TABLE regional_hazards (id INTEGER PRIMARY KEY, status TEXT, updated_at DATETIME);
                     CREATE TABLE regional_outages (id INTEGER PRIMARY KEY, detected_at DATETIME);
@@ -138,16 +134,9 @@ public sealed class SqliteDangerZoneStoreTests
                 await setup.ExecuteNonQueryAsync();
                 await using var seed = connection.CreateCommand();
                 seed.CommandText = """
-                    INSERT INTO articles (id,score,published_date,is_pinned) VALUES
-                        (1, 10, '2026-01-01 00:00:00', 0),
-                        (2, 90, '2026-01-01 00:00:00', 1),
-                        (3, 90, '2026-11-27 00:00:00', 0);
-                    INSERT INTO articles (id,score,published_date,is_pinned,score_status)
-                        VALUES (4, 10, '2026-11-25 00:00:00', 0, 'legacy');
-                    INSERT INTO articles (id,score,published_date,is_pinned,score_status) VALUES
-                        (5, 49, '2026-11-23 00:00:00', 0, 'scored'),
-                        (6, 50, '2026-11-23 00:00:00', 0, 'scored'),
-                        (7, 20, '2026-11-23 00:00:00', 0, 'unscored');
+                    INSERT INTO articles VALUES (1, 10, '2026-01-01 00:00:00', 0);
+                    INSERT INTO articles VALUES (2, 90, '2026-01-01 00:00:00', 1);
+                    INSERT INTO articles VALUES (3, 90, '2026-11-27 00:00:00', 0);
                     INSERT INTO password_reset_requests VALUES (1, 'pending_review', '2026-10-01 00:00:00');
                     INSERT INTO password_reset_requests VALUES (2, 'completed', '2026-08-01 00:00:00');
                     INSERT INTO email_change_requests VALUES (1, 'pending_verification', NULL, '2026-11-01 00:00:00');
@@ -164,11 +153,7 @@ public sealed class SqliteDangerZoneStoreTests
             await new SqliteDangerZoneStore(connections).RunDatabaseMaintenanceAsync(
                 new DateTime(2026, 11, 27, 12, 0, 0, DateTimeKind.Utc), CancellationToken.None);
 
-            Assert.Equal(5, await CountAsync(connections, "articles"));
-            Assert.Equal(0L, await CountAsync(connections, "articles WHERE id = 5"));
-            Assert.Equal(1L, await CountAsync(connections, "articles WHERE id = 6"));
-            Assert.Equal(1L, await CountAsync(connections, "articles WHERE id = 7"));
-            Assert.Equal("legacy", await ScalarAsync(connections, "SELECT score_status FROM articles WHERE id = 4"));
+            Assert.Equal(2, await CountAsync(connections, "articles"));
             Assert.Equal("expired", await ScalarAsync(connections, "SELECT status FROM password_reset_requests WHERE id = 1"));
             Assert.Equal(0, await CountAsync(connections, "password_reset_requests WHERE status = 'completed'"));
             Assert.Equal(0, await CountAsync(connections, "extracted_iocs"));

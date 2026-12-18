@@ -12,6 +12,4 @@ public partial class FeedSource
     public string? Name { get; set; }
 
     public bool? IsActive { get; set; }
-
-    public string ReliabilityTier { get; set; } = "unknown";
 }

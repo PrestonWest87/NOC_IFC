@@ -1,6 +1,6 @@
 # NOC Intelligence Fusion Center — Getting Started Guide
 
-On `dev`, the tracked `compose.yaml` includes `compose.dev-c.yaml` and launches the C# runtime. The Python runtime and migration tooling have been removed; the C# `migrate` service creates/adopts/migrates and seeds the database.
+On `main`, the tracked `compose.yaml` includes the legacy-named `compose.dev-c.yaml` and launches the v3.0.0 C# runtime with v2.0.0-final's `./data` path and ports. The Python runtime and migration tooling have been removed; the C# `migrate` service creates/adopts/migrates and seeds the database.
 
 ## Prerequisites
 
@@ -30,24 +30,24 @@ Edit `.env` and replace the `DEFAULT_ADMIN_PASSWORD` placeholder before continui
 ### 2. Build and Launch
 
 ```bash
-mkdir -p data-dev
-sudo chown -R 10001:10001 data-dev
-sudo chmod u+rwx data-dev
+mkdir -p data
+sudo chown -R 10001:10001 data
+sudo chmod u+rwx data
 docker compose up --build -d
 ```
 
-Compose does not create the data directory; create it once. On every start the one-shot `migrate` service creates the database if it is missing (mode `0600`, requires `DEFAULT_ADMIN_PASSWORD`), adopts a compatible Alembic `20261125_0025` database in place, applies pending EF migrations, and seeds missing defaults. Back up `data-dev` and stop prior writers before its first C# startup. Backend services run as UID/GID `10001:10001`; `data-dev` and existing SQLite/WAL files must be writable by that identity. The API, Worker, Webhook, and restore-preparer start only after migration succeeds. The default Compose project is `noc-ifc-dev`:
+Compose does not create the data directory; create it once. On every start the one-shot `migrate` service creates the database if it is missing (mode `0600`, requires `DEFAULT_ADMIN_PASSWORD`), adopts an Alembic `20261125_0025` database in place, applies pending EF migrations, and seeds missing defaults. Upgrade older Alembic revisions with v2.0.0-final before switching to v3.0.0. Back up `data` and stop prior writers before the upgrade. Backend services run as UID/GID `10001:10001`; `data` and existing SQLite/WAL files must be writable by that identity. The API, Worker, Webhook, and restore-preparer start only after migration succeeds. The default Compose project is `noc_ifc`:
 
 - **`migrate`** — one-shot C# database migration/seeding; exits when done
 - **`restore-preparer`** — long-running migrator worker for staged backup preparation; no Docker socket
-- **`api`** — C# REST/WebSocket backend on host port 8102 (container port 8101)
+- **`api`** — C# REST/WebSocket backend on host port 8101 (container port 8101)
 - **`worker`** — C# background scheduler
-- **`webhook`** — C# SolarWinds gateway on host port 8099 (container port 8100)
-- **`web`** — React frontend exposed on host port 8503 (container port 5173)
+- **`webhook`** — C# SolarWinds gateway on host port 8100 (container port 8100)
+- **`web`** — React frontend exposed on host port 8501 (container port 5173)
 
 ### 3. Access the Application
 
-Open **http://localhost:8503** locally or **http://<server-ip>:8503** from the LAN.
+Open **http://localhost:8501** locally or **http://<server-ip>:8501** from the LAN.
 
 `DEFAULT_ADMIN_EMAIL` is optional; it bootstraps a verified recovery/reviewer address. If the bootstrap admin already exists without a verified email, configuring this value and rerunning `docker compose up -d` (which reruns `migrate`) will attach and verify it; a matching pending initial recovery-email request will be completed. The database creates the `admin` user only when no users exist and the password value is non-empty. There is no guaranteed hard-coded default password.
 
@@ -58,7 +58,7 @@ Open **http://localhost:8503** locally or **http://<server-ip>:8503** from the L
 docker compose ps
 
 # Check API readiness
-curl http://localhost:8102/ready
+curl http://localhost:8101/ready
 
 # Check worker logs (data ingestion should start immediately)
 docker compose logs -f worker
@@ -77,7 +77,7 @@ For containerized Vite hot reload alongside the production web service:
 docker compose --profile dev up --build -d
 ```
 
-Open `http://localhost:5174`; the production `web` service remains available on host port 8503.
+Open `http://localhost:5173`; the production `web` service remains available on host port 8501.
 
 ### Standalone Frontend Development
 
@@ -87,7 +87,7 @@ npm ci
 npm run dev
 ```
 
-This starts Vite on port 5173 with `/api` and `/ws` proxied to the C# API at `http://localhost:8102`.
+This starts Vite on port 5173 with `/api` and `/ws` proxied to the C# API at `http://localhost:8101`.
 
 ### Serena MCP for Code Navigation
 
@@ -185,7 +185,7 @@ Configure AI in the Settings page (AI & SMTP tab):
 Configure your ITSM monitoring tool to send signed alerts to the default C# gateway:
 
 ```
-POST http://<your-host>:8099/webhook/solarwinds
+POST http://<your-host>:8100/webhook/solarwinds
 Content-Type: application/json
 ```
 
@@ -205,11 +205,11 @@ Use a SolarWinds sender configured with the same `WEBHOOK_HMAC_SECRET`, or run t
 # Check container logs
 docker compose logs api
 
-# Check for C# dev port conflicts
-lsof -i :8102
-lsof -i :8099
-lsof -i :8503
-lsof -i :5174
+# Check for main Compose port conflicts
+lsof -i :8101
+lsof -i :8100
+lsof -i :8501
+lsof -i :5173
 
 # Verify .env exists
 ls -la .env
@@ -226,7 +226,7 @@ docker compose logs -f worker
 # See SCHEDULER.md for the current startup-run list and schedule defaults.
 
 # Check isolated C# database exists
-ls -la data-dev/noc_fusion.db
+ls -la data/noc_fusion.db
 ```
 
 ### Database Errors
@@ -246,11 +246,11 @@ Do not delete the database to recover a migration error. Full reset is destructi
 
 ```bash
 # Verify API is running
-curl http://localhost:8102/health
+curl http://localhost:8101/health
 
 # Check for proxy configuration in nginx/vite
-# Production: Nginx proxies /ws through the C# API host-gateway alias at port 8102
-# Standalone Vite: vite.config.ts proxies /ws to ws://localhost:8102
+# Production: Nginx proxies /ws through the C# API host-gateway alias at port 8101
+# Standalone Vite: vite.config.ts proxies /ws to ws://localhost:8101
 ```
 
 ### Frontend Shows Blank Screen
@@ -272,7 +272,7 @@ docker compose up --build -d --force-recreate web
    - Change the admin password
    - Create individual user accounts
 
-2. **Network isolation**: The dev ports are distinct from main's, but are LAN-published for testing. Keep them on a trusted development network and do not expose them publicly.
+2. **Network isolation**: Main ports are published on host interfaces for the v2-compatible deployment. Keep them on a trusted network and restrict access with firewall/reverse-proxy rules.
 
 3. **Secrets management**: Session tokens are database-backed, while integration settings are supplied through the supported environment variables and Settings UI. Keep `.env` out of version control and use a secret manager in production.
 

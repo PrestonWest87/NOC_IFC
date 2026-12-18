@@ -1,4 +1,3 @@
-using NocIfc.Tests;
 using NocIfc.Application.Abstractions.Logbook;
 using NocIfc.Application.Abstractions.Llm;
 using NocIfc.Application.Abstractions.Settings;
@@ -44,42 +43,6 @@ public sealed class ShiftLogbookCommandsTests
         Assert.Equal(new DateTime(2026, 11, 25), createdCentral.Date);
         await Assert.ThrowsAsync<ArgumentException>(() => commands.CreateAsync(
             User("jane", "analyst"), "analyst", "Night", "Invalid period", null, CancellationToken.None));
-    }
-
-    [Fact]
-    public async Task MultiRoleUsersUseTheirRequestedRoleOrFallBackToTheirFirstRole()
-    {
-        var store = new StubStore { FullName = "Jane Operator" };
-        var commands = Commands(store);
-        var user = new AuthenticatedUser(1, "jane", ["analyst", "fiber-team"],
-            new EffectiveAccess(["page.shift-logbook", "logbook.entries.submit"], []));
-
-        await commands.CreateAsync(user, "fiber-team", "Morning", "Splice complete.", null, CancellationToken.None);
-        Assert.Equal("fiber-team", store.AuthorRole);
-
-        await commands.CreateAsync(user, "admin", "Morning", "Cannot borrow a role.", null, CancellationToken.None);
-        Assert.Equal("analyst", store.AuthorRole);
-
-        await commands.GetEntriesAsync(user, "fiber-team", null, null, CancellationToken.None);
-        Assert.Equal("fiber-team", store.RoleFilter);
-        await commands.GetEntriesAsync(user, "All", null, null, CancellationToken.None);
-        Assert.Equal("analyst", store.RoleFilter);
-    }
-
-    [Fact]
-    public async Task AllRolesGrantReadsAndPostsAcrossRolesWithoutFullAdministration()
-    {
-        var store = new StubStore { FullName = "Lead Operator" };
-        var commands = Commands(store);
-        var lead = User("lead", "analyst", ["tab.shift-logbook.history", "logbook.roles.all"]);
-
-        await commands.GetEntriesAsync(lead, "All", null, null, CancellationToken.None);
-        Assert.Null(store.RoleFilter);
-        await commands.GetEntriesAsync(lead, "fiber-team", null, null, CancellationToken.None);
-        Assert.Equal("fiber-team", store.RoleFilter);
-        await commands.CreateAsync(lead, "fiber-team", "Morning", "Covering for fiber.", null, CancellationToken.None);
-        Assert.Equal("fiber-team", store.AuthorRole);
-        Assert.False(lead.IsAdministrator);
     }
 
     [Fact]
@@ -152,29 +115,7 @@ public sealed class ShiftLogbookCommandsTests
         Assert.False(result.UsedFallback);
         Assert.Equal("final operational handoff", result.Summary);
         Assert.Equal(4, llm.Calls.Count);
-        Assert.All(llm.Calls, call => Assert.Equal(TimeSpan.FromMinutes(5), call.Timeout));
         Assert.Contains("Prepared by", llm.Calls[^1].SystemPrompt, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task ExposesSanitizedProviderFailureAlongsideFallbackSummary()
-    {
-        var store = new StubStore
-        {
-            SummaryEntries = [new ShiftLogEntry(
-                1, "Analyst", "analyst", null, "Morning", "Network maintenance completed", DateTime.UtcNow, false)],
-        };
-        var llm = new StubLlmClient(new LlmChatCompletionResult(
-            false, null, "The openai_compatible endpoint returned HTTP 404."));
-        var commands = new ShiftLogbookCommands(store,
-            new StubAiSmtpSettings(AiSettings(active: true)), llm);
-
-        var result = await commands.GenerateSummaryAsync(
-            User("admin", "admin"), "All", "Morning", "Morning Shift Handoff", false, "shift", CancellationToken.None);
-
-        Assert.True(result.UsedFallback);
-        Assert.Contains("HTTP 404", result.Message ?? "", StringComparison.Ordinal);
-        Assert.Contains("source-only summary was generated", result.Message ?? "", StringComparison.Ordinal);
     }
 
     [Fact]
@@ -207,7 +148,7 @@ public sealed class ShiftLogbookCommandsTests
         new(store, new StubAiSmtpSettings(AiSettings(active: false)), new StubLlmClient());
 
     private static AuthenticatedUser User(string username, string role, IReadOnlyList<string>? actions = null) =>
-        TestIdentity.User(username == "other" ? 2 : 1, username, role, ["Shift Logbook"], actions ?? [], []);
+        new(username == "other" ? 2 : 1, username, role, ["Shift Logbook"], actions ?? [], []);
 
     private sealed class StubStore : IShiftLogbookStore
     {

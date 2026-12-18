@@ -8,11 +8,15 @@ public sealed class RoleDefinitionRequest
     [JsonPropertyName("name")]
     public string? Name { get; init; }
 
-    [JsonPropertyName("permissions")]
-    public IReadOnlyList<string?>? Permissions { get; init; } = [];
+    [JsonPropertyName("allowed_pages")]
+    public IReadOnlyList<string?>? AllowedPages { get; init; } = [];
 
-    [JsonPropertyName("site_types")]
-    public IReadOnlyList<string?>? SiteTypes { get; init; } = [];
+    [JsonPropertyName("allowed_actions")]
+    public IReadOnlyList<string?>? AllowedActions { get; init; } = [];
 
-    public RoleDefinitionInput ToInput() => new(Name, Permissions, SiteTypes);
+    [JsonPropertyName("allowed_site_types")]
+    public IReadOnlyList<string?>? AllowedSiteTypes { get; init; } = [];
+
+    public RoleDefinitionInput ToInput() =>
+        new(Name, AllowedPages, AllowedActions, AllowedSiteTypes);
 }

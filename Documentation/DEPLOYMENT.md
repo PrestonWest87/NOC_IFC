@@ -9,7 +9,7 @@
 | RAM | Minimum 2 GB available (4 GB+ recommended for production) |
 | Disk | Minimum 10 GB free (20 GB+ recommended for data retention) |
 | LLM Endpoint | Optional OpenAI-compatible or local Ollama endpoint; required only for AI-generated features |
-| Network | C# dev host ports 8099, 8102, 8503, and optionally 5174 must be available |
+| Network | Main host ports 8100, 8101, 8501, and optionally 5173 must be available |
 
 Verify prerequisites:
 
@@ -31,9 +31,9 @@ cd NOC_IFC
 cp .env.example .env      # Edit with your configuration (see Section 4)
 
 # Create the data directory (Compose does not create bind-mount sources)
-mkdir -p data-dev
-sudo chown -R 10001:10001 data-dev
-sudo chmod u+rwx data-dev
+mkdir -p data
+sudo chown -R 10001:10001 data
+sudo chmod u+rwx data
 
 # Build and start: `migrate` creates/migrates/seeds the database (requires DEFAULT_ADMIN_PASSWORD
 # for a new database), then the C# services start
@@ -43,32 +43,32 @@ docker compose up --build -d
 docker compose ps
 
 # Test API readiness
-curl http://localhost:8102/ready
+curl http://localhost:8101/ready
 ```
 
-On `dev`, access the UI at `http://localhost:8503` locally or `http://<server-ip>:8503` from the LAN. The tracked `compose.yaml` selects the C# stack (`noc-ifc-dev`) and isolated `./data-dev` storage. Its migrator adopts a supported Alembic `20261125_0025` database in place; back up the existing database before first startup. Log in as `admin` using the value configured in `DEFAULT_ADMIN_PASSWORD`.
+On `main`, access the UI at `http://localhost:8501` locally or `http://<server-ip>:8501` from the LAN. The tracked `compose.yaml` selects the C# stack (`noc_ifc`) and preserves v2.0.0-final's `./data` storage. Its migrator adopts an Alembic `20261125_0025` database in place; upgrade earlier revisions with v2.0.0-final first. Back up the existing database before first startup. Log in as `admin` using the value configured in `DEFAULT_ADMIN_PASSWORD`.
 
 ---
 
 ## 3. Docker Services
 
-### Current C# dev services
+### Current C# main services
 
-The default `compose.yaml` includes `compose.dev-c.yaml` and builds six images: the API, Worker, Webhook, web, the one-shot `migrate`, and the long-running `restore-preparer`. The `dev` project uses Docker's built-in `bridge`; the web proxy reaches the API through a host-gateway alias, while the database bind mount is shared by the backend and restore-preparer containers. The `dev` checkout's `noc-ifc-dev` project, `./data-dev` directory, and host ports below come from its untracked `.env`; the Compose files themselves are identical on `main` and `dev`, whose defaults are main's production layout (see [Compose settings](config/env_example.md#compose-settings)).
+The default `compose.yaml` includes the legacy-named `compose.dev-c.yaml` and builds six images: the API, Worker, Webhook, web, the one-shot `migrate`, and the long-running `restore-preparer`. The main project preserves the v2.0.0-final project name and uses Docker's built-in `bridge`; the web proxy reaches the API through a host-gateway alias, while the existing database bind mount is shared by the backend and restore-preparer containers. The project name, data directory, and host ports below are defaults that the checkout's `.env` can override; the Compose files themselves are identical on `main` and `dev` (see [Compose settings](config/env_example.md#compose-settings)).
 
-Backend images run as UID/GID `10001:10001`. Ensure `data-dev` and existing SQLite/WAL files are owned by or writable to that identity before starting the migrator.
+Backend images run as UID/GID `10001:10001`. Ensure `data` and existing SQLite/WAL files are owned by or writable to that identity before starting the migrator.
 
 | Service | Runtime target | Host → container | Storage |
 |---------|----------------|------------------|---------|
-| `migrate` | `deploy/Dockerfile.backend` target `migrator` (.NET 10), one-shot | Internal only | `./data-dev:/app/data` |
-| `restore-preparer` | Same `migrator` target, `restore-worker` mode (.NET 10), queue worker | Internal only | `./data-dev:/app/data` |
-| `api` | `deploy/Dockerfile.backend` target `api` (.NET 10) | `8102` → `8101` (all host interfaces) | `./data-dev:/app/data` |
-| `worker` | `deploy/Dockerfile.backend` target `worker` (.NET 10) | Internal only | `./data-dev:/app/data` |
-| `webhook` | `deploy/Dockerfile.backend` target `webhook` (.NET 10) | `8099` → `8100` (all host interfaces) | `./data-dev:/app/data` |
-| `web` | `web/Dockerfile` (React + Nginx) | `8503` → `5173` (all host interfaces) | None |
-| `web-dev` (`dev` profile) | `node:22-alpine` with Vite HMR | `5174` → `5173` (all host interfaces) | Source mount and npm volume |
+| `migrate` | `deploy/Dockerfile.backend` target `migrator` (.NET 10), one-shot | Internal only | `./data:/app/data` |
+| `restore-preparer` | Same `migrator` target, `restore-worker` mode (.NET 10), queue worker | Internal only | `./data:/app/data` |
+| `api` | `deploy/Dockerfile.backend` target `api` (.NET 10) | `8101` → `8101` (all host interfaces) | `./data:/app/data` |
+| `worker` | `deploy/Dockerfile.backend` target `worker` (.NET 10) | Internal only | `./data:/app/data` |
+| `webhook` | `deploy/Dockerfile.backend` target `webhook` (.NET 10) | `8100` → `8100` (all host interfaces) | `./data:/app/data` |
+| `web` | `web/Dockerfile` (React + Nginx) | `8501` → `5173` (all host interfaces) | None |
+| `web-dev` (`dev` profile) | `node:22-alpine` with Vite HMR | `5173` → `5173` (all host interfaces) | Source mount and npm volume |
 
-API readiness is `http://localhost:8102/ready`; webhook liveness is `http://localhost:8099/health`. The API, Worker, Webhook, and restore-preparer start after the one-shot `migrate` service exits successfully. The restore-preparer polls the shared staged-package directory, decrypts and migrates queued databases, invalidates restored credentials, and stores prepared files beside their encrypted packages; it does not need Docker-socket access. Large backup upload/preparation scratch uses `/app/data` (`data-dev` on the host); allow space for the staged package, decrypted archive, and full database alongside the live DB and retained backups. `data-dev` is ignored by Git and Docker build contexts. The retired Python API, worker, webhook, root image, and Compose stack are not present on this branch.
+API readiness is `http://localhost:8101/ready`; webhook liveness is `http://localhost:8100/health`. The API, Worker, Webhook, and restore-preparer start after the one-shot `migrate` service exits successfully. The restore-preparer polls the shared staged-package directory, decrypts and migrates queued databases, invalidates restored credentials, and stores prepared files beside their encrypted packages; it does not need Docker-socket access. Large backup upload/preparation scratch uses `/app/data` (`data` on the host); allow space for the staged package, decrypted archive, and full database alongside the live DB and retained backups. `data` is ignored by Git and Docker build contexts. The retired Python API, worker, webhook, root image, and Compose stack are not present on this branch.
 
 ---
 
@@ -82,11 +82,11 @@ cp .env.example .env
 
 Every variable, whether it is required, its default, and which host reads it are listed in [the environment reference](config/env_example.md). For a first start you need `DEFAULT_ADMIN_PASSWORD` (new database only) and, to use backups, `BACKUP_ENCRYPTION_KEYS`.
 
-`CORS_ORIGINS` must contain the browser's exact origin, including scheme and published port (for example, `http://<server-ip>:8503`). Recreate the API after changing `.env`.
+`CORS_ORIGINS` must contain the browser's exact origin, including scheme and published port (for example, `http://<server-ip>:8501`). Recreate the API after changing `.env`.
 
 The notification-destination and Elastic variables remain environment fallbacks. Their editable database overrides are available in **Settings > Application Settings > Notification destinations and Elastic integration** and are shared dynamically by the API and worker. Blank optional destinations disable them; reset removes the override and uses the environment value. Elastic API keys are never returned by the settings API. Local AI providers are selected in **Settings > AI & SMTP**; use endpoints reachable from the API container (for example, a Docker service name or the host gateway).
 
-Create a random backup key with `openssl rand -hex 32`, then set `BACKUP_ENCRYPTION_KEYS` to a JSON object such as `{"primary":"<64-hex-character-key>"}`. Keep this secret outside the backup directory and deployment host; losing it makes the encrypted backups unreadable. Retain old key IDs in the JSON map through the lifetime of backups encrypted with them. Full encrypted packages for the C# dev project are stored at `./data-dev/backups`. Copy/download packages to off-host storage for disaster recovery. `.env` and environment-only credentials are never packaged.
+Create a random backup key with `openssl rand -hex 32`, then set `BACKUP_ENCRYPTION_KEYS` to a JSON object such as `{"primary":"<64-hex-character-key>"}`. Keep this secret outside the backup directory and deployment host; losing it makes the encrypted backups unreadable. Retain old key IDs in the JSON map through the lifetime of backups encrypted with them. Full encrypted packages for the main project are stored at `./data/backups`. Copy/download packages to off-host storage for disaster recovery. `.env` and environment-only credentials are never packaged.
 
 **Example production `.env`:**
 
@@ -105,7 +105,7 @@ DEFAULT_ADMIN_PASSWORD=Ch@ng3M3!nPr0d
 
 ## 5. Commands Reference
 
-### C# dev Build and Run
+### C# main Build and Run
 
 ```bash
 docker compose up --build -d
@@ -117,7 +117,7 @@ docker compose up --build -d
 docker compose --profile dev up --build -d
 ```
 
-The optional `web-dev` container is available on host port 5174; the static production `web` remains on 8503.
+The optional `web-dev` container is available on host port 5173; the static production `web` remains on 8501.
 
 ### View Logs
 
@@ -264,17 +264,17 @@ services:
 
 ## 7. Network Architecture
 
-### C# dev default
+### C# main default
 
-Browser traffic enters the Nginx frontend on localhost port 8503. Nginx proxies `/api/` and `/ws` through the Docker host-gateway alias to API host port 8102. SolarWinds requests target localhost port 8099; API, Worker, and Webhook share `./data-dev`. Optional Vite HMR uses localhost port 5174.
+Browser traffic enters the Nginx frontend on localhost port 8501. Nginx proxies `/api/` and `/ws` through the Docker host-gateway alias to API host port 8101. SolarWinds requests target localhost port 8100; API, Worker, and Webhook share `./data`. Optional Vite HMR uses localhost port 5173.
 
 **SolarWinds Integration:**
 
 ```
-SolarWinds → POST http://<host>:8099/webhook/solarwinds → C# webhook → `data-dev`
+SolarWinds → POST http://<host>:8100/webhook/solarwinds → C# webhook → `data`
 ```
 
-All C# containers attach to Docker's built-in bridge network without allocating another subnet. The web container reaches the API through the `noc-ifc-dev-api` host-gateway alias; API, Worker, and Webhook share SQLite through `./data-dev`.
+All C# containers attach to Docker's built-in bridge network without allocating another subnet. The web container reaches the API through the `noc-ifc-api` host-gateway alias; API, Worker, and Webhook share SQLite through `./data`.
 
 ---
 
@@ -285,12 +285,12 @@ All C# containers attach to Docker's built-in bridge network without allocating 
 | REST authentication | C# session middleware protects `/api/v1/*` except explicit login, registration/recovery, health, and readiness routes. Bearer tokens only; sessions expire after 24 hours and are stored as SHA-256 hashes. | Only `/ws` carries a token in its URL, and `web/nginx.conf` logs `/ws` by default; turn its access log off if logs are shared. |
 | Authorization | Backend authorization enforces page, tab, action, administrator, and site-type grants. The shared catalog is `contracts/permission_catalog.json`, consumed by the C# API. | Keep role grants least-privilege and verify any custom roles after upgrades. |
 | Administrative routes | Administrator aliases require the administrator role; user and application settings routes use their specific permissions. | Do not expose backend ports directly to untrusted networks. |
-| CORS | `CORS_ORIGINS` is an explicit origin list; the default allows the local production and development frontends. | Set only the deployed frontend origin(s). |
-| WebSocket | Requires a session token and AIOps page/Active Board access; sessions and permissions are revalidated, and site data is filtered. | Prefer TLS (`wss://`) through a reverse proxy and restrict direct access to host port 8102. |
+| CORS | `CORS_ORIGINS` is an explicit origin list; the defaults allow the production frontend and optional Vite profile. | Set only the deployed frontend origin(s). |
+| WebSocket | Requires a session token and AIOps page/Active Board access; sessions and permissions are revalidated, and site data is filtered. | Prefer TLS (`wss://`) through a reverse proxy and restrict direct access to host port 8101. |
 | SolarWinds webhook | HMAC and timestamp/replay checks are supported. Unsigned requests are rejected unless `ALLOW_UNSIGNED_WEBHOOKS=true`. | Configure a strong `WEBHOOK_HMAC_SECRET`; keep the unsigned exception disabled. |
 | SMTP/LLM/Elastic credentials | SMTP passwords and LLM/Elastic API keys may be stored in `SystemConfig`; the live SQLite columns are not field-level encrypted. Full backup packages encrypt the database snapshot; `.env` and environment secrets stay external. | Protect the SQLite volume and backups. Define secret rotation and external secret-management requirements for the customer environment. |
 | Request limits | The webhook and WebSocket have configured size limits. There is no general API rate limiter; the database-upload endpoint currently reads its upload into memory. | Add route-level rate limits and bounded upload handling before exposing the service to broad or untrusted networks. |
-| Transport | The C# dev Compose publishes isolated API/webhook/web ports 8102/8099/8503 (and optional Vite 5174) on all host interfaces; TLS termination is not built in. | Restrict these development ports to trusted LAN clients with host firewall rules; terminate HTTPS before broader exposure. |
+| Transport | The main Compose publishes API/webhook/web ports 8101/8100/8501 (and optional Vite 5173) on all host interfaces; TLS termination is not built in. | Restrict these ports to trusted LAN clients with host firewall rules; terminate HTTPS before broader exposure. |
 | Frontend source-IP rule | `web/nginx.conf` contains `allow 10.0.0.0/8` for workspace requests but no `deny all`; this is not an allowlist and does not block unmatched client addresses. | Enforce the intended source-network restriction at the host firewall or trusted upstream proxy. |
 
 Set `DEFAULT_ADMIN_PASSWORD` before first boot; there is no guaranteed hard-coded production password. Review `CORS_ORIGINS`, TLS, network exposure, credential handling, and backup protection as part of each deployment.
@@ -310,7 +310,7 @@ Set `DEFAULT_ADMIN_PASSWORD` before first boot; there is no guaranteed hard-code
 | Frontend blank screen | Build cache issue | `docker compose up --build -d --force-recreate web` |
 | Webhook returns 500 | Invalid SolarWinds payload | Check payload format matches expected schema |
 | Worker memory spike | Large feed batch | Increase memory limit or reduce `chunk_size` |
-| Port conflict on 8102 | Another process using the C# API host port | `lsof -i :8102` to identify the process |
+| Port conflict on 8101 | Another process using the C# API host port | `lsof -i :8101` to identify the process |
 | Required table/column missing | Migration failed or legacy schema is inconsistent | Back up the database, inspect startup migration logs, resolve the reported issue, and restart the backend |
 
 **Log locations:**
@@ -342,7 +342,7 @@ docker compose up --build -d
 
 # 4. Verify deployment
 docker compose ps
-curl http://localhost:8102/health
+curl http://localhost:8101/health
 docker compose logs --tail=30 worker
 ```
 

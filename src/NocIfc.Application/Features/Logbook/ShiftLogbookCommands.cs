@@ -25,11 +25,10 @@ public sealed class ShiftLogbookCommands(
     IAiSmtpSettingsStore aiSettings,
     ILlmChatCompletionClient llm)
 {
-    private const string HistoryGrant = "tab.shift-logbook.history";
-    private const string ManageGrant = "logbook.entries.manage";
-    private const string AllRolesGrant = "logbook.roles.all";
+    private const string HistoryGrant = "Tab: Shift Log -> History";
+    private const string ManageGrant = "Action: Manage Shift Logs";
     private const int MaxSummaryLogs = 200;
-    private static readonly TimeSpan SummaryTimeout = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan SummaryTimeout = TimeSpan.FromSeconds(30);
     private static readonly string[] DefaultSummaryLabels =
         ["Morning Shift", "Afternoon Shift", "Evening Shift", "No Shift Shift"];
     private static readonly string[] OperationalMarkers =
@@ -45,11 +44,11 @@ public sealed class ShiftLogbookCommands(
         string? endDate,
         CancellationToken cancellationToken)
     {
-        var role = ScopedRole(user, roleFilter);
+        var role = user.IsAdministrator ? roleFilter : user.Role;
         var startUtc = ParseCentralDate(startDate);
         var endUtc = ParseCentralDate(endDate);
         var endExclusiveUtc = endUtc?.AddDays(1);
-        if (!user.Access.Has(HistoryGrant))
+        if (!user.IsAdministrator && !user.AllowedActions.Contains(HistoryGrant, StringComparer.Ordinal))
         {
             var localToday = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, SchedulerScheduleClock.CentralTimeZone).Date;
             var localMidnight = DateTime.SpecifyKind(localToday, DateTimeKind.Unspecified);
@@ -83,7 +82,7 @@ public sealed class ShiftLogbookCommands(
             throw new ArgumentException("Shift log content is required and must be 20,000 characters or fewer.");
         }
 
-        var authorRole = ScopedRole(user, role);
+        var authorRole = user.IsAdministrator ? role : user.Role;
         var analyst = await logs.GetUserFullNameAsync(user.Id, cancellationToken);
         if (string.IsNullOrWhiteSpace(analyst)) analyst = user.Username;
         var createdAtUtc = DateTime.UtcNow;
@@ -109,7 +108,7 @@ public sealed class ShiftLogbookCommands(
         string timeframe,
         CancellationToken cancellationToken)
     {
-        if (!user.Access.Has(AllRolesGrant)) roleFilter = ScopedRole(user, roleFilter);
+        if (!user.IsAdministrator) roleFilter = user.Role;
         else if (!string.Equals(roleFilter, "All", StringComparison.Ordinal)
                  && !(await logs.GetRoleNamesAsync(cancellationToken)).Contains(roleFilter, StringComparer.Ordinal))
         {
@@ -118,7 +117,7 @@ public sealed class ShiftLogbookCommands(
         var generatedBy = await logs.GetUserFullNameAsync(user.Id, cancellationToken);
         if (string.IsNullOrWhiteSpace(generatedBy)) generatedBy = user.Username;
         var generatedByRole = string.Equals(roleFilter, "All", StringComparison.Ordinal)
-            ? user.Roles.FirstOrDefault() ?? ""
+            ? user.Role
             : roleFilter;
         if (timeframe is not ("shift" or "fullday" or "week")) timeframe = "shift";
         if (timeframe == "shift" && shiftPeriod is not ("Morning" or "Afternoon" or "Evening" or "No Shift"))
@@ -206,7 +205,7 @@ public sealed class ShiftLogbookCommands(
         var fullName = await logs.GetUserFullNameAsync(user.Id, cancellationToken);
         var ownsEntry = string.Equals(entry.Analyst, user.Username, StringComparison.Ordinal)
             || !string.IsNullOrEmpty(fullName) && string.Equals(entry.Analyst, fullName, StringComparison.Ordinal);
-        var canManage = user.Access.Has(ManageGrant);
+        var canManage = user.AllowedActions.Contains(ManageGrant, StringComparer.Ordinal);
         if (!user.IsAdministrator && !ownsEntry && !canManage)
         {
             return new ShiftLogbookUpdateResult("forbidden", "Missing action permission.", entryId, entry.IsDeleted, true);
@@ -263,7 +262,7 @@ public sealed class ShiftLogbookCommands(
                 var map = await CompleteSummaryCallAsync(settings, mapPrompt, context, 0.1, maxTokens, timeout.Token);
                 if (!map.Success || string.IsNullOrWhiteSpace(map.Content) || map.Content.Contains("[WARN]", StringComparison.OrdinalIgnoreCase))
                 {
-                    return (null, SummaryFailureMessage(map.Error));
+                    return (null, "LLM summary processing failed; a deterministic source-only summary was generated.");
                 }
                 batchSummaries.Add(map.Content.Trim());
             }
@@ -276,7 +275,7 @@ public sealed class ShiftLogbookCommands(
                 if (!reduced.Success || string.IsNullOrWhiteSpace(reduced.Content)
                     || reduced.Content.Contains("[WARN]", StringComparison.OrdinalIgnoreCase))
                 {
-                    return (null, SummaryFailureMessage(reduced.Error));
+                    return (null, "LLM summary processing failed; a deterministic source-only summary was generated.");
                 }
                 digest = reduced.Content.Trim();
             }
@@ -336,7 +335,7 @@ public sealed class ShiftLogbookCommands(
             if (!final.Success || string.IsNullOrWhiteSpace(final.Content)
                 || final.Content.TrimStart().StartsWith("[WARN]", StringComparison.OrdinalIgnoreCase))
             {
-                return (null, SummaryFailureMessage(final.Error));
+                return (null, "LLM summary processing failed; a deterministic source-only summary was generated.");
             }
             return (final.Content.Trim(), null);
         }
@@ -350,14 +349,9 @@ public sealed class ShiftLogbookCommands(
         }
         catch (Exception)
         {
-            return (null, SummaryFailureMessage());
+            return (null, "LLM summary processing failed; a deterministic source-only summary was generated.");
         }
     }
-
-    private static string SummaryFailureMessage(string? providerError = null) =>
-        string.IsNullOrWhiteSpace(providerError)
-            ? "LLM summary processing failed; a deterministic source-only summary was generated."
-            : $"LLM summary processing failed: {providerError} A deterministic source-only summary was generated.";
 
     private async Task<LlmChatCompletionResult> CompleteSummaryCallAsync(
         LlmProviderSettings settings,
@@ -465,12 +459,4 @@ public sealed class ShiftLogbookCommands(
         }
         return TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), SchedulerScheduleClock.CentralTimeZone);
     }
-
-    // Shift logs are partitioned by role name. Holders of logbook.roles.all (administrators included) may use any
-    // role; other users may use one of their own roles and otherwise fall back to their first role (research R8).
-    private static string ScopedRole(AuthenticatedUser user, string requested) =>
-        user.Access.Has(AllRolesGrant) || user.Roles.Contains(requested, StringComparer.Ordinal)
-            ? requested
-            : user.Roles.FirstOrDefault() ?? "";
-
 }

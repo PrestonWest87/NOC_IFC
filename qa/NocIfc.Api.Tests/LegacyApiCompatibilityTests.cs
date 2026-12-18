@@ -40,8 +40,7 @@ public sealed class LegacyApiCompatibilityTests
     public void LegacyAdminAliasesRetainAdministratorOnlyAuthorization()
     {
         Assert.NotNull(typeof(LegacyAdminCompatibilityController)
-            .GetCustomAttributes<RequireActionAttribute>()
-            .SingleOrDefault());
+            .GetCustomAttribute<RequireAdministratorAttribute>());
         Assert.Null(typeof(LegacySettingsCompatibilityController)
             .GetCustomAttribute<RequirePageAttribute>());
         var userDirectoryActions = typeof(LegacySettingsCompatibilityController)

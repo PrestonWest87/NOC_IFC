@@ -47,7 +47,7 @@ public sealed class SqliteInternalRiskStore(SqliteConnectionFactory connections)
         {
             command.CommandText = """
                 SELECT id, timestamp, score, risk_level, total_assets, total_osint_hits,
-                       critical_osint_hits, hw_data_json, sw_data_json, scoring_details_json
+                       critical_osint_hits, hw_data_json, sw_data_json
                 FROM internal_risk_snapshots
                 ORDER BY timestamp DESC
                 LIMIT 1
@@ -65,9 +65,7 @@ public sealed class SqliteInternalRiskStore(SqliteConnectionFactory connections)
                     reader.IsDBNull(6) ? null : reader.GetInt32(6),
                     ReadJsonArray(reader, 7),
                     ReadJsonArray(reader, 8),
-                    "auto",
-                    ReadString(reader, 9),
-                    ReadAssessment(reader, 9));
+                    "auto");
             }
         }
         if (snapshot is null)
@@ -79,12 +77,7 @@ public sealed class SqliteInternalRiskStore(SqliteConnectionFactory connections)
         {
             config.CommandText = "SELECT scoring_mode FROM system_config ORDER BY id LIMIT 1";
             var scoringMode = await config.ExecuteScalarAsync(cancellationToken);
-            var snapshotMode = snapshot.Assessment?.Adjustments.FirstOrDefault()?.Mode;
-            if (!string.IsNullOrEmpty(snapshotMode))
-            {
-                snapshot = snapshot with { ScoringMode = snapshotMode };
-            }
-            else if (scoringMode is string value && !string.IsNullOrEmpty(value))
+            if (scoringMode is string value && !string.IsNullOrEmpty(value))
             {
                 snapshot = snapshot with { ScoringMode = value };
             }
@@ -102,7 +95,7 @@ public sealed class SqliteInternalRiskStore(SqliteConnectionFactory connections)
         command.CommandText = """
             SELECT timestamp, score, risk_level
             FROM internal_risk_snapshots
-            WHERE timestamp >= $since AND scoring_details_json IS NOT NULL AND score IS NOT NULL
+            WHERE timestamp >= $since
             ORDER BY timestamp ASC
             """;
         command.Parameters.AddWithValue("$since", sinceUtc.ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture));
@@ -120,10 +113,6 @@ public sealed class SqliteInternalRiskStore(SqliteConnectionFactory connections)
 
     public async Task SaveSnapshotAsync(InternalRiskSnapshotEntry snapshot, CancellationToken cancellationToken)
     {
-        if (snapshot.ScoringDetailsJson is { Length: > 16_384 })
-        {
-            throw new ArgumentOutOfRangeException(nameof(snapshot), "Scoring details must be 16 KiB or smaller.");
-        }
         await using var connection = connections.Create();
         await connection.OpenAsync(cancellationToken);
         using var transaction = connection.BeginTransaction();
@@ -133,10 +122,10 @@ public sealed class SqliteInternalRiskStore(SqliteConnectionFactory connections)
             insert.CommandText = """
                 INSERT INTO internal_risk_snapshots (
                     timestamp, score, risk_level, total_assets, total_osint_hits,
-                    critical_osint_hits, hw_data_json, sw_data_json, scoring_details_json
+                    critical_osint_hits, hw_data_json, sw_data_json
                 ) VALUES (
                     $timestamp, $score, $risk_level, $total_assets, $total_osint_hits,
-                    $critical_osint_hits, $hw_data, $sw_data, $scoring_details
+                    $critical_osint_hits, $hw_data, $sw_data
                 )
                 """;
             insert.Parameters.AddWithValue("$timestamp", FormatDate(snapshot.Timestamp ?? DateTime.UtcNow));
@@ -147,7 +136,6 @@ public sealed class SqliteInternalRiskStore(SqliteConnectionFactory connections)
             insert.Parameters.AddWithValue("$critical_osint_hits", (object?)snapshot.CriticalOsintHits ?? DBNull.Value);
             insert.Parameters.AddWithValue("$hw_data", snapshot.HardwareData.GetRawText());
             insert.Parameters.AddWithValue("$sw_data", snapshot.SoftwareData.GetRawText());
-            insert.Parameters.AddWithValue("$scoring_details", (object?)snapshot.ScoringDetailsJson ?? DBNull.Value);
             await insert.ExecuteNonQueryAsync(cancellationToken);
         }
         await using (var mirror = connection.CreateCommand())
@@ -173,20 +161,6 @@ public sealed class SqliteInternalRiskStore(SqliteConnectionFactory connections)
 
     private static string? ReadString(SqliteDataReader reader, int ordinal) =>
         reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
-
-    private static CisRiskAssessment? ReadAssessment(SqliteDataReader reader, int ordinal)
-    {
-        if (reader.IsDBNull(ordinal)) return null;
-        try
-        {
-            return JsonSerializer.Deserialize<InternalRiskScoringDetails>(
-                reader.GetString(ordinal), new JsonSerializerOptions(JsonSerializerDefaults.Web))?.Assessment;
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
 
     private static string FormatDate(DateTime value) =>
         value.ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture);

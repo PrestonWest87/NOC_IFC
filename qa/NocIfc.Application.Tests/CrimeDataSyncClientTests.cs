@@ -79,9 +79,6 @@ public sealed class CrimeDataSyncClientTests
             Assert.Equal(0L, handler.CadContentLength);
             Assert.Equal(2, first.AddedCount);
             Assert.Equal(1, first.AlertsDispatched);
-            Assert.Equal(3, first.ItemsSeen);
-            Assert.Equal((int)HttpStatusCode.OK, first.LastHttpStatus);
-            Assert.True(first.LastDurationMs is >= 0);
             var sent = Assert.Single(sender.Sent);
             Assert.Equal("sms@example.test", sent.Recipient);
             Assert.Equal("Crime Alert: 0mi", sent.Subject);
@@ -217,15 +214,6 @@ public sealed class CrimeDataSyncClientTests
             Task.FromResult(new ElasticClientSettings("", "", true, "", 15, 500));
         public Task SaveAsync(OperationalIntegrationSettingsUpdate update, int actorUserId, CancellationToken cancellationToken) =>
             Task.CompletedTask;
-
-        public Task<GisLinkSettingsStorage> GetGisLinkSettingsAsync(CancellationToken cancellationToken) =>
-            Task.FromResult(new GisLinkSettingsStorage(null, false));
-
-        public Task<string?> GetGisCredentialJsonAsync(CancellationToken cancellationToken) =>
-            Task.FromResult<string?>(null);
-
-        public Task SaveGisLinkSettingsAsync(string linksJson, string? credentialJson, bool credentialProvided, string updatedBy, int actorUserId, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
     }
 
     private sealed class StubEmailSender : IEmailSender

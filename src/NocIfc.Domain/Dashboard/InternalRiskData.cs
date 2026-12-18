@@ -12,14 +12,7 @@ public sealed record InternalRiskSnapshotEntry(
     int? CriticalOsintHits,
     JsonElement HardwareData,
     JsonElement SoftwareData,
-    string ScoringMode,
-    string? ScoringDetailsJson = null,
-    CisRiskAssessment? Assessment = null);
-
-public sealed record InternalRiskScoringDetails(
-    CisRiskAssessment Assessment,
-    int ArticleMethodVersion,
-    IReadOnlyList<string> SourceStatuses);
+    string ScoringMode);
 
 public sealed record InternalRiskHistoryPoint(DateTime? Timestamp, double? Score, string? RiskLevel);
 

@@ -17,24 +17,20 @@ import { TrendChart } from "./TrendChart";
 import { asRiskLevel, RISK_BAR, RISK_FILL, RISK_INFO, RISK_TEXT } from "./risk";
 
 type Crime = { fbi_category?: string; category?: string; raw_title?: string; distance_miles?: number; timestamp?: string };
-type CisAssessment = { score?: number | null; level?: string | null; status?: string };
 type ExecutiveIntel = {
-  unified_risk?: string | null;
+  unified_risk?: string;
   timestamp?: string;
-  current_cyber_pts?: number | null;
-  cyber_score?: string | null;
-  current_phys_pts?: number | null;
-  physical_score?: string | null;
+  current_cyber_pts?: number;
+  cyber_score?: string;
+  current_phys_pts?: number;
+  physical_score?: string;
   physical_brief?: string;
   cyber_brief?: string;
   recent_crimes?: Crime[];
   evidence_log?: string[];
-  cyber_assessment?: CisAssessment;
-  physical_assessment?: CisAssessment;
-  overall_assessment?: CisAssessment;
 };
 const SEVERITY_HINT = "CIS severity on a −8 to +8 scale; 0 sits in the middle of Elevated (YELLOW)";
-const signed = (value?: number | null) => value == null ? "—" : value > 0 ? `+${value}` : value < 0 ? `−${-value}` : "0";
+const signed = (value?: number) => value == null ? "—" : value > 0 ? `+${value}` : value < 0 ? `−${-value}` : "0";
 
 type TrendPoint = { record_date?: string; cyber_points?: number; physical_points?: number };
 
@@ -44,12 +40,7 @@ export function GlobalRiskTab({ briefs, canGenerate, canBroadcast }: { briefs?: 
   const trendQuery = useQuery({ queryKey: ["threat-trends"], queryFn: () => api.get<TrendPoint[]>("/dashboard/threat-trends", { params: { days: 14 } }).then(r => r.data), refetchInterval: 120000 });
   const [legendOpen, setLegendOpen] = useState(false);
   const intel = intelQuery.data;
-  const cyber = intel?.cyber_assessment;
-  const physical = intel?.physical_assessment;
-  const overall = intel?.overall_assessment;
-  const unified = asRiskLevel(overall?.level ?? intel?.unified_risk);
-  const cyberLevel = asRiskLevel(cyber?.level ?? intel?.cyber_score);
-  const physicalLevel = asRiskLevel(physical?.level ?? intel?.physical_score);
+  const unified = asRiskLevel(intel?.unified_risk);
   const trend = (trendQuery.data ?? []).map(point => ({
     date: point.record_date ? chicagoDateString(new Date(point.record_date)) : "",
     cyber: point.cyber_points ?? 0,
@@ -64,19 +55,18 @@ export function GlobalRiskTab({ briefs, canGenerate, canBroadcast }: { briefs?: 
             <span className="text-[10px] font-semibold tracking-[.12em] text-fg-muted uppercase">Global threat posture · CIS</span>
             {intelQuery.isLoading ? <Skeleton className="mt-2 h-7 w-40" /> : (
               <div className="mt-1 flex items-baseline gap-2">
-                <strong className={cx("text-2xl font-semibold tracking-tight", unified ? RISK_TEXT[unified] : "text-fg")}>{overall?.level ?? intel?.unified_risk ?? "Unknown"}</strong>
+                <strong className={cx("text-2xl font-semibold tracking-tight", unified ? RISK_TEXT[unified] : "text-fg")}>{intel?.unified_risk ?? "Unknown"}</strong>
                 {unified && <span className="text-xs text-fg-secondary">{RISK_INFO[unified].name}</span>}
-                {overall?.score != null && <span className="text-xs text-fg-secondary" title={SEVERITY_HINT}>score {signed(overall.score)}</span>}
               </div>
             )}
           </div>
           <span className="hidden h-10 w-px bg-line lg:block" aria-hidden />
-          <p className="max-w-md text-xs leading-5 text-fg-secondary">Source status: cyber {cyber?.status ?? "unknown"}, physical {physical?.status ?? "unknown"}. Physical and cyber telemetry are measured against a 14-day baseline.{intel?.timestamp && <> Updated {intel.timestamp}.</>}</p>
+          <p className="max-w-md text-xs leading-5 text-fg-secondary">Physical and cyber telemetry measured against a 14-day baseline.{/* The API already sends Central clock time ("08:51:12 CST"), not a parseable timestamp. */}{intel?.timestamp && <> Updated {intel.timestamp}.</>}</p>
         </div>
         <div className="flex items-center gap-4">
           <div className="flex divide-x divide-line text-right">
-            <div className="px-4"><span className="block text-[10px] tracking-wide text-fg-muted uppercase">Cyber</span><span className="mt-1 inline-flex items-center gap-2 font-mono text-sm text-fg" title={SEVERITY_HINT}>{signed(cyber?.score ?? intel?.current_cyber_pts)}<RiskBadge level={cyberLevel} /></span></div>
-            <div className="pl-4"><span className="block text-[10px] tracking-wide text-fg-muted uppercase">Physical</span><span className="mt-1 inline-flex items-center gap-2 font-mono text-sm text-fg" title={SEVERITY_HINT}>{signed(physical?.score ?? intel?.current_phys_pts)}<RiskBadge level={physicalLevel} /></span></div>
+            <div className="px-4"><span className="block text-[10px] tracking-wide text-fg-muted uppercase">Cyber</span><span className="mt-1 inline-flex items-center gap-2 font-mono text-sm text-fg" title={SEVERITY_HINT}>{signed(intel?.current_cyber_pts)}<RiskBadge level={intel?.cyber_score} /></span></div>
+            <div className="pl-4"><span className="block text-[10px] tracking-wide text-fg-muted uppercase">Physical</span><span className="mt-1 inline-flex items-center gap-2 font-mono text-sm text-fg" title={SEVERITY_HINT}>{signed(intel?.current_phys_pts)}<RiskBadge level={intel?.physical_score} /></span></div>
           </div>
           <Button size="sm" variant="ghost" icon={Info} onClick={() => setLegendOpen(true)}>CIS levels</Button>
         </div>
@@ -90,7 +80,7 @@ export function GlobalRiskTab({ briefs, canGenerate, canBroadcast }: { briefs?: 
         </Panel>
         <Panel title="Signals by domain" description="Current CIS level per domain">
           <div className="grid gap-5 pt-1">
-            {[{ label: "Cyber & SCADA", level: cyberLevel }, { label: "Physical & perimeter", level: physicalLevel }, { label: "Unified", level: unified }].map(row => (
+            {[{ label: "Cyber & SCADA", level: asRiskLevel(intel?.cyber_score) }, { label: "Physical & perimeter", level: asRiskLevel(intel?.physical_score) }, { label: "Unified", level: unified }].map(row => (
               <div key={row.label}>
                 <div className="mb-1.5 flex justify-between text-xs"><span className="text-fg">{row.label}</span><span className="text-fg-secondary">{row.level ? `${row.level} · ${RISK_INFO[row.level].name}` : "Unknown"}</span></div>
                 <div className="h-1.5 overflow-hidden rounded-full bg-surface-raised">
@@ -107,7 +97,7 @@ export function GlobalRiskTab({ briefs, canGenerate, canBroadcast }: { briefs?: 
 
       {intel && (
         <div className="grid gap-5 xl:grid-cols-2">
-          <Panel title={<span className="inline-flex items-center gap-2"><Globe2 className="size-4 text-fg-muted" aria-hidden />Physical & perimeter</span>} description="Within 1 mile of monitored sites" action={<RiskBadge level={physicalLevel} />}>
+          <Panel title={<span className="inline-flex items-center gap-2"><Globe2 className="size-4 text-fg-muted" aria-hidden />Physical & perimeter</span>} description="Within 1 mile of monitored sites" action={<RiskBadge level={intel.physical_score} />}>
             <div className="text-[13px] leading-6 text-fg-secondary [&_strong]:text-fg"><MarkdownContent content={intel.physical_brief || ""} /></div>
             {(intel.recent_crimes?.length ?? 0) > 0 && (
               <div className="mt-4 border-t border-line pt-3">
@@ -123,7 +113,7 @@ export function GlobalRiskTab({ briefs, canGenerate, canBroadcast }: { briefs?: 
               </div>
             )}
           </Panel>
-          <Panel title={<span className="inline-flex items-center gap-2"><Server className="size-4 text-fg-muted" aria-hidden />Cyber & SCADA</span>} description="Last 48 hours" action={<RiskBadge level={cyberLevel} />}>
+          <Panel title={<span className="inline-flex items-center gap-2"><Server className="size-4 text-fg-muted" aria-hidden />Cyber & SCADA</span>} description="Last 48 hours" action={<RiskBadge level={intel.cyber_score} />}>
             <div className="text-[13px] leading-6 text-fg-secondary [&_strong]:text-fg"><MarkdownContent content={intel.cyber_brief || ""} /></div>
             {(intel.evidence_log?.length ?? 0) > 0 && (
               <div className="mt-4 border-t border-line pt-3">

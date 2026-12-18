@@ -6,15 +6,14 @@ using Xunit.Abstractions;
 
 namespace NocIfc.Application.Tests;
 
-// Runs against a migrated copy of an EF-managed database or supported Alembic head
-// (NOC_IFC_DATABASE_PATH, or <repo>/data/noc_fusion.db when present), otherwise uses a freshly
-// migrated temporary database. Unsupported legacy Alembic revisions are intentionally skipped; the source is never written.
+// Runs against a migrated copy of a real database (NOC_IFC_DATABASE_PATH, or <repo>/data/noc_fusion.db
+// when present), otherwise against a freshly migrated temporary database. The source is never written.
 public sealed class EntityFrameworkSchemaCompatibilityTests(ITestOutputHelper output)
 {
     [Fact]
     public void EfModelMatchesSchemaAndReadsEveryRow()
     {
-        var source = SupportedDatabasePath(DatabasePath());
+        var source = DatabasePath();
         var temporary = Path.Combine(Path.GetTempPath(), $"noc-ifc-ef-read-{Guid.NewGuid():N}.db");
         try
         {
@@ -37,36 +36,6 @@ public sealed class EntityFrameworkSchemaCompatibilityTests(ITestOutputHelper ou
         {
             File.Delete(temporary);
         }
-    }
-
-    private string? SupportedDatabasePath(string? source)
-    {
-        if (source is null) return null;
-
-        using var connection = new SqliteConnection($"Data Source={source};Mode=ReadOnly;Pooling=False");
-        connection.Open();
-        if (TableExists(connection, "__EFMigrationsHistory")) return source;
-        if (!TableExists(connection, "alembic_version"))
-        {
-            output.WriteLine("Real database has no supported migration history; checked a freshly migrated one.");
-            return null;
-        }
-
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT group_concat(version_num) FROM alembic_version";
-        var revision = command.ExecuteScalar() as string;
-        if (string.Equals(revision, DatabaseMigrator.AdoptedAlembicRevision, StringComparison.Ordinal)) return source;
-
-        output.WriteLine($"Real database Alembic revision '{revision}' is unsupported by this release; checked a freshly migrated one.");
-        return null;
-    }
-
-    private static bool TableExists(SqliteConnection connection, string table)
-    {
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = $name";
-        command.Parameters.AddWithValue("$name", table);
-        return Convert.ToInt64(command.ExecuteScalar()) > 0;
     }
 
     private void Check(string path)

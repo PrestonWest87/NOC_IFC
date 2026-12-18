@@ -1,4 +1,3 @@
-using NocIfc.Tests;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using NocIfc.Application.Features.Resources;
@@ -12,7 +11,7 @@ namespace NocIfc.Application.Tests;
 // Runs against a freshly migrated database so the real CHECK constraints and foreign keys apply.
 public sealed class SqliteResourceStoreTests : IDisposable
 {
-    private static readonly AuthenticatedUser Admin = TestIdentity.User(1, "admin", "admin", [], [], []);
+    private static readonly AuthenticatedUser Admin = new(1, "admin", "admin", [], [], []);
     private readonly string _path = Path.Combine(Path.GetTempPath(), $"nocifc-resources-{Guid.NewGuid():N}.db");
     private readonly SqliteConnectionFactory _connections;
     private readonly SqliteFacilityDirectoryStore _facilities;

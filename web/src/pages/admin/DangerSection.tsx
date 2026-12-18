@@ -19,15 +19,13 @@ type Action = {
   success: string;
   /** Word the operator must type to confirm. */
   confirmWord?: string;
-  /** The AIOps clear actions need Clear AIOps Data instead of Danger Zone. */
-  aiops?: boolean;
 };
 
 const ACTIONS: Action[] = [
   { key: "crime", label: "Clear crime data", description: "Deletes every perimeter crime incident.", endpoint: "/admin/nuke/crime", icon: ShieldAlert, success: "Crime data cleared", confirmWord: "CLEAR" },
   { key: "weather", label: "Clear weather data", description: "Deletes regional hazards and the cached hazard map layers, and resets every site's SPC risk to None.", endpoint: "/admin/nuke/weather", icon: CloudOff, success: "Weather data cleared", confirmWord: "CLEAR" },
-  { key: "alerts", label: "Clear SolarWinds alerts", description: "Deletes every stored SolarWinds alert, active and historical, from the AIOps board.", endpoint: "/rca/nuke-alerts", icon: BellOff, success: "Alerts cleared", confirmWord: "CLEAR", aiops: true },
-  { key: "events", label: "Clear timeline events", description: "Deletes every RCA timeline event.", endpoint: "/rca/clear-events", icon: Eraser, success: "Timeline events cleared", confirmWord: "CLEAR", aiops: true },
+  { key: "alerts", label: "Clear SolarWinds alerts", description: "Deletes every stored SolarWinds alert, active and historical, from the AIOps board.", endpoint: "/rca/nuke-alerts", icon: BellOff, success: "Alerts cleared", confirmWord: "CLEAR" },
+  { key: "events", label: "Clear timeline events", description: "Deletes every RCA timeline event.", endpoint: "/rca/clear-events", icon: Eraser, success: "Timeline events cleared", confirmWord: "CLEAR" },
   { key: "maintenance", label: "Run retention cleanup", description: "Runs the scheduled retention cleanup now: deletes articles, alerts, hazards, outages, and other records older than their retention windows. Pinned articles are kept.", endpoint: "/admin/maintenance", icon: Wrench, success: "Retention cleanup finished" },
 ];
 
@@ -48,25 +46,21 @@ const DELETABLE_MODELS = [
   { model: "SavedReport", label: "Saved report" },
 ];
 
-/**
- * Irreversible data actions: database actions need Danger Zone Operations, the two AIOps clears need Clear AIOps Data, matching
- * their routes. Every action is confirmed in a dialog, destructive ones by typing a word.
- */
-export function DangerSection({ canExecute, canClearAiops }: { canExecute: boolean; canClearAiops: boolean }) {
-  const actions = ACTIONS.filter(action => (action.aiops ? canClearAiops : canExecute));
+/** Irreversible data actions. Administrator-only; every action is confirmed in a dialog, destructive ones by typing a word. */
+export function DangerSection({ isAdmin }: { isAdmin: boolean }) {
   return (
     <div className="grid gap-5">
       <SectionHeader title="Danger zone" description="Irreversible data operations." />
-      {actions.length === 0 ? <Notice>Destructive database actions need <strong>Danger Zone Operations</strong>; clearing AIOps alerts and events needs <strong>Clear AIOps Data</strong>.</Notice> : (
+      {!isAdmin ? <Notice>Destructive database and alert actions are reserved for administrators.</Notice> : (
         <>
           <Notice tone="danger">These actions cannot be undone. Take an encrypted full backup in Backup & restore first (it needs the backup encryption keys set in the deployment environment).</Notice>
-          {canExecute && <ClearTables />}
+          <ClearTables />
           <Panel flush title="Clear operational data">
             <ul className="divide-y divide-line">
-              {actions.map(action => <ActionRow key={action.key} action={action} />)}
+              {ACTIONS.map(action => <ActionRow key={action.key} action={action} />)}
             </ul>
           </Panel>
-          {canExecute && <DeleteRecord />}
+          <DeleteRecord />
         </>
       )}
     </div>

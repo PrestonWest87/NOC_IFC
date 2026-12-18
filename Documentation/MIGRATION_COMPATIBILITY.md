@@ -2,7 +2,7 @@
 
 ## Current behavior
 
-EF Core migrations own the schema on `dev`. The one-shot `migrate` service ([`NocIfc.Migrator`](src/NocIfc.Migrator/Program.md)) runs before the API, Worker, and Webhook. Compose starts them only after it exits successfully, and they become ready only at the latest EF migration this build contains. The hosts never migrate.
+EF Core migrations own the schema on `main`. The one-shot `migrate` service ([`NocIfc.Migrator`](src/NocIfc.Migrator/Program.md)) runs against the existing v2.0.0-final `./data` database before the API, Worker, and Webhook. Compose starts them only after it exits successfully, and they become ready only at the latest EF migration this build contains. The hosts never migrate. Adoption requires Alembic `20261125_0025`; upgrade earlier revisions with v2.0.0-final first.
 
 [`DatabaseMigrator`](src/NocIfc.Infrastructure/Persistence/EntityFramework/DatabaseMigrator.md) accepts four starting points:
 
@@ -35,38 +35,12 @@ If the legacy crime-dispatch column is missing, adoption adds it, marks existing
 | `AddSapStatusFeedUrl` | Adds nullable `system_config.sap_status_feed_url`. | Additive only; NULL falls back to `SAP_STATUS_FEED_URL`. `Down` drops the column. |
 | `AddEquipmentFailedUnavailable` | Widens `ck_equipment_status` with `FAILED` and `UNAVAILABLE` and adds `ck_equipment_unavailable_location` (`UNAVAILABLE` requires `OFFSITE`); EF rebuilds `equipment`, copying every row. | Additive for existing rows. `Down` converts `FAILED`/`UNAVAILABLE` rows to `MAINTENANCE` (home base, offsite, or permanent install) or `DEPLOYED` (site or tech) before narrowing; that conversion is not reversible. |
 | `AddUserFavorites` | Adds nullable `users.favorites` (TEXT). | Additive only; every existing user starts with no starred pages. `Down` drops the column. |
-| `AddArticleScoringAndSourceSync` | Adds article assessment columns, `feed_sources.reliability_tier`, `internal_risk_snapshots.scoring_details_json`, and `threat_source_sync_state`. | Copies each existing effective article `score` to `legacy_score` once; defaults prior articles to `legacy`, manual boosts to `0`, and feed tiers to neutral `unknown`. It does not rescore articles; use the separate offline Migrator rescore command after a verified backup with writer hosts stopped. |
 | `AddCloudMaintenanceWindow` | Adds `cloud_outages.is_maintenance` (BOOLEAN NOT NULL, default `false`) and nullable `window_start`/`window_end` (DATETIME). | Additive only; existing rows read as incidents until the next cloud status sync reclassifies them. `Down` drops the columns. |
 | `ExpandPersonnelStatusConstraint` | Temporarily allows both the old and new personnel statuses. | No row changes. `Down` maps `COMMITTED` to `ON_SITE` before restoring the old CHECK. |
 | `ReplacePersonnelStatuses` | Maps `ON_SITE` to `COMMITTED`, `RETURNING` to `AVAILABLE`, then narrows the personnel CHECK to `AVAILABLE`, `EN_ROUTE`, `COMMITTED`, and `OFF_DUTY`. | Site associations and equipment links are preserved. `Down` widens the CHECK; the preceding migration maps `COMMITTED` back to `ON_SITE`. The old `RETURNING` distinction is not recoverable. |
-| `ConvertToRoleBasedAccess` | Creates `role_permissions`, `role_site_types`, and `user_roles`; converts legacy grants; drops `roles.allowed_pages`, `roles.allowed_actions`, `roles.allowed_site_types`, `users.role`, and `ix_users_role` with plain `ALTER TABLE … DROP COLUMN` so `users` and `roles` are not rebuilt. | Every user keeps exactly the access the legacy session resolver gave them (see below). **Forward-only:** `Down` throws; roll back by restoring the database file or backup taken before the upgrade. |
-| `GrantRbacFollowUpPermissions` | Data only: inserts `role_permissions` rows. Roles with `page.resources` get the four `tab.resources.*` tabs; roles with `reports.dispatch` get `reports.library.manage`; roles with `settings.assets.manage` get `page.admin` and `tab.admin.assets`; roles with `backup.manage` get `page.admin` and `tab.admin.backup`; roles with `aiops.data.clear` and `tab.admin.danger` get `page.admin`. | Keeps every role's access after routes gained tab or library checks. `Down` removes only the five IDs this release introduced; page and tab grants that may predate it stay. |
-| `AddFiberIncidentGisSettings` | Adds nullable `system_config.gis_links_json`, `gis_credential_json`, `updated_at_utc`, and `updated_by`. | Additive only; links/credentials remain unset until configured. No endpoint is probed during migration or settings save. |
-| `FiberIncidentCore` | Creates incident, circuit/span/route/point snapshot, crew identity/assignment, and timeline tables with their indexes and cascade/restrict foreign keys. | Additive only; existing application tables and rows are untouched. |
-| `AddFiberIncidentCommunications` | Creates incident update draft and company delivery-history tables. | Additive only; sent Operational Email records remain in their existing tables. |
-| `AddFiberIncidentArtifacts` | Creates the one-per-incident/type archived artifact table, including bounded KMZ BLOB metadata. | Additive only; no existing rows or backup conventions change. |
-| `AddFiberIncidentAiBrief` | Adds nullable `fiber_incidents.ai_brief` (TEXT) and `ai_brief_generated_at_utc` (DATETIME). | Additive only; existing incidents have no brief until one is generated. `Down` drops both columns. |
 | `AddResourceSiteStatusNote` | Adds nullable `resource_site_statuses.note` (VARCHAR(500)) and deletes rows with no `updated_by`, which the old equipment recompute wrote. | Operator statuses are kept. The deleted rows held only derived values that the previous release also ignored on read, so nothing is lost. `Down` drops the column only. |
 
 A test pins the fresh schema to the Alembic baseline plus exactly the changes in this table.
-
-## Role-based access conversion
-
-`ConvertToRoleBasedAccess` converts legacy role data with the frozen map in `RbacLegacyPermissionMap` (never read from the live catalog, so the migration's result cannot change later). It reproduces the legacy session resolver exactly, verified for each user by `RbacMigrationTests` on an EF database and on an adopted Alembic `20261125_0025` database:
-
-- Page keys convert only from `allowed_pages`; `Action:`/`Tab:` keys only from `allowed_actions`. A key stored in the other column granted nothing before and is dropped.
-- A list that is not a valid JSON array of strings contributed nothing before and converts to nothing.
-- The `Operational Email` page converts to `page.operational-email` plus `email.operational.send` and `email.operational.schedule`. `Resource Management` converts to `page.resources`.
-- Roles named `admin` or `administrator` (any case) receive `system.admin`.
-- Each user is assigned the role whose name exactly matches `users.role`. A user whose role name is `admin`/`administrator` in any case but has no exact role row is assigned the `admin` role (created if missing). Users with an empty, NULL, or unknown role name had no grants and get no assignment.
-- Site types convert from `allowed_site_types` with the same list rules.
-
-**Preflight.** Before the migration is applied, `DatabaseMigrator` checks the legacy data and stops, changing nothing, when:
-
-- a stored grant string is neither in the map nor in `RbacLegacyPermissionMap.RetiredLegacyKeys` (strings that already granted nothing, such as `Action: Train ML Model`; these are dropped and counted in the log), or
-- the database has users but no active user with an administrator role name.
-
-The error names the unmapped strings. The same preflight runs for the Compose `migrate` service, the UI restore preparer, and the offline `migrate restore` command, so pre-upgrade backups convert identically. Before the production cutover, list production's stored strings read-only (see [Maintenance](MAINTENANCE.md#role-based-access-cutover-rehearsal)) and extend `RetiredLegacyKeys` if needed.
 
 ## Data conventions carried over
 

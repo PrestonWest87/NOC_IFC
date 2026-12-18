@@ -15,280 +15,38 @@ namespace NocIfc.Application.Tests;
 public sealed class GlobalBriefGenerationCommandsTests
 {
     [Fact]
-    public async Task MapsEvidenceAndSavesNarrativeGlobalBriefWithoutCisDiagnostics()
+    public async Task FiltersMapsClassifiesAndSavesGlobalBrief()
     {
         var usArticle = Article(1, "APT29 targets Texas power grid", "Attack activity observed.", "Cyber: Malware & Threats");
         var internationalArticle = Article(2, "Ransomware attacks European hospitals", "Healthcare disruption reported.", "Cyber: Malware & Threats");
         var executive = new StubExecutiveIntelStore(Inputs(usArticle), [usArticle, internationalArticle]);
-        var oldArkansasHazard = Hazard("Tornado Warning", "Pulaski County", updatedAt: DateTime.UtcNow.AddDays(-2));
-        var borderHazard = Hazard("Severe Thunderstorm Warning", "McCurtain County, Oklahoma", "border");
-        var outsideHazard = Hazard("Hurricane Warning", "Miami-Dade County, Florida", "outside");
-        var dashboard = new StubDashboardStore { Hazards = [oldArkansasHazard, borderHazard, outsideHazard] };
+        var dashboard = new StubDashboardStore { Hazards = [Hazard("Tornado Warning", "Pulaski County")] };
         var settings = new StubSettingsStore(ActiveSettings());
-        var kev = new StubKevStore();
-        var crimeTime = DateTime.UtcNow.AddHours(-3);
-        var crime = new CrimeIncidentEntry(
-            "crime-1", "Burglary", "Burglary reported near Little Rock", crimeTime, 6.4, "Moderate", null, null);
-        var outageTime = DateTime.UtcNow.AddHours(-2);
-        var outage = new CloudOutageEntry(
-            1, "Example Cloud", "Storage", "Elevated error rate", "One region reported errors.",
-            "https://status.example.test/incidents/1", null, outageTime, "incident-1", "investigating");
-        var crimeStore = new StubThreatStatusStore([crime], [outage]);
         var llm = new StubLlm(
             new LlmChatCompletionResult(true, "- APT29 targets Texas power grid using malware CVE-2026-1234\n- Ransomware attacks European hospitals", null),
-            new LlmChatCompletionResult(true, "Tornado Warning, Severe Thunderstorm Warning, and burglary record preserved from supplied inputs.", null),
-            new LlmChatCompletionResult(true, ReportFixture(
-                executiveSummary: "Supplied reporting describes APT29 activity against U.S. power infrastructure in Texas and ransomware reporting about European hospitals. The source material names CVE-2026-1234. Regional records include tornado and severe-thunderstorm alerts, and the crime query returned a burglary record.",
-                cyberThreats: "Reporting identifies APT29 activity against the Texas Electric/Power Grid and a reference to CVE-2026-1234. A separate item reports ransomware affecting European hospitals.",
-                electricPower: "The Texas power-grid item explicitly names electric-power infrastructure and APT29.",
-                physicalSecurity: "The supplied crime record has source category Burglary, stored distance 6.4 miles, and source severity Moderate.",
-                regionalWeather: "The supplied records include a Tornado Warning for Pulaski County and a Severe Thunderstorm Warning for McCurtain County, Oklahoma."), null));
+            new LlmChatCompletionResult(true, "TYPE: Tornado Warning; LOCATION: Pulaski County", null),
+            new LlmChatCompletionResult(true, "A targeted actor and vulnerability affect US power infrastructure while ransomware threatens international healthcare.", null));
         var command = CreateCommand(
             executive,
             dashboard,
             settings,
-            llm,
-            kev,
-            crimeStore);
+            llm);
         var progress = new List<BriefGenerationProgress>();
 
         var result = await command.GenerateAsync(progress.Add, CancellationToken.None);
 
         Assert.True(result.Success);
         Assert.Equal(result.Brief, dashboard.SavedGlobalBrief);
-        Assert.StartsWith("# Global Threat Brief", result.Brief);
-        Assert.Contains("## Geopolitical Developments", result.Brief);
-        Assert.Contains("## Information Technology & Cloud Services", result.Brief);
-        Assert.Contains("## Operational Technology (OT), ICS & SCADA", result.Brief);
-        Assert.Contains("## Oil & Gas", result.Brief);
-        Assert.Contains("## Electric Power", result.Brief);
-        Assert.Contains("## Physical Security & Crime", result.Brief);
-        Assert.Contains("## Regional Weather & Hazards", result.Brief);
+        Assert.Contains("US Critical Infrastructure Threat Assessment", result.Brief);
         Assert.Contains("Electric/Power Grid", result.Brief);
         Assert.Contains("APT29", result.Brief);
         Assert.Contains("CVE-2026-1234", result.Brief);
+        Assert.Contains("Global Threat Landscape", result.Brief);
         Assert.Contains("Tornado Warning", result.Brief);
-        Assert.Contains("Burglary", result.Brief);
-        Assert.Contains("6.4 miles", result.Brief);
-        Assert.Contains("Geopolitical", llm.Calls[0].Messages[0].Content, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("U.S. power infrastructure", result.Brief);
-        Assert.Contains("not use prior model knowledge", llm.Calls[^1].Messages[0].Content, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("Do not generate recommendations", llm.Calls[^1].Messages[0].Content, StringComparison.Ordinal);
-        Assert.Contains("not an internal asset assessment", llm.Calls[^1].Messages[0].Content, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("Do not infer a crime type", llm.Calls[1].Messages[0].Content, StringComparison.Ordinal);
-        Assert.Contains("McCurtain County, Oklahoma", llm.Calls[1].Messages[1].Content, StringComparison.Ordinal);
-        Assert.Contains("Pulaski County", llm.Calls[1].Messages[1].Content, StringComparison.Ordinal);
-        Assert.Contains("Description: Storm details", llm.Calls[1].Messages[1].Content, StringComparison.Ordinal);
-        Assert.Contains($"Record updated: {oldArkansasHazard.UpdatedAt!.Value:O}", llm.Calls[1].Messages[1].Content, StringComparison.Ordinal);
-        Assert.Contains($"Last seen: {oldArkansasHazard.LastSeenAt!.Value:O}", llm.Calls[1].Messages[1].Content, StringComparison.Ordinal);
-        Assert.Contains($"Sent: {oldArkansasHazard.SentAt!.Value:O}", llm.Calls[1].Messages[1].Content, StringComparison.Ordinal);
-        Assert.Contains($"Expires: {oldArkansasHazard.ExpiresAt!.Value:O}", llm.Calls[1].Messages[1].Content, StringComparison.Ordinal);
-        Assert.Contains("Message type: Alert", llm.Calls[1].Messages[1].Content, StringComparison.Ordinal);
-        Assert.Contains("Burglary reported near Little Rock", llm.Calls[1].Messages[1].Content, StringComparison.Ordinal);
-        Assert.Contains(crimeTime.ToString("O"), llm.Calls[1].Messages[1].Content, StringComparison.Ordinal);
-        Assert.Contains("Source severity: Moderate", llm.Calls[1].Messages[1].Content, StringComparison.Ordinal);
-        Assert.Contains("distance_miles: 6.4", llm.Calls[1].Messages[1].Content, StringComparison.Ordinal);
-        Assert.DoesNotContain("Hurricane Warning", llm.Calls[1].Messages[1].Content, StringComparison.Ordinal);
-        Assert.Contains("CISA required action: Patch", llm.Calls[0].Messages[1].Content, StringComparison.Ordinal);
-        Assert.Contains("Description: Test KEV description", llm.Calls[0].Messages[1].Content, StringComparison.Ordinal);
-        Assert.DoesNotContain("WATCH", llm.Calls[0].Messages[1].Content, StringComparison.Ordinal);
-        Assert.Contains("Stored resolution state: not stated", llm.Calls[0].Messages[1].Content, StringComparison.Ordinal);
-        Assert.Contains("Source status code: investigating", llm.Calls[0].Messages[1].Content, StringComparison.Ordinal);
-        Assert.Contains("One region reported errors.", llm.Calls[0].Messages[1].Content, StringComparison.Ordinal);
-        Assert.Contains(outageTime.ToString("O"), llm.Calls[0].Messages[1].Content, StringComparison.Ordinal);
-        Assert.Equal(10.0, crimeStore.MaxDistance);
-        Assert.InRange(crimeStore.OccurredAfterUtc!.Value, DateTime.UtcNow.AddHours(-24).AddMinutes(-1), DateTime.UtcNow.AddHours(-24).AddMinutes(1));
-        Assert.DoesNotContain("Global CIS Assessment", result.Brief);
-        Assert.DoesNotContain("Applied scoring settings", result.Brief);
-        Assert.DoesNotContain("Source status and evidence", result.Brief);
-        Assert.DoesNotContain("C=5 L=1", result.Brief);
-        Assert.DoesNotContain("THREAT LEVEL:", result.Brief, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("US power infrastructure", result.Brief);
         Assert.Equal(3, llm.Calls.Count);
-        Assert.NotNull(kev.AddedAfterUtc);
-        Assert.Equal(DateTime.MinValue, kev.AddedAfterUtc);
         Assert.Equal("complete", progress[^1].Stage);
         Assert.Equal(100, progress[^1].Percent);
-    }
-
-    [Fact]
-    public async Task IncludesOnlyTheFiftyNewestCrimeRecordsInThePhysicalEvidence()
-    {
-        var now = DateTime.UtcNow;
-        var crimes = Enumerable.Range(0, 60)
-            .Select(index => new CrimeIncidentEntry(
-                $"crime-{index}", "Theft", $"Incident {index}", now.AddMinutes(-index), index / 10.0, "Moderate", null, null))
-            .ToArray();
-        var dashboard = new StubDashboardStore();
-        var threatStatus = new StubThreatStatusStore(crimes);
-        var llm = new StubLlm(
-            new LlmChatCompletionResult(true, "First physical batch.", null),
-            new LlmChatCompletionResult(true, "Second physical batch.", null),
-            new LlmChatCompletionResult(true, "Crime digest.", null),
-            new LlmChatCompletionResult(true, ReportFixture(
-                physicalSecurity: "The supplied crime records are summarized here."), null));
-        var command = CreateCommand(
-            new StubExecutiveIntelStore(EmptyInputs(), []), dashboard,
-            new StubSettingsStore(ActiveSettings()), llm, new StubKevStore([]), threatStatus);
-
-        var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
-        var physicalMapInput = string.Join('\n', llm.Calls.Take(2).Select(call => call.Messages[1].Content));
-
-        Assert.True(result.Success);
-        Assert.Equal(50, physicalMapInput.Split("CRIME RECORD", StringSplitOptions.None).Length - 1);
-        Assert.Contains("Incident 0", physicalMapInput);
-        Assert.Contains("Incident 49", physicalMapInput);
-        Assert.DoesNotContain("Incident 50", physicalMapInput);
-        Assert.DoesNotContain("Incident 59", physicalMapInput);
-        Assert.Contains("crime query matched 60 records", llm.Calls[^1].Messages[1].Content, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task IncludesRecentFullContentWithoutPassingAppScoreLabelsToTheBrief()
-    {
-        var articles = Enumerable.Range(1, 25)
-            .Select(index => Article(index, $"APT29 targets Texas power grid event {index}",
-                "Distinct threat activity reported.", "Cyber: Malware & Threats", 45))
-            .ToArray();
-        articles[0] = articles[0] with { FullContent = new string('x', 250) + " Full article body sentinel." };
-        var firstMappedBatch = string.Join('\n', Enumerable.Range(1, 24)
-            .Select(index => $"- APT29 targets Texas power grid event {index} using distinct technique {index}."));
-        var dashboard = new StubDashboardStore();
-        var executive = new StubExecutiveIntelStore(Inputs(articles[0]), articles);
-        var llm = new StubLlm(
-            new LlmChatCompletionResult(true, firstMappedBatch, null),
-            new LlmChatCompletionResult(true, "- APT29 targets Texas power grid event 25 using a distinct technique.", null),
-            new LlmChatCompletionResult(true,
-                "Mapped reporting describes repeated APT29 activity against the Texas power grid across distinct events.", null),
-            new LlmChatCompletionResult(true, ReportFixture(
-                executiveSummary: "Multiple supplied items describe APT29 activity involving a Texas power-grid target. The reporting is external and does not establish IFC asset exposure.",
-                cyberThreats: "The supplied items describe repeated APT29 activity against a Texas power-grid target across distinct reports.",
-                electricPower: "The source items explicitly name power-grid infrastructure."), null));
-        var command = CreateCommand(executive, dashboard, new StubSettingsStore(ActiveSettings(contextWindow: 64_000)), llm);
-
-        var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
-
-        Assert.True(result.Success);
-        Assert.Contains("Full article body sentinel", llm.Calls[0].Messages[1].Content, StringComparison.Ordinal);
-        Assert.DoesNotContain("watch", llm.Calls[0].Messages[1].Content, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("Article #1", llm.Calls[0].Messages[1].Content, StringComparison.Ordinal);
-        Assert.Contains("event 25", llm.Calls[2].Messages[1].Content, StringComparison.Ordinal);
-        Assert.Contains("repeated APT29 activity", llm.Calls[3].Messages[1].Content, StringComparison.Ordinal);
-        Assert.DoesNotContain("event 25", result.Brief, StringComparison.Ordinal);
-        Assert.DoesNotContain("Global CIS Assessment", result.Brief, StringComparison.Ordinal);
-        Assert.Equal(4, llm.Calls.Count);
-    }
-
-    [Fact]
-    public async Task UsesConfiguredContextWindowForMapAndReductionBudgets()
-    {
-        var articles = Enumerable.Range(1, 5)
-            .Select(index => Article(index, $"APT29 targets Texas power grid event {index}",
-                "Distinct threat activity reported.", "Cyber: Malware & Threats"))
-            .ToArray();
-        var dashboard = new StubDashboardStore();
-        var llm = new StubLlm(
-            new LlmChatCompletionResult(true, "first map findings", null),
-            new LlmChatCompletionResult(true, "second map findings", null),
-            new LlmChatCompletionResult(true, "third map findings", null),
-            new LlmChatCompletionResult(true, "digest of first and second map findings", null),
-            new LlmChatCompletionResult(true, "digest of third map findings", null),
-            new LlmChatCompletionResult(true, "combined cyber digest", null),
-            new LlmChatCompletionResult(true, ReportFixture(
-                executiveSummary: "The supplied items describe APT29 reports involving a Texas power-grid target. They do not establish internal asset exposure.",
-                cyberThreats: "Multiple supplied items describe APT29 activity and explicitly name a Texas power-grid target.",
-                electricPower: "The reports explicitly concern electric-grid infrastructure."), null));
-        var command = CreateCommand(
-            new StubExecutiveIntelStore(Inputs(articles[0]), articles),
-            dashboard,
-            new StubSettingsStore(ActiveSettings(contextWindow: 8192)),
-            llm);
-
-        var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
-
-        Assert.True(result.Success);
-        Assert.All(llm.Calls.Take(3), call => Assert.Equal(4096, call.MaxTokens));
-        Assert.All(llm.Calls.Skip(3).Take(3), call => Assert.Equal(1024, call.MaxTokens));
-        Assert.Equal(2048, llm.Calls[^1].MaxTokens);
-        Assert.Contains("combined cyber digest", llm.Calls[^1].Messages[1].Content, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task RetriesAnEmptyFinalReportResponseWithMoreOutputCapacity()
-    {
-        var article = Article(1, "APT29 targets Texas power grid", "Distinct threat activity reported.", "Cyber: Malware & Threats");
-        var dashboard = new StubDashboardStore();
-        var progress = new List<BriefGenerationProgress>();
-        var llm = new StubLlm(
-            new LlmChatCompletionResult(true, "APT29 targets the Texas power grid.", null),
-            new LlmChatCompletionResult(false, null, "The model endpoint returned an empty response."),
-            new LlmChatCompletionResult(true, ReportFixture(
-                executiveSummary: "Supplied reporting describes APT29 activity and a Texas power-grid target. The reporting does not establish local compromise.",
-                cyberThreats: "One supplied item describes APT29 activity against the Texas power grid.",
-                electricPower: "The item explicitly names electric-grid infrastructure."), null));
-        var command = CreateCommand(
-            new StubExecutiveIntelStore(Inputs(article), [article]), dashboard,
-            new StubSettingsStore(ActiveSettings()), llm);
-
-        var result = await command.GenerateAsync(progress.Add, CancellationToken.None);
-
-        Assert.True(result.Success);
-        Assert.Equal(6144, llm.Calls[1].MaxTokens);
-        Assert.Equal(8192, llm.Calls[2].MaxTokens);
-        Assert.Equal(llm.Calls[1].Messages[1].Content, llm.Calls[2].Messages[1].Content);
-        Assert.Contains(progress, item => item.Stage == "synthesizing"
-            && item.Message.Contains("retrying report synthesis", StringComparison.OrdinalIgnoreCase));
-        Assert.StartsWith("# Global Threat Brief", result.Brief);
-        Assert.Equal(3, llm.Calls.Count);
-    }
-
-    [Fact]
-    public async Task DoesNotSaveSynthesisWhenRequiredDomainSectionsAreMissing()
-    {
-        var article = Article(1, "APT29 targets Texas power grid", "Threat activity reported.", "Cyber: Malware & Threats");
-        var dashboard = new StubDashboardStore();
-        dashboard.SeedGlobalBrief("last successful brief");
-        var llm = new StubLlm(
-            new LlmChatCompletionResult(true, "APT29 target report.", null),
-            new LlmChatCompletionResult(true,
-                "# Global Threat Brief\n\n## Executive Summary (BLUF)\nA short report based on supplied items, without the required domain sections.", null));
-        var command = CreateCommand(
-            new StubExecutiveIntelStore(Inputs(article), [article]), dashboard,
-            new StubSettingsStore(ActiveSettings()), llm);
-
-        var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
-
-        Assert.False(result.Success);
-        Assert.Contains("omitted one or more required report sections", result.Message ?? "", StringComparison.Ordinal);
-        Assert.Equal("last successful brief", dashboard.SavedGlobalBrief);
-        Assert.Equal(2, llm.Calls.Count);
-    }
-
-    [Fact]
-    public async Task NoDataBriefOmitsCisScoringDiagnostics()
-    {
-        var dashboard = new StubDashboardStore();
-        var llm = new StubLlm();
-        var command = CreateCommand(
-            new StubExecutiveIntelStore(EmptyInputs(), []),
-            dashboard,
-            new StubSettingsStore(ActiveSettings()),
-            llm,
-            new StubKevStore([]));
-
-        var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
-
-        Assert.True(result.Success);
-        Assert.Contains("No relevant records were returned", result.Brief, StringComparison.Ordinal);
-        Assert.Contains("does not establish that no events occurred", result.Brief, StringComparison.Ordinal);
-        Assert.Contains("## Geopolitical Developments", result.Brief, StringComparison.Ordinal);
-        Assert.Contains("## Cyber Threat Picture", result.Brief, StringComparison.Ordinal);
-        Assert.Contains("## Physical Security & Crime", result.Brief, StringComparison.Ordinal);
-        Assert.Contains("## Regional Weather & Hazards", result.Brief, StringComparison.Ordinal);
-        Assert.Contains("## Oil & Gas", result.Brief, StringComparison.Ordinal);
-        Assert.Contains("## Electric Power", result.Brief, StringComparison.Ordinal);
-        Assert.DoesNotContain("Global CIS Assessment", result.Brief, StringComparison.Ordinal);
-        Assert.DoesNotContain("Applied scoring settings", result.Brief, StringComparison.Ordinal);
-        Assert.Empty(llm.Calls);
     }
 
     [Fact]
@@ -296,7 +54,6 @@ public sealed class GlobalBriefGenerationCommandsTests
     {
         var article = Article(1, "APT29 targets a power grid", "Threat activity.", "Cyber: Malware & Threats");
         var dashboard = new StubDashboardStore();
-        dashboard.SeedGlobalBrief("last successful brief");
         var llm = new StubLlm(new LlmChatCompletionResult(false, null, "offline"));
         var command = CreateCommand(
             new StubExecutiveIntelStore(Inputs(article), [article]), dashboard, new StubSettingsStore(ActiveSettings()), llm);
@@ -306,215 +63,41 @@ public sealed class GlobalBriefGenerationCommandsTests
 
         Assert.False(result.Success);
         Assert.Equal("Intelligence processing failed.", result.Message);
-        Assert.Equal("last successful brief", dashboard.SavedGlobalBrief);
+        Assert.Null(dashboard.SavedGlobalBrief);
         Assert.Equal("error", progress[^1].Stage);
-    }
-
-    [Fact]
-    public async Task RejectsALaterFailedMapChunkInsteadOfSavingPartialSynthesis()
-    {
-        var articles = Enumerable.Range(1, 25)
-            .Select(index => Article(index, $"APT29 targets power grid {index}", "Distinct threat activity.", "Cyber: Malware & Threats"))
-            .ToArray();
-        var dashboard = new StubDashboardStore();
-        dashboard.SeedGlobalBrief("last successful brief");
-        var llm = new StubLlm(
-            new LlmChatCompletionResult(true, "first map chunk", null),
-            new LlmChatCompletionResult(false, null, "offline"));
-        var command = CreateCommand(
-            new StubExecutiveIntelStore(Inputs(articles[0]), articles), dashboard,
-            new StubSettingsStore(ActiveSettings(contextWindow: 64_000)), llm);
-
-        var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
-
-        Assert.False(result.Success);
-        Assert.Equal("Intelligence processing failed.", result.Message);
-        Assert.Equal("last successful brief", dashboard.SavedGlobalBrief);
-        Assert.Equal(2, llm.Calls.Count);
-    }
-
-    [Fact]
-    public async Task ReportsReducerProviderFailureAndPreservesLastSuccessfulBrief()
-    {
-        var articles = Enumerable.Range(1, 25)
-            .Select(index => Article(index, $"APT29 targets power grid {index}", "Distinct threat activity.", "Cyber: Malware & Threats"))
-            .ToArray();
-        var dashboard = new StubDashboardStore();
-        dashboard.SeedGlobalBrief("last successful brief");
-        var llm = new StubLlm(
-            new LlmChatCompletionResult(true, "first mapped batch", null),
-            new LlmChatCompletionResult(true, "second mapped batch", null),
-            new LlmChatCompletionResult(false, null, "The openai_compatible endpoint returned HTTP 413."));
-        var command = CreateCommand(
-            new StubExecutiveIntelStore(Inputs(articles[0]), articles), dashboard,
-            new StubSettingsStore(ActiveSettings(contextWindow: 64_000)), llm);
-
-        var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
-
-        Assert.False(result.Success);
-        Assert.Contains("Cyber intelligence synthesis failed", result.Message ?? "", StringComparison.Ordinal);
-        Assert.Contains("HTTP 413", result.Message ?? "", StringComparison.Ordinal);
-        Assert.Equal("last successful brief", dashboard.SavedGlobalBrief);
-        Assert.Equal(3, llm.Calls.Count);
-    }
-
-    [Fact]
-    public async Task RetriesAnEmptyReducerResponseBeforeFailingGeneration()
-    {
-        var articles = Enumerable.Range(1, 25)
-            .Select(index => Article(index, $"APT29 targets power grid {index}", "Distinct threat activity.", "Cyber: Malware & Threats"))
-            .ToArray();
-        var dashboard = new StubDashboardStore();
-        var llm = new StubLlm(
-            new LlmChatCompletionResult(true, "first mapped batch", null),
-            new LlmChatCompletionResult(true, "second mapped batch", null),
-            new LlmChatCompletionResult(false, null, "The model endpoint returned an empty response."),
-            new LlmChatCompletionResult(true,
-                "The evidence describes repeated APT29 activity targeting power-grid infrastructure.", null),
-            new LlmChatCompletionResult(true, ReportFixture(
-                executiveSummary: "Supplied items describe a repeated APT29 campaign involving power-grid infrastructure. The reporting does not establish local compromise.",
-                cyberThreats: "The mapped items describe repeated APT29 activity targeting power-grid infrastructure.",
-                electricPower: "The supplied items explicitly identify electric-power infrastructure."), null));
-        var command = CreateCommand(
-            new StubExecutiveIntelStore(Inputs(articles[0]), articles), dashboard,
-            new StubSettingsStore(ActiveSettings(contextWindow: 64_000)), llm);
-
-        var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
-
-        Assert.True(result.Success);
-        Assert.Equal(llm.Calls[2].Messages[1].Content, llm.Calls[3].Messages[1].Content);
-        Assert.True(llm.Calls[3].MaxTokens > llm.Calls[2].MaxTokens);
-        Assert.Contains("repeated APT29 campaign", result.Brief, StringComparison.Ordinal);
-        Assert.Equal(5, llm.Calls.Count);
-    }
-
-    [Fact]
-    public async Task RejectsAReportThatClaimsAConflictingCisLevel()
-    {
-        var article = Article(1, "APT29 targets Texas power grid", "Attack activity observed.", "Cyber: Malware & Threats");
-        var dashboard = new StubDashboardStore();
-        dashboard.SeedGlobalBrief("last successful brief");
-        var llm = new StubLlm(
-            new LlmChatCompletionResult(true, "APT29 targets the power grid", null),
-            new LlmChatCompletionResult(true, "Global CIS risk level is RED. APT29 targets the power grid.", null));
-        var command = CreateCommand(
-            new StubExecutiveIntelStore(Inputs(article), [article]), dashboard, new StubSettingsStore(ActiveSettings()), llm);
-
-        var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
-
-        Assert.False(result.Success);
-        Assert.Contains("conflicted with the calculated CIS assessment", result.Message ?? "", StringComparison.Ordinal);
-        Assert.Equal("last successful brief", dashboard.SavedGlobalBrief);
     }
 
     private static GlobalBriefGenerationCommands CreateCommand(
         StubExecutiveIntelStore executive,
         StubDashboardStore dashboard,
         StubSettingsStore settings,
-        StubLlm llm,
-        StubKevStore? kev = null,
-        StubThreatStatusStore? threatStatus = null) => new(
+        StubLlm llm) => new(
         new ExecutiveIntelQueries(executive),
-        kev ?? new StubKevStore(),
+        new StubKevStore(),
         new DashboardQueries(dashboard),
-        new ThreatStatusQueries(threatStatus ?? new StubThreatStatusStore()),
+        new ThreatStatusQueries(new StubThreatStatusStore()),
         dashboard,
         settings,
         llm);
-
-    private static string ReportFixture(
-        string executiveSummary = "No relevant item was supplied in the available evidence; this does not establish that no activity occurred.",
-        string geopoliticalDevelopments = "No relevant item was supplied in the available evidence; this does not establish that no activity occurred.",
-        string cyberThreats = "No relevant item was supplied in the available evidence; this does not establish that no activity occurred.",
-        string informationTechnology = "No relevant item was supplied in the available evidence; this does not establish that no activity occurred.",
-        string operationalTechnology = "No relevant item was supplied in the available evidence; this does not establish that no activity occurred.",
-        string oilAndGas = "No relevant item was supplied in the available evidence; this does not establish that no activity occurred.",
-        string electricPower = "No relevant item was supplied in the available evidence; this does not establish that no activity occurred.",
-        string physicalSecurity = "No relevant item was supplied in the available evidence; this does not establish that no activity occurred.",
-        string regionalWeather = "No relevant item was supplied in the available evidence; this does not establish that no activity occurred.",
-        string sourceGuidance = "No source-stated response guidance was supplied.")
-        => $$"""
-            # Global Threat Brief
-
-            ## Executive Summary (BLUF)
-            {{executiveSummary}}
-
-            ## Geopolitical Developments
-            {{geopoliticalDevelopments}}
-
-            ## Cyber Threat Picture
-            {{cyberThreats}}
-
-            ## Information Technology & Cloud Services
-            {{informationTechnology}}
-
-            ## Operational Technology (OT), ICS & SCADA
-            {{operationalTechnology}}
-
-            ## Oil & Gas
-            {{oilAndGas}}
-
-            ## Electric Power
-            {{electricPower}}
-
-            ## Physical Security & Crime
-            {{physicalSecurity}}
-
-            ## Regional Weather & Hazards
-            {{regionalWeather}}
-
-            ## Source-Stated Guidance
-            {{sourceGuidance}}
-
-            ## Reporting Scope & Limitations
-            This fixture uses only supplied evidence and does not assess IFC-managed asset exposure or internal compromise.
-            """;
 
     private static ExecutiveIntelInputs Inputs(ThreatArticle article) => new(
         new RiskScoringSettings("auto", null, null, null, null, null, null, null, null, 0, 0, 3, 3),
         [],
         [article],
         [article],
-        [], [], [], 0,
-        [new FeedSourceEntry(1, "https://example.test/rss", "Example", true)], FreshSourceStates());
+        [], [], [], 0);
 
-    private static ExecutiveIntelInputs EmptyInputs() => new(
-        new RiskScoringSettings("auto", null, null, null, null, null, null, null, null, 0, 0, 3, 3),
-        [], [], [], [], [], [], 0,
-        [new FeedSourceEntry(1, "https://example.test/rss", "Example", true)], FreshSourceStates());
+    private static ThreatArticle Article(int id, string title, string summary, string category) => new(
+        id, title, $"https://example.test/{id}", summary, DateTime.UtcNow, "Threat Intel", 85, category,
+        [], false, null, null, null, false, DateTime.UtcNow, null, null, null, null);
 
-    private static ThreatArticle Article(int id, string title, string summary, string category, double score = 85) => new(
-        id, title, $"https://example.test/{id}", summary, DateTime.UtcNow, "Threat Intel", score, category,
-        [], false, null, null, null, false, DateTime.UtcNow, null, null, null, null,
-        new ArticleScoreAssessment(score, 0, null, ArticleScoreBands.FromScore(score), ArticleScoreStatuses.Scored,
-            ArticleScoreConfidenceLevels.High, "medium", 2, DateTime.UtcNow, [], ["example.test"]));
+    private static DashboardRegionalHazard Hazard(string title, string location) => new(
+        1, "hazard-1", "Tornado Warning", "Severe", title, "Storm details", location,
+        DateTime.UtcNow, DateTime.UtcNow, "active", null, null, null, DateTime.UtcNow.AddHours(1),
+        null, "Alert", null, "state", "county");
 
-    private static IReadOnlyList<ThreatSourceSyncState> FreshSourceStates()
-    {
-        var now = DateTime.UtcNow;
-        return
-        [
-            new(ThreatSourceKeys.RssFeed(1), ThreatSourceKinds.RssFeed, now, now, null, 200, 5, 1, 1),
-            new(ThreatSourceKeys.CisaKev, ThreatSourceKinds.CisaKev, now, now, null, 200, 5, 0, 0),
-            new(ThreatSourceKeys.Crime, ThreatSourceKinds.Crime, now, now, null, 200, 5, 0, 0),
-        ];
-    }
-
-    private static DashboardRegionalHazard Hazard(
-        string eventType,
-        string location,
-        string coverageScope = "arkansas",
-        DateTime? updatedAt = null)
-    {
-        var now = DateTime.UtcNow;
-        return new DashboardRegionalHazard(
-            1, "hazard-1", eventType, "Severe", eventType, "Storm details", location,
-            updatedAt ?? now, now, "active", now.AddHours(-2), now.AddHours(-1), now,
-            now.AddHours(1), now.AddHours(1), "Alert", null, coverageScope, "county_geocode");
-    }
-
-    private static AiSmtpSettings ActiveSettings(int contextWindow = 128_000) => new(
-        "https://llm.example.test", "openai_compatible", true, "test-model", true, contextWindow,
+    private static AiSmtpSettings ActiveSettings() => new(
+        "https://llm.example.test", "openai_compatible", true, "test-model", true, 128_000,
         false, null, null, null, null, null, false);
 
     private sealed class StubExecutiveIntelStore(ExecutiveIntelInputs inputs, IReadOnlyList<ThreatArticle>? scored = null) : IExecutiveIntelStore
@@ -522,8 +105,6 @@ public sealed class GlobalBriefGenerationCommandsTests
         public Task<ExecutiveIntelInputs> GetInputsAsync(DateTime sinceUtc, DateTime nowUtc, CancellationToken cancellationToken) =>
             Task.FromResult(inputs);
         public Task<IReadOnlyList<ThreatArticle>> GetRecentScoredArticlesAsync(DateTime sinceUtc, int limit, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<ThreatArticle>>(scored ?? []);
-        public Task<IReadOnlyList<ThreatArticle>> GetRecentIntelArticlesAsync(DateTime sinceUtc, int limit, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ThreatArticle>>(scored ?? []);
         public Task SaveDailyThreatScoreAsync(
             DateTime recordDateUtc, int cyberPoints, int physicalPoints, double cyberBaseline, double physicalBaseline,
@@ -534,7 +115,6 @@ public sealed class GlobalBriefGenerationCommandsTests
     {
         public IReadOnlyList<DashboardRegionalHazard> Hazards { get; init; } = [];
         public string? SavedGlobalBrief { get; private set; }
-        public void SeedGlobalBrief(string content) => SavedGlobalBrief = content;
         public Task<DashboardMetrics> GetMetricsAsync(DateTime sinceUtc, DateTime nowUtc, CancellationToken cancellationToken) =>
             Task.FromResult(new DashboardMetrics(0, 0, 0, 0));
         public Task RecordMetricSampleAsync(DateTime hourUtc, DashboardMetrics metrics, CancellationToken cancellationToken) =>
@@ -560,39 +140,21 @@ public sealed class GlobalBriefGenerationCommandsTests
             Task.FromResult(true);
     }
 
-    private sealed class StubKevStore(IReadOnlyList<CisaKevEntry>? entries = null) : ICisaKevStore
+    private sealed class StubKevStore : ICisaKevStore
     {
-        private readonly IReadOnlyList<CisaKevEntry> _entries = entries ??
-            [new CisaKevEntry(
-                1, "CVE-2026-1234", "Vendor", "Router", "Command injection", DateTime.UtcNow,
-                "Test KEV description", "Patch", "2026-12-31")];
-        public DateTime? AddedAfterUtc { get; private set; }
         public Task<int> InsertMissingAsync(IReadOnlyList<CisaKevEntry> entries, CancellationToken cancellationToken) =>
             Task.FromResult(0);
-        public Task<IReadOnlyList<CisaKevEntry>> GetRecentAsync(int limit, DateTime addedAfterUtc, CancellationToken cancellationToken)
-        {
-            AddedAfterUtc = addedAfterUtc;
-            return Task.FromResult<IReadOnlyList<CisaKevEntry>>(_entries.Take(limit).ToArray());
-        }
+        public Task<IReadOnlyList<CisaKevEntry>> GetRecentAsync(int limit, DateTime addedAfterUtc, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<CisaKevEntry>>(
+                [new CisaKevEntry(1, "CVE-2026-1234", "Vendor", "Router", "Command injection", DateTime.UtcNow, null, null, null)]);
     }
 
-    private sealed class StubThreatStatusStore(
-        IReadOnlyList<CrimeIncidentEntry>? crimes = null,
-        IReadOnlyList<CloudOutageEntry>? outages = null) : IThreatStatusStore
+    private sealed class StubThreatStatusStore : IThreatStatusStore
     {
-        private readonly IReadOnlyList<CrimeIncidentEntry> _crimes = crimes ?? [];
-        private readonly IReadOnlyList<CloudOutageEntry> _outages = outages ?? [];
-        public double? MaxDistance { get; private set; }
-        public DateTime? OccurredAfterUtc { get; private set; }
-
         public Task<IReadOnlyList<CloudOutageEntry>> GetCloudOutagesAsync(bool activeOnly, DateTime updatedAfterUtc, CancellationToken cancellationToken) =>
-            Task.FromResult(_outages);
-        public Task<IReadOnlyList<CrimeIncidentEntry>> GetRecentCrimesAsync(double maxDistance, DateTime occurredAfterUtc, CancellationToken cancellationToken)
-        {
-            MaxDistance = maxDistance;
-            OccurredAfterUtc = occurredAfterUtc;
-            return Task.FromResult(_crimes);
-        }
+            Task.FromResult<IReadOnlyList<CloudOutageEntry>>([]);
+        public Task<IReadOnlyList<CrimeIncidentEntry>> GetRecentCrimesAsync(double maxDistance, DateTime occurredAfterUtc, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<CrimeIncidentEntry>>([]);
         public Task<Microsoft365StatusSnapshot> GetMicrosoft365StatusAsync(DateTime updatedAfterUtc, CancellationToken cancellationToken) =>
             Task.FromResult(new Microsoft365StatusSnapshot(null, null, null, []));
     }
@@ -606,7 +168,7 @@ public sealed class GlobalBriefGenerationCommandsTests
 
     private sealed class StubLlm(params LlmChatCompletionResult[] responses) : ILlmChatCompletionClient
     {
-        public List<(IReadOnlyList<LlmChatMessage> Messages, double Temperature, int MaxTokens)> Calls { get; } = [];
+        public List<(IReadOnlyList<LlmChatMessage> Messages, double Temperature)> Calls { get; } = [];
         public Task<LlmChatCompletionResult> CompleteAsync(
             LlmProviderSettings settings,
             IReadOnlyList<LlmChatMessage> messages,
@@ -615,7 +177,7 @@ public sealed class GlobalBriefGenerationCommandsTests
             TimeSpan timeout,
             CancellationToken cancellationToken)
         {
-            Calls.Add((messages, temperature, maxTokens));
+            Calls.Add((messages, temperature));
             return Task.FromResult(responses[Calls.Count - 1]);
         }
     }

@@ -1,4 +1,3 @@
-using NocIfc.Tests;
 using NocIfc.Application.Abstractions.Identity;
 using NocIfc.Application.Features.Identity;
 using NocIfc.Domain.Identity;
@@ -28,7 +27,7 @@ public sealed class RoleQueriesTests
             Role("analyst"),
         ]);
         var service = new RoleQueries(roles);
-        var actor = TestIdentity.User(4, "manager", "analyst", [], ElevatedActions, []);
+        var actor = new AuthenticatedUser(4, "manager", "analyst", [], ElevatedActions, []);
 
         var result = await service.ListAssignableRolesAsync(actor, CancellationToken.None);
 
@@ -40,7 +39,7 @@ public sealed class RoleQueriesTests
     {
         var roles = new StubRoleDirectory([Role("admin"), Role("administrator"), Role("analyst")]);
         var service = new RoleQueries(roles);
-        var actor = TestIdentity.User(1, "admin", "administrator", [], [], []);
+        var actor = new AuthenticatedUser(1, "admin", "administrator", [], [], []);
 
         var result = await service.ListAssignableRolesAsync(actor, CancellationToken.None);
 
@@ -57,7 +56,7 @@ public sealed class RoleQueriesTests
             Role("analyst"),
         ]);
         var service = new RoleQueries(roles);
-        var actor = TestIdentity.User(4, "manager", "analyst", [], ElevatedActions, []);
+        var actor = new AuthenticatedUser(4, "manager", "analyst", [], ElevatedActions, []);
 
         var definitions = await service.ListRoleDefinitionsAsync(actor, CancellationToken.None);
         var assignable = await service.ListAssignableRolesAsync(actor, CancellationToken.None);
@@ -66,9 +65,8 @@ public sealed class RoleQueriesTests
         Assert.Equal(new[] { "analyst" }, assignable.Select(role => role.Name));
     }
 
-    // Mirrors the conversion: administrator-named roles hold system.admin; legacy labels map to IDs.
     private static RoleDefinition Role(string name, IReadOnlyList<string>? actions = null) =>
-        new(1, name, name is "admin" or "administrator" ? [EffectiveAccess.SystemAdmin] : TestIdentity.Map(actions ?? []), []);
+        new(1, name, [], actions ?? [], []);
 
     private sealed class StubRoleDirectory(IReadOnlyList<RoleDefinition> roles) : IRoleDirectory
     {

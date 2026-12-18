@@ -12,7 +12,6 @@ import api, { getApiErrorMessage } from "../../utils/api";
 import { hasActionPermission, type PermissionUser } from "../../utils/permissions";
 import { toast } from "../../utils/toast";
 import { csvSafe, downloadCsv, parseCsvRecords } from "../../utils/csv";
-import { GisLinksPanel } from "./GisLinksPanel";
 import { NotificationSettingsPanel } from "./NotificationSettingsPanel";
 
 type ApplicationSettings = {
@@ -114,9 +113,9 @@ function schedulesFromCsv(text: string, jobs: SchedulerJob[]): { key: string; sc
 
 /** Operational defaults, notification routing, risk-scoring overrides, and scheduler timing, each gated by its own action grant. */
 export function ApplicationSection({ user }: { user: PermissionUser | null }) {
-  const canManageApp = hasActionPermission(user, "settings.application.manage");
-  const canAdjustRisk = hasActionPermission(user, "risk.scoring.manage");
-  const canManageScheduler = hasActionPermission(user, "settings.scheduler.manage");
+  const canManageApp = hasActionPermission(user, "Action: Manage Application Settings");
+  const canAdjustRisk = hasActionPermission(user, "Action: Adjust Risk Scoring Overrides");
+  const canManageScheduler = hasActionPermission(user, "Action: Manage Scheduler Settings");
 
   return (
     <div className="grid gap-5">
@@ -124,7 +123,6 @@ export function ApplicationSection({ user }: { user: PermissionUser | null }) {
       {!canManageApp && !canAdjustRisk && !canManageScheduler && (
         <Notice>View-only. Editing requires the Manage Application Settings, Adjust Risk Scoring Overrides, or Manage Scheduler Settings action.</Notice>
       )}
-      <GisLinksPanel user={user} />
       {canManageApp && <DefaultsPanel />}
       {canManageApp && <NotificationSettingsPanel />}
       {canAdjustRisk && <RiskPanel />}

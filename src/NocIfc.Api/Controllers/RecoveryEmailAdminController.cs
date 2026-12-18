@@ -10,8 +10,8 @@ namespace NocIfc.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/user-admin/email-change-requests")]
-[RequirePage("page.admin")]
-[RequireAction("tab.admin.users")]
+[RequirePage("Settings & Admin")]
+[RequireAction("Tab: Settings -> Users & Roles")]
 public sealed class RecoveryEmailAdminController(
     RecoveryEmailCommands recovery,
     UserAdminCommands userAdmin,
@@ -20,7 +20,7 @@ public sealed class RecoveryEmailAdminController(
     ILogger<RecoveryEmailAdminController> logger) : ControllerBase
 {
     [HttpGet]
-    [RequireAction("identity.recovery-email.approve")]
+    [RequireAction("Action: Approve Recovery Email Changes")]
     public async Task<ActionResult<IReadOnlyList<RecoveryEmailRequestResponse>>> List(CancellationToken cancellationToken)
     {
         var requests = await recovery.ListPendingAsync(cancellationToken);
@@ -28,7 +28,7 @@ public sealed class RecoveryEmailAdminController(
     }
 
     [HttpPost("{requestId:int}/decision")]
-    [RequireAction("identity.recovery-email.approve")]
+    [RequireAction("Action: Approve Recovery Email Changes")]
     public async Task<IActionResult> Decide(
         int requestId,
         [FromBody] ReviewDecisionRequest request,

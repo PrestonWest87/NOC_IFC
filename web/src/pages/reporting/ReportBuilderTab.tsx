@@ -29,7 +29,7 @@ const CONTENT_KEY = "custom_report_content";
 const defaultTitle = () => `Custom Report - ${formatInChicago(new Date())}`;
 
 /** Search articles, pick sources, and generate an AI report; save it to the Shared Library or email it. */
-export function ReportBuilderTab({ canGenerate, canDispatch, canSave }: { canGenerate: boolean; canDispatch: boolean; canSave: boolean }) {
+export function ReportBuilderTab({ canGenerate, canDispatch }: { canGenerate: boolean; canDispatch: boolean }) {
   const [content, setContent] = useState(() => sessionStorage.getItem(CONTENT_KEY));
   const finish = (report: string) => {
     sessionStorage.setItem(CONTENT_KEY, report);
@@ -41,7 +41,7 @@ export function ReportBuilderTab({ canGenerate, canDispatch, canSave }: { canGen
   };
 
   return content
-    ? <ReportResult content={content} canDispatch={canDispatch} canSave={canSave} onReset={reset} />
+    ? <ReportResult content={content} canDispatch={canDispatch} onReset={reset} />
     : <Builder canGenerate={canGenerate} onFinished={finish} />;
 }
 
@@ -200,7 +200,7 @@ function Builder({ canGenerate, onFinished }: { canGenerate: boolean; onFinished
   );
 }
 
-function ReportResult({ content, canDispatch, canSave, onReset }: { content: string; canDispatch: boolean; canSave: boolean; onReset: () => void }) {
+function ReportResult({ content, canDispatch, onReset }: { content: string; canDispatch: boolean; onReset: () => void }) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [title, setTitle] = useState(defaultTitle);
@@ -220,23 +220,23 @@ function ReportResult({ content, canDispatch, canSave, onReset }: { content: str
         {content ? <ReportBody content={content} /> : <EmptyState icon={FilePlus2} title="The generated report is empty" />}
       </Panel>
 
-      {canDispatch || canSave
+      {canDispatch
         ? (
           <div className="grid gap-5">
-            {canSave && <Panel title="Save to library">
+            <Panel title="Save to library">
               <form className="grid gap-3" onSubmit={event => { event.preventDefault(); if (title.trim() && !save.isSuccess) save.mutate(); }}>
                 <Field label="Title">
                   <Input value={title} onChange={e => { setTitle(e.target.value); save.reset(); }} maxLength={200} required />
                 </Field>
                 <Button type="submit" variant="primary" icon={Save} loading={save.isPending} disabled={!title.trim() || save.isSuccess}>{save.isSuccess ? "Saved" : "Save"}</Button>
               </form>
-            </Panel>}
-            {canDispatch && <Panel title="Email">
+            </Panel>
+            <Panel title="Email">
               <EmailForm endpoint="/reporting/broadcast-custom" label="Custom report" payload={{ title: title.trim() || "NOC Custom Intel Report", content }} />
-            </Panel>}
+            </Panel>
           </div>
         )
-        : <Notice tone="info">Saving reports needs Manage Report Library; emailing them needs Dispatch Exec Report.</Notice>}
+        : <Notice tone="info">Saving and emailing reports needs the Dispatch Exec Report permission.</Notice>}
     </div>
   );
 }

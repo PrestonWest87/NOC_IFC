@@ -1,4 +1,3 @@
-using NocIfc.Tests;
 using NocIfc.Application.Abstractions.Settings;
 using NocIfc.Application.Features.Settings;
 using NocIfc.Domain.Identity;
@@ -14,9 +13,9 @@ public sealed class ApplicationSettingsCommandsTests
         var store = new StubStore(Settings(), true);
         var commands = new ApplicationSettingsCommands(store);
 
-        var analyst = await commands.GetAsync(TestIdentity.User(3, "alice", "analyst", [], [], []), CancellationToken.None);
+        var analyst = await commands.GetAsync(new AuthenticatedUser(3, "alice", "analyst", [], [], []), CancellationToken.None);
         var manager = await commands.GetAsync(
-            TestIdentity.User(1, "admin", "admin", [], [], []),
+            new AuthenticatedUser(1, "admin", "admin", [], [], []),
             CancellationToken.None);
 
         Assert.Equal("", analyst?.FailedLoginAlertRecipients);

@@ -4,7 +4,7 @@
 
 ## Route and authorization
 
-Controller route is `/api/v1/user-admin/recovery-requests`. Class filters require the Settings & Admin page and Users & Roles tab; listing/decision additionally require `identity.recovery.review`.
+Controller route is `/api/v1/user-admin/recovery-requests`. Class filters require the Settings & Admin page and Users & Roles tab; listing/decision additionally require `Action: Review Account Recovery Requests`.
 
 - `GET /user-admin/recovery-requests` returns the pending reset-review queue mapped to sanitized `PasswordResetRequestResponse` DTOs.
 - `POST /user-admin/recovery-requests/{requestId}/decision` requires authenticated reviewer identity, a non-null decision, and reason length <=1,000. It delegates self-approval/account/email policy to `AccountRecoveryCommands`.

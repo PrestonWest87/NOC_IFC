@@ -11,15 +11,13 @@ public sealed class AuditLogCommands(IAuditLogStore store)
     {
         var page = Required("page", view.Page, 80);
         var route = Required("route", view.Route, 128);
-        // Audit records keep the page's display label; authorization uses its permission ID.
-        var pageId = page == AccountSettingsPage ? null : PermissionCatalog.PageIdForLabel(page);
-        var expectedRoute = page == AccountSettingsPage ? "/account" : pageId is null ? null : PermissionCatalog.RouteForPage(pageId);
+        var expectedRoute = page == AccountSettingsPage ? "/account" : PermissionCatalog.RouteForPage(page);
         if (expectedRoute is null || !string.Equals(expectedRoute, route, StringComparison.Ordinal))
         {
             throw new ArgumentException("page and route must identify a known workspace page.");
         }
 
-        if (pageId is not null && !actor.Access.Has(pageId))
+        if (page != AccountSettingsPage && !actor.IsAdministrator && !actor.AllowedPages.Contains(page, StringComparer.Ordinal))
         {
             throw new AuditPermissionDeniedException(page, "page");
         }
@@ -32,10 +30,9 @@ public sealed class AuditLogCommands(IAuditLogStore store)
             throw new ArgumentException("tab_id and tab_label must either both be supplied or both be empty.");
         }
 
-        var restrictedTabPermission = tabId is null || pageId is null ? null : PermissionCatalog.RestrictedTabPermission(pageId, tabId);
-        if (restrictedTabPermission is not null && !actor.Access.Has(restrictedTabPermission))
+        if (tabId is not null && PermissionCatalog.IsAdministratorOnlyTab(page, tabId) && !actor.IsAdministrator)
         {
-            throw new AuditPermissionDeniedException(restrictedTabPermission, "action");
+            throw new AuditPermissionDeniedException("Administrator", "role");
         }
         if (page == AccountSettingsPage && tabId == "recovery" && actor.AccountType == "display")
         {
@@ -44,16 +41,16 @@ public sealed class AuditLogCommands(IAuditLogStore store)
 
         if (tabPermission is not null)
         {
-            if (pageId is null || !PermissionCatalog.ContainsTabForPage(pageId, tabPermission))
+            if (!PermissionCatalog.ContainsTabForPage(page, tabPermission))
             {
                 throw new ArgumentException("tab_permission is not a tab of the requested page.");
             }
-            if (!actor.Access.Has(tabPermission))
+            if (!actor.IsAdministrator && !actor.AllowedActions.Contains(tabPermission, StringComparer.Ordinal))
             {
                 throw new AuditPermissionDeniedException(tabPermission, "tab");
             }
         }
-        else if (tabId is not null && pageId is not null && !actor.IsAdministrator && PermissionCatalog.HasTabGrants(pageId))
+        else if (tabId is not null && !actor.IsAdministrator && PermissionCatalog.HasTabGrants(page))
         {
             throw new ArgumentException("tab_permission is required for this page's restricted tabs.");
         }

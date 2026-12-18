@@ -10,8 +10,7 @@ The file defines JSON-boundary classes for display-account creation, individual 
 |---|---|
 | `DisplayAccountRequest` | username, password, role, full_name |
 | `IndividualInviteRequest` | username, email, role, full_name, ttl_hours (default 72) |
-| `RoleChangeRequest` | role (legacy single-role alias) |
-| `RolesChangeRequest` | roles (full replacement list) |
+| `RoleChangeRequest` | role |
 | `UserStatusRequest` | nullable `is_active` |
 | `AdministratorResetRequest` | `new_password` |
 | `UserIdentityRequest` | `full_name`, `job_title`, `contact_info` |

@@ -1,9 +1,10 @@
 import {
-  BookOpen, Boxes, Cable, ChartLine, FileText, Globe, LayoutDashboard, Mail, Map, Radio, Settings, ShieldCheck,
+  BookOpen, Boxes, ChartLine, FileText, Globe, LayoutDashboard, Mail, Map, Radio, Settings, ShieldCheck,
   type LucideIcon,
 } from "lucide-react";
 
-import { canOpenAdmin, hasPagePermission, type PermissionUser } from "./permissions";
+import type { PermissionUser } from "./permissions";
+import { canOpenAdmin } from "./permissions";
 
 /** A protected workspace page: its route, backend page-permission key, nav icon, and lazy module loader. */
 export interface PageRoute {
@@ -34,7 +35,6 @@ export const NAV_GROUPS: { label: string; routes: PageRoute[] }[] = [
     routes: [
       { path: "/threat-hunting", page: "Threat Hunting & IOCs", icon: ShieldCheck, load: () => import("../pages/ThreatHuntingPage").then(m => ({ default: m.ThreatHuntingPage })) },
       { path: "/aiops-rca", page: "AIOps RCA", icon: Radio, load: () => import("../pages/AiopsRcaPage").then(m => ({ default: m.AiopsRcaPage })) },
-      { path: "/fiber-incidents", page: "Fiber Incident Console", icon: Cable, load: () => import("../pages/FiberIncidentPage").then(m => ({ default: m.FiberIncidentPage })) },
       { path: "/shift-logbook", page: "Shift Logbook", icon: BookOpen, load: () => import("../pages/ShiftLogbookPage").then(m => ({ default: m.ShiftLogbookPage })) },
       { path: "/reporting", page: "Reporting & Briefings", icon: FileText, load: () => import("../pages/ReportingPage").then(m => ({ default: m.ReportingPage })) },
       { path: "/operational-email", page: "Operational Email", icon: Mail, load: () => import("../pages/OperationalEmailPage").then(m => ({ default: m.OperationalEmailPage })) },
@@ -68,7 +68,8 @@ export const ROUTE_TITLES: Record<string, string> = {
 /** Reverse lookup used to route a signed-in user to an allowed workspace. */
 export const PAGE_ROUTE_MAP: Record<string, string> = Object.fromEntries(PAGE_ROUTES.map(r => [r.page, r.path]));
 
-/** Where a signed-in user starts: the first granted page in navigation order, or personal settings without any page. */
-export function homePath(user: PermissionUser | null | undefined): string {
-  return PAGE_ROUTES.find(route => hasPagePermission(user, route.page))?.path ?? ACCOUNT_PATH;
+/** Where a signed-in user starts: the route of their first granted page, or the dashboard. */
+export function homePath(user: { allowed_pages?: string[] } | null | undefined): string {
+  const first = user?.allowed_pages?.[0];
+  return (first && PAGE_ROUTE_MAP[first]) || "/";
 }

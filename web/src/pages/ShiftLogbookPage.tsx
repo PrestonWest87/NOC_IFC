@@ -4,7 +4,7 @@ import { EmptyState } from "../components/ui/Data";
 import { useTabParam } from "../hooks/useTabParam";
 import { useAuth } from "../utils/AuthContext";
 import { SHIFT_LOGBOOK_TABS, visibleTabs, type TabIdOf } from "../utils/pageTabs";
-import { hasActionPermission, hasPagePermission } from "../utils/permissions";
+import { hasActionPermission, hasPagePermission, isAdministrator } from "../utils/permissions";
 import { ActiveShiftTab } from "./shift-logbook/ActiveShiftTab";
 import { HistoryTab } from "./shift-logbook/HistoryTab";
 
@@ -25,18 +25,15 @@ export function ShiftLogbookPage() {
 function Logbook({ tabs }: { tabs: PageTab<TabId>[] }) {
   const { user } = useAuth();
   const [tab, setTab] = useTabParam(tabs);
-  // Drafting runs the AIOps analysis, which needs the Active Board or Predictive Analytics tab.
-  const canDraft = hasPagePermission(user, "AIOps RCA") && hasActionPermission(user, "aiops.rca.run")
-    && (hasActionPermission(user, "tab.aiops-rca.board") || hasActionPermission(user, "tab.aiops-rca.predictive"));
   return (
     <PageShell title="Shift Logbook" tabs={tabs} activeTab={tab} onTabChange={setTab}>
       {tab === "active" && (
         <ActiveShiftTab
-          canSubmit={hasActionPermission(user, "logbook.entries.submit")}
-          canDraft={canDraft}
-          canGenerate={hasActionPermission(user, "reports.generate")} />
+          canSubmit={hasActionPermission(user, "Action: Submit Shift Log")}
+          canDraft={hasPagePermission(user, "AIOps RCA") && hasActionPermission(user, "Action: Run RCA Analysis")}
+          canGenerate={hasActionPermission(user, "Action: Generate Reports")} />
       )}
-      {tab === "history" && <HistoryTab canAllRoles={hasActionPermission(user, "logbook.roles.all")} />}
+      {tab === "history" && <HistoryTab isAdmin={isAdministrator(user)} />}
     </PageShell>
   );
 }

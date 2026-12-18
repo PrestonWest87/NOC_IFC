@@ -13,7 +13,7 @@ public sealed record RecoveryEmailVerificationLink(string Username, string Email
 
 public sealed class RecoveryEmailCommands(IRecoveryEmailStore requests, RecoveryReviewerQueries reviewers)
 {
-    private const string ApprovalAction = "identity.recovery-email.approve";
+    private const string ApprovalAction = "Action: Approve Recovery Email Changes";
 
     public async Task<RecoveryEmailSubmission> SubmitAsync(
         int userId,

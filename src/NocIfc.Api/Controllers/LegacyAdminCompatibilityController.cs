@@ -12,7 +12,7 @@ namespace NocIfc.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/admin")]
-[RequireAction("admin.legacy-api")]
+[RequireAdministrator]
 public sealed class LegacyAdminCompatibilityController(
     RssSettingsCommands rssSettings,
     UserDirectoryQueries users,
@@ -32,8 +32,7 @@ public sealed class LegacyAdminCompatibilityController(
             {
                 ["id"] = user.Id,
                 ["username"] = user.Username,
-                ["role"] = user.Roles.FirstOrDefault(),
-                ["roles"] = user.Roles,
+                ["role"] = user.Role,
                 ["full_name"] = user.FullName,
             }).ToArray();
         return Ok(new

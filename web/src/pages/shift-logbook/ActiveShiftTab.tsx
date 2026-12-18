@@ -9,7 +9,7 @@ import { Field, Input, Select, Textarea } from "../../components/ui/Form";
 import { MarkdownContent } from "../../components/MarkdownContent";
 import api, { getApiErrorMessage } from "../../utils/api";
 import { useAuth } from "../../utils/AuthContext";
-import { hasActionPermission } from "../../utils/permissions";
+import { isAdministrator } from "../../utils/permissions";
 import { chicagoDateString, ensureUtcDate, formatTimeInChicago } from "../../utils/timezone";
 import { toast } from "../../utils/toast";
 import type { Analysis } from "../aiops-rca/useRcaData";
@@ -44,7 +44,7 @@ function draftFromAnalysis(analysis: Analysis): string {
 /** Today's running log: the entry composer, today's timeline, and the handoff report generator. */
 export function ActiveShiftTab({ canSubmit, canDraft, canGenerate }: { canSubmit: boolean; canDraft: boolean; canGenerate: boolean }) {
   const { user } = useAuth();
-  const canAllRoles = hasActionPermission(user, "logbook.roles.all");
+  const isAdmin = isAdministrator(user);
   const today = chicagoDateString();
   const entries = useLogEntries("All", today, today);
   const list = entries.data ?? [];
@@ -63,7 +63,7 @@ export function ActiveShiftTab({ canSubmit, canDraft, canGenerate }: { canSubmit
       <div className={`grid grid-cols-[minmax(0,1fr)] items-start gap-5 ${canGenerate ? "xl:grid-cols-[minmax(0,1.35fr)_minmax(360px,.65fr)]" : ""}`}>
         <div className="grid gap-5">
           {canSubmit
-            ? <Composer canAllRoles={canAllRoles} canDraft={canDraft} />
+            ? <Composer isAdmin={isAdmin} canDraft={canDraft} />
             : <Notice tone="info">Your role can read the logbook but cannot add entries.</Notice>}
 
           <Panel flush title="Today's log" description="Newest first · select an entry to read it in full"
@@ -75,7 +75,7 @@ export function ActiveShiftTab({ canSubmit, canDraft, canGenerate }: { canSubmit
           </Panel>
         </div>
 
-        {canGenerate && <HandoffPanel canAllRoles={canAllRoles} />}
+        {canGenerate && <HandoffPanel isAdmin={isAdmin} />}
       </div>
 
       <EntryDialog entry={selected} onClose={() => setSelected(null)} />
@@ -83,13 +83,13 @@ export function ActiveShiftTab({ canSubmit, canDraft, canGenerate }: { canSubmit
   );
 }
 
-function Composer({ canAllRoles, canDraft }: { canAllRoles: boolean; canDraft: boolean }) {
+function Composer({ isAdmin, canDraft }: { isAdmin: boolean; canDraft: boolean }) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const roles = useLogRoles();
   const [shift, setShift] = useState(() => [...SHIFTS, "No Shift"].includes(user?.default_shift ?? "") ? user!.default_shift! : "No Shift");
   const [date, setDate] = useState(chicagoDateString);
-  const [role, setRole] = useState(user?.roles?.[0] ?? "");
+  const [role, setRole] = useState(user?.role ?? "analyst");
   const [content, setContent] = useState("");
 
   const append = (text: string) => setContent(current => (current.trim() ? `${current.trimEnd()}\n\n` : "") + text);
@@ -133,10 +133,10 @@ function Composer({ canAllRoles, canDraft }: { canAllRoles: boolean; canDraft: b
               <Input type="date" value={date} max={chicagoDateString()} onChange={e => setDate(e.target.value)} required />
             </Field>
           )}
-          {(canAllRoles || (user?.roles?.length ?? 0) > 1) && (
+          {isAdmin && (
             <Field label="Log as role">
               <Select value={role} onChange={e => setRole(e.target.value)}>
-                {((canAllRoles ? roles.data : user?.roles) ?? [role]).map(option => <option key={option}>{option}</option>)}
+                {(roles.data ?? [role]).map(option => <option key={option}>{option}</option>)}
               </Select>
             </Field>
           )}
@@ -157,7 +157,7 @@ function Composer({ canAllRoles, canDraft }: { canAllRoles: boolean; canDraft: b
 
 type SummaryResponse = { status: string; summary?: string; message?: string; used_fallback?: boolean };
 
-function HandoffPanel({ canAllRoles }: { canAllRoles: boolean }) {
+function HandoffPanel({ isAdmin }: { isAdmin: boolean }) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const roles = useLogRoles();
@@ -167,8 +167,8 @@ function HandoffPanel({ canAllRoles }: { canAllRoles: boolean }) {
 
   const generate = useMutation({
     mutationFn: () => api.post<SummaryResponse>("/logbook/generate-summary", {
-      // End of day covers the caller's own role; the server pins users without View All Shift Log Roles to one of their roles regardless.
-      role_filter: scope === "fullday" ? user?.roles?.[0] ?? "" : role,
+      // End of day covers the caller's own role; the server pins non-administrators to their role regardless.
+      role_filter: scope === "fullday" ? user?.role ?? "analyst" : role,
       shift_period: shift,
       timeframe: scope,
       timeframe_label: SCOPE_LABEL[scope](shift),
@@ -183,7 +183,7 @@ function HandoffPanel({ canAllRoles }: { canAllRoles: boolean }) {
     <Panel title="Handoff report" description="Summarizes the log and adds the report to it as an entry">
       <div className="grid gap-3">
         <SegmentedControl label="Report scope" options={SCOPES} value={scope} onChange={setScope} />
-        {(scope === "shift" || (canAllRoles && scope === "week")) && (
+        {(scope === "shift" || (isAdmin && scope === "week")) && (
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
             {scope === "shift" && (
               <Field label="Shift">
@@ -192,7 +192,7 @@ function HandoffPanel({ canAllRoles }: { canAllRoles: boolean }) {
                 </Select>
               </Field>
             )}
-            {canAllRoles && (
+            {isAdmin && (
               <Field label="Roles">
                 <Select value={role} onChange={e => setRole(e.target.value)}>
                   <option value="All">All roles</option>
@@ -204,7 +204,7 @@ function HandoffPanel({ canAllRoles }: { canAllRoles: boolean }) {
         )}
         <p className="text-[11px] text-fg-muted">
           {scope === "shift" ? `Today's ${shift.toLowerCase()} entries.` : scope === "fullday" ? "All of today's entries, without earlier reports." : "The last seven days, without earlier reports."}
-          {" "}AI generation can take up to 5 minutes for large summaries.
+          {" "}AI generation can take up to 30 seconds.
         </p>
         <Button variant="primary" icon={Sparkles} loading={generate.isPending} onClick={() => generate.mutate()}>
           {generate.isPending ? "Generating…" : "Generate and add to log"}

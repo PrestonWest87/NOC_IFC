@@ -1,13 +1,13 @@
 # NOC IFC Documentation
 
-This documentation describes the C# runtime on `dev`. The active application is the C# API, Worker, and SolarWinds Webhook with the existing React/Vite/Nginx frontend. The repository contains no Python: EF Core migrations, applied by the one-shot `migrate` service, own the SQLite schema and adopt databases created by the retired Python/Alembic stack.
+This documentation describes the C# v3.0.0 runtime on `main`. The active application is the C# API, Worker, SolarWinds Webhook, Migrator, and the existing React/Vite/Nginx frontend. The repository contains no Python: EF Core migrations, applied by the one-shot `migrate` service, own the SQLite schema and adopt supported databases created by the retired Python/Alembic stack.
 
 ## Start here
 
 | Need | Document |
 |---|---|
 | Understand the active architecture and the C# conversion history | [Architecture](ARCHITECTURE.md), [conversion record](../README_DEV_C.md) |
-| Install and prepare the isolated dev database | [Getting Started](GETTING_STARTED.md), [Deployment](DEPLOYMENT.md) |
+| Install and prepare the v2-compatible main database | [Getting Started](GETTING_STARTED.md), [Deployment](DEPLOYMENT.md) |
 | Operate the workspace | [User Guide](USER_GUIDE.md), [Operations Reference](OPERATIONS_REFERENCE.md) |
 | Review HTTP and WebSocket contracts | [API](API.md), [Permissions](PERMISSIONS.md) |
 | Understand tables and SQLite upgrades | [Database Schema](DATABASE_SCHEMA.md), [Migration Compatibility](MIGRATION_COMPATIBILITY.md) |
@@ -26,4 +26,4 @@ This documentation describes the C# runtime on `dev`. The active application is 
 
 ## Source of truth
 
-Executable code and tracked configuration are authoritative. These guides describe current `dev` behavior; historical Python behavior is included only when needed to explain route compatibility or the shape of adopted databases and backups. Changes to public endpoints, permission keys, table shape, job schedules, and source-file responsibilities must update the matching guide and per-file reference in the same change.
+Executable code and tracked configuration are authoritative. These guides describe current `main` behavior; historical Python behavior is included only when needed to explain route compatibility or the shape of adopted databases and backups. Changes to public endpoints, permission keys, table shape, job schedules, and source-file responsibilities must update the matching guide and per-file reference in the same change.

@@ -3,7 +3,6 @@ using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using NocIfc.Application.Features.Identity;
-using NocIfc.Domain.Identity;
 using NocIfc.Infrastructure.Persistence.EntityFramework.Entities;
 using NocIfc.Infrastructure.Security;
 
@@ -101,34 +100,37 @@ public static partial class DatabaseSeeder
             .Concat(context.MonitoredLocations.Select(l => l.LocType).Distinct().AsEnumerable().OfType<string>().Where(v => v.Length > 0))
             .Distinct()
             .ToList();
-        var nonSettingsTabs = PermissionCatalog.AllIds.Where(id => id.StartsWith("tab.", StringComparison.Ordinal)
-            && !id.StartsWith("tab.admin.", StringComparison.Ordinal));
+        var catalog = PermissionCatalog.Value;
+        var nonSettingsTabs = catalog.GetProperty("tabs").EnumerateObject()
+            .Where(group => group.Name != "settings")
+            .SelectMany(group => group.Value.EnumerateArray().Select(tab => tab.GetProperty("key").GetString()!));
         // Operational Email can reach external recipients and is granted explicitly, not by default.
-        var analystPermissions = PermissionCatalog.PageIds.Where(p => p is not ("page.admin" or "page.operational-email" or "page.fiber-incidents"))
-            .Concat(
-            [
-                "threat.articles.pin", "threat.articles.boost", "data.sync",
-                "logbook.entries.submit", "aiops.tickets.dispatch",
-                "aiops.alerts.acknowledge", "aiops.maintenance.manage",
-                "risk.snapshot.generate", "aiops.rca.run", "resources.allocate",
-            ])
-            .Concat(nonSettingsTabs)
-            .ToList();
-
-        // The built-in admin role always carries full administrative access; everything else is
-        // only created when missing, so operator edits survive restarts.
-        var admin = EnsureRole(context, "admin");
-        context.SaveChanges();
-        if (!context.RolePermissions.Any(p => p.RoleId == admin.Id && p.PermissionId == EffectiveAccess.SystemAdmin))
+        var operationalPages = PermissionCatalog.PageKeys.Where(p => p is not ("Settings & Admin" or "Operational Email")).ToList();
+        var analystActions = new List<string>
         {
-            context.RolePermissions.Add(new RolePermission { RoleId = admin.Id, PermissionId = EffectiveAccess.SystemAdmin });
-        }
+            "Action: Pin Articles", "Action: Boost Threat Score", "Action: Manually Sync Data",
+            "Action: Submit Shift Log", "Action: Dispatch RCA Tickets",
+            "Action: Acknowledge RCA Alerts", "Action: Manage Site Maintenance",
+            "Action: Generate Risk Snapshot", "Action: Run RCA Analysis", "Action: Allocate Resources",
+        };
+        analystActions.AddRange(nonSettingsTabs);
 
-        AddRoleIfMissing(context, "analyst", analystPermissions, siteTypes);
-        AddRoleIfMissing(context, "viewer",
-            ["page.dashboards", "page.regional-grid", "tab.dashboards.operational", "tab.regional-grid.geospatial"], siteTypes);
-        AddRoleIfMissing(context, "user-admin",
-            ["page.admin", "tab.admin.users", "identity.users.manage", "identity.recovery.review", "identity.recovery-email.approve"], []);
+        var admin = context.Roles.FirstOrDefault(r => r.Name == "admin");
+        if (admin is null)
+        {
+            admin = new Role { Name = "admin" };
+            context.Roles.Add(admin);
+        }
+        SetList(admin.AllowedPages, PermissionCatalog.PageKeys, v => admin.AllowedPages = v);
+        SetList(admin.AllowedActions, PermissionCatalog.AdministratorActionKeys, v => admin.AllowedActions = v);
+        SetList(admin.AllowedSiteTypes, siteTypes, v => admin.AllowedSiteTypes = v);
+
+        AddRoleIfMissing(context, "analyst", operationalPages, analystActions, siteTypes);
+        AddRoleIfMissing(context, "viewer", ["Global Dashboards", "Regional Grid"],
+            ["Tab: Dashboards -> Operational", "Tab: Regional Grid -> Geospatial Map"], siteTypes);
+        AddRoleIfMissing(context, "user-admin", ["Settings & Admin"],
+            ["Tab: Settings -> Users & Roles", "Action: Manage Users",
+             "Action: Review Account Recovery Requests", "Action: Approve Recovery Email Changes"], []);
 
         var config = context.SystemConfigs.FirstOrDefault();
         if (config is null)
@@ -139,22 +141,26 @@ public static partial class DatabaseSeeder
 
         if (config.PermissionCatalogVersion < 1)
         {
-            var analyst = context.Roles.First(r => r.Name == "analyst");
-            ReplaceGrants(context, analyst.Id, analystPermissions, siteTypes);
+            var analyst = context.Roles.Local.FirstOrDefault(r => r.Name == "analyst")
+                          ?? context.Roles.FirstOrDefault(r => r.Name == "analyst");
+            if (analyst is not null)
+            {
+                analyst.AllowedPages = Json(operationalPages);
+                analyst.AllowedActions = Json(analystActions);
+                analyst.AllowedSiteTypes = Json(siteTypes);
+            }
             foreach (var role in context.Roles.Where(r => r.Name != "admin" && r.Name != "analyst").ToList())
             {
-                var legacyAi = context.RolePermissions.Where(p => p.RoleId == role.Id && p.PermissionId == "ai.functions.trigger").ToList();
-                if (legacyAi.Count > 0)
+                var actions = List(role.AllowedActions);
+                if (actions.Remove("Action: Trigger AI Functions"))
                 {
-                    context.RolePermissions.RemoveRange(legacyAi);
-                    if (!context.RolePermissions.Any(p => p.RoleId == role.Id && p.PermissionId == "reports.generate"))
-                    {
-                        context.RolePermissions.Add(new RolePermission { RoleId = role.Id, PermissionId = "reports.generate" });
-                    }
+                    actions.RemoveAll(a => a == "Action: Trigger AI Functions");
+                    actions.Add("Action: Generate Reports");
                 }
-                if (!context.RoleSiteTypes.Any(t => t.RoleId == role.Id) && role.Name != "user-admin")
+                role.AllowedActions = Json(actions.Distinct());
+                if (List(role.AllowedSiteTypes).Count == 0 && role.Name != "user-admin")
                 {
-                    context.RoleSiteTypes.AddRange(siteTypes.Select(t => new RoleSiteType { RoleId = role.Id, SiteType = t }));
+                    role.AllowedSiteTypes = Json(siteTypes);
                 }
             }
             config.PermissionCatalogVersion = 1;
@@ -165,24 +171,17 @@ public static partial class DatabaseSeeder
         var normalizedEmail = emailValid ? adminEmail.ToLowerInvariant() : null;
         var adminPassword = (options.AdminPassword ?? "").Trim();
         var now = DateTime.UtcNow;
-        User? createdAdmin = null;
         if (adminPassword.Length > 0 && !context.Users.Any())
         {
-            context.Users.Add(createdAdmin = new User
+            context.Users.Add(new User
             {
-                Username = "admin", PasswordHash = new BCryptPasswordHasher().Hash(adminPassword),
+                Username = "admin", PasswordHash = new BCryptPasswordHasher().Hash(adminPassword), Role = "admin",
                 AccountType = "individual", IsActive = true, Email = emailValid ? adminEmail : null,
                 EmailNormalized = normalizedEmail, EmailVerifiedAt = emailValid ? now : null, CreatedAt = now,
                 FullName = "Administrator", JobTitle = "System Admin", ContactInfo = "NOC Desk",
             });
         }
         context.SaveChanges();
-
-        if (createdAdmin is not null)
-        {
-            context.UserRoles.Add(new UserRole { UserId = createdAdmin.Id, RoleId = admin.Id });
-            context.SaveChanges();
-        }
 
         if (emailValid)
         {
@@ -266,37 +265,25 @@ public static partial class DatabaseSeeder
         }
     }
 
-    private static Role EnsureRole(NocIfcDbContext context, string name)
+    private static void AddRoleIfMissing(NocIfcDbContext context, string name, IEnumerable<string> pages, IEnumerable<string> actions, IEnumerable<string> siteTypes)
     {
-        var role = context.Roles.Local.FirstOrDefault(r => r.Name == name) ?? context.Roles.FirstOrDefault(r => r.Name == name);
-        if (role is null)
+        if (!context.Roles.Local.Any(r => r.Name == name) && !context.Roles.Any(r => r.Name == name))
         {
-            role = new Role { Name = name };
-            context.Roles.Add(role);
+            context.Roles.Add(new Role { Name = name, AllowedPages = Json(pages), AllowedActions = Json(actions), AllowedSiteTypes = Json(siteTypes) });
         }
-        return role;
     }
 
-    private static void AddRoleIfMissing(NocIfcDbContext context, string name, IEnumerable<string> permissions, IEnumerable<string> siteTypes)
+    private static void SetList(string? current, IEnumerable<string> desired, Action<string> set)
     {
-        if (context.Roles.Local.Any(r => r.Name == name) || context.Roles.Any(r => r.Name == name))
+        var values = desired.ToList();
+        if (current is null || !List(current).SequenceEqual(values))
         {
-            return;
+            set(Json(values));
         }
-        var role = new Role { Name = name };
-        context.Roles.Add(role);
-        context.SaveChanges();
-        ReplaceGrants(context, role.Id, permissions, siteTypes);
     }
 
-    private static void ReplaceGrants(NocIfcDbContext context, int roleId, IEnumerable<string> permissions, IEnumerable<string> siteTypes)
-    {
-        context.RolePermissions.RemoveRange(context.RolePermissions.Where(p => p.RoleId == roleId));
-        context.RoleSiteTypes.RemoveRange(context.RoleSiteTypes.Where(t => t.RoleId == roleId));
-        context.RolePermissions.AddRange(permissions.Distinct().Select(p => new RolePermission { RoleId = roleId, PermissionId = p }));
-        context.RoleSiteTypes.AddRange(siteTypes.Distinct().Select(t => new RoleSiteType { RoleId = roleId, SiteType = t }));
-    }
-
+    private static List<string> List(string? json) =>
+        string.IsNullOrWhiteSpace(json) ? [] : JsonSerializer.Deserialize<List<string>>(json) ?? [];
 
     private static string Json<T>(T value) => JsonSerializer.Serialize(value);
 

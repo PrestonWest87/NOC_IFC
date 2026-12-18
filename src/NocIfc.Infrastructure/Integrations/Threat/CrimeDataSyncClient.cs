@@ -1,5 +1,5 @@
-using System.Diagnostics;
 using NocIfc.Application.Features.Settings;
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
@@ -164,8 +164,6 @@ public sealed class CrimeDataSyncClient(
 
             stage = "dispatching perimeter alerts";
             var alertDispatch = await DispatchPerimeterAlertsAsync(cancellationToken);
-            var elapsedMilliseconds = (int)Math.Min(
-                Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds, int.MaxValue);
 
             logger.LogInformation(
                 "Crime-data synchronization completed. provider={Provider}; http_status={StatusCode}; response_bytes={ResponseBytes}; cad_rows={RowsReceived}; candidate_incidents={CandidateIncidents}; incidents_added={IncidentsAdded}; non_object_rows={NonObjectRows}; invalid_timestamps={InvalidTimestamps}; outside_window={OutsideWindow}; duplicate_rows={DuplicateRows}; malformed_rows={MalformedRows}; geocode_requests={GeocodeRequests}; geocode_successes={GeocodeSuccesses}; geocode_cache_hits={GeocodeCacheHits}; approximate_locations={ApproximateLocations}; geocode_http_failures={GeocodeHttpFailures}; geocode_timeouts={GeocodeTimeouts}; alert_candidates={AlertCandidates}; alerts_dispatched={AlertsDispatched}; alert_failures={AlertFailures}; alert_recipients_configured={AlertRecipientsConfigured}; elapsed_ms={ElapsedMilliseconds}.",
@@ -175,10 +173,9 @@ public sealed class CrimeDataSyncClient(
                 geocodeDiagnostics.CacheHitCount, geocodeDiagnostics.ApproximateLocationCount,
                 geocodeDiagnostics.HttpStatusFailureSummary, geocodeDiagnostics.TimeoutCount,
                 alertDispatch.CandidateCount, alertDispatch.SentCount, alertDispatch.FailureCount,
-                alertDispatch.RecipientsConfigured, elapsedMilliseconds);
+                alertDispatch.RecipientsConfigured, Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds);
 
-            return new CrimeDataSyncOutcome(
-                added, alertDispatch.SentCount, rowsReceived, statusCode, elapsedMilliseconds);
+            return new CrimeDataSyncOutcome(added, alertDispatch.SentCount);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

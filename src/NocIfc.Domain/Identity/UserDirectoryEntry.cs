@@ -11,7 +11,7 @@ public sealed record UserDirectoryEntry(
     string EmailStatus,
     string? PendingEmail,
     string AccountType,
-    IReadOnlyList<string> Roles,
+    string? Role,
     bool IsActive,
     DateTime? CreatedAt,
     DateTime? LastLoginAt,

@@ -143,12 +143,4 @@ public partial class SystemConfig
     public string? CrimeAlertSms { get; set; }
 
     public string? CrimeAlertEmail { get; set; }
-
-    public string? GisLinksJson { get; set; }
-
-    public string? GisCredentialJson { get; set; }
-
-    public DateTime? UpdatedAtUtc { get; set; }
-
-    public string? UpdatedBy { get; set; }
 }

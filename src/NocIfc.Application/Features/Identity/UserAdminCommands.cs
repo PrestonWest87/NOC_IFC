@@ -49,7 +49,7 @@ public sealed class UserAdminCommands(IUserAdminStore users, IRoleDirectory role
         {
             var roleDefinition = (await roles.GetAllAsync(cancellationToken)).FirstOrDefault(item =>
                 string.Equals(item.Name, normalizedRole, StringComparison.Ordinal));
-            EnsureAssignableRole(actor, roleDefinition);
+            EnsureAssignableRole(actor, normalizedRole, roleDefinition);
         }
 
         string displayEmail;
@@ -166,7 +166,7 @@ public sealed class UserAdminCommands(IUserAdminStore users, IRoleDirectory role
         {
             assignableRole = (await roles.GetAllAsync(cancellationToken)).FirstOrDefault(item =>
                 string.Equals(item.Name, normalizedRole, StringComparison.Ordinal));
-            EnsureAssignableRole(actor, assignableRole);
+            EnsureAssignableRole(actor, normalizedRole, assignableRole);
         }
 
         var created = await users.CreateDisplayAccountAsync(
@@ -185,35 +185,17 @@ public sealed class UserAdminCommands(IUserAdminStore users, IRoleDirectory role
         };
     }
 
-    public Task<bool> ChangeRoleAsync(
+    public async Task<bool> ChangeRoleAsync(
         AuthenticatedUser actor,
         string username,
         string newRole,
-        CancellationToken cancellationToken) =>
-        ReplaceRolesAsync(actor, username, [newRole], cancellationToken);
-
-    // Replaces all of a user's role assignments. Every requested role must exist and every added or removed
-    // role must be assignable by the actor; the store rejects a change that would leave no active system.admin holder.
-    public async Task<bool> ReplaceRolesAsync(
-        AuthenticatedUser actor,
-        string username,
-        IReadOnlyList<string?>? requestedRoles,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(actor);
-        if (requestedRoles is null || requestedRoles.Count > 32
-            || requestedRoles.Any(role => role is null || role.Trim().Length is < 1 or > 64))
-        {
-            throw new UserAdminCommandException("roles must be a list of up to 32 role names.");
-        }
-        var names = requestedRoles.Select(role => role!.Trim()).Distinct(StringComparer.Ordinal).ToArray();
         var roleDefinitions = await roles.GetAllAsync(cancellationToken);
-        RoleDefinition? Find(string name) =>
-            roleDefinitions.FirstOrDefault(role => string.Equals(role.Name, name, StringComparison.Ordinal));
-        if (names.Any(name => Find(name) is null))
-        {
-            throw new UserAdminCommandException("That role does not exist.");
-        }
+        var requestedRole = roleDefinitions.FirstOrDefault(role =>
+            string.Equals(role.Name, newRole, StringComparison.Ordinal));
+        EnsureAssignableRole(actor, newRole, requestedRole);
 
         var target = await users.FindTargetAsync(username, cancellationToken);
         if (target is null)
@@ -221,14 +203,12 @@ public sealed class UserAdminCommands(IUserAdminStore users, IRoleDirectory role
             return false;
         }
         EnsureManageableTarget(actor, target, roleDefinitions);
-        // Only added and removed roles need the actor's authority; an area moderator leaves other roles untouched.
-        var changed = names.Except(target.Roles, StringComparer.Ordinal)
-            .Concat(target.Roles.Except(names, StringComparer.Ordinal));
-        foreach (var name in changed)
+        if (requestedRole is null)
         {
-            EnsureAssignableRole(actor, Find(name), required: true);
+            throw new UserAdminCommandException("That role does not exist.");
         }
-        return await users.ReplaceRolesAsync(target, names, actor.Id, cancellationToken);
+
+        return await users.ChangeRoleAsync(target, newRole, actor.Id, cancellationToken);
     }
 
     public async Task<bool> SetActiveAsync(
@@ -285,7 +265,7 @@ public sealed class UserAdminCommands(IUserAdminStore users, IRoleDirectory role
                 "Individual accounts must use administrator-reviewed recovery unless a root administrator performs an assisted reset.",
                 403,
                 "action",
-                "identity.recovery.review");
+                "Action: Review Account Recovery Requests");
         }
         if (target.Email is not null && target.EmailVerified && target.AccountType != "display" && !actor.IsAdministrator)
         {
@@ -358,46 +338,30 @@ public sealed class UserAdminCommands(IUserAdminStore users, IRoleDirectory role
         return updated ? accountType : null;
     }
 
-    private static void EnsureAssignableRole(AuthenticatedUser actor, RoleDefinition? requestedRole, bool required = false)
+    private static void EnsureAssignableRole(
+        AuthenticatedUser actor,
+        string roleName,
+        RoleDefinition? requestedRole)
     {
-        if (actor.IsAdministrator || (requestedRole is null && !required))
+        if (actor.IsAdministrator)
         {
             return;
         }
-        if (requestedRole is null)
-        {
-            // A stored role name with no definition: only user administrators may clear it.
-            if (!actor.Access.Has(RoleAccessPolicy.UserManagement))
-            {
-                throw new UserAdminCommandException(
-                    "Only a user administrator can change a role that no longer exists.", 403, "action", RoleAccessPolicy.UserManagement);
-            }
-            return;
-        }
-        if (RoleAccessPolicy.GrantsSystemAdmin(requestedRole))
+        if (RoleAccessPolicy.IsAdministratorRole(roleName))
         {
             throw new UserAdminCommandException(
-                "Only a full administrator can assign a role with full administrative access.",
+                "Only an administrator can assign the administrator role.",
                 403,
-                "action",
-                EffectiveAccess.SystemAdmin);
+                "role",
+                "Administrator");
         }
         if (RoleAccessPolicy.IsElevatedRole(requestedRole))
         {
             throw new UserAdminCommandException(
-                "Only a full administrator can assign a user-management, recovery-review, or area-moderator role.",
+                "Only an administrator can assign a user-management or recovery-review role.",
                 403,
                 "action",
-                EffectiveAccess.SystemAdmin);
-        }
-        if (!RoleAccessPolicy.CanAssign(actor, requestedRole))
-        {
-            var area = RoleAccessPolicy.AreaOf(requestedRole);
-            throw new UserAdminCommandException(
-                $"Role '{requestedRole.Name}' is outside the areas you moderate or grants access your own roles do not have.",
-                403,
-                "action",
-                area is null ? RoleAccessPolicy.UserManagement : PermissionCatalog.AdminPermissionFor(area));
+                "Action: Manage Roles");
         }
     }
 
@@ -410,14 +374,15 @@ public sealed class UserAdminCommands(IUserAdminStore users, IRoleDirectory role
         {
             return;
         }
-        var targetRoles = roleDefinitions.Where(role => target.Roles.Contains(role.Name, StringComparer.Ordinal));
-        if (targetRoles.Any(RoleAccessPolicy.IsElevatedRole))
+        var targetRole = roleDefinitions.FirstOrDefault(role =>
+            string.Equals(role.Name, target.Role, StringComparison.Ordinal));
+        if (RoleAccessPolicy.IsAdministratorRole(target.Role) || RoleAccessPolicy.IsElevatedRole(targetRole))
         {
             throw new UserAdminCommandException(
-                "Only a full administrator can manage an administrator, user-administrator, or area-moderator account.",
+                "Only an administrator can manage an administrator or user-administrator account.",
                 403,
-                "action",
-                EffectiveAccess.SystemAdmin);
+                "role",
+                "Administrator");
         }
     }
 
