@@ -121,18 +121,18 @@ As an authorized application settings manager, I can configure a SQL Server targ
 
 ### User Story 6 - Close and review an incident (Priority: P3)
 
-As a NOC operator, I can close a completed incident and later review its brief, full response timeline, company/crew-type group and lead snapshots, affected network information, and downloadable span map.
+As a NOC operator, I can close a completed incident and later review its factual close-out, AI-generated brief, full response timeline, company/crew-type group and lead snapshots, affected network information, and downloadable span map.
 
 **Why this priority**: A complete archive supports handoffs, after-action review, and future communications after the live response has ended.
 
-**Independent Test**: Close a test incident with mapped affected spans, then find it in Incident History and verify its closure brief, full timeline, contacts, and KMZ file.
+**Independent Test**: Close a test incident with mapped affected spans, then find it in Incident History and verify its factual close-out, generated AI brief, full timeline, contacts, and KMZ file.
 
 **Acceptance Scenarios**:
 
-1. **Given** all affected spans are restored, **When** an authorized operator closes the incident, **Then** a final incident brief and KMZ for affected source spans are available in history, and the incident is removed from active totals, rotation, and map highlights.
+1. **Given** all affected spans are restored and AI is configured, **When** an authorized operator closes the incident, **Then** closure commits without waiting for the LLM, starts AI brief generation from the saved closed record, and retains the factual close-out and KMZ state in history; the incident is removed from active totals, rotation, and map highlights.
 2. **Given** an incident still has unrepaired spans, **When** an operator closes it, **Then** the console warns which sections remain unresolved and requires explicit confirmation plus a written closure reason; the closure brief and history preserve the unresolved sections and reason.
 3. **Given** closure succeeds but source geometry is unavailable, **When** the operator opens history, **Then** the incident, brief, and timeline remain available, the missing KMZ state is clearly identified, and an authorized operator can retry generation when geometry becomes available without changing the closed incident's restoration state or lifecycle.
-4. **Given** an incident was closed earlier, **When** an authorized operator returns to Incident History, **Then** its details and artifacts remain available and it does not reappear in active totals or map highlights.
+4. **Given** an incident was closed earlier, **When** an authorized operator returns to Incident History, **Then** its details, factual close-out, latest saved AI brief, and artifacts remain available and it does not reappear in active totals or map highlights.
 
 ### Edge Cases
 
@@ -180,6 +180,8 @@ As a NOC operator, I can close a completed incident and later review its brief, 
 - **FR-023**: Application Settings MUST provide an authorized Fiber Network Database panel where users with `settings.application.manage` can configure SQL Server server name, explicit IP, named instance or optional TCP port, optional catalog, SQL username, and a write-only password. SQL credentials MUST NOT be returned by ordinary reads or included in logs/audit details. TLS certificate validation MUST remain enabled. The source login MUST be read-only.
 - **FR-024**: The panel MUST let authorized managers enter schema/table names for point/cable sources, request their column metadata, map required ICM roles (IDs, names, point kind, geometry/coordinates, measured length, and cable from/to IDs), and select optional columns. Metadata requests MUST be parameterized and return no table row values. Invalid mappings MUST preserve the last valid saved configuration.
 - **FR-025**: SQL Server setup MUST accept no arbitrary SQL or full connection string. Connection testing MUST execute only `SELECT 1`; column discovery MUST execute only a bounded parameterized `SELECT` from `INFORMATION_SCHEMA.COLUMNS`. IFC MUST NOT send insert/update/delete/DDL or schema-changing statements to the source database. SQL identifiers from the UI MUST be parameters during metadata discovery, and the app MUST set `ApplicationIntent=ReadOnly` as an additional routing hint. A database/catalog may be omitted to use the SQL login's default. No production SQL connection is made from the test environment.
+- **FR-026**: After a successful incident close, the system MUST start AI brief generation in the background using the saved closed incident. AI latency or failure MUST NOT roll back closure. The generated AI brief MUST be saved separately from the factual closure brief and be available from Incident History; empty or failed generation MUST preserve the last successfully saved AI brief. Manual generation/regeneration continues to require `reports.generate`.
+- **FR-027**: AI brief facts MUST summarize affected fiber with total lengths and concise route/section ranges and restoration counts. They MUST NOT enumerate every source span or splice point when the incident has many spans; a bounded set of route ranges may identify their start/end splice points.
 
 ### Key Entities *(include if feature involves data)*
 
@@ -194,6 +196,7 @@ As a NOC operator, I can close a completed incident and later review its brief, 
 - **Incident Timeline Entry**: A timestamped operator note or incident event, including its author and any related crew, span, restoration, email, or closure action.
 - **Incident Communication**: A summary or update draft and its recipient, content, send-time, and delivery-outcome record.
 - **Incident Closure Archive**: The final brief, complete timeline, affected-span details, and KMZ artifact or its unavailable status.
+- **AI Incident Brief**: A separately stored Markdown narrative derived from the closed incident's saved facts; it is generated asynchronously and can be read from Incident History.
 - **Network Order/Circuit Contact**: An existing network-order or circuit reference and the associated affected-party contacts used to suggest email recipients.
 
 ## Success Criteria *(mandatory)*
@@ -204,7 +207,7 @@ As a NOC operator, I can close a completed incident and later review its brief, 
 - **SC-002**: Within 5 seconds of a saved crew-group, restoration, damage-route, or timeline change, active-board users see updated group totals and the incident detail shows the saved groups, spans, and route status.
 - **SC-003**: At least 90% of all operators expected to receive the `Fiber Incident Console` page grant correctly identify unrepaired, partially restored, and fully restored route sections from the map in a usability exercise. Measure the full eligible operator roster; report roster size and participation, and count nonparticipants as not demonstrated.
 - **SC-004**: When associated contact data is available, an operator can review and send a factual incident update in under 2 minutes, and no update is sent before the recipients and message are shown for review.
-- **SC-005**: Every closed incident appears in history with its final brief and complete timeline; incidents with complete source geometry also have a downloadable KMZ, while unavailable geometry is explicitly identified.
+- **SC-005**: Every closed incident appears in history with its factual close-out and complete timeline; its AI brief is available after successful background generation. Incidents with complete source geometry also have a downloadable KMZ, while unavailable geometry is explicitly identified.
 - **SC-006**: Active-board staffing totals match group counts and their recorded milestones; Released groups do not count as deployed or incomplete. Damaged-fiber totals match unique measured source span IDs; when any affected length is unknown, the console visibly flags the gap and withholds a complete restoration percentage.
 - **SC-007**: An authorized settings manager can save a SQL Server target and read-only login, discover columns for point/cable tables, and map each table independently; invalid updates leave the last valid configuration active, and ordinary settings reads never expose the password.
 
@@ -221,6 +224,6 @@ As a NOC operator, I can close a completed incident and later review its brief, 
 - Miles and kilometers are both displayed from the same measured lengths. Incident times use the application's America/Chicago time zone.
 - The base fiber line style is independently configurable from incident-state colors; v1 does not add a separate user-facing settings screen for that style.
 - Closing an incident with unrepaired sections is allowed only after an explicit warning, confirmation, and a closure reason (maximum 2,000 characters); unresolved sections and the reason remain in the closure record even though the active map highlight is removed.
-- The closure brief is a factual summary of saved incident details and timeline entries. The closure brief and KMZ are created when the incident closes; unavailable source geometry is identified and may be retried later.
+- The closure brief is a factual summary of saved incident details and timeline entries. It and the KMZ state are saved when the incident closes; unavailable source geometry is identified and may be retried later. The AI brief is separate, starts asynchronously after closure, and uses the saved route ranges/section counts rather than enumerating every span.
 - Normal closure does not remove incident history. Retention or deletion of archived incidents is a separate administrative policy and is outside this feature's normal workflow.
 - v1 covers manual incident creation and response tracking; automatic incident creation, crew optimization, payroll, and changes to authoritative source topology are outside scope.

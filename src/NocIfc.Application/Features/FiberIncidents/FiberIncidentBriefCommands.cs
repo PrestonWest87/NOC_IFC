@@ -22,6 +22,7 @@ public sealed class FiberIncidentBriefCommands(
 {
     /// <summary>Keeps the prompt bounded on long-running incidents; the newest entries matter most.</summary>
     private const int MaxTimelineEntries = 60;
+    private const int MaxRouteRanges = 20;
     private const double MetersPerMile = 1609.344;
 
     private const string SystemPrompt = """
@@ -34,7 +35,7 @@ public sealed class FiberIncidentBriefCommands(
         ## Incident Summary (BLUF)
         2-3 sentences: where the cut is, how much fiber is affected and how much is restored, and how long it has been open.
         ## Affected Fiber
-        The affected and restored length in miles and kilometers, then each span with its state. Say so plainly when lengths are incomplete.
+        The affected and restored length in miles and kilometers, then concise affected route/section ranges and their restoration counts. Do not enumerate every splice point or source-span ID when a route contains many spans. Say so plainly when lengths are incomplete.
         ## Impacted Circuits
         Each circuit with its company and A/Z locations, or one line saying none are linked.
         ## Crew Status
@@ -98,20 +99,55 @@ public sealed class FiberIncidentBriefCommands(
         facts.AppendLine($"Started: {Central(incident.StartedAtUtc)}; open for {FormatDuration((incident.ClosedAtUtc ?? nowUtc) - incident.StartedAtUtc)}");
         if (incident.ClosedAtUtc is { } closed) facts.AppendLine($"Closed: {Central(closed)}{(incident.ClosureReason is null ? "" : $"; reason: {incident.ClosureReason}")}");
         facts.AppendLine($"A/Z locations: {incident.ALocation} -> {incident.ZLocation}");
-        facts.AppendLine($"Splice points: {incident.StartSpliceId} -> {incident.EndSpliceId}");
+        facts.AppendLine($"Original route endpoints: {incident.StartSpliceId} -> {incident.EndSpliceId}");
         facts.AppendLine($"Network route: {incident.RouteState}");
         facts.AppendLine($"On-site contact: {string.Join(", ", new[] { incident.OnSiteContactName, incident.OnSiteContactPhone, incident.OnSiteContactEmail }.Where(value => !string.IsNullOrWhiteSpace(value)))}");
 
         var sections = detail.Sections;
         var restored = sections.Where(section => section.RestorationState == "RESTORED").ToArray();
-        var lengthsComplete = sections.Count > 0 && sections.All(section => section.MeasuredLengthM is >= 0);
+        var lengthsComplete = sections.Count > 0 && sections.All(section => section.MeasuredLengthM is > 0);
         facts.AppendLine();
         facts.AppendLine($"Affected spans: {sections.Count}; restored: {restored.Length}; unresolved: {sections.Count - restored.Length}");
         facts.AppendLine($"Affected fiber: {Length(sections.Sum(section => section.MeasuredLengthM ?? 0))}{(lengthsComplete ? "" : " (incomplete: some span lengths are unknown)")}");
         facts.AppendLine($"Restored fiber: {Length(restored.Sum(section => section.MeasuredLengthM ?? 0))}");
-        foreach (var section in sections)
+        facts.AppendLine("Affected route ranges:");
+        if (detail.Routes.Count == 0)
         {
-            facts.AppendLine($"- {section.Name} ({section.GisSpanId}): {section.RestorationState}, {(section.MeasuredLengthM is { } meters ? Length(meters) : "length unknown")}");
+            facts.AppendLine("- No saved source route ranges.");
+        }
+        else
+        {
+            var sectionsById = sections.ToDictionary(section => section.Id);
+            var routes = detail.Routes.OrderBy(route => route.Id).Take(MaxRouteRanges).ToArray();
+            foreach (var route in routes)
+            {
+                var routeSections = detail.RouteSpans
+                    .Where(span => span.RouteSnapshotId == route.Id)
+                    .OrderBy(span => span.Sequence)
+                    .Select(span => sectionsById.GetValueOrDefault(span.IncidentSectionId))
+                    .Where(section => section is not null)
+                    .DistinctBy(section => section!.Id)
+                    .Select(section => section!)
+                    .ToArray();
+                if (routeSections.Length == 0)
+                {
+                    facts.AppendLine($"- {route.Kind} range {route.StartSpliceId} -> {route.EndSpliceId}: {route.RouteState}; no saved spans.");
+                    continue;
+                }
+
+                var restoredCount = routeSections.Count(section => section.RestorationState == "RESTORED");
+                var unresolvedCount = routeSections.Length - restoredCount;
+                var rangeLengthComplete = routeSections.All(section => section.MeasuredLengthM is > 0);
+                var rangeLength = rangeLengthComplete
+                    ? $"; {Length(routeSections.Sum(section => section.MeasuredLengthM!.Value))}"
+                    : "; length incomplete";
+                facts.AppendLine(
+                    $"- {route.Kind} range {route.StartSpliceId} -> {route.EndSpliceId}: {routeSections.Length} spans, {restoredCount} restored, {unresolvedCount} unresolved{rangeLength}.");
+            }
+            if (detail.Routes.Count > routes.Length)
+            {
+                facts.AppendLine($"- {detail.Routes.Count - routes.Length} additional route range(s) omitted.");
+            }
         }
 
         facts.AppendLine();

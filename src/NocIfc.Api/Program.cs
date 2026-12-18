@@ -213,6 +213,8 @@ builder.Services.AddScoped<InternalBriefGenerationCommands>();
 builder.Services.AddScoped<ReadinessBriefCommands>();
 builder.Services.AddScoped<InternalRiskScoringCommands>();
 builder.Services.AddSingleton<DashboardBriefGenerationState>();
+builder.Services.AddSingleton<IFiberIncidentBriefGenerationTrigger>(services =>
+    services.GetRequiredService<DashboardBriefGenerationState>());
 builder.Services.AddScoped<IInternalRiskStore, SqliteInternalRiskStore>();
 builder.Services.AddScoped<InternalRiskQueries>();
 builder.Services.AddScoped<IThreatArticleStore, SqliteThreatArticleStore>();

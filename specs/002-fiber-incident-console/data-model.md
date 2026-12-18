@@ -29,6 +29,7 @@ The lifecycle root for an outage response.
 | `route_retrieved_at_utc`, `route_source_revision` | Provenance for the initial route snapshot, when available. Additional route provenance is stored on `IncidentRouteSnapshot`. |
 | `closure_reason` | Optional free text, at most 2,000 characters; required when any affected source span remains unrestored at closure. Included in the final brief/history. |
 | `closure_brief`, `closure_brief_generated_at_utc` | Factual close-out text (maximum 20,000 characters) and generation time. The brief is derived from saved incident facts, closure reason, and timeline entries. |
+| `ai_brief`, `ai_brief_generated_at_utc` | Latest successfully generated AI narrative and generation time. Stored separately from the factual close-out, generated asynchronously after a successful close, and readable from history. Failed or empty generation leaves the previous saved AI brief unchanged. |
 | `created_at_utc`, `created_by`, `updated_at_utc`, `closed_at_utc`, `closed_by` | Lifecycle and actor metadata. `closed_at_utc`/`closed_by` are absent while active and set on closure. |
 
 ### IncidentCircuitSnapshot — `fiber_incident_circuits`

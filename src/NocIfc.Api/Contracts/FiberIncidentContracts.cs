@@ -194,11 +194,13 @@ public sealed record IncidentArtifactResponse(
 
 public sealed record FiberIncidentClosureResponse(
     FiberIncidentDetailResponse Incident,
-    IncidentArtifactResponse Artifact)
+    IncidentArtifactResponse Artifact,
+    Guid BriefGenerationId)
 {
-    public static FiberIncidentClosureResponse From(FiberIncidentClosureView closure) => new(
+    public static FiberIncidentClosureResponse From(FiberIncidentClosureView closure, Guid briefGenerationId) => new(
         FiberIncidentDetailResponse.From(closure.Incident, closure.Artifact),
-        IncidentArtifactResponse.From(closure.Artifact));
+        IncidentArtifactResponse.From(closure.Artifact),
+        briefGenerationId);
 }
 
 public sealed record FiberIncidentBoardResponse(

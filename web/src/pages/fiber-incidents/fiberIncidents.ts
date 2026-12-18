@@ -84,6 +84,7 @@ export interface IncidentArtifact {
 export interface FiberIncidentClosureResponse {
   incident: FiberIncidentDetailResponse;
   artifact: IncidentArtifact;
+  briefGenerationId: string;
 }
 
 export const COMPANIES_KEY = ["fiber-incidents", "companies"] as const;

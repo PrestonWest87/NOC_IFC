@@ -8,7 +8,7 @@ import { IncidentHistoryTab } from "./fiber-incidents/IncidentHistoryTab";
 import { IncidentDetailDialog } from "./fiber-incidents/IncidentDetailDialog";
 import { IncidentBriefDialog } from "./fiber-incidents/IncidentBriefDialog";
 import { CompaniesTab } from "./fiber-incidents/CompaniesTab";
-import { fiberLength, formatAge, formatFiberLength, type FiberIncidentBoardIncident, type FiberIncidentBoardResponse } from "./fiber-incidents/fiberIncidents";
+import { fiberLength, formatAge, formatFiberLength, type FiberIncident, type FiberIncidentBoardIncident, type FiberIncidentBoardResponse } from "./fiber-incidents/fiberIncidents";
 import { Button } from "../components/ui/Button";
 import { Badge, Notice } from "../components/ui/Badge";
 import { EmptyState, Skeleton, Stat } from "../components/ui/Data";
@@ -36,7 +36,7 @@ export function FiberIncidentPage() {
   const [selectedIncidentId, setSelectedIncidentId] = useState<number | null>(null);
   const [detailIncidentId, setDetailIncidentId] = useState<number | null>(null);
   const [closingIncident, setClosingIncident] = useState<FiberIncidentBoardIncident | null>(null);
-  const [briefIncident, setBriefIncident] = useState<FiberIncidentBoardIncident | null>(null);
+  const [briefIncident, setBriefIncident] = useState<FiberIncident | null>(null);
   const queryClient = useQueryClient();
   const canCreate = hasActionPermission(user, "fiber.incidents.create");
   const canClose = hasActionPermission(user, "fiber.incidents.close");
@@ -96,13 +96,13 @@ export function FiberIncidentPage() {
                         selected={item.incident.id === selectedId}
                         onSelect={() => setSelectedIncidentId(item.incident.id)}
                         onDetails={() => setDetailIncidentId(item.incident.id)}
-                        onBrief={() => setBriefIncident(item)}
+                        onBrief={() => setBriefIncident(item.incident)}
                         onClose={canClose ? () => setClosingIncident(item) : undefined} />)}
                     </ol>}
             </section>
           </div>
         ) : tab === "history" ? (
-          <IncidentHistoryTab onDetails={id => setDetailIncidentId(id)} />
+          <IncidentHistoryTab onDetails={id => setDetailIncidentId(id)} onBrief={setBriefIncident} />
         ) : (
           <CompaniesTab canEdit={canManage} />
         )}
@@ -112,10 +112,13 @@ export function FiberIncidentPage() {
         void queryClient.invalidateQueries({ queryKey: ["fiber-incidents", "active-board"] });
       }} />}
       {detailIncidentId !== null && <IncidentDetailDialog incidentId={detailIncidentId} onClose={() => setDetailIncidentId(null)} />}
-      {briefIncident && <IncidentBriefDialog incident={briefIncident.incident} canGenerate={canGenerate} onClose={() => setBriefIncident(null)} />}
+      {briefIncident && <IncidentBriefDialog incident={briefIncident} canGenerate={canGenerate} onClose={() => setBriefIncident(null)} />}
       {closingIncident && <CloseIncidentDialog incident={closingIncident}
         unrestoredSpanCount={board.data?.spanOverlays.filter(span => span.incidentId === closingIncident.incident.id && span.restorationState !== "RESTORED").length ?? 0}
-        onClose={() => setClosingIncident(null)} onClosed={() => {
+        onClose={() => setClosingIncident(null)} onClosed={result => {
+          if (result.briefGenerationId) {
+            sessionStorage.setItem(`fiber_brief_gen_id_${result.incident.incident.id}`, result.briefGenerationId);
+          }
           void queryClient.invalidateQueries({ queryKey: ["fiber-incidents", "active-board"] });
           void queryClient.invalidateQueries({ queryKey: ["fiber-incidents", "history"] });
         }} />}

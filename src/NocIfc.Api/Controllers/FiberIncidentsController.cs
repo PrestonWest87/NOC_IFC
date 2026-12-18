@@ -23,7 +23,8 @@ public sealed class FiberIncidentsController(
     IncidentCommunicationCommands communications,
     FiberIncidentClosureCommands closure,
     SettingsReferenceDirectoryCommands directories,
-    IFiberNetworkProvider network) : ControllerBase
+    IFiberNetworkProvider network,
+    IFiberIncidentBriefGenerationTrigger briefGeneration) : ControllerBase
 {
     [HttpGet("active-board")]
     public async Task<IActionResult> GetActiveBoard(CancellationToken cancellationToken) =>
@@ -279,8 +280,12 @@ public sealed class FiberIncidentsController(
         int incidentId,
         [FromBody] CloseFiberIncidentRequest request,
         CancellationToken cancellationToken) =>
-        Write(async user => Ok(FiberIncidentClosureResponse.From(await closure.CloseAsync(
-            incidentId, request.ToInput(), user, cancellationToken))));
+        Write(async user =>
+        {
+            var closed = await closure.CloseAsync(incidentId, request.ToInput(), user, cancellationToken);
+            var generationId = briefGeneration.StartFiberIncident(incidentId);
+            return Ok(FiberIncidentClosureResponse.From(closed, generationId));
+        });
 
     [HttpGet("history")]
     public async Task<IActionResult> GetHistory(

@@ -15,12 +15,12 @@ interface UpdateRequest {
   method?: "post" | "put";
 }
 
-export function IncidentManagementPanel({ incidentId, detail, onUpdated }: {
+export function IncidentManagementPanel({ incidentId, detail }: {
   incidentId: number;
   detail: FiberIncidentDetailResponse;
-  onUpdated: (detail: FiberIncidentDetailResponse) => void;
 }) {
   const queryClient = useQueryClient();
+  const detailKey = ["fiber-incidents", "detail", incidentId] as const;
   const [crewTypeId, setCrewTypeId] = useState("");
   const [crewCount, setCrewCount] = useState("1");
   const [leadNames, setLeadNames] = useState("");
@@ -44,7 +44,11 @@ export function IncidentManagementPanel({ incidentId, detail, onUpdated }: {
     mutationFn: ({ path, body, method = "post" }: UpdateRequest) =>
       (method === "put" ? api.put<FiberIncidentDetailResponse>(path, body) : api.post<FiberIncidentDetailResponse>(path, body))
         .then(response => response.data),
-    onSuccess: (detail, request) => {
+    onMutate: async () => {
+      // Do not let an older detail read race with this saved mutation response.
+      await queryClient.cancelQueries({ queryKey: detailKey, exact: true });
+    },
+    onSuccess: async (updated, request) => {
       setError(null);
       if (request.path.endsWith("/timeline")) setNote("");
       if (request.path.endsWith("/crew-groups")) {
@@ -52,10 +56,12 @@ export function IncidentManagementPanel({ incidentId, detail, onUpdated }: {
         setCrewCount("1");
         setLeadNames("");
       }
-      onUpdated(detail);
-      void queryClient.invalidateQueries({ queryKey: ["fiber-incidents", "active-board"] });
-      // Re-read the saved span snapshot after a route mutation so newly-added damage is immediately visible in Details.
-      void queryClient.invalidateQueries({ queryKey: ["fiber-incidents", "detail", incidentId] });
+      queryClient.setQueryData(detailKey, updated);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["fiber-incidents", "active-board"] }),
+        // Force a fresh read after the committed write; the mutation response still updates the dialog immediately.
+        queryClient.invalidateQueries({ queryKey: detailKey, exact: true, refetchType: "active" }),
+      ]);
     },
     onError: reason => setError(getApiErrorMessage(reason, "The incident update could not be saved.")),
   });

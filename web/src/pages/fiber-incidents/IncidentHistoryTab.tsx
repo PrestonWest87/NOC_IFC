@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Archive } from "lucide-react";
+import { Archive, Sparkles } from "lucide-react";
 import { Button } from "../../components/ui/Button";
 import { EmptyState } from "../../components/ui/Data";
 import { Panel } from "../../components/ui/PageShell";
@@ -8,7 +8,10 @@ import { getApiErrorMessage } from "../../utils/api";
 import api from "../../utils/api";
 import type { FiberIncident } from "./fiberIncidents";
 
-export function IncidentHistoryTab({ onDetails }: { onDetails: (incidentId: number) => void }) {
+export function IncidentHistoryTab({ onDetails, onBrief }: {
+  onDetails: (incidentId: number) => void;
+  onBrief: (incident: FiberIncident) => void;
+}) {
   const history = useInfiniteQuery({
     queryKey: ["fiber-incidents", "history"],
     initialPageParam: undefined as number | undefined,
@@ -34,7 +37,10 @@ export function IncidentHistoryTab({ onDetails }: { onDetails: (incidentId: numb
                         <p className="text-[10px] text-fg-muted">Incident {incident.id} · closed {formatInChicago(incident.closedAtUtc)}</p>
                         {incident.closureReason && <p className="mt-1 line-clamp-2 text-[11px] text-fg-secondary">{incident.closureReason}</p>}
                       </div>
-                      <Button size="sm" onClick={() => onDetails(incident.id)}>Open archive</Button>
+                      <div className="flex justify-end gap-2">
+                        <Button size="sm" variant="ghost" icon={Sparkles} onClick={() => onBrief(incident)}>AI brief</Button>
+                        <Button size="sm" onClick={() => onDetails(incident.id)}>Open archive</Button>
+                      </div>
                     </article>
                   ))}
                 </div>

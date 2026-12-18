@@ -29,7 +29,7 @@ export function IncidentBriefDialog({ incident, canGenerate, onClose }: { incide
 
   return (
     <Dialog open onClose={onClose} size="lg" title={`Incident brief · #${incident.id}`}
-      description={`${incident.aLocation} → ${incident.zLocation}. AI summary of the incident's spans, circuits, crews, and timeline.`}
+      description={`${incident.aLocation} → ${incident.zLocation}. AI summary of affected route ranges, circuits, crews, and timeline.`}
       footer={<>
         <Button variant="ghost" onClick={onClose} className="mr-auto">Close</Button>
         {canGenerate && (

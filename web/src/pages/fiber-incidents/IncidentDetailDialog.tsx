@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, RotateCw } from "lucide-react";
+import { ChevronDown, Download, RotateCw } from "lucide-react";
 import { Button } from "../../components/ui/Button";
 import { Dialog } from "../../components/ui/Dialog";
 import { EmptyState } from "../../components/ui/Data";
@@ -84,25 +84,7 @@ export function IncidentDetailDialog({ incidentId, onClose }: { incidentId: numb
                 {artifactError && <p role="alert" className="text-[11px] text-accent-red">{artifactError}</p>}
               </section>}
 
-              <section className="grid gap-2">
-                <h3 className="text-xs font-semibold text-fg">Affected spans ({detail.data.sections.length})</h3>
-                {detail.data.sections.length === 0
-                  ? <p className="text-[11px] text-fg-muted">No confirmed source spans are saved for this incident.</p>
-                  : <div className="divide-y divide-line border-y border-line">
-                      {detail.data.sections.map(section => (
-                        <div key={section.id} className="grid gap-1 py-2 sm:grid-cols-[1fr_auto] sm:items-center">
-                          <span className="text-xs text-fg">{section.name}
-                            {[section.spanNumber && `Span ${section.spanNumber}`, section.section && `Section ${section.section}`]
-                              .filter(Boolean).map(label => <span key={label} className="text-fg-muted"> · {label}</span>)}
-                          </span>
-                          <span className="flex items-center gap-2 text-[11px] text-fg-secondary">
-                            {formatFiberLength(section.measuredLengthM, true)}
-                            <Badge tone={section.restorationState === "RESTORED" ? "success" : "danger"}>{section.restorationState === "RESTORED" ? "Restored" : "Damaged"}</Badge>
-                          </span>
-                        </div>
-                      ))}
-                    </div>}
-              </section>
+              <AffectedSpans key={incident.id} incidentId={incident.id} sections={detail.data.sections} />
 
               <div className="grid gap-5 sm:grid-cols-2">
                 <section className="grid content-start gap-2">
@@ -141,15 +123,75 @@ export function IncidentDetailDialog({ incidentId, onClose }: { incidentId: numb
                       ))}
                     </ol>}
               </section>
-              {canManage && <IncidentManagementPanel incidentId={incident.id} detail={detail.data} onUpdated={updated => {
-                queryClient.setQueryData(["fiber-incidents", "detail", incident.id], updated);
-                void queryClient.invalidateQueries({ queryKey: ["fiber-incidents", "active-board"] });
-                void queryClient.invalidateQueries({ queryKey: ["fiber-incidents", "detail", incident.id] });
-              }} />}
+              {canManage && <IncidentManagementPanel incidentId={incident.id} detail={detail.data} />}
               {canSend && <IncidentEmailPanel incidentId={incident.id} />}
             </div>
           ) : <p className="py-6 text-xs text-fg-muted">Incident not found.</p>}
     </Dialog>
+  );
+}
+
+const AFFECTED_SPANS_PAGE_SIZE = 25;
+
+function AffectedSpans({ incidentId, sections }: { incidentId: number; sections: FiberIncidentDetailResponse["sections"] }) {
+  const [page, setPage] = useState(() => Math.max(0, Math.ceil(sections.length / AFFECTED_SPANS_PAGE_SIZE) - 1));
+  const [expanded, setExpanded] = useState(() => sections.length <= AFFECTED_SPANS_PAGE_SIZE);
+  const previousCount = useRef(sections.length);
+  const pageCount = Math.ceil(sections.length / AFFECTED_SPANS_PAGE_SIZE);
+  const currentPage = Math.max(0, Math.min(page, pageCount - 1));
+  const firstIndex = currentPage * AFFECTED_SPANS_PAGE_SIZE;
+  const visibleSections = sections.slice(firstIndex, firstIndex + AFFECTED_SPANS_PAGE_SIZE);
+  const contentId = `fiber-incident-${incidentId}-affected-spans`;
+
+  useEffect(() => {
+    if (sections.length > previousCount.current) {
+      setPage(Math.max(0, Math.ceil(sections.length / AFFECTED_SPANS_PAGE_SIZE) - 1));
+      setExpanded(true);
+    } else if (sections.length < previousCount.current) {
+      setPage(current => Math.min(current, Math.max(0, pageCount - 1)));
+    }
+    previousCount.current = sections.length;
+  }, [sections.length, pageCount]);
+
+  return (
+    <section className="grid gap-2">
+      <button type="button" aria-expanded={expanded} aria-controls={contentId}
+        onClick={() => setExpanded(value => !value)}
+        className="flex w-full items-center justify-between gap-3 border-y border-line py-2 text-left text-xs font-semibold text-fg">
+          <span>Affected spans ({sections.length})</span>
+          <span className="flex items-center gap-2 text-[10px] font-normal text-fg-muted">
+            {sections.length > 0 && (pageCount > 1 ? `Page ${currentPage + 1} of ${pageCount}` : `${sections.length} ${sections.length === 1 ? "span" : "spans"}`)}
+            <ChevronDown className={`size-3.5 transition-transform${expanded ? " rotate-180" : ""}`} aria-hidden />
+          </span>
+      </button>
+      <div id={contentId} hidden={!expanded}>
+        {sections.length === 0
+          ? <p className="py-2 text-[11px] text-fg-muted">No confirmed source spans are saved for this incident.</p>
+          : <>
+              <div className="max-h-80 divide-y divide-line overflow-y-auto border-b border-line">
+                {visibleSections.map(section => (
+                  <div key={section.id} className="grid gap-1 py-2 sm:grid-cols-[1fr_auto] sm:items-center">
+                    <span className="text-xs text-fg">{section.name}
+                      {[section.spanNumber && `Span ${section.spanNumber}`, section.section && `Section ${section.section}`]
+                        .filter(Boolean).map(label => <span key={label} className="text-fg-muted"> · {label}</span>)}
+                    </span>
+                    <span className="flex items-center gap-2 text-[11px] text-fg-secondary">
+                      {formatFiberLength(section.measuredLengthM, true)}
+                      <Badge tone={section.restorationState === "RESTORED" ? "success" : "danger"}>{section.restorationState === "RESTORED" ? "Restored" : "Damaged"}</Badge>
+                    </span>
+                  </div>
+                ))}
+              </div>
+              {pageCount > 1 && <nav aria-label="Affected spans pagination" className="flex items-center justify-between gap-2 pt-2">
+                <Button size="sm" variant="ghost" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous</Button>
+                <span className="text-[10px] text-fg-muted" role="status">
+                  Showing {firstIndex + 1}–{Math.min(firstIndex + AFFECTED_SPANS_PAGE_SIZE, sections.length)} of {sections.length}
+                </span>
+                <Button size="sm" variant="ghost" disabled={currentPage >= pageCount - 1} onClick={() => setPage(currentPage + 1)}>Next</Button>
+              </nav>}
+            </>}
+      </div>
+    </section>
   );
 }
 

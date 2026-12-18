@@ -10,7 +10,7 @@ namespace NocIfc.Api.Services;
 public sealed class DashboardBriefGenerationState(
     IServiceScopeFactory scopeFactory,
     IRestoreMaintenanceControl restoreControl,
-    ILogger<DashboardBriefGenerationState> logger)
+    ILogger<DashboardBriefGenerationState> logger) : IFiberIncidentBriefGenerationTrigger
 {
     private readonly ConcurrentDictionary<Guid, BriefGenerationProgress> _progress = new();
 

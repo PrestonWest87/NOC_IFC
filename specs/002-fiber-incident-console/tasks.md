@@ -208,6 +208,9 @@ No tasks are required: the C# solution, React/Vite SPA, SQLite/Migrator workflow
 - [X] T059 [P] Update `Documentation/API.md`, `Documentation/DATABASE_SCHEMA.md`, `Documentation/PERMISSIONS.md`, `Documentation/DATA_FLOWS.md`, `Documentation/FRONTEND.md`, and `Documentation/USER_GUIDE.md` for incident routes, additive schema, least-privilege actions, SQL Server read-only configuration/failure behavior, map flow, email review, closure, KMZ retry, and history.
 - [X] T060 [P] Add/update source-reference pages at `Documentation/src/NocIfc.Api/Controllers/FiberIncidentsController.md`, `Documentation/src/NocIfc.Api/Controllers/ApplicationSettingsController.md`, and `Documentation/src/NocIfc.Application/Features/FiberIncidents/README.md` to match the implemented API, SQL Server setup/runtime boundary, persistence ownership, and operator-facing behavior.
 - [ ] T061 Run `dotnet test NocIfc.sln`; run `npm run build` and `npm run lint` from `web/`; verify fresh and upgrade EF migrations with disposable SQLite data; run the timed/browser/fixture scenarios and the documented SC-003 operator usability exercise in `specs/002-fiber-incident-console/quickstart.md`; and run `git diff --check` without changing the baseline/adoption schema or local-only `tests/` files.
+- [X] T062 [US6] Make successful detail mutations cancel stale reads, apply the returned snapshot immediately, and refetch the exact detail query; present Affected spans in a collapsible, 25-item paginated list.
+- [X] T063 [US6] Start an asynchronous AI incident brief after a successful close, return the generation ID, expose the brief from Incident History, and summarize affected fiber as bounded route ranges/counts rather than a per-span inventory.
+- [ ] T064 [US6] Run the focused browser scenarios in `quickstart.md` for route-add refresh, large affected-span pagination/collapse, close-triggered AI generation, failure retention, and reading the AI brief from history.
 
 ---
 

@@ -10,6 +10,7 @@ using NocIfc.Api.Authorization;
 using NocIfc.Api.Contracts;
 using NocIfc.Api.Controllers;
 using NocIfc.Api.Middleware;
+using NocIfc.Api.Services;
 using NocIfc.Application.Abstractions.FiberIncidents;
 using NocIfc.Application.Abstractions.Identity;
 using NocIfc.Application.Abstractions.Settings;
@@ -311,6 +312,23 @@ public sealed class FiberIncidentsControllerTests
     }
 
     [Fact]
+    public async Task SuccessfulCloseStartsAnAiBriefAndReturnsItsGenerationId()
+    {
+        var store = new StubIncidentStore { ExistingDetail = SampleDetail() };
+        var generation = new StubFiberIncidentBriefGenerationTrigger();
+        var controller = await CreateControllerAsync(
+            Creator("fiber.incidents.close"), incidents: store, briefGeneration: generation);
+
+        var result = Assert.IsType<OkObjectResult>(await controller.Close(
+            7, new CloseFiberIncidentRequest(), CancellationToken.None));
+        var response = Assert.IsType<FiberIncidentClosureResponse>(result.Value);
+
+        Assert.Equal([7], generation.IncidentIds);
+        Assert.Equal(generation.GenerationId, response.BriefGenerationId);
+        Assert.Equal("CLOSED", response.Incident.Incident.Status);
+    }
+
+    [Fact]
     public async Task CommunicationRoutesRequireIncidentSendActionWithoutOperationalEmailPage()
     {
         foreach (var method in new[]
@@ -390,11 +408,13 @@ public sealed class FiberIncidentsControllerTests
         AuthenticatedUser user,
         StubNetworkProvider? provider = null,
         StubIncidentStore? incidents = null,
-        StubDirectoryStore? directories = null)
+        StubDirectoryStore? directories = null,
+        StubFiberIncidentBriefGenerationTrigger? briefGeneration = null)
     {
         provider ??= new StubNetworkProvider();
         directories ??= new StubDirectoryStore();
         var incidentStore = incidents ?? new StubIncidentStore();
+        briefGeneration ??= new StubFiberIncidentBriefGenerationTrigger();
         var incidentCommands = new FiberIncidentCommands(incidentStore, provider, directories);
         var context = await AuthenticatedContextAsync(user, "/api/v1/fiber-incidents");
         var controller = new FiberIncidentsController(
@@ -405,7 +425,8 @@ public sealed class FiberIncidentsControllerTests
             new IncidentCommunicationCommands(incidentStore, directories, new StubIncidentEmailSender()),
             new FiberIncidentClosureCommands(incidentStore, new StubArtifactWriter(), provider),
             new SettingsReferenceDirectoryCommands(directories),
-            provider)
+            provider,
+            briefGeneration)
         {
             ControllerContext = new ControllerContext { HttpContext = context },
         };
@@ -487,12 +508,26 @@ public sealed class FiberIncidentsControllerTests
                 $"fiber-incident-{incident.Incident.Id}.kmz", null, null, null, DateTime.UtcNow, null);
     }
 
+    private sealed class StubFiberIncidentBriefGenerationTrigger : IFiberIncidentBriefGenerationTrigger
+    {
+        public Guid GenerationId { get; } = Guid.NewGuid();
+        public List<int> IncidentIds { get; } = [];
+
+        public Guid StartFiberIncident(int incidentId)
+        {
+            IncidentIds.Add(incidentId);
+            return GenerationId;
+        }
+    }
+
     private sealed class StubIncidentStore : IFiberIncidentStore
     {
         public int CreateCount { get; private set; }
         public FiberIncidentDetail? ExistingDetail { get; init; }
         public IReadOnlyList<FiberIncidentBoardRecord> BoardRecords { get; init; } = [];
         public IncidentArtifact? Artifact { get; init; }
+        public IncidentArtifact? SavedArtifact { get; private set; }
+        public FiberIncidentDetail? ClosedDetail { get; private set; }
         public FiberIncident? CreatedIncident { get; private set; }
         public IncidentRouteSnapshot? CreatedRoute { get; private set; }
         public AuthenticatedUser? Actor { get; private set; }
@@ -567,10 +602,28 @@ public sealed class FiberIncidentsControllerTests
             Task.FromResult<IReadOnlyList<FiberIncident>>([]);
 
         public Task<IncidentArtifact?> GetArtifactAsync(int incidentId, CancellationToken cancellationToken) =>
-            Task.FromResult(Artifact);
+            Task.FromResult(SavedArtifact ?? Artifact);
 
-        public Task<FiberIncidentDetail> CloseIncidentAsync(int incidentId, DateTime expectedUpdatedAtUtc, bool confirmUnrestored, string? closureReason, string closureBrief, DateTime closedAtUtc, IncidentArtifact artifact, AuthenticatedUser actor, CancellationToken cancellationToken) =>
-            throw new NotImplementedException();
+        public Task<FiberIncidentDetail> CloseIncidentAsync(int incidentId, DateTime expectedUpdatedAtUtc, bool confirmUnrestored, string? closureReason, string closureBrief, DateTime closedAtUtc, IncidentArtifact artifact, AuthenticatedUser actor, CancellationToken cancellationToken)
+        {
+            var detail = ExistingDetail ?? throw new InvalidOperationException("Fixture incident not found.");
+            var closed = detail with
+            {
+                Incident = detail.Incident with
+                {
+                    Status = "CLOSED",
+                    ClosureReason = closureReason,
+                    ClosureBrief = closureBrief,
+                    ClosureBriefGeneratedAtUtc = closedAtUtc,
+                    UpdatedAtUtc = closedAtUtc,
+                    ClosedAtUtc = closedAtUtc,
+                    ClosedBy = actor.Id,
+                },
+            };
+            ClosedDetail = closed;
+            SavedArtifact = artifact;
+            return Task.FromResult(closed);
+        }
 
         public Task<IncidentArtifact> SaveArtifactRetryAsync(int incidentId, IncidentArtifact artifact, AuthenticatedUser actor, CancellationToken cancellationToken) =>
             throw new NotImplementedException();
