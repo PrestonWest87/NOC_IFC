@@ -84,7 +84,7 @@ Rows written through EF keep the existing data's storage conventions: `yyyy-MM-d
 
 ## Failure behavior
 
-A refused schema or data check leaves the database exactly as it was. The recognized legacy repairs and baseline history are one transaction. A failed EF migration rolls back that migration's transaction. In either case `migrate` exits 1, Compose does not start the hosts, and the reason is in `docker compose logs migrate`. Fix the reported problem, or restore a backup, and rerun `docker compose up -d`.
+A refused schema or data check leaves the database exactly as it was. The recognized legacy repairs and baseline history are one transaction. A failed EF migration rolls back that migration's transaction. In either case `migrate` exits 1, Compose does not start the hosts, and the reason is in `./compose-main.sh logs migrate`. Fix the reported problem, or restore a backup, and rerun `./compose-main.sh up -d`.
 
 ## History: retired Alembic revisions
 

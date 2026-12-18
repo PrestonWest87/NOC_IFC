@@ -1,8 +1,8 @@
-# SolarWinds Webhook — C# `dev`
+# SolarWinds Webhook — C# `main`
 
 ## Endpoint
 
-The standalone ASP.NET Core host in `src/NocIfc.Webhook/` listens on container port 8100. It exposes `GET /health` and `POST /webhook/solarwinds`. The `dev` Compose host mapping is port 8099; network restriction belongs at the host firewall or trusted reverse proxy.
+The standalone ASP.NET Core host in `src/NocIfc.Webhook/` listens on container port 8100. It exposes `GET /health` and `POST /webhook/solarwinds`. Main Compose publishes host port 8100; the `dev` branch maps host port 8099. Network restriction belongs at the host firewall or trusted reverse proxy.
 
 Successful submission returns HTTP 200 with `status="accepted"` after an in-memory queue write. It does **not** mean the SQLite transaction has committed.
 

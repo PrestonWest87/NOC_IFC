@@ -2,7 +2,7 @@
 
 ## Runtime and database preparation
 
-The one-shot `migrate` service applies EF Core migrations (adopting a Python-era Alembic `20261125_0025` database in place) and seeds defaults before the API, Worker, or Webhook starts. Each C# host checks that the shared SQLite file is at the latest EF migration; none runs schema DDL. On `dev`, the three hosts use the same `DATABASE_URL` and isolated `./data-dev` volume.
+The one-shot `migrate` service applies EF Core migrations (adopting a Python-era Alembic `20261125_0025` database in place) and seeds defaults before the API, Worker, or Webhook starts. Each C# host checks that the shared SQLite file is at the latest EF migration; none runs schema DDL. On `main`, the three hosts share `DATABASE_URL` and `./data`; the dev branch uses its isolated `./data-dev` volume.
 
 ## RSS ingestion and article enrichment
 

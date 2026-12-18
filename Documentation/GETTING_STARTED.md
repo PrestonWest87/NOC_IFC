@@ -30,41 +30,46 @@ Edit `.env` and replace the `DEFAULT_ADMIN_PASSWORD` placeholder before continui
 ### 2. Build and Launch
 
 ```bash
-mkdir -p data-dev
-sudo chown -R 10001:10001 data-dev
-sudo chmod u+rwx data-dev
-docker compose up --build -d
+mkdir -p data
+sudo chown -R 10001:10001 data
+sudo chmod u+rwx data
+./compose-main.sh up --build -d
 ```
 
-Compose does not create the data directory; create it once. On every start the one-shot `migrate` service creates the database if it is missing (mode `0600`, requires `DEFAULT_ADMIN_PASSWORD`), adopts a compatible Alembic `20261125_0025` database in place, applies pending EF migrations, and seeds missing defaults. Back up `data-dev` and stop prior writers before its first C# startup. Backend services run as UID/GID `10001:10001`; `data-dev` and existing SQLite/WAL files must be writable by that identity. The API, Worker, Webhook, and restore-preparer start only after migration succeeds. The default Compose project is `noc-ifc-dev`:
+Compose does not create the data directory; create it once. On every start the one-shot `migrate` service creates the database if it is missing (mode `0600`, requires `DEFAULT_ADMIN_PASSWORD`), adopts a compatible Alembic `20261125_0025` database in place, applies pending EF migrations, and seeds missing defaults. Back up `data` and stop prior writers before first startup. Backend services run as UID/GID `10001:10001`; `data` and existing SQLite/WAL files must be writable by that identity. The API, Worker, Webhook, and restore-preparer start only after migration succeeds. The main Compose project is `noc_ifc` and stores its database in `./data`.
+
+Use `./compose-main.sh` for **all** Compose commands on `main`. Docker Compose gives `COMPOSE_PROJECT_NAME` in `.env` precedence over the Compose file's `name:`, so a `.env` carried over from `dev` could otherwise select `noc-ifc-dev`. The helper forces `noc_ifc` while preserving `.env` application settings:
 
 - **`migrate`** — one-shot C# database migration/seeding; exits when done
 - **`restore-preparer`** — long-running migrator worker for staged backup preparation; no Docker socket
-- **`api`** — C# REST/WebSocket backend on host port 8102 (container port 8101)
+- **`api`** — C# REST/WebSocket backend on host port 8101
 - **`worker`** — C# background scheduler
-- **`webhook`** — C# SolarWinds gateway on host port 8099 (container port 8100)
-- **`web`** — React frontend exposed on host port 8503 (container port 5173)
+- **`webhook`** — C# SolarWinds gateway on host port 8100
+- **`fiber-gateway`** — private SQL Server gateway inside the API network namespace; no host port or database mount
+- **`web`** — React frontend exposed on host port 8501 (container port 5173)
+
+Main Compose uses `NOC_MAIN_*` settings, so a generic dev `.env` left in the checkout cannot change main's data directory or host ports. `.env` still supplies application credentials; use the production values when deploying main.
 
 ### 3. Access the Application
 
-Open **http://localhost:8503** locally or **http://<server-ip>:8503** from the LAN.
+Open **http://localhost:8501** locally or **http://<server-ip>:8501** from the LAN.
 
-`DEFAULT_ADMIN_EMAIL` is optional; it bootstraps a verified recovery/reviewer address. If the bootstrap admin already exists without a verified email, configuring this value and rerunning `docker compose up -d` (which reruns `migrate`) will attach and verify it; a matching pending initial recovery-email request will be completed. The database creates the `admin` user only when no users exist and the password value is non-empty. There is no guaranteed hard-coded default password.
+`DEFAULT_ADMIN_EMAIL` is optional; it bootstraps a verified recovery/reviewer address. If the bootstrap admin already exists without a verified email, configuring this value and rerunning `./compose-main.sh up -d` (which reruns `migrate`) will attach and verify it; a matching pending initial recovery-email request will be completed. The database creates the `admin` user only when no users exist and the password value is non-empty. There is no guaranteed hard-coded default password.
 
 ### 4. Verify It's Running
 
 ```bash
 # Check all containers are up
-docker compose ps
+./compose-main.sh ps
 
 # Check API readiness
-curl http://localhost:8102/ready
+curl http://localhost:8101/ready
 
 # Check worker logs (data ingestion should start immediately)
-docker compose logs -f worker
+./compose-main.sh logs -f worker
 
 # View frontend logs
-docker compose logs -f web
+./compose-main.sh logs -f web
 ```
 
 ---
@@ -74,10 +79,10 @@ docker compose logs -f web
 For containerized Vite hot reload alongside the production web service:
 
 ```bash
-docker compose --profile dev up --build -d
+./compose-main.sh --profile dev up --build -d
 ```
 
-Open `http://localhost:5174`; the production `web` service remains available on host port 8503.
+Open `http://localhost:5173`; the production `web` service remains available on host port 8501.
 
 ### Standalone Frontend Development
 
@@ -87,7 +92,7 @@ npm ci
 npm run dev
 ```
 
-This starts Vite on port 5173 with `/api` and `/ws` proxied to the C# API at `http://localhost:8102`.
+This starts Vite on port 5173 with `/api` and `/ws` proxied to the C# API at `http://localhost:8101`.
 
 ### Serena MCP for Code Navigation
 
@@ -106,7 +111,7 @@ The C# language server requires the .NET 10 SDK selected by the repository's `gl
 
 The checked-in `.env.example` is the complete environment template, and [the environment reference](config/env_example.md) maps each variable to its reader and purpose. The API, Worker, and Webhook load `.env` through Docker Compose. The C# API honors `CORS_ORIGINS`; the `web-dev` Vite server uses the Compose `VITE_API_URL` value for its development proxy, while production serves a static bundle and proxies same-origin `/api/` and `/ws` requests through Nginx.
 
-Every variable, its default, and its reader are in [the environment reference](config/env_example.md). For a first local start, set `DEFAULT_ADMIN_PASSWORD` before the first `docker compose up`; everything else is optional. `DATABASE_URL` must be an absolute `sqlite:///` path (default `sqlite:////app/data/noc_fusion.db`).
+Every variable, its default, and its reader are in [the environment reference](config/env_example.md). For a first local start, set `DEFAULT_ADMIN_PASSWORD` before the first `./compose-main.sh up`; everything else is optional. `DATABASE_URL` must be an absolute `sqlite:///` path (default `sqlite:////app/data/noc_fusion.db`).
 
 ### SMTP Configuration
 
@@ -144,38 +149,38 @@ Configure AI in the Settings page (AI & SMTP tab):
 
 | Command | Description |
 |---------|-------------|
-| `docker compose up --build -d` | Build and start all services (production) |
-| `docker compose --profile dev up --build -d` | Start with Vite HMR (development) |
-| `docker compose down` | Stop all services |
-| `docker compose restart api` | Restart API only |
-| `docker compose restart worker` | Restart scheduler only |
+| `./compose-main.sh up --build -d` | Build and start all services (production) |
+| `./compose-main.sh --profile dev up --build -d` | Start with Vite HMR (development) |
+| `./compose-main.sh down` | Stop all services |
+| `./compose-main.sh restart api` | Restart API only |
+| `./compose-main.sh restart worker` | Restart scheduler only |
 
 ### Logs
 
 | Command | Description |
 |---------|-------------|
-| `docker compose logs -f api` | Follow API logs |
-| `docker compose logs -f worker` | Follow scheduler logs |
-| `docker compose logs -f webhook` | Follow webhook gateway logs |
-| `docker compose logs -f web` | Follow frontend/nginx logs |
-| `docker compose logs --tail=200` | View last 200 lines of all services |
+| `./compose-main.sh logs -f api` | Follow API logs |
+| `./compose-main.sh logs -f worker` | Follow scheduler logs |
+| `./compose-main.sh logs -f webhook` | Follow webhook gateway logs |
+| `./compose-main.sh logs -f web` | Follow frontend/nginx logs |
+| `./compose-main.sh logs --tail=200` | View last 200 lines of all services |
 
 ### Rebuilds
 
 | Command | Description |
 |---------|-------------|
-| `docker compose up --build -d api` | Rebuild API after backend code changes |
-| `docker compose up --build -d --force-recreate web` | Rebuild frontend (production) after frontend changes |
-| `docker compose restart web` | Refresh nginx DNS cache after API restart |
+| `./compose-main.sh up --build -d api` | Rebuild API after backend code changes |
+| `./compose-main.sh up --build -d --force-recreate web` | Rebuild frontend (production) after frontend changes |
+| `./compose-main.sh restart web` | Refresh nginx DNS cache after API restart |
 
 ### Database
 
 | Command | Description |
 |---------|-------------|
-| `docker compose up -d` | Runs `migrate` (create/adopt/migrate + seed), then starts the hosts once it succeeds |
-| `docker compose logs migrate` | Show what the last migration run applied or why it refused |
-| `docker compose stop api worker webhook restore-preparer && docker compose run --rm migrate` | Re-run migration/seeding by hand with all database users stopped |
-| `docker compose stop api worker webhook restore-preparer && docker compose run --rm migrate restore /app/data/backups/<file>.nocbackup --maintenance-confirmed` | Offline restore of an encrypted backup (all database users stopped); Python-era `20261125_0025` packages are adopted automatically |
+| `./compose-main.sh up -d` | Runs `migrate` (create/adopt/migrate + seed), then starts the hosts once it succeeds |
+| `./compose-main.sh logs migrate` | Show what the last migration run applied or why it refused |
+| `./compose-main.sh stop api worker webhook restore-preparer && ./compose-main.sh run --rm migrate` | Re-run migration/seeding by hand with all database users stopped |
+| `./compose-main.sh stop api worker webhook restore-preparer && ./compose-main.sh run --rm migrate restore /app/data/backups/<file>.nocbackup --maintenance-confirmed` | Offline restore of an encrypted backup (all database users stopped); Python-era `20261125_0025` packages are adopted automatically |
 | `dotnet ef migrations add <Name> --project src/NocIfc.Infrastructure --startup-project src/NocIfc.Infrastructure --output-dir Persistence/EntityFramework/Migrations` | Create a schema migration after changing the EF model |
 
 ---
@@ -185,7 +190,7 @@ Configure AI in the Settings page (AI & SMTP tab):
 Configure your ITSM monitoring tool to send signed alerts to the default C# gateway:
 
 ```
-POST http://<your-host>:8099/webhook/solarwinds
+POST http://<your-host>:8100/webhook/solarwinds
 Content-Type: application/json
 ```
 
@@ -203,13 +208,13 @@ Use a SolarWinds sender configured with the same `WEBHOOK_HMAC_SECRET`, or run t
 
 ```bash
 # Check container logs
-docker compose logs api
+./compose-main.sh logs api
 
-# Check for C# dev port conflicts
-lsof -i :8102
-lsof -i :8099
-lsof -i :8503
-lsof -i :5174
+# Check for main Compose port conflicts
+lsof -i :8101
+lsof -i :8100
+lsof -i :8501
+lsof -i :5173
 
 # Verify .env exists
 ls -la .env
@@ -219,25 +224,25 @@ ls -la .env
 
 ```bash
 # Check scheduler is running
-docker compose logs -f worker
+./compose-main.sh logs -f worker
 
 # Verify feeds are active (check Settings > RSS Sources)
 # Only scheduler registry entries marked startup_run run at boot; the rest wait for their configured schedule.
 # See SCHEDULER.md for the current startup-run list and schedule defaults.
 
-# Check isolated C# database exists
-ls -la data-dev/noc_fusion.db
+# Check main database exists
+ls -la data/noc_fusion.db
 ```
 
 ### Database Errors
 
 ```bash
 # Preserve the database and inspect the migration failure first.
-docker compose logs --tail=300 migrate
-docker compose logs --tail=300 api
+./compose-main.sh logs --tail=300 migrate
+./compose-main.sh logs --tail=300 api
 
 # The hosts never migrate; after resolving the reported issue, rerun the migrate service:
-docker compose up -d
+./compose-main.sh up -d
 ```
 
 Do not delete the database to recover a migration error. Full reset is destructive and only appropriate when all application data may be discarded; create a verified backup first. For older schema support and fail-closed migration behavior, see [Migration Compatibility](MIGRATION_COMPATIBILITY.md).
@@ -246,11 +251,11 @@ Do not delete the database to recover a migration error. Full reset is destructi
 
 ```bash
 # Verify API is running
-curl http://localhost:8102/health
+curl http://localhost:8101/health
 
 # Check for proxy configuration in nginx/vite
-# Production: Nginx proxies /ws through the C# API host-gateway alias at port 8102
-# Standalone Vite: vite.config.ts proxies /ws to ws://localhost:8102
+# Production: Nginx proxies /ws through the C# API host-gateway alias at port 8101
+# Standalone Vite: vite.config.ts proxies /ws to ws://localhost:8101
 ```
 
 ### Frontend Shows Blank Screen
@@ -258,7 +263,7 @@ curl http://localhost:8102/health
 ```bash
 # Check browser console for errors
 # For production container, rebuild after frontend changes:
-docker compose up --build -d --force-recreate web
+./compose-main.sh up --build -d --force-recreate web
 
 # For dev profile, the volume mount picks up changes automatically
 ```

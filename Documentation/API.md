@@ -1,8 +1,10 @@
 # NOC Intelligence Fusion Center — API Reference
 
-Base URL: `http://localhost:8102/api/v1`
-WebSocket: `ws://localhost:8102/ws`
-C# OpenAPI schema: `http://localhost:8102/openapi/v1.json`
+Main Compose base URL: `http://localhost:8101/api/v1`
+Main Compose WebSocket: `ws://localhost:8101/ws`
+Main Compose OpenAPI schema: `http://localhost:8101/openapi/v1.json`
+
+The `dev` branch publishes the same C# API on host port `8102`.
 
 The active C# OpenAPI schema is generated from the currently registered MVC controllers at `/openapi/v1.json`. The historical Python comparison was a one-time conversion check; its comparator was removed with the Python tooling. See [`README_DEV_C.md`](../README_DEV_C.md) for conversion history and [`CODE_REFERENCE.md`](CODE_REFERENCE.md) for the source map.
 
@@ -859,7 +861,7 @@ Body: `{email}`. Sends the last complete internal asset risk brief via email (pu
 
 ## WebSocket
 
-Connect to `ws://localhost:8102/ws?token=<session-token>` (or `wss` through HTTPS). The user must have the `AIOps RCA` page and `tab.aiops-rca.board` grants. Dashboard pushes are filtered by allowed site types, and the connection is periodically revalidated so revoked sessions or grants are closed.
+Connect to `ws://localhost:8101/ws?token=<session-token>` on `main` (or `wss` through HTTPS). The user must have the `AIOps RCA` page and `tab.aiops-rca.board` grants. Dashboard pushes are filtered by allowed site types, and the connection is periodically revalidated so revoked sessions or grants are closed.
 
 Receives JSON messages with type `dashboard_update` every 10 seconds containing alerts, timeline events, grid outages, per-site unresolved-alert counts, and alert count.
 

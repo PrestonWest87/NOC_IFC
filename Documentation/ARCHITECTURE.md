@@ -15,7 +15,7 @@ The system is a modular C# monolith split into three process hosts. They share t
 | Migrator | `src/NocIfc.Migrator/` | One-shot EF migration/adoption and seeding before the other hosts start; offline restore | — |
 | Web | `web/` | Existing React/Vite application, production Nginx image, and optional Vite HMR | 5173 |
 
-`compose.yaml` includes `compose.dev-c.yaml`. On `dev`, the Compose project is `noc-ifc-dev`, with database and backups under `./data-dev`. Nginx and Vite reach the API through the host-gateway route on Docker's built-in `bridge` network. The `dev` host ports are 8102 (API), 8099 (webhook), 8503 (web), and 5174 (Vite HMR).
+`compose.yaml` includes `compose.dev-c.yaml` (a retained filename). On `main`, the Compose project is `noc_ifc`, with database and backups under `./data`; host ports are 8101 (API), 8100 (webhook), 8501 (web), and 5173 (Vite HMR). Use `./compose-main.sh` so a stale dev `COMPOSE_PROJECT_NAME` in `.env` cannot select `noc-ifc-dev`. The `dev` branch remains isolated under `noc-ifc-dev`, `./data-dev`, and ports 8102/8099/8503/5174. Nginx and Vite reach the API through the host-gateway route on Docker's built-in `bridge` network.
 
 ## Code boundaries
 
@@ -25,7 +25,7 @@ Browser
   └─ UI assets ─────────────────────────> React + Nginx/Vite
 
 SolarWinds ──> NocIfc.Webhook ──┐
-                                ├──> shared SQLite file in ./data-dev
+                                ├──> shared SQLite file in ./data (main)
 NocIfc.Worker ──────────────────┘
 
 NocIfc.Api ── HTTP 127.0.0.1:8103 + token ──> NocIfc.FiberGateway ── read-only SQL ──> ArcGIS fiber SQL Server

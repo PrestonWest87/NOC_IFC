@@ -57,7 +57,7 @@ Settings & Admin includes Email Contacts and Network Orders & Circuits tabs. The
 - On 401, clears credentials, emits `noc:unauthorized`, redirects to `#/login`, and rejects the original request.
 - On 403, shows a **Permission required** warning toast (key `permission-denied`, so repeated denials replace rather than stack), preserves the session, and exposes the structured permission message to the caller.
 
-Production nginx proxies `/api/` and `/ws` to the API. The Vite dev server proxies the same paths to `VITE_API_URL` (default `http://localhost:8102` on `dev`; Compose uses the `noc-ifc-dev-api` host-gateway alias).
+Production nginx proxies `/api/` and `/ws` to the API. The Vite dev server proxies the same paths to `VITE_API_URL` (default `http://localhost:8101` on `main`; the `dev` branch uses host port `8102`). Compose uses the `noc-ifc-api` host-gateway alias on `main`.
 
 ## Page guide
 
@@ -162,4 +162,4 @@ npm run build
 
 `npm run lint` runs Oxlint (`web/.oxlintrc.json`): JavaScript correctness rules, the `typescript-eslint` recommended rules Oxlint implements, its native React rules (rules of hooks, exhaustive deps, and React Compiler checks such as set-state-in-effect, purity, and preserve-manual-memoization), and Fast Refresh `only-export-components`. Oxlint does not depend on the TypeScript package, so the project uses a single TypeScript 7; existing `eslint-disable` comments are honored. Pages awaiting the redesign, and components only they use, are listed in the config with untyped-data and effect/memo/purity findings lowered to warnings; remove a file from that list when its page is rewritten. New code must lint without errors.
 
-The Vite development server listens on container port 5173 and uses polling for Docker file mounts; the `dev` profile publishes HMR on host port 5174. Production `web/Dockerfile` compiles to `dist/` and serves the static bundle through nginx on container port 5173 (host port 8503). Production frontend changes require rebuilding/recreating `web`.
+The Vite development server listens on container port 5173 and uses polling for Docker file mounts; main's `dev` profile publishes HMR on host port 5173. Production `web/Dockerfile` compiles to `dist/` and serves the static bundle through nginx on container port 5173 (host port 8501). The `dev` branch uses HMR port 5174 and production web port 8503. Production frontend changes require rebuilding/recreating `web`.

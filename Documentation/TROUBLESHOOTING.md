@@ -5,13 +5,13 @@ Use the narrowest check first. Capture timestamps, container status, the affecte
 ## First Response
 
 ```bash
-docker compose ps
-docker compose logs --tail=200 api
-docker compose logs --tail=200 worker
-docker compose logs --tail=200 webhook
-curl -i http://localhost:8102/health
-curl -i http://localhost:8102/ready
-docker compose stats --no-stream
+./compose-main.sh ps
+./compose-main.sh logs --tail=200 api
+./compose-main.sh logs --tail=200 worker
+./compose-main.sh logs --tail=200 webhook
+curl -i http://localhost:8101/health
+curl -i http://localhost:8101/ready
+./compose-main.sh stats --no-stream
 ```
 
 ## API or Web UI Is Unavailable
@@ -19,21 +19,21 @@ docker compose stats --no-stream
 Check `/health` for process liveness and `/ready` for database readiness. If `/ready` returns `503`, inspect API logs for schema, permissions, or database-lock errors. If the API is healthy but the UI is blank, inspect browser developer-console errors and rebuild the production frontend:
 
 ```bash
-docker compose up --build -d --force-recreate web
+./compose-main.sh up --build -d --force-recreate web
 ```
 
 For a port conflict:
 
 ```bash
-ss -ltnp | grep -E ':8099|:8102|:8503|:5174'
-docker compose down
-docker compose up -d
+ss -ltnp | grep -E ':8100|:8101|:8501|:5173'
+./compose-main.sh down
+./compose-main.sh up -d
 ```
 
 ## No Articles or Stale Feeds
 
-1. Confirm the worker is running: `docker compose ps`.
-2. Read `docker compose logs --tail=300 worker` for DNS, timeout, parser, or database errors.
+1. Confirm the worker is running: `./compose-main.sh ps`.
+2. Read `./compose-main.sh logs --tail=300 worker` for DNS, timeout, parser, or database errors.
 3. Confirm active `FeedSource` rows in Settings.
 4. Check system time and outbound HTTPS access.
 5. Confirm the worker can open the database volume and that SQLite is not locked.
@@ -53,7 +53,7 @@ The API, Worker, Webhook, and Migrator redact structured `ILogger` fields before
 
 ## Elastic Sync Endpoint Returns an Error
 
-Use `POST /api/v1/hunting/sync-elastic-cache?hours_back=24` from the Threat Hunting workspace. A blank effective Elastic URL disables scheduled sync; the manual endpoint reports that configuration state. Check Settings > Application Settings > Notification destinations and Elastic integration first, including whether each value comes from the database or environment. The worker runs a sync every six minutes and logs the endpoint host, page counts, and request errors (never the API key). Check `docker compose logs --tail=300 worker` for connection, authentication, mapping, or database details. In Docker, `localhost` points to the API/worker container, so configure an Elastic URL reachable from both containers. Verify the API key, TLS/CA settings, and network reachability. The sync uses scroll pagination and does not sort on `_id`.
+Use `POST /api/v1/hunting/sync-elastic-cache?hours_back=24` from the Threat Hunting workspace. A blank effective Elastic URL disables scheduled sync; the manual endpoint reports that configuration state. Check Settings > Application Settings > Notification destinations and Elastic integration first, including whether each value comes from the database or environment. The worker runs a sync every six minutes and logs the endpoint host, page counts, and request errors (never the API key). Check `./compose-main.sh logs --tail=300 worker` for connection, authentication, mapping, or database details. In Docker, `localhost` points to the API/worker container, so configure an Elastic URL reachable from both containers. Verify the API key, TLS/CA settings, and network reachability. The sync uses scroll pagination and does not sort on `_id`.
 
 ## Scores Are Zero or Unexpected
 
@@ -64,7 +64,7 @@ Historical `legacy_score` is retained for comparison and is not treated as an au
 ## Worker Repeatedly Restarts or Jobs Do Not Run
 
 ```bash
-docker compose logs --tail=300 worker
+./compose-main.sh logs --tail=300 worker
 ```
 
 Look for import errors, database initialization failures, unhandled scheduler startup errors, and memory termination. The worker uses a two-thread executor and skips a job when the same function is already running. A long external request can therefore explain a missing subsequent run without indicating a scheduler failure.
@@ -72,10 +72,10 @@ Look for import errors, database initialization failures, unhandled scheduler st
 ## Database Locked, Missing Columns, or Migration Errors
 
 ```bash
-docker compose logs --tail=300 api | grep -iE 'database|sqlite|migration|column|locked'
+./compose-main.sh logs --tail=300 api | grep -iE 'database|sqlite|migration|column|locked'
 ```
 
-Back up first. Confirm the `migrate` service and the API, worker, and webhook share the intended SQLite file, then read `docker compose logs migrate`. If `migrate` exited 1, the hosts did not start. The log names the unsupported Alembic revision, lists schema differences for a refused adoption, or shows the failing EF migration (whose transaction was rolled back). If `/ready` returns 503 while `migrate` succeeded, the database is at a different migration than the running build: rerun `docker compose up -d` after deploying the matching images. Never edit `__EFMigrationsHistory` or `alembic_version`, or drop columns, as a repair shortcut. Follow [Migration Compatibility](MIGRATION_COMPATIBILITY.md).
+Back up first. Confirm the `migrate` service and the API, worker, and webhook share the intended SQLite file, then read `./compose-main.sh logs migrate`. If `migrate` exited 1, the hosts did not start. The log names the unsupported Alembic revision, lists schema differences for a refused adoption, or shows the failing EF migration (whose transaction was rolled back). If `/ready` returns 503 while `migrate` succeeded, the database is at a different migration than the running build: rerun `./compose-main.sh up -d` after deploying the matching images. Never edit `__EFMigrationsHistory` or `alembic_version`, or drop columns, as a repair shortcut. Follow [Migration Compatibility](MIGRATION_COMPATIBILITY.md).
 
 ## WebSocket Disconnects or No Live Updates
 
@@ -90,8 +90,8 @@ The server broadcasts every 10 seconds only when clients are connected. Client-t
 ## SolarWinds Webhook Failures
 
 ```bash
-curl -i http://localhost:8099/health
-docker compose logs --tail=300 webhook
+curl -i http://localhost:8100/health
+./compose-main.sh logs --tail=300 webhook
 ```
 
 Check port/firewall routing, JSON content type, body size, HMAC secret/header names, timestamp skew, and whether `ALLOW_UNSIGNED_WEBHOOKS` matches the migration state. The listener accepts the request before background processing completes; a successful HTTP response does not prove that persistence or correlation succeeded. Search subsequent webhook logs for extraction, classification, and database errors.
@@ -101,8 +101,8 @@ Check port/firewall routing, JSON content type, body size, HMAC secret/header na
 All fiber SQL Server traffic goes through the `fiber-gateway` container, which shares the API container's network and listens on `127.0.0.1:8103`.
 
 - `GATEWAY_UNAVAILABLE` in Administration → ArcGIS integration, or `fiber_gateway_*` codes on the fiber map and route checks, mean the gateway did not answer; a SQL Server problem shows its own status (for example `AUTHENTICATION_FAILED`).
-- `fiber_gateway_not_configured` or `fiber_gateway_unauthorized`: set the same `FIBER_GATEWAY_TOKEN` for both services in `.env`, then `docker compose up -d api fiber-gateway`.
-- `fiber_gateway_unavailable`: check `docker compose ps fiber-gateway` and `docker compose logs fiber-gateway`. After `docker compose restart api` the gateway logs "No network interface is up", exits, and restarts within about 5 seconds. When the API container is recreated instead (`docker compose up --build -d api` without naming the gateway), Docker cannot restart the gateway, because its network belonged to the removed container; `docker compose ps -a` shows it exited, and `docker compose up -d fiber-gateway` brings it back. A full `docker compose up --build -d` recreates both.
+- `fiber_gateway_not_configured` or `fiber_gateway_unauthorized`: set the same `FIBER_GATEWAY_TOKEN` for both services in `.env`, then `./compose-main.sh up -d api fiber-gateway`.
+- `fiber_gateway_unavailable`: check `./compose-main.sh ps fiber-gateway` and `./compose-main.sh logs fiber-gateway`. After `./compose-main.sh restart api` the gateway logs "No network interface is up", exits, and restarts within about 5 seconds. When the API container is recreated instead (`./compose-main.sh up --build -d api` without naming the gateway), Docker cannot restart the gateway, because its network belonged to the removed container; `./compose-main.sh ps -a` shows it exited, and `./compose-main.sh up -d fiber-gateway` brings it back. A full `./compose-main.sh up --build -d` recreates both.
 - `fiber_gateway_timeout`: the SQL Server answered too slowly for the API's 90-second limit; check SQL Server load and the gateway log.
 
 ## No Emails, Tickets, or On-Page Alerts

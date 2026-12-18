@@ -114,33 +114,34 @@ External source availability varies. A source can be temporarily blocked, unavai
 
 ## Runtime Overview
 
-On `dev`, the tracked `compose.yaml` includes `compose.dev-c.yaml` and runs the C# API, Worker, and SolarWinds Webhook with the existing React/Nginx frontend. The Python runtime and migration tooling have been removed.
+The tracked `compose.yaml` includes `compose.dev-c.yaml` (a retained filename) and runs the C# API, Worker, SolarWinds Webhook, Fiber Gateway, and existing React/Nginx frontend. The Python runtime and migration tooling have been removed. On `main`, Compose uses the production project `noc_ifc`, the `./data` database directory, and host ports 8101/8100/8501 (optional Vite HMR: 5173).
 
 ```text
 Analyst browser
       |
       v
-React web workspace :8503
+React web workspace :8501
       |
-      +---- REST API host :8102 (container :8101)
+      +---- REST API host :8101
       |             |
       |             v
-      |       ./data-dev/noc_fusion.db
+      |       ./data/noc_fusion.db
       |
       +---- Worker: scheduled collection, scoring, briefs, escalation
 
-SolarWinds Orion ---> Webhook gateway host :8099 (container :8100) ---> Same database
+SolarWinds Orion ---> Webhook gateway host :8100 ---> Same database
 ```
 
 | Service | Purpose | Host port |
 |---|---|---:|
-| `api` | REST API, authentication, health checks, and live WebSocket updates | 8102 (container 8101) |
+| `api` | REST API, authentication, health checks, and live WebSocket updates | 8101 |
 | `worker` | Scheduled ingestion, enrichment, scoring, reports, maintenance, and escalation | None |
-| `webhook` | SolarWinds request validation and alert processing | 8099 (container 8100) |
-| `web` | Production React workspace served by nginx | 8503 (container 5173) |
-| `web-dev` | Optional Vite development workspace with hot reload | 5174 (container 5173) |
+| `webhook` | SolarWinds request validation and alert processing | 8100 |
+| `fiber-gateway` | Private SQL Server gateway inside the API network namespace | None |
+| `web` | Production React workspace served by nginx | 8501 (container 5173) |
+| `web-dev` | Optional Vite development workspace with hot reload | 5173 (container 5173) |
 
-The C# dev project is named `noc-ifc-dev`; it uses isolated SQLite storage in `./data-dev`. The frontend and API/WebSocket proxy use Docker's built-in bridge/host-gateway route without allocating another subnet.
+The main Compose project is named `noc_ifc` and stores SQLite data in `./data`. Use `./compose-main.sh` for all Compose commands; it pins the project name even if a dev `.env` still sets `COMPOSE_PROJECT_NAME=noc-ifc-dev`. Main's `NOC_MAIN_*` settings are isolated from dev's generic `NOC_*` values, so the dev data directory and ports are ignored. Keep `.env` local (it is ignored by Git) and store production credentials there.
 
 ## Quick Start
 
@@ -152,42 +153,42 @@ The C# dev project is named `noc-ifc-dev`; it uses isolated SQLite storage in `.
 - Outbound access to configured data sources is required for ingestion.
 - An LLM provider is optional, but required for AI-generated briefs and summaries.
 
-### Start the C# dev Stack
+### Start the C# Stack
 
 ```bash
 cp .env.example .env
 ```
 
-Set `DEFAULT_ADMIN_PASSWORD` in `.env` before the first startup, create the data directory, then build and start the services. The one-shot `migrate` service creates a database, adopts a compatible Alembic `20261125_0025` database in place, or applies pending EF migrations before seeding defaults. Back up an existing `data-dev` database and stop prior writers before its first C# startup:
+Set `DEFAULT_ADMIN_PASSWORD` in `.env` before the first startup, create the data directory, then build and start the services. Use `./compose-main.sh` for all Compose commands on `main`; it forces project `noc_ifc` even if `.env` still contains the dev project name. The one-shot `migrate` service creates a database, adopts a compatible Alembic `20261125_0025` database in place, or applies pending EF migrations before seeding defaults. Back up an existing `data` database and stop prior writers before startup:
 
 ```bash
-mkdir -p data-dev
-sudo chown -R 10001:10001 data-dev
-sudo chmod u+rwx data-dev
-docker compose up --build -d
+mkdir -p data
+sudo chown -R 10001:10001 data
+sudo chmod u+rwx data
+./compose-main.sh up --build -d
 ```
 
-Open `http://localhost:8503` locally or `http://<server-ip>:8503` from the LAN, then sign in as `admin` using the configured password.
+Open `http://localhost:8501` locally or `http://<server-ip>:8501` from the LAN, then sign in as `admin` using the configured password. If reusing an existing `.env` from the dev checkout, main ignores its generic data/port overrides but still reads its application credentials; use the production settings from `.env.example`.
 
 Verify the deployment:
 
 ```bash
-docker compose ps
-curl http://localhost:8102/health
-curl http://localhost:8102/ready
-curl http://localhost:8099/health
-curl http://localhost:8503/health
+./compose-main.sh ps
+curl http://localhost:8101/health
+curl http://localhost:8101/ready
+curl http://localhost:8100/health
+curl http://localhost:8501/health
 ```
 
 ### Development Mode (Vite HMR)
 
-The optional `dev` profile adds Vite on host port `5174` alongside the production web container:
+The optional `dev` profile adds Vite on host port `5173` alongside the production web container:
 
 ```bash
-docker compose --profile dev up --build -d
+./compose-main.sh --profile dev up --build -d
 ```
 
-Open `http://localhost:5174` for hot reload; API and WebSocket requests proxy to the C# backend on host port `8102`.
+Open `http://localhost:5173` for hot reload; API and WebSocket requests proxy to the C# backend on host port `8101`.
 
 ## Initial Configuration
 
@@ -197,7 +198,7 @@ The complete environment template is [`.env.example`](./.env.example). The most 
 |---|---|
 | `DATABASE_URL` | Selects the SQLite database file. |
 | `DEFAULT_ADMIN_PASSWORD` | Creates the first administrator when the database has no users. |
-| `CORS_ORIGINS` | Controls which browser origins may call the API. |
+| `NOC_MAIN_CORS_ORIGINS` | Sets the API's `CORS_ORIGINS` allowlist for the main Compose stack. |
 | `RISK_ALERT_RECIPIENTS` | Enables risk and daily brief recipients. |
 | `REMEDYFORCE_TICKET_EMAIL` | Required for tiered escalation ticket dispatch. |
 | `NOC_NOTIFY_EMAIL` | Receives after-hours NOC notifications. |
@@ -276,7 +277,7 @@ The frontend hides unavailable areas, but the backend also checks protected oper
 Configure SolarWinds or another compatible ITSM source to send:
 
 ```text
-POST http://<host>:8099/webhook/solarwinds
+POST http://<host>:8100/webhook/solarwinds
 Content-Type: application/json
 ```
 
@@ -285,30 +286,30 @@ The gateway validates request size and, when configured, HMAC signatures and tim
 Basic connectivity check:
 
 ```bash
-curl http://localhost:8099/health
+curl http://localhost:8100/health
 ```
 
 ## Common Operator Commands
 
 ```bash
 # View service state
-docker compose ps
+./compose-main.sh ps
 
 # Follow individual service logs
-docker compose logs -f api
-docker compose logs -f worker
-docker compose logs -f webhook
-docker compose logs -f web
+./compose-main.sh logs -f api
+./compose-main.sh logs -f worker
+./compose-main.sh logs -f webhook
+./compose-main.sh logs -f web
 
 # Restart one service
-docker compose restart api
+./compose-main.sh restart api
 
 # Rebuild the frontend
-docker compose up --build -d --force-recreate web
+./compose-main.sh up --build -d --force-recreate web
 
 # Check API and database readiness
-curl http://localhost:8102/health
-curl http://localhost:8102/ready
+curl http://localhost:8101/health
+curl http://localhost:8101/ready
 ```
 
 Before database maintenance or a reset, create a verified backup. Do not remove the database as a first troubleshooting step.
@@ -317,9 +318,9 @@ Before database maintenance or a reset, create a verified backup. Do not remove 
 
 - Keep `.env` out of version control.
 - Set a unique administrator password before first boot.
-- Restrict `CORS_ORIGINS` to approved browser origins.
-- Restrict webhook host port `8099` to approved webhook senders.
-- Keep dev ports `8099` and `8102` off the public internet unless protected by a firewall and reverse proxy.
+- Restrict `NOC_MAIN_CORS_ORIGINS` to approved browser origins; Compose passes it to the API as `CORS_ORIGINS`.
+- Restrict webhook host port `8100` to approved webhook senders.
+- Restrict the API host port `8101` to trusted networks or protect it with a firewall and reverse proxy.
 - Use HTTPS through a reverse proxy for production access.
 - Keep the API, worker, and webhook on the same host with access to the shared SQLite data directory.
 - Back up the database before migrations, restores, or destructive administrative actions.

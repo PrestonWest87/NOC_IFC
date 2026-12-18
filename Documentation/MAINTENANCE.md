@@ -12,15 +12,17 @@ This guide provides recurring maintenance procedures for operators and maintaine
 - Never delete production data as a first troubleshooting action.
 - Record maintenance actions, operator, timestamp, reason, and result in the shift log or change system.
 
-## Default C# dev Compose Layout
+## Main C# Production Compose Layout
 
 | Component | Role | Verification |
 |---|---|---|
-| `api` | REST API, authentication, readiness, WebSocket | `curl -fsS http://localhost:8102/ready` |
-| `worker` | Ingestion, scoring, briefs, maintenance, escalation | `docker compose ps`, worker logs |
-| `webhook` | SolarWinds gateway | `curl -fsS http://localhost:8099/health` |
-| `web` | Production React workspace | `curl -I http://localhost:8503` |
-| Database | Isolated dev SQLite in `./data-dev` | API `/ready` and database backup |
+| `api` | REST API, authentication, readiness, WebSocket | `curl -fsS http://localhost:8101/ready` |
+| `worker` | Ingestion, scoring, briefs, maintenance, escalation | `./compose-main.sh ps`, worker logs |
+| `webhook` | SolarWinds gateway | `curl -fsS http://localhost:8100/health` |
+| `web` | Production React workspace | `curl -I http://localhost:8501` |
+| Database | Main SQLite in `./data` | API `/ready` and database backup |
+
+Use `./compose-main.sh` for all Compose commands here. It forces project `noc_ifc`, preventing a `COMPOSE_PROJECT_NAME=noc-ifc-dev` left in `.env` from targeting the development stack.
 
 ## Before Maintenance
 
@@ -29,11 +31,11 @@ Run the following before any planned change:
 ```bash
 $ git status -sb
 $ git log -1 --oneline --decorate
-$ docker compose ps
-$ docker compose logs --tail=100 api worker webhook web
-$ curl -fsS http://localhost:8102/health
-$ curl -fsS http://localhost:8102/ready
-$ curl -fsS http://localhost:8099/health
+$ ./compose-main.sh ps
+$ ./compose-main.sh logs --tail=100 api worker webhook web
+$ curl -fsS http://localhost:8101/health
+$ curl -fsS http://localhost:8101/ready
+$ curl -fsS http://localhost:8100/health
 ```
 
 Confirm that the worktree is clean, the intended release is deployed, no active incident is being obscured, and required alert recipients are available.
@@ -52,9 +54,9 @@ Confirm that the worktree is clean, the intended release is deployed, no active 
 Useful commands:
 
 ```bash
-$ docker compose ps
-$ docker compose logs --since=24h worker | grep -iE 'error|warn|failed|skipping|complete'
-$ docker compose stats --no-stream
+$ ./compose-main.sh ps
+$ ./compose-main.sh logs --since=24h worker | grep -iE 'error|warn|failed|skipping|complete'
+$ ./compose-main.sh stats --no-stream
 $ du -sh data 2>/dev/null || true
 ```
 
@@ -72,7 +74,7 @@ $ du -sh data 2>/dev/null || true
 
 1. Perform and test a restore into an isolated database or disposable environment.
 2. Rotate SMTP, LLM, Elastic, webhook, and administrator credentials according to organizational policy.
-3. Review `CORS_ORIGINS`, firewall rules, reverse-proxy TLS certificates, and exposed ports.
+3. Review `NOC_MAIN_CORS_ORIGINS` (passed to the API as `CORS_ORIGINS`), firewall rules, reverse-proxy TLS certificates, and exposed ports.
 4. Review database retention volume and SQLite file capacity.
 5. Review the current release notes and compare deployed commit with `origin/main`.
 6. Rebuild the containers in a controlled maintenance window and verify all health checks.
@@ -114,23 +116,23 @@ Configure `BACKUP_ENCRYPTION_ACTIVE_KEY_ID` and `BACKUP_ENCRYPTION_KEYS` in the 
 
 After adding or rotating keys in `.env`, recreate the API and worker containers so the admin endpoints and scheduled job load the updated key map.
 
-Administrators can create/download manual snapshots under Settings > Backup & Restore. The worker also creates a scheduled snapshot every Sunday at 00:00 `America/Chicago`; that registry-managed job cannot be disabled. The latest three scheduled packages are retained; manual and pre-restore safety packages are retained until explicitly deleted. The `dev` project's files are stored under `./data-dev/backups`. Download or copy verified packages to protected off-host storage for host-loss recovery.
+Administrators can create/download manual snapshots under Settings > Backup & Restore. The worker also creates a scheduled snapshot every Sunday at 00:00 `America/Chicago`; that registry-managed job cannot be disabled. The latest three scheduled packages are retained; manual and pre-restore safety packages are retained until explicitly deleted. The `main` project's files are stored under `./data/backups`. Download or copy verified packages to protected off-host storage for host-loss recovery.
 
 While a backup is being written, the creating process keeps `.backup-active.json` (kind and start time) next to `.backup.lock` in the backups directory and removes it before releasing the lock. `GET /api/v1/system/status` reports it as `backup`, and every signed-in user sees a marquee above the status bar. If a process dies mid-backup, the next status read finds the marker without a held lock and deletes it.
 
-Packages use versioned manifests, per-file SHA-256 checksums, and chunked authenticated AES-256-GCM encryption. New manifest-v2 packages use fast Deflate compression; the current code also reads legacy uncompressed v1 packages. Older releases read only v1, so retain a pre-upgrade package for rollback. The admin staging endpoint streams an uploaded encrypted package into `./data-dev/backups/staged` and queues it for the dedicated `restore-preparer` migrator container. Preparation state and failures are visible in Settings; an unprepared or failed package cannot be restored. `BACKUP_MAX_BYTES` bounds backup and upload size (default 10 GiB; maximum 100 GiB). Do not put plaintext database exports or encryption keys in the repository or expose the backup directory through the web container.
+Packages use versioned manifests, per-file SHA-256 checksums, and chunked authenticated AES-256-GCM encryption. New manifest-v2 packages use fast Deflate compression; the current code also reads legacy uncompressed v1 packages. Older releases read only v1, so retain a pre-upgrade package for rollback. The admin staging endpoint streams an uploaded encrypted package into `./data/backups/staged` and queues it for the dedicated `restore-preparer` migrator container. Preparation state and failures are visible in Settings; an unprepared or failed package cannot be restored. `BACKUP_MAX_BYTES` bounds backup and upload size (default 10 GiB; maximum 100 GiB). Do not put plaintext database exports or encryption keys in the repository or expose the backup directory through the web container.
 
 Staging does the package authentication, extraction, schema migration, and restored-credential invalidation before the service pause. The API streams the multipart upload straight into `backups/staged` without buffering the request first, then returns preparation state `queued`. The dedicated `restore-preparer` migrator container polls staged packages and keeps the prepared database beside the encrypted package as `stage-<id>.prepared.sqlite`; `stage-<id>.prepared.json` reports each phase. Scratch files are created inside `backups/staged`, on the mounted `/app/data` volume.
 
-New packages use fast ZIP compression; compressible database contents reduce package and scratch size. Preparation peaks at roughly the encrypted package size plus the decrypted ZIP size plus one full extracted database. A legacy uncompressed 4.45 GB package therefore needs about 13.4 GB while preparing and about 8.9 GB when ready, before counting the live database and retained backups. The compression ratio is data-dependent; check free space on the `data-dev` filesystem before retrying.
+New packages use fast ZIP compression; compressible database contents reduce package and scratch size. Preparation peaks at roughly the encrypted package size plus the decrypted ZIP size plus one full extracted database. A legacy uncompressed 4.45 GB package therefore needs about 13.4 GB while preparing and about 8.9 GB when ready, before counting the live database and retained backups. The compression ratio is data-dependent; check free space on the `data` filesystem before retrying.
 
-For slow or apparently restarting uploads, inspect the browser developer console for `[backup-upload]` (it reports the diagnostic ID, loaded/total/file bytes, percent regressions, and request outcome), and correlate its ID with API logs. The pre-restore safety backup runs in `api`, not `restore-preparer`; use `docker compose logs --since=30m api` for that phase. Restore status reports copied/total SQLite pages during the snapshot, then archive compression and encryption phases. Server records report each I/O phase, byte count, throughput, integrity/hash duration, schema migration duration, safety backup, and install/rollback; large transfers log every 256 MiB and long SQLite snapshot/integrity operations heartbeat every 15 seconds. Use `docker compose logs --since=30m api restore-preparer worker` and search for the `upload_id`, `stage_id`, or `backup_id` from the browser/API logs. The HTTP upload percentage reaches 100% before the migrator container finishes preparing the database.
+For slow or apparently restarting uploads, inspect the browser developer console for `[backup-upload]` (it reports the diagnostic ID, loaded/total/file bytes, percent regressions, and request outcome), and correlate its ID with API logs. The pre-restore safety backup runs in `api`, not `restore-preparer`; use `./compose-main.sh logs --since=30m api` for that phase. Restore status reports copied/total SQLite pages during the snapshot, then archive compression and encryption phases. Server records report each I/O phase, byte count, throughput, integrity/hash duration, schema migration duration, safety backup, and install/rollback; large transfers log every 256 MiB and long SQLite snapshot/integrity operations heartbeat every 15 seconds. Use `./compose-main.sh logs --since=30m api restore-preparer worker` and search for the `upload_id`, `stage_id`, or `backup_id` from the browser/API logs. The HTTP upload percentage reaches 100% before the migrator container finishes preparing the database.
 
 The older Settings JSON tools remain partial data migration utilities: the legacy JSON backup covers four configuration collections, while `export-all` covers supported ORM models and omits session, recovery, failed-login, audit, and scheduler state. `/admin/upload-db` imports table records into the current database; it does not replace the SQLite file. Use encrypted full snapshots for disaster recovery.
 
 ## Database Initialization and Migrations
 
-EF Core migrations own the schema. On every `docker compose up`, the one-shot `migrate` service ([`NocIfc.Migrator`](src/NocIfc.Migrator/Program.md)) runs first. It creates a missing database, adopts a Python-era Alembic `20261125_0025` database in place, or applies pending EF migrations, and then seeds missing defaults. The API, Worker, Webhook, and long-running restore-preparer start only after it succeeds and are ready only at the latest migration. A current database receives no schema changes. Unsupported schemas are refused before any change; see [Migration Compatibility](MIGRATION_COMPATIBILITY.md).
+EF Core migrations own the schema. On every `./compose-main.sh up`, the one-shot `migrate` service ([`NocIfc.Migrator`](src/NocIfc.Migrator/Program.md)) runs first. It creates a missing database, adopts a Python-era Alembic `20261125_0025` database in place, or applies pending EF migrations, and then seeds missing defaults. The API, Worker, Webhook, and long-running restore-preparer start only after it succeeds and are ready only at the latest migration. A current database receives no schema changes. Unsupported schemas are refused before any change; see [Migration Compatibility](MIGRATION_COMPATIBILITY.md).
 
 Take an encrypted backup before deploying a build that contains new migrations. Migrations are forward-only: do not edit `__EFMigrationsHistory` or `alembic_version`, drop columns, or try a downgrade. Restore the verified pre-upgrade backup if rollback is required.
 
@@ -143,9 +145,9 @@ The `restore-preparer` migrates the extracted package to the current schema befo
 If the UI is unavailable, the `migrate` service provides the offline restore fallback. Run it only after all writers are stopped:
 
 ```bash
-docker compose stop api worker webhook restore-preparer
-docker compose run --rm migrate restore /app/data/backups/<file>.nocbackup --maintenance-confirmed
-docker compose up -d
+./compose-main.sh stop api worker webhook restore-preparer
+./compose-main.sh run --rm migrate restore /app/data/backups/<file>.nocbackup --maintenance-confirmed
+./compose-main.sh up -d
 ```
 
 Both restore paths migrate and invalidate restored login sessions and outstanding registration/reset/recovery-email links during preparation, then create an encrypted pre-restore safety backup and atomically install the ready database. On success UI restore removes the restored staged package and its preparation files; other queued packages remain. Permanent manual/scheduled backups and the safety package remain. Request and account-audit history are preserved. If preparation or installation fails, the live database remains intact and the staged package/error state remains available for diagnosis or deletion. For offline restore, keep API, Worker, Webhook, and restore-preparer stopped until the command exits (it prints the result as JSON); if it fails, review its output before restarting services.
@@ -154,7 +156,7 @@ The backup directory labels pre-restore safety snapshots separately from user-cr
 
 Allow sufficient free space for the staged package and prepared database, the current database, and the encrypted pre-restore safety backup (a temporary snapshot and archive of the current database are written while it is created). Installation renames files instead of copying them: the current database and its WAL/SHM/journal files are moved aside as the rollback copy, and the prepared database is moved into place.
 
-After a successful restore, verify `docker compose ps`, `curl http://localhost:8102/ready`, administrator sign-in with a newly issued session, dashboards, feeds, RCA data, email configuration, and WebSocket updates. Record the package timestamp and restore result. Ensure the key map contains the key ID used by the package and preserve the `.env`/environment configuration separately.
+After a successful restore, verify `./compose-main.sh ps`, `curl http://localhost:8101/ready`, administrator sign-in with a newly issued session, dashboards, feeds, RCA data, email configuration, and WebSocket updates. Record the package timestamp and restore result. Ensure the key map contains the key ID used by the package and preserve the `.env`/environment configuration separately.
 
 For a failed release, use the rollback tag or a previously verified image/commit. Do not move a published release tag; create a corrective release instead.
 
@@ -203,9 +205,9 @@ Use Keyword Analysis to review:
 Change keyword weights and reviewed feed reliability tiers deliberately; they affect new articles and do not silently rewrite completed assessments. Use recategorization only when a full corpus update is intended. For a method-version rescore, first make and verify a database backup, then stop API, Worker, Webhook, and restore-preparer writers. Preview and apply with the Migrator on the intended database:
 
 ```bash
-docker compose stop api worker webhook restore-preparer
-docker compose run --rm migrate rescore-articles --dry-run
-docker compose run --rm migrate rescore-articles --apply --maintenance-confirmed
+./compose-main.sh stop api worker webhook restore-preparer
+./compose-main.sh run --rm migrate rescore-articles --dry-run
+./compose-main.sh run --rm migrate rescore-articles --apply --maintenance-confirmed
 ```
 
 The apply operation processes 100 rows per transaction, preserves the prior effective value once as `legacy_score`, keeps new manual boosts and article content, and reports retryable unscored rows. Exit code 2 means rows remain unscored or pending; fix missing content or the scoring failure and rerun. Never run this command against a live database while a writer host is active.
@@ -232,7 +234,7 @@ $ git fetch origin --prune
 $ git switch main
 $ git pull --ff-only origin main
 $ git show --no-patch --decorate HEAD
-$ docker compose ps
+$ ./compose-main.sh ps
 ```
 
 Then:
@@ -243,7 +245,7 @@ Then:
 4. Rebuild the required containers:
 
 ```bash
-$ docker compose up --build -d
+$ ./compose-main.sh up --build -d
 ```
 
 5. Verify API, readiness, webhook, and frontend checks.
@@ -270,12 +272,12 @@ The `ConvertToRoleBasedAccess` migration replaces legacy role data and is forwar
 ## Post-Maintenance Verification
 
 ```bash
-$ docker compose ps
-$ curl -fsS http://localhost:8102/health
-$ curl -fsS http://localhost:8102/ready
-$ curl -fsS http://localhost:8099/health
-$ curl -fsSI http://localhost:8503
-$ docker compose logs --tail=100 api worker webhook web
+$ ./compose-main.sh ps
+$ curl -fsS http://localhost:8101/health
+$ curl -fsS http://localhost:8101/ready
+$ curl -fsS http://localhost:8100/health
+$ curl -fsSI http://localhost:8501
+$ ./compose-main.sh logs --tail=100 api worker webhook web
 ```
 
 Confirm:

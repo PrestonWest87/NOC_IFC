@@ -26,8 +26,8 @@ Multi-stage Docker build for the React frontend. Stage 1 compiles the TypeScript
 | `FROM` | `nginx:alpine` | Minimal Nginx Alpine image for static file serving. |
 | `COPY --from=builder` | `/app/dist /usr/share/nginx/html` | Copies compiled JS/CSS/HTML and versioned `/maps/` GeoJSON into Nginx's default web root. |
 | `COPY` | `nginx.conf /etc/nginx/templates/default.conf.template` | Installs the project's Nginx config (proxy pass to API, WebSocket support) as a template; the image's entrypoint writes `conf.d/default.conf` from it at startup. |
-| `ENV` | `NOC_API_PORT=8101`, `NGINX_ENVSUBST_FILTER=^NOC_` | Image fallback API host port for the template, and limits substitution to `NOC_*` variables so Nginx variables such as `$host` stay intact. The `dev` Compose file passes `NOC_API_PORT=8102` by default. |
-| `EXPOSE` | `5173` | Documents the port the container listens on. Does not publish the port — `dev` Compose maps it to host port `NOC_WEB_PORT` (default 8503) for production web and `NOC_VITE_PORT` (default 5174) for Vite HMR. |
+| `ENV` | `NOC_API_PORT=8101`, `NGINX_ENVSUBST_FILTER=^NOC_` | Image fallback API host port for the template, and limits substitution to `NOC_*` variables so Nginx variables such as `$host` stay intact. Main Compose passes `NOC_MAIN_API_PORT=8101`; the `dev` branch uses `NOC_API_PORT=8102`. |
+| `EXPOSE` | `5173` | Documents the port the container listens on. Does not publish the port — main Compose maps production web to host port `8501` and optional Vite HMR to `5173`; the `dev` branch uses `8503` and `5174`. |
 | `CMD` | `["nginx", "-g", "daemon off;"]` | Runs Nginx in the foreground so the container stays alive. |
 
 ## Dependencies
@@ -52,11 +52,11 @@ web:
 Build and run (production):
 
 ```bash
-docker compose up --build -d web
+./compose-main.sh up --build -d web
 ```
 
 Because the production `web` container has no source volume mount, any frontend changes require a full rebuild:
 
 ```bash
-docker compose up --build -d --force-recreate web
+./compose-main.sh up --build -d --force-recreate web
 ```

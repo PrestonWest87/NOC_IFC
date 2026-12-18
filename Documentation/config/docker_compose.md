@@ -1,38 +1,44 @@
-# C# Compose Topology
+# C# Compose Topology — `main`
 
-On `dev`, the tracked `compose.yaml` includes `compose.dev-c.yaml` (a retained filename) and defaults to an isolated stack: project `noc-ifc-dev`, data directory `./data-dev`, and API/webhook/web/Vite host ports 8102/8099/8503/5174. The `.env` file may override these values. The `main` branch retains its production Compose defaults; do not point either stack at the other branch's data directory.
+The main checkout's `compose.yaml` includes `compose.dev-c.yaml` (a retained filename) and defaults to the production project `noc_ifc`, host data directory `./data`, and API/webhook/web/Vite host ports 8101/8100/8501/5173. It includes the `fiber-gateway` sidecar, which has no host port or data mount.
 
-```bash
-COMPOSE_PROJECT_NAME=noc-ifc-dev
-NOC_DATA_DIR=./data-dev
-NOC_API_PORT=8102
-NOC_WEBHOOK_PORT=8099
-NOC_WEB_PORT=8503
-NOC_VITE_PORT=5174
-CORS_ORIGINS=http://localhost:8503,http://localhost:5174
-PUBLIC_APP_URL=http://localhost:8503
+Compose gives `COMPOSE_PROJECT_NAME` in `.env` precedence over the YAML `name:`. Use `./compose-main.sh` for all Compose commands on `main`; it passes `-p noc_ifc`, so a dev `.env` cannot make main reuse the dev project. Main also uses `NOC_MAIN_*` variables so generic dev settings (`NOC_DATA_DIR`, `NOC_API_PORT`, etc.) cannot redirect its database or published ports. The service `env_file: .env` still supplies application configuration and secrets; use production values for those. The `.env` file is not tracked and survives branch switches.
+
+```dotenv
+COMPOSE_PROJECT_NAME=noc_ifc
+NOC_MAIN_DATA_DIR=./data
+NOC_MAIN_API_PORT=8101
+NOC_MAIN_WEBHOOK_PORT=8100
+NOC_MAIN_WEB_PORT=8501
+NOC_MAIN_VITE_PORT=5173
+NOC_MAIN_CORS_ORIGINS=http://localhost:8501,http://localhost:5173
+NOC_MAIN_PUBLIC_APP_URL=http://localhost:8501
 ```
 
-These are the `dev` Compose defaults and are also listed in [`.env.example`](env_example.md#compose-settings). Since `.env` persists across branch switches, review its project name, data directory, and port overrides before starting another checkout.
+These are also listed in [`.env.example`](env_example.md#compose-settings). `compose.yaml` declares the project name as a default; the helper explicitly fixes it when a stale `.env` overrides that default.
 
 | Service | Build target | Host port (default) | Storage |
 |---|---|---:|---|
-| `migrate` (one-shot) | `deploy/Dockerfile.backend:migrator` | Internal | `${NOC_DATA_DIR}:/app/data` |
-| `restore-preparer` (queue worker) | `deploy/Dockerfile.backend:migrator` (`restore-worker`) | Internal | `${NOC_DATA_DIR}:/app/data` |
-| `api` | `deploy/Dockerfile.backend:api` | `NOC_API_PORT` (8102; container 8101) | `${NOC_DATA_DIR}:/app/data` |
-| `worker` | `deploy/Dockerfile.backend:worker` | Internal | `${NOC_DATA_DIR}:/app/data` |
-| `webhook` | `deploy/Dockerfile.backend:webhook` | `NOC_WEBHOOK_PORT` (8099; container 8100) | `${NOC_DATA_DIR}:/app/data` |
-| `web` | `web/Dockerfile` | `NOC_WEB_PORT` (8503; container 5173) | None |
-| `web-dev` (`dev` profile) | `node:22-alpine` | `NOC_VITE_PORT` (5174; container 5173) | `./web` and named node_modules volume |
+| `migrate` (one-shot) | `deploy/Dockerfile.backend:migrator` | Internal | `./data:/app/data` |
+| `restore-preparer` (queue worker) | `deploy/Dockerfile.backend:migrator` (`restore-worker`) | Internal | `./data:/app/data` |
+| `api` | `deploy/Dockerfile.backend:api` | `8101` (container 8101) | `./data:/app/data` |
+| `worker` | `deploy/Dockerfile.backend:worker` | Internal | `./data:/app/data` |
+| `webhook` | `deploy/Dockerfile.backend:webhook` | `8100` (container 8100) | `./data:/app/data` |
+| `fiber-gateway` | `deploy/Dockerfile.backend:fiber-gateway` | None; API network namespace only | None |
+| `web` | `web/Dockerfile` | `8501` (container 5173) | None |
+| `web-dev` (`dev` profile) | `node:22-alpine` | `5173` (container 5173) | `./web` and named node_modules volume |
 
-All services use Docker's built-in `bridge` network. Nginx and Vite reach the API through the `noc-ifc-api` host-gateway alias on the API's host port: Compose passes `NOC_API_PORT` to the `web` container, whose Nginx template fills it in at startup, and sets `VITE_API_URL` for `web-dev`. Backend services read `.env`; `CORS_ORIGINS` defaults to `http://localhost:8503,http://localhost:5174` and `PUBLIC_APP_URL` to `http://localhost:8503` when unset.
+Services use Docker's built-in `bridge` network. Nginx and Vite reach the API through the `noc-ifc-api` host-gateway alias. Backend services share the main checkout's `./data` bind mount; it is separate from the dev checkout's `./data-dev`.
 
-Backend images run as UID/GID `10001:10001`; the bound data directory and existing SQLite/WAL files must be writable by that identity. `TMPDIR` and `ASPNETCORE_TEMP` point at `/app/data` so large temporary files use the data mount instead of the container's small writable layer. Backup staging writes its scratch files under `/app/data/backups/staged` either way.
+Backend images run as UID/GID `10001:10001`; the bound data directory and existing SQLite/WAL files must be writable by that identity. `TMPDIR` and `ASPNETCORE_TEMP` point at `/app/data`; backup staging uses `/app/data/backups/staged`.
 
 ```bash
-docker compose config
-docker compose up --build -d
-docker compose --profile dev up --build -d
+mkdir -p data
+sudo chown -R 10001:10001 data
+sudo chmod u+rwx data
+./compose-main.sh config
+./compose-main.sh up --build -d
+./compose-main.sh --profile dev up --build -d
 ```
 
-`migrate` runs on every `up` with `restart: "no"`. It adopts v2.0.0-final databases at Alembic `20261125_0025`; older revisions must first be upgraded with v2.0.0-final. `restore-preparer` is a separate long-running migrator container that polls the staged-package queue and prepares uploads without Docker-socket access. The API, Worker, Webhook, and preparer depend on `migrate` completing successfully. The bind-mounted data directory must exist (`create_host_path: false`). For offline restore, first stop all database users, including the preparer: `docker compose stop api worker webhook restore-preparer`; then run `docker compose run --rm migrate restore <package> --maintenance-confirmed`.
+`migrate` runs on every `up` with `restart: "no"`. It adopts v2.0.0-final databases at Alembic `20261125_0025`; older revisions must first be upgraded with v2.0.0-final. `restore-preparer` polls the staged-package queue and prepares uploads without Docker-socket access. The API, Worker, Webhook, and preparer depend on `migrate` completing successfully. For offline restore, first stop all database users, including the preparer: `./compose-main.sh stop api worker webhook restore-preparer`; then run `./compose-main.sh run --rm migrate restore <package> --maintenance-confirmed`.
