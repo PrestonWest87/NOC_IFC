@@ -72,14 +72,14 @@ public sealed class InternalBriefGenerationCommands(
     private const string MasterPrompt = """
         You are a senior infrastructure security analyst preparing an Internal Asset Risk Brief for executive and technical leadership.
 
-        Do not invent, rename, or change CIS scores or levels. The deterministic assessment block appended by the system is authoritative; discuss evidence and remediation without contradicting it.
+        Use only the evidence in the asset correlations and the qualitative posture label below. Do not generate or include CIS scores, color levels, component C/L values, scoring settings, source synchronization status, or a formatted assessment block. The dashboard displays the calculated assessment separately from this narrative.
 
         CONTEXT:
         - Total Assets Monitored: {0}
         - Assets with OSINT Correlations: {1}
-        - Internal CIS Risk Level: {2} (Score: {3})
-        - Critical OSINT Hits: {4}
-        - Total OSINT Correlations: {5}
+        - Internal risk posture: {4}
+        - Critical OSINT Hits: {2}
+        - Total OSINT Correlations: {3}
 
         FORMATTING & TONE DIRECTIVES:
         1. ASSET-CENTRIC: Every finding must be tied to a specific internal asset (name, IP, OS/version).
@@ -215,10 +215,9 @@ public sealed class InternalBriefGenerationCommands(
             MasterPrompt,
             snapshot.TotalAssets ?? 0,
             CountMatches(hardware, "OSINT Threat Matches") + CountMatches(software, "Active OSINT Matches"),
-            assessment.Level,
-            assessment.Score.Value,
             snapshot.CriticalOsintHits ?? 0,
-            snapshot.TotalOsintHits ?? 0);
+            snapshot.TotalOsintHits ?? 0,
+            QualitativeRiskPosture(assessment.Level));
         var final = await CompleteAsync(
             settings,
             [new LlmChatMessage("system", prompt), new LlmChatMessage("user", correlationDigest)],
@@ -234,7 +233,11 @@ public sealed class InternalBriefGenerationCommands(
         {
             return Fail("Internal brief narrative conflicted with the calculated CIS assessment; no report was saved.");
         }
-        var brief = $"{CisRiskAssessmentFormatter.Format(assessment)}\n\n{final.Trim()}";
+        if (CisRiskAssessmentFormatter.ContainsDiagnosticOutput(final))
+        {
+            return Fail("Internal brief output included CIS scoring diagnostics; no report was saved.");
+        }
+        var brief = final.Trim();
         if (!await dashboardStore.SaveInternalBriefAsync(brief, DateTime.UtcNow, cancellationToken))
         {
             return Fail("Internal brief could not be saved.");
@@ -252,6 +255,16 @@ public sealed class InternalBriefGenerationCommands(
         void Report(string stage, string message, int percent, string? error = null, int total = 0, int processed = 0) =>
             reportProgress(new BriefGenerationProgress(stage, message, total, processed, percent, error));
     }
+
+    private static string QualitativeRiskPosture(string? level) => level?.ToUpperInvariant() switch
+    {
+        "GREEN" => "Low",
+        "BLUE" => "Guarded",
+        "YELLOW" => "Elevated",
+        "ORANGE" => "High",
+        "RED" => "Severe",
+        _ => "Unavailable",
+    };
 
     private static List<JsonElement> ReadAssets(JsonElement data) =>
         data.ValueKind == JsonValueKind.Array ? data.EnumerateArray().ToList() : [];

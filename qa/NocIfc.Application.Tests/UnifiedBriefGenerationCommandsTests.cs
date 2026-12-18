@@ -43,13 +43,16 @@ public sealed class UnifiedBriefGenerationCommandsTests
         Assert.Contains("CVE-2026-1234", llm.Calls[0].Messages[1].Content);
         Assert.Contains("Tornado Warning", llm.Calls[1].Messages[1].Content);
         Assert.Contains("router-1 (NX-OS): 2 Matches", llm.Calls[2].Messages[1].Content);
-        Assert.Contains("Global OSINT Risk Level:", llm.Calls[2].Messages[1].Content);
-        Assert.Contains("Unified CIS Assessment", result.Brief);
-        Assert.Contains("Score: 2 | Level: YELLOW | Status: complete", result.Brief);
-        Assert.Contains("Global Overall: score 0 | YELLOW", result.Brief);
-        Assert.Contains("Internal: score 2 | YELLOW", result.Brief);
-        Assert.Contains("C=5 L=1", result.Brief);
-        Assert.Contains("C=5 L=3", result.Brief);
+        Assert.Contains("Unified risk posture: Elevated", llm.Calls[2].Messages[1].Content);
+        Assert.Contains("Global OSINT Risk Level: Elevated", llm.Calls[2].Messages[1].Content);
+        Assert.DoesNotContain("Unified CIS Assessment", llm.Calls[2].Messages[1].Content);
+        Assert.DoesNotContain("Applied scoring settings", llm.Calls[2].Messages[1].Content);
+        Assert.DoesNotContain("Source status and evidence", llm.Calls[2].Messages[1].Content);
+        Assert.DoesNotContain("Unified CIS Assessment", result.Brief);
+        Assert.DoesNotContain("Applied scoring settings", result.Brief);
+        Assert.DoesNotContain("Source status and evidence", result.Brief);
+        Assert.DoesNotContain("Global Overall: score", result.Brief);
+        Assert.DoesNotContain("C=5 L=", result.Brief);
         Assert.Equal("complete", progress[^1].Stage);
         Assert.Equal(100, progress[^1].Percent);
         Assert.Equal(new[] { "cyber_map", "phys_map", "synthesizing", "complete" },
@@ -108,9 +111,9 @@ public sealed class UnifiedBriefGenerationCommandsTests
         var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
 
         Assert.True(result.Success);
-        Assert.Contains("Unified CIS Assessment", result.Brief);
-        Assert.Contains("Status: partial", result.Brief);
-        Assert.Contains("Internal: score unavailable", result.Brief);
+        Assert.DoesNotContain("Unified CIS Assessment", result.Brief);
+        Assert.DoesNotContain("Status: partial", result.Brief);
+        Assert.DoesNotContain("Internal: score unavailable", result.Brief);
     }
 
     [Fact]
@@ -266,6 +269,9 @@ public sealed class UnifiedBriefGenerationCommandsTests
         public Task<ExecutiveIntelInputs> GetInputsAsync(DateTime sinceUtc, DateTime nowUtc, CancellationToken cancellationToken) =>
             Task.FromResult(inputs);
         public Task<IReadOnlyList<ThreatArticle>> GetRecentScoredArticlesAsync(
+            DateTime sinceUtc, int limit, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ThreatArticle>>([]);
+        public Task<IReadOnlyList<ThreatArticle>> GetRecentIntelArticlesAsync(
             DateTime sinceUtc, int limit, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ThreatArticle>>([]);
         public Task SaveDailyThreatScoreAsync(

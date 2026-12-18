@@ -90,7 +90,7 @@ These persisted controls are managed through Settings.
 - Article score: `Article.Score` is the effective 0–100 score; `ScoreBase`, `ManualScoreBoost`, `LegacyScore`, `ScoreStatus`, `ScoreMethodVersion`, and `ScoreDetailsJson` preserve the automated assessment, user boost, provenance, and explanations. Bands are Low 0–39, Watch 40–49, High 50–79, Critical 80–100.
 - Keyword weights: `Keyword.weight`; they contribute to contextual scoring through `KeywordScorer` and do not independently determine article priority.
 - Feed reliability: `FeedSource.ReliabilityTier` is `unknown`, `low`, `medium`, or `high`; unknown is neutral.
-- CIS scoring mode and overrides: `scoring_mode`, criticality/lethality overrides, countermeasures, and risk offsets. Global, Internal, and Unified expose score, level, status, evidence, components, and adjustments.
+- CIS scoring mode and overrides: `scoring_mode`, criticality/lethality overrides, countermeasures, and risk offsets. Global Risk and Internal Risk expose score, level, status, evidence, components, and adjustments. Unified uses its calculated assessment internally for qualitative posture and narrative validation; the saved brief omits raw component scores, settings, and source-sync details.
 - LLM provider/model/context: `SystemConfig` LLM fields; provider-aware context limits are applied by the C# application/infrastructure services.
 - Notification destinations and Elastic URL/key/TLS/query bounds: Settings > Application Settings; null overrides use the matching environment value.
 - SMTP host, port, credentials, sender, and recipients: `SystemConfig`; the C# email sender delivers messages.

@@ -99,6 +99,22 @@ public sealed class SqliteExecutiveIntelStore(SqliteConnectionFactory connection
             command => AddDate(command, "$since", sinceUtc));
     }
 
+    public async Task<IReadOnlyList<ThreatArticle>> GetRecentIntelArticlesAsync(
+        DateTime sinceUtc,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = connections.Create();
+        await connection.OpenAsync(cancellationToken);
+        return await ReadArticlesAsync(
+            connection,
+            "published_date >= $since",
+            "published_date DESC, id DESC",
+            limit,
+            cancellationToken,
+            command => AddDate(command, "$since", sinceUtc));
+    }
+
     public async Task SaveDailyThreatScoreAsync(
         DateTime recordDateUtc,
         int cyberPoints,

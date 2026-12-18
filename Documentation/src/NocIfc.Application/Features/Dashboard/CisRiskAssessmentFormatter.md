@@ -4,4 +4,4 @@
 
 ## Purpose
 
-Produces the deterministic CIS score/level/status, component C/L and input counts, applied settings, and bounded evidence block included in Global, Internal, and Unified briefs. `HasConflictingLevelClaim` checks named level statements in generated narrative against the assessment and its named components; conflicting output is rejected rather than shown as authoritative.
+Formats the deterministic CIS score/level/status, component C/L and input counts, applied settings, and bounded evidence for callers that need a full diagnostic block. Current Global, Unified, and Internal brief generators use the formatter's validation and diagnostic-detection helpers but do not pass or append the formatted block. Conflicting named levels or reintroduced diagnostic blocks are rejected rather than saved.

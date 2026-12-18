@@ -12,7 +12,7 @@ Users without `logbook.roles.all` read, summarize, and write one of their own ro
 
 ## Summary flow
 
-Shift/full-day/week summaries query at most 200 entries. Full-day/week requests exclude generated summaries. LLM input is marked untrusted, each log is truncated for context, all map/reduce calls must succeed, and incomplete/failure output falls back to a deterministic source-only summary. A 30-second timeout bounds LLM work; `autoAppend` writes the final summary with generator attribution.
+Shift/full-day/week summaries query at most 200 entries. Full-day/week requests exclude generated summaries. LLM input is marked untrusted, each log is truncated for context, all map/reduce calls must succeed, and incomplete/failure output falls back to a deterministic source-only summary. A five-minute total timeout accommodates multi-batch generation; provider failure messages are surfaced with the fallback. Nginx allows six minutes specifically for this endpoint. `autoAppend` writes the final summary with generator attribution.
 
 ## Delete/restore
 

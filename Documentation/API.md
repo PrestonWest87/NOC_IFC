@@ -416,7 +416,7 @@ Requires Active Shift tab and `logbook.entries.submit`. Accepted `shift_period` 
 Body: `{"is_deleted": true|false}`. Soft delete/restore; only the author, an administrator, or a caller with `logbook.entries.manage` may change another user's entry.
 
 ### POST /logbook/generate-summary
-Requires Active Shift tab and `reports.generate`. Body: `{role_filter, shift_period, timeframe_label, auto_append, timeframe}`. Supported timeframes are `shift`, `fullday`, and `week`; end-of-day and end-of-week include all shift periods and omit prior generated rollups. The service reads at most 200 non-deleted entries, waits up to 30 seconds for a complete LLM summary, then returns a deterministic source-based fallback with `used_fallback` and a message if the provider fails, returns partial batches, or times out.
+Requires Active Shift tab and `reports.generate`. Body: `{role_filter, shift_period, timeframe_label, auto_append, timeframe}`. Supported timeframes are `shift`, `fullday`, and `week`; end-of-day and end-of-week include all shift periods and omit prior generated rollups. The service reads at most 200 non-deleted entries, allows up to five minutes for a complete multi-batch LLM summary, then returns a deterministic source-based fallback with `used_fallback` and a message if the provider fails, returns partial batches, or times out.
 
 ## Reporting Endpoints (/reporting)
 

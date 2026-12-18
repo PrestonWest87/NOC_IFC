@@ -8,4 +8,4 @@ Loads the bounded data inputs for Global Risk executive intelligence and persist
 
 ## Contract
 
-`GetInputsAsync` combines scoring settings, history, cyber/physical candidates, recent KEVs/crime, and active warning count for a time window. `GetRecentScoredArticlesAsync` enforces a caller-supplied bound. `SaveDailyThreatScoreAsync` stores UTC date/points/baselines; the application query defines scoring and output formatting.
+`GetInputsAsync` combines scoring settings, history, cyber/physical candidates, recent KEVs/crime, and active warning count for a time window. `GetRecentScoredArticlesAsync` returns the bounded HIGH/CRITICAL corpus; `GetRecentIntelArticlesAsync` returns a bounded, newest-first article corpus across score/status classes for Global Brief. `SaveDailyThreatScoreAsync` stores UTC date/points/baselines; the application query defines scoring and output formatting.

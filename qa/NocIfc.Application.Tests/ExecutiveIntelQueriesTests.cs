@@ -109,6 +109,46 @@ public sealed class ExecutiveIntelQueriesTests
     }
 
     [Fact]
+    public async Task SummarizesFeedHealthAndLabelsManualModeIndicatorsAsNotApplied()
+    {
+        var now = DateTime.UtcNow;
+        var feeds = Enumerable.Range(1, 99)
+            .Select(id => new FeedSourceEntry(id, $"https://example.test/rss/{id}", $"Feed {id}", true))
+            .ToArray();
+        var feedStates = feeds.Select((feed, index) => index < 96
+            ? new ThreatSourceSyncState(ThreatSourceKeys.RssFeed(feed.Id), ThreatSourceKinds.RssFeed,
+                now, now, null, 200, 10, 5, 1)
+            : new ThreatSourceSyncState(ThreatSourceKeys.RssFeed(feed.Id), ThreatSourceKinds.RssFeed,
+                now, null, ThreatSourceFailureKinds.Http, 503, 10, null, null))
+            .Concat(FreshSourceStates().Where(state => state.SourceKind != ThreatSourceKinds.RssFeed))
+            .ToArray();
+        var article = Article(1, "Active exploit targets Arkansas power grid", "CVE-2026-1234 exploited in the wild",
+            85, "Cyber: Malware & Threats", "Threat Intel");
+        var kev = new CisaKevEntry(1, "CVE-2026-1234", "SEL", "RTAC", "Control-system vulnerability",
+            now, "Description", "Patch", null);
+        var inputs = EmptyInputs(new RiskScoringSettings("manual", null, null, 1, 1, 1, 1, null, null, 0, 0, 3, 3))
+            with
+            {
+                CyberCandidates = [article],
+                RecentArticles = [article],
+                FeedSources = feeds,
+                SourceSyncStates = feedStates,
+                ActiveKevs = [kev],
+            };
+
+        var report = await new ExecutiveIntelQueries(new StubStore { Inputs = inputs }).GetAsync(CancellationToken.None);
+
+        Assert.Contains(report.EvidenceLog, entry => entry.Contains("96 current, 3 error", StringComparison.Ordinal));
+        Assert.DoesNotContain(report.EvidenceLog, entry => entry.Contains("rss:", StringComparison.Ordinal));
+        Assert.Contains(report.EvidenceLog, entry => entry.Contains("Automatic indicator (not applied in Manual mode)", StringComparison.Ordinal));
+        Assert.Contains(report.EvidenceLog, entry => entry.Contains("auto L=5", StringComparison.Ordinal));
+        Assert.Contains(report.EvidenceLog, entry => entry.Contains("auto C=5", StringComparison.Ordinal));
+        Assert.Contains(report.CyberAssessment.Evidence, evidence => evidence.Kind == "article_group");
+        Assert.Contains(report.CyberAssessment.Evidence, evidence => evidence.Kind == "source_status"
+            && evidence.Reference == "RSS feeds");
+    }
+
+    [Fact]
     public async Task GlobalCyberAndPhysicalMatchEveryComponentThresholdReferenceCase()
     {
         foreach (var scenario in ArticleScoringReferenceCases.CisComponents
@@ -304,6 +344,10 @@ public sealed class ExecutiveIntelQueriesTests
             Task.FromResult(Inputs);
 
         public Task<IReadOnlyList<ThreatArticle>> GetRecentScoredArticlesAsync(
+            DateTime sinceUtc, int limit, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ThreatArticle>>([]);
+
+        public Task<IReadOnlyList<ThreatArticle>> GetRecentIntelArticlesAsync(
             DateTime sinceUtc, int limit, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ThreatArticle>>([]);
 
