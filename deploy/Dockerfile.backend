@@ -14,6 +14,7 @@ COPY src/NocIfc.Api/NocIfc.Api.csproj src/NocIfc.Api/
 COPY src/NocIfc.Worker/NocIfc.Worker.csproj src/NocIfc.Worker/
 COPY src/NocIfc.Webhook/NocIfc.Webhook.csproj src/NocIfc.Webhook/
 COPY src/NocIfc.Migrator/NocIfc.Migrator.csproj src/NocIfc.Migrator/
+COPY src/NocIfc.FiberGateway/NocIfc.FiberGateway.csproj src/NocIfc.FiberGateway/
 COPY qa/NocIfc.Application.Tests/NocIfc.Application.Tests.csproj qa/NocIfc.Application.Tests/
 COPY qa/NocIfc.Api.Tests/NocIfc.Api.Tests.csproj qa/NocIfc.Api.Tests/
 # Restoring for the build's Linux RID lets publish ship only that platform's native SQLite library.
@@ -27,6 +28,7 @@ COPY src/NocIfc.Api/ src/NocIfc.Api/
 COPY src/NocIfc.Worker/ src/NocIfc.Worker/
 COPY src/NocIfc.Webhook/ src/NocIfc.Webhook/
 COPY src/NocIfc.Migrator/ src/NocIfc.Migrator/
+COPY src/NocIfc.FiberGateway/ src/NocIfc.FiberGateway/
 
 # Not used by the runtime targets, so Compose builds skip it; agents run `dotnet test` on the host while developing.
 FROM source AS test
@@ -37,7 +39,7 @@ RUN dotnet test NocIfc.sln --configuration Release --no-restore
 FROM source AS build
 ARG TARGETARCH
 RUN rid="linux-$([ "$TARGETARCH" = amd64 ] && echo x64 || echo "$TARGETARCH")" \
-    && for project in Api Worker Webhook Migrator; do \
+    && for project in Api Worker Webhook Migrator FiberGateway; do \
         dotnet publish "src/NocIfc.$project/NocIfc.$project.csproj" --configuration Release --no-restore \
             --runtime "$rid" --self-contained false -p:UseAppHost=false --output "/publish-$project"; \
     done
@@ -61,6 +63,14 @@ ENV ASPNETCORE_URLS=http://+:8100
 COPY --from=build --chown=10001:10001 /publish-Webhook/ ./
 USER 10001
 ENTRYPOINT ["dotnet", "NocIfc.Webhook.dll"]
+
+# The only image with the SQL Server client in use: it reaches the fiber database for the API. No data volume.
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS fiber-gateway
+WORKDIR /app
+ENV ASPNETCORE_URLS=http://+:8103
+COPY --from=build --chown=10001:10001 /publish-FiberGateway/ ./
+USER 10001
+ENTRYPOINT ["dotnet", "NocIfc.FiberGateway.dll"]
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS migrator
 WORKDIR /app

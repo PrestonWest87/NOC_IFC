@@ -6,26 +6,26 @@ Threat Telemetry page at `#/threat-telemetry` (page permission `Threat Telemetry
 
 ## Frame
 
-`PageShell` with URL-backed tabs (`?tab=<id>`, via `useTabParam`). Each tab needs its `Tab: Threat Telemetry -> ...` grant (grant ids `0`–`3` in `utils/permissions.ts`); administrators see every tab. With no granted tabs, an empty state asks the user to request access. Only the active tab mounts, so only its queries run.
+`PageShell` with URL-backed tabs (`?tab=<id>`, via `useTabParam`). Each tab needs its `tab.threat-telemetry.*` grant (grant ids `0`–`3` in `utils/permissions.ts`); administrators see every tab. With no granted tabs, an empty state asks the user to request access. Only the active tab mounts, so only its queries run.
 
 | Tab id | Label | Component | Grant |
 |---|---|---|---|
-| `rss` | RSS triage | `threat-telemetry/RssTab.tsx` | `Tab: Threat Telemetry -> RSS Triage` |
-| `kev` | CISA KEV | `threat-telemetry/KevTab.tsx` | `Tab: Threat Telemetry -> CISA KEV` |
-| `cloud` | Cloud services | `threat-telemetry/CloudTab.tsx` | `Tab: Threat Telemetry -> Cloud Services` |
-| `crime` | Perimeter crime | `threat-telemetry/CrimeTab.tsx` | `Tab: Threat Telemetry -> Perimeter Crime` |
+| `rss` | RSS triage | `threat-telemetry/RssTab.tsx` | `tab.threat-telemetry.rss` |
+| `kev` | CISA KEV | `threat-telemetry/KevTab.tsx` | `tab.threat-telemetry.cisa-kev` |
+| `cloud` | Cloud services | `threat-telemetry/CloudTab.tsx` | `tab.threat-telemetry.cloud` |
+| `crime` | Perimeter crime | `threat-telemetry/CrimeTab.tsx` | `tab.threat-telemetry.crime` |
 
 ## Manual sync
 
-Every tab's sync button needs `Action: Manually Sync Data` and uses `useSourceSync` (`threat-telemetry/sync.ts`). The endpoints (`/threat/fetch-feeds`, `/threat/sync-cisa-kev`, `/threat/sync-cloud-status`, `/threat/fetch-crime-data`) answer HTTP 200 with `status: "error"` on failure, so the response body decides success. Success refreshes the tab's queries, shows a toast, and disables the button for 60 seconds; failure shows the server message.
+Every tab's sync button needs `data.sync` and uses `useSourceSync` (`threat-telemetry/sync.ts`). The endpoints (`/threat/fetch-feeds`, `/threat/sync-cisa-kev`, `/threat/sync-cloud-status`, `/threat/fetch-crime-data`) answer HTTP 200 with `status: "error"` on failure, so the response body decides success. Success refreshes the tab's queries, shows a toast, and disables the button for 60 seconds; failure shows the server message.
 
 ## RSS triage
 
-Shared types live in `threat-telemetry/types.ts`: the `Article` row from `/threat/articles`, `ArticleActions` (`canPin`, `canBoost`, `canBluf`; the endpoints are on the dashboard controller, so each also needs the Global Dashboards page and `Tab: Dashboards -> Operational`), and `truncate(text, max = 300)`, which cuts feed text with a trailing "...".
+Shared types live in `threat-telemetry/types.ts`: the `Article` row from `/threat/articles`, `ArticleActions` (`canPin`, `canBoost`, `canBluf`; these routes accept either the Threat Telemetry RSS tab or Dashboard Operational tab), and `truncate(text, max = 300)`, which cuts feed text with a trailing `...`.
 
-- Filters: search (debounced 350 ms; a non-empty term switches to the `search` feed and shows a minimum-score field), category, and the Live / Pinned / Low score feed. `GET /threat/articles` with `category`, `page`, `page_size` (20 live and search, 10 pinned and low), `cat_filter`, `search_term`, `min_score`; refreshed every minute, keeping the previous page visible while the next loads. The page number belongs to the current filter combination, so a filter change returns to page 1.
-- Selecting an article opens `ArticleDetail` (`GET /threat/articles/{id}`): BLUF (rendered as Markdown with `MarkdownContent`; list previews here and on the dashboard show it as plain text via `markdownPlainText`), score bar, matched keyword weights, IOC table, and the first 300 characters of full content or summary (longer text ends in "..."; list summaries are cut the same way). At `xl` it sits in a sticky panel beside the list; below `xl` it opens inline under the article.
-- Actions: Pin/Unpin (`Action: Pin Articles`), Boost +15 (`Action: Boost Threat Score`), Generate BLUF (`Action: Trigger AI Functions`, only when the article has none). These endpoints live on the dashboard API, so each also requires `Global Dashboards` page access and `Tab: Dashboards -> Operational`; the buttons are hidden without them. Actions refresh this page's lists and the dashboard's live and pinned lists.
+- Filters: search (debounced 350 ms; a non-empty term switches to the `search` feed and shows a minimum-score field), category, and Live / Pinned / Low score / Unscored feeds. `GET /threat/articles` with `category`, `page`, `page_size` (20 live/search, 10 pinned/low/unscored), `cat_filter`, `search_term`, `min_score`; refreshed every minute, keeping the previous page visible while the next loads. The page number belongs to the current filter combination, so a filter change returns to page 1.
+- Selecting an article opens `ArticleDetail` (`GET /threat/articles/{id}`): Markdown-rendered BLUF, effective score/band, assessment status/confidence/source tier, factor reasons and evidence, legacy score/manual boost, matched keyword weights, IOC table, and bounded full content or summary. At `xl` it sits in a sticky panel beside the list; below `xl` it opens inline under the article. List previews are plain text.
+- Actions: Pin/Unpin (`threat.articles.pin`), Boost +15 (`threat.articles.boost`), Generate BLUF (`ai.functions.trigger`, only when the article has none). These endpoints use either `page.threat-telemetry` plus `tab.threat-telemetry.rss`, or `page.dashboards` plus `tab.dashboards.operational`. Actions refresh this page's lists and the dashboard's live and pinned lists.
 
 ## CISA KEV
 

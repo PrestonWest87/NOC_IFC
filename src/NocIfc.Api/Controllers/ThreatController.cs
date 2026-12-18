@@ -19,7 +19,6 @@ public sealed class ThreatController(
     RssFeedFetchCommands rssSync,
     ThreatArticleQueries articles,
     ThreatStatusQueries threatStatus,
-    ThreatHuntingCommands huntingCommands,
     OperationalIntegrationSettingsCommands integrationSettings,
     ILogger<ThreatController> logger) : ControllerBase
 {
@@ -219,8 +218,8 @@ public sealed class ThreatController(
         {
             var result = await rssSync.ExecuteAsync(cancellationToken);
             logger.LogInformation(
-                "Manual RSS fetch added {Added} articles, failed feeds {Failed}, removed duplicates {Duplicates}.",
-                result.AddedCount, result.FailedFeeds, result.RemovedDuplicates);
+                "Manual RSS fetch added {Added} articles, failed feeds {Failed}, grouped events {GroupedEvents}.",
+                result.AddedCount, result.FailedFeeds, result.GroupedEvents);
             return Ok(new { status = "ok", message = "Feeds fetched successfully." });
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -231,52 +230,6 @@ public sealed class ThreatController(
         {
             logger.LogError(exception, "Manual RSS fetch failed.");
             return Ok(new { status = "error", message = exception.Message });
-        }
-    }
-
-    [HttpPost("sync-elastic-cache")]
-    [RequireAction("tab.threat-hunting.siem")]
-    [RequireAction("data.sync")]
-    public async Task<IActionResult> SyncElasticCache(
-        [FromQuery(Name = "hours_back")] int hoursBack = 24,
-        CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            var result = await huntingCommands.SyncElasticCacheAsync(hoursBack, cancellationToken);
-            if (result.Status is "error" or "skipped")
-            {
-                return StatusCode(result.Status == "skipped" ? 503 : 502,
-                    new { detail = result.Message ?? "Elastic cache sync failed." });
-            }
-            return Ok(new { status = "ok", message = "Elastic cache synced.", result = new { status = result.Status, imported = result.Imported } });
-        }
-        catch (ArgumentOutOfRangeException exception)
-        {
-            return UnprocessableEntity(new { detail = exception.Message });
-        }
-    }
-
-    [HttpPost("generate-siem-triage")]
-    [RequireAction("tab.threat-hunting.siem")]
-    [RequireAction("ai.functions.trigger")]
-    public async Task<IActionResult> GenerateSiemTriage(
-        [FromBody] SiemTriageRequest? request,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            var events = request?.ToEvents() ?? throw new ArgumentException("Provide between 1 and 50 SIEM events.");
-            var summary = await huntingCommands.GenerateSiemTriageAsync(events, cancellationToken);
-            return Ok(new { summary = summary.Length == 0 ? "Unable to generate triage summary." : summary });
-        }
-        catch (SiemTriagePayloadTooLargeException exception)
-        {
-            return StatusCode(413, new { detail = exception.Message });
-        }
-        catch (ArgumentException exception)
-        {
-            return UnprocessableEntity(new { detail = exception.Message });
         }
     }
 }

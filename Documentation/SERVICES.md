@@ -29,12 +29,14 @@ Hosts bind HTTP, Worker jobs, and Webhook input to application use cases. Applic
 | Reporting | `Features/Reporting/` | Daily Fusion/custom report generation, saved reports, broadcast preparation |
 | Email | `Features/Email/` | Active-profile sender operations and brief/report broadcast |
 | Operational Email | `Features/OperationalEmail/` | Catalog/composition, company routing, immutable snapshots, schedules, queue, and delivery history |
+| Fiber Incidents | `Features/FiberIncidents/` | Incident/crew/route commands, active-board metrics, company-scoped update drafts, closure brief, and artifact preparation |
 | Resource Management | `Features/Resources/` | Equipment/personnel validation and status-location rules; `IResourceStore` writes with same-transaction audit events |
 
 ## Host composition roots
 
 - `src/NocIfc.Api/Program.cs` registers request-facing feature use cases, middleware, controllers, WebSocket hub, and shared SQLite/provider adapters.
 - `src/NocIfc.Worker/Program.cs` registers the scheduler, background job handlers, integration clients, and queue processors.
+- `src/NocIfc.FiberGateway/FiberGatewayApp.cs` maps the token-protected fiber endpoints onto the SQL Server provider, metadata client, and topology diagnostics. The API registers `FiberGatewayClient` for `IFiberNetworkProvider`, `ISqlServerReadOnlyMetadataClient`, and `ISqlServerFiberTopologyDiagnosticClient`.
 - `src/NocIfc.Webhook/Program.cs` registers signature verification, the bounded webhook queue, persistence, readiness, and restore status.
 
 Each source page under `Documentation/src/` describes its file-level public surface, validation, side effects, errors, persistence/provider interactions, and related tests. The main route/job contracts are in [API](API.md), [Scheduler](SCHEDULER.md), and [Webhook](WEBHOOK.md).

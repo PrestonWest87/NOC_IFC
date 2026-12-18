@@ -12,4 +12,6 @@ Implements `IOperationalIntegrationSettingsStore`. `GetAsync` reads notification
 
 `SaveAsync` initializes `system_config` if missing, then writes only fields named by `ProvidedFields`; explicit null clears an override so the environment fallback is used again. It requires at least one field. Settings update and audit are one transaction. Audit details contain sorted changed field names only, never destination or secret values.
 
+Legacy GIS link JSON and credential JSON remain in separate `system_config` columns for compatibility; the current Application Settings UI no longer uses them. SQL Server connection/password/table mappings are stored by `SqliteFiberNetworkDatabaseSettingsStore` in their own columns. No external SQL Server request occurs in this settings store.
+
 Email recipient validation, Elastic bounds/URL checks, secret-safe request mapping, action authorization, and “reset to environment” behavior are owned by `OperationalIntegrationSettingsCommands`/the API.

@@ -1,6 +1,6 @@
 # Operations and Configuration Quick Reference
 
-This is the fast lookup for the default C# `main` stack. Scheduler definitions live in `src/NocIfc.Application/Features/Settings/SchedulerSettingsCommands.cs` and run in `src/NocIfc.Worker/SchedulerWorker.cs`.
+This is the fast lookup for the default C# `dev` stack. Scheduler definitions live in `src/NocIfc.Application/Features/Settings/SchedulerSettingsCommands.cs` and run in `src/NocIfc.Worker/SchedulerWorker.cs`.
 
 ## Service Commands
 
@@ -14,20 +14,20 @@ docker compose logs -f webhook
 docker compose logs -f web
 docker compose restart api
 docker compose up --build -d --force-recreate web
-curl -fsS http://localhost:8101/health
-curl -fsS http://localhost:8101/ready
+curl -fsS http://localhost:8102/health
+curl -fsS http://localhost:8102/ready
 ```
 
 ## Ports
 
 | Port | Service | Check |
 |---:|---|---|
-| 8100 | C# webhook (container 8100) | `curl http://localhost:8100/health` |
-| 8101 | C# API and WebSocket (container 8101) | `/health`, `/ready`, `/ws?token=...` |
-| 8501 | Production web (container 5173) | Browser or `curl` |
-| 5173 | Vite dev web (container 5173) | Browser when `dev` profile is active |
+| 8099 | C# webhook (container 8100) | `curl http://localhost:8099/health` |
+| 8102 | C# API and WebSocket (container 8101) | `/health`, `/ready`, `/ws?token=...` |
+| 8503 | Production web (container 5173) | Browser or `curl` |
+| 5174 | Vite dev web (container 5173) | Browser when `dev` profile is active |
 
-The default C# `main` Compose project is named `noc_ifc`, uses `./data`, and attaches containers to Docker's built-in `bridge` network without allocating a new subnet. Nginx and Vite route to the API through the `noc-ifc-api` host-gateway alias.
+The default C# `dev` Compose project is named `noc-ifc-dev`, uses `./data-dev`, and attaches containers to Docker's built-in `bridge` network without allocating a new subnet. Nginx and Vite route to the API through the `noc-ifc-dev-api` host-gateway alias.
 
 ## Operational Email
 
@@ -42,6 +42,12 @@ The Morning Report takes `SystemConfig.rolling_summary` (the latest Global Dashb
 Settings > Email Contacts contains separate Fiber company and ONPAGE department directories. Settings > Network Orders & Circuits contains ordered A/Z location, circuit/network-order ID, company, and reciprocal associated-circuit mappings. Users with the matching Settings tab grant can export these directories to CSV; network-order exports include semicolon-separated associated IDs. Selecting a circuit in Operational Email includes its immediate associations only; associations of auto-included circuits are not traversed. Each directory supports CSV imports; merge/update is the default and replace-all mode is explicit. Changes are administrator-only and audited without including row values in audit details.
 
 Fiber Outage ONPAGE adds optional free-text Rcount, Maps URL, and Closest Hand Hole details. Follow-up and resolution messages no longer prompt for current status.
+
+## Fiber Incident Console
+
+The incident page uses `page.fiber-incidents` and separate `fiber.incidents.create`, `fiber.incidents.manage`, `fiber.incidents.communications.send`, and `fiber.incidents.close` action grants. Board summaries refresh every three seconds; company/type configuration, counted staffing groups and milestones, route restoration, timeline, company-group email, close, KMZ download, and retry behavior is documented in the [User Guide](USER_GUIDE.md).
+
+The fiber network database editor is in Administration → ArcGIS integration. Enter the SQL Server name/IP/instance, optional database/port, and read-only SQL login; then add schema/table names, discover columns, and map point/cable fields. All SQL Server traffic comes from the `fiber-gateway` container (`FIBER_GATEWAY_TOKEN` must be set in `.env`); it uses certificate-validated TLS unless **Require TLS** is cleared, and runs only parameterized `SELECT` and metadata queries. It has no write operation.
 
 ## Environment Variables
 
@@ -81,13 +87,15 @@ The WebSocket dashboard broadcaster is independent of the scheduler and broadcas
 
 These persisted controls are managed through Settings.
 
-- Keyword weights: `Keyword.weight`; validated by the keyword routes and applied by `KeywordScorer`.
-- Scoring mode and CIS overrides: `scoring_mode`, criticality/lethality overrides, and risk offsets.
+- Article score: `Article.Score` is the effective 0–100 score; `ScoreBase`, `ManualScoreBoost`, `LegacyScore`, `ScoreStatus`, `ScoreMethodVersion`, and `ScoreDetailsJson` preserve the automated assessment, user boost, provenance, and explanations. Bands are Low 0–39, Watch 40–49, High 50–79, Critical 80–100.
+- Keyword weights: `Keyword.weight`; they contribute to contextual scoring through `KeywordScorer` and do not independently determine article priority.
+- Feed reliability: `FeedSource.ReliabilityTier` is `unknown`, `low`, `medium`, or `high`; unknown is neutral.
+- CIS scoring mode and overrides: `scoring_mode`, criticality/lethality overrides, countermeasures, and risk offsets. Global Risk and Internal Risk expose score, level, status, evidence, components, and adjustments. Unified uses its calculated assessment internally for qualitative posture and narrative validation; the saved brief omits raw component scores, settings, and source-sync details.
 - LLM provider/model/context: `SystemConfig` LLM fields; provider-aware context limits are applied by the C# application/infrastructure services.
 - Notification destinations and Elastic URL/key/TLS/query bounds: Settings > Application Settings; null overrides use the matching environment value.
 - SMTP host, port, credentials, sender, and recipients: `SystemConfig`; the C# email sender delivers messages.
 - SMTP relay settings: `SystemConfig`; the C# email sender reads them for every message.
-- RSS sources: `FeedSource` rows managed from Settings.
+- RSS sources: `FeedSource` rows managed from Settings; latest RSS/CISA/crime poll outcomes are stored in `threat_source_sync_state` and freshness is derived from the scheduled job interval.
 
 ## Safe Database Actions
 

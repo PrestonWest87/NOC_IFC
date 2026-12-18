@@ -102,6 +102,11 @@ const CONUS_STYLE: StyleSpecification = {
   ],
 } as const;
 
+const ROADLESS_CONUS_STYLE: StyleSpecification = {
+  ...CONUS_STYLE,
+  layers: CONUS_STYLE.layers.filter(layer => !layer.id.endsWith("-roads")),
+};
+
 type DeckOverlayProps = Pick<
   MapLibreOverlayProps,
   "layers" | "onClick" | "onHover" | "getTooltip" | "getCursor"
@@ -114,6 +119,12 @@ interface ConusMapProps extends DeckOverlayProps {
   style?: React.CSSProperties;
   /** MapLibre children, such as a `Popup`. */
   children?: React.ReactNode;
+  /** Omit the Arkansas road layers for fiber-only maps; existing callers retain them. */
+  roadless?: boolean;
+  /** Current WGS 84 viewport, emitted on mount and after map movement. */
+  onViewportChange?: (bounds: [number, number, number, number]) => void;
+  /** Current zoom level, emitted on mount and after map movement. */
+  onZoomChange?: (zoom: number) => void;
   /** Draw the shared Tornado/Severe Thunderstorm warning and watch overlay; off where the page draws its own NWS layers. */
   sharedAlerts?: boolean;
 }
@@ -156,6 +167,25 @@ function ResizeMap() {
     observer.observe(map.getContainer());
     return () => observer.disconnect();
   }, [map]);
+  return null;
+}
+
+function ViewportReporter({ onChange, onZoomChange }: {
+  onChange?: ConusMapProps["onViewportChange"];
+  onZoomChange?: ConusMapProps["onZoomChange"];
+}) {
+  const { current: map } = useMap();
+  useEffect(() => {
+    if (!map || (!onChange && !onZoomChange)) return;
+    const report = () => {
+      const bounds = map.getBounds();
+      onChange?.([bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()]);
+      onZoomChange?.(map.getZoom());
+    };
+    report();
+    map.on("moveend", report);
+    return () => { map.off("moveend", report); };
+  }, [map, onChange, onZoomChange]);
   return null;
 }
 
@@ -239,6 +269,9 @@ export function ConusMap({
   focus,
   style,
   children,
+  roadless = false,
+  onViewportChange,
+  onZoomChange,
   sharedAlerts = true,
 }: ConusMapProps) {
   // Radar, warnings, and watches are switched by the enclosing MapContainer's controls.
@@ -279,7 +312,7 @@ export function ConusMap({
     <MapLibreMap
       // One MapLibre instance moves between pages: a removed map stayed in memory (~10 MB each) and the basemap was re-parsed per visit.
       reuseMaps
-      mapStyle={CONUS_STYLE}
+      mapStyle={roadless ? ROADLESS_CONUS_STYLE : CONUS_STYLE}
       maxBounds={CONUS_BOUNDS}
       initialViewState={initialViewState}
       renderWorldCopies={false}
@@ -291,6 +324,7 @@ export function ConusMap({
       <ViewControls view={initialViewState} />
       <FocusCamera focus={focus} />
       <ResizeMap />
+      <ViewportReporter onChange={onViewportChange} onZoomChange={onZoomChange} />
       {weather.radar && <RadarTiles />}
       {children}
     </MapLibreMap>

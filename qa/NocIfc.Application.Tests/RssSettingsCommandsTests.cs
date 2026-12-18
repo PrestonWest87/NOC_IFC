@@ -40,16 +40,28 @@ public sealed class RssSettingsCommandsTests
         Assert.Equal(new (string Word, int? Weight)[] { ("router", 50), ("zero day", 10), ("malware", 90) },
             store.UpsertedKeywords.Select(keyword => (keyword.Word, keyword.Weight)));
 
-        var feeds = await commands.ImportFeedsCsvAsync("url,name\nhttps://feeds.example/rss,\"Example, Inc.\"\nhttps://other.example/rss,\n", CancellationToken.None);
+        var legacyFeeds = await commands.ImportFeedsCsvAsync("url,name\nhttps://legacy.example/rss,Legacy Feed\n", CancellationToken.None);
+        Assert.Equal(1, legacyFeeds.ImportedRows);
+        Assert.Null(Assert.Single(store.UpsertedFeeds).ReliabilityTier);
+
+        var feeds = await commands.ImportFeedsCsvAsync("url,name,reliability_tier\nhttps://feeds.example/rss,\"Example, Inc.\",high\nhttps://other.example/rss,,\n", CancellationToken.None);
         Assert.Equal(2, feeds.ImportedRows);
-        Assert.Equal(new (string? Url, string? Name)[] { ("https://feeds.example/rss", "Example, Inc."), ("https://other.example/rss", "New Feed") },
-            store.UpsertedFeeds.Select(feed => (feed.Url, feed.Name)));
+        Assert.Equal(new (string? Url, string? Name, string? Tier)[]
+            {
+                ("https://legacy.example/rss", "Legacy Feed", null),
+                ("https://feeds.example/rss", "Example, Inc.", "high"),
+                ("https://other.example/rss", "New Feed", null),
+            },
+            store.UpsertedFeeds.Select(feed => (feed.Url, feed.Name, feed.ReliabilityTier)));
 
         var badWeight = await Assert.ThrowsAsync<ArgumentException>(() => commands.ImportKeywordsCsvAsync("word,weight\nrouter,101\n", CancellationToken.None));
         Assert.Contains("row 2", badWeight.Message, StringComparison.Ordinal);
         await Assert.ThrowsAsync<ArgumentException>(() => commands.ImportKeywordsCsvAsync("word\nrouter\nRouter\n", CancellationToken.None));
         await Assert.ThrowsAsync<ArgumentException>(() => commands.ImportKeywordsCsvAsync("weight\n10\n", CancellationToken.None));
         await Assert.ThrowsAsync<ArgumentException>(() => commands.ImportFeedsCsvAsync("url\nftp://feeds.example/rss\n", CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => commands.ImportFeedsCsvAsync(
+            "url,reliability_tier\nhttps://feeds.example/rss,excellent\n", CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => commands.UpdateFeedReliabilityTierAsync(1, "excellent", CancellationToken.None));
         Assert.Equal(3, store.UpsertedKeywords.Count);
     }
 
@@ -90,6 +102,11 @@ public sealed class RssSettingsCommandsTests
 
         public Task<KeywordDirectoryEntry?> UpdateKeywordWeightAsync(int keywordId, int weight, CancellationToken cancellationToken) =>
             Task.FromResult<KeywordDirectoryEntry?>(keywordId == 4 ? new KeywordDirectoryEntry(4, "router", weight) : null);
+
+        public Task<FeedSourceEntry?> UpdateFeedReliabilityTierAsync(int feedId, string reliabilityTier, CancellationToken cancellationToken) =>
+            Task.FromResult<FeedSourceEntry?>(feedId == 1
+                ? new FeedSourceEntry(1, "https://feeds.example/rss", "Example", true, reliabilityTier)
+                : null);
 
         public Task DeleteKeywordAsync(int keywordId, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task DeleteFeedAsync(int feedId, CancellationToken cancellationToken) => Task.CompletedTask;

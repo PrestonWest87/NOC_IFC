@@ -1,6 +1,10 @@
 using System.Text.RegularExpressions;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using NocIfc.Application.Features.Identity;
 using NocIfc.Infrastructure.Persistence.EntityFramework;
+using NocIfc.Infrastructure.Persistence.EntityFramework.Entities;
 using Xunit;
 
 namespace NocIfc.Api.Tests;
@@ -38,9 +42,13 @@ public sealed class PermissionCatalogTests
 
         var mapped = RbacLegacyPermissionMap.Rows.Select(row => row.LegacyKey).ToHashSet(StringComparer.Ordinal);
         var legacyLabels = PermissionCatalog.AllIds
+            .Where(id => PermissionCatalog.AreaFor(id) != "fiber")
             .Select(PermissionCatalog.LabelFor)
             .Where(label => !label.StartsWith("Admin: ", StringComparison.Ordinal) && !label.StartsWith("System: ", StringComparison.Ordinal))
-            .Where(label => label is not ("Action: Send Operational Email" or "Action: Schedule Operational Email" or "Action: Delete Roles"));
+            .Where(label => label is not ("Action: Send Operational Email" or "Action: Schedule Operational Email" or "Action: Delete Roles"
+                or "Action: Manage Report Library" or "Action: View All Shift Log Roles"))
+            // Added after the conversion, granted by GrantRbacFollowUpPermissions instead of the frozen map.
+            .Where(label => !label.StartsWith("Tab: Resource Allocation -> ", StringComparison.Ordinal));
         Assert.All(legacyLabels, label => Assert.Contains(label, mapped));
         Assert.Contains("Resource Management", mapped);
         Assert.Empty(RbacLegacyPermissionMap.RetiredLegacyKeys.Intersect(mapped));
@@ -51,5 +59,53 @@ public sealed class PermissionCatalogTests
     {
         var targets = RbacLegacyPermissionMap.Rows.Where(row => row.LegacyKey == "Operational Email").Select(row => row.PermissionId);
         Assert.Equal(["page.operational-email", "email.operational.send", "email.operational.schedule"], targets);
+    }
+
+    [Fact]
+    public void FiberIncidentPermissionsAreCataloguedButNotGrantedToAnalystOrExistingCustomRoles()
+    {
+        const string pageId = "page.fiber-incidents";
+        string[] actionIds =
+        [
+            "fiber.incidents.create",
+            "fiber.incidents.manage",
+            "fiber.incidents.close",
+            "fiber.incidents.communications.send",
+        ];
+
+        Assert.Contains(pageId, PermissionCatalog.PageIds);
+        Assert.Equal("Fiber Incident Console", PermissionCatalog.LabelFor(pageId));
+        Assert.Equal("/fiber-incidents", PermissionCatalog.RouteForPage(pageId));
+        Assert.Equal("fiber.admin", PermissionCatalog.AdminPermissionFor("fiber"));
+        Assert.True(PermissionCatalog.IsElevated("fiber.admin"));
+        foreach (var actionId in actionIds)
+        {
+            Assert.True(PermissionCatalog.ContainsId(actionId));
+            Assert.Equal("fiber", PermissionCatalog.AreaFor(actionId));
+        }
+
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        var options = new DbContextOptionsBuilder<NocIfcDbContext>().UseSqlite(connection).Options;
+        using var context = new NocIfcDbContext(options);
+        context.Database.EnsureCreated();
+        var customRole = new Role { Name = "custom-operator" };
+        context.Roles.Add(customRole);
+        context.SaveChanges();
+        context.RolePermissions.Add(new RolePermission { RoleId = customRole.Id, PermissionId = "resources.manage" });
+        context.SaveChanges();
+
+        DatabaseSeeder.Seed(context, new SeedOptions(null, null, false), NullLogger.Instance);
+
+        var analyst = context.Roles.Single(role => role.Name == "analyst");
+        var custom = context.Roles.Single(role => role.Name == "custom-operator");
+        var fiberPermissions = actionIds.Append(pageId).ToArray();
+        var analystGrants = context.RolePermissions.Where(grant => grant.RoleId == analyst.Id)
+            .Select(grant => grant.PermissionId).ToArray();
+        var customGrants = context.RolePermissions.Where(grant => grant.RoleId == custom.Id)
+            .Select(grant => grant.PermissionId).ToArray();
+        Assert.Empty(analystGrants.Intersect(fiberPermissions));
+        Assert.Contains("resources.manage", customGrants);
+        Assert.Empty(customGrants.Intersect(fiberPermissions));
     }
 }

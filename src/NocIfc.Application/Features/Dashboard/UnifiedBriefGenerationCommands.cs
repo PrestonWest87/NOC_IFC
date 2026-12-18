@@ -5,6 +5,7 @@ using NocIfc.Application.Abstractions.Llm;
 using NocIfc.Application.Abstractions.Settings;
 using NocIfc.Application.Features.Settings;
 using NocIfc.Application.Features.Threat;
+using NocIfc.Domain.Dashboard;
 
 namespace NocIfc.Application.Features.Dashboard;
 
@@ -53,6 +54,10 @@ public sealed class UnifiedBriefGenerationCommands(
         var now = DateTime.UtcNow;
         var global = await executiveIntel.GetAsync(cancellationToken);
         var internalSnapshot = await internalRisk.GetLatestAsync(cancellationToken);
+        var internalAssessment = internalSnapshot?.Assessment ?? new CisRiskAssessment(
+            CisRiskAssessmentScopes.Internal, null, null, CisRiskAssessmentStatuses.Unavailable,
+            internalSnapshot?.Timestamp ?? now, [], [], []);
+        var unifiedAssessment = CreateUnifiedAssessment(global.OverallAssessment, internalAssessment, now);
         var cves = await cisaKev.GetRecentAsync(200, 1, cancellationToken);
         var hazards = (await dashboard.GetHazardsAsync(30, cancellationToken))
             .Where(hazard => hazard.UpdatedAt >= now.AddHours(-24))
@@ -95,8 +100,9 @@ public sealed class UnifiedBriefGenerationCommands(
         var internalData = FormatInternalExposure(internalSnapshot?.HardwareData, internalSnapshot?.SoftwareData);
         var compiledIntel = $"""
             === MACRO THREAT POSTURE ===
-            Global OSINT Risk Level: {global.UnifiedRisk}
-            Internal Exposure Level: {internalSnapshot?.RiskLevel ?? "NONE"}
+            Unified risk posture: {ThreatLevelLabel(unifiedAssessment.Level)}
+            Global OSINT Risk Level: {ThreatLevelLabel(global.OverallAssessment.Level)}
+            Internal Exposure Level: {ThreatLevelLabel(internalAssessment.Level)}
 
             === DEEP CYBER OSINT DIGEST (Includes KEVs & Cloud Outages) ===
             {cyberDigest}
@@ -123,6 +129,7 @@ public sealed class UnifiedBriefGenerationCommands(
             3. THREAT LEVEL TERMINOLOGY: Use Low, Guarded, Elevated, High, or Severe. Do NOT use colors to describe threat levels.
             4. EXPAND THE NARRATIVE: Synthesize and group similar threats; explain relevance to continuity, personnel safety, or infrastructure.
             5. WORDING PRECISION — INTERNAL CYBER RISK: Use "continued attention" rather than "immediate attention".
+            6. RISK POSTURE: Use only the qualitative posture labels supplied in the macro summary. Do not generate numeric scores, CIS components, applied scoring settings, or source synchronization diagnostics.
 
             REQUIRED STRUCTURE:
             ## Executive OSINT Summary (BLUF)
@@ -149,6 +156,10 @@ public sealed class UnifiedBriefGenerationCommands(
             || final.Contains("Brief generation failed", StringComparison.Ordinal))
         {
             return Fail("Brief generation failed.");
+        }
+        if (CisRiskAssessmentFormatter.HasConflictingLevelClaim(final, unifiedAssessment))
+        {
+            return Fail("Unified brief narrative conflicted with the calculated CIS assessment.");
         }
 
         var brief = $"""
@@ -211,10 +222,13 @@ public sealed class UnifiedBriefGenerationCommands(
                 0.1,
                 maxTokens,
                 cancellationToken);
-            if (!string.IsNullOrWhiteSpace(response) && !response.Contains("[WARN]", StringComparison.Ordinal))
+            if (string.IsNullOrWhiteSpace(response)
+                || response.Contains("[WARN]", StringComparison.Ordinal)
+                || DashboardQueries.IsInternalRiskBriefFailureNotice(response))
             {
-                summaries.Add(response.Trim());
+                return "[WARN] A map batch failed; the summary is incomplete.";
             }
+            summaries.Add(response.Trim());
         }
 
         if (summaries.Count == 0) return "[WARN] AI batch processing produced no usable summaries.";
@@ -225,6 +239,52 @@ public sealed class UnifiedBriefGenerationCommands(
             0.2,
             maxTokens,
             cancellationToken);
+    }
+
+    private static string ThreatLevelLabel(string? level) => level?.ToUpperInvariant() switch
+    {
+        "GREEN" => "Low",
+        "BLUE" => "Guarded",
+        "YELLOW" => "Elevated",
+        "ORANGE" => "High",
+        "RED" => "Severe",
+        _ => "Unavailable",
+    };
+
+    private static CisRiskAssessment CreateUnifiedAssessment(
+        CisRiskAssessment global,
+        CisRiskAssessment internalAssessment,
+        DateTime nowUtc)
+    {
+        var available = new[] { global, internalAssessment }
+            .Where(assessment => assessment.Status != CisRiskAssessmentStatuses.Unavailable && assessment.Score is not null)
+            .ToArray();
+        var status = available.Length == 0
+            ? CisRiskAssessmentStatuses.Unavailable
+            : available.Length < 2 || available.Any(assessment => assessment.Status != CisRiskAssessmentStatuses.Complete)
+                ? CisRiskAssessmentStatuses.Partial
+                : CisRiskAssessmentStatuses.Complete;
+        int? score = available.Length == 0 ? null : available.Max(assessment => assessment.Score);
+        var level = score is { } value ? CisRiskLevelMapper.FromScore(value) : null;
+        IReadOnlyList<CisRiskComponent> internalComponents = internalAssessment.Components.Count == 0
+            ? [new CisRiskComponent("internal", null, null, Score: internalAssessment.Score,
+                Level: internalAssessment.Level, Status: internalAssessment.Status)]
+            : internalAssessment.Components;
+        var components = global.Components.Select(component => component with { Name = $"global_{component.Name}" })
+            .Append(new CisRiskComponent("global", null, null, Score: global.Score, Level: global.Level, Status: global.Status))
+            .Concat(internalComponents)
+            .ToArray();
+        return new CisRiskAssessment(
+            CisRiskAssessmentScopes.Unified,
+            score,
+            level,
+            status,
+            nowUtc,
+            global.Evidence.Concat(internalAssessment.Evidence)
+                .GroupBy(evidence => (evidence.Kind, evidence.Reference))
+                .Select(group => group.First()).Take(10).ToArray(),
+            components,
+            global.Adjustments.Concat(internalAssessment.Adjustments).ToArray());
     }
 
     private async Task<LlmProviderSettings> GetLlmSettingsAsync(

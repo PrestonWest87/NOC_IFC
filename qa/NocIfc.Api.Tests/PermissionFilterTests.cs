@@ -153,29 +153,6 @@ public sealed class PermissionFilterTests
     }
 
     [Fact]
-    public async Task SharedWeatherWarningLayerAllowsEveryMapPageAndDeniesOthers()
-    {
-        var filters = typeof(MapWeatherAlertsController).GetCustomAttributes(inherit: true)
-            .OfType<IAuthorizationFilter>()
-            .ToArray();
-        var mapPages = new[] { "Threat Telemetry", "Regional Grid", "AIOps RCA", "Resource Allocation", "Settings & Admin" };
-        foreach (var page in mapPages)
-        {
-            var context = await AuthenticatedContext(TestIdentity.User(8, "operator", "analyst", [page], [], []));
-            var authorization = new AuthorizationFilterContext(
-                new ActionContext(context, new RouteData(), new ActionDescriptor()), []);
-            foreach (var filter in filters) filter.OnAuthorization(authorization);
-            Assert.Null(authorization.Result);
-        }
-
-        var deniedContext = await AuthenticatedContext(TestIdentity.User(8, "operator", "analyst", ["Shift Logbook"], [], []));
-        var denied = new AuthorizationFilterContext(
-            new ActionContext(deniedContext, new RouteData(), new ActionDescriptor()), []);
-        foreach (var filter in filters) filter.OnAuthorization(denied);
-        Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>(denied.Result).StatusCode);
-    }
-
-    [Fact]
     public async Task AreaPermissionFilterNamesIdAndLabelInStructured403()
     {
         var context = await AuthenticatedContext(TestIdentity.User(8, "manager", "analyst", [], ["identity.roles.manage"], []));
@@ -191,6 +168,29 @@ public sealed class PermissionFilterTests
         Assert.Equal("action", detail.GetProperty("scope").GetString());
         Assert.Equal("backup.manage", detail.GetProperty("permission").GetString());
         Assert.Equal("Admin: Backup & Restore", detail.GetProperty("label").GetString());
+    }
+
+    [Fact]
+    public async Task SharedWeatherWarningLayerAllowsEveryMapPageAndDeniesOthers()
+    {
+        var filters = typeof(MapWeatherAlertsController).GetCustomAttributes(inherit: true)
+            .OfType<IAuthorizationFilter>()
+            .ToArray();
+        var mapPages = new[] { "page.threat-telemetry", "page.regional-grid", "page.aiops-rca", "page.resources", "page.admin" };
+        foreach (var page in mapPages)
+        {
+            var context = await AuthenticatedContext(TestIdentity.User(8, "operator", "analyst", [page], [], []));
+            var authorization = new AuthorizationFilterContext(
+                new ActionContext(context, new RouteData(), new ActionDescriptor()), []);
+            foreach (var filter in filters) filter.OnAuthorization(authorization);
+            Assert.Null(authorization.Result);
+        }
+
+        var deniedContext = await AuthenticatedContext(TestIdentity.User(8, "operator", "analyst", ["page.shift-logbook"], [], []));
+        var denied = new AuthorizationFilterContext(
+            new ActionContext(deniedContext, new RouteData(), new ActionDescriptor()), []);
+        foreach (var filter in filters) filter.OnAuthorization(denied);
+        Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>(denied.Result).StatusCode);
     }
 
     [Fact]

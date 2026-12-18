@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Microsoft.Extensions.DependencyInjection;
 using NocIfc.Application.Abstractions.BackupRestore;
 using NocIfc.Application.Features.Dashboard;
+using NocIfc.Application.Features.FiberIncidents;
 using NocIfc.Application.Features.Resources;
 
 namespace NocIfc.Api.Services;
@@ -9,7 +10,7 @@ namespace NocIfc.Api.Services;
 public sealed class DashboardBriefGenerationState(
     IServiceScopeFactory scopeFactory,
     IRestoreMaintenanceControl restoreControl,
-    ILogger<DashboardBriefGenerationState> logger)
+    ILogger<DashboardBriefGenerationState> logger) : IFiberIncidentBriefGenerationTrigger
 {
     private readonly ConcurrentDictionary<Guid, BriefGenerationProgress> _progress = new();
 
@@ -21,10 +22,12 @@ public sealed class DashboardBriefGenerationState(
 
     public Guid StartReadiness() => Start(BriefKind.Readiness);
 
+    public Guid StartFiberIncident(int incidentId) => Start(BriefKind.FiberIncident, incidentId);
+
     public BriefGenerationProgress? GetProgress(Guid id) =>
         _progress.TryGetValue(id, out var progress) ? progress : null;
 
-    private Guid Start(BriefKind kind)
+    private Guid Start(BriefKind kind, int incidentId = 0)
     {
         var id = Guid.NewGuid();
         _progress[id] = new BriefGenerationProgress("starting", "Starting generation...", 0, 0, 0, null);
@@ -34,11 +37,11 @@ public sealed class DashboardBriefGenerationState(
                 "error", "A database restore is in progress.", 0, 0, 0, "A database restore is in progress.");
             return id;
         }
-        _ = Task.Run(() => RunAsync(id, kind));
+        _ = Task.Run(() => RunAsync(id, kind, incidentId));
         return id;
     }
 
-    private async Task RunAsync(Guid id, BriefKind kind)
+    private async Task RunAsync(Guid id, BriefKind kind, int incidentId)
     {
         try
         {
@@ -54,6 +57,8 @@ public sealed class DashboardBriefGenerationState(
                     .GenerateAsync(progress => _progress[id] = progress, CancellationToken.None),
                 BriefKind.Readiness => await commands.GetRequiredService<ReadinessBriefCommands>()
                     .GenerateAsync(progress => _progress[id] = progress, CancellationToken.None),
+                BriefKind.FiberIncident => await commands.GetRequiredService<FiberIncidentBriefCommands>()
+                    .GenerateAsync(incidentId, progress => _progress[id] = progress, CancellationToken.None),
                 _ => throw new InvalidOperationException("Unsupported dashboard brief kind."),
             };
             if (!result.Success)
@@ -81,5 +86,6 @@ public sealed class DashboardBriefGenerationState(
         Global,
         Internal,
         Readiness,
+        FiberIncident,
     }
 }

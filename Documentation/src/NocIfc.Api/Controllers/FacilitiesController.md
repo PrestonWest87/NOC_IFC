@@ -6,7 +6,7 @@
 
 ### `FacilitiesController` — `/api/v1/settings`
 
-Class requires Settings & Admin page. `GET /facilities` additionally requires `tab.admin.facilities`; it passes the authenticated user to `FacilityDirectoryCommands.GetLocationsAsync`, which filters sites by the user's allowed site types, then maps to `MonitoredLocationResponse`.
+Class requires Settings & Admin page. `GET /facilities` additionally requires `tab.admin.facilities` or `resources.settings.manage` (Administration -> Resource Allocation picks the home base from it); it passes the authenticated user to `FacilityDirectoryCommands.GetLocationsAsync`, which filters sites by the user's allowed site types, then maps to `MonitoredLocationResponse`.
 
 ### `FacilitiesAdminController` — `/api/v1/admin`
 

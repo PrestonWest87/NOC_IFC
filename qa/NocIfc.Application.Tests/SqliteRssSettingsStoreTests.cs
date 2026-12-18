@@ -19,7 +19,10 @@ public sealed class SqliteRssSettingsStoreTests
                 await using var setup = connection.CreateCommand();
                 setup.CommandText = """
                     CREATE TABLE keywords (id INTEGER PRIMARY KEY, word TEXT UNIQUE, weight INTEGER);
-                    CREATE TABLE feed_sources (id INTEGER PRIMARY KEY, url TEXT UNIQUE, name TEXT, is_active INTEGER);
+                    CREATE TABLE feed_sources (
+                        id INTEGER PRIMARY KEY, url TEXT UNIQUE, name TEXT, is_active INTEGER,
+                        reliability_tier TEXT NOT NULL DEFAULT 'unknown'
+                    );
                     """;
                 await setup.ExecuteNonQueryAsync();
             }
@@ -37,6 +40,9 @@ public sealed class SqliteRssSettingsStoreTests
             Assert.Equal("router", initial.Keywords[0].Word);
             Assert.Single(initial.Feeds);
             Assert.Equal("Example", initial.Feeds[0].Name);
+            Assert.Equal("unknown", initial.Feeds[0].ReliabilityTier);
+            var tierUpdated = await store.UpdateFeedReliabilityTierAsync(initial.Feeds[0].Id, "high", CancellationToken.None);
+            Assert.Equal("high", tierUpdated?.ReliabilityTier);
             var updated = await store.UpdateKeywordWeightAsync(initial.Keywords[0].Id, 70, CancellationToken.None);
             Assert.Equal((int?)70, updated?.Weight);
             Assert.Null(await store.UpdateKeywordWeightAsync(999, 20, CancellationToken.None));
@@ -50,12 +56,15 @@ public sealed class SqliteRssSettingsStoreTests
 
             // CSV import upserts: existing words get the new weight, existing URLs the new name.
             Assert.Equal(1, await store.UpsertKeywordsAsync([new(0, "router", 15), new(0, "ransomware", 80)], CancellationToken.None));
-            Assert.Equal(1, await store.UpsertFeedsAsync([new(0, "https://feeds.example/rss", "First", true)], CancellationToken.None));
+            Assert.Equal(1, await store.UpsertFeedsAsync([new(0, "https://feeds.example/rss", "First", true, "high")], CancellationToken.None));
             Assert.Equal(0, await store.UpsertFeedsAsync([new(0, "https://feeds.example/rss", "Renamed", true)], CancellationToken.None));
             var upserted = await store.GetCatalogAsync(CancellationToken.None);
             Assert.Equal(new (string, int?)[] { ("ransomware", 80), ("router", 15) },
                 upserted.Keywords.Select(keyword => (keyword.Word, keyword.Weight)).OrderBy(pair => pair.Item1));
             Assert.Equal("Renamed", Assert.Single(upserted.Feeds).Name);
+            Assert.Equal("high", Assert.Single(upserted.Feeds).ReliabilityTier);
+            await store.UpsertFeedsAsync([new(0, "https://feeds.example/rss", "Renamed", true, "unknown")], CancellationToken.None);
+            Assert.Equal("unknown", (await store.GetCatalogAsync(CancellationToken.None)).Feeds.Single().ReliabilityTier);
         }
         finally
         {

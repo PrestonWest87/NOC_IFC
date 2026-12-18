@@ -33,7 +33,7 @@ function useDelete(type: "equipment" | "personnel") {
 }
 
 /** Search box, filter selects, count, and the add button above a records table. */
-function Toolbar({ search, onSearch, placeholder, filters, shown, total, noun, onAdd }: {
+export function Toolbar({ search, onSearch, placeholder, filters, shown, total, noun, onAdd }: {
   search: string; onSearch: (value: string) => void; placeholder: string; filters: ReactNode;
   shown: number; total: number; noun: string; onAdd?: () => void;
 }) {
@@ -52,7 +52,7 @@ function Toolbar({ search, onSearch, placeholder, filters, shown, total, noun, o
   );
 }
 
-function FilterSelect({ label, all, value, options, onChange }: { label: string; all: string; value: string; options: Record<string, string>; onChange: (value: string) => void }) {
+export function FilterSelect({ label, all, value, options, onChange }: { label: string; all: string; value: string; options: Record<string, string>; onChange: (value: string) => void }) {
   return (
     <Select aria-label={label} value={value} onChange={event => onChange(event.target.value)} className="w-auto min-w-36">
       <option value="">{all}</option>
@@ -76,7 +76,7 @@ const updated = (at: string, by: string | null) => (
   <span className="text-[11px] text-fg-muted">{formatInChicago(at)}{by && <><br />{by}</>}</span>
 );
 
-function RowActions({ name, onEdit, onDelete, deleting, deleteNote }: { name: string; onEdit: () => void; onDelete: () => void; deleting: boolean; deleteNote?: string }) {
+export function RowActions({ name, onEdit, onDelete, deleting, deleteNote }: { name: string; onEdit: () => void; onDelete: () => void; deleting: boolean; deleteNote?: string }) {
   return (
     <div className="flex justify-end gap-1">
       <Button size="icon-sm" variant="ghost" icon={Pencil} aria-label={`Edit ${name}`} onClick={onEdit} />

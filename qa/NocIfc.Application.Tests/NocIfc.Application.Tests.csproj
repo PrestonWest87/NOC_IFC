@@ -10,5 +10,6 @@
     <ProjectReference Include="../../src/NocIfc.Application/NocIfc.Application.csproj" />
     <ProjectReference Include="../../src/NocIfc.Domain/NocIfc.Domain.csproj" />
     <ProjectReference Include="../../src/NocIfc.Infrastructure/NocIfc.Infrastructure.csproj" />
+    <ProjectReference Include="../../src/NocIfc.FiberGateway/NocIfc.FiberGateway.csproj" />
   </ItemGroup>
 </Project>

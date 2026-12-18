@@ -4,10 +4,12 @@
 
 ## Feed insert and IOC atomicity
 
-Implements `IRssIngestionStore`. `GetRecentLinksAsync` returns non-null article links since a cutoff for the ingestion command's exact-link prefilter. `InsertArticlesAsync` runs candidate inserts and IOC inserts in one transaction. Articles use `INSERT OR IGNORE`; accepted rows receive one shared ingestion timestamp, null full content, unpinned state, and enrichment status `pending` for score>=40 or `enriched` below that threshold. For each newly inserted row, its extracted IOCs are inserted with the same timestamp; duplicate-link rows do not create orphan IOC rows.
+Implements `IRssIngestionStore` and `IArticleRescoreStore`. `GetRecentLinksAsync` returns non-null links since a cutoff for the ingestion command's exact-link prefilter. `InsertArticlesAsync` runs article and IOC inserts in one transaction, persists score base/effective value, status/version/time and bounded explanation, and uses `INSERT OR IGNORE` for unique links. Duplicate-link candidates do not create IOC rows. Accepted scoring failures remain as unscored articles rather than being dropped.
 
-## Bounded recent deduplication
+## Non-destructive event grouping
 
-`DeduplicateRecentArticlesAsync` loads headers from the supplied publication cutoff and first marks repeated exact links as duplicates, retaining the earliest ID. Remaining rows are bucketed by URL authority (or source fallback), publication hour, and title-length band. Within buckets it compares normalized lowercase titles using a longest-common-subsequence ratio; ratio >85 removes the later row. It performs at most 2,000 fuzzy comparisons per call. Titles longer than 128 characters are only considered duplicates if exactly equal. The source `shortcut:` comment records the comparison bound and when indexed matching is warranted.
+`AssignStoryGroupsAsync` loads recent, undated, or pinned article headers, joins shared CVEs across categories, and otherwise joins same-category titles within 24 hours at a normalized LCS ratio of at least 90. Titles over 128 characters require equality; fuzzy comparisons are capped at 2,000 per call. It stores a stable lowercase SHA-256 group ID and never deletes articles or IOCs. Title-only IDs include the earliest publication date so repeated events with the same title on different days do not collide. Score eligibility and source freshness are handled by the application queries.
 
-The comparison cap stops later buckets when reached; it does not scan all possible pairs. Deletes are committed in chunks of at most 500 IDs in one transaction. IOC cleanup for any orphans is also run by scheduled database maintenance. Scoring/categorization/IOC extraction and feed-level error handling are in `RssFeedFetchCommands`.
+## Historical rescore persistence
+
+The `IArticleRescoreStore` methods read unversioned/version-old rows in ID order with a maximum batch of 100. `ApplyRescoreBatchAsync` validates each update and commits its derived score fields in one transaction; it does not rewrite source/content, publication date, category, keywords, pins, boosts, or story groups.

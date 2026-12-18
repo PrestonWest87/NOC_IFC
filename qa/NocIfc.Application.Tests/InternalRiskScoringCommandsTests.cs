@@ -85,6 +85,87 @@ public sealed class InternalRiskScoringCommandsTests
         Assert.Equal("ORANGE", hybrid.RiskLevel);
     }
 
+    [Fact]
+    public void InternalScoringPolicyMatchesEveryAssetAndEventThresholdReferenceCase()
+    {
+        foreach (var scenario in ArticleScoringReferenceCases.CisComponents.Where(item => item.Scope == "internal"))
+        {
+            if (scenario.TotalAssets > 0)
+            {
+                Assert.Equal(scenario.ExpectedCriticality,
+                    InternalRiskCisScoringPolicy.CalculateCriticality(scenario.TotalAssets, scenario.MatchedAssets));
+            }
+            if (scenario.InventoryAvailable)
+            {
+                Assert.Equal(scenario.ExpectedLethality,
+                    InternalRiskCisScoringPolicy.CalculateLethality(
+                        scenario.CriticalAssetEventGroups, scenario.TotalAssetEventGroups));
+            }
+        }
+    }
+
+    [Fact]
+    public async Task RequiresExactInventoryVersionAndCountsGroupedMatchesOnce()
+    {
+        var inventory = new InternalRiskAssetInventory(
+            [new InternalRiskHardwareAsset("192.0.2.5", "Firewall", "PAN-OS", "PAN-OS", "Palo Alto", "11.0")], []);
+        var store = new StubInternalRiskStore(inventory);
+        var uncertainWrongVersion = Article(1, "PAN-OS 10.0 vulnerability", "Remote code execution exploit", 90) with
+        {
+            ScoreAssessment = new ArticleScoreAssessment(90, 0, null, ArticleScoreBands.Critical,
+                ArticleScoreStatuses.Uncertain, ArticleScoreConfidenceLevels.Low, "medium", 2,
+                DateTime.UtcNow, [], ["one.example"]),
+        };
+        var wrongVersion = await CreateCommand(store,
+            new StubArticleStore([uncertainWrongVersion]), [], AutoSettings())
+            .GenerateAndSaveAsync(CancellationToken.None);
+        Assert.Equal(0, wrongVersion.TotalOsintHits);
+        Assert.Equal(1, wrongVersion.AutoCriticality);
+        Assert.Equal(-4, wrongVersion.Score);
+
+        var wrongKevVersion = new CisaKevEntry(8, "CVE-2026-7008", "Palo Alto Networks", "Palo Alto PAN-OS 10.0",
+            "Remote code execution vulnerability", DateTime.UtcNow, "", null, null);
+        var kevMismatch = await CreateCommand(store, new StubArticleStore([]), [wrongKevVersion], AutoSettings())
+            .GenerateAndSaveAsync(CancellationToken.None);
+        Assert.Equal(0, kevMismatch.CriticalOsintHits);
+
+        var exactUncertain = Article(2, "PAN-OS 11.0 vulnerability", "Remote code execution exploit", 60) with
+        {
+            ScoreAssessment = new ArticleScoreAssessment(60, 0, null, ArticleScoreBands.High,
+                ArticleScoreStatuses.Uncertain, ArticleScoreConfidenceLevels.Low, "medium", 2,
+                DateTime.UtcNow, [], ["one.example"]),
+        };
+        var exact = await CreateCommand(store, new StubArticleStore([exactUncertain]), [], AutoSettings())
+            .GenerateAndSaveAsync(CancellationToken.None);
+        Assert.Equal(1, exact.TotalOsintHits);
+
+        var first = Article(3, "PAN-OS 11.0 vulnerability", "Remote code execution exploit", 60) with { StoryGroup = "same-event" };
+        var second = Article(4, "Palo Alto PAN-OS 11.0 vulnerability", "Remote code execution exploit", 85) with { StoryGroup = "same-event" };
+        var grouped = await CreateCommand(store, new StubArticleStore([first, second]), [], AutoSettings())
+            .GenerateAndSaveAsync(CancellationToken.None);
+        Assert.Equal(1, grouped.TotalOsintHits);
+        Assert.Equal(1, grouped.CriticalOsintHits);
+        Assert.Equal(3, grouped.AutoLethality);
+        Assert.Equal(CisRiskAssessmentScopes.Internal, grouped.Assessment.Scope);
+        Assert.Equal(CisRiskAssessmentStatuses.Partial, grouped.Assessment.Status);
+        Assert.InRange(grouped.ScoringDetailsJson.Length, 1, 16_384);
+        Assert.Equal(grouped.Assessment.Score, store.SavedSnapshot?.Assessment?.Score);
+    }
+
+    [Fact]
+    public async Task EmptyInventoryIsUnavailableInsteadOfScoredAsZeroExposure()
+    {
+        var result = await CreateCommand(
+            new StubInternalRiskStore(new InternalRiskAssetInventory([], [])),
+            new StubArticleStore([]), [], AutoSettings()).GenerateAndSaveAsync(CancellationToken.None);
+
+        Assert.Null(result.Score);
+        Assert.Null(result.RiskLevel);
+        Assert.Equal(CisRiskAssessmentStatuses.Unavailable, result.Assessment.Status);
+        Assert.Null(result.Assessment.Score);
+        Assert.Null(result.Assessment.Level);
+    }
+
     private static InternalRiskScoringCommands CreateCommand(
         StubInternalRiskStore store,
         StubArticleStore articles,
@@ -97,7 +178,9 @@ public sealed class InternalRiskScoringCommandsTests
 
     private static ThreatArticle Article(int id, string title, string summary, int score) => new(
         id, title, $"https://example.test/{id}", summary, DateTime.UtcNow, "Threat Feed", score,
-        "Cyber: Malware & Threats", [], false, null, null, null, false, DateTime.UtcNow, null, null, null, null);
+        "Cyber: Malware & Threats", [], false, null, null, null, false, DateTime.UtcNow, null, null, null, null,
+        new ArticleScoreAssessment(score, 0, null, ArticleScoreBands.FromScore(score), ArticleScoreStatuses.Scored,
+            ArticleScoreConfidenceLevels.High, "medium", 2, DateTime.UtcNow, [], ["example.test"]));
 
     private sealed class StubInternalRiskStore(InternalRiskAssetInventory inventory) : IInternalRiskStore
     {

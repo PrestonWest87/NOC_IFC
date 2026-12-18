@@ -5,7 +5,8 @@ public sealed record AuthenticatedUser(
     string Username,
     IReadOnlyList<string> Roles,
     EffectiveAccess Access,
-    string AccountType = "individual")
+    string AccountType = "individual",
+    bool IsShadow = false)
 {
     public bool IsAdministrator => Access.IsAdministrator;
 }

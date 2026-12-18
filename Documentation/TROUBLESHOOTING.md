@@ -9,8 +9,8 @@ docker compose ps
 docker compose logs --tail=200 api
 docker compose logs --tail=200 worker
 docker compose logs --tail=200 webhook
-curl -i http://localhost:8101/health
-curl -i http://localhost:8101/ready
+curl -i http://localhost:8102/health
+curl -i http://localhost:8102/ready
 docker compose stats --no-stream
 ```
 
@@ -25,7 +25,7 @@ docker compose up --build -d --force-recreate web
 For a port conflict:
 
 ```bash
-ss -ltnp | grep -E ':8100|:8101|:8501|:5173'
+ss -ltnp | grep -E ':8099|:8102|:8503|:5174'
 docker compose down
 docker compose up -d
 ```
@@ -39,7 +39,7 @@ docker compose up -d
 5. Confirm the worker can open the database volume and that SQLite is not locked.
 6. Check whether the feed is returning valid RSS/Atom rather than an HTML block page.
 
-The RSS path downloads in chunks of five, scores title and summary text, and skips links seen in the last seven days. A feed can be reachable while producing zero new records because all links are duplicates.
+The RSS path downloads in chunks of five, scores bounded title/summary text contextually, and skips links seen in the last seven days. Successful empty polls and failures are recorded separately from API/Worker health. A feed can be reachable while producing zero new records because all links are duplicates.
 
 ## Perimeter Crime Fetch Fails or Adds No Incidents
 
@@ -57,9 +57,9 @@ Use `POST /api/v1/hunting/sync-elastic-cache?hours_back=24` from the Threat Hunt
 
 ## Scores Are Zero or Unexpected
 
-Check keyword rows and weights in Keyword Analysis/Settings. Keyword changes are persisted in `Keyword.weight` and affect new ingestion; the C# runtime does not recalculate historical article scores at startup. The removed Python startup-rescore setting is not available on the C# runtime.
+Open the article's Unscored or score-assessment details first. `unscored` means usable title/summary evidence was unavailable or scoring failed; `uncertain` means relevance/evidence was insufficient for a confident independent risk contribution. Check the article text, source tier, and per-source freshness shown in Global assessment evidence. Keyword weights are one contextual input, not the complete score. Keyword changes affect new assessments; they do not recalculate history at startup.
 
-Inspect keyword-scorer logs and verify configured keyword weights. The scorer now uses keyword weights only; existing databases may retain legacy feedback values, but they are no longer read or updated.
+Historical `legacy_score` is retained for comparison and is not treated as an automated score or known boost. To re-assess retained rows, use the offline Migrator rescore command with a verified backup and all writers stopped; the dry run reports pending/legacy/unscored rows. A nonzero apply result with `UnscoredCount` or `RemainingCount` means rows can be retried after their inputs or failure are corrected. Existing databases may retain legacy feedback values, but they are no longer read or updated.
 
 ## Worker Repeatedly Restarts or Jobs Do Not Run
 
@@ -90,11 +90,20 @@ The server broadcasts every 10 seconds only when clients are connected. Client-t
 ## SolarWinds Webhook Failures
 
 ```bash
-curl -i http://localhost:8100/health
+curl -i http://localhost:8099/health
 docker compose logs --tail=300 webhook
 ```
 
 Check port/firewall routing, JSON content type, body size, HMAC secret/header names, timestamp skew, and whether `ALLOW_UNSIGNED_WEBHOOKS` matches the migration state. The listener accepts the request before background processing completes; a successful HTTP response does not prove that persistence or correlation succeeded. Search subsequent webhook logs for extraction, classification, and database errors.
+
+## Fiber Map, Route Tracing, or ArcGIS Integration Says Gateway Unavailable
+
+All fiber SQL Server traffic goes through the `fiber-gateway` container, which shares the API container's network and listens on `127.0.0.1:8103`.
+
+- `GATEWAY_UNAVAILABLE` in Administration → ArcGIS integration, or `fiber_gateway_*` codes on the fiber map and route checks, mean the gateway did not answer; a SQL Server problem shows its own status (for example `AUTHENTICATION_FAILED`).
+- `fiber_gateway_not_configured` or `fiber_gateway_unauthorized`: set the same `FIBER_GATEWAY_TOKEN` for both services in `.env`, then `docker compose up -d api fiber-gateway`.
+- `fiber_gateway_unavailable`: check `docker compose ps fiber-gateway` and `docker compose logs fiber-gateway`. After `docker compose restart api` the gateway logs "No network interface is up", exits, and restarts within about 5 seconds. When the API container is recreated instead (`docker compose up --build -d api` without naming the gateway), Docker cannot restart the gateway, because its network belonged to the removed container; `docker compose ps -a` shows it exited, and `docker compose up -d fiber-gateway` brings it back. A full `docker compose up --build -d` recreates both.
+- `fiber_gateway_timeout`: the SQL Server answered too slowly for the API's 90-second limit; check SQL Server load and the gateway log.
 
 ## No Emails, Tickets, or On-Page Alerts
 

@@ -631,8 +631,7 @@ function Composer({ template: selectedTemplate, templates, catalog, onSelectTemp
 
             {modes.length === 0 ? <Notice>Your roles can view Operational Email but cannot send or schedule messages.</Notice> : (
               <Button variant="primary" icon={delivery.mode === "send" ? Send : CalendarClock} loading={busy}
-                disabled={delivery.mode === "send" && !email}
-                title={delivery.mode === "send" && !email ? EMAIL_OFF : undefined} onClick={submit}>
+                disabled={delivery.mode === "send" && !email} title={delivery.mode === "send" && !email ? EMAIL_OFF : undefined} onClick={submit}>
                 {sendMutation.isPending ? "Sending…" : scheduleMutation.isPending ? "Scheduling…" : delivery.mode === "send" ? "Send email" : "Save schedule"}
               </Button>
             )}

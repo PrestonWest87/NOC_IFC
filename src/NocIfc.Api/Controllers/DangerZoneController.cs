@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using NocIfc.Api.Services;
 using NocIfc.Api.Authentication;
 using NocIfc.Api.Authorization;
+using NocIfc.Api.Contracts;
 using NocIfc.Application.Features.Settings;
 
 namespace NocIfc.Api.Controllers;
@@ -11,8 +12,25 @@ namespace NocIfc.Api.Controllers;
 [ApiController]
 [Route("api/v1/admin")]
 [RequireAction("danger-zone.execute")]
-public sealed class DangerZoneController(DangerZoneCommands dangerZone, AiopsWebSocketHub websockets) : ControllerBase
+public sealed class DangerZoneController(
+    DangerZoneCommands dangerZone,
+    AiopsWebSocketHub websockets,
+    FiberNetworkDatabaseSettingsCommands fiberNetworkDatabase) : ControllerBase
 {
+    [HttpPost("fiber-network/topology-diagnostic")]
+    public async Task<IActionResult> DiagnoseFiberNetworkTopology(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await fiberNetworkDatabase.DiagnoseTopologyAsync(cancellationToken);
+            return Ok(SqlServerTopologyDiagnosticResponse.From(result));
+        }
+        catch (ArgumentException exception)
+        {
+            return UnprocessableEntity(new { detail = exception.Message });
+        }
+    }
+
     [HttpDelete("record")]
     public async Task<IActionResult> DeleteRecord(
         [FromQuery(Name = "model_name")] string modelName = "",

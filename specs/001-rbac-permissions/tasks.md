@@ -190,6 +190,12 @@ description: "Task list for the Role-Based Access Control rewrite"
 - [X] T056 Add the confirmed **Delete role** button to `web/src/pages/admin/RoleEditor.tsx`, shown for custom roles to holders of `identity.roles.delete`
 - [X] T057 Tests in `qa/NocIfc.Application.Tests/RoleCommandsTests.cs`, `qa/NocIfc.Application.Tests/SqliteUserAdminStoreTests.cs`, `qa/NocIfc.Api.Tests/RbacAuthorizationTests.cs`; docs in `Documentation/PERMISSIONS.md`, `API.md`, `USER_GUIDE.md`, and the per-file pages
 
+## Phase 10: Follow-up — Role creation wizard (FR-024, user request 2026-12-10)
+
+- [X] T058 Move shared role types and grant checkbox components to `web/src/pages/admin/RoleGrants.tsx` (adds disabled state for permissions the editor cannot delegate)
+- [X] T059 Add `web/src/pages/admin/RoleWizard.tsx`: name → pages → one step per selected page (tabs + page actions) → other permissions → site types → summary; Cancel/Back on every step; create on the summary step
+- [X] T060 Make `web/src/pages/admin/RoleEditor.tsx` edit-only with **New role** opening the wizard and selecting the created role; pass the editor's own permissions from `UsersSection.tsx`; update `Documentation/web/src/pages/admin/README.md`, `USER_GUIDE.md`, `FRONTEND.md`
+
 ## Dependencies & Execution Order
 
 - **Setup (T001–T002)** → **Foundational (T003–T009)** → **US1 (T010–T033)** → US2, US3, US4, US5 (can run in any order or in parallel once US1 is done) → **Polish**.

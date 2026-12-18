@@ -1,12 +1,11 @@
-# C# Compose topology, identical on main and dev. Defaults are main's production layout; each checkout's
-# untracked .env overrides them (COMPOSE_PROJECT_NAME, NOC_DATA_DIR, NOC_*_PORT; see .env.example).
+# C# Compose topology for the isolated dev checkout. The checkout's .env may override these defaults.
 
 x-backend-common: &backend-common
   env_file: .env
   user: "10001:10001"
   volumes:
     - type: bind
-      source: ${NOC_DATA_DIR:-./data}
+      source: ${NOC_DATA_DIR:-./data-dev}
       target: /app/data
       bind:
         create_host_path: false
@@ -63,10 +62,12 @@ services:
     environment:
       <<: *backend-environment
       ASPNETCORE_URLS: http://+:8101
-      CORS_ORIGINS: "${CORS_ORIGINS:-http://localhost:8501,http://localhost:5173}"
-      PUBLIC_APP_URL: "${PUBLIC_APP_URL:-http://localhost:8501}"
+      CORS_ORIGINS: "${CORS_ORIGINS:-http://localhost:8503,http://localhost:5174}"
+      PUBLIC_APP_URL: "${PUBLIC_APP_URL:-http://localhost:8503}"
+      # fiber-gateway shares this container's network namespace and listens on loopback only.
+      FIBER_GATEWAY_URL: "http://127.0.0.1:8103"
     ports:
-      - "${NOC_API_PORT:-8101}:8101"
+      - "${NOC_API_PORT:-8102}:8101"
 
   worker:
     <<: *backend-common
@@ -90,7 +91,27 @@ services:
     environment:
       <<: *backend-environment
     ports:
-      - "${NOC_WEBHOOK_PORT:-8100}:8100"
+      - "${NOC_WEBHOOK_PORT:-8099}:8100"
+
+  # The only service that connects to the fiber (CrescentLink) SQL Server. It is stateless: no .env, no data
+  # volume, no database. The API sends the saved settings with each request and must present FIBER_GATEWAY_TOKEN.
+  # It joins the API's network namespace and binds loopback, so it publishes no host port and only the API can
+  # reach it. If the API container restarts, the gateway exits on losing its network and restarts into the new one.
+  fiber-gateway:
+    network_mode: "service:api"
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.backend
+      target: fiber-gateway
+    user: "10001:10001"
+    depends_on:
+      api:
+        condition: service_started
+        restart: true
+    environment:
+      ASPNETCORE_URLS: http://127.0.0.1:8103
+      FIBER_GATEWAY_TOKEN: "${FIBER_GATEWAY_TOKEN:-}"
+    restart: unless-stopped
 
   web:
     network_mode: bridge
@@ -98,10 +119,10 @@ services:
       context: ./web
       dockerfile: Dockerfile
     ports:
-      - "${NOC_WEB_PORT:-8501}:5173"
+      - "${NOC_WEB_PORT:-8503}:5173"
     environment:
       # Nginx reaches the API through the host gateway, so it needs the API's host port.
-      NOC_API_PORT: "${NOC_API_PORT:-8101}"
+      NOC_API_PORT: "${NOC_API_PORT:-8102}"
     extra_hosts:
       - "noc-ifc-api:host-gateway"
     depends_on:
@@ -122,9 +143,9 @@ services:
     working_dir: /app
     command: sh ./dev-entrypoint.sh
     ports:
-      - "${NOC_VITE_PORT:-5173}:5173"
+      - "${NOC_VITE_PORT:-5174}:5173"
     environment:
-      VITE_API_URL: "http://noc-ifc-api:${NOC_API_PORT:-8101}"
+      VITE_API_URL: "http://noc-ifc-api:${NOC_API_PORT:-8102}"
     extra_hosts:
       - "noc-ifc-api:host-gateway"
     depends_on:

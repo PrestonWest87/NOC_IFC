@@ -7,11 +7,15 @@ namespace NocIfc.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/settings")]
-public sealed class LegacySettingsCompatibilityController(UserDirectoryQueries users) : ControllerBase
+public sealed class LegacySettingsCompatibilityController(UserDirectoryQueries users, RoleQueries roles) : ControllerBase
 {
     [HttpGet("users")]
     [RequireAction("tab.admin.users")]
     [RequireAction("identity.users.manage")]
-    public async Task<IActionResult> GetUsers(CancellationToken cancellationToken) =>
-        Ok((await users.ExecuteAsync(cancellationToken)).Select(UserDirectoryResponse.From).ToArray());
+    public async Task<IActionResult> GetUsers(CancellationToken cancellationToken)
+    {
+        var elevatedRoles = await roles.ElevatedRoleNamesAsync(cancellationToken);
+        return Ok((await users.ExecuteAsync(cancellationToken))
+            .Select(entry => UserDirectoryResponse.From(entry, entry.Roles.Any(elevatedRoles.Contains), fullDetail: true)).ToArray());
+    }
 }

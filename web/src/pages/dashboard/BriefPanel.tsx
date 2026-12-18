@@ -19,7 +19,8 @@ type Kind = "unified" | "global" | "internal" | "readiness";
 export const READINESS_BRIEF_KEY = ["resources-readiness-brief"];
 
 /** `refresh` is the query that holds the saved brief, refetched when generation completes. */
-const GENERATION: Record<Kind, { start: string; status: string; storageKey: string; label: string; mapStages: string[]; unit: string; refresh: readonly string[] }> = {
+type Generation = { start: string; status: string; storageKey: string; label: string; mapStages: string[]; unit: string; refresh: readonly unknown[] };
+const GENERATION: Record<Kind, Generation> = {
   unified: { start: "/dashboard/generate-unified-brief", status: "/dashboard/brief-generation-status", storageKey: "brief_gen_id", label: "Unified risk brief", mapStages: ["cyber_map", "phys_map"], unit: "items", refresh: BRIEFS_KEY },
   global: { start: "/dashboard/generate-global-brief", status: "/dashboard/global-brief-generation-status", storageKey: "global_brief_gen_id", label: "Global threat brief", mapStages: ["cyber_map"], unit: "items", refresh: BRIEFS_KEY },
   internal: { start: "/dashboard/generate-internal-brief", status: "/dashboard/internal-brief-generation-status", storageKey: "internal_brief_gen_id", label: "Internal asset risk brief", mapStages: ["map"], unit: "assets", refresh: BRIEFS_KEY },
@@ -27,12 +28,18 @@ const GENERATION: Record<Kind, { start: string; status: string; storageKey: stri
 };
 const FINISHED = ["complete", "error"];
 
+export const fiberIncidentBriefKey = (incidentId: number) => ["fiber-incidents", "brief", incidentId] as const;
+/** One fiber incident's brief; the generation id is kept per incident so polling resumes on that incident's dialog. */
+export const fiberIncidentGeneration = (incidentId: number): Generation => ({
+  start: `/fiber-incidents/${incidentId}/brief/generate`, status: "/fiber-incidents/brief/status", storageKey: `fiber_brief_gen_id_${incidentId}`,
+  label: "Incident brief", mapStages: [], unit: "items", refresh: fiberIncidentBriefKey(incidentId),
+});
+
 /**
  * Start a background brief generation and poll its progress every 2 seconds. The generation id is kept in
  * sessionStorage so polling resumes after navigating away and back.
  */
-function useBriefGeneration(kind: Kind) {
-  const config = GENERATION[kind];
+export function useBriefGeneration(config: Generation) {
   const queryClient = useQueryClient();
   const [generationId, setGenerationId] = useState<string | null>(() => sessionStorage.getItem(config.storageKey));
   const [failure, setFailure] = useState<string | null>(null);
@@ -43,7 +50,7 @@ function useBriefGeneration(kind: Kind) {
   };
 
   const progress = useQuery({
-    queryKey: ["brief-generation", kind, generationId],
+    queryKey: ["brief-generation", config.storageKey, generationId],
     enabled: generationId !== null,
     refetchInterval: 2000,
     retry: false,
@@ -84,6 +91,26 @@ function useBriefGeneration(kind: Kind) {
   return { running, progress: current, failure, start: () => start.mutate(), config };
 }
 
+/** Live progress bar for a running generation. */
+export function BriefProgress({ generation }: { generation: ReturnType<typeof useBriefGeneration> }) {
+  const { progress } = generation;
+  const percent = Math.max(0, Math.min(100, progress?.percent ?? 0));
+  const counted = progress && generation.config.mapStages.includes(progress.stage ?? "");
+  return (
+    <div className="grid gap-1.5 rounded-sm border border-line bg-canvas/50 p-3">
+      <div className="flex items-center justify-between text-xs">
+        <span className="text-fg">{progress?.message || "Starting generation…"}</span>
+        <span className="font-mono text-fg-secondary">{percent}%</span>
+      </div>
+      <div role="progressbar" aria-label={`${generation.config.label} progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}
+        className="h-1.5 overflow-hidden rounded-full bg-surface-raised">
+        <div className="h-full bg-accent-cyan transition-[width] duration-500" style={{ width: `${percent}%` }} />
+      </div>
+      {counted && <p className="text-[11px] text-fg-muted">Processed {progress?.processed_items ?? 0} of {progress?.total_items ?? 0} {generation.config.unit}</p>}
+    </div>
+  );
+}
+
 /** One AI brief: generation control with live progress, the Markdown content, and (with the dispatch grant) a broadcast form. */
 export function BriefPanel({ kind, title, description, eyebrow, content, generatedAt, canGenerate, canBroadcast, broadcastEndpoint, emptyMessage }: {
   kind: Kind;
@@ -97,11 +124,8 @@ export function BriefPanel({ kind, title, description, eyebrow, content, generat
   broadcastEndpoint?: string;
   emptyMessage: string;
 }) {
-  const generation = useBriefGeneration(kind);
+  const generation = useBriefGeneration(GENERATION[kind]);
   const { ai } = useIntegrations();
-  const { progress } = generation;
-  const percent = Math.max(0, Math.min(100, progress?.percent ?? 0));
-  const counted = progress && generation.config.mapStages.includes(progress.stage ?? "");
 
   return (
     <div className="grid gap-5">
@@ -110,19 +134,7 @@ export function BriefPanel({ kind, title, description, eyebrow, content, generat
         description={description}
         action={canGenerate && <Button size="sm" icon={RefreshCw} loading={generation.running} disabled={!ai} title={ai ? undefined : AI_OFF} onClick={generation.start}>{generation.running ? "Generating" : "Regenerate"}</Button>}
       >
-        {generation.running && (
-          <div className="mb-4 grid gap-1.5 rounded-sm border border-line bg-canvas/50 p-3">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-fg">{progress?.message || "Starting generation…"}</span>
-              <span className="font-mono text-fg-secondary">{percent}%</span>
-            </div>
-            <div role="progressbar" aria-label={`${generation.config.label} progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}
-              className="h-1.5 overflow-hidden rounded-full bg-surface-raised">
-              <div className="h-full bg-accent-cyan transition-[width] duration-500" style={{ width: `${percent}%` }} />
-            </div>
-            {counted && <p className="text-[11px] text-fg-muted">Processed {progress?.processed_items ?? 0} of {progress?.total_items ?? 0} {generation.config.unit}</p>}
-          </div>
-        )}
+        {generation.running && <div className="mb-4"><BriefProgress generation={generation} /></div>}
         {generation.failure && !generation.running && <Notice tone="danger" className="mb-4">Generation failed: {generation.failure}</Notice>}
         {content ? (
           <>

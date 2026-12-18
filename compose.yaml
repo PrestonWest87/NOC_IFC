@@ -1,5 +1,5 @@
-# COMPOSE_PROJECT_NAME in .env overrides this name; a development checkout sets noc-ifc-dev.
-name: noc_ifc
+# COMPOSE_PROJECT_NAME in .env can override this isolated development project name.
+name: noc-ifc-dev
 
 include:
   - compose.dev-c.yaml

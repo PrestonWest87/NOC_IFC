@@ -51,12 +51,12 @@ function saveJson(data: unknown, filename: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Encrypted full backups, staged restore, live restore progress, and the legacy partial import/export tools. Administrator-only. */
-export function BackupSection({ isAdmin }: { isAdmin: boolean }) {
+/** Encrypted full backups, staged restore, live restore progress, and the legacy partial import/export tools. Needs Backup & Restore, like the API. */
+export function BackupSection({ canManage }: { canManage: boolean }) {
   return (
     <div className="grid gap-5">
       <SectionHeader title="Backup & restore" description="Encrypted full snapshots of the database, restore with automatic safety backup, and legacy migration tools." />
-      {!isAdmin ? <Notice>Backup and restore operations need the Backup & Restore permission.</Notice> : <BackupWorkspace />}
+      {!canManage ? <Notice>Backup and restore operations need the Backup & Restore permission.</Notice> : <BackupWorkspace />}
     </div>
   );
 }

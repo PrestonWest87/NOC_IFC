@@ -39,11 +39,13 @@ public sealed class SqliteAiSmtpSettingsStoreTests
             var initial = Assert.IsType<AiSmtpSettings>(await store.GetAsync(CancellationToken.None));
             Assert.True(initial.LlmApiKeyConfigured);
             Assert.True(initial.SmtpPasswordConfigured);
+            Assert.NotNull(initial.LlmContextWindow);
+            Assert.Equal(128_000, initial.LlmContextWindow.Value);
 
             var update = new AiSmtpSettingsUpdate(
-                null, null, null, "ollama_native", null, null,
+                null, null, null, "ollama_native", null, 64_000,
                 null, "smtp-updated.example", null, null, null, null, null,
-                new HashSet<string>(["llm_provider", "smtp_server"], StringComparer.Ordinal));
+                new HashSet<string>(["llm_provider", "smtp_server", "llm_context_window"], StringComparer.Ordinal));
             await store.SaveAsync(update, CancellationToken.None);
 
             var after = Assert.IsType<AiSmtpSettings>(await store.GetAsync(CancellationToken.None));
@@ -51,6 +53,8 @@ public sealed class SqliteAiSmtpSettingsStoreTests
             Assert.False(after.LlmApiKeyConfigured);
             Assert.Equal("smtp-updated.example", after.SmtpServer);
             Assert.True(after.SmtpPasswordConfigured);
+            Assert.NotNull(after.LlmContextWindow);
+            Assert.Equal(64_000, after.LlmContextWindow.Value);
         }
         finally
         {

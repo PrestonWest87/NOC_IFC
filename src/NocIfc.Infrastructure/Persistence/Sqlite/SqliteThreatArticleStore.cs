@@ -11,7 +11,9 @@ public sealed class SqliteThreatArticleStore(SqliteConnectionFactory connections
     internal const string ArticleColumns = """
         id, title, link, summary, published_date, source, score, category, keywords_found,
         is_bubbled, story_group, full_content, ai_bluf, is_pinned, ingested_at,
-        enrichment_status, enrichment_attempts, last_enrichment_error, last_enriched_at
+        enrichment_status, enrichment_attempts, last_enrichment_error, last_enriched_at,
+        score_base, manual_score_boost, legacy_score, score_status, score_method_version,
+        score_assessed_at, score_details_json
         """;
 
     public Task<IReadOnlyList<ThreatArticle>> GetPinnedAsync(CancellationToken cancellationToken) =>
@@ -25,7 +27,7 @@ public sealed class SqliteThreatArticleStore(SqliteConnectionFactory connections
         DateTime publishedAfterUtc,
         CancellationToken cancellationToken) =>
         GetArticleListAsync(
-            "WHERE published_date >= $published_after AND score >= 50.0 AND is_pinned = 0 ORDER BY score DESC LIMIT $limit",
+            $"WHERE published_date >= $published_after AND {SqliteArticleScoreSql.PrioritizedHighOrCritical} AND is_pinned = 0 ORDER BY score DESC LIMIT $limit",
             [
                 ("$published_after", FormatDate(publishedAfterUtc)),
                 ("$limit", limit),
@@ -37,7 +39,7 @@ public sealed class SqliteThreatArticleStore(SqliteConnectionFactory connections
         DateTime publishedAfterUtc,
         CancellationToken cancellationToken) =>
         GetArticleListAsync(
-            "WHERE published_date >= $published_after ORDER BY published_date DESC LIMIT $limit",
+            $"WHERE published_date >= $published_after AND {SqliteArticleScoreSql.RiskEvidenceWatchOrHigher} ORDER BY published_date DESC LIMIT $limit",
             [
                 ("$published_after", FormatDate(publishedAfterUtc)),
                 ("$limit", limit),
@@ -193,13 +195,67 @@ public sealed class SqliteThreatArticleStore(SqliteConnectionFactory connections
 
     public async Task BoostScoreAsync(int articleId, int amount, CancellationToken cancellationToken)
     {
+        if (articleId <= 0) throw new ArgumentOutOfRangeException(nameof(articleId));
+        if (amount is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(amount));
         await using var connection = connections.Create();
         await connection.OpenAsync(cancellationToken);
-        await using var command = connection.CreateCommand();
-        command.CommandText = "UPDATE articles SET score = MIN(100.0, score + $amount) WHERE id = $id";
-        command.Parameters.AddWithValue("$amount", amount);
-        command.Parameters.AddWithValue("$id", articleId);
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        using var transaction = connection.BeginTransaction();
+        double? score;
+        double? scoreBase;
+        int currentBoost;
+        int? methodVersion;
+        ArticleScoreDetails? details;
+        await using (var read = connection.CreateCommand())
+        {
+            read.Transaction = transaction;
+            read.CommandText = "SELECT score, score_base, manual_score_boost, score_method_version, score_details_json FROM articles WHERE id = $id";
+            read.Parameters.AddWithValue("$id", articleId);
+            await using var reader = await read.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken)) return;
+            score = reader.IsDBNull(0) ? null : reader.GetDouble(0);
+            scoreBase = reader.IsDBNull(1) ? null : reader.GetDouble(1);
+            currentBoost = reader.IsDBNull(2) ? 0 : reader.GetInt32(2);
+            methodVersion = reader.IsDBNull(3) ? null : reader.GetInt32(3);
+            details = ReadScoreDetails(reader, 4);
+        }
+
+        var nextBoost = (int)Math.Min(100L, (long)currentBoost + amount);
+        var effectiveScore = Math.Min(100, (scoreBase ?? score ?? 0) + nextBoost);
+        var factors = (details?.Factors ?? [])
+            .Where(factor => factor.Name != ArticleScoreFactorNames.ManualBoost)
+            .Take(9)
+            .Append(new ArticleScoreFactor(
+                ArticleScoreFactorNames.ManualBoost,
+                nextBoost,
+                nextBoost > currentBoost ? ArticleScoreFactorEffects.Increases : ArticleScoreFactorEffects.Neutral,
+                $"Operator-applied manual score boost; recorded amount is {nextBoost}.",
+                []))
+            .ToArray();
+        var updatedDetails = new ArticleScoreDetails(
+            details?.Confidence ?? ArticleScoreConfidenceLevels.Unknown,
+            details?.SourceQuality ?? "unknown",
+            details?.MethodVersion ?? methodVersion,
+            details?.PublisherHosts ?? [],
+            factors);
+        var detailsJson = JsonSerializer.Serialize(updatedDetails, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        if (detailsJson.Length > 16_384)
+            throw new InvalidOperationException("Article score details exceed the 16 KiB storage limit.");
+
+        await using var update = connection.CreateCommand();
+        update.Transaction = transaction;
+        update.CommandText = """
+            UPDATE articles
+            SET score = $score, manual_score_boost = $boost, is_bubbled = $bubbled,
+                score_details_json = $details
+            WHERE id = $id
+            """;
+        update.Parameters.AddWithValue("$score", effectiveScore);
+        update.Parameters.AddWithValue("$boost", nextBoost);
+        update.Parameters.AddWithValue("$bubbled", ArticleScoreBands.FromScore(effectiveScore) is ArticleScoreBands.High or ArticleScoreBands.Critical);
+        update.Parameters.AddWithValue("$details", detailsJson);
+        update.Parameters.AddWithValue("$id", articleId);
+        await update.ExecuteNonQueryAsync(cancellationToken);
+        transaction.Commit();
     }
 
     private static string BuildFilters(
@@ -216,11 +272,15 @@ public sealed class SqliteThreatArticleStore(SqliteConnectionFactory connections
         }
         else if (category == "live")
         {
-            filters.Add("score >= 50.0 AND is_pinned = 0");
+            filters.Add($"{SqliteArticleScoreSql.PrioritizedHighOrCritical} AND is_pinned = 0");
         }
         else if (category == "low")
         {
-            filters.Add("score < 50.0 AND is_pinned = 0");
+            filters.Add($"{SqliteArticleScoreSql.ScoredLow} AND is_pinned = 0");
+        }
+        else if (category == "unscored")
+        {
+            filters.Add($"({SqliteArticleScoreSql.Unscored})");
         }
 
         if (categoryFilter != "All")
@@ -233,12 +293,15 @@ public sealed class SqliteThreatArticleStore(SqliteConnectionFactory connections
             filters.Add("(title LIKE $search OR summary LIKE $search)");
             command.Parameters.AddWithValue("$search", $"%{searchTerm}%");
         }
-        filters.Add("score >= $minimum_score");
-        command.Parameters.AddWithValue("$minimum_score", minimumScore);
+        if (category == "search" && minimumScore > 0)
+        {
+            filters.Add("score >= $minimum_score");
+            command.Parameters.AddWithValue("$minimum_score", minimumScore);
+        }
         return filters.Count == 0 ? "" : $" WHERE {string.Join(" AND ", filters)}";
     }
 
-    private static string OrderBy(string category) => category is "pinned" or "live" or "low"
+    private static string OrderBy(string category) => category is "pinned" or "live" or "low" or "unscored"
         ? "ORDER BY published_date DESC"
         : "ORDER BY score DESC, published_date DESC";
 
@@ -283,7 +346,64 @@ public sealed class SqliteThreatArticleStore(SqliteConnectionFactory connections
         ReadString(reader, 15),
         reader.IsDBNull(16) ? null : reader.GetInt32(16),
         ReadString(reader, 17),
-        ReadDateTime(reader, 18));
+        ReadDateTime(reader, 18),
+        ReadScoreAssessment(reader));
+
+    private static ArticleScoreAssessment ReadScoreAssessment(SqliteDataReader reader)
+    {
+        var status = ReadString(reader, 22) ?? ArticleScoreStatuses.Legacy;
+        if (status is not (ArticleScoreStatuses.Legacy or ArticleScoreStatuses.Scored
+            or ArticleScoreStatuses.Uncertain or ArticleScoreStatuses.Unscored))
+        {
+            status = ArticleScoreStatuses.Unscored;
+        }
+
+        double? scoreBase = reader.IsDBNull(19) ? null : reader.GetDouble(19);
+        double? effectiveScore = reader.IsDBNull(6) ? scoreBase : reader.GetDouble(6);
+        var details = ReadScoreDetails(reader, 25);
+        var confidence = details?.Confidence is ArticleScoreConfidenceLevels.High
+            or ArticleScoreConfidenceLevels.Medium or ArticleScoreConfidenceLevels.Low
+            or ArticleScoreConfidenceLevels.Unknown
+                ? details.Confidence
+                : ArticleScoreConfidenceLevels.Unknown;
+        var sourceQuality = details?.SourceQuality is "unknown" or "low" or "medium" or "high"
+            ? details.SourceQuality
+            : "unknown";
+        var hasNewScore = status is (ArticleScoreStatuses.Scored or ArticleScoreStatuses.Uncertain)
+            && scoreBase is >= 0 and <= 100
+            && effectiveScore is >= 0 and <= 100;
+        if (!hasNewScore && status is (ArticleScoreStatuses.Scored or ArticleScoreStatuses.Uncertain))
+        {
+            status = ArticleScoreStatuses.Unscored;
+        }
+
+        return new ArticleScoreAssessment(
+            scoreBase,
+            reader.GetInt32(20),
+            reader.IsDBNull(21) ? null : reader.GetDouble(21),
+            hasNewScore ? ArticleScoreBands.FromScore(effectiveScore) : null,
+            status,
+            confidence,
+            sourceQuality,
+            reader.IsDBNull(23) ? null : reader.GetInt32(23),
+            ReadDateTime(reader, 24),
+            details?.Factors ?? [],
+            details?.PublisherHosts ?? []);
+    }
+
+    private static ArticleScoreDetails? ReadScoreDetails(SqliteDataReader reader, int ordinal)
+    {
+        if (reader.IsDBNull(ordinal)) return null;
+        try
+        {
+            return JsonSerializer.Deserialize<ArticleScoreDetails>(
+                reader.GetString(ordinal), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 
     private static IReadOnlyList<string>? ReadKeywords(SqliteDataReader reader, int ordinal) =>
         reader.IsDBNull(ordinal)

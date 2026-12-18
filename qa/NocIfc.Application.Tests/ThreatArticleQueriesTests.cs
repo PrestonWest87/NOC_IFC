@@ -30,6 +30,10 @@ public sealed class ThreatArticleQueriesTests
         Assert.Equal("router", store.SearchTerm);
         Assert.Equal(20, store.MinimumScore);
         Assert.Equal(3, page.Page);
+
+        await queries.GetPageAsync("unscored", "All", 1, 10, null, 0, CancellationToken.None);
+        Assert.Equal(2, store.PageCalls);
+        Assert.Equal("unscored", store.Category);
     }
 
     private sealed class StubStore : IThreatArticleStore

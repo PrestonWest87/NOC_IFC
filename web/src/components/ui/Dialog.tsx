@@ -11,7 +11,7 @@ const SIZES = { sm: "w-[min(26rem,calc(100vw-2rem))]", md: "w-[min(36rem,calc(10
  * and nested dialogs (a confirmation inside a dialog) work. Content mounts only while open. It stacks above the
  * window-fill map (z-index 1000) and below toasts.
  */
-export function Dialog({ open, onClose, title, description, footer, size = "md", children }: {
+export function Dialog({ open, onClose, title, description, footer, size = "md", dismissible = true, children }: {
   open: boolean;
   onClose: () => void;
   title: ReactNode;
@@ -19,10 +19,12 @@ export function Dialog({ open, onClose, title, description, footer, size = "md",
   /** Action buttons, right-aligned. */
   footer?: ReactNode;
   size?: keyof typeof SIZES;
+  /** When false, Escape and backdrop clicks do nothing; only the close button and footer actions close it. */
+  dismissible?: boolean;
   children?: ReactNode;
 }) {
   return (
-    <HDialog open={open} onClose={onClose} className="relative z-[1100]">
+    <HDialog open={open} onClose={dismissible ? onClose : () => {}} className="relative z-[1100]">
       <DialogBackdrop transition className="fixed inset-0 bg-black/50 backdrop-blur-[2px] transition-opacity duration-200 ease-out data-closed:opacity-0" />
       <div className="fixed inset-0 grid place-items-center overflow-y-auto p-4">
         <DialogPanel transition

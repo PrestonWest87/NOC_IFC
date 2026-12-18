@@ -18,7 +18,6 @@ public sealed class DashboardController(
     InternalRiskQueries internalRisk,
     InternalRiskScoringCommands internalRiskScoring,
     ThreatArticleQueries articles,
-    GenerateArticleBlufCommands blufCommands,
     AiopsSitrepActionCommands sitrepActions,
     DashboardBriefGenerationState briefGeneration) : ControllerBase
 {
@@ -224,53 +223,6 @@ public sealed class DashboardController(
         return briefGeneration.GetProgress(id) is { } progress
             ? Ok(progress)
             : Ok(new { status = "unknown" });
-    }
-
-    [HttpPost("articles/toggle-pin")]
-    [RequireAction("tab.dashboards.operational")]
-    [RequireAction("threat.articles.pin")]
-    public async Task<IActionResult> TogglePin(
-        [FromQuery(Name = "article_id")] int articleId,
-        CancellationToken cancellationToken)
-    {
-        await articles.TogglePinAsync(articleId, cancellationToken);
-        return Ok(new { status = "ok" });
-    }
-
-    [HttpPost("articles/boost-score")]
-    [RequireAction("tab.dashboards.operational")]
-    [RequireAction("threat.articles.boost")]
-    public async Task<IActionResult> BoostScore(
-        [FromQuery(Name = "article_id")] int articleId,
-        [FromQuery] int amount = 15,
-        CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            await articles.BoostScoreAsync(articleId, amount, cancellationToken);
-            return Ok(new { status = "ok" });
-        }
-        catch (ArgumentOutOfRangeException exception)
-        {
-            return UnprocessableEntity(new { detail = exception.Message });
-        }
-    }
-
-    [HttpPost("articles/generate-bluf")]
-    [RequireAction("tab.dashboards.operational")]
-    [RequireAction("ai.functions.trigger")]
-    public async Task<IActionResult> GenerateArticleBluf(
-        [FromQuery(Name = "article_id")] int articleId = 0,
-        CancellationToken cancellationToken = default)
-    {
-        if (articleId < 0)
-        {
-            return UnprocessableEntity(new { detail = "article_id must be non-negative." });
-        }
-        var result = await blufCommands.GenerateAsync(articleId, cancellationToken);
-        return result.Success
-            ? Ok(new { status = "ok", bluf = result.Bluf })
-            : Ok(new { status = "error", message = result.Message });
     }
 
     [HttpPost("generate-rolling-summary")]

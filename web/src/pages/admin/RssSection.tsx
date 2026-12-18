@@ -10,10 +10,12 @@ import { Badge, Notice } from "../../components/ui/Badge";
 import { EmptyState, Skeleton } from "../../components/ui/Data";
 import api, { getApiErrorMessage } from "../../utils/api";
 import { toast } from "../../utils/toast";
+import { useAuth } from "../../utils/AuthContext";
+import { hasActionPermission, hasPagePermission } from "../../utils/permissions";
 import { csvSafe, downloadCsv } from "../../utils/csv";
 
 type Keyword = { id: number; word: string; weight: number };
-type Feed = { id: number; name: string; url: string };
+type Feed = { id: number; name: string; url: string; reliability_tier?: "unknown" | "low" | "medium" | "high" };
 type Article = { id: number; title: string; source?: string; score?: number | null; category?: string; is_pinned?: boolean };
 
 const LISTS_KEY = ["admin-lists"];
@@ -22,6 +24,12 @@ const failed = (title: string) => (error: unknown) => toast({ tone: "danger", ti
 
 /** RSS feeds, scoring keywords, and quick pin/boost for recent articles. Viewers see the lists read-only. */
 export function RssSection({ canManage }: { canManage: boolean }) {
+  const { user } = useAuth();
+  // The article list is the Threat Telemetry RSS tab's read; pin and boost each need their own permission.
+  const canReadArticles = hasPagePermission(user, "Threat Telemetry") && hasActionPermission(user, "tab.threat-telemetry.rss");
+  const canPin = canReadArticles && hasActionPermission(user, "threat.articles.pin");
+  const canBoost = canReadArticles && hasActionPermission(user, "threat.articles.boost");
+  const canPinOrBoost = canPin || canBoost;
   const listsQuery = useQuery({
     queryKey: LISTS_KEY,
     queryFn: () => api.get<{ keywords?: Keyword[]; feeds?: Feed[] }>("/settings/rss").then(response => response.data),
@@ -31,14 +39,14 @@ export function RssSection({ canManage }: { canManage: boolean }) {
 
   return (
     <div className="grid gap-5">
-      <SectionHeader title="RSS sources" description="Feeds ingested into Threat Telemetry and the keyword weights used to score their articles." />
-      {!canManage && <Notice>Read-only. An administrator manages RSS feeds and scoring keywords.</Notice>}
+      <SectionHeader title="RSS sources" description="Feeds ingested into Threat Telemetry, with feed reliability recorded separately from confidence in article claims and keyword weights." />
+      {!canManage && <Notice>Read-only. Managing RSS feeds and scoring keywords needs <strong>Manage RSS Sources &amp; Keywords</strong>.</Notice>}
       {listsQuery.isError && <Notice tone="danger">{getApiErrorMessage(listsQuery.error, "RSS sources could not be loaded.")}</Notice>}
       <div className="grid gap-5 xl:grid-cols-2">
         <KeywordsPanel keywords={keywords} loading={listsQuery.isLoading} canManage={canManage} />
         <FeedsPanel feeds={feeds} loading={listsQuery.isLoading} canManage={canManage} />
       </div>
-      {canManage && <RecentArticles />}
+      {canPinOrBoost && <RecentArticles canPin={canPin} canBoost={canBoost} />}
     </div>
   );
 }
@@ -141,16 +149,22 @@ function FeedsPanel({ feeds, loading, canManage }: { feeds: Feed[]; loading: boo
     onError: failed("Feeds not added"),
   });
   const remove = useMutation({ mutationFn: (id: number) => api.delete(`/admin/feeds/${id}`), onSuccess: refresh, onError: failed("Feed not deleted") });
+  const setReliability = useMutation({
+    mutationFn: ({ id, reliability_tier }: { id: number; reliability_tier: string }) =>
+      api.patch(`/admin/feeds/${id}`, { reliability_tier }),
+    onSuccess: refresh,
+    onError: failed("Feed reliability not updated"),
+  });
 
   return (
     <Panel title={<span className="inline-flex items-center gap-2"><Rss className="size-4 text-fg-muted" aria-hidden />RSS feeds</span>} action={<Badge>{feeds.length}</Badge>}
-      description={canManage ? "CSV import (url, name) adds feeds and renames existing URLs." : undefined}>
-      {canManage && <CsvActions label="Feeds" path="/admin/feeds/import" filename="feeds.csv" headers={["url", "name"]}
-        rows={feeds.map(feed => [feed.url, feed.name])} />}
+      description={canManage ? "CSV import supports legacy (url, name) files or the optional reliability_tier column." : undefined}>
+      {canManage && <CsvActions label="Feeds" path="/admin/feeds/import" filename="feeds.csv" headers={["url", "name", "reliability_tier"]}
+        rows={feeds.map(feed => [feed.url, feed.name, feed.reliability_tier ?? "unknown"])} />}
       {canManage && (
         <div className="mb-4 grid gap-2">
-          <Field label="Add feeds" hint='One per line: "URL, Name".'>
-            <Textarea className="min-h-20 font-mono text-xs" placeholder={"https://example.com/rss, Example Feed\nhttps://other.com/feed, Other"} value={text} onChange={e => setText(e.target.value)} />
+          <Field label="Add feeds" hint='One per line: "URL, Name"; tier is optional.'>
+            <Textarea className="min-h-20 font-mono text-xs" placeholder={"https://example.com/rss, Example Feed, high\nhttps://other.com/feed, Other"} value={text} onChange={e => setText(e.target.value)} />
           </Field>
           <Button size="sm" icon={Plus} disabled={!text.trim()} loading={bulkAdd.isPending} onClick={() => bulkAdd.mutate(text)} className="justify-self-start">Add feeds</Button>
         </div>
@@ -163,6 +177,19 @@ function FeedsPanel({ feeds, loading, canManage }: { feeds: Feed[]; loading: boo
                 <p className="truncate text-xs font-medium text-fg">{feed.name}</p>
                 <p className="truncate font-mono text-[11px] text-fg-muted" title={feed.url}>{feed.url}</p>
               </div>
+              {canManage ? (
+                <select
+                  aria-label={`Reliability tier for ${feed.name}`}
+                  className="h-8 rounded-sm border border-line bg-surface px-2 text-xs text-fg"
+                  value={feed.reliability_tier ?? "unknown"}
+                  disabled={setReliability.isPending}
+                  onChange={event => setReliability.mutate({ id: feed.id, reliability_tier: event.target.value })}
+                >
+                  {["unknown", "low", "medium", "high"].map(tier => <option key={tier} value={tier}>{tier}</option>)}
+                </select>
+              ) : <Badge tone={feed.reliability_tier === "high" ? "success" : feed.reliability_tier === "low" ? "warning" : "neutral"}>
+                {feed.reliability_tier ?? "unknown"}
+              </Badge>}
               {canManage && <Button variant="ghost" size="icon-sm" icon={Trash2} aria-label={`Delete feed ${feed.name}`} tooltip="Delete feed" onClick={() => remove.mutate(feed.id)} className="text-accent-red" />}
             </li>
           ))}
@@ -172,7 +199,7 @@ function FeedsPanel({ feeds, loading, canManage }: { feeds: Feed[]; loading: boo
   );
 }
 
-function RecentArticles() {
+function RecentArticles({ canPin, canBoost }: { canPin: boolean; canBoost: boolean }) {
   const queryClient = useQueryClient();
   const articlesQuery = useQuery({
     queryKey: ARTICLES_KEY,
@@ -194,7 +221,7 @@ function RecentArticles() {
 
   return (
     <Panel flush title={<span className="inline-flex items-center gap-2"><Newspaper className="size-4 text-fg-muted" aria-hidden />Recent articles</span>}
-      description="Pin an article to bookmark it, or add 15 to its score to elevate it.">
+      description={[canPin && "Pin an article to bookmark it.", canBoost && "Add 15 to its score to elevate it."].filter(Boolean).join(" ")}>
       {articlesQuery.isLoading ? <div className="p-5"><Skeleton className="h-40" /></div> : articles.length === 0 ? (
         <EmptyState icon={Newspaper} title="No articles loaded" description="Fetch RSS feeds to populate recent articles." />
       ) : (
@@ -206,8 +233,8 @@ function RecentArticles() {
                 <p className="mt-0.5 text-[11px] text-fg-muted">{article.source} · Score {article.score ?? "?"} · {article.category}</p>
               </div>
               <div className="flex shrink-0 gap-1">
-                <Button size="sm" variant={article.is_pinned ? "secondary" : "ghost"} icon={article.is_pinned ? PinOff : Pin} onClick={() => togglePin.mutate(article)}>{article.is_pinned ? "Unpin" : "Pin"}</Button>
-                <Button size="sm" variant="ghost" icon={TrendingUp} onClick={() => boost.mutate(article.id)}>+15</Button>
+                {canPin && <Button size="sm" variant={article.is_pinned ? "secondary" : "ghost"} icon={article.is_pinned ? PinOff : Pin} onClick={() => togglePin.mutate(article)}>{article.is_pinned ? "Unpin" : "Pin"}</Button>}
+                {canBoost && <Button size="sm" variant="ghost" icon={TrendingUp} onClick={() => boost.mutate(article.id)}>+15</Button>}
               </div>
             </li>
           ))}

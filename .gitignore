@@ -42,3 +42,6 @@ web/public/maps/*-v1.geojson
 
 # Automated test suites are maintained locally and intentionally not tracked.
 **/tests/
+
+# Local-only fiber topology diagnostic query.
+/fiber_network_topology_diagnostic.sql

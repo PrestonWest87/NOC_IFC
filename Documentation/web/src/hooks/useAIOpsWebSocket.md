@@ -15,7 +15,7 @@ The hook also publishes a `sendMessage` callback into `useAppStore` for componen
 ## Connection Flow
 
 1. Reads the session token from `useAuth()`.
-2. Does not connect until a token exists and the user has the `AIOps RCA` page grant (the server also requires the Active Board tab).
+2. Does not connect until a token exists and the user has `page.aiops-rca` plus `tab.aiops-rca.board`; the server independently checks both grants and revalidates them while connected.
 3. Uses `wss` for HTTPS pages and `ws` otherwise.
 4. Connects to the current host at `/ws?token=<encoded-token>`.
 5. Sets local and store connected state on open and resets retry count.

@@ -59,7 +59,7 @@ public sealed class AiopsRcaReadController(
     }
 
     [HttpPost("rca/analyze")]
-    [RequireAction("tab.aiops-rca.board")]
+    [RequireAnyAction("tab.aiops-rca.board", "tab.aiops-rca.predictive")]
     [RequireAction("aiops.rca.run")]
     public async Task<IActionResult> Analyze(CancellationToken cancellationToken)
     {

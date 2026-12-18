@@ -11,8 +11,9 @@ namespace NocIfc.Api.Controllers;
 [RequirePage("page.admin")]
 public sealed class FacilitiesController(FacilityDirectoryCommands facilities) : ControllerBase
 {
+    // Also read by Administration -> Resource Allocation to pick the home base.
     [HttpGet("facilities")]
-    [RequireAction("tab.admin.facilities")]
+    [RequireAnyAction("tab.admin.facilities", "resources.settings.manage")]
     public async Task<IActionResult> GetLocations(CancellationToken cancellationToken)
     {
         var user = AuthenticatedUserContext.GetUser(HttpContext);

@@ -28,13 +28,14 @@ function TabRow<T extends string>({ tabs, active, onChange, idPrefix, actions }:
   tabs: readonly PageTab<T>[]; active: T; onChange: (id: T) => void; idPrefix: string; actions?: ReactNode;
 }) {
   return (
-    // The tab list keeps its own bottom rule (selected tabs overlap it); the actions cell continues the rule.
+    // The tab list's rule is an inset shadow so tab underlines cover it without overflowing (overflow-x-auto would
+    // make even a 1px overlap scroll vertically); the actions cell continues the rule as a border.
     <TabGroup selectedIndex={Math.max(0, tabs.findIndex(tab => tab.id === active))} onChange={index => onChange(tabs[index].id)}
       className="-mx-4 mb-5 flex flex-wrap px-4 sm:mx-0 sm:px-0">
-      <TabList className="flex min-w-0 flex-1 overflow-x-auto border-b border-line text-xs [scrollbar-width:none]">
+      <TabList className="flex min-w-0 flex-1 overflow-x-auto text-xs shadow-[inset_0_-1px_0_var(--color-line)] [scrollbar-width:none]">
         {tabs.map(tab => (
           <Tab key={tab.id} id={`${idPrefix}-tab-${tab.id}`} aria-controls={`${idPrefix}-panel`}
-            className="-mb-px shrink-0 border-b-2 border-transparent px-4 py-3 whitespace-nowrap text-fg-secondary transition-colors duration-150 focus-visible:-outline-offset-2 data-hover:border-line data-hover:text-fg data-selected:border-accent-cyan data-selected:font-semibold data-selected:text-fg">
+            className="shrink-0 border-b-2 border-transparent px-4 py-3 whitespace-nowrap text-fg-secondary transition-colors duration-150 focus-visible:-outline-offset-2 data-hover:border-line data-hover:text-fg data-selected:border-accent-cyan data-selected:font-semibold data-selected:text-fg">
             {tab.label}
           </Tab>
         ))}

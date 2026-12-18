@@ -104,7 +104,7 @@ public static partial class DatabaseSeeder
         var nonSettingsTabs = PermissionCatalog.AllIds.Where(id => id.StartsWith("tab.", StringComparison.Ordinal)
             && !id.StartsWith("tab.admin.", StringComparison.Ordinal));
         // Operational Email can reach external recipients and is granted explicitly, not by default.
-        var analystPermissions = PermissionCatalog.PageIds.Where(p => p is not ("page.admin" or "page.operational-email"))
+        var analystPermissions = PermissionCatalog.PageIds.Where(p => p is not ("page.admin" or "page.operational-email" or "page.fiber-incidents"))
             .Concat(
             [
                 "threat.articles.pin", "threat.articles.boost", "data.sync",

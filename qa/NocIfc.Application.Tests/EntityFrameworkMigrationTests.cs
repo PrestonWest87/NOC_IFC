@@ -36,6 +36,20 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         Assert.True(LatestSchema().SequenceEqual(actual), SchemaSnapshot.Diff(LatestSchema(), actual));
     }
 
+    [Fact]
+    public void CrewGroupMigrationDoesNotSeedLegacyCrewTypes()
+    {
+        var path = NewPath();
+        DatabaseMigrator.Migrate(path);
+        using var context = NocIfcDbContext.Create(path);
+
+        DatabaseSeeder.Seed(context, new SeedOptions("test-admin-password", null, false), NullLogger.Instance);
+
+        Assert.Empty(context.FiberIncidentCompanies);
+        Assert.Empty(context.FiberIncidentCrewTypes);
+        Assert.Empty(context.FiberIncidentCrewGroups);
+    }
+
     private static readonly string[] RemovedGmailColumns =
     [
         "active_smtp_provider", "gmail_smtp_client_id", "gmail_smtp_client_secret", "gmail_smtp_enabled",
@@ -145,18 +159,29 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "column users.favorites type=TEXT notnull=0 default=null pk=0",
     ];
 
-    // AddCloudMaintenanceWindow: provider maintenance notices and their windows.
-    private static readonly string[] CloudMaintenanceLines =
+    // AddArticleScoringAndSourceSync: explicit article assessment, neutral feed tier, and source poll state.
+    private static readonly string[] ArticleScoringLines =
     [
-        "column cloud_outages.is_maintenance type=BOOLEAN notnull=1 default=0 pk=0",
-        "column cloud_outages.window_end type=DATETIME notnull=0 default=null pk=0",
-        "column cloud_outages.window_start type=DATETIME notnull=0 default=null pk=0",
-    ];
-
-    // AddResourceSiteStatusNote: the operator's comment on a Resource Allocation site status.
-    private static readonly string[] ResourceSiteNoteLines =
-    [
-        "column resource_site_statuses.note type=VARCHAR(500) notnull=0 default=null pk=0",
+        "column articles.legacy_score type=FLOAT notnull=0 default=null pk=0",
+        "column articles.manual_score_boost type=INTEGER notnull=1 default=0 pk=0",
+        "column articles.score_assessed_at type=DATETIME notnull=0 default=null pk=0",
+        "column articles.score_base type=FLOAT notnull=0 default=null pk=0",
+        "column articles.score_details_json type=TEXT notnull=0 default=null pk=0",
+        "column articles.score_method_version type=INTEGER notnull=0 default=null pk=0",
+        "column articles.score_status type=TEXT notnull=1 default='legacy' pk=0",
+        "column feed_sources.reliability_tier type=TEXT notnull=1 default='unknown' pk=0",
+        "column internal_risk_snapshots.scoring_details_json type=TEXT notnull=0 default=null pk=0",
+        "column threat_source_sync_state.items_added type=INTEGER notnull=0 default=null pk=0",
+        "column threat_source_sync_state.items_seen type=INTEGER notnull=0 default=null pk=0",
+        "column threat_source_sync_state.last_attempt_at type=DATETIME notnull=1 default=null pk=0",
+        "column threat_source_sync_state.last_duration_ms type=INTEGER notnull=0 default=null pk=0",
+        "column threat_source_sync_state.last_failure_kind type=TEXT notnull=0 default=null pk=0",
+        "column threat_source_sync_state.last_http_status type=INTEGER notnull=0 default=null pk=0",
+        "column threat_source_sync_state.last_success_at type=DATETIME notnull=0 default=null pk=0",
+        "column threat_source_sync_state.source_key type=TEXT notnull=1 default=null pk=1",
+        "column threat_source_sync_state.source_kind type=TEXT notnull=1 default=null pk=0",
+        "index threat_source_sync_state(source_key) unique=1 origin=pk",
+        "table threat_source_sync_state",
     ];
 
     // ConvertToRoleBasedAccess: legacy grant lists and users.role replaced by role tables.
@@ -191,6 +216,293 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "table user_roles",
     ];
 
+    // AddCloudMaintenanceWindow: provider maintenance notices and their windows.
+    private static readonly string[] CloudMaintenanceLines =
+    [
+        "column cloud_outages.is_maintenance type=BOOLEAN notnull=1 default=0 pk=0",
+        "column cloud_outages.window_end type=DATETIME notnull=0 default=null pk=0",
+        "column cloud_outages.window_start type=DATETIME notnull=0 default=null pk=0",
+    ];
+
+    // AddFiberIncidentGisSettings: write-only GIS links/credential and settings update metadata.
+    private static readonly string[] GisLinkSettingsLines =
+    [
+        "column system_config.gis_credential_json type=TEXT notnull=0 default=null pk=0",
+        "column system_config.gis_links_json type=TEXT notnull=0 default=null pk=0",
+        "column system_config.updated_at_utc type=DATETIME notnull=0 default=null pk=0",
+        "column system_config.updated_by type=VARCHAR notnull=0 default=null pk=0",
+    ];
+
+    // FiberIncidentCore: active incidents, GIS route snapshots, circuit/crew snapshots, and timeline.
+    private static readonly string[] FiberIncidentCoreLines =
+    [
+        "autoincrement fiber_incident_circuits",
+        "autoincrement fiber_incident_crew_identities",
+        "autoincrement fiber_incident_crews",
+        "autoincrement fiber_incident_route_points",
+        "autoincrement fiber_incident_routes",
+        "autoincrement fiber_incident_sections",
+        "autoincrement fiber_incident_timeline",
+        "autoincrement fiber_incidents",
+        "column fiber_incident_circuits.a_location type=VARCHAR(250) notnull=1 default=null pk=0",
+        "column fiber_incident_circuits.circuit_network_order_id type=VARCHAR(200) notnull=1 default=null pk=0",
+        "column fiber_incident_circuits.company type=VARCHAR(200) notnull=1 default=null pk=0",
+        "column fiber_incident_circuits.display_order type=INTEGER notnull=1 default=null pk=0",
+        "column fiber_incident_circuits.id type=INTEGER notnull=1 default=null pk=1",
+        "column fiber_incident_circuits.incident_id type=INTEGER notnull=1 default=null pk=0",
+        "column fiber_incident_circuits.source_directory_id type=INTEGER notnull=0 default=null pk=0",
+        "column fiber_incident_circuits.z_location type=VARCHAR(250) notnull=1 default=null pk=0",
+        "column fiber_incident_crew_identities.company_name type=VARCHAR(128) notnull=0 default=null pk=0",
+        "column fiber_incident_crew_identities.created_at_utc type=DATETIME notnull=1 default=null pk=0",
+        "column fiber_incident_crew_identities.created_by type=INTEGER notnull=0 default=null pk=0",
+        "column fiber_incident_crew_identities.crew_name type=VARCHAR(128) notnull=1 default=null pk=0",
+        "column fiber_incident_crew_identities.crew_type type=VARCHAR(16) notnull=1 default=null pk=0",
+        "column fiber_incident_crew_identities.email type=VARCHAR(254) notnull=0 default=null pk=0",
+        "column fiber_incident_crew_identities.id type=INTEGER notnull=1 default=null pk=1",
+        "column fiber_incident_crew_identities.lead_name type=VARCHAR(128) notnull=0 default=null pk=0",
+        "column fiber_incident_crew_identities.phone type=VARCHAR(64) notnull=0 default=null pk=0",
+        "column fiber_incident_crew_identities.updated_at_utc type=DATETIME notnull=1 default=null pk=0",
+        "column fiber_incident_crews.company_name type=VARCHAR(128) notnull=0 default=null pk=0",
+        "column fiber_incident_crews.created_at_utc type=DATETIME notnull=1 default=null pk=0",
+        "column fiber_incident_crews.created_by type=INTEGER notnull=0 default=null pk=0",
+        "column fiber_incident_crews.crew_identity_id type=INTEGER notnull=1 default=null pk=0",
+        "column fiber_incident_crews.crew_name type=VARCHAR(128) notnull=1 default=null pk=0",
+        "column fiber_incident_crews.crew_type type=VARCHAR(16) notnull=1 default=null pk=0",
+        "column fiber_incident_crews.dispatched_at_utc type=DATETIME notnull=0 default=null pk=0",
+        "column fiber_incident_crews.email type=VARCHAR(254) notnull=0 default=null pk=0",
+        "column fiber_incident_crews.id type=INTEGER notnull=1 default=null pk=1",
+        "column fiber_incident_crews.incident_id type=INTEGER notnull=1 default=null pk=0",
+        "column fiber_incident_crews.lead_name type=VARCHAR(128) notnull=0 default=null pk=0",
+        "column fiber_incident_crews.on_site_at_utc type=DATETIME notnull=0 default=null pk=0",
+        "column fiber_incident_crews.phone type=VARCHAR(64) notnull=0 default=null pk=0",
+        "column fiber_incident_crews.work_completed_at_utc type=DATETIME notnull=0 default=null pk=0",
+        "column fiber_incident_crews.work_started_at_utc type=DATETIME notnull=0 default=null pk=0",
+        "column fiber_incident_route_points.geometry_geojson type=TEXT notnull=1 default=null pk=0",
+        "column fiber_incident_route_points.gis_feature_id type=VARCHAR(128) notnull=1 default=null pk=0",
+        "column fiber_incident_route_points.id type=INTEGER notnull=1 default=null pk=1",
+        "column fiber_incident_route_points.incident_id type=INTEGER notnull=1 default=null pk=0",
+        "column fiber_incident_route_points.kind type=VARCHAR(16) notnull=1 default=null pk=0",
+        "column fiber_incident_route_points.name type=VARCHAR(255) notnull=1 default=null pk=0",
+        "column fiber_incident_route_points.on_span_id type=VARCHAR(128) notnull=0 default=null pk=0",
+        "column fiber_incident_route_points.route_snapshot_id type=INTEGER notnull=1 default=null pk=0",
+        "column fiber_incident_route_points.sequence type=INTEGER notnull=0 default=null pk=0",
+        "column fiber_incident_route_points.source_revision type=VARCHAR notnull=0 default=null pk=0",
+        "column fiber_incident_route_spans.incident_section_id type=INTEGER notnull=1 default=null pk=2",
+        "column fiber_incident_route_spans.route_snapshot_id type=INTEGER notnull=1 default=null pk=1",
+        "column fiber_incident_route_spans.sequence type=INTEGER notnull=1 default=null pk=0",
+        "column fiber_incident_routes.end_splice_id type=VARCHAR(128) notnull=1 default=null pk=0",
+        "column fiber_incident_routes.id type=INTEGER notnull=1 default=null pk=1",
+        "column fiber_incident_routes.incident_id type=INTEGER notnull=1 default=null pk=0",
+        "column fiber_incident_routes.kind type=VARCHAR(16) notnull=1 default=null pk=0",
+        "column fiber_incident_routes.retrieved_at_utc type=DATETIME notnull=0 default=null pk=0",
+        "column fiber_incident_routes.route_state type=VARCHAR(16) notnull=1 default=null pk=0",
+        "column fiber_incident_routes.source_link_id type=VARCHAR notnull=0 default=null pk=0",
+        "column fiber_incident_routes.source_link_name_snapshot type=VARCHAR(255) notnull=0 default=null pk=0",
+        "column fiber_incident_routes.source_revision type=VARCHAR notnull=0 default=null pk=0",
+        "column fiber_incident_routes.start_splice_id type=VARCHAR(128) notnull=1 default=null pk=0",
+        "column fiber_incident_routes.total_measured_length_m type=FLOAT notnull=0 default=null pk=0",
+        "column fiber_incident_sections.from_node_id type=VARCHAR(128) notnull=1 default=null pk=0",
+        "column fiber_incident_sections.geometry_geojson type=TEXT notnull=1 default=null pk=0",
+        "column fiber_incident_sections.gis_span_id type=VARCHAR notnull=1 default=null pk=0",
+        "column fiber_incident_sections.id type=INTEGER notnull=1 default=null pk=1",
+        "column fiber_incident_sections.incident_id type=INTEGER notnull=1 default=null pk=0",
+        "column fiber_incident_sections.measured_length_m type=FLOAT notnull=0 default=null pk=0",
+        "column fiber_incident_sections.name type=VARCHAR(255) notnull=1 default=null pk=0",
+        "column fiber_incident_sections.restoration_state type=VARCHAR(16) notnull=1 default=null pk=0",
+        "column fiber_incident_sections.restored_at_utc type=DATETIME notnull=0 default=null pk=0",
+        "column fiber_incident_sections.restored_by type=INTEGER notnull=0 default=null pk=0",
+        "column fiber_incident_sections.source_revision type=VARCHAR notnull=0 default=null pk=0",
+        "column fiber_incident_sections.to_node_id type=VARCHAR(128) notnull=1 default=null pk=0",
+        "column fiber_incident_timeline.actor_display_name type=VARCHAR(128) notnull=0 default=null pk=0",
+        "column fiber_incident_timeline.actor_user_id type=INTEGER notnull=0 default=null pk=0",
+        "column fiber_incident_timeline.body type=TEXT notnull=0 default=null pk=0",
+        "column fiber_incident_timeline.communication_id type=INTEGER notnull=0 default=null pk=0",
+        "column fiber_incident_timeline.crew_assignment_id type=INTEGER notnull=0 default=null pk=0",
+        "column fiber_incident_timeline.event_at_utc type=DATETIME notnull=1 default=null pk=0",
+        "column fiber_incident_timeline.event_type type=VARCHAR(32) notnull=1 default=null pk=0",
+        "column fiber_incident_timeline.id type=INTEGER notnull=1 default=null pk=1",
+        "column fiber_incident_timeline.incident_id type=INTEGER notnull=1 default=null pk=0",
+        "column fiber_incident_timeline.range_end_splice_id type=VARCHAR(128) notnull=0 default=null pk=0",
+        "column fiber_incident_timeline.range_start_splice_id type=VARCHAR(128) notnull=0 default=null pk=0",
+        "column fiber_incident_timeline.recorded_at_utc type=DATETIME notnull=1 default=null pk=0",
+        "column fiber_incident_timeline.route_snapshot_id type=INTEGER notnull=0 default=null pk=0",
+        "column fiber_incident_timeline.section_id type=INTEGER notnull=0 default=null pk=0",
+        "column fiber_incidents.a_location type=VARCHAR(255) notnull=1 default=null pk=0",
+        "column fiber_incidents.ai_brief type=TEXT notnull=0 default=null pk=0",
+        "column fiber_incidents.ai_brief_generated_at_utc type=DATETIME notnull=0 default=null pk=0",
+        "column fiber_incidents.closed_at_utc type=DATETIME notnull=0 default=null pk=0",
+        "column fiber_incidents.closed_by type=INTEGER notnull=0 default=null pk=0",
+        "column fiber_incidents.closure_brief type=VARCHAR(20000) notnull=0 default=null pk=0",
+        "column fiber_incidents.closure_brief_generated_at_utc type=DATETIME notnull=0 default=null pk=0",
+        "column fiber_incidents.closure_reason type=VARCHAR(2000) notnull=0 default=null pk=0",
+        "column fiber_incidents.created_at_utc type=DATETIME notnull=1 default=null pk=0",
+        "column fiber_incidents.created_by type=INTEGER notnull=0 default=null pk=0",
+        "column fiber_incidents.end_splice_id type=VARCHAR(128) notnull=1 default=null pk=0",
+        "column fiber_incidents.id type=INTEGER notnull=1 default=null pk=1",
+        "column fiber_incidents.on_site_contact_email type=VARCHAR(254) notnull=0 default=null pk=0",
+        "column fiber_incidents.on_site_contact_name type=VARCHAR(128) notnull=1 default=null pk=0",
+        "column fiber_incidents.on_site_contact_phone type=VARCHAR(64) notnull=0 default=null pk=0",
+        "column fiber_incidents.route_retrieved_at_utc type=DATETIME notnull=0 default=null pk=0",
+        "column fiber_incidents.route_source_revision type=VARCHAR notnull=0 default=null pk=0",
+        "column fiber_incidents.route_state type=VARCHAR(16) notnull=1 default=null pk=0",
+        "column fiber_incidents.start_splice_id type=VARCHAR(128) notnull=1 default=null pk=0",
+        "column fiber_incidents.started_at_utc type=DATETIME notnull=1 default=null pk=0",
+        "column fiber_incidents.status type=VARCHAR(16) notnull=1 default=null pk=0",
+        "column fiber_incidents.updated_at_utc type=DATETIME notnull=1 default=null pk=0",
+        "column fiber_incidents.z_location type=VARCHAR(255) notnull=1 default=null pk=0",
+        "fk fiber_incident_circuits(incident_id) -> fiber_incidents(id) on_update=NO ACTION on_delete=CASCADE",
+        "fk fiber_incident_crews(crew_identity_id) -> fiber_incident_crew_identities(id) on_update=NO ACTION on_delete=RESTRICT",
+        "fk fiber_incident_crews(incident_id) -> fiber_incidents(id) on_update=NO ACTION on_delete=CASCADE",
+        "fk fiber_incident_route_points(incident_id) -> fiber_incidents(id) on_update=NO ACTION on_delete=CASCADE",
+        "fk fiber_incident_route_points(route_snapshot_id) -> fiber_incident_routes(id) on_update=NO ACTION on_delete=CASCADE",
+        "fk fiber_incident_route_spans(incident_section_id) -> fiber_incident_sections(id) on_update=NO ACTION on_delete=CASCADE",
+        "fk fiber_incident_route_spans(route_snapshot_id) -> fiber_incident_routes(id) on_update=NO ACTION on_delete=CASCADE",
+        "fk fiber_incident_routes(incident_id) -> fiber_incidents(id) on_update=NO ACTION on_delete=CASCADE",
+        "fk fiber_incident_sections(incident_id) -> fiber_incidents(id) on_update=NO ACTION on_delete=CASCADE",
+        "fk fiber_incident_timeline(incident_id) -> fiber_incidents(id) on_update=NO ACTION on_delete=CASCADE",
+        "index fiber_incident_circuits(incident_id,display_order) unique=0 origin=c",
+        "index fiber_incident_crew_identities(crew_type) unique=0 origin=c",
+        "index fiber_incident_crews(crew_identity_id) unique=0 origin=c",
+        "index fiber_incident_crews(incident_id) unique=0 origin=c",
+        "index fiber_incident_route_points(route_snapshot_id,sequence) unique=0 origin=c",
+        "index fiber_incident_route_spans(route_snapshot_id,incident_section_id) unique=1 origin=pk",
+        "index fiber_incident_route_spans(route_snapshot_id,sequence) unique=1 origin=c",
+        "index fiber_incident_routes(incident_id,kind) unique=0 origin=c",
+        "index fiber_incident_sections(incident_id,gis_span_id) unique=1 origin=c",
+        "index fiber_incident_timeline(incident_id,event_at_utc) unique=0 origin=c",
+        "index fiber_incidents(closed_at_utc) unique=0 origin=c",
+        "index fiber_incidents(started_at_utc) unique=0 origin=c",
+        "index fiber_incidents(status) unique=0 origin=c",
+        "table fiber_incident_circuits",
+        "table fiber_incident_crew_identities",
+        "table fiber_incident_crews",
+        "table fiber_incident_route_points",
+        "table fiber_incident_route_spans",
+        "table fiber_incident_routes",
+        "table fiber_incident_sections",
+        "table fiber_incident_timeline",
+        "table fiber_incidents",
+    ];
+
+    // AddFiberIncidentCommunications: reviewed incident drafts and company-scoped delivery outcomes.
+    private static readonly string[] FiberIncidentCommunicationLines =
+    [
+        "autoincrement fiber_incident_communication_deliveries",
+        "autoincrement fiber_incident_communications",
+        "column fiber_incident_communication_deliveries.communication_id type=INTEGER notnull=1 default=null pk=0",
+        "column fiber_incident_communication_deliveries.company type=VARCHAR(200) notnull=0 default=null pk=0",
+        "column fiber_incident_communication_deliveries.delivery_id type=INTEGER notnull=0 default=null pk=0",
+        "column fiber_incident_communication_deliveries.failure_detail type=VARCHAR(1000) notnull=0 default=null pk=0",
+        "column fiber_incident_communication_deliveries.id type=INTEGER notnull=1 default=null pk=1",
+        "column fiber_incident_communication_deliveries.operational_email_id type=INTEGER notnull=0 default=null pk=0",
+        "column fiber_incident_communication_deliveries.recipient_snapshot_json type=TEXT notnull=1 default=null pk=0",
+        "column fiber_incident_communication_deliveries.sent_at_utc type=DATETIME notnull=0 default=null pk=0",
+        "column fiber_incident_communication_deliveries.status type=VARCHAR(16) notnull=1 default=null pk=0",
+        "column fiber_incident_communications.body type=TEXT notnull=1 default=null pk=0",
+        "column fiber_incident_communications.created_at_utc type=DATETIME notnull=1 default=null pk=0",
+        "column fiber_incident_communications.created_by type=INTEGER notnull=1 default=null pk=0",
+        "column fiber_incident_communications.id type=INTEGER notnull=1 default=null pk=1",
+        "column fiber_incident_communications.incident_id type=INTEGER notnull=1 default=null pk=0",
+        "column fiber_incident_communications.recipient_snapshot_json type=TEXT notnull=1 default=null pk=0",
+        "column fiber_incident_communications.state type=VARCHAR(16) notnull=1 default=null pk=0",
+        "column fiber_incident_communications.subject type=VARCHAR(250) notnull=1 default=null pk=0",
+        "column fiber_incident_communications.updated_at_utc type=DATETIME notnull=1 default=null pk=0",
+        "fk fiber_incident_communication_deliveries(communication_id) -> fiber_incident_communications(id) on_update=NO ACTION on_delete=CASCADE",
+        "fk fiber_incident_communications(incident_id) -> fiber_incidents(id) on_update=NO ACTION on_delete=CASCADE",
+        "index fiber_incident_communication_deliveries(communication_id) unique=0 origin=c",
+        "index fiber_incident_communications(incident_id,created_at_utc) unique=0 origin=c",
+        "table fiber_incident_communication_deliveries",
+        "table fiber_incident_communications",
+    ];
+
+    // AddFiberIncidentArtifacts: the bounded close-out KMZ snapshot.
+    private static readonly string[] FiberIncidentArtifactLines =
+    [
+        "autoincrement fiber_incident_artifacts",
+        "column fiber_incident_artifacts.byte_count type=INTEGER notnull=0 default=null pk=0",
+        "column fiber_incident_artifacts.content_bytes type=BLOB notnull=0 default=null pk=0",
+        "column fiber_incident_artifacts.filename type=VARCHAR(255) notnull=1 default=null pk=0",
+        "column fiber_incident_artifacts.generated_at_utc type=DATETIME notnull=0 default=null pk=0",
+        "column fiber_incident_artifacts.id type=INTEGER notnull=1 default=null pk=1",
+        "column fiber_incident_artifacts.incident_id type=INTEGER notnull=1 default=null pk=0",
+        "column fiber_incident_artifacts.media_type type=VARCHAR(128) notnull=1 default=null pk=0",
+        "column fiber_incident_artifacts.sha256 type=VARCHAR(64) notnull=0 default=null pk=0",
+        "column fiber_incident_artifacts.source_revision type=VARCHAR notnull=0 default=null pk=0",
+        "column fiber_incident_artifacts.status type=VARCHAR(16) notnull=1 default=null pk=0",
+        "column fiber_incident_artifacts.type type=VARCHAR(16) notnull=1 default=null pk=0",
+        "fk fiber_incident_artifacts(incident_id) -> fiber_incidents(id) on_update=NO ACTION on_delete=CASCADE",
+        "index fiber_incident_artifacts(incident_id,type) unique=1 origin=c",
+        "table fiber_incident_artifacts",
+    ];
+
+    // AddResourceSiteStatusNote: the operator's comment on a Resource Allocation site status.
+    private static readonly string[] ResourceSiteNoteLines =
+    [
+        "column resource_site_statuses.note type=VARCHAR(500) notnull=0 default=null pk=0",
+    ];
+
+    // FiberNetworkDatabaseSettings: read-only SQL Server connection, password, and table mappings.
+    private static readonly string[] FiberNetworkDatabaseSettingsLines =
+    [
+        "column system_config.fiber_network_database_config_json type=TEXT notnull=0 default=null pk=0",
+        "column system_config.fiber_network_database_password type=TEXT notnull=0 default=null pk=0",
+        "column system_config.fiber_network_database_tables_json type=TEXT notnull=0 default=null pk=0",
+    ];
+
+    // FiberIncidentSectionSpanLabels: source span number and section saved with each affected span.
+    private static readonly string[] FiberIncidentSectionSpanLabelLines =
+    [
+        "column fiber_incident_sections.section type=VARCHAR(128) notnull=0 default=null pk=0",
+        "column fiber_incident_sections.span_number type=VARCHAR(128) notnull=0 default=null pk=0",
+    ];
+
+    // FiberIncidentCrewGroups: editable company/type directories and incident-owned counted staffing snapshots.
+    private static readonly string[] FiberIncidentCrewGroupLines =
+    [
+        "autoincrement fiber_incident_companies",
+        "autoincrement fiber_incident_crew_groups",
+        "autoincrement fiber_incident_crew_types",
+        "column fiber_incident_companies.created_at_utc type=DATETIME notnull=1 default=null pk=0",
+        "column fiber_incident_companies.created_by type=INTEGER notnull=0 default=null pk=0",
+        "column fiber_incident_companies.id type=INTEGER notnull=1 default=null pk=1",
+        "column fiber_incident_companies.name type=VARCHAR(128) notnull=1 default=null pk=0",
+        "column fiber_incident_companies.updated_at_utc type=DATETIME notnull=1 default=null pk=0",
+        "column fiber_incident_companies.updated_by type=INTEGER notnull=0 default=null pk=0",
+        "column fiber_incident_crew_groups.company_name_snapshot type=VARCHAR(128) notnull=1 default=null pk=0",
+        "column fiber_incident_crew_groups.created_at_utc type=DATETIME notnull=1 default=null pk=0",
+        "column fiber_incident_crew_groups.created_by type=INTEGER notnull=0 default=null pk=0",
+        "column fiber_incident_crew_groups.crew_count type=INTEGER notnull=1 default=null pk=0",
+        "column fiber_incident_crew_groups.crew_type_id type=INTEGER notnull=1 default=null pk=0",
+        "column fiber_incident_crew_groups.crew_type_name_snapshot type=VARCHAR(128) notnull=1 default=null pk=0",
+        "column fiber_incident_crew_groups.dispatched_at_utc type=DATETIME notnull=0 default=null pk=0",
+        "column fiber_incident_crew_groups.id type=INTEGER notnull=1 default=null pk=1",
+        "column fiber_incident_crew_groups.incident_id type=INTEGER notnull=1 default=null pk=0",
+        "column fiber_incident_crew_groups.lead_names_json type=TEXT notnull=1 default=null pk=0",
+        "column fiber_incident_crew_groups.on_site_at_utc type=DATETIME notnull=0 default=null pk=0",
+        "column fiber_incident_crew_groups.released_at_utc type=DATETIME notnull=0 default=null pk=0",
+        "column fiber_incident_crew_groups.updated_at_utc type=DATETIME notnull=1 default=null pk=0",
+        "column fiber_incident_crew_groups.updated_by type=INTEGER notnull=0 default=null pk=0",
+        "column fiber_incident_crew_groups.work_completed_at_utc type=DATETIME notnull=0 default=null pk=0",
+        "column fiber_incident_crew_groups.work_started_at_utc type=DATETIME notnull=0 default=null pk=0",
+        "column fiber_incident_crew_types.company_id type=INTEGER notnull=1 default=null pk=0",
+        "column fiber_incident_crew_types.created_at_utc type=DATETIME notnull=1 default=null pk=0",
+        "column fiber_incident_crew_types.created_by type=INTEGER notnull=0 default=null pk=0",
+        "column fiber_incident_crew_types.id type=INTEGER notnull=1 default=null pk=1",
+        "column fiber_incident_crew_types.name type=VARCHAR(128) notnull=1 default=null pk=0",
+        "column fiber_incident_crew_types.updated_at_utc type=DATETIME notnull=1 default=null pk=0",
+        "column fiber_incident_crew_types.updated_by type=INTEGER notnull=0 default=null pk=0",
+        "fk fiber_incident_crew_groups(crew_type_id) -> fiber_incident_crew_types(id) on_update=NO ACTION on_delete=RESTRICT",
+        "fk fiber_incident_crew_groups(incident_id) -> fiber_incidents(id) on_update=NO ACTION on_delete=CASCADE",
+        "fk fiber_incident_crew_types(company_id) -> fiber_incident_companies(id) on_update=NO ACTION on_delete=RESTRICT",
+        "index fiber_incident_companies(name) unique=1 origin=c",
+        "index fiber_incident_crew_groups(crew_type_id) unique=0 origin=c",
+        "index fiber_incident_crew_groups(incident_id,crew_type_id) unique=1 origin=c",
+        "index fiber_incident_crew_types(company_id,name) unique=1 origin=c",
+        "table fiber_incident_companies",
+        "table fiber_incident_crew_groups",
+        "table fiber_incident_crew_types",
+    ];
+
     private static IReadOnlyList<string> LatestSchema() => SchemaSnapshot.AlembicBaseline()
         .Where(line => !RemovedGmailColumns.Any(column => line.StartsWith($"column system_config.{column} ", StringComparison.Ordinal)))
         .Except(RemovedRoleLines, StringComparer.Ordinal)
@@ -203,10 +515,42 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         .Concat(UserClockLines)
         .Concat(SapStatusFeedLines)
         .Concat(UserFavoritesLines)
+        .Concat(ArticleScoringLines)
         .Concat(CloudMaintenanceLines)
+        .Concat(GisLinkSettingsLines)
+        .Concat(FiberIncidentCoreLines)
+        .Concat(FiberIncidentCommunicationLines)
+        .Concat(FiberIncidentArtifactLines)
         .Concat(ResourceSiteNoteLines)
+        .Concat(FiberNetworkDatabaseSettingsLines)
+        .Concat(FiberIncidentSectionSpanLabelLines)
+        .Concat(FiberIncidentCrewGroupLines)
         .Order(StringComparer.Ordinal)
         .ToArray();
+
+    [Fact]
+    public void ArticleScoringMigrationPreservesExistingEffectiveScoresAndAddsNeutralDefaults()
+    {
+        var path = NewPath();
+        TestDatabases.CreateBaseline(path);
+        Execute(path, """
+            INSERT INTO articles (id, title, link, published_date, source, score, category, is_pinned)
+            VALUES (7, 'Historical article', 'https://example.invalid/a', '2026-12-01 10:00:00.000000', 'Old Feed', 72.5, 'Cyber: Exploits & Vulns', 1);
+            INSERT INTO feed_sources (id, url, name, is_active)
+            VALUES (3, 'https://example.invalid/rss', 'Example', 1);
+            """);
+
+        DatabaseMigrator.Migrate(path);
+
+        Assert.Equal(72.5d, (double)Scalar(path, "SELECT score FROM articles WHERE id = 7")!);
+        Assert.Equal(72.5d, (double)Scalar(path, "SELECT legacy_score FROM articles WHERE id = 7")!);
+        Assert.Equal("legacy", Scalar(path, "SELECT score_status FROM articles WHERE id = 7"));
+        Assert.Equal(0L, Scalar(path, "SELECT manual_score_boost FROM articles WHERE id = 7"));
+        Assert.Equal(DBNull.Value, Scalar(path, "SELECT score_base FROM articles WHERE id = 7"));
+        Assert.Equal("Historical article|Old Feed|1",
+            Scalar(path, "SELECT title || '|' || source || '|' || is_pinned FROM articles WHERE id = 7"));
+        Assert.Equal("unknown", Scalar(path, "SELECT reliability_tier FROM feed_sources WHERE id = 3"));
+    }
 
     [Fact]
     public void AlembicDatabaseIsAdoptedWithoutSchemaChangesAndIdempotently()
@@ -234,6 +578,13 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         if (source is null || Scalar(source, "SELECT count(*) FROM sqlite_master WHERE name = 'alembic_version'") is 0L)
         {
             return; // No Alembic-managed database available locally.
+        }
+        if (!string.Equals(
+            Scalar(source, "SELECT group_concat(version_num) FROM alembic_version") as string,
+            DatabaseMigrator.AdoptedAlembicRevision,
+            StringComparison.Ordinal))
+        {
+            return; // Older Alembic revisions are intentionally refused by DatabaseMigrator.
         }
         var path = NewPath();
         using (var from = new SqliteConnection($"Data Source={source};Mode=ReadOnly;Pooling=False"))
@@ -639,7 +990,7 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         var path = NewPath();
         using (var context = NocIfcDbContext.Create(path))
         {
-            context.GetService<IMigrator>().Migrate("20261211205500_AddCloudMaintenanceWindow");
+            context.GetService<IMigrator>().Migrate("20261215213219_AddFiberIncidentArtifacts");
         }
         Execute(path, """
             INSERT INTO monitored_locations (id, name, lat, lon, loc_type) VALUES (1, 'Hut A', 34, -92, 'Fiber Hut'), (2, 'Hut B', 34, -92, 'Fiber Hut');

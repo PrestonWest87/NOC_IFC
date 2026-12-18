@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using NocIfc.Api.Contracts;
 using NocIfc.Application.Abstractions.BackupRestore;
 using NocIfc.Application.Abstractions.Identity;
+using NocIfc.Application.Features.Identity;
 using NocIfc.Application.Features.AIOps;
 using NocIfc.Domain.Identity;
 
@@ -56,9 +57,10 @@ public sealed class AiopsWebSocketHub(
 
             AuthenticatedUser? user;
             var token = context.Request.Query["token"].ToString();
+            var shadow = context.Request.Query["shadow"].ToString();
             try
             {
-                user = await ResolveUserAsync(token, context.RequestAborted);
+                user = await ResolveUserAsync(token, shadow, context.RequestAborted);
             }
             finally
             {
@@ -77,7 +79,7 @@ public sealed class AiopsWebSocketHub(
                 return;
             }
 
-            client = new Client(socket, token, user!);
+            client = new Client(socket, token, shadow, user!);
             if (restore.MaintenanceRequested || !_clients.TryAdd(client.Id, client))
             {
                 await CloseClientAsync(client, ServiceRestart, "Database restore in progress", context.RequestAborted);
@@ -227,7 +229,7 @@ public sealed class AiopsWebSocketHub(
             }
             try
             {
-                var user = await ResolveUserAsync(client.Token, cancellationToken);
+                var user = await ResolveUserAsync(client.Token, client.Shadow, cancellationToken);
                 if (!HasBoardAccess(user))
                 {
                     await CloseClientAsync(client, WebSocketCloseStatus.PolicyViolation,
@@ -258,7 +260,7 @@ public sealed class AiopsWebSocketHub(
                 }
                 try
                 {
-                    var user = await ResolveUserAsync(client.Token, cancellationToken);
+                    var user = await ResolveUserAsync(client.Token, client.Shadow, cancellationToken);
                     if (!HasBoardAccess(user))
                     {
                         await CloseClientAsync(client, WebSocketCloseStatus.PolicyViolation,
@@ -478,11 +480,12 @@ public sealed class AiopsWebSocketHub(
         return sites.Any(location => string.Equals(location.Name, site, StringComparison.Ordinal));
     }
 
-    private async Task<AuthenticatedUser?> ResolveUserAsync(string token, CancellationToken cancellationToken)
+    private async Task<AuthenticatedUser?> ResolveUserAsync(string token, string shadow, CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateAsyncScope();
         var sessions = scope.ServiceProvider.GetRequiredService<IUserSessionResolver>();
-        return await sessions.ResolveAsync(token, cancellationToken);
+        var user = await sessions.ResolveAsync(token, cancellationToken);
+        return user is null || string.IsNullOrEmpty(shadow) ? user : await scope.ServiceProvider.GetRequiredService<ShadowAccess>().ApplyAsync(user, shadow, cancellationToken);
     }
 
     private async Task<string?> ReceiveTextAsync(WebSocket socket, CancellationToken cancellationToken)
@@ -525,7 +528,7 @@ public sealed class AiopsWebSocketHub(
         return maximum;
     }
 
-    private sealed class Client(WebSocket socket, string token, AuthenticatedUser user)
+    private sealed class Client(WebSocket socket, string token, string shadow, AuthenticatedUser user)
     {
         private AuthenticatedUser _user = user;
         private int _closing;
@@ -533,6 +536,7 @@ public sealed class AiopsWebSocketHub(
         public Guid Id { get; } = Guid.NewGuid();
         public WebSocket Socket { get; } = socket;
         public string Token { get; } = token;
+        public string Shadow { get; } = shadow;
         public AuthenticatedUser User
         {
             get => Volatile.Read(ref _user);

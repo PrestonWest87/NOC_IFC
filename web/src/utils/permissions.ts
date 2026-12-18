@@ -34,6 +34,12 @@ export const TAB_PERMISSION_MAP: Record<string, Record<string, string>> = {
     "tab.shift-logbook.active": "active",
     "tab.shift-logbook.history": "history",
   },
+  resources: {
+    "tab.resources.board": "board",
+    "tab.resources.brief": "brief",
+    "tab.resources.equipment": "equipment",
+    "tab.resources.personnel": "personnel",
+  },
   reporting: {
     "tab.reporting.daily-fusion": "daily",
     "tab.reporting.builder": "builder",
@@ -68,6 +74,7 @@ export const PAGE_PERMISSION_IDS: Record<string, string> = {
   "Reporting & Briefings": "page.reporting",
   "Operational Email": "page.operational-email",
   "Resource Allocation": "page.resources",
+  "Fiber Incident Console": "page.fiber-incidents",
   "Settings & Admin": "page.admin",
   "Keyword Analysis": "page.keyword-analysis",
 };

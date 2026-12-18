@@ -25,6 +25,8 @@ export interface User {
   permissions?: string[];
   allowed_site_types?: string[];
   favorites?: Favorite[];
+  /** True while a full administrator shadows roles: roles and grants above are the shadowed ones. */
+  shadow?: boolean;
 }
 
 /** Authentication operations and current browser-session state shared by the SPA. */

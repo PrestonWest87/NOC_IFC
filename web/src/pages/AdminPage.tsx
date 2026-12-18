@@ -16,6 +16,7 @@ import { AssetsSection } from "./admin/AssetsSection";
 import { RssSection } from "./admin/RssSection";
 import { IntegrationsSection } from "./admin/IntegrationsSection";
 import { ApplicationSection } from "./admin/ApplicationSection";
+import { ArcgisIntegrationSection } from "./admin/ArcgisIntegrationSection";
 import { UsersSection } from "./admin/UsersSection";
 import { BackupSection } from "./admin/BackupSection";
 import { AuditLogSection } from "./admin/AuditLogSection";
@@ -62,17 +63,18 @@ function Sections({ groups }: { groups: SectionGroup<SectionId>[] }) {
   return (
     <SectionLayout label="Administration sections" groups={groups} active={section} onChange={setSection}>
       {section === "facilities" && <FacilitiesSection canEdit={can("settings.facilities.manage")} />}
-      {section === "resources" && can("resources.settings.manage") && <ResourceAllocationSection />}
+      {section === "resources" && can("resources.settings.manage") && <ResourceAllocationSection canImport={can("page.resources") && can("resources.manage")} />}
       {section === "email-contacts" && <EmailContactsSection canManage={can("settings.email-contacts.manage")} />}
       {section === "network-orders" && <NetworkOrdersSection canManage={can("settings.network-orders.manage")} />}
       {section === "assets" && <AssetsSection canManage={can("settings.assets.manage")} />}
       {section === "rss" && <RssSection canManage={can("settings.rss.manage")} />}
       {section === "ai-smtp" && <IntegrationsSection readOnly={!can("settings.ai-smtp.manage")} />}
       {section === "application" && <ApplicationSection user={user} />}
+      {section === "arcgis" && <ArcgisIntegrationSection user={user} />}
       {section === "users" && <UsersSection user={user} />}
       {section === "audit-log" && <AuditLogSection />}
-      {section === "backup" && <BackupSection isAdmin={can("backup.manage")} />}
-      {section === "danger" && <DangerSection isAdmin={can("danger-zone.execute")} />}
+      {section === "backup" && <BackupSection canManage={can("backup.manage")} />}
+      {section === "danger" && <DangerSection canExecute={can("danger-zone.execute")} canClearAiops={can("aiops.data.clear")} />}
     </SectionLayout>
   );
 }

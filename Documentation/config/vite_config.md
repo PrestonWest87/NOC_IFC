@@ -22,7 +22,7 @@ The `maplibre-assets` plugin serves MapLibre's module worker and shared module d
 
 | Option | Value | Default | Description |
 |--------|-------|---------|-------------|
-| `server.port` | `5173` | `5173` | Port the Vite dev server listens on. Compose publishes HMR on host port `NOC_VITE_PORT` (default 5173). |
+| `server.port` | `5173` | `5173` | Port the Vite dev server listens on. Compose publishes HMR on host port `NOC_VITE_PORT` (default 5174 on `dev`). |
 | `server.host` | `0.0.0.0` | — | Binds the dev server to all container interfaces so the published Compose port is reachable. |
 | `server.allowedHosts` | `["test.weasts.net"]` | — | Explicit extra host accepted by Vite's dev host validation. |
 | `server.watch.usePolling` | `true` | `false` | Enables container bind-mount change detection. |
@@ -52,7 +52,7 @@ Two proxy rules forward browser requests to the backend during development:
 const apiUrl = process.env.VITE_API_URL || "http://localhost:8101";
 ```
 
-- **Development (`web-dev`):** `VITE_API_URL=http://noc-ifc-api:${NOC_API_PORT}` (8101 by default) → Vite proxies through the host-gateway alias to the C# API.
+- **Development (`web-dev`):** `VITE_API_URL=http://noc-ifc-api:${NOC_API_PORT}` (8102 by default on `dev`) → Vite proxies through the host-gateway alias to the C# API.
 - **Production (`web`):** Vite is not running. The container serves the already-built static frontend and Nginx handles `/api/` and `/ws` through the same API alias.
 
 ## Environment Variables

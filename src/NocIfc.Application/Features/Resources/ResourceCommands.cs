@@ -181,9 +181,7 @@ public sealed class ResourceCommands(IResourceStore store)
     public async Task<IReadOnlyList<ResourceSiteEntry>> GetSitesAsync(AuthenticatedUser user, CancellationToken cancellationToken)
     {
         var sites = await store.GetFiberSitesAsync(cancellationToken);
-        return user.IsAdministrator
-            ? sites
-            : sites.Where(site => user.Access.CanAccessSiteType(site.LocationType)).ToArray();
+        return user.IsAdministrator ? sites : sites.Where(site => user.Access.CanAccessSiteType(site.LocationType)).ToArray();
     }
 
     /// <summary>
