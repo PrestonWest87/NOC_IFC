@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Shared optional site-contact normalization for name, phone, and email fields.
+Shared optional normalization for site, crew-type, and other application contact name, phone, and email fields.
 
 ## Rules
 

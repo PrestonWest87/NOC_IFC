@@ -1,4 +1,5 @@
 using NocIfc.Application.Abstractions.FiberIncidents;
+using NocIfc.Application.Features.Settings;
 using NocIfc.Domain.FiberIncidents;
 using NocIfc.Domain.Identity;
 
@@ -6,7 +7,17 @@ namespace NocIfc.Application.Features.FiberIncidents;
 
 public sealed record IncidentCompanyInput(string? Name);
 
-public sealed record IncidentCrewTypeInput(string? Name);
+public sealed record IncidentCrewTypeInput(
+    string? Name,
+    string? LeadName = null,
+    string? Phone = null,
+    string? Email = null);
+
+public sealed class IncidentCrewTypeValidationException(IReadOnlyList<string> fields, string message)
+    : ArgumentException(message)
+{
+    public IReadOnlyList<string> Fields { get; } = fields;
+}
 
 public sealed record IncidentCrewGroupInput(
     int? CrewTypeId,
@@ -77,10 +88,11 @@ public sealed class FiberIncidentResponseCommands(
         {
             throw new KeyNotFoundException("Company not found.");
         }
+        input = NormalizeCrewTypeInput(input);
         var now = DateTime.UtcNow;
         return await incidents.CreateCrewTypeAsync(
-            new IncidentCrewType(0, companyId, "", FiberIncidentStaffingRules.Required(input.Name, "name", 128),
-                now, actor.Id, now, actor.Id), actor, cancellationToken);
+            new IncidentCrewType(0, companyId, "", input.Name!, now, actor.Id, now, actor.Id,
+                input.LeadName, input.Phone, input.Email), actor, cancellationToken);
     }
 
     public async Task<IncidentCrewType> UpdateCrewTypeAsync(
@@ -95,9 +107,13 @@ public sealed class FiberIncidentResponseCommands(
         var existing = (await incidents.GetCrewTypesAsync(cancellationToken)).FirstOrDefault(type => type.Id == crewTypeId)
             ?? throw new KeyNotFoundException("Crew type not found.");
         if (existing.CompanyId != companyId) throw new KeyNotFoundException("Crew type not found.");
+        input = NormalizeCrewTypeInput(input);
         return await incidents.UpdateCrewTypeAsync(existing with
         {
-            Name = FiberIncidentStaffingRules.Required(input.Name, "name", 128),
+            Name = input.Name!,
+            LeadName = input.LeadName,
+            Phone = input.Phone,
+            Email = input.Email,
             UpdatedAtUtc = DateTime.UtcNow,
             UpdatedBy = actor.Id,
         }, actor, cancellationToken);
@@ -234,6 +250,44 @@ public sealed class FiberIncidentResponseCommands(
         if (normalized.Length > maximum) throw new ArgumentException($"{field} must be no longer than {maximum} characters.");
         if (normalized.Any(char.IsControl)) throw new ArgumentException($"{field} cannot contain control characters.");
         return normalized;
+    }
+
+    private static IncidentCrewTypeInput NormalizeCrewTypeInput(IncidentCrewTypeInput input)
+    {
+        var name = NormalizeRequiredCrewTypeName(input.Name);
+        var leadName = NormalizeCrewTypeOptional("name", "leadName", input.LeadName);
+        var phone = NormalizeCrewTypeOptional("phone", "phone", input.Phone);
+        var email = NormalizeCrewTypeOptional("email", "email", input.Email);
+        if (phone is null && email is null)
+        {
+            throw new IncidentCrewTypeValidationException(
+                ["phone", "email"], "Enter at least a phone number or an email address.");
+        }
+        return new IncidentCrewTypeInput(name, leadName, phone, email);
+    }
+
+    private static string NormalizeRequiredCrewTypeName(string? value)
+    {
+        try
+        {
+            return FiberIncidentStaffingRules.Required(value, "name", 128);
+        }
+        catch (ArgumentException exception)
+        {
+            throw new IncidentCrewTypeValidationException(["name"], exception.Message);
+        }
+    }
+
+    private static string? NormalizeCrewTypeOptional(string ruleField, string inputField, string? value)
+    {
+        try
+        {
+            return SiteContactRules.NormalizeOptional(ruleField, value);
+        }
+        catch (ArgumentException exception)
+        {
+            throw new IncidentCrewTypeValidationException([inputField], exception.Message);
+        }
     }
 
 }

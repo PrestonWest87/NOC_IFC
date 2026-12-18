@@ -25,6 +25,10 @@
 - Q: What are the spatial geometry and cable endpoint columns? → A: Not yet known; inspect the configured schema and map them before enabling runtime ICM map/route queries. Do not infer topology from coordinate proximity.
 - Q: Where will integration testing occur? → A: This checkout is a test environment and must not connect to production. Most live integration testing will be performed in the production environment by the operator.
 
+### Session 2026-12-18
+
+- Q: Which reusable contact details belong to a crew type? → A: Store an optional lead name and validated phone/email details on the crew type. The lead name may be blank, but at least one valid phone number or single email address is required when creating or updating a crew type. Keep incident-specific lead names on each incident group, and show validation errors beside the affected fields in the UI.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Open a fiber incident and locate its route (Priority: P1)
@@ -73,7 +77,7 @@ As an incident coordinator, I can use configured companies and crew types to ass
 
 **Acceptance Scenarios**:
 
-1. **Given** an authorized manager, **When** they configure a company and one or more crew types in the separate Companies & Crew Types area, **Then** those options are available for incident staffing and no incident-specific leads or milestones are stored in the company configuration.
+1. **Given** an authorized manager, **When** they configure a company and one or more crew types in the separate Companies & Crew Types area, **Then** those options are available for incident staffing, reusable crew-type lead contacts are stored with each type, and incident-specific lead names or milestones remain on incident groups.
 2. **Given** an active incident and a configured crew type, **When** an authorized operator assigns a group, **Then** the group records its crew count and one or more lead names on the incident, snapshots the company and crew-type names, and supports group-level dispatch, on-site, work-start, work-completion, and release milestones using server timestamps.
 3. **Given** a group has not completed work, **When** an operator records Released, **Then** the server records the time, the group becomes terminal and stops counting as deployed or incomplete, and Work completed is not required.
 4. **Given** an operator tries to edit a released group or record another milestone for it, **When** the request is submitted, **Then** the API refuses the change.
@@ -144,6 +148,7 @@ As a NOC operator, I can close a completed incident and later review its factual
 - A restoration range whose splice-point endpoints are not both on the confirmed incident route or are not connected in route order is rejected without changing any span state.
 - No incidents are active or no crews have yet been assigned; the console shows zero totals and a clear empty state without blocking incident creation.
 - A company or crew type is renamed after an incident group is created; the group retains its original company/type name snapshots.
+- A crew type may have a blank reusable lead name, but must have at least one valid phone number or single email address; invalid contact values or a missing contact method are rejected with errors associated with the relevant fields.
 - An incident cannot have duplicate groups for the same crew type; the operator edits that group's count/leads instead. Company or crew-type deletion is refused while dependent types or incident groups exist.
 - A group count is outside 1–500, its lead list is empty, has more than 20 entries, or includes duplicate/invalid names; the write is rejected.
 - A group is Released before Work completed; it remains a valid terminal state, is no longer deployed or incomplete, and cannot be changed afterwards.
@@ -166,7 +171,7 @@ As a NOC operator, I can close a completed incident and later review its factual
 - **FR-009**: Selecting an incident summary, map path, or affected span MUST open a breakdown of the incident, including its A/Z locations, splice points, spans, handholes, associated circuits, counted staffing groups and leads, damage/restoration state, and timeline. A newly added damaged span MUST appear in the detail dialog's Affected spans list after the mutation succeeds.
 - **FR-010**: The top summary MUST show assigned, dispatched, deployed, and incomplete crew counts by company and crew type, and total affected fiber length in both miles and kilometers. Each active-incident summary MUST show active duration, deployed crews, damaged length, and restoration percentage and MUST rotate every 10 seconds when multiple incidents are active. Released groups MUST stop counting as deployed or incomplete without requiring Work completed. Aggregate length MUST count each unique source span ID once across active incidents and include restored spans until the incident closes.
 - **FR-011**: The selected incident MUST provide a management panel below the active board for assigning and editing counted company/crew-type groups and their lead names, recording group-level dispatch/on-site/work-start/work-completion/release milestones, adding source-confirmed damaged sections between splice points on or connected to the incident topology, marking splice-to-splice route segments restored, adding text updates, preparing email, and closing the incident. The server MUST assign milestone timestamps. Added sections MUST remain linked to the incident without changing its original A/Z endpoints.
-- **FR-012**: Authorized managers MUST be able to configure companies and crew types separately from incidents. An incident group MUST reference a configured crew type, snapshot its company and crew-type names, record a crew count from 1 to 500, and contain one to 20 unique lead names. Each incident MUST have at most one group per crew type. Configuration edits MUST NOT rewrite existing incident snapshots. A Released group MUST be terminal; it need not have Work completed and MUST no longer count as deployed or incomplete.
+- **FR-012**: Authorized managers MUST be able to configure companies and crew types separately from incidents. A crew type MUST support an optional reusable lead name and optional phone/email fields; the lead name MAY be blank, but at least one valid phone number or single email address MUST be provided when creating or updating it. The client and server MUST validate these fields, and the UI MUST show errors beside the affected fields. An incident group MUST reference a configured crew type, snapshot its company and crew-type names, record a crew count from 1 to 500, and contain one to 20 unique incident-specific lead names. Each incident MUST have at most one group per crew type. Configuration edits MUST NOT rewrite existing incident snapshots. A Released group MUST be terminal; it need not have Work completed and MUST no longer count as deployed or incomplete.
 - **FR-013**: Restoration percentage MUST be calculated from source-measured lengths of spans restored within splice-to-splice sections divided by total measured affected fiber length. The cable table's configured measured-length column is authoritative; zero or null values MUST be treated as unknown. When any affected length is unknown, the console MUST identify the incomplete measurement and MUST NOT present the percentage as complete.
 - **FR-014**: The incident timeline MUST retain chronological text updates with author and time and include group assignment/updates/milestones, damage/restoration changes, email outcomes, and closure.
 - **FR-015**: The system MUST generate an editable incident summary from recorded incident facts and updates for use in quick email communications.
@@ -191,7 +196,7 @@ As a NOC operator, I can close a completed incident and later review its factual
 - **Fiber Network Feature**: A source-table row mapped to IFC point, span, splice-point, or handhole identity, names, geometry, and measured length.
 - **Affected Fiber Section**: A connected route segment bounded by two selected splice points; it may contain one or more source spans and may be added after incident creation when it connects to the incident's existing topology. Restoring the section updates every constituent span together and records the splice-point endpoints, measured length, and restoration time.
 - **Incident Company**: A reusable company configured separately from incident staffing.
-- **Incident Crew Type**: A reusable crew type belonging to a company. Company/type configuration contains no incident-specific leads or milestones.
+- **Incident Crew Type**: A reusable crew type belonging to a company, with optional reusable lead name, phone, and email. A valid phone or email is required when saved; the reusable lead name is distinct from incident-specific group lead names.
 - **Incident Crew Group**: A counted group on one incident, tied to a configured crew type and storing company/type name snapshots, a crew count, one or more lead-name snapshots, and group-level dispatch/on-site/work/completion/release milestones.
 - **Incident Timeline Entry**: A timestamped operator note or incident event, including its author and any related crew, span, restoration, email, or closure action.
 - **Incident Communication**: A summary or update draft and its recipient, content, send-time, and delivery-outcome record.
@@ -213,7 +218,7 @@ As a NOC operator, I can close a completed incident and later review its factual
 
 ## Assumptions
 
-- Company and crew-type configuration is separate from incident-specific staffing and leads. Each incident group snapshots its company/type labels so later configuration edits do not rewrite history.
+- Company and crew-type configuration is separate from incident-specific staffing. Crew types keep reusable contact details, while each incident group stores its own lead names and snapshots its company/type labels so later configuration edits do not rewrite history.
 - A SQL Server database will provide fiber topology and descriptive details through a login configured with read-only permissions. The production database/catalog and actual schema are operator-provided; a database outage must not prevent recording an incident or timeline update.
 - Existing Network Orders/Circuits and Fiber email contacts are the default source for affected-party recipient suggestions. Operators review all suggested recipients before sending and may correct the recipient list.
 - The database table names, source column names, spatial types/SRID, point-kind codes, measured-length column, and cable endpoint relationships are unknown until column discovery is performed in the intended environment. The operator maps these columns in Application Settings. IFC does not infer route connectivity from coordinate proximity. Every source operation MUST remain read-only, and the test environment MUST NOT connect to production.

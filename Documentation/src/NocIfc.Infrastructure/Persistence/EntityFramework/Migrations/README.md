@@ -36,6 +36,7 @@ EF Core migrations are the only schema history on `dev`; Alembic and its Python 
 | `*_FiberNetworkDatabaseSettings.cs` | Adds nullable SQL Server connection JSON, write-only password, and point/cable table-mapping JSON to `system_config`; no external connection is made by the migration. |
 | `*_FiberIncidentSectionSpanLabels.cs` | Adds nullable `span_number` and `section` (VARCHAR(128)) to `fiber_incident_sections` for display in the incident's Affected spans list. |
 | `*_FiberIncidentCrewGroups.cs` | Creates separate company and crew-type configuration plus counted incident crew groups with company/type snapshots, lead-name JSON, server-recorded milestones, and Released state. It does not convert or drop the prior individual-crew tables. |
+| `*_AddCrewTypeLeadContacts.cs` | Adds nullable reusable `lead_name`, `phone`, and `email` columns to crew-type configuration. Existing rows remain unchanged with NULL contacts; a valid phone or email must be added before an existing contactless type can be saved. |
 | `*.Designer.cs`, `NocIfcDbContextModelSnapshot.cs` | EF-generated model snapshots used to compute the next migration. |
 | `alembic_20261125_0025.schema` | Embedded normalized snapshot of the Alembic schema; see [`SchemaSnapshot`](../SchemaSnapshot.md). |
 

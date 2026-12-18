@@ -8,4 +8,7 @@ public sealed record IncidentCrewType(
     DateTime CreatedAtUtc,
     int? CreatedBy,
     DateTime UpdatedAtUtc,
-    int? UpdatedBy);
+    int? UpdatedBy,
+    string? LeadName = null,
+    string? Phone = null,
+    string? Email = null);

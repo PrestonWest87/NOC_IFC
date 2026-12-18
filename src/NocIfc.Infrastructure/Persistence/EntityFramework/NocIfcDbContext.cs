@@ -2477,6 +2477,9 @@ public partial class NocIfcDbContext : DbContext
             entity.Property(e => e.Id).HasColumnName("id");
             entity.Property(e => e.CompanyId).HasColumnName("company_id");
             entity.Property(e => e.Name).UseCollation("NOCASE").HasColumnType("VARCHAR(128)").HasColumnName("name");
+            entity.Property(e => e.LeadName).HasColumnType("VARCHAR(128)").HasColumnName("lead_name");
+            entity.Property(e => e.Phone).HasColumnType("VARCHAR(64)").HasColumnName("phone");
+            entity.Property(e => e.Email).HasColumnType("VARCHAR(254)").HasColumnName("email");
             entity.Property(e => e.CreatedAtUtc).HasColumnType("DATETIME").HasColumnName("created_at_utc");
             entity.Property(e => e.CreatedBy).HasColumnName("created_by");
             entity.Property(e => e.UpdatedAtUtc).HasColumnType("DATETIME").HasColumnName("updated_at_utc");
