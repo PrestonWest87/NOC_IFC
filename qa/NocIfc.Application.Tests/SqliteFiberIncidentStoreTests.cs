@@ -135,8 +135,11 @@ public sealed class SqliteFiberIncidentStoreTests
             var company = await store.CreateCompanyAsync(
                 new IncidentCompany(0, "FiberCo", now, actorId, now, actorId, []), actor, CancellationToken.None);
             var splicing = await store.CreateCrewTypeAsync(
-                new IncidentCrewType(0, company.Id, company.Name, "Splicing", now, actorId, now, actorId),
+                new IncidentCrewType(0, company.Id, company.Name, "Splicing", now, actorId, now, actorId,
+                    "Splicing lead", "501-555-0101 ext 2", "splicing@example.com"),
                 actor, CancellationToken.None);
+            Assert.Equal(("Splicing lead", "501-555-0101 ext 2", "splicing@example.com"),
+                (splicing.LeadName, splicing.Phone, splicing.Email));
             var boring = await store.CreateCrewTypeAsync(
                 new IncidentCrewType(0, company.Id, company.Name, "Boring", now, actorId, now, actorId),
                 actor, CancellationToken.None);
@@ -177,9 +180,25 @@ public sealed class SqliteFiberIncidentStoreTests
             var renamedCompany = await store.UpdateCompanyAsync(
                 company with { Name = "FiberCo renamed" }, actor, CancellationToken.None);
             var renamedType = await store.UpdateCrewTypeAsync(
-                splicing with { Name = "Splicing renamed" }, actor, CancellationToken.None);
+                splicing with
+                {
+                    Name = "Splicing renamed",
+                    LeadName = null,
+                    Phone = "501-555-0199",
+                    Email = null,
+                }, actor, CancellationToken.None);
             Assert.Equal("FiberCo renamed", renamedCompany.Name);
             Assert.Equal("Splicing renamed", renamedType.Name);
+            Assert.Null(renamedType.LeadName);
+            Assert.Equal("501-555-0199", renamedType.Phone);
+            Assert.Null(renamedType.Email);
+            var listedType = (await store.GetCrewTypesAsync(CancellationToken.None))
+                .Single(type => type.Id == renamedType.Id);
+            Assert.Equal(renamedType, listedType);
+            var crewTypeAudit = Scalar(path,
+                "SELECT event_detail FROM account_audit_events WHERE event_type = 'fiber_incident_crew_type_created'")?.ToString();
+            Assert.DoesNotContain("splicing@example.com", crewTypeAudit, StringComparison.Ordinal);
+            Assert.DoesNotContain("501-555-0101", crewTypeAudit, StringComparison.Ordinal);
             var afterConfigurationEdit = await store.GetAsync(incidentId, CancellationToken.None);
             var savedSplicingGroup = afterConfigurationEdit!.CrewGroups.Single(group => group.CrewTypeId == splicing.Id);
             Assert.Equal(("FiberCo", "Splicing"), (savedSplicingGroup.CompanyName, savedSplicingGroup.CrewTypeName));

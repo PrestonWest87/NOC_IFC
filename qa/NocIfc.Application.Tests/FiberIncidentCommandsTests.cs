@@ -137,6 +137,68 @@ public sealed class FiberIncidentCommandsTests
     }
 
     [Fact]
+    public async Task CrewTypeContactsRequireValidPhoneOrEmailAndAllowBlankLeadName()
+    {
+        var company = new IncidentCompany(3, "FiberCo", DateTime.UnixEpoch, null, DateTime.UnixEpoch, null, []);
+        var store = new CaptureIncidentStore { Companies = [company] };
+        var commands = new FiberIncidentResponseCommands(store,
+            new StubNetworkProvider(FiberNetworkFixtures.UnavailableRoute()));
+
+        var created = await commands.CreateCrewTypeAsync(
+            company.Id,
+            new IncidentCrewTypeInput(" Splicing ", "  ", " (501) 555-0101 x2 ", " "),
+            Actor(),
+            CancellationToken.None);
+
+        Assert.Equal("Splicing", created.Name);
+        Assert.Null(created.LeadName);
+        Assert.Equal("(501) 555-0101 x2", created.Phone);
+        Assert.Null(created.Email);
+
+        var missingContact = await Assert.ThrowsAsync<IncidentCrewTypeValidationException>(() =>
+            commands.CreateCrewTypeAsync(company.Id, new IncidentCrewTypeInput("Splicing", "Optional lead"),
+                Actor(), CancellationToken.None));
+        Assert.Equal(["phone", "email"], missingContact.Fields);
+
+        var invalidPhone = await Assert.ThrowsAsync<IncidentCrewTypeValidationException>(() =>
+            commands.CreateCrewTypeAsync(company.Id, new IncidentCrewTypeInput("Splicing", null, "not a phone", "lead@example.com"),
+                Actor(), CancellationToken.None));
+        Assert.Equal(["phone"], invalidPhone.Fields);
+
+        var invalidEmail = await Assert.ThrowsAsync<IncidentCrewTypeValidationException>(() =>
+            commands.CreateCrewTypeAsync(company.Id, new IncidentCrewTypeInput("Splicing", null, "501-555-0101", "not an email"),
+                Actor(), CancellationToken.None));
+        Assert.Equal(["email"], invalidEmail.Fields);
+    }
+
+    [Fact]
+    public async Task CrewTypeUpdatesRequireValidContactAndNormalizeReusableDetails()
+    {
+        var store = new CaptureIncidentStore();
+        var commands = new FiberIncidentResponseCommands(store,
+            new StubNetworkProvider(FiberNetworkFixtures.UnavailableRoute()));
+
+        var missingContact = await Assert.ThrowsAsync<IncidentCrewTypeValidationException>(() =>
+            commands.UpdateCrewTypeAsync(3, 4, new IncidentCrewTypeInput("Updated Splicing"), Actor(), CancellationToken.None));
+        Assert.Equal(["phone", "email"], missingContact.Fields);
+
+        var invalidPhone = await Assert.ThrowsAsync<IncidentCrewTypeValidationException>(() =>
+            commands.UpdateCrewTypeAsync(3, 4,
+                new IncidentCrewTypeInput("Updated Splicing", "  ", "not a phone", "lead@example.com"),
+                Actor(), CancellationToken.None));
+        Assert.Equal(["phone"], invalidPhone.Fields);
+
+        var updated = await commands.UpdateCrewTypeAsync(3, 4,
+            new IncidentCrewTypeInput(" Updated Splicing ", "  ", " ", " lead@example.com "),
+            Actor(), CancellationToken.None);
+
+        Assert.Equal("Updated Splicing", updated.Name);
+        Assert.Null(updated.LeadName);
+        Assert.Null(updated.Phone);
+        Assert.Equal("lead@example.com", updated.Email);
+    }
+
+    [Fact]
     public async Task AdditionalRouteStaysUnavailableUntilGisIsVerified()
     {
         var commands = new FiberIncidentResponseCommands(new CaptureIncidentStore(),
@@ -210,10 +272,12 @@ public sealed class FiberIncidentCommandsTests
         public IncidentRouteSnapshot? Route { get; private set; }
         public IReadOnlyList<IncidentCircuitSnapshot> Circuits { get; private set; } = [];
         public IReadOnlyList<IncidentCrewGroup> CrewGroups { get; private set; } = [];
-        public IReadOnlyList<IncidentCrewType> CrewTypes { get; } =
+        public IReadOnlyList<IncidentCompany> Companies { get; init; } = [];
+        public IReadOnlyList<IncidentCrewType> CrewTypes { get; init; } =
         [
             new IncidentCrewType(4, 3, "FiberCo", "Splicing", DateTime.UnixEpoch, null, DateTime.UnixEpoch, null),
         ];
+        public IncidentCrewType? SavedCrewType { get; private set; }
 
         public Task<FiberIncidentDetail?> GetAsync(int incidentId, CancellationToken cancellationToken) =>
             Task.FromResult<FiberIncidentDetail?>(null);
@@ -222,7 +286,7 @@ public sealed class FiberIncidentCommandsTests
             Task.FromResult<IReadOnlyList<FiberIncidentBoardRecord>>([]);
 
         public Task<IReadOnlyList<IncidentCompany>> GetCompaniesAsync(CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<IncidentCompany>>([]);
+            Task.FromResult(Companies);
 
         public Task<IReadOnlyList<IncidentCrewType>> GetCrewTypesAsync(CancellationToken cancellationToken) =>
             Task.FromResult(CrewTypes);
@@ -236,11 +300,21 @@ public sealed class FiberIncidentCommandsTests
         public Task DeleteCompanyAsync(int companyId, AuthenticatedUser actor, CancellationToken cancellationToken) =>
             throw new NotImplementedException();
 
-        public Task<IncidentCrewType> CreateCrewTypeAsync(IncidentCrewType crewType, AuthenticatedUser actor, CancellationToken cancellationToken) =>
-            throw new NotImplementedException();
+        public Task<IncidentCrewType> CreateCrewTypeAsync(IncidentCrewType crewType, AuthenticatedUser actor, CancellationToken cancellationToken)
+        {
+            var created = crewType with
+            {
+                CompanyName = Companies.FirstOrDefault(company => company.Id == crewType.CompanyId)?.Name ?? crewType.CompanyName,
+            };
+            SavedCrewType = created;
+            return Task.FromResult(created);
+        }
 
-        public Task<IncidentCrewType> UpdateCrewTypeAsync(IncidentCrewType crewType, AuthenticatedUser actor, CancellationToken cancellationToken) =>
-            throw new NotImplementedException();
+        public Task<IncidentCrewType> UpdateCrewTypeAsync(IncidentCrewType crewType, AuthenticatedUser actor, CancellationToken cancellationToken)
+        {
+            SavedCrewType = crewType;
+            return Task.FromResult(crewType);
+        }
 
         public Task DeleteCrewTypeAsync(int crewTypeId, AuthenticatedUser actor, CancellationToken cancellationToken) =>
             throw new NotImplementedException();

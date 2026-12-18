@@ -7,47 +7,17 @@ import { Field, Input } from "../../components/ui/Form";
 import { Notice } from "../../components/ui/Badge";
 import { Skeleton } from "../../components/ui/Data";
 import api, { getApiErrorMessage } from "../../utils/api";
+import { CONTACT_FIELD_LIMITS as FIELD_LIMITS, validateContactField, type ContactField } from "../../utils/contactValidation";
 import { toast } from "../../utils/toast";
 
-type ContactField = "name" | "phone" | "email";
 type SiteContact = { id?: number; name: string; phone: string; email: string };
 type ApiContact = { id?: number; name?: string | null; phone?: string | null; email?: string | null };
 type ContactErrors = Partial<Record<ContactField, string>>;
 
 const MAX_CONTACTS = 50;
-const EMAIL_PATTERN = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$/;
-const PHONE_EXTENSION = / *(?:ext\.?|x|#) *[0-9]{1,10}$/i;
-const PHONE_CORE = /^\+?(?:[0-9]|\([0-9]{1,5}\))[0-9(). -]*$/;
-const FIELD_LIMITS: Record<ContactField, number> = { name: 128, phone: 64, email: 254 };
 
 const fromApi = (contacts: ApiContact[] = []): SiteContact[] =>
   contacts.map(contact => ({ id: contact.id, name: contact.name || "", phone: contact.phone || "", email: contact.email || "" }));
-
-/** Client-side mirror of the server's contact validation, so problems show next to the field before saving. */
-function validateContactField(field: ContactField, rawValue: string): string | undefined {
-  if (Array.from(rawValue).some(ch => ch.charCodeAt(0) < 0x20 || ch.charCodeAt(0) === 0x7f)) return "Control characters are not allowed.";
-  const value = rawValue.trim();
-  if (!value) return undefined;
-  if (value.length > FIELD_LIMITS[field]) return `Use at most ${FIELD_LIMITS[field]} characters.`;
-  if (field === "email" && !EMAIL_PATTERN.test(value)) return "Enter one valid email address.";
-  if (field !== "phone") return undefined;
-
-  const extension = PHONE_EXTENSION.exec(value);
-  const number = (extension ? value.slice(0, extension.index) : value).trimEnd();
-  if (!PHONE_CORE.test(number)) return "Use digits, an optional leading +, common separators, and an optional extension.";
-  const opening = (number.match(/\(/g) || []).length;
-  const closing = (number.match(/\)/g) || []).length;
-  if (opening !== closing || opening > 1) return "Use balanced parentheses.";
-  if (opening) {
-    const start = number.indexOf("(");
-    const end = number.indexOf(")", start + 1);
-    if (end < 0 || number.indexOf(")") !== end) return "Use balanced parentheses.";
-    if (!/^\d+$/.test(number.slice(start + 1, end))) return "Parentheses must contain digits.";
-  }
-  const digits = (number.match(/[0-9]/g) || []).length;
-  if (digits < 7 || digits > 15) return "Use 7 to 15 phone digits, excluding an optional extension.";
-  return undefined;
-}
 
 /** Administrator editor for the reference contacts listed in a site's automatic ONPAGE emails. */
 export function SiteContactsDialog({ site, onClose }: { site: { id: number; name: string } | null; onClose: () => void }) {

@@ -1164,6 +1164,18 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                         .HasColumnName("name")
                         .UseCollation("NOCASE");
 
+                    b.Property<string>("LeadName")
+                        .HasColumnType("VARCHAR(128)")
+                        .HasColumnName("lead_name");
+
+                    b.Property<string>("Phone")
+                        .HasColumnType("VARCHAR(64)")
+                        .HasColumnName("phone");
+
+                    b.Property<string>("Email")
+                        .HasColumnType("VARCHAR(254)")
+                        .HasColumnName("email");
+
                     b.Property<string>("UpdatedAtUtc")
                         .IsRequired()
                         .HasColumnType("DATETIME")

@@ -2,7 +2,7 @@
 
 > **Schema authority:** EF Core migrations under `src/NocIfc.Infrastructure/Persistence/EntityFramework/Migrations/`, applied by the `migrate` service; baseline `Baseline_Alembic_20261125_0025` reproduces the retired Alembic head `20261125_0025`
 > **Active runtime:** C# API/Worker/Webhook over SQLite through raw-SQL stores in `NocIfc.Infrastructure.Persistence.Sqlite` and the EF Core model `NocIfcDbContext`
-> **Last aligned with dev after counted Fiber Incident staffing:** 2026-12-18
+> **Last aligned with dev after Fiber Incident crew-type contacts:** 2026-12-18
 
 The table inventory and column names reflect the shared SQLite schema used by the C# runtime, including RBAC role-assignment and Fiber Incident state. EF migrations define the persisted schema. The EF entity model mirrors it, and the raw-SQL stores issue explicit SQL against the same tables.
 
@@ -1310,7 +1310,7 @@ Reusable company configuration, separate from incident staffing.
 
 Companies cannot be deleted while crew types reference them. Renaming a company does not update incident snapshots.
 
-### 2.63 `fiber_incident_crew_types` — Company Crew Types (7 columns)
+### 2.63 `fiber_incident_crew_types` — Company Crew Types (10 columns)
 
 Reusable crew-type options owned by a company.
 
@@ -1319,9 +1319,12 @@ Reusable crew-type options owned by a company.
 | `id` | Integer | NO | Auto | Primary key |
 | `company_id` | Integer | NO | — | FK to `fiber_incident_companies.id`, delete restricted |
 | `name` | String(128) | NO | — | Trimmed display name; unique case-insensitively within company |
+| `lead_name` | String(128) | YES | NULL | Optional reusable crew-type lead name; blank input is stored as NULL |
+| `phone` | String(64) | YES | NULL | Optional phone; at least one of phone or email is required when saving |
+| `email` | String(254) | YES | NULL | Optional single email address; at least one of phone or email is required when saving |
 | `created_at_utc`, `created_by`, `updated_at_utc`, `updated_by` | DateTime/Integer | Mixed | — | Configuration audit fields |
 
-Crew types cannot be deleted while incident groups reference them. Company/type configuration stores no incident leads, counts, or milestones.
+Crew types cannot be deleted while incident groups reference them. Crew-type lead contact details are reusable configuration; incident groups continue to snapshot their own lead names, counts, and milestones.
 
 ### 2.64 `fiber_incident_crew_groups` — Counted Incident Staffing (16 columns)
 

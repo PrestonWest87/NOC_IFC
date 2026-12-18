@@ -116,15 +116,15 @@ No tasks are required: the C# solution, React/Vite SPA, SQLite/Migrator workflow
 
 ### Implementation
 
-- [X] T030 [US3] Implement company/type/group validation and commands, server-time milestone handling, connected additional-route creation, splice-range restoration, and append-only timeline commands; enforce the current `data-model.md` snapshot, uniqueness, count/lead, ordering, and terminal-release rules.
-- [X] T031 [US3] Add transactional company/type/group persistence, additional routes, range restoration, and timeline/audit writes; recheck dependent IDs and lifecycle constraints inside each transaction and preserve incident snapshots after configuration renames.
-- [X] T032 [US3] Implement company/type CRUD and group create/update/milestone HTTP routes from `contracts/fiber-incidents.md`; require `fiber.incidents.manage` for writes, use only validated mapped source topology for added routes, and return no partial writes on invalid ranges.
-- [X] T033 [P] [US3] Build separate company/type configuration, counted-group entry/editing, server-timestamp milestones, affected-route editing, restore-range selection, and timeline UI; refresh incident detail/board data after mutations.
+- [X] T030 [US3] Implement company/type/group validation and commands, including reusable crew-type lead contacts, server-time milestone handling, connected additional-route creation, splice-range restoration, and append-only timeline commands; enforce the current `data-model.md` snapshot, uniqueness, count/lead, contact, ordering, and terminal-release rules.
+- [X] T031 [US3] Add transactional company/type/group persistence, including reusable crew-type contacts, additional routes, range restoration, and timeline/audit writes; recheck dependent IDs and lifecycle constraints inside each transaction and preserve incident snapshots after configuration renames.
+- [X] T032 [US3] Implement company/type CRUD (including crew-type contact fields and field-specific 422 validation details) and group create/update/milestone HTTP routes from `contracts/fiber-incidents.md`; require `fiber.incidents.manage` for writes, use only validated mapped source topology for added routes, and return no partial writes on invalid ranges.
+- [X] T033 [P] [US3] Build separate company/type configuration with reusable lead contacts and inline client/server validation errors, counted-group entry/editing, server-timestamp milestones, affected-route editing, restore-range selection, and timeline UI; refresh incident detail/board data after mutations.
 
 ### Verification
 
-- [X] T034 [P] [US3] Add response-rule tests for company/type/group CRUD, snapshots, duplicate-group rejection, counts/leads, server timestamps, nondecreasing milestones, terminal release without work completion, connected added routes, detail reload of newly added damage, multi-span atomic restoration, invalid routes/ranges, length-weighted progress, unknown lengths, and append-only notes.
-- [X] T035 [P] [US3] Add manage-response authorization and validation tests for denied roles, configuration/group IDs, invalid milestones, disconnected additional routes, range endpoints, and note bounds.
+- [X] T034 [P] [US3] Add response-rule tests for company/type CRUD and contact validation/normalization, snapshots, duplicate-group rejection, counts/leads, server timestamps, nondecreasing milestones, terminal release without work completion, connected added routes, detail reload of newly added damage, multi-span atomic restoration, invalid routes/ranges, length-weighted progress, unknown lengths, and append-only notes.
+- [X] T035 [P] [US3] Add manage-response authorization and validation tests for denied roles, crew-type create/update contact errors, configuration/group IDs, invalid milestones, disconnected additional routes, range endpoints, and note bounds.
 - [ ] T036 [US3] Run the US3 group/restoration/timeline scenarios from `specs/002-fiber-incident-console/quickstart.md`; verify multiple spans change together and event order displays correctly in `America/Chicago`.
 
 **Checkpoint**: User Story 3 coordinates crews and records connected restoration without losing incident or timeline history.

@@ -94,6 +94,9 @@ export interface IncidentCrewType {
   companyId: number;
   companyName: string;
   name: string;
+  leadName: string | null;
+  phone: string | null;
+  email: string | null;
   createdAtUtc: string;
   createdBy: number | null;
   updatedAtUtc: string;

@@ -456,6 +456,14 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "column fiber_incident_sections.span_number type=VARCHAR(128) notnull=0 default=null pk=0",
     ];
 
+    // AddCrewTypeLeadContacts: reusable lead contact details on the company crew-type directory.
+    private static readonly string[] FiberIncidentCrewTypeContactLines =
+    [
+        "column fiber_incident_crew_types.email type=VARCHAR(254) notnull=0 default=null pk=0",
+        "column fiber_incident_crew_types.lead_name type=VARCHAR(128) notnull=0 default=null pk=0",
+        "column fiber_incident_crew_types.phone type=VARCHAR(64) notnull=0 default=null pk=0",
+    ];
+
     // FiberIncidentCrewGroups: editable company/type directories and incident-owned counted staffing snapshots.
     private static readonly string[] FiberIncidentCrewGroupLines =
     [
@@ -525,6 +533,7 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         .Concat(FiberNetworkDatabaseSettingsLines)
         .Concat(FiberIncidentSectionSpanLabelLines)
         .Concat(FiberIncidentCrewGroupLines)
+        .Concat(FiberIncidentCrewTypeContactLines)
         .Order(StringComparer.Ordinal)
         .ToArray();
 
