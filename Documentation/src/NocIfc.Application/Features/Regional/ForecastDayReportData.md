@@ -8,8 +8,8 @@ Defines the bounded, normalized selected-day metrics used by the on-demand weath
 
 ## Validation
 
-`Parse` accepts an exact `YYYY-MM-DD` date and a JSON object no larger than 20,000 characters. Site counts are bounded to 100,000 and must be internally consistent. The priority breakdown must contain each of P1–P5 and Other exactly once, with totals matching the top-level site/forecast/precipitation counts. Precipitation probabilities must be null or within 0–100.
+`Parse` accepts an exact `YYYY-MM-DD` date and a JSON object no larger than 50,000 characters. Site counts are bounded to 100,000 and must be internally consistent. The priority breakdown must contain each of P1–P5 and Other exactly once, with totals matching the top-level site/forecast/precipitation counts. Precipitation probabilities must be null or within 0–100. Optional `site_type_breakdowns` contain at most 20 unique, bounded labels; their coverage totals cannot exceed all-site totals, and each includes only aggregate condition and selected-day SPC metrics.
 
-Condition and SPC category labels are fixed allow-lists; per-priority counts cannot exceed their site coverage. SPC data is optional for dates beyond Day 3. When present, it requires valid status values and a Day 1/2 set of Tornado, Hail, and Wind products or a Day 3 `All severe` product. Hazard probability/hatch totals must reconcile with the priority rows; probability values are bounded to 0–100.
+Condition and SPC category labels are fixed allow-lists; per-priority counts cannot exceed their site coverage. SPC data is optional for dates beyond Day 3. When present, it requires valid status values and a Day 1/2 set of Tornado, Hail, and Wind products or a Day 3 `All severe` product. Site-type SPC metrics must match the selected report day and each type's coordinate coverage. Hazard probability/hatch totals must reconcile with the priority rows; probability values are bounded to 0–100.
 
 The resulting immutable records are used to serialize safe prompt data or build server-side HTML charts. SPC probability and area matches remain outlook context, not facility-specific odds.

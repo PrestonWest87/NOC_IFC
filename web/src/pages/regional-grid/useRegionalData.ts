@@ -17,6 +17,7 @@ export type RegionalForecastPeriod = {
 
 export type RegionalSiteForecast = {
   site_id: number; site?: string | null; district?: string | null; priority?: string | null;
+  site_type?: string | null;
   latitude?: number | null; longitude?: number | null;
   status: "ok" | "missing_coordinates" | "invalid_coordinates" | "unavailable";
   forecast_periods: RegionalForecastPeriod[];

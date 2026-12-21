@@ -17,6 +17,11 @@ public sealed class RegionalSitrepEmailCommands(IEmailSender emailSender)
 {
     private const int MaxRecipients = 20;
     private const int MaxHazardRows = 50;
+    private static readonly string[] SiteTypeColors =
+    [
+        "#2878c8", "#2f855a", "#c05621", "#805ad5", "#c53030",
+        "#0987a0", "#b7791f", "#4a5568",
+    ];
 
     public async Task<EmailSendResult> SendExecutiveSitrepAsync(
         string to,
@@ -303,6 +308,7 @@ public sealed class RegionalSitrepEmailCommands(IEmailSender emailSender)
                   conditionBars,
                   "No storm, rain/flood, snow/ice, wind, temperature-extreme, or fire-weather mentions were found.")}
 
+              {ForecastSiteTypeHtml(report.SiteTypeBreakdowns)}
               {ForecastSpcHtml(report.Spc)}
 
               <h3 style="color:#2980b9;margin-bottom:6px;">Selected-day AI brief</h3>
@@ -317,6 +323,178 @@ public sealed class RegionalSitrepEmailCommands(IEmailSender emailSender)
                 current NWS alerts are not forecasts and are not represented as future events in this report.
               </p>
             </div>
+            """;
+    }
+
+    private static string ForecastSiteTypeHtml(IReadOnlyList<ForecastSiteTypeReportData> siteTypes)
+    {
+        if (siteTypes.Count == 0) return "";
+
+        var typeColors = siteTypes
+            .Select((siteType, index) => (siteType.SiteType, Color: SiteTypeColor(index)))
+            .ToDictionary(item => item.SiteType, item => item.Color, StringComparer.Ordinal);
+        var coverageBars = siteTypes.Select(siteType => new ForecastChartBar(
+            siteType.SiteType,
+            siteType.ForecastedSiteCount,
+            $"{siteType.ForecastedSiteCount} / {siteType.SiteCount}",
+            typeColors[siteType.SiteType])).ToArray();
+        var precipitationBars = siteTypes.Select(siteType => new ForecastChartBar(
+            siteType.SiteType,
+            siteType.AveragePeakPrecipitation,
+            siteType.AveragePeakPrecipitation.HasValue
+                ? $"{FormatPercent(siteType.AveragePeakPrecipitation)} average peak"
+                : "No POP data",
+            typeColors[siteType.SiteType])).ToArray();
+        var precipitationSiteCountBars = siteTypes.Select(siteType => new ForecastChartBar(
+            siteType.SiteType,
+            siteType.PrecipitationSiteCount,
+            $"{siteType.PrecipitationSiteCount} site{(siteType.PrecipitationSiteCount == 1 ? "" : "s")} with nonzero chance",
+            typeColors[siteType.SiteType])).ToArray();
+        var conditionBars = siteTypes
+            .SelectMany(siteType => siteType.ConditionMentions
+                .Where(condition => condition.Count > 0)
+                .Select(condition => new ForecastChartBar(
+                    $"{siteType.SiteType} · {condition.Label}",
+                    condition.Count,
+                    $"{condition.Count} site{(condition.Count == 1 ? "" : "s")}",
+                    typeColors[siteType.SiteType])))
+            .ToArray();
+
+        return $"""
+            <section style="margin-top:20px;padding:12px;border:1px solid #dfe5ec;border-radius:4px;">
+              <h3 style="margin:0;color:#2980b9;">Selected site-type breakdowns</h3>
+              <p style="font-size:11px;color:#667085;">
+                These comparisons cover only the selected site types available to the authenticated user. Site-type totals
+                are aggregates, not facility-specific forecasts.
+              </p>
+              {ForecastBarChart(
+                  "Forecast coverage by selected site type",
+                  "Forecasted sites / authorized tracked sites of each selected type.",
+                  coverageBars,
+                  "No selected-type forecast coverage is available.")}
+              {ForecastBarChart(
+                  "Average peak precipitation chance by selected site type",
+                  "Average of each site's highest NWS precipitation probability across this calendar day.",
+                  precipitationBars,
+                  "No selected-type precipitation-probability values are available.",
+                  scaleMaximum: 100)}
+              {ForecastBarChart(
+                  "Sites with nonzero precipitation chance by selected site type",
+                  "Count of selected-type sites with a daily peak NWS precipitation probability above zero.",
+                  precipitationSiteCountBars,
+                  "No selected-type precipitation-probability values are available.")}
+              {ForecastBarChart(
+                  "Forecast-text condition mentions by selected site type",
+                  "Keyword mentions in NWS forecast text; categories can overlap and are not severity scores.",
+                  conditionBars,
+                  "No storm, rain/flood, snow/ice, wind, temperature-extreme, or fire-weather mentions were found for selected types.")}
+              {ForecastSiteTypeSpcHtml(siteTypes)}
+            </section>
+            """;
+    }
+
+    private static string ForecastSiteTypeSpcHtml(IReadOnlyList<ForecastSiteTypeReportData> siteTypes)
+    {
+        var withSpc = siteTypes.Where(siteType => siteType.Spc is not null).ToArray();
+        if (withSpc.Length == 0)
+        {
+            return """
+                <section style="margin-top:14px;padding:12px;border:1px solid #dfe5ec;border-radius:4px;">
+                  <h4 style="margin:0;color:#243447;">SPC context by selected site type</h4>
+                  <p style="font-size:11px;color:#667085;">Site-matched SPC products are available for Days 1–3 only.</p>
+                </section>
+                """;
+        }
+
+        var dayIndex = withSpc[0].Spc!.DayIndex;
+        var statuses = string.Join("; ", withSpc.Select(siteType =>
+        {
+            var spc = siteType.Spc!;
+            return $"{Encode(siteType.SiteType)}: overall {Encode(StatusLabel(spc.Status))}, "
+                + $"categorical {Encode(StatusLabel(spc.CategoricalStatus))}";
+        }));
+        var categoricalAvailable = withSpc.Any(siteType => siteType.Spc!.CategoricalStatus != "unavailable");
+        var hazardFeedsAvailable = withSpc.Any(siteType =>
+            siteType.Spc!.Hazards.Any(hazard => hazard.Status != "unavailable"));
+        var categoryBars = withSpc
+            .SelectMany(siteType =>
+            {
+                var spc = siteType.Spc!;
+                return spc.Categorical
+                .Where(category => spc.CategoricalStatus != "unavailable"
+                    && category.Category != "None" && category.SiteCount > 0)
+                .Select(category => new ForecastChartBar(
+                    $"{siteType.SiteType} · {category.Category}",
+                    category.SiteCount,
+                    $"{category.SiteCount} site{(category.SiteCount == 1 ? "" : "s")}",
+                    CategoryColor(category.Category)));
+            })
+            .ToArray();
+        var probabilityBars = withSpc
+            .SelectMany(siteType => siteType.Spc!.Hazards
+                .Where(hazard => hazard.Status is not "unavailable")
+                .Where(hazard => hazard.MaximumProbability.HasValue || hazard.ProbabilitySiteCount > 0)
+                .Select(hazard => new ForecastChartBar(
+                    $"{siteType.SiteType} · {hazard.Name}",
+                    hazard.MaximumProbability,
+                    hazard.MaximumProbability.HasValue
+                        ? $"{FormatPercent(hazard.MaximumProbability)} · {hazard.ProbabilitySiteCount} site{(hazard.ProbabilitySiteCount == 1 ? "" : "s")}"
+                        : $"Probability area · {hazard.ProbabilitySiteCount} site{(hazard.ProbabilitySiteCount == 1 ? "" : "s")}",
+                    HazardColor(hazard.Name))))
+            .ToArray();
+        var hatchBars = withSpc
+            .SelectMany(siteType => siteType.Spc!.Hazards
+                .Where(hazard => hazard.Status is not "unavailable" && hazard.SignificantHatchSiteCount > 0)
+                .Select(hazard => new ForecastChartBar(
+                    $"{siteType.SiteType} · {hazard.Name}",
+                    hazard.SignificantHatchSiteCount,
+                    $"{hazard.SignificantHatchSiteCount} site{(hazard.SignificantHatchSiteCount == 1 ? "" : "s")}",
+                    HazardColor(hazard.Name))))
+            .ToArray();
+        var unavailableWarning = withSpc.Any(siteType =>
+        {
+            var spc = siteType.Spc!;
+            return spc.Status is "partial" or "unavailable"
+                || spc.CategoricalStatus is "partial" or "unavailable"
+                || spc.Hazards.Any(hazard => hazard.Status is "partial" or "unavailable");
+        })
+            ? "<p style=\"color:#9a3412;\">Some SPC data is unavailable; missing bars must not be interpreted as zero risk.</p>"
+            : "";
+        var categoryEmptyMessage = categoricalAvailable
+            ? "No selected site coordinates intersected a categorical risk area in the available feed data."
+            : "SPC categorical feeds are unavailable for the selected site types.";
+        var hazardEmptyMessage = hazardFeedsAvailable
+            ? "No selected site coordinates intersected a published area in the available feed data."
+            : "SPC probability and significant-area feeds are unavailable for the selected site types.";
+        var significantTitle = dayIndex < 3
+            ? "SPC significant-event hatch matches by selected site type"
+            : "SPC significant-probability area matches by selected site type";
+        var significantDescription = dayIndex < 3
+            ? "Day 1–2 hatching marks at least a 10% probability within 25 miles for EF2+ tornadoes, hail at least 2 inches, or wind gusts at least 74 mph."
+            : "Day 3 uses the combined significant-probability / conditional-intensity product, not separate tornado, hail, and wind outlooks.";
+
+        return $"""
+            <section style="margin-top:14px;padding:12px;border:1px solid #dfe5ec;border-radius:4px;">
+              <h4 style="margin:0;color:#243447;">SPC site matches by selected type · Day {dayIndex}</h4>
+              <p style="font-size:11px;color:#667085;">Feed status: {statuses}. Matches are at authorized site coordinates, not facility-specific odds.</p>
+              {unavailableWarning}
+              {ForecastBarChart(
+                  "SPC categorical risk areas by selected site type",
+                  "Authorized coordinates inside an SPC categorical risk area.",
+                  categoryBars,
+                  categoryEmptyMessage)}
+              {ForecastBarChart(
+                  "SPC highest published probability by selected site type",
+                  "Highest published probability area intersecting a site's coordinate; site counts are shown beside it.",
+                  probabilityBars,
+                  hazardEmptyMessage,
+                  scaleMaximum: 100)}
+              {ForecastBarChart(
+                  significantTitle,
+                  significantDescription,
+                  hatchBars,
+                  hazardEmptyMessage)}
+            </section>
             """;
     }
 
@@ -485,6 +663,8 @@ public sealed class RegionalSitrepEmailCommands(IEmailSender emailSender)
         "P5" => "#26869b",
         _ => "#667085",
     };
+
+    private static string SiteTypeColor(int index) => SiteTypeColors[index % SiteTypeColors.Length];
 
     private static string CategoryColor(string category) => category switch
     {

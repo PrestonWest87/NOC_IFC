@@ -45,6 +45,35 @@ public sealed record ForecastSpcReportData(
     IReadOnlyList<ForecastCategoryReportData> Categorical,
     IReadOnlyList<ForecastHazardReportData> Hazards);
 
+public sealed record ForecastSiteTypeConditionReportData(string Label, int Count);
+
+public sealed record ForecastSiteTypeCategoryReportData(string Category, int SiteCount);
+
+public sealed record ForecastSiteTypeHazardReportData(
+    string Name,
+    string Status,
+    int ProbabilitySiteCount,
+    double? MaximumProbability,
+    int SignificantHatchSiteCount);
+
+public sealed record ForecastSiteTypeSpcReportData(
+    int DayIndex,
+    string Status,
+    string CategoricalStatus,
+    int CoordinateSiteCount,
+    IReadOnlyList<ForecastSiteTypeCategoryReportData> Categorical,
+    IReadOnlyList<ForecastSiteTypeHazardReportData> Hazards);
+
+public sealed record ForecastSiteTypeReportData(
+    string SiteType,
+    int SiteCount,
+    int CoordinateSiteCount,
+    int ForecastedSiteCount,
+    int PrecipitationSiteCount,
+    double? AveragePeakPrecipitation,
+    IReadOnlyList<ForecastSiteTypeConditionReportData> ConditionMentions,
+    ForecastSiteTypeSpcReportData? Spc);
+
 public sealed record ForecastDayReportData(
     DateOnly Date,
     int SiteCount,
@@ -53,9 +82,12 @@ public sealed record ForecastDayReportData(
     double? AveragePeakPrecipitation,
     IReadOnlyList<ForecastPriorityReportData> PriorityBreakdown,
     IReadOnlyList<ForecastConditionReportData> ConditionMentions,
-    ForecastSpcReportData? Spc)
+    ForecastSpcReportData? Spc,
+    IReadOnlyList<ForecastSiteTypeReportData> SiteTypeBreakdowns)
 {
     private const int MaxSites = 100_000;
+    private const int MaxForecastDataCharacters = 50_000;
+    private const int MaxSiteTypeBreakdowns = 20;
     private static readonly string[] Priorities = ["P1", "P2", "P3", "P4", "P5", "Other"];
     private static readonly HashSet<string> PrioritySet = new(Priorities, StringComparer.Ordinal);
     private static readonly HashSet<string> ConditionLabels = new(StringComparer.Ordinal)
@@ -84,9 +116,9 @@ public sealed record ForecastDayReportData(
             throw new ArgumentException("date must use YYYY-MM-DD format.");
         }
         if (forecastData is null || forecastData.Value.ValueKind != JsonValueKind.Object
-            || forecastData.Value.GetRawText().Length > 20_000)
+            || forecastData.Value.GetRawText().Length > MaxForecastDataCharacters)
         {
-            throw new ArgumentException("forecast_data must be a JSON object of at most 20,000 characters.");
+            throw new ArgumentException($"forecast_data must be a JSON object of at most {MaxForecastDataCharacters:N0} characters.");
         }
 
         var root = forecastData.Value;
@@ -122,6 +154,20 @@ public sealed record ForecastDayReportData(
         var spc = OptionalObject(root, "spc") is { } spcObject
             ? ReadSpc(spcObject, siteCount, priorityByName)
             : null;
+        var siteTypeBreakdowns = OptionalArray(root, "site_type_breakdowns", MaxSiteTypeBreakdowns)
+            .Select(row => ReadSiteTypeBreakdown(row, siteCount, forecastedSiteCount,
+                PriorityRowsCoordinateTotal(priorityByName)))
+            .ToArray();
+        if (siteTypeBreakdowns.Select(row => row.SiteType).Distinct(StringComparer.Ordinal).Count() != siteTypeBreakdowns.Length
+            || siteTypeBreakdowns.Sum(row => row.SiteCount) > siteCount
+            || siteTypeBreakdowns.Sum(row => row.ForecastedSiteCount) > forecastedSiteCount
+            || siteTypeBreakdowns.Sum(row => row.PrecipitationSiteCount) > precipitationSiteCount
+            || siteTypeBreakdowns.Sum(row => row.CoordinateSiteCount) > PriorityRowsCoordinateTotal(priorityByName)
+            || siteTypeBreakdowns.Any(row => (row.Spc is null) != (spc is null)
+                || row.Spc is not null && row.Spc.DayIndex != spc!.DayIndex))
+        {
+            throw new ArgumentException("site_type_breakdowns must contain unique types, totals within all-site coverage, and SPC metrics for the selected day.");
+        }
 
         return new ForecastDayReportData(
             forecastDate,
@@ -131,7 +177,143 @@ public sealed record ForecastDayReportData(
             averagePrecipitation,
             priorityRows,
             conditionRows,
+            spc,
+            siteTypeBreakdowns);
+    }
+
+    private static ForecastSiteTypeReportData ReadSiteTypeBreakdown(
+        JsonElement row,
+        int totalSiteCount,
+        int totalForecastedSiteCount,
+        int totalCoordinateSiteCount)
+    {
+        RequireObject(row, "site_type_breakdowns entry");
+        var siteType = SiteTypeText(row, "site_type");
+        var siteCount = Count(row, "site_count");
+        var coordinateSiteCount = Count(row, "coordinate_site_count");
+        var forecastedSiteCount = Count(row, "forecasted_site_count");
+        var precipitationSiteCount = Count(row, "precipitation_site_count");
+        if (siteCount > totalSiteCount || coordinateSiteCount > siteCount
+            || forecastedSiteCount > siteCount || forecastedSiteCount > totalForecastedSiteCount
+            || precipitationSiteCount > forecastedSiteCount)
+        {
+            throw new ArgumentException($"site_type_breakdowns[{siteType}] counts are inconsistent.");
+        }
+
+        var conditions = ReadArray(row, "condition_mentions", ConditionLabels.Count)
+            .Select(condition =>
+            {
+                RequireObject(condition, $"site_type_breakdowns[{siteType}].condition_mentions entry");
+                var label = Text(condition, "label", ConditionLabels);
+                var count = Count(condition, "count");
+                if (count > forecastedSiteCount)
+                {
+                    throw new ArgumentException($"site_type_breakdowns[{siteType}].condition_mentions[{label}] exceeds forecast coverage.");
+                }
+                return new ForecastSiteTypeConditionReportData(label, count);
+            })
+            .ToArray();
+        if (conditions.Select(condition => condition.Label).Distinct(StringComparer.Ordinal).Count() != conditions.Length)
+        {
+            throw new ArgumentException($"site_type_breakdowns[{siteType}] has duplicate condition labels.");
+        }
+
+        var spc = OptionalObject(row, "spc") is { } spcObject
+            ? ReadSiteTypeSpc(spcObject, siteCount, coordinateSiteCount)
+            : null;
+        if (spc is not null && spc.CoordinateSiteCount > totalCoordinateSiteCount)
+        {
+            throw new ArgumentException($"site_type_breakdowns[{siteType}].spc exceeds all-site coordinate coverage.");
+        }
+
+        return new ForecastSiteTypeReportData(
+            siteType,
+            siteCount,
+            coordinateSiteCount,
+            forecastedSiteCount,
+            precipitationSiteCount,
+            OptionalPercent(row, "average_peak_precipitation"),
+            conditions,
             spc);
+    }
+
+    private static ForecastSiteTypeSpcReportData ReadSiteTypeSpc(
+        JsonElement spc,
+        int siteCount,
+        int expectedCoordinateSiteCount)
+    {
+        RequireObject(spc, "site_type_breakdowns.spc");
+        var dayIndex = Count(spc, "day_index", 3);
+        if (dayIndex is < 1 or > 3)
+        {
+            throw new ArgumentException("site_type_breakdowns.spc.day_index must be 1, 2, or 3.");
+        }
+        var status = Text(spc, "status", StatusLabels);
+        var categoricalStatus = Text(spc, "categorical_status", StatusLabels);
+        var coordinateSiteCount = Count(spc, "coordinate_site_count");
+        if (coordinateSiteCount > siteCount || coordinateSiteCount != expectedCoordinateSiteCount)
+        {
+            throw new ArgumentException("site_type_breakdowns.spc.coordinate_site_count must match its site-type coverage.");
+        }
+
+        var categories = ReadArray(spc, "categorical", CategoryLabels.Count)
+            .Select(category =>
+            {
+                RequireObject(category, "site_type_breakdowns.spc.categorical entry");
+                var label = Text(category, "category", CategoryLabels);
+                var count = Count(category, "site_count");
+                if (count > coordinateSiteCount)
+                {
+                    throw new ArgumentException($"site_type_breakdowns.spc.categorical[{label}] exceeds coordinate coverage.");
+                }
+                return new ForecastSiteTypeCategoryReportData(label, count);
+            })
+            .ToArray();
+        if (categories.Select(category => category.Category).Distinct(StringComparer.Ordinal).Count() != categories.Length)
+        {
+            throw new ArgumentException("site_type_breakdowns.spc.categorical cannot contain duplicate categories.");
+        }
+        if (categoricalStatus is "current" or "empty" or "stale"
+            && categories.Sum(category => category.SiteCount) != coordinateSiteCount)
+        {
+            throw new ArgumentException("site_type_breakdowns.spc.categorical totals must match coordinate coverage.");
+        }
+
+        var hazards = ReadArray(spc, "hazards", 4)
+            .Select(hazard =>
+            {
+                RequireObject(hazard, "site_type_breakdowns.spc.hazards entry");
+                var name = Text(hazard, "name", HazardLabels);
+                var hazardStatus = Text(hazard, "status", StatusLabels);
+                var probabilitySiteCount = Count(hazard, "probability_site_count");
+                var significantHatchSiteCount = Count(hazard, "significant_hatch_site_count");
+                if (probabilitySiteCount > coordinateSiteCount || significantHatchSiteCount > coordinateSiteCount)
+                {
+                    throw new ArgumentException($"site_type_breakdowns.spc.hazards[{name}] exceeds coordinate coverage.");
+                }
+                return new ForecastSiteTypeHazardReportData(
+                    name,
+                    hazardStatus,
+                    probabilitySiteCount,
+                    OptionalPercent(hazard, "maximum_probability"),
+                    significantHatchSiteCount);
+            })
+            .ToArray();
+        if (hazards.Select(hazard => hazard.Name).Distinct(StringComparer.Ordinal).Count() != hazards.Length)
+        {
+            throw new ArgumentException("site_type_breakdowns.spc.hazards cannot contain duplicate names.");
+        }
+
+        var expectedHazards = dayIndex == 3
+            ? new HashSet<string>(["All severe"], StringComparer.Ordinal)
+            : new HashSet<string>(["Tornado", "Hail", "Wind"], StringComparer.Ordinal);
+        if (!expectedHazards.SetEquals(hazards.Select(hazard => hazard.Name)))
+        {
+            throw new ArgumentException("site_type_breakdowns.spc.hazards do not match the selected SPC forecast day.");
+        }
+
+        return new ForecastSiteTypeSpcReportData(
+            dayIndex, status, categoricalStatus, coordinateSiteCount, categories, hazards);
     }
 
     private static ForecastPriorityReportData ReadPriority(JsonElement row)
@@ -334,6 +516,19 @@ public sealed record ForecastDayReportData(
         return value.EnumerateArray().ToArray();
     }
 
+    private static JsonElement[] OptionalArray(JsonElement parent, string key, int maximumLength)
+    {
+        if (!parent.TryGetProperty(key, out var value) || value.ValueKind == JsonValueKind.Null)
+        {
+            return [];
+        }
+        if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() > maximumLength)
+        {
+            throw new ArgumentException($"{key} must be an array of at most {maximumLength} entries.");
+        }
+        return value.EnumerateArray().ToArray();
+    }
+
     private static JsonElement? OptionalObject(JsonElement parent, string key)
     {
         var value = Property(parent, key);
@@ -353,6 +548,21 @@ public sealed record ForecastDayReportData(
         if (!allowed.Contains(text, StringComparer.Ordinal))
         {
             throw new ArgumentException($"{key} contains an unsupported value.");
+        }
+        return text;
+    }
+
+    private static string SiteTypeText(JsonElement parent, string key)
+    {
+        var value = Property(parent, key);
+        if (value.ValueKind != JsonValueKind.String)
+        {
+            throw new ArgumentException($"{key} must be a string.");
+        }
+        var text = value.GetString() ?? "";
+        if (text.Length is 0 or > 120 || text != text.Trim() || text.Any(char.IsControl))
+        {
+            throw new ArgumentException($"{key} must be a trimmed label of 1–120 characters without control characters.");
         }
         return text;
     }

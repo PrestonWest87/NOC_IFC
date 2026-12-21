@@ -6,6 +6,7 @@ import { Button } from "../../components/ui/Button";
 import { EmptyState, Skeleton, Stat, Table, Td, Th } from "../../components/ui/Data";
 import { Field, Input, Textarea } from "../../components/ui/Form";
 import { Panel } from "../../components/ui/PageShell";
+import { SearchableMultiSelect } from "../../components/SearchableMultiSelect";
 import { AI_OFF, EMAIL_OFF, useIntegrations } from "../../hooks/useSystemStatus";
 import api, { getApiErrorMessage } from "../../utils/api";
 import { toast } from "../../utils/toast";
@@ -15,6 +16,8 @@ import {
   buildDays,
   buildForecastDayMetrics,
   CONDITION_TAGS,
+  MAX_SITE_TYPE_BREAKDOWNS,
+  siteTypeLabel,
   summarizeSpc,
   type ForecastDay,
   type ForecastDayMetrics,
@@ -40,30 +43,39 @@ export function ForecastOutlook({ data, view, canGenerate = false, canSendEmail 
 }) {
   const { ai } = useIntegrations();
   const [selectedDate, setSelectedDate] = useState("");
+  const [selectedSiteTypes, setSelectedSiteTypes] = useState<string[]>([]);
   const [briefings, setBriefings] = useState<Record<string, string>>({});
   const outlook = data.forecastOutlook;
   const days = useMemo(() => buildDays(outlook), [outlook]);
+  const siteTypeOptions = useMemo(() => [...new Set((outlook?.forecasts ?? [])
+    .map(site => siteTypeLabel(site.site_type)))].sort((left, right) => left.localeCompare(right)), [outlook?.forecasts]);
+  const selectedSiteTypeValues = useMemo(
+    () => siteTypeOptions.filter(siteType => selectedSiteTypes.includes(siteType)).slice(0, MAX_SITE_TYPE_BREAKDOWNS),
+    [selectedSiteTypes, siteTypeOptions],
+  );
   const activeDay = days.find(day => day.date === selectedDate) ?? days[0];
   const spcSummaries = useMemo(() => summarizeSpc(data.geojson, outlook?.forecasts ?? []), [data.geojson, outlook?.forecasts]);
   const activeDayIndex = activeDay ? days.findIndex(day => day.date === activeDay.date) : -1;
   const activeSpcSummary = activeDayIndex >= 0 && activeDayIndex < 3 ? spcSummaries[activeDayIndex] : undefined;
   const activeDayMetrics = activeDay && outlook
-    ? buildForecastDayMetrics(activeDay, outlook, activeSpcSummary)
+    ? buildForecastDayMetrics(activeDay, outlook, activeSpcSummary, data.geojson, selectedSiteTypeValues)
     : undefined;
-  const briefing = activeDay ? briefings[activeDay.date] ?? "" : "";
+  const activeReportKey = activeDay ? forecastDayReportKey(activeDay.date, selectedSiteTypeValues) : "";
+  const briefing = activeReportKey ? briefings[activeReportKey] ?? "" : "";
 
   const generateBrief = useMutation({
     mutationFn: async () => {
       const date = activeDay?.date;
       if (!date || !activeDayMetrics) throw new Error("Select a forecast day first.");
+      const reportKey = forecastDayReportKey(date, selectedSiteTypeValues);
       const response = await api.post<{ brief?: string }>("/llm/forecast-day-brief", {
         date,
         forecast_data: activeDayMetrics,
       });
-      return { date, brief: response.data.brief };
+      return { reportKey, brief: response.data.brief };
     },
     onSuccess: result => {
-      setBriefings(current => ({ ...current, [result.date]: result.brief || "Brief generated." }));
+      setBriefings(current => ({ ...current, [result.reportKey]: result.brief || "Brief generated." }));
     },
     onError: error => toast({
       tone: "danger",
@@ -150,6 +162,13 @@ export function ForecastOutlook({ data, view, canGenerate = false, canSendEmail 
                     </details>
                   )}
                   <ConditionIndicators entries={activeDay.entries} />
+                  {activeDayMetrics && siteTypeOptions.length > 0 && (
+                    <SiteTypeBreakdownSelector
+                      options={siteTypeOptions}
+                      value={selectedSiteTypeValues}
+                      onChange={setSelectedSiteTypes}
+                    />
+                  )}
                   {activeDayMetrics && <ForecastCharts metrics={activeDayMetrics} />}
                   {view === "executive" && (
                     <section className="mt-4 rounded-sm border border-line bg-card p-4">
@@ -159,7 +178,7 @@ export function ForecastOutlook({ data, view, canGenerate = false, canSendEmail 
                             <Sparkles className="size-3.5 text-accent-cyan" aria-hidden />Selected-day AI weather brief
                           </h4>
                           <p className="mt-1 text-[10px] text-fg-muted">
-                            Generated on demand from this date’s NWS and site-matched SPC metrics.
+                            Generated on demand from this date’s NWS and SPC metrics, including selected site types.
                           </p>
                         </div>
                         {canGenerate && (
@@ -216,6 +235,58 @@ function SupplementalOutlooks() {
         </p>
       </section>
     </div>
+  );
+}
+
+function SiteTypeBreakdownSelector({
+  options,
+  value,
+  onChange,
+}: {
+  options: string[];
+  value: string[];
+  onChange: (value: string[]) => void;
+}) {
+  const allOptions = options.map(siteType => ({ value: siteType, label: siteType }));
+  const availableOptions = value.length >= MAX_SITE_TYPE_BREAKDOWNS
+    ? allOptions.filter(option => value.includes(option.value))
+    : allOptions;
+
+  return (
+    <section className="mt-4 rounded-sm border border-line bg-card p-3">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h4 className="text-xs font-semibold text-fg">Site types to break down</h4>
+          <p className="mt-1 text-[10px] text-fg-muted">
+            All-site priority charts stay visible. Selected types add comparison charts and are included in the AI brief and email.
+          </p>
+        </div>
+        <div className="flex gap-1">
+          {options.length <= MAX_SITE_TYPE_BREAKDOWNS && (
+            <Button size="sm" variant="ghost" disabled={value.length === options.length}
+              onClick={() => onChange(options)}>
+              Select all
+            </Button>
+          )}
+          <Button size="sm" variant="ghost" disabled={value.length === 0} onClick={() => onChange([])}>
+            Clear
+          </Button>
+        </div>
+      </div>
+      <div className="mt-2 max-w-2xl">
+        <SearchableMultiSelect
+          label="Site types"
+          options={availableOptions}
+          value={value}
+          onChange={onChange}
+          placeholder="Choose site types"
+          noOptionsMessage={`Select up to ${MAX_SITE_TYPE_BREAKDOWNS} site types; remove a selected type to choose another.`}
+        />
+      </div>
+      <p className="mt-1 text-[10px] text-fg-muted">
+        Choose up to {MAX_SITE_TYPE_BREAKDOWNS} types. Breakdowns use authorized sites only.
+      </p>
+    </section>
   );
 }
 
@@ -333,7 +404,7 @@ function ForecastSitrepForm({ date, metrics, briefing }: {
 
   return (
     <Panel title={<span className="inline-flex items-center gap-2"><Send className="size-4 text-fg-muted" aria-hidden />Selected-day forecast email</span>}
-      description="Sends this date’s priority metrics, forecast charts, SPC probability/hatching context, and any generated brief.">
+      description="Sends all-site priority charts, selected site-type comparisons, SPC probability/hatching context, and any generated brief.">
       <form className="grid max-w-3xl gap-3" onSubmit={(event: FormEvent) => { event.preventDefault(); send.mutate(); }}>
         <Field label="Recipients" hint="Separate multiple addresses with commas.">
           <Input value={to} onChange={event => setTo(event.target.value)} placeholder="leadership@example.com" required />
@@ -366,4 +437,8 @@ function coverageLabel(outlook: RegionalForecastOutlook) {
   if (outlook.status === "unavailable") return "NWS forecast unavailable";
   if (outlook.status === "no_coordinates") return "Site coordinates needed";
   return "No monitored sites";
+}
+
+function forecastDayReportKey(date: string, siteTypes: string[]) {
+  return `${date}:${JSON.stringify(siteTypes)}`;
 }

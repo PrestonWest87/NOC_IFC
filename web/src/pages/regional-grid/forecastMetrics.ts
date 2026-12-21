@@ -86,6 +86,31 @@ export type ForecastDayMetrics = {
     categorical: SpcCategoryMetrics[];
     hazards: SpcHazardMetrics[];
   } | null;
+  site_type_breakdowns: SiteTypeForecastBreakdown[];
+};
+
+export type SiteTypeForecastBreakdown = {
+  site_type: string;
+  site_count: number;
+  coordinate_site_count: number;
+  forecasted_site_count: number;
+  precipitation_site_count: number;
+  average_peak_precipitation: number | null;
+  condition_mentions: { label: string; count: number }[];
+  spc: {
+    day_index: number;
+    status: OutlookStatus;
+    categorical_status: OutlookStatus;
+    coordinate_site_count: number;
+    categorical: { category: string; site_count: number }[];
+    hazards: {
+      name: SpcHazardMetrics["name"];
+      status: OutlookStatus;
+      probability_site_count: number;
+      maximum_probability: number | null;
+      significant_hatch_site_count: number;
+    }[];
+  } | null;
 };
 
 const SPC_DAYS = [
@@ -197,8 +222,47 @@ export function buildForecastDayMetrics(
   day: ForecastDay,
   outlook: RegionalForecastOutlook | undefined,
   spcSummary: SpcSummary | undefined,
+  geojson: Json,
+  selectedSiteTypes: string[] = [],
 ): ForecastDayMetrics {
   const allSites = outlook?.forecasts ?? [];
+  const totals = calculateForecastMetrics(day, allSites, spcSummary);
+  const siteTypeBreakdowns = selectedSiteTypes.map(siteType => {
+    const sites = allSites.filter(site => siteTypeLabel(site.site_type) === siteType);
+    const siteIds = new Set(sites.map(site => site.site_id));
+    const typeDay = { ...day, entries: day.entries.filter(entry => siteIds.has(entry.site.site_id)) };
+    const typeSpc = spcSummary
+      ? summarizeSpc(geojson, sites).find(summary => summary.dayIndex === spcSummary.dayIndex)
+      : undefined;
+    const metrics = calculateForecastMetrics(typeDay, sites, typeSpc);
+    return {
+      site_type: siteType,
+      site_count: metrics.site_count,
+      coordinate_site_count: metrics.priority_breakdown.reduce((sum, item) => sum + item.coordinate_site_count, 0),
+      forecasted_site_count: metrics.forecasted_site_count,
+      precipitation_site_count: metrics.precipitation_site_count,
+      average_peak_precipitation: metrics.average_peak_precipitation,
+      condition_mentions: metrics.condition_mentions.map(({ label, count }) => ({ label, count })),
+      spc: metrics.spc ? {
+        day_index: metrics.spc.day_index,
+        status: metrics.spc.status,
+        categorical_status: metrics.spc.categorical_status,
+        coordinate_site_count: metrics.spc.coordinate_site_count,
+        categorical: metrics.spc.categorical.map(({ category, site_count }) => ({ category, site_count })),
+        hazards: metrics.spc.hazards.map(({
+          name, status, probability_site_count, maximum_probability, significant_hatch_site_count,
+        }) => ({ name, status, probability_site_count, maximum_probability, significant_hatch_site_count })),
+      } : null,
+    };
+  });
+  return { ...totals, site_type_breakdowns: siteTypeBreakdowns };
+}
+
+function calculateForecastMetrics(
+  day: ForecastDay,
+  allSites: RegionalSiteForecast[],
+  spcSummary: SpcSummary | undefined,
+): Omit<ForecastDayMetrics, "site_type_breakdowns"> {
   const entriesBySite = new Map<number, ForecastEntry[]>();
   for (const entry of day.entries) {
     const entries = entriesBySite.get(entry.site.site_id) ?? [];
@@ -284,6 +348,12 @@ export function buildForecastDayMetrics(
       hazards: spcSummary.hazards,
     } : null,
   };
+}
+
+export const MAX_SITE_TYPE_BREAKDOWNS = 20;
+
+export function siteTypeLabel(value: unknown): string {
+  return typeof value === "string" && value.trim() ? value.trim() : "Unspecified";
 }
 
 export function priorityGroup(priority: unknown): PriorityGroup {

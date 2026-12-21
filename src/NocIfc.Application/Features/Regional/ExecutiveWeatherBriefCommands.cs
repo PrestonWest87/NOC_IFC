@@ -93,8 +93,9 @@ public sealed class ExecutiveWeatherBriefCommands(
             new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower });
         var prompt = $"""
             Write a concise, two-paragraph operational weather brief for the selected forecast date {report.Date:yyyy-MM-dd}.
-            Use the supplied NWS point-forecast metrics and priority breakdown to identify the most relevant expected conditions,
-            precipitation outlook, and exposed P1/P2 locations. Describe SPC outlooks only when their feed status is current,
+            Use the supplied all-site priority metrics and, when present, selected site-type breakdowns to identify the most
+            relevant expected conditions, precipitation outlook, and aggregate P1/P2 exposure. Compare selected types only
+            where the supplied data supports a useful distinction. Describe SPC outlooks only when their feed status is current,
             empty, or stale; distinguish an empty risk-area match from an unavailable feed.
 
             SPC tornado, hail, and wind probabilities describe the chance of that hazard within 25 miles of a point, not the

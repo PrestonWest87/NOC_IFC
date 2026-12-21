@@ -91,6 +91,7 @@ public sealed class RegionalForecastQueries(INwsForecastProvider forecasts)
             {
                 ["site_id"] = location.Id,
                 ["site"] = location.Name,
+                ["site_type"] = location.LocationType,
                 ["district"] = location.District,
                 ["priority"] = location.Priority,
                 ["latitude"] = location.Latitude is { } latitude ? JsonValue.Create(latitude) : null,
