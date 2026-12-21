@@ -281,7 +281,7 @@ Re-runs the article categorizer against every stored article and returns `{statu
 ## Regional Endpoints (/regional)
 
 ### GET /regional/locations
-Cached list of all MonitoredLocation records.
+Returns the monitored locations allowed by the authenticated user's site-type access.
 
 ### GET /regional/geojson
 Returns cached GeoJSON layers plus active NWS event names and per-feed health metadata. Optional `layers` is a comma-separated subset of `spc_day1`, `spc_day2`, `spc_day3`, `nws_ar`, `nws_oos`, `usgs_ar`, and `usgs_oos`; `layers=summary` returns metadata/event names without geometry, and omitting `layers` preserves the all-layers compatibility response. Optional `bbox=west,south,east,north` scopes geometries to the WGS84 viewport while retaining complete intersecting alert polygons. CAP-expired and not-yet-effective NWS messages are omitted from active layers.
@@ -302,6 +302,12 @@ Authenticated body is a JSON array of alert-type strings, for example `["Tornado
 ### GET /regional/forecast?lat=34.8&lon=-92.2
 
 Requires `tab.regional-grid.atmos`. `lat` and `lon` must be finite WGS84 numbers in `[-90,90]` and `[-180,180]`; invalid ranges return 422. Returns forecast periods or JSON `null` if the NWS point/forecast lookup is unavailable. Failed NWS lookups are logged and are not cached.
+
+### GET /regional/outlook
+
+Requires `tab.regional-grid.executive` or `tab.regional-grid.hazard`. The API resolves locations using the authenticated user's site-type access; clients cannot submit arbitrary sites or coordinates. Returns up to 14 NWS day/night periods spanning the seven-day point forecast for each authorized location, including forecast conditions, precipitation probability, temperature, and wind. Repeated coordinates are fetched once per request, with process-wide concurrency limited to six NWS lookups. The response reports per-site missing-coordinate, invalid-coordinate, and unavailable states so one failed lookup does not hide other sites; its overall status distinguishes `no_coordinates` from an unavailable NWS forecast. Successful provider results are cached for one hour.
+
+The Executive and Hazard tabs also summarize point-in-polygon matches between stored site coordinates and SPC convective outlooks for Days 1–3; the counts are not buffer or facility-impact estimates. Links to SPC Days 4–8, SPC fire-weather outlooks, and WPC rainfall products are broader national context and are not intersected with site coordinates. Wildfire and USGS earthquake records remain current observations, not predictions.
 
 ### GET /regional/weather-alerts-log
 

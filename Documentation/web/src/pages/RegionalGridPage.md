@@ -29,7 +29,8 @@ One hook owns the shared queries, layer toggles, filters, and derived data. Quer
 |---|---|---|---|
 | `regional-locations` | `GET /regional/locations` | 2 min | all but Alerts |
 | `regional-nws-layers` | `GET /regional/geojson?layers=nws_ar,nws_oos` (or `summary`) | 15 s | all but Matrix |
-| `regional-other-layers` | `GET /regional/geojson?layers=spc_day1…,usgs_ar,usgs_oos` | 2 min | Geospatial (when toggled), Executive, Hazard, Atmos (SPC Day 1–3) |
+| `regional-other-layers` | `GET /regional/geojson?layers=spc_day1…,usgs_ar,usgs_oos` | 2 min | Geospatial (when toggled), Executive/Hazard (SPC Days 1–3), Atmos (SPC Day 1–3) |
+| `regional-weekly-outlook` | `GET /regional/outlook` | 5 min (NWS provider cache: 1 hour) | Executive, Hazard; authorized sites only |
 | `regional-wildfires` | `GET /regional/wildfires` | 5 min | Geospatial, when Active wildfires is on |
 | `regional-compile-map` | `POST /regional/compile-map` | 15 s with NWS layers on, 30 s analytics, else 2 min | Geospatial (with a hazard layer on), Executive, Hazard |
 
@@ -49,12 +50,13 @@ One hook owns the shared queries, layer toggles, filters, and derived data. Quer
 - KPIs from compile analytics: tracked assets, sites in risk zones (and percent), unique P1 sites at risk, sites under warnings and watches, districts exposed.
 - **AI executive weather briefing**: `POST /llm/executive-weather-brief` with the analytics and P1 count (`tab.regional-grid.executive` and `reports.generate`). Rendered as Markdown; kept at page level so it survives tab switches.
 - SPC and NWS donuts and a district exposure bar chart (stacked by risk level when the district matrix is present).
+- Shared `regional-grid/ForecastOutlook.tsx` adds a seven-day NWS multi-site outlook with daily precipitation/high-low summaries and descriptive forecast-text keyword counts; expandable site/period details show expected conditions and wind. Its SPC Days 1–3 summary uses point-in-polygon matches between cached polygons and authorized facility coordinates (no facility buffers), distinguishes loading/unavailable/empty feed states, and shows each feed's last-success time. NWS point forecasts are cached per coordinate for up to one hour; “Last checked” is IFC response time, not an NWS model-issuance timestamp. SPC Days 4–8, SPC fire weather, and WPC rainfall products are linked as national context but are not site-intersected.
 - **Executive SitRep** (`email.send`): `POST /email/regional-sitrep` with recipients, analytics, P1 count, the briefing (empty if none was generated), and analyst notes.
 - Raw priority, district, and facility-type matrices (collapsed).
 
 ## Hazard analytics
 
-Counts (sites impacted, P1 and P2 sites, unique hazards) and a table of every unique site and hazard pair, sorted by priority, severity, then site, with expiry times. **Priority hazard SitRep** (`email.send`) posts the first 50 rows to `/email/hazard-sitrep`.
+Counts (sites impacted, P1 and P2 sites, unique hazards) and a table of every unique site and hazard pair, sorted by priority, severity, then site, with expiry times. Above the current-impact table, the shared outlook shows up to seven days of NWS point forecasts for all authorized sites and site intersections with SPC Days 1–3. Forecast-text keyword indicators are descriptive only, not a severity score; current NWS alerts remain separate. **Priority hazard SitRep** (`email.send`) posts the first 50 rows to `/email/hazard-sitrep`.
 
 ## Location matrix
 

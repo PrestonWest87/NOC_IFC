@@ -11,6 +11,7 @@ import { toast } from "../../utils/toast";
 import { formatDt, hazardText, priorityTier, type AffectedSite } from "./geo";
 import type { RegionalData } from "./useRegionalData";
 import { EMAIL_OFF, useIntegrations } from "../../hooks/useSystemStatus";
+import { ForecastOutlook } from "./ForecastOutlook";
 
 const SITREP_LIMIT = 50;
 
@@ -45,6 +46,8 @@ export function HazardTab({ data, canSendEmail }: { data: RegionalData; canSendE
           { label: "Unique hazards", value: new Set(rows.map(row => row.Hazard)).size },
         ].map(item => <div key={item.label} className="bg-card px-5 py-4"><Stat label={item.label} value={item.value} hint={item.hint} tone={item.tone} /></div>)}
       </section>
+
+      <ForecastOutlook data={data} view="hazard" />
 
       <Panel flush title="Site and hazard intersections" description="Active weather and hazard geometry against the filtered monitored sites"
         action={<Badge tone={rows.length ? "warning" : "success"}>{rows.length}</Badge>}>

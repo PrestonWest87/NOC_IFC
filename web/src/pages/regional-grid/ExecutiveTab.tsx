@@ -13,6 +13,7 @@ import { LEVEL_FILL, p1SiteCount, type Json } from "./geo";
 import type { RegionalData } from "./useRegionalData";
 import { AI_OFF, EMAIL_OFF, useIntegrations } from "../../hooks/useSystemStatus";
 import { AiOffState } from "../../components/AiOffState";
+import { ForecastOutlook } from "./ForecastOutlook";
 
 const TOOLTIP = { contentStyle: { background: "var(--bg-card)", border: "1px solid var(--border-primary)", borderRadius: 4, fontSize: 12, color: "var(--text-primary)" } };
 const LEGEND = { wrapperStyle: { fontSize: 11, color: "var(--text-secondary)" } };
@@ -66,6 +67,8 @@ export function ExecutiveTab({ data, briefing, setBriefing, canGenerate, canSend
           { label: "Districts exposed", value: districts.length, hint: `Highest: ${analytics.highest_risk || "None"}` },
         ].map(item => <div key={item.label} className="bg-card px-5 py-4"><Stat label={item.label} value={item.value} hint={item.hint} tone={item.tone} /></div>)}
       </section>
+
+      <ForecastOutlook data={data} view="executive" />
 
       <Panel title={<span className="inline-flex items-center gap-2"><Sparkles className="size-4 text-accent-cyan" aria-hidden />AI executive weather briefing</span>}
         description="Synthesized from the current exposure analytics"

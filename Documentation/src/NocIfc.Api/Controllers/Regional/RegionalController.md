@@ -11,7 +11,8 @@ Base `/api/v1/regional`; class requires Regional Grid page. Location reads and m
 - `GET locations`: allowed from any Regional Grid tab.
 - `GET geojson`: Geospatial Map, Executive Dash, Hazard Analytics, Weather Alerts Log, or Atmos Weather. It validates requested layers/bbox and returns viewport-scoped cache data.
 - `GET weather-alerts-log`: Weather Alerts Log.
-- `GET forecast`: Atmos Weather; validates finite geographic coordinates and returns cached NWS periods.
+- `GET forecast`: Atmos Weather; validates finite geographic coordinates and returns cached NWS periods for one point.
+- `GET outlook`: Executive Dash or Hazard Analytics; resolves caller-authorized monitored locations and returns their seven-day NWS forecast periods with per-site coverage status.
 - `GET wildfires`: Geospatial Map; optional bounds are validated and filtered against active WFCA data.
 - `POST compile-map`: any Regional Grid tab; compiles the positional six-element frontend contract using caller-authorized locations.
 - `POST sync-hazards`: Geospatial Map/Executive Dash/Hazard Analytics plus `data.sync`; provider errors map to generic 502 and caller cancellation propagates.

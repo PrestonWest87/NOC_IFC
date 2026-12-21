@@ -2,11 +2,33 @@ import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import api from "../../utils/api";
 import { toggleMapWeather, useMapWeather } from "../../components/MapContainer";
+import { useAuth } from "../../utils/AuthContext";
 import { isCurrentNws, STALE_STATUSES, type AffectedSite, type Json, type Location } from "./geo";
 
 export type TabId = "geospatial" | "executive" | "hazard" | "matrix" | "alerts" | "atmos";
 export type LayerKey = "spc" | "warn" | "watch" | "oos" | "active_wildfires" | "earthquakes";
 export type Toggles = Record<LayerKey, boolean>;
+
+export type RegionalForecastPeriod = {
+  number?: number | null; name?: string | null; start_time?: string | null; end_time?: string | null; is_daytime?: boolean | null;
+  temperature?: number | null; temperature_unit?: string | null; probability_of_precipitation?: number | null;
+  wind_speed?: string | null; wind_direction?: string | null; short_forecast?: string | null; detailed_forecast?: string | null;
+};
+
+export type RegionalSiteForecast = {
+  site_id: number; site?: string | null; district?: string | null; priority?: string | null;
+  latitude?: number | null; longitude?: number | null;
+  status: "ok" | "missing_coordinates" | "invalid_coordinates" | "unavailable";
+  forecast_periods: RegionalForecastPeriod[];
+};
+
+export type RegionalForecastOutlook = {
+  source: string; source_url: string; generated_at_utc: string; horizon_days: number;
+  status: "ok" | "partial" | "unavailable" | "no_locations" | "no_coordinates";
+  site_count: number; forecasted_site_count: number; missing_coordinate_site_count: number;
+  invalid_coordinate_site_count: number; unavailable_site_count: number; unique_coordinate_count: number;
+  period_count: number; forecasts: RegionalSiteForecast[];
+};
 
 const NO_LAYERS: Toggles = { spc: false, warn: false, watch: false, oos: false, active_wildfires: false, earthquakes: false };
 const LAYERS_KEY = "regional-grid-layers";
@@ -34,6 +56,11 @@ function included(values: string[], excluded: Set<string>) {
  * messages are dropped client-side against the server clock so expiry applies between polls.
  */
 export function useRegionalData(tab: TabId) {
+  const { user } = useAuth();
+  const authScope = JSON.stringify([
+    user?.id ?? user?.username ?? null,
+    [...(user?.allowed_site_types ?? [])].sort(),
+  ]);
   const [ownToggles, setToggles] = useState<Toggles>(savedLayers);
   useEffect(() => { localStorage.setItem(LAYERS_KEY, JSON.stringify(ownToggles)); }, [ownToggles]);
   // Warnings and watches are the shared map toggles, so these switches and the map's Show warnings/watches buttons agree.
@@ -67,16 +94,20 @@ export function useRegionalData(tab: TabId) {
 
   const otherLayers = useMemo(() => {
     const names = new Set<string>();
-    if (analyticsView || (geospatial && toggles.spc)) names.add("spc_day1");
+    if (analyticsView) {
+      names.add("spc_day1"); names.add("spc_day2"); names.add("spc_day3");
+    } else if (geospatial && toggles.spc) {
+      names.add("spc_day1");
+    }
     if (tab === "atmos") { names.add("spc_day1"); names.add("spc_day2"); names.add("spc_day3"); }
     if (analyticsView || (geospatial && toggles.earthquakes)) { names.add("usgs_ar"); names.add("usgs_oos"); }
     return [...names].sort().join(",");
   }, [tab, analyticsView, geospatial, toggles]);
 
   const locationsQuery = useQuery({
-    queryKey: ["regional-locations"],
+    queryKey: ["regional-locations", authScope],
     queryFn: () => api.get<Location[]>("/regional/locations").then(r => r.data),
-    refetchInterval: 120000, staleTime: 60000, refetchOnWindowFocus: false, enabled: locationsEnabled,
+    refetchInterval: 120000, staleTime: 60000, refetchOnWindowFocus: false, enabled: locationsEnabled && !!user,
   });
   const nwsQuery = useQuery({
     queryKey: ["regional-nws-layers", nwsLayers],
@@ -87,6 +118,20 @@ export function useRegionalData(tab: TabId) {
     queryKey: ["regional-other-layers", otherLayers],
     queryFn: () => api.get<Json>("/regional/geojson", { params: { layers: otherLayers } }).then(r => r.data),
     refetchInterval: 120000, staleTime: 60000, refetchOnWindowFocus: false, placeholderData: keepPreviousData, enabled: geoMapEnabled && otherLayers.length > 0,
+  });
+  const forecastScope = JSON.stringify(
+    (locationsQuery.data ?? [])
+      .map(location => [
+        location.id ?? null, location.name, location.district ?? null,
+        location.priority ?? null, location.lat, location.lon,
+      ])
+      .sort((left, right) => String(left[0] ?? left[1]).localeCompare(String(right[0] ?? right[1]))),
+  );
+  const outlookQuery = useQuery({
+    queryKey: ["regional-weekly-outlook", authScope, forecastScope],
+    queryFn: () => api.get<RegionalForecastOutlook>("/regional/outlook").then(r => r.data),
+    refetchInterval: 300000, staleTime: 240000, refetchOnWindowFocus: false,
+    enabled: analyticsView && locationsQuery.isSuccess && !!user,
   });
   const wildfiresQuery = useQuery({
     queryKey: ["regional-wildfires"],
@@ -176,6 +221,8 @@ export function useRegionalData(tab: TabId) {
     types, selectedTypes: included(types, excludedTypes), toggleType: toggleSet(setExcludedTypes),
     priorities, selectedPriorities: included(priorities, excludedPriorities), togglePriority: toggleSet(setExcludedPriorities),
     locationsLoading: locationsQuery.isLoading,
+    forecastOutlook: outlookQuery.data, forecastLoading: outlookQuery.isLoading,
+    forecastError: outlookQuery.isError, refetchForecast: outlookQuery.refetch,
     sites, geojson, currentTimeMs,
     wildfires: wildfiresQuery.data, wildfiresError: wildfiresQuery.isError, refetchWildfires: wildfiresQuery.refetch,
     compileLoading: compileQuery.isLoading || compileQuery.isPlaceholderData, compileError: compileQuery.isError, refetchCompile: compileQuery.refetch,
@@ -186,6 +233,7 @@ export function useRegionalData(tab: TabId) {
       nwsMeta,
       nwsStatus: (nwsMeta?.status as string | undefined) || "missing",
       nwsError: nwsQuery.isError,
+      otherLoading: otherLayers.length > 0 && otherQuery.isFetching,
       otherError: otherLayers.length > 0 && otherQuery.isError,
       nwsFallbackCount,
       nwsFallback: Boolean(nwsMeta?.coverage?.fallback) || nwsFallbackCount > 0,

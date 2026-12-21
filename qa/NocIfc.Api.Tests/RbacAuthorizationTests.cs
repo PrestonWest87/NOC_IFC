@@ -111,6 +111,22 @@ public sealed class RbacAuthorizationTests
     }
 
     [Fact]
+    public async Task RegionalOutlookRequiresEitherExecutiveOrHazardTab()
+    {
+        var route = Routes().Single(route =>
+            route.Method.DeclaringType?.FullName == "NocIfc.Api.Controllers.Regional.RegionalController"
+            && route.Method.Name == "GetOutlook");
+        var executive = User(["page.regional-grid", "tab.regional-grid.executive"]);
+        var hazard = User(["page.regional-grid", "tab.regional-grid.hazard"]);
+        var geospatialOnly = User(["page.regional-grid", "tab.regional-grid.geospatial"]);
+
+        Assert.Null(await AuthorizeAsync(executive, route.Filters));
+        Assert.Null(await AuthorizeAsync(hazard, route.Filters));
+        Assert.Equal(StatusCodes.Status403Forbidden,
+            Assert.IsType<ObjectResult>(await AuthorizeAsync(geospatialOnly, route.Filters)).StatusCode);
+    }
+
+    [Fact]
     public async Task UserWithNoRolesIsDeniedEveryPermissionGuardedRoute()
     {
         var nobody = new AuthenticatedUser(6, "nobody", [], EffectiveAccess.None);
