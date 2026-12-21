@@ -251,6 +251,13 @@ public sealed class RegionalSitrepEmailCommands(IEmailSender emailSender)
         string? analystNotes)
     {
         var dateLabel = report.Date.ToString("ddd, MMM d yyyy", CultureInfo.InvariantCulture);
+        var selectedTypes = report.SiteTypeBreakdowns.Select(item => item.SiteType).ToArray();
+        var scopeLabel = selectedTypes.Length > 0
+            ? $"Selected site types only: {string.Join(", ", selectedTypes)}"
+            : "All authorized site types";
+        var scopeDescription = selectedTypes.Length > 0
+            ? "All totals and priority charts below are limited to these selected types."
+            : "All totals and priority charts below cover the authorized site types.";
         var coverageBars = report.PriorityBreakdown.Select(row => new ForecastChartBar(
             row.Priority,
             row.ForecastedSiteCount,
@@ -273,18 +280,31 @@ public sealed class RegionalSitrepEmailCommands(IEmailSender emailSender)
             .ToArray();
 
         var briefHtml = string.IsNullOrWhiteSpace(briefing)
-            ? "<p>No AI day-specific brief was generated. The forecast metrics and charts are included below.</p>"
+            ? "<p>No AI day-specific brief was generated. Forecast metrics and charts follow.</p>"
             : ReportingBroadcastCommands.RenderMarkdown(briefing);
         var notesHtml = ReportingBroadcastCommands.RenderMarkdown(
-            string.IsNullOrWhiteSpace(analystNotes) ? "None provided." : analystNotes);
+            string.IsNullOrWhiteSpace(analystNotes) ? "No analyst notes were provided." : analystNotes);
 
         return $"""
             <div style="font-family:Arial,sans-serif;max-width:820px;margin:0 auto;color:#243447;line-height:1.45;">
               <h2 style="margin-bottom:4px;color:#172b4d;">Selected-Day Weather Outlook</h2>
               <p style="margin-top:0;color:#667085;">{Encode(dateLabel)} · National Weather Service point forecasts and Storm Prediction Center outlooks</p>
+              <p style="margin:0 0 14px;padding:9px 12px;background:#eef6ff;border-left:4px solid #2878c8;color:#243447;">
+                <b>Report scope:</b> {Encode(scopeLabel)}. {Encode(scopeDescription)}
+              </p>
+
+              <section style="margin:14px 0;padding:15px 16px;background:#f8fafc;border:1px solid #dfe5ec;border-left:4px solid #2878c8;border-radius:4px;">
+                <h3 style="margin:0 0 8px;color:#1d4ed8;">Selected-day AI brief</h3>
+                <div style="color:#334155;line-height:1.6;">{briefHtml}</div>
+              </section>
+              <section style="margin:14px 0;padding:15px 16px;background:#fff;border:1px solid #dfe5ec;border-left:4px solid #64748b;border-radius:4px;">
+                <h3 style="margin:0 0 8px;color:#334155;">Analyst notes</h3>
+                <div style="color:#475569;line-height:1.6;">{notesHtml}</div>
+              </section>
+
               <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin:14px 0;">
                 <tr>
-                  {ForecastMetric("Tracked sites", report.SiteCount.ToString(CultureInfo.InvariantCulture))}
+                  {ForecastMetric("Sites in report scope", report.SiteCount.ToString(CultureInfo.InvariantCulture))}
                   {ForecastMetric("Sites with a daily forecast", report.ForecastedSiteCount.ToString(CultureInfo.InvariantCulture))}
                   {ForecastMetric("Sites with precipitation chance", report.PrecipitationSiteCount.ToString(CultureInfo.InvariantCulture))}
                   {ForecastMetric("Average peak precipitation chance", FormatPercent(report.AveragePeakPrecipitation))}
@@ -293,28 +313,24 @@ public sealed class RegionalSitrepEmailCommands(IEmailSender emailSender)
 
               {ForecastBarChart(
                   "Forecast coverage by priority",
-                  "Forecasted locations / all authorized tracked locations in each priority group.",
+                  $"Forecasted locations / tracked locations in each priority group. {scopeDescription}",
                   coverageBars,
                   "No selected-day site forecasts are available.")}
               {ForecastBarChart(
                   "Average peak precipitation chance by priority",
-                  "Average of each site's highest NWS precipitation probability across this calendar day.",
+                  $"Average of each site's highest NWS precipitation probability across this calendar day. {scopeDescription}",
                   precipitationBars,
                   "No precipitation-probability values are available.",
                   scaleMaximum: 100)}
               {ForecastBarChart(
                   "Forecast-text condition mentions by priority",
-                  "Keyword mentions in NWS forecast text; these are descriptive indicators, not a severity score.",
+                  $"Keyword mentions in NWS forecast text; these are descriptive indicators, not a severity score. {scopeDescription}",
                   conditionBars,
                   "No storm, rain/flood, snow/ice, wind, temperature-extreme, or fire-weather mentions were found.")}
 
               {ForecastSiteTypeHtml(report.SiteTypeBreakdowns)}
               {ForecastSpcHtml(report.Spc)}
 
-              <h3 style="color:#2980b9;margin-bottom:6px;">Selected-day AI brief</h3>
-              <div style="padding:12px;border:1px solid #dfe5ec;border-radius:4px;">{briefHtml}</div>
-              <h3 style="color:#2980b9;margin-bottom:6px;">Analyst notes</h3>
-              <div style="padding:12px;border:1px solid #dfe5ec;border-radius:4px;">{notesHtml}</div>
               <p style="margin-top:18px;font-size:11px;color:#667085;">
                 Sources: <a href="https://api.weather.gov">NWS</a> and
                 <a href="https://www.spc.noaa.gov/products/outlook/">SPC</a>.

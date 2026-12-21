@@ -37,8 +37,14 @@ const HAZARD_COLORS: Record<string, string> = {
   "All severe": "var(--accent-orange)",
 };
 
-/** Renders selected-day all-site priority charts, optional site-type comparisons, and SPC metrics. */
+/** Renders selected-day priority charts and SPC metrics in the current all-site or selected-type scope. */
 export function ForecastCharts({ metrics }: { metrics: ForecastDayMetrics }) {
+  const selectedTypes = metrics.site_type_breakdowns.map(item => item.site_type);
+  const hasTypeFilter = selectedTypes.length > 0;
+  const scopeDescription = hasTypeFilter
+    ? `Selected types only: ${selectedTypes.join(", ")}.`
+    : "All authorized site types.";
+  const scopeTitle = hasTypeFilter ? " · selected types only" : "";
   const conditionRows = PRIORITY_GROUPS.map(priority => {
     const row: Record<string, string | number> = { priority };
     for (const condition of metrics.condition_mentions) {
@@ -51,7 +57,8 @@ export function ForecastCharts({ metrics }: { metrics: ForecastDayMetrics }) {
 
   return (
     <div className="mt-4 grid gap-4 xl:grid-cols-2">
-      <Panel flush title="Forecast coverage by priority" description="Tracked locations compared with sites receiving a forecast for this day.">
+      <Panel flush title={`Forecast coverage by priority${scopeTitle}`}
+        description={`Tracked locations compared with sites receiving a forecast for this day. ${scopeDescription}`}>
         <ResponsiveContainer width="100%" height={250}>
           <BarChart data={metrics.priority_breakdown} margin={{ left: 0, right: 12, top: 8, bottom: 4 }}>
             <CartesianGrid stroke="var(--border-primary)" strokeDasharray="3 4" vertical={false} />
@@ -65,7 +72,8 @@ export function ForecastCharts({ metrics }: { metrics: ForecastDayMetrics }) {
         </ResponsiveContainer>
       </Panel>
 
-      <Panel flush title="Precipitation chance by priority" description="Average of each site's highest daily NWS probability-of-precipitation value.">
+      <Panel flush title={`Precipitation chance by priority${scopeTitle}`}
+        description={`Average of each site's highest daily NWS probability-of-precipitation value. ${scopeDescription}`}>
         <ResponsiveContainer width="100%" height={250}>
           <BarChart data={metrics.priority_breakdown} margin={{ left: 0, right: 12, top: 8, bottom: 4 }}>
             <CartesianGrid stroke="var(--border-primary)" strokeDasharray="3 4" vertical={false} />
@@ -80,8 +88,8 @@ export function ForecastCharts({ metrics }: { metrics: ForecastDayMetrics }) {
         </p>
       </Panel>
 
-      <Panel flush title="Forecast-text condition mentions by priority"
-        description="Unique sites whose NWS text includes these terms; categories can overlap and are not severity scores.">
+      <Panel flush title={`Forecast-text condition mentions by priority${scopeTitle}`}
+        description={`Unique sites whose NWS text includes these terms; categories can overlap and are not severity scores. ${scopeDescription}`}>
         {!hasConditionMentions ? <EmptyState title="No keyword mentions" description="No storm, rain/flood, snow/ice, wind, heat/cold, or fire-weather terms were found in the selected day's NWS forecast text." /> : (
           <ResponsiveContainer width="100%" height={300}>
             <BarChart data={conditionRows} margin={{ left: 0, right: 12, top: 8, bottom: 18 }}>
@@ -317,9 +325,14 @@ function SiteTypeBreakdownCharts({ breakdowns }: { breakdowns: SiteTypeForecastB
 
 function SpcOutlookCharts({ metrics }: { metrics: ForecastDayMetrics }) {
   const spc = metrics.spc;
+  const selectedTypes = metrics.site_type_breakdowns.map(item => item.site_type);
+  const scopeDescription = selectedTypes.length > 0
+    ? ` Selected types only: ${selectedTypes.join(", ")}.`
+    : " All authorized site types.";
   if (!spc) {
     return (
-      <Panel flush title="SPC severe outlook" description="Detailed site-matched outlooks are available for Days 1–3 only.">
+      <Panel flush title={`SPC severe outlook${selectedTypes.length > 0 ? " · selected types only" : ""}`}
+        description={`Detailed site-matched outlooks are available for Days 1–3 only.${scopeDescription}`}>
         <EmptyState title="Beyond SPC Days 1–3" description="No separate site-matched SPC categorical, probability, or significant-event hatch product is included for this forecast day." />
       </Panel>
     );
@@ -354,8 +367,8 @@ function SpcOutlookCharts({ metrics }: { metrics: ForecastDayMetrics }) {
   const hatchAvailable = spc.hazards.some(hazard => hazard.status !== "unavailable");
 
   return (
-    <Panel flush title={`SPC convective outlook · Day ${spc.day_index}`}
-      description="Published SPC categories and probabilities matched to authorized site coordinates.">
+    <Panel flush title={`SPC convective outlook · Day ${spc.day_index}${selectedTypes.length > 0 ? " · selected types only" : ""}`}
+      description={`Published SPC categories and probabilities matched to authorized site coordinates.${scopeDescription}`}>
       <div className="mb-3 flex flex-wrap items-center gap-2 px-4 pt-3">
         <StatusBadge status={spc.status} />
         <span className="text-[10px] text-fg-muted">{spc.coordinate_site_count} sites have coordinates for point-in-polygon matching.</span>

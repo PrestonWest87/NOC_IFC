@@ -7,6 +7,7 @@ import { EmptyState, Skeleton, Stat, Table, Td, Th } from "../../components/ui/D
 import { Field, Input, Textarea } from "../../components/ui/Form";
 import { Panel } from "../../components/ui/PageShell";
 import { SearchableMultiSelect } from "../../components/SearchableMultiSelect";
+import { MarkdownContent } from "../../components/MarkdownContent";
 import { AI_OFF, EMAIL_OFF, useIntegrations } from "../../hooks/useSystemStatus";
 import api, { getApiErrorMessage } from "../../utils/api";
 import { toast } from "../../utils/toast";
@@ -45,14 +46,18 @@ export function ForecastOutlook({ data, view, canGenerate = false, canSendEmail 
   const [selectedDate, setSelectedDate] = useState("");
   const [selectedSiteTypes, setSelectedSiteTypes] = useState<string[]>([]);
   const [briefings, setBriefings] = useState<Record<string, string>>({});
-  const outlook = data.forecastOutlook;
-  const days = useMemo(() => buildDays(outlook), [outlook]);
-  const siteTypeOptions = useMemo(() => [...new Set((outlook?.forecasts ?? [])
-    .map(site => siteTypeLabel(site.site_type)))].sort((left, right) => left.localeCompare(right)), [outlook?.forecasts]);
+  const rawOutlook = data.forecastOutlook;
+  const siteTypeOptions = useMemo(() => [...new Set((rawOutlook?.forecasts ?? [])
+    .map(site => siteTypeLabel(site.site_type)))].sort((left, right) => left.localeCompare(right)), [rawOutlook?.forecasts]);
   const selectedSiteTypeValues = useMemo(
     () => siteTypeOptions.filter(siteType => selectedSiteTypes.includes(siteType)).slice(0, MAX_SITE_TYPE_BREAKDOWNS),
     [selectedSiteTypes, siteTypeOptions],
   );
+  const outlook = useMemo(
+    () => filterForecastOutlook(rawOutlook, selectedSiteTypeValues),
+    [rawOutlook, selectedSiteTypeValues],
+  );
+  const days = useMemo(() => buildDays(outlook), [outlook]);
   const activeDay = days.find(day => day.date === selectedDate) ?? days[0];
   const spcSummaries = useMemo(() => summarizeSpc(data.geojson, outlook?.forecasts ?? []), [data.geojson, outlook?.forecasts]);
   const activeDayIndex = activeDay ? days.findIndex(day => day.date === activeDay.date) : -1;
@@ -91,7 +96,9 @@ export function ForecastOutlook({ data, view, canGenerate = false, canSendEmail 
   return (
     <Panel
       title="7-day weather and hazard outlook"
-      description="National Weather Service forecasts for each authorized monitored location, with SPC outlook areas for the next three days."
+      description={selectedSiteTypeValues.length > 0
+        ? `Showing only selected site types: ${selectedSiteTypeValues.join(", ")}. Clear the filter to restore all authorized sites.`
+        : "National Weather Service forecasts for each authorized monitored location, with SPC outlook areas for the next three days."}
       action={outlook && <Badge tone={coverageTone}>{coverageLabel(outlook)}</Badge>}
     >
       {data.forecastError && (
@@ -112,6 +119,14 @@ export function ForecastOutlook({ data, view, canGenerate = false, canSendEmail 
         </>
       ) : (
         <>
+          {siteTypeOptions.length > 0 && (
+            <SiteTypeBreakdownSelector
+              options={siteTypeOptions}
+              value={selectedSiteTypeValues}
+              onChange={setSelectedSiteTypes}
+            />
+          )}
+
           <section aria-label="Forecast coverage" className="mb-4 grid grid-cols-2 gap-px border border-line bg-line md:grid-cols-4">
             <div className="bg-card px-4 py-3"><Stat label="Sites with forecasts" value={`${outlook.forecasted_site_count}/${outlook.site_count}`} /></div>
             <div className="bg-card px-4 py-3"><Stat label="Forecast periods" value={outlook.period_count} hint="Up to 14 day/night periods per site" /></div>
@@ -120,12 +135,12 @@ export function ForecastOutlook({ data, view, canGenerate = false, canSendEmail 
           </section>
 
           {outlook.site_count === 0 ? (
-            <EmptyState title="No monitored locations" description="Add monitored locations to build a site-level forecast." />
+            <EmptyState title="No sites in this forecast scope" description="Clear the site-type filter or add authorized monitored locations to build a site-level forecast." />
           ) : days.length === 0 ? (
             <Notice tone="warning">
               {outlook.status === "no_coordinates"
-                ? "No authorized site has valid coordinates for a site-level NWS forecast."
-                : "NWS returned no usable forecast periods for the monitored locations."}
+                ? "No site in this forecast scope has valid coordinates for a site-level NWS forecast."
+                : "NWS returned no usable forecast periods for sites in this forecast scope."}
             </Notice>
           ) : (
             <>
@@ -148,7 +163,9 @@ export function ForecastOutlook({ data, view, canGenerate = false, canSendEmail 
                     <div>
                       <h3 className="text-sm font-semibold text-fg">{dayLabel(activeDay.date)} · site-level forecast detail</h3>
                       <p className="mt-1 text-[11px] text-fg-muted">
-                        Expected conditions from the NWS point forecast; these are not alerts or impact predictions.
+                        {selectedSiteTypeValues.length > 0
+                          ? `Only ${selectedSiteTypeValues.join(", ")} sites are included. Expected conditions from NWS point forecasts; these are not alerts or impact predictions.`
+                          : "Expected conditions from the NWS point forecast; these are not alerts or impact predictions."}
                       </p>
                     </div>
                     {view === "executive" && <Badge tone="info">{new Set(activeDay.entries.map(entry => entry.site.site_id)).size} sites</Badge>}
@@ -162,13 +179,6 @@ export function ForecastOutlook({ data, view, canGenerate = false, canSendEmail 
                     </details>
                   )}
                   <ConditionIndicators entries={activeDay.entries} />
-                  {activeDayMetrics && siteTypeOptions.length > 0 && (
-                    <SiteTypeBreakdownSelector
-                      options={siteTypeOptions}
-                      value={selectedSiteTypeValues}
-                      onChange={setSelectedSiteTypes}
-                    />
-                  )}
                   {activeDayMetrics && <ForecastCharts metrics={activeDayMetrics} />}
                   {view === "executive" && (
                     <section className="mt-4 rounded-sm border border-line bg-card p-4">
@@ -178,7 +188,9 @@ export function ForecastOutlook({ data, view, canGenerate = false, canSendEmail 
                             <Sparkles className="size-3.5 text-accent-cyan" aria-hidden />Selected-day AI weather brief
                           </h4>
                           <p className="mt-1 text-[10px] text-fg-muted">
-                            Generated on demand from this date’s NWS and SPC metrics, including selected site types.
+                            {selectedSiteTypeValues.length > 0
+                              ? `Generated from this date’s NWS and SPC metrics for selected types only: ${selectedSiteTypeValues.join(", ")}.`
+                              : "Generated from this date’s NWS and SPC metrics for all authorized site types."}
                           </p>
                         </div>
                         {canGenerate && (
@@ -190,7 +202,11 @@ export function ForecastOutlook({ data, view, canGenerate = false, canSendEmail 
                         )}
                       </div>
                       {briefing
-                        ? <div className="mt-3 whitespace-pre-wrap text-xs leading-5 text-fg-secondary">{briefing}</div>
+                        ? (
+                          <div className="mt-3 rounded-sm border border-line bg-canvas/30 p-4 text-xs leading-6 text-fg-secondary [&_h1]:mb-3 [&_h1]:text-base [&_h1]:font-semibold [&_h1]:text-fg [&_h2]:mb-2 [&_h2]:mt-4 [&_h2]:text-sm [&_h2]:font-semibold [&_h2]:text-fg [&_h3]:mb-1 [&_h3]:mt-3 [&_h3]:font-semibold [&_h3]:text-fg [&_p]:mb-2 [&_strong]:text-fg [&_ul]:mb-3 [&_ul]:list-disc [&_ul]:pl-5">
+                            <MarkdownContent content={briefing} />
+                          </div>
+                        )
                         : canGenerate
                           ? !ai ? <p className="mt-2 text-xs text-fg-muted">{AI_OFF}</p>
                             : <p className="mt-2 text-xs text-fg-muted">Generate a brief for {dayLabel(activeDay.date)} when ready.</p>
@@ -256,9 +272,9 @@ function SiteTypeBreakdownSelector({
     <section className="mt-4 rounded-sm border border-line bg-card p-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h4 className="text-xs font-semibold text-fg">Site types to break down</h4>
+          <h4 className="text-xs font-semibold text-fg">Filter forecast by site type</h4>
           <p className="mt-1 text-[10px] text-fg-muted">
-            All-site priority charts stay visible. Selected types add comparison charts and are included in the AI brief and email.
+            When selected, only these types appear in the coverage summary, day cards, site details, charts, AI brief, and email.
           </p>
         </div>
         <div className="flex gap-1">
@@ -284,7 +300,7 @@ function SiteTypeBreakdownSelector({
         />
       </div>
       <p className="mt-1 text-[10px] text-fg-muted">
-        Choose up to {MAX_SITE_TYPE_BREAKDOWNS} types. Breakdowns use authorized sites only.
+        Choose up to {MAX_SITE_TYPE_BREAKDOWNS} authorized types. Clear the selection to show all authorized site types.
       </p>
     </section>
   );
@@ -327,12 +343,13 @@ function ForecastTable({ entries }: { entries: ForecastEntry[] }) {
     || String(a.period.start_time ?? "").localeCompare(String(b.period.start_time ?? "")));
   return (
     <div className="mt-3 max-h-[360px] overflow-auto rounded-sm border border-line">
-      <Table minWidth={760} compact>
-        <thead className="sticky top-0 z-10 bg-card"><tr><Th>Site</Th><Th>Priority</Th><Th>Period</Th><Th>Expected conditions</Th><Th>Precip.</Th><Th>Temp.</Th><Th>Wind</Th></tr></thead>
+      <Table minWidth={850} compact>
+        <thead className="sticky top-0 z-10 bg-card"><tr><Th>Site</Th><Th>Site type</Th><Th>Priority</Th><Th>Period</Th><Th>Expected conditions</Th><Th>Precip.</Th><Th>Temp.</Th><Th>Wind</Th></tr></thead>
         <tbody>
           {sorted.map((entry, index) => (
             <tr key={`${entry.site.site_id}-${entry.period.start_time ?? entry.period.name}-${index}`}>
               <Td className="font-medium text-fg">{entry.site.site || `Site ${entry.site.site_id}`}</Td>
+              <Td>{siteTypeLabel(entry.site.site_type)}</Td>
               <Td>{entry.site.priority || "—"}</Td>
               <Td className="whitespace-nowrap">{entry.period.name || formatDt(entry.period.start_time)}</Td>
               <Td className="min-w-40 text-fg">
@@ -404,7 +421,9 @@ function ForecastSitrepForm({ date, metrics, briefing }: {
 
   return (
     <Panel title={<span className="inline-flex items-center gap-2"><Send className="size-4 text-fg-muted" aria-hidden />Selected-day forecast email</span>}
-      description="Sends all-site priority charts, selected site-type comparisons, SPC probability/hatching context, and any generated brief.">
+      description={metrics.site_type_breakdowns.length > 0
+        ? `Sends forecast metrics and charts for the selected site types only (${metrics.site_type_breakdowns.map(item => item.site_type).join(", ")}), with the AI brief and notes first.`
+        : "Sends all authorized site-type forecast metrics and charts, with the AI brief and notes first."}>
       <form className="grid max-w-3xl gap-3" onSubmit={(event: FormEvent) => { event.preventDefault(); send.mutate(); }}>
         <Field label="Recipients" hint="Separate multiple addresses with commas.">
           <Input value={to} onChange={event => setTo(event.target.value)} placeholder="leadership@example.com" required />
@@ -441,4 +460,42 @@ function coverageLabel(outlook: RegionalForecastOutlook) {
 
 function forecastDayReportKey(date: string, siteTypes: string[]) {
   return `${date}:${JSON.stringify(siteTypes)}`;
+}
+
+function filterForecastOutlook(
+  outlook: RegionalForecastOutlook | undefined,
+  selectedSiteTypes: string[],
+): RegionalForecastOutlook | undefined {
+  if (!outlook || selectedSiteTypes.length === 0) return outlook;
+
+  const selected = new Set(selectedSiteTypes);
+  const forecasts = outlook.forecasts.filter(site => selected.has(siteTypeLabel(site.site_type)));
+  const siteCount = forecasts.length;
+  const forecastedSiteCount = forecasts.filter(site => site.status === "ok").length;
+  const missingCoordinateSiteCount = forecasts.filter(site => site.status === "missing_coordinates").length;
+  const invalidCoordinateSiteCount = forecasts.filter(site => site.status === "invalid_coordinates").length;
+  const unavailableSiteCount = forecasts.filter(site => site.status === "unavailable").length;
+  const uniqueCoordinates = new Set(forecasts
+    .filter(site => typeof site.latitude === "number" && Number.isFinite(site.latitude)
+      && site.latitude >= -90 && site.latitude <= 90
+      && typeof site.longitude === "number" && Number.isFinite(site.longitude)
+      && site.longitude >= -180 && site.longitude <= 180)
+    .map(site => `${site.latitude}:${site.longitude}`));
+  const status = siteCount === 0 ? "no_locations"
+    : forecastedSiteCount === siteCount ? "ok"
+      : forecastedSiteCount === 0 && unavailableSiteCount === 0 ? "no_coordinates"
+        : forecastedSiteCount === 0 ? "unavailable" : "partial";
+
+  return {
+    ...outlook,
+    status,
+    site_count: siteCount,
+    forecasted_site_count: forecastedSiteCount,
+    missing_coordinate_site_count: missingCoordinateSiteCount,
+    invalid_coordinate_site_count: invalidCoordinateSiteCount,
+    unavailable_site_count: unavailableSiteCount,
+    unique_coordinate_count: uniqueCoordinates.size,
+    period_count: forecasts.reduce((total, site) => total + site.forecast_periods.length, 0),
+    forecasts,
+  };
 }

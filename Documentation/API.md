@@ -311,7 +311,7 @@ The Executive and Hazard tabs also load SPC categorical, Day 1–2 tornado/hail/
 
 ### POST /llm/forecast-day-brief
 
-Body: `{date: "YYYY-MM-DD", forecast_data}`. Requires the Regional Grid page, Executive tab, and `reports.generate`. Generates a two-paragraph selected-day brief from the bounded, priority-grouped NWS/SPC metrics and any selected site-type breakdowns (up to 20 types); `forecast_data` must be a JSON object no larger than 50,000 characters. SPC probabilities and hatch matches are described as outlook context, not facility-specific odds.
+Body: `{date: "YYYY-MM-DD", forecast_data}`. Requires the Regional Grid page, Executive tab, and `reports.generate`. Generates a structured Markdown selected-day brief from bounded NWS/SPC metrics. When site-type breakdowns are present (up to 20), they define the report scope; aggregate metrics are limited to those selected types, and the brief analyzes each by its exact type name. Without a type selection, metrics cover all authorized site types. The brief focuses on forecast coverage, precipitation, forecast-text condition mentions, and SPC context—not temperature ranges—and distinguishes feed gaps from empty outlook matches. `forecast_data` must be a JSON object no larger than 50,000 characters. SPC probabilities and hatch matches are situational-awareness context, not facility-specific odds.
 
 ### GET /regional/weather-alerts-log
 
@@ -859,7 +859,7 @@ Body: `{to, analytics, p1_at_risk, briefing, analyst_notes}`. Sends the Regional
 Body: `{to, sites: [{site, priority, hazard, severity}]}` with at most 50 rows. Sends the server-built severe-weather hazard table to up to 20 recipients. Requires the Regional Grid page and `email.send`.
 
 ### POST /email/forecast-sitrep
-Body: `{to, date, forecast_data, briefing, analyst_notes}`. Sends the selected day’s server-built email with all-site priority charts, plus site-type charts for up to 20 selected types, covering forecast coverage, precipitation probability, forecast-text mentions, and available SPC categories/probabilities/significant areas. `forecast_data` is a validated JSON object up to 50,000 characters; `briefing` is limited to 20,000 characters and `analyst_notes` to 10,000. Only the provided day’s metrics are included; temperature ranges are not part of this report. Up to 20 recipients. Requires the Regional Grid page and `email.send`.
+Body: `{to, date, forecast_data, briefing, analyst_notes}`. Sends the selected day’s server-built email. When site-type breakdowns are present (up to 20), all totals and priority charts are restricted to those selected types; otherwise the report covers all authorized site types. The AI brief and analyst notes appear near the top, before charts for coverage, precipitation probability, forecast-text mentions, and available SPC categories/probabilities/significant areas. `forecast_data` is a validated JSON object up to 50,000 characters; `briefing` is limited to 20,000 characters and `analyst_notes` to 10,000. Only the provided day’s metrics are included; temperature ranges are not part of this report. Up to 20 recipients. Requires the Regional Grid page and `email.send`.
 
 The former generic `POST /email/send`, which accepted caller-built HTML and attachment bytes, was removed.
 
