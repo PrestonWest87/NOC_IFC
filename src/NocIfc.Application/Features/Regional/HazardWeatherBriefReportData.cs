@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace NocIfc.Application.Features.Regional;
@@ -12,6 +13,25 @@ public sealed record HazardWeatherBriefSite(
     string Effective,
     string Expires);
 
+public sealed record HazardWeatherBriefForecastSite(
+    int SiteId,
+    string Site,
+    string Priority,
+    string District,
+    string SiteType,
+    string Status,
+    string ExpectedConditions);
+
+public sealed record HazardWeatherBriefForecastReport(
+    DateOnly Date,
+    string Status,
+    string GeneratedAtUtc,
+    ForecastDayReportData Metrics,
+    int TotalSites,
+    int IncludedSites,
+    bool IsTruncated,
+    IReadOnlyList<HazardWeatherBriefForecastSite> Sites);
+
 public sealed record HazardWeatherBriefReportData(
     int TotalSites,
     int AtRiskSites,
@@ -21,17 +41,26 @@ public sealed record HazardWeatherBriefReportData(
     int IncludedPriorityOneSites,
     int IncludedCriticalInfrastructureSites,
     bool IsTruncated,
-    IReadOnlyList<HazardWeatherBriefSite> Intersections)
+    IReadOnlyList<HazardWeatherBriefSite> Intersections,
+    HazardWeatherBriefForecastReport? Forecast)
 {
     private const int MaxSites = 100_000;
     private const int MaxIntersections = 100;
     private const int MaxAnalyticsCharacters = 10_000;
     private const int MaxIntersectionCharacters = 50_000;
+    private const int MaxForecastSites = 50;
+    private const int MaxForecastSiteCharacters = 50_000;
 
     public static HazardWeatherBriefReportData Parse(
         JsonElement? analytics,
         JsonElement? affectedSites,
-        int totalIntersections)
+        int totalIntersections,
+        string? forecastDate = null,
+        JsonElement? forecastData = null,
+        string? forecastStatus = null,
+        string? forecastGeneratedAtUtc = null,
+        JsonElement? forecastSites = null,
+        int totalForecastSites = 0)
     {
         var analyticsRoot = analytics ?? default;
         if (analyticsRoot.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null or JsonValueKind.Object)
@@ -84,6 +113,8 @@ public sealed record HazardWeatherBriefReportData(
         {
             throw new ArgumentException("The supplied affected_sites cannot contain more unique sites than analytics.total_sites.");
         }
+        var forecast = ParseForecast(
+            forecastDate, forecastData, forecastStatus, forecastGeneratedAtUtc, forecastSites, totalForecastSites);
 
         return new HazardWeatherBriefReportData(
             totalSites,
@@ -96,7 +127,111 @@ public sealed record HazardWeatherBriefReportData(
             intersections.Where(IsCriticalInfrastructure)
                 .Select(row => row.Site).Distinct(StringComparer.Ordinal).Count(),
             totalIntersections > intersections.Length,
-            intersections);
+            intersections,
+            forecast);
+    }
+
+    private static HazardWeatherBriefForecastReport? ParseForecast(
+        string? forecastDate,
+        JsonElement? forecastData,
+        string? forecastStatus,
+        string? forecastGeneratedAtUtc,
+        JsonElement? forecastSites,
+        int totalForecastSites)
+    {
+        var hasForecast = forecastDate is not null || forecastData.HasValue || forecastStatus is not null
+            || forecastGeneratedAtUtc is not null || forecastSites.HasValue || totalForecastSites != 0;
+        if (!hasForecast) return null;
+        if (forecastData is null || forecastSites is null)
+        {
+            throw new ArgumentException("forecast_date, forecast_data, and forecast_sites must be supplied together.");
+        }
+        if (totalForecastSites is < 0 or > MaxSites)
+        {
+            throw new ArgumentOutOfRangeException(nameof(totalForecastSites), $"total_forecast_sites must be between 0 and {MaxSites}.");
+        }
+        if (forecastSites.Value.ValueKind != JsonValueKind.Array
+            || forecastSites.Value.GetRawText().Length > MaxForecastSiteCharacters
+            || forecastSites.Value.GetArrayLength() > MaxForecastSites)
+        {
+            throw new ArgumentException(
+                $"forecast_sites must be an array of at most {MaxForecastSites} sites and {MaxForecastSiteCharacters:N0} characters.");
+        }
+
+        var metrics = ForecastDayReportData.Parse(forecastDate, forecastData);
+        if (metrics.SiteCount != totalForecastSites)
+        {
+            throw new ArgumentException("total_forecast_sites must match forecast_data.site_count.");
+        }
+        var sourceSites = forecastSites.Value;
+        if (sourceSites.GetArrayLength() > totalForecastSites
+            || totalForecastSites > 0 && sourceSites.GetArrayLength() == 0)
+        {
+            throw new ArgumentException("forecast_sites must contain detail records within the total forecast-site count.");
+        }
+
+        var sites = sourceSites.EnumerateArray()
+            .Select((row, index) => ReadForecastSite(row, index))
+            .OrderBy(row => PriorityTier(row.Priority))
+            .ThenByDescending(IsCriticalInfrastructure)
+            .ThenBy(row => row.Site, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (sites.Select(site => site.SiteId).Distinct().Count() != sites.Length)
+        {
+            throw new ArgumentException("forecast_sites cannot contain duplicate site_id values.");
+        }
+
+        var status = forecastStatus?.Trim();
+        if (status is not ("ok" or "partial" or "unavailable" or "no_locations" or "no_coordinates"))
+        {
+            throw new ArgumentException("forecast_status must be a supported outlook status.");
+        }
+        var generatedAt = Normalize(forecastGeneratedAtUtc ?? "");
+        if (generatedAt.Length is 0 or > 80
+            || !DateTimeOffset.TryParse(generatedAt, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedGeneratedAt)
+            || parsedGeneratedAt.Offset != TimeSpan.Zero)
+        {
+            throw new ArgumentException("forecast_generated_at_utc must be a valid UTC timestamp of at most 80 characters.");
+        }
+
+        return new HazardWeatherBriefForecastReport(
+            metrics.Date,
+            status,
+            generatedAt,
+            metrics,
+            totalForecastSites,
+            sites.Length,
+            totalForecastSites > sites.Length,
+            sites);
+    }
+
+    private static HazardWeatherBriefForecastSite ReadForecastSite(JsonElement row, int index)
+    {
+        if (row.ValueKind != JsonValueKind.Object)
+        {
+            throw new ArgumentException($"forecast_sites[{index}] must be an object.");
+        }
+        if (!row.TryGetProperty("site_id", out var idValue)
+            || idValue.ValueKind != JsonValueKind.Number
+            || !idValue.TryGetInt32(out var siteId)
+            || siteId <= 0)
+        {
+            throw new ArgumentException($"forecast_sites[{index}].site_id must be a positive integer.");
+        }
+
+        var status = ReadText(row, "status", 32, "forecast status", required: true, record: "forecast_sites");
+        if (status is not ("ok" or "missing_coordinates" or "invalid_coordinates" or "unavailable" or "no_periods"))
+        {
+            throw new ArgumentException($"forecast_sites[{index}].status is not supported.");
+        }
+        return new HazardWeatherBriefForecastSite(
+            siteId,
+            ReadText(row, "site", 150, "site name", required: true, record: "forecast_sites"),
+            ReadText(row, "priority", 80, "priority", "Unknown", record: "forecast_sites"),
+            ReadText(row, "district", 120, "district", "Unknown", record: "forecast_sites"),
+            ReadText(row, "site_type", 120, "site_type", "Unknown", record: "forecast_sites"),
+            status,
+            ReadText(row, "expected_conditions", 500, "expected_conditions", record: "forecast_sites"));
     }
 
     private static HazardWeatherBriefSite ReadIntersection(JsonElement row, int index)
@@ -154,26 +289,27 @@ public sealed record HazardWeatherBriefReportData(
         int maxLength,
         string label,
         string fallback = "",
-        bool required = false)
+        bool required = false,
+        string record = "affected_sites")
     {
         if (!row.TryGetProperty(key, out var value) || value.ValueKind == JsonValueKind.Null)
         {
-            if (required) throw new ArgumentException($"affected_sites entries require a {label}.");
+            if (required) throw new ArgumentException($"{record} entries require a {label}.");
             return fallback;
         }
         if (value.ValueKind != JsonValueKind.String)
         {
-            throw new ArgumentException($"affected_sites.{key} must be a string.");
+            throw new ArgumentException($"{record}.{key} must be a string.");
         }
 
         var text = Normalize(value.GetString() ?? "");
         if (text.Length > maxLength)
         {
-            throw new ArgumentException($"affected_sites.{key} must be {maxLength} characters or fewer.");
+            throw new ArgumentException($"{record}.{key} must be {maxLength} characters or fewer.");
         }
         if (required && string.IsNullOrWhiteSpace(text))
         {
-            throw new ArgumentException($"affected_sites entries require a {label}.");
+            throw new ArgumentException($"{record} entries require a {label}.");
         }
         return string.IsNullOrWhiteSpace(text) ? fallback : text;
     }
@@ -191,6 +327,15 @@ public sealed record HazardWeatherBriefReportData(
     }
 
     private static bool IsCriticalInfrastructure(HazardWeatherBriefSite site)
+    {
+        var text = $"{site.SiteType} {site.Site}".ToUpperInvariant();
+        return text.Contains("GENERAT", StringComparison.Ordinal)
+            || text.Contains("POWER PLANT", StringComparison.Ordinal)
+            || text.Contains("FIBER", StringComparison.Ordinal)
+                && (text.Contains("CABINET", StringComparison.Ordinal) || text.Contains("HUT", StringComparison.Ordinal));
+    }
+
+    private static bool IsCriticalInfrastructure(HazardWeatherBriefForecastSite site)
     {
         var text = $"{site.SiteType} {site.Site}".ToUpperInvariant();
         return text.Contains("GENERAT", StringComparison.Ordinal)

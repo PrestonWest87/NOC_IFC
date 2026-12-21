@@ -1,4 +1,5 @@
 import { useDeferredValue, useMemo, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { useMutation } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, FileDown, Search, Send, Sparkles, X } from "lucide-react";
 import { Panel } from "../../components/ui/PageShell";
@@ -16,7 +17,9 @@ import { toast } from "../../utils/toast";
 import { formatDt, hazardText, priorityTier, type AffectedSite } from "./geo";
 import type { RegionalData } from "./useRegionalData";
 import { AI_OFF, EMAIL_OFF, useIntegrations } from "../../hooks/useSystemStatus";
-import { ForecastOutlook } from "./ForecastOutlook";
+import { ForecastOutlook, type HazardForecastContext } from "./ForecastOutlook";
+import { ForecastCharts } from "./ForecastCharts";
+import type { RegionalForecastPeriod } from "./useRegionalData";
 
 const SITREP_LIMIT = 50;
 
@@ -25,6 +28,16 @@ const SITREP_LIMIT = 50;
 type HazardSortKey = "site" | "priority" | "district" | "type" | "hazard" | "severity" | "effective" | "expires";
 type HazardSort = { key: HazardSortKey; direction: 1 | -1 };
 const BRIEF_INTERSECTION_LIMIT = 100;
+const BRIEF_FORECAST_SITE_LIMIT = 50;
+const HAZARD_CSV_HEADERS = [
+  "Record type", "Site ID", "Site", "Priority", "District", "Site type", "Hazard", "Severity",
+  "Effective (source timestamp)", "Expires (source timestamp)", "Forecast date", "Forecast status",
+  "Forecast period(s)", "Expected conditions", "Precipitation chance", "Temperature", "Wind",
+  "SPC detail", "SPC feed status", "SPC matched sites", "SPC maximum probability", "SPC significant-area matches",
+  "Forecast site-type scope", "Forecast coverage", "Forecasted sites", "Forecast sites",
+  "Sites with nonzero precipitation chance", "Average peak precipitation chance", "Forecast-text indicators",
+];
+export type HazardBriefResult = { scopeKey: string; content: string };
 const SORT_COLUMNS: { key: HazardSortKey; label: string }[] = [
   { key: "site", label: "Site" },
   { key: "priority", label: "Priority" },
@@ -38,8 +51,8 @@ const SORT_COLUMNS: { key: HazardSortKey; label: string }[] = [
 
 export function HazardTab({ data, briefing, setBriefing, canGenerate, canSendEmail }: {
   data: RegionalData;
-  briefing: string | null;
-  setBriefing: (brief: string) => void;
+  briefing: HazardBriefResult | null;
+  setBriefing: (brief: HazardBriefResult) => void;
   canGenerate: boolean;
   canSendEmail: boolean;
 }) {
@@ -51,6 +64,7 @@ export function HazardTab({ data, briefing, setBriefing, canGenerate, canSendEma
   const [severityFilter, setSeverityFilter] = useState("");
   const [sort, setSort] = useState<HazardSort>({ key: "priority", direction: 1 });
   const deferredSearch = useDeferredValue(search.trim().toLowerCase());
+  const [forecastContext, setForecastContext] = useState<HazardForecastContext | null>(null);
 
   const rows = useMemo(() => {
     const seen = new Set<string>();
@@ -93,6 +107,7 @@ export function HazardTab({ data, briefing, setBriefing, canGenerate, canSendEma
     });
     return filtered.sort((a, b) => compareRows(a, b, sort));
   }, [rows, deferredSearch, priorityFilter, siteTypeFilter, districtFilter, hazardFilter, severityFilter, sort]);
+  const forecastCsvRows = useMemo(() => buildForecastCsvRows(forecastContext), [forecastContext]);
 
   const impactedSites = uniqueSiteCount(rows);
   const p1Sites = uniqueSiteCount(rows.filter(row => priorityTier(row.Priority) === 1));
@@ -110,14 +125,17 @@ export function HazardTab({ data, briefing, setBriefing, canGenerate, canSendEma
     setSeverityFilter("");
   };
 
-  const exportCsv = () => downloadCsv(
-    `Hazard_Analytics_${chicagoDateString().replace(/-/g, "")}.csv`,
-    ["Site", "Priority", "District", "Site type", "Hazard", "Severity", "Effective (source timestamp)", "Expires (source timestamp)"],
-    visibleRows.map(row => [
-      row["Monitored Site"], row.Priority, row.District, row.Type, hazardText(row.Hazard), row.Severity,
-      row.HazardEffective, row.HazardExpires,
-    ].map(value => csvSafe(displayValue(value)))),
-  );
+  const exportCsv = () => {
+    const hazardRows = visibleRows.map(row => safeCsvRow([
+      "Current hazard", "", row["Monitored Site"], row.Priority, row.District, row.Type,
+      hazardText(row.Hazard), row.Severity, row.HazardEffective, row.HazardExpires,
+      ...Array(HAZARD_CSV_HEADERS.length - 10).fill(""),
+    ]));
+    const body = [...hazardRows, ...forecastCsvRows];
+    const forecastDate = forecastContext?.date;
+    const filename = `Hazard_Analytics${forecastDate ? `_Forecast_${forecastDate.replace(/-/g, "")}` : ""}_${chicagoDateString().replace(/-/g, "")}.csv`;
+    downloadCsv(filename, HAZARD_CSV_HEADERS, body);
+  };
 
   return (
     <div className="grid gap-5">
@@ -133,17 +151,19 @@ export function HazardTab({ data, briefing, setBriefing, canGenerate, canSendEma
       <HazardWeatherBriefPanel
         data={data}
         rows={rows}
+        forecastContext={forecastContext}
         briefing={briefing}
         setBriefing={setBriefing}
         canGenerate={canGenerate}
       />
 
-      <ForecastOutlook data={data} view="hazard" canSendEmail={canSendEmail} />
+      <ForecastOutlook data={data} view="hazard" canSendEmail={canSendEmail}
+        onHazardForecastChange={setForecastContext} />
 
       <Panel flush title="Site and hazard intersections"
-        description="Current weather and hazard geometry against sites in the active authorization and facility-filter scope."
-        action={<Button size="sm" icon={FileDown} disabled={!visibleRows.length}
-          title="Exports the currently filtered and sorted rows." onClick={exportCsv}>Export CSV</Button>}>
+        description="Current intersections follow the active authorization and facility-filter scope. CSV also adds separate selected-day NWS site forecasts and SPC summary records."
+        action={<Button size="sm" icon={FileDown} disabled={!visibleRows.length && !forecastCsvRows.length}
+          title="Exports visible filtered/sorted hazard rows plus selected-day forecast records." onClick={exportCsv}>Export CSV</Button>}>
         <div className="grid gap-3 border-b border-line px-5 py-3">
           <div className="flex flex-wrap items-end gap-2">
             <label className="relative w-full sm:max-w-xs">
@@ -235,6 +255,80 @@ export function HazardTab({ data, briefing, setBriefing, canGenerate, canSendEma
 
 const displayValue = (value: unknown) => String(value ?? "").trim();
 
+function safeCsvRow(values: unknown[]) {
+  return values.map(value => csvSafe(displayValue(value)));
+}
+
+function buildForecastCsvRows(context: HazardForecastContext | null): string[][] {
+  if (!context) return [];
+
+  const metrics = context.metrics;
+  const scope = context.siteTypes.length ? context.siteTypes.join(", ") : "All authorized site types";
+  const conditionMentions = metrics.condition_mentions
+    .filter(condition => condition.count > 0)
+    .map(condition => `${condition.label}: ${condition.count}`)
+    .join(" | ");
+  const summaryRow = safeCsvRow([
+    "NWS forecast summary", ...Array(9).fill(""),
+    context.date, context.status, ...Array(10).fill(""),
+    scope,
+    `${metrics.forecasted_site_count} of ${metrics.site_count}`,
+    metrics.forecasted_site_count,
+    metrics.site_count,
+    metrics.precipitation_site_count,
+    typeof metrics.average_peak_precipitation === "number"
+      ? `${metrics.average_peak_precipitation.toFixed(1)}%` : "",
+    conditionMentions,
+  ]);
+
+  const siteRows = [...context.sites]
+    .sort((left, right) => priorityTier(left.priority) - priorityTier(right.priority)
+      || compareText(left.site, right.site))
+    .map(site => {
+      const periods = site.forecast_periods
+        .filter(period => displayValue(period.start_time).slice(0, 10) === context.date)
+        .sort((left, right) => displayValue(left.start_time).localeCompare(displayValue(right.start_time)));
+      const periodLabel = (period: RegionalForecastPeriod) => displayValue(period.name)
+        || (period.is_daytime === true ? "Day" : period.is_daytime === false ? "Night" : formatDt(period.start_time));
+      const combine = (value: (period: RegionalForecastPeriod) => string) =>
+        periods.map(period => `${periodLabel(period)}: ${value(period) || "—"}`).join(" | ");
+      const expectedConditions = combine(period => [
+        displayValue(period.short_forecast),
+        displayValue(period.detailed_forecast),
+      ].filter(Boolean).join(" — "));
+      const precipitation = combine(period => typeof period.probability_of_precipitation === "number"
+        ? `${period.probability_of_precipitation}%` : "");
+      const temperatures = combine(period => typeof period.temperature === "number"
+        ? `${period.temperature}°${displayValue(period.temperature_unit) || "F"}` : "");
+      const wind = combine(period => [period.wind_speed, period.wind_direction].map(displayValue).filter(Boolean).join(" "));
+      const status = periods.length > 0 ? site.status : site.status === "ok" ? "no_periods" : site.status;
+
+      return safeCsvRow([
+        "NWS forecast", site.site_id, site.site, site.priority, site.district, site.site_type,
+        "", "", "", "", context.date, status,
+        periods.map(periodLabel).join(" | "), expectedConditions, precipitation, temperatures, wind,
+        "", "", "", "", "", "", "", "", "", "", "", "",
+      ]);
+    });
+
+  const spc = metrics.spc;
+  if (!spc) return [summaryRow, ...siteRows];
+
+  const empty = ["SPC outlook summary", "", "", "", "", "", "", "", "", "", context.date, "", "", "", "", "", ""];
+  const spcRows = [
+    ...spc.categorical.map(category => safeCsvRow([
+      ...empty, `Day ${spc.day_index} categorical: ${category.category}`, spc.categorical_status,
+      category.site_count, "", "", "", "", "", "", "", "",
+    ])),
+    ...spc.hazards.map(hazard => safeCsvRow([
+      ...empty, `Day ${spc.day_index} ${hazard.name}`, hazard.status,
+      hazard.probability_site_count, hazard.maximum_probability === null ? "" : `${hazard.maximum_probability}%`,
+      hazard.significant_hatch_site_count, "", "", "", "", "", "", "",
+    ])),
+  ];
+  return [summaryRow, ...siteRows, ...spcRows];
+}
+
 function compareText(left: unknown, right: unknown) {
   return displayValue(left).localeCompare(displayValue(right), undefined, { numeric: true, sensitivity: "base" });
 }
@@ -315,11 +409,90 @@ function boundedCount(value: unknown, fallback: number) {
   return Number.isInteger(count) && count >= 0 && count <= 100_000 ? count : fallback;
 }
 
-function HazardWeatherBriefPanel({ data, rows, briefing, setBriefing, canGenerate }: {
+function briefInputFingerprint(input: unknown) {
+  const serialized = JSON.stringify(input);
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < serialized.length; index++) {
+    hash ^= serialized.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
+
+type HazardForecastBriefSite = {
+  site_id: number;
+  site: string;
+  priority: string;
+  district: string;
+  site_type: string;
+  status: string;
+  expected_conditions: string;
+  peak_precipitation: number;
+};
+
+function buildForecastBriefSites(context: HazardForecastContext | null): HazardForecastBriefSite[] {
+  if (!context) return [];
+  return context.sites.map(site => {
+    const periods = site.forecast_periods
+      .filter(period => displayValue(period.start_time).slice(0, 10) === context.date)
+      .sort((left, right) => displayValue(left.start_time).localeCompare(displayValue(right.start_time)));
+    const expectedConditions = periods.map(period => {
+      const label = displayValue(period.name)
+        || (period.is_daytime === true ? "Day" : period.is_daytime === false ? "Night" : formatDt(period.start_time));
+      const details = [
+        displayValue(period.short_forecast),
+        displayValue(period.detailed_forecast) ? `Details: ${displayValue(period.detailed_forecast)}` : "",
+        typeof period.probability_of_precipitation === "number" ? `${period.probability_of_precipitation}% precipitation chance` : "",
+        typeof period.temperature === "number" ? `${period.temperature}°${displayValue(period.temperature_unit) || "F"}` : "",
+        [period.wind_speed, period.wind_direction].map(displayValue).filter(Boolean).join(" "),
+      ].filter(Boolean).join("; ");
+      return `${label}: ${details || "No detailed conditions supplied"}`;
+    }).join(" | ").slice(0, 500);
+    return {
+      site_id: site.site_id,
+      site: displayValue(site.site) || `Site ${site.site_id}`,
+      priority: displayValue(site.priority) || "Unknown",
+      district: displayValue(site.district) || "Unknown",
+      site_type: displayValue(site.site_type) || "Unspecified",
+      status: periods.length > 0 ? site.status : site.status === "ok" ? "no_periods" : site.status,
+      expected_conditions: expectedConditions,
+      peak_precipitation: Math.max(0, ...periods.map(period => period.probability_of_precipitation ?? 0)),
+    };
+  })
+    .sort((left, right) => priorityTier(left.priority) - priorityTier(right.priority)
+      || Number(isCriticalForecastSite(right)) - Number(isCriticalForecastSite(left))
+      || right.peak_precipitation - left.peak_precipitation
+      || compareText(left.site, right.site))
+    .slice(0, BRIEF_FORECAST_SITE_LIMIT);
+}
+
+function isCriticalForecastSite(site: Pick<HazardForecastBriefSite, "site" | "site_type">) {
+  const identity = `${site.site_type} ${site.site}`.toUpperCase();
+  return identity.includes("GENERAT")
+    || identity.includes("POWER PLANT")
+    || identity.includes("FIBER") && (identity.includes("CABINET") || identity.includes("HUT"));
+}
+
+function printHazardBrief(forecastDate?: string) {
+  const previousTitle = document.title;
+  const label = forecastDate ? ` ${forecastDate}` : "";
+  const restore = () => {
+    document.title = previousTitle;
+    document.body.classList.remove("hazard-brief-printing");
+  };
+  document.title = `NOC IFC Regional Hazard Executive Brief${label}`;
+  document.body.classList.add("hazard-brief-printing");
+  window.addEventListener("afterprint", restore, { once: true });
+  window.print();
+  if (!("onafterprint" in window)) restore();
+}
+
+function HazardWeatherBriefPanel({ data, rows, forecastContext, briefing, setBriefing, canGenerate }: {
   data: RegionalData;
   rows: AffectedSite[];
-  briefing: string | null;
-  setBriefing: (brief: string) => void;
+  forecastContext: HazardForecastContext | null;
+  briefing: HazardBriefResult | null;
+  setBriefing: (brief: HazardBriefResult) => void;
   canGenerate: boolean;
 }) {
   const { ai } = useIntegrations();
@@ -336,18 +509,44 @@ function HazardWeatherBriefPanel({ data, rows, briefing, setBriefing, canGenerat
       effective: displayValue(row.HazardEffective),
       expires: displayValue(row.HazardExpires),
     })), [rows]);
+  const forecastSites = useMemo(() => buildForecastBriefSites(forecastContext), [forecastContext]);
+  const reportInput = useMemo(() => ({
+    analytics: {
+      total_sites: boundedCount(data.analytics?.total_sites, data.sites.length),
+      at_risk_sites: boundedCount(data.analytics?.at_risk_sites, uniqueSiteCount(rows)),
+      highest_risk: displayValue(data.analytics?.highest_risk) || "None",
+    },
+    affected_sites: intersections,
+    total_intersections: rows.length,
+    forecast_date: forecastContext?.date ?? null,
+    forecast_status: forecastContext?.status ?? null,
+    forecast_generated_at_utc: forecastContext?.generatedAtUtc ?? null,
+    forecast_data: forecastContext?.metrics ?? null,
+    forecast_sites: forecastContext ? forecastSites : null,
+    total_forecast_sites: forecastContext?.sites.length ?? 0,
+  }), [
+    data.analytics?.at_risk_sites,
+    data.analytics?.highest_risk,
+    data.analytics?.total_sites,
+    data.sites.length,
+    forecastContext,
+    forecastSites,
+    intersections,
+    rows,
+  ]);
+  const scope = forecastContext
+    ? `${forecastContext.date}:${JSON.stringify(forecastContext.siteTypes)}`
+    : "no-selected-forecast";
+  const scopeKey = useMemo(
+    () => `${scope}:${briefInputFingerprint(reportInput)}`,
+    [reportInput, scope],
+  );
+  const currentBrief = briefing?.scopeKey === scopeKey ? briefing.content : null;
 
   const generate = useMutation({
-    mutationFn: () => api.post<{ brief?: string }>("/llm/hazard-weather-brief", {
-      analytics: {
-        total_sites: boundedCount(data.analytics?.total_sites, data.sites.length),
-        at_risk_sites: boundedCount(data.analytics?.at_risk_sites, uniqueSiteCount(rows)),
-        highest_risk: displayValue(data.analytics?.highest_risk) || "None",
-      },
-      affected_sites: intersections,
-      total_intersections: rows.length,
-    }).then(response => response.data),
-    onSuccess: result => setBriefing(result.brief || "Hazard brief generated."),
+    mutationFn: () => api.post<{ brief?: string }>("/llm/hazard-weather-brief", reportInput)
+      .then(response => ({ ...response.data, scopeKey })),
+    onSuccess: result => setBriefing({ scopeKey: result.scopeKey, content: result.brief || "Hazard and forecast brief generated." }),
     onError: error => toast({
       tone: "danger",
       title: "Hazard brief not generated",
@@ -356,34 +555,230 @@ function HazardWeatherBriefPanel({ data, rows, briefing, setBriefing, canGenerat
   });
 
   const briefScope = rows.length > BRIEF_INTERSECTION_LIMIT
-    ? `Within the active authorization and facility-filter scope, the brief includes the top ${BRIEF_INTERSECTION_LIMIT} priority-ranked intersections of ${rows.length}; table filters do not narrow it.`
-    : `The brief uses all ${rows.length} current intersections in the active authorization and facility-filter scope; table filters do not narrow it.`;
+    ? `It includes the top ${BRIEF_INTERSECTION_LIMIT} priority-ranked current intersections of ${rows.length}.`
+    : `It includes all ${rows.length} current intersections.`;
+  const forecastScope = forecastContext
+    ? `Selected-day NWS/SPC metrics for ${forecastContext.date}${forecastContext.siteTypes.length
+      ? ` and site types ${forecastContext.siteTypes.join(", ")}`
+      : " across all authorized site types"} are included.`
+    : "No selected-day forecast is currently available; generate again when forecast data is loaded.";
 
   return (
     <Panel
       title={<span className="inline-flex items-center gap-2"><Sparkles className="size-4 text-accent-cyan" aria-hidden />AI hazard operational brief</span>}
-      description={`${briefScope} Regenerate after feed updates to refresh the analysis.`}
-      action={canGenerate && (
-        <Button size="sm" icon={Sparkles} loading={generate.isPending}
-          disabled={!ai || rows.length === 0}
-          title={!ai ? AI_OFF : rows.length === 0 ? "There are no current site-hazard intersections to brief." : undefined}
-          onClick={() => generate.mutate()}>
-          {briefing ? "Regenerate brief" : "Generate brief"}
-        </Button>
-      )}>
+      description={`The brief uses the active authorization and facility-filter scope—not local table filters. ${briefScope} ${forecastScope} Table filters do not narrow either scope. Regenerate after feed updates to refresh the assessment.`}
+      action={<div className="flex flex-wrap gap-2">
+        {currentBrief && <Button size="sm" icon={FileDown} onClick={() => printHazardBrief(forecastContext?.date)}>
+          Export PDF
+        </Button>}
+        {canGenerate && (
+          <Button size="sm" icon={Sparkles} loading={generate.isPending}
+            disabled={!ai || (rows.length === 0 && !forecastContext)}
+            title={!ai ? AI_OFF : rows.length === 0 && !forecastContext ? "There are no current intersections or selected-day forecasts to brief." : undefined}
+            onClick={() => generate.mutate()}>
+            {currentBrief ? "Regenerate brief" : "Generate brief"}
+          </Button>
+        )}
+      </div>}>
       <div aria-busy={generate.isPending}>
         <p role="status" aria-live="polite" aria-atomic="true" className="mb-2 text-[11px] text-fg-muted">
-          {generate.isPending ? "Generating the hazard brief…" : generate.isSuccess ? "Hazard brief generated." : ""}
+          {generate.isPending ? "Generating the hazard and forecast brief…" : generate.isSuccess && currentBrief ? "Hazard and forecast brief generated." : ""}
         </p>
-        {briefing
-          ? <section aria-label="AI-generated hazard brief" className="max-w-[1000px] text-[13px] leading-6 text-fg-secondary [&_h2]:text-fg [&_h3]:text-fg [&_strong]:text-fg"><MarkdownContent content={briefing} /></section>
+        {currentBrief
+          ? <section aria-label="AI-generated hazard and forecast brief" className="max-w-[1000px] text-[13px] leading-6 text-fg-secondary [&_h2]:text-fg [&_h3]:text-fg [&_strong]:text-fg"><MarkdownContent content={currentBrief} /></section>
           : !ai ? <AiOffState inline />
-            : rows.length === 0
-              ? <p className="text-xs text-fg-muted">No current site-hazard intersections are available to brief.</p>
-              : <p className="text-xs text-fg-muted">{canGenerate ? "Generate a brief to review named sites, priorities, and the technical meaning of current hazards." : "No hazard brief has been generated in this session."}</p>}
+            : rows.length === 0 && !forecastContext
+              ? <p className="text-xs text-fg-muted">No current site-hazard intersections or selected-day forecast are available to brief.</p>
+              : <p className="text-xs text-fg-muted">{canGenerate ? "Generate a brief to review named current exposures and the selected-day forecast." : "No hazard brief has been generated in this session."}</p>}
       </div>
+      {currentBrief && (
+        <HazardBriefPrintDocument
+          data={data}
+          rows={rows}
+          briefing={currentBrief}
+          forecastContext={forecastContext}
+        />
+      )}
     </Panel>
   );
+}
+
+function HazardBriefPrintDocument({ data, rows, briefing, forecastContext }: {
+  data: RegionalData;
+  rows: AffectedSite[];
+  briefing: string;
+  forecastContext: HazardForecastContext | null;
+}) {
+  const priorityRows = [...rows].sort(compareBriefPriority).slice(0, BRIEF_INTERSECTION_LIMIT);
+  const forecastSites = buildForecastBriefSites(forecastContext);
+  const p1Sites = uniqueSiteCount(rows.filter(row => priorityTier(row.Priority) === 1));
+  const p2Sites = uniqueSiteCount(rows.filter(row => priorityTier(row.Priority) === 2));
+  const uniqueHazards = new Set(rows.map(row => hazardText(row.Hazard))).size;
+  const generatedAt = formatDt(new Date().toISOString());
+  const forecastMetrics = forecastContext?.metrics;
+  const trackedSites = boundedCount(data.analytics?.total_sites, data.sites.length);
+
+  return createPortal(
+    <article className="hazard-brief-print">
+      <header className="hazard-print-cover">
+        <div className="hazard-print-brand">
+          <span className="hazard-print-mark" aria-hidden="true">IFC</span>
+          <div><strong>NOC Intelligence Fusion Center</strong><span>Regional Operations</span></div>
+          <span className="hazard-print-classification">OPERATIONAL BRIEF</span>
+        </div>
+        <div className="hazard-print-title">
+          <p>REGIONAL GRID · WEATHER & HAZARD INTELLIGENCE</p>
+          <h1>Hazard &amp; Forecast Executive Brief</h1>
+          <span>Current site exposure and selected-day forecast outlook</span>
+        </div>
+      </header>
+
+      <div className="hazard-print-metadata">
+        <div><span>Prepared</span><strong>{generatedAt} · America/Chicago</strong></div>
+        <div><span>Forecast date</span><strong>{forecastContext?.date ?? "Not available"}</strong></div>
+        <div><span>Forecast scope</span><strong>{forecastContext?.siteTypes.length
+          ? forecastContext.siteTypes.join(", ")
+          : "All authorized site types"}</strong></div>
+        <div><span>Data freshness</span><strong>{forecastContext
+          ? `${forecastContext.status} · ${formatDt(forecastContext.generatedAtUtc)}`
+          : "No selected-day forecast loaded"}</strong></div>
+      </div>
+
+      <section className="hazard-print-kpis" aria-label="Executive indicators">
+        <div><span>Tracked sites</span><strong>{trackedSites}</strong></div>
+        <div><span>Current sites impacted</span><strong>{uniqueSiteCount(rows)}</strong></div>
+        <div><span>P1 sites</span><strong>{p1Sites}</strong></div>
+        <div><span>P2 sites</span><strong>{p2Sites}</strong></div>
+        <div><span>Unique hazards</span><strong>{uniqueHazards}</strong></div>
+        {forecastMetrics && <div><span>Forecast coverage</span><strong>{forecastMetrics.forecasted_site_count}/{forecastMetrics.site_count}</strong></div>}
+      </section>
+
+      <section className="hazard-print-section hazard-print-narrative">
+        <div className="hazard-print-section-heading"><span>01</span><h2>Executive assessment</h2></div>
+        <div className="hazard-print-markdown"><MarkdownContent content={briefing} /></div>
+      </section>
+
+      <section className="hazard-print-section">
+        <div className="hazard-print-section-heading"><span>02</span><h2>Current exposure profile</h2></div>
+        <div className="hazard-print-chart-grid">
+          <div className="hazard-print-chart-card">
+            <h3>Impacted sites by operational priority</h3>
+            <HazardPriorityChart rows={rows} />
+          </div>
+          <div className="hazard-print-chart-card">
+            <h3>Most frequent intersecting hazards</h3>
+            <HazardTypeChart rows={rows} />
+          </div>
+        </div>
+        <p className="hazard-print-caption">
+          Priority is the facility’s operational tier. A mapped intersection indicates situational awareness only; it does not confirm damage, outage, or a facility-specific impact probability.
+        </p>
+      </section>
+
+      {forecastContext && forecastMetrics && (
+        <section className="hazard-print-section hazard-print-page-break">
+          <div className="hazard-print-section-heading"><span>03</span><h2>Selected-day forecast outlook</h2></div>
+          <div className="hazard-print-forecast-summary">
+            <div><span>Valid date</span><strong>{forecastContext.date}</strong></div>
+            <div><span>NWS forecast coverage</span><strong>{forecastMetrics.forecasted_site_count} of {forecastMetrics.site_count} sites</strong></div>
+            <div><span>Sites with nonzero precipitation chance</span><strong>{forecastMetrics.precipitation_site_count}</strong></div>
+            <div><span>SPC product</span><strong>{forecastMetrics.spc ? `Day ${forecastMetrics.spc.day_index} · ${forecastMetrics.spc.status}` : "Not available for this date"}</strong></div>
+          </div>
+          <p className="hazard-print-caption">
+            NWS forecasts describe expected conditions, not alerts or impact predictions. SPC probability areas and site counts are outlook context—not facility-specific odds.
+          </p>
+          <ForecastCharts metrics={forecastMetrics} compact />
+          <div className="hazard-print-table-heading">
+            <h3>Priority-ranked site forecasts</h3>
+            <span>{forecastSites.length} of {forecastContext.sites.length} sites shown</span>
+          </div>
+          <table className="hazard-print-table">
+            <thead><tr><th>Site</th><th>Priority</th><th>Type / district</th><th>Forecast status</th><th>Selected-day conditions</th></tr></thead>
+            <tbody>
+              {forecastSites.map(site => (
+                <tr key={site.site_id}>
+                  <td>{site.site}</td><td>{site.priority}</td><td>{site.site_type} / {site.district}</td>
+                  <td>{site.status}</td><td>{site.expected_conditions || "No period detail available."}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {forecastContext.sites.length > forecastSites.length && (
+            <p className="hazard-print-caption">Site-level forecast detail is prioritized and truncated; coverage and SPC summary charts reflect the full selected forecast scope.</p>
+          )}
+        </section>
+      )}
+
+      <section className="hazard-print-section hazard-print-page-break">
+        <div className="hazard-print-section-heading"><span>04</span><h2>Priority site and hazard intersections</h2></div>
+        <p className="hazard-print-caption">
+          {rows.length > priorityRows.length
+            ? `Showing the top ${priorityRows.length} of ${rows.length} current intersections in priority order.`
+            : `${rows.length} current site/hazard intersections in the active authorized and facility-filtered scope.`}
+        </p>
+        {priorityRows.length === 0 ? <p className="hazard-print-empty">No current site/hazard intersections were reported.</p> : (
+          <table className="hazard-print-table">
+            <thead><tr><th>Site</th><th>Priority</th><th>Site type</th><th>District</th><th>Hazard</th><th>Severity</th><th>Effective</th><th>Expires</th></tr></thead>
+            <tbody>
+              {priorityRows.map((row, index) => (
+                <tr key={`${row["Monitored Site"]}-${row.Hazard}-${index}`}>
+                  <td>{displayValue(row["Monitored Site"])}</td><td>{displayValue(row.Priority)}</td>
+                  <td>{displayValue(row.Type) || "—"}</td><td>{displayValue(row.District) || "—"}</td>
+                  <td>{hazardText(row.Hazard)}</td><td>{displayValue(row.Severity) || "—"}</td>
+                  <td>{row.HazardEffective ? formatDt(row.HazardEffective) : "—"}</td>
+                  <td>{row.HazardExpires ? formatDt(row.HazardExpires) : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      <footer className="hazard-print-footer">
+        <strong>Interpretation &amp; limitations</strong>
+        <p>Point-in-polygon matches are situational awareness, not proof of facility impact. NWS precipitation probabilities are not probabilities of damage. SPC Day 1–2 significant-event hatching indicates at least a 10% probability within 25 miles for specified significant events; Day 3 is a combined product. Missing or unavailable feed data must not be interpreted as zero risk.</p>
+        <span>Prepared from Regional Grid data · {generatedAt} · NOC Intelligence Fusion Center</span>
+      </footer>
+    </article>,
+    document.body,
+  );
+}
+
+function HazardPriorityChart({ rows }: { rows: AffectedSite[] }) {
+  const tiers = [1, 2, 3, 4, 5];
+  const values = tiers.map(tier => ({ label: `P${tier}`, count: uniqueSiteCount(rows.filter(row => priorityTier(row.Priority) === tier)) }));
+  values.push({ label: "Other", count: uniqueSiteCount(rows.filter(row => priorityTier(row.Priority) > 5)) });
+  const maximum = Math.max(1, ...values.map(value => value.count));
+  return (
+    <div className="hazard-print-bars" role="img" aria-label={values.map(value => `${value.label}: ${value.count} sites`).join(", ")}>
+      {values.map(value => (
+        <div className="hazard-print-bar-row" key={value.label}>
+          <span>{value.label}</span><div className="hazard-print-bar-track"><i style={{ width: `${value.count / maximum * 100}%` }} /></div><strong>{value.count}</strong>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function HazardTypeChart({ rows }: { rows: AffectedSite[] }) {
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    const hazard = hazardText(row.Hazard) || "Unknown";
+    counts.set(hazard, (counts.get(hazard) ?? 0) + 1);
+  }
+  const values = [...counts.entries()].map(([label, count]) => ({ label, count }))
+    .sort((left, right) => right.count - left.count || compareText(left.label, right.label))
+    .slice(0, 6);
+  const maximum = Math.max(1, ...values.map(value => value.count));
+  return values.length ? (
+    <div className="hazard-print-bars" role="img" aria-label={values.map(value => `${value.label}: ${value.count} intersections`).join(", ")}>
+      {values.map(value => (
+        <div className="hazard-print-bar-row hazard-print-bar-row-wide" key={value.label}>
+          <span title={value.label}>{value.label}</span><div className="hazard-print-bar-track"><i style={{ width: `${value.count / maximum * 100}%` }} /></div><strong>{value.count}</strong>
+        </div>
+      ))}
+    </div>
+  ) : <p className="hazard-print-empty">No current hazard intersections.</p>;
 }
 
 /** HTML SitRep of the top intersections (priority order), built by the server. */

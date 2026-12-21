@@ -144,6 +144,102 @@
   }
 }
 
+.hazard-brief-print {
+  --bg-primary: #ffffff;
+  --bg-secondary: #ffffff;
+  --bg-tertiary: #f1f5f9;
+  --bg-card: #ffffff;
+  --text-primary: #14283f;
+  --text-secondary: #33465a;
+  --text-muted: #56677a;
+  --border-primary: #cbd5e1;
+  --border-secondary: #e2e8f0;
+  --accent-blue: #1d5f8a;
+  --accent-cyan: #087f8c;
+  --accent-green: #287252;
+  --accent-yellow: #9a6b00;
+  --accent-orange: #b65c19;
+  --accent-red: #b4232f;
+  --accent-purple: #6654a3;
+  position: fixed;
+  page: hazard-report;
+  z-index: -1;
+  top: 0;
+  left: -10000px;
+  width: 960px;
+  visibility: hidden;
+  background: #ffffff;
+  color: #14283f;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 10pt;
+  line-height: 1.45;
+}
+.hazard-print-cover { overflow: hidden; border-radius: 8px; background: #102a43; color: #ffffff; }
+.hazard-print-brand { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid rgb(255 255 255 / 18%); }
+.hazard-print-brand > div { display: grid; gap: 2px; }
+.hazard-print-brand > div strong { font-size: 10pt; letter-spacing: 0.02em; }
+.hazard-print-brand > div span { color: #c7d7e5; font-size: 8pt; }
+.hazard-print-mark { display: grid; width: 38px; height: 38px; place-items: center; border: 1px solid #61c6d0; border-radius: 7px; color: #b6f0ee; font-size: 11pt; font-weight: 800; letter-spacing: 0.08em; }
+.hazard-print-classification { margin-left: auto; color: #a9dce1; font-size: 7pt; font-weight: 700; letter-spacing: 0.12em; }
+.hazard-print-title { padding: 22px 22px 24px; }
+.hazard-print-title p { margin: 0 0 7px; color: #a9dce1; font-size: 7pt; font-weight: 700; letter-spacing: 0.14em; }
+.hazard-print-title h1 { margin: 0; color: #ffffff; font-size: 24pt; line-height: 1.15; }
+.hazard-print-title > span { display: block; margin-top: 8px; color: #d3e1ec; font-size: 10pt; }
+.hazard-print-metadata { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 14px 0; }
+.hazard-print-metadata > div, .hazard-print-kpis > div, .hazard-print-forecast-summary > div { display: grid; align-content: start; gap: 4px; padding: 9px 10px; border: 1px solid #d7e0e8; border-radius: 5px; background: #f7f9fb; }
+.hazard-print-metadata span, .hazard-print-kpis span, .hazard-print-forecast-summary span { color: #56677a; font-size: 7pt; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.hazard-print-metadata strong, .hazard-print-kpis strong, .hazard-print-forecast-summary strong { color: #14283f; font-size: 9pt; overflow-wrap: anywhere; }
+.hazard-print-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 14px 0 18px; }
+.hazard-print-kpis > div { border-top: 3px solid #087f8c; }
+.hazard-print-kpis strong { font-size: 17pt; }
+.hazard-print-section { margin: 18px 0; }
+.hazard-print-section-heading { display: flex; align-items: center; gap: 9px; margin-bottom: 9px; padding-bottom: 6px; border-bottom: 1px solid #cbd5e1; }
+.hazard-print-section-heading > span { display: grid; width: 22px; height: 22px; place-items: center; border-radius: 50%; background: #e5f3f4; color: #087f8c; font-size: 7pt; font-weight: 800; }
+.hazard-print-section-heading h2 { margin: 0; color: #14283f; font-size: 14pt; }
+.hazard-print-markdown { color: #263b50; font-size: 9.5pt; line-height: 1.6; }
+.hazard-print-markdown h2, .hazard-print-markdown h3, .hazard-print-markdown h4 { color: #14283f !important; }
+.hazard-print-chart-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.hazard-print-chart-card { min-width: 0; padding: 11px 12px; border: 1px solid #d7e0e8; border-radius: 6px; background: #ffffff; break-inside: avoid; }
+.hazard-print-chart-card h3, .hazard-print-table-heading h3 { margin: 0 0 9px; color: #14283f; font-size: 9pt; }
+.hazard-print-bars { display: grid; gap: 8px; }
+.hazard-print-bar-row { display: grid; grid-template-columns: 38px minmax(0, 1fr) 28px; align-items: center; gap: 7px; font-size: 8pt; }
+.hazard-print-bar-row > span { color: #33465a; font-weight: 700; }
+.hazard-print-bar-row > strong { color: #14283f; text-align: right; }
+.hazard-print-bar-row-wide { grid-template-columns: minmax(0, 1fr) minmax(50px, 42%) 28px; }
+.hazard-print-bar-row-wide > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hazard-print-bar-track { height: 9px; overflow: hidden; border-radius: 6px; background: #edf2f6; }
+.hazard-print-bar-track i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #087f8c, #2e7195); }
+.hazard-print-caption { margin: 7px 0 0; color: #56677a; font-size: 7.5pt; line-height: 1.45; }
+.hazard-print-forecast-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.hazard-print-table-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 12px 0 7px; }
+.hazard-print-table-heading span { color: #56677a; font-size: 7.5pt; }
+.hazard-print-table { width: 100%; border-collapse: collapse; table-layout: auto; color: #24384d; font-size: 7.2pt; line-height: 1.35; }
+.hazard-print-table th { padding: 6px 5px; border-bottom: 1px solid #9aabba; background: #edf3f7; color: #23384c; font-size: 6.7pt; font-weight: 700; text-align: left; text-transform: uppercase; }
+.hazard-print-table td { padding: 5px; border-bottom: 1px solid #e0e6ec; vertical-align: top; overflow-wrap: anywhere; }
+.hazard-print-table tbody tr:nth-child(even) { background: #f8fafc; }
+.hazard-print-empty { color: #56677a; font-size: 9pt; }
+.hazard-print-footer { margin-top: 20px; padding: 10px 12px; border-top: 2px solid #087f8c; background: #f4f7f9; color: #33465a; break-inside: avoid; }
+.hazard-print-footer strong { color: #14283f; font-size: 8pt; letter-spacing: 0.05em; text-transform: uppercase; }
+.hazard-print-footer p { margin: 5px 0; font-size: 7.5pt; }
+.hazard-print-footer > span { display: block; margin-top: 7px; color: #56677a; font-size: 7pt; }
+
+@page hazard-report { size: letter landscape; margin: 0.42in 0.48in 0.5in; }
+@media print {
+  body.hazard-brief-printing { width: auto !important; height: auto !important; overflow: visible !important; background: #ffffff !important; color: #14283f !important; }
+  body.hazard-brief-printing #root, body.hazard-brief-printing #root > * { transform: none !important; contain: none !important; overflow: visible !important; }
+  body.hazard-brief-printing * { visibility: hidden !important; }
+  body.hazard-brief-printing .hazard-brief-print,
+  body.hazard-brief-printing .hazard-brief-print * { visibility: visible !important; }
+  body.hazard-brief-printing .hazard-brief-print { position: absolute !important; z-index: 99999 !important; top: 0 !important; right: auto !important; bottom: auto !important; left: 0 !important; width: 100% !important; margin: 0 !important; background: #ffffff !important; color: #14283f !important; box-shadow: none !important; }
+  .hazard-print-page-break { break-before: page; page-break-before: always; }
+  .hazard-print-section-heading, .hazard-print-kpis > div, .hazard-print-forecast-summary > div, .hazard-print-chart-card { break-inside: avoid; }
+  .hazard-print-table thead { display: table-header-group; }
+  .hazard-print-table tr { break-inside: avoid; page-break-inside: avoid; }
+  .hazard-brief-print .recharts-wrapper, .hazard-brief-print .recharts-surface { overflow: visible !important; }
+  .hazard-brief-print .recharts-wrapper { max-width: 100% !important; }
+  * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+}
+
 /* MapLibre popups in the theme's card colors; the extra class outranks maplibre-gl.css, which loads later. */
 .maplibregl-popup .maplibregl-popup-content {
   background: var(--bg-card);

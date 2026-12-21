@@ -84,7 +84,16 @@ public sealed class LlmController(
         try
         {
             var brief = await weatherBriefs.GenerateHazardWeatherBriefAsync(
-                request.Analytics, request.AffectedSites, request.TotalIntersections, cancellationToken);
+                request.Analytics,
+                request.AffectedSites,
+                request.TotalIntersections,
+                cancellationToken,
+                request.ForecastDate,
+                request.ForecastData,
+                request.ForecastStatus,
+                request.ForecastGeneratedAtUtc,
+                request.ForecastSites,
+                request.TotalForecastSites);
             return Ok(new { brief = string.IsNullOrEmpty(brief) ? "Unable to generate hazard weather brief." : brief });
         }
         catch (ArgumentException exception)

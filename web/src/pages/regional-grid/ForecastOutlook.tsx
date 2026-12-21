@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { ExternalLink, RefreshCw, Send, Sparkles } from "lucide-react";
 import { Badge, Notice } from "../../components/ui/Badge";
@@ -24,9 +24,18 @@ import {
   type ForecastDayMetrics,
   type ForecastEntry,
 } from "./forecastMetrics";
-import type { RegionalData, RegionalForecastOutlook } from "./useRegionalData";
+import type { RegionalData, RegionalForecastOutlook, RegionalSiteForecast } from "./useRegionalData";
 
 type ConditionCount = { label: string; count: number };
+
+export type HazardForecastContext = {
+  date: string;
+  siteTypes: string[];
+  status: RegionalForecastOutlook["status"];
+  generatedAtUtc: string;
+  sites: RegionalSiteForecast[];
+  metrics: ForecastDayMetrics;
+};
 
 const ADDITIONAL_OUTLOOKS = [
   { label: "SPC severe outlook · Days 4–8", url: "https://www.spc.noaa.gov/products/exper/day4-8/" },
@@ -36,11 +45,12 @@ const ADDITIONAL_OUTLOOKS = [
 ];
 
 /** Multi-source weather outlook shared by the Regional Grid Executive and Hazard tabs. */
-export function ForecastOutlook({ data, view, canGenerate = false, canSendEmail = false }: {
+export function ForecastOutlook({ data, view, canGenerate = false, canSendEmail = false, onHazardForecastChange }: {
   data: RegionalData;
   view: "executive" | "hazard";
   canGenerate?: boolean;
   canSendEmail?: boolean;
+  onHazardForecastChange?: (context: HazardForecastContext | null) => void;
 }) {
   const { ai } = useIntegrations();
   const [selectedDate, setSelectedDate] = useState("");
@@ -62,9 +72,27 @@ export function ForecastOutlook({ data, view, canGenerate = false, canSendEmail 
   const spcSummaries = useMemo(() => summarizeSpc(data.geojson, outlook?.forecasts ?? []), [data.geojson, outlook?.forecasts]);
   const activeDayIndex = activeDay ? days.findIndex(day => day.date === activeDay.date) : -1;
   const activeSpcSummary = activeDayIndex >= 0 && activeDayIndex < 3 ? spcSummaries[activeDayIndex] : undefined;
-  const activeDayMetrics = activeDay && outlook
-    ? buildForecastDayMetrics(activeDay, outlook, activeSpcSummary, data.geojson, selectedSiteTypeValues)
-    : undefined;
+  const activeDayMetrics = useMemo(
+    () => activeDay && outlook
+      ? buildForecastDayMetrics(activeDay, outlook, activeSpcSummary, data.geojson, selectedSiteTypeValues)
+      : undefined,
+    [activeDay, activeSpcSummary, data.geojson, outlook, selectedSiteTypeValues],
+  );
+
+  useEffect(() => {
+    if (!onHazardForecastChange) return;
+    onHazardForecastChange(activeDay && outlook && activeDayMetrics
+      ? {
+          date: activeDay.date,
+          siteTypes: selectedSiteTypeValues,
+          status: outlook.status,
+          generatedAtUtc: outlook.generated_at_utc,
+          sites: outlook.forecasts,
+          metrics: activeDayMetrics,
+        }
+      : null);
+  }, [activeDay, activeDayMetrics, onHazardForecastChange, outlook, selectedSiteTypeValues]);
+
   const activeReportKey = activeDay ? forecastDayReportKey(activeDay.date, selectedSiteTypeValues) : "";
   const briefing = activeReportKey ? briefings[activeReportKey] ?? "" : "";
 

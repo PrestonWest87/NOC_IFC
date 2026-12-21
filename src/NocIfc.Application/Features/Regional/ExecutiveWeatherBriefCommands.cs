@@ -155,12 +155,20 @@ public sealed class ExecutiveWeatherBriefCommands(
         JsonElement? analytics,
         JsonElement? affectedSites,
         int totalIntersections,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? forecastDate = null,
+        JsonElement? forecastData = null,
+        string? forecastStatus = null,
+        string? forecastGeneratedAtUtc = null,
+        JsonElement? forecastSites = null,
+        int totalForecastSites = 0)
     {
-        var report = HazardWeatherBriefReportData.Parse(analytics, affectedSites, totalIntersections);
-        if (report.TotalIntersections == 0)
+        var report = HazardWeatherBriefReportData.Parse(
+            analytics, affectedSites, totalIntersections, forecastDate, forecastData, forecastStatus,
+            forecastGeneratedAtUtc, forecastSites, totalForecastSites);
+        if (report.TotalIntersections == 0 && report.Forecast?.Metrics.SiteCount is not > 0)
         {
-            return "No current site-hazard intersections are available to brief.";
+            return "No current site-hazard intersections or selected-day forecast sites are available to brief.";
         }
 
         var config = await aiSettings.GetAsync(cancellationToken);
@@ -180,17 +188,25 @@ public sealed class ExecutiveWeatherBriefCommands(
         var serializedReport = JsonSerializer.Serialize(
             report,
             new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower });
+        var hazardScope = report.TotalIntersections == 0
+            ? "No current site-hazard intersections were supplied. Do not describe the current situation as all clear; assess forecast exposure separately if available."
+            : "Current site-hazard intersections describe the authorized, facility-filtered compile scope.";
+        var forecastScope = report.Forecast is null
+            ? "No selected-day forecast data was supplied."
+            : report.Forecast.Metrics.SiteTypeBreakdowns.Count > 0
+                ? $"The selected-day forecast is for {report.Forecast.Date:yyyy-MM-dd} and is limited to the exact selected site types in forecast.metrics.site_type_breakdowns."
+                : $"The selected-day forecast is for {report.Forecast.Date:yyyy-MM-dd} and covers all authorized site types.";
         var prompt = $"""
-            Write a detailed, decision-ready current-hazard operational brief for a utility Network Operations Center.
-            The supplied analytics and intersections describe the current authorized, facility-filtered compile scope. Use
-            only those facts. Do not invent weather conditions, site impacts,
-            outages, damage, or protective actions that are not supported by these records.
+            Write a detailed, decision-ready Regional Grid hazard and forecast operational brief for a utility Network
+            Operations Center. {hazardScope} {forecastScope} Use only the supplied facts. Do not invent weather conditions,
+            site impacts, outages, damage, or protective actions that are not supported by these records.
 
             Structure the response as clean Markdown, about 350–600 words when the data supports that length:
-            # Current Hazard Operational Brief
+            # Regional Hazard and Forecast Executive Brief
             ## Executive Assessment
             ## Critical Infrastructure and P1 Sites
             ## Priority-Ordered Site Exposure
+            ## Selected-Day Forecast Outlook
             ## Weather and Hazard Interpretation
             ## Operational Focus and Data Limits
 
@@ -199,6 +215,14 @@ public sealed class ExecutiveWeatherBriefCommands(
             the supplied site name or type. Name the supplied P1 sites first, distinguishing those critical asset types
             from other P1 sites. Do not infer a site type from its name when the record does not support it. Use concise
             bullets for individual high-priority sites; do not replace site names with aggregate counts.
+
+            When forecast data is present, name and prioritize sites in forecast.sites, state their exact site type, district,
+            priority and forecast status, and summarize only their supplied expected_conditions. The forecast detail list is
+            priority-ranked and may be truncated; disclose its included count and total. Use forecast.metrics for full-scope
+            coverage, precipitation, forecast-text indicators, site-type comparisons, and SPC Day 1–3 metrics. NWS point
+            forecasts describe expected conditions, not active alerts or site impacts. Precipitation probability is not a
+            probability of facility damage. State forecast status/freshness and coverage gaps; missing forecast data is not
+            a zero-risk finding. Do not imply SPC metrics cover selected sites if the data says otherwise.
 
             Explain the technical meaning of the records only where relevant:
             - IFC priority is the site's operational priority, not meteorological severity.
@@ -210,11 +234,11 @@ public sealed class ExecutiveWeatherBriefCommands(
             - Fire-weather risk and active-wildfire rows are distinct from NWS alerts. An EQ row is an observed earthquake,
               not a weather forecast. Do not call either a weather warning.
             - Effective and expiry values are source timestamps. Preserve their supplied offsets; do not create an ETR.
-            If the supplied list is truncated, state how many intersections were included out of the total and do not imply
-            the named rows exhaust all affected sites. State that point/polygon intersections are situational awareness,
-            not proof of damage or a facility-specific impact probability. Avoid generic safety language.
+            If the supplied current-intersection or forecast-site list is truncated, state the included and total counts and
+            do not imply the named rows exhaust all affected sites. State that point/polygon intersections are situational
+            awareness, not proof of damage or a facility-specific impact probability. Avoid generic safety language.
 
-            Current scope and site-level evidence:
+            Current hazards and selected-day forecast evidence:
             {serializedReport}
 
             Tone: clear, measured, operationally useful, and accessible to non-meteorologists. Treat every supplied site name,

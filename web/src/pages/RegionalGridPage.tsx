@@ -14,7 +14,7 @@ import { useRegionalData, type TabId } from "./regional-grid/useRegionalData";
 import { FeedNotices } from "./regional-grid/FeedNotices";
 import { GeospatialTab } from "./regional-grid/GeospatialTab";
 import { ExecutiveTab } from "./regional-grid/ExecutiveTab";
-import { HazardTab } from "./regional-grid/HazardTab";
+import { HazardTab, type HazardBriefResult } from "./regional-grid/HazardTab";
 import { MatrixTab } from "./regional-grid/MatrixTab";
 import { AlertsTab } from "./regional-grid/AlertsTab";
 import { AtmosTab } from "./regional-grid/AtmosTab";
@@ -44,7 +44,7 @@ function RegionalGrid({ tabs }: { tabs: PageTab<TabId>[] }) {
   const data = useRegionalData(tab);
   // Kept here so generated briefings survive switching tabs.
   const [briefing, setBriefing] = useState<string | null>(null);
-  const [hazardBriefing, setHazardBriefing] = useState<string | null>(null);
+  const [hazardBriefing, setHazardBriefing] = useState<HazardBriefResult | null>(null);
   const canSync = hasActionPermission(user, "data.sync") && SYNC_TABS.includes(tab);
 
   const sync = useMutation({

@@ -38,7 +38,7 @@ const HAZARD_COLORS: Record<string, string> = {
 };
 
 /** Renders selected-day priority charts and SPC metrics in the current all-site or selected-type scope. */
-export function ForecastCharts({ metrics }: { metrics: ForecastDayMetrics }) {
+export function ForecastCharts({ metrics, compact = false }: { metrics: ForecastDayMetrics; compact?: boolean }) {
   const selectedTypes = metrics.site_type_breakdowns.map(item => item.site_type);
   const hasTypeFilter = selectedTypes.length > 0;
   const scopeDescription = hasTypeFilter
@@ -56,10 +56,10 @@ export function ForecastCharts({ metrics }: { metrics: ForecastDayMetrics }) {
   const hasConditionMentions = metrics.condition_mentions.some(item => item.count > 0);
 
   return (
-    <div className="mt-4 grid gap-4 xl:grid-cols-2">
+    <div className={compact ? "grid gap-3 md:grid-cols-2" : "mt-4 grid gap-4 xl:grid-cols-2"}>
       <Panel flush title={`Forecast coverage by priority${scopeTitle}`}
         description={`Tracked locations compared with sites receiving a forecast for this day. ${scopeDescription}`}>
-        <ResponsiveContainer width="100%" height={250}>
+        <ResponsiveContainer width="100%" height={compact ? 180 : 250}>
           <BarChart data={metrics.priority_breakdown} margin={{ left: 0, right: 12, top: 8, bottom: 4 }}>
             <CartesianGrid stroke="var(--border-primary)" strokeDasharray="3 4" vertical={false} />
             <XAxis dataKey="priority" tick={{ fill: "var(--text-muted)", fontSize: 11 }} axisLine={false} tickLine={false} />
@@ -74,7 +74,7 @@ export function ForecastCharts({ metrics }: { metrics: ForecastDayMetrics }) {
 
       <Panel flush title={`Precipitation chance by priority${scopeTitle}`}
         description={`Average of each site's highest daily NWS probability-of-precipitation value. ${scopeDescription}`}>
-        <ResponsiveContainer width="100%" height={250}>
+        <ResponsiveContainer width="100%" height={compact ? 180 : 250}>
           <BarChart data={metrics.priority_breakdown} margin={{ left: 0, right: 12, top: 8, bottom: 4 }}>
             <CartesianGrid stroke="var(--border-primary)" strokeDasharray="3 4" vertical={false} />
             <XAxis dataKey="priority" tick={{ fill: "var(--text-muted)", fontSize: 11 }} axisLine={false} tickLine={false} />
@@ -91,7 +91,7 @@ export function ForecastCharts({ metrics }: { metrics: ForecastDayMetrics }) {
       <Panel flush title={`Forecast-text condition mentions by priority${scopeTitle}`}
         description={`Unique sites whose NWS text includes these terms; categories can overlap and are not severity scores. ${scopeDescription}`}>
         {!hasConditionMentions ? <EmptyState title="No keyword mentions" description="No storm, rain/flood, snow/ice, wind, heat/cold, or fire-weather terms were found in the selected day's NWS forecast text." /> : (
-          <ResponsiveContainer width="100%" height={300}>
+          <ResponsiveContainer width="100%" height={compact ? 220 : 300}>
             <BarChart data={conditionRows} margin={{ left: 0, right: 12, top: 8, bottom: 18 }}>
               <CartesianGrid stroke="var(--border-primary)" strokeDasharray="3 4" vertical={false} />
               <XAxis dataKey="priority" tick={{ fill: "var(--text-muted)", fontSize: 11 }} axisLine={false} tickLine={false} />
@@ -108,8 +108,8 @@ export function ForecastCharts({ metrics }: { metrics: ForecastDayMetrics }) {
         )}
       </Panel>
 
-      <SpcOutlookCharts metrics={metrics} />
-      <SiteTypeBreakdownCharts breakdowns={metrics.site_type_breakdowns} />
+      <SpcOutlookCharts metrics={metrics} compact={compact} />
+      {!compact && <SiteTypeBreakdownCharts breakdowns={metrics.site_type_breakdowns} />}
     </div>
   );
 }
@@ -323,7 +323,7 @@ function SiteTypeBreakdownCharts({ breakdowns }: { breakdowns: SiteTypeForecastB
   );
 }
 
-function SpcOutlookCharts({ metrics }: { metrics: ForecastDayMetrics }) {
+function SpcOutlookCharts({ metrics, compact = false }: { metrics: ForecastDayMetrics; compact?: boolean }) {
   const spc = metrics.spc;
   const selectedTypes = metrics.site_type_breakdowns.map(item => item.site_type);
   const scopeDescription = selectedTypes.length > 0
@@ -385,7 +385,7 @@ function SpcOutlookCharts({ metrics }: { metrics: ForecastDayMetrics }) {
       {categories.length > 0 ? (
         <section className="px-3">
           <h4 className="mb-1 text-[11px] font-semibold text-fg">Categorical risk-area matches by priority</h4>
-          <ResponsiveContainer width="100%" height={220}>
+          <ResponsiveContainer width="100%" height={compact ? 170 : 220}>
             <BarChart data={categoricalRows} margin={{ left: 0, right: 10, top: 5, bottom: 5 }}>
               <CartesianGrid stroke="var(--border-primary)" strokeDasharray="3 4" vertical={false} />
               <XAxis dataKey="priority" tick={{ fill: "var(--text-muted)", fontSize: 10 }} axisLine={false} tickLine={false} />
@@ -411,7 +411,7 @@ function SpcOutlookCharts({ metrics }: { metrics: ForecastDayMetrics }) {
         <section className="px-3 pb-3">
           <h4 className="mb-1 text-[11px] font-semibold text-fg">Highest published probability by priority</h4>
           <p className="mb-1 text-[10px] text-fg-muted">Chance of the event within 25 miles of a point; not facility-specific odds.</p>
-          <ResponsiveContainer width="100%" height={240}>
+          <ResponsiveContainer width="100%" height={compact ? 180 : 240}>
             <BarChart data={probabilityRows} margin={{ left: 0, right: 12, top: 5, bottom: 5 }}>
               <CartesianGrid stroke="var(--border-primary)" strokeDasharray="3 4" vertical={false} />
               <XAxis dataKey="priority" tick={{ fill: "var(--text-muted)", fontSize: 10 }} axisLine={false} tickLine={false} />
@@ -435,7 +435,7 @@ function SpcOutlookCharts({ metrics }: { metrics: ForecastDayMetrics }) {
               ? "Hatching marks at least a 10% probability within 25 miles for significant events: EF2+ tornado, hail ≥2 in., or wind ≥74 mph."
               : "Day 3 uses the combined significant-probability / conditional-intensity product; it is not split into tornado, hail, and wind."}
           </p>
-          <ResponsiveContainer width="100%" height={240}>
+          <ResponsiveContainer width="100%" height={compact ? 180 : 240}>
             <BarChart data={hatchRows} margin={{ left: 0, right: 12, top: 5, bottom: 5 }}>
               <CartesianGrid stroke="var(--border-primary)" strokeDasharray="3 4" vertical={false} />
               <XAxis dataKey="priority" tick={{ fill: "var(--text-muted)", fontSize: 10 }} axisLine={false} tickLine={false} />
