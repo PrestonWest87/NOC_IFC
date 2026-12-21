@@ -37,6 +37,11 @@ export type HazardForecastContext = {
   metrics: ForecastDayMetrics;
 };
 
+export type ExecutiveForecastReportSnapshot = {
+  context: HazardForecastContext | null;
+  briefing: string | null;
+};
+
 const ADDITIONAL_OUTLOOKS = [
   { label: "SPC severe outlook · Days 4–8", url: "https://www.spc.noaa.gov/products/exper/day4-8/" },
   { label: "SPC fire-weather outlooks", url: "https://www.spc.noaa.gov/products/fire_wx/" },
@@ -45,12 +50,20 @@ const ADDITIONAL_OUTLOOKS = [
 ];
 
 /** Multi-source weather outlook shared by the Regional Grid Executive and Hazard tabs. */
-export function ForecastOutlook({ data, view, canGenerate = false, canSendEmail = false, onHazardForecastChange }: {
+export function ForecastOutlook({
+  data,
+  view,
+  canGenerate = false,
+  canSendEmail = false,
+  onHazardForecastChange,
+  onExecutiveReportChange,
+}: {
   data: RegionalData;
   view: "executive" | "hazard";
   canGenerate?: boolean;
   canSendEmail?: boolean;
   onHazardForecastChange?: (context: HazardForecastContext | null) => void;
+  onExecutiveReportChange?: (snapshot: ExecutiveForecastReportSnapshot) => void;
 }) {
   const { ai } = useIntegrations();
   const [selectedDate, setSelectedDate] = useState("");
@@ -78,10 +91,8 @@ export function ForecastOutlook({ data, view, canGenerate = false, canSendEmail 
       : undefined,
     [activeDay, activeSpcSummary, data.geojson, outlook, selectedSiteTypeValues],
   );
-
-  useEffect(() => {
-    if (!onHazardForecastChange) return;
-    onHazardForecastChange(activeDay && outlook && activeDayMetrics
+  const activeForecastContext = useMemo(
+    () => activeDay && outlook && activeDayMetrics
       ? {
           date: activeDay.date,
           siteTypes: selectedSiteTypeValues,
@@ -90,11 +101,22 @@ export function ForecastOutlook({ data, view, canGenerate = false, canSendEmail 
           sites: outlook.forecasts,
           metrics: activeDayMetrics,
         }
-      : null);
-  }, [activeDay, activeDayMetrics, onHazardForecastChange, outlook, selectedSiteTypeValues]);
+      : null,
+    [activeDay, activeDayMetrics, outlook, selectedSiteTypeValues],
+  );
 
   const activeReportKey = activeDay ? forecastDayReportKey(activeDay.date, selectedSiteTypeValues) : "";
   const briefing = activeReportKey ? briefings[activeReportKey] ?? "" : "";
+
+  useEffect(() => {
+    onHazardForecastChange?.(activeForecastContext);
+    if (view === "executive") {
+      onExecutiveReportChange?.({
+        context: activeForecastContext,
+        briefing: briefing || null,
+      });
+    }
+  }, [activeForecastContext, briefing, onExecutiveReportChange, onHazardForecastChange, view]);
 
   const generateBrief = useMutation({
     mutationFn: async () => {

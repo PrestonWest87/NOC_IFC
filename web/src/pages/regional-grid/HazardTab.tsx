@@ -19,6 +19,7 @@ import type { RegionalData } from "./useRegionalData";
 import { AI_OFF, EMAIL_OFF, useIntegrations } from "../../hooks/useSystemStatus";
 import { ForecastOutlook, type HazardForecastContext } from "./ForecastOutlook";
 import { ForecastCharts } from "./ForecastCharts";
+import { printRegionalReport } from "./printRegionalReport";
 import type { RegionalForecastPeriod } from "./useRegionalData";
 
 const SITREP_LIMIT = 50;
@@ -474,17 +475,8 @@ function isCriticalForecastSite(site: Pick<HazardForecastBriefSite, "site" | "si
 }
 
 function printHazardBrief(forecastDate?: string) {
-  const previousTitle = document.title;
   const label = forecastDate ? ` ${forecastDate}` : "";
-  const restore = () => {
-    document.title = previousTitle;
-    document.body.classList.remove("hazard-brief-printing");
-  };
-  document.title = `NOC IFC Regional Hazard Executive Brief${label}`;
-  document.body.classList.add("hazard-brief-printing");
-  window.addEventListener("afterprint", restore, { once: true });
-  window.print();
-  if (!("onafterprint" in window)) restore();
+  printRegionalReport(`NOC IFC Regional Hazard Executive Brief${label}`);
 }
 
 function HazardWeatherBriefPanel({ data, rows, forecastContext, briefing, setBriefing, canGenerate }: {
@@ -621,7 +613,7 @@ function HazardBriefPrintDocument({ data, rows, briefing, forecastContext }: {
   const trackedSites = boundedCount(data.analytics?.total_sites, data.sites.length);
 
   return createPortal(
-    <article className="hazard-brief-print">
+    <article className="regional-brief-print">
       <header className="hazard-print-cover">
         <div className="hazard-print-brand">
           <span className="hazard-print-mark" aria-hidden="true">IFC</span>

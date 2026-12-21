@@ -674,6 +674,8 @@ Runs database maintenance (dedup, purge old data).
 
 ## LLM Endpoints (/llm)
 
+Report-generation calls use a five-minute backend model-request budget; the production Nginx and Vite development proxies allow six minutes for `/llm/*` requests.
+
 ### POST /llm/test-connection
 Body: `{llm_provider, llm_endpoint, llm_api_key?, llm_model_name}`. Tests the selected OpenAI-compatible, Ollama OpenAI-compatible, Ollama native, or vLLM provider using its corresponding request and response format. The test requires `settings.ai-smtp.manage` and uses a 30-second timeout. A blank API key reuses the saved key only when the selected provider matches the saved provider.
 

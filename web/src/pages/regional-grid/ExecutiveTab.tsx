@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { CheckCircle2, ChevronDown, Send, Sparkles } from "lucide-react";
+import { CheckCircle2, ChevronDown, FileDown, Send, Sparkles } from "lucide-react";
 import { Panel } from "../../components/ui/PageShell";
 import { Button } from "../../components/ui/Button";
 import { EmptyState, Skeleton, Stat, Table, Td, Th } from "../../components/ui/Data";
@@ -13,7 +13,9 @@ import { LEVEL_FILL, p1SiteCount, type Json } from "./geo";
 import type { RegionalData } from "./useRegionalData";
 import { AI_OFF, EMAIL_OFF, useIntegrations } from "../../hooks/useSystemStatus";
 import { AiOffState } from "../../components/AiOffState";
-import { ForecastOutlook } from "./ForecastOutlook";
+import { ExecutiveBriefPrintDocument } from "./ExecutiveBriefPrintDocument";
+import { ForecastOutlook, type ExecutiveForecastReportSnapshot } from "./ForecastOutlook";
+import { printRegionalReport } from "./printRegionalReport";
 
 const TOOLTIP = { contentStyle: { background: "var(--bg-card)", border: "1px solid var(--border-primary)", borderRadius: 4, fontSize: 12, color: "var(--text-primary)" } };
 const LEGEND = { wrapperStyle: { fontSize: 11, color: "var(--text-secondary)" } };
@@ -26,6 +28,7 @@ export function ExecutiveTab({ data, briefing, setBriefing, canGenerate, canSend
 }) {
   const { ai } = useIntegrations();
   const { analytics, affectedSites } = data;
+  const [forecastReport, setForecastReport] = useState<ExecutiveForecastReportSnapshot | null>(null);
   const totalSites = analytics?.total_sites || 0;
   const atRisk = analytics?.at_risk_sites || 0;
   const p1AtRisk = p1SiteCount(affectedSites);
@@ -68,15 +71,32 @@ export function ExecutiveTab({ data, briefing, setBriefing, canGenerate, canSend
         ].map(item => <div key={item.label} className="bg-card px-5 py-4"><Stat label={item.label} value={item.value} hint={item.hint} tone={item.tone} /></div>)}
       </section>
 
-      <ForecastOutlook data={data} view="executive" canGenerate={canGenerate} canSendEmail={canSendEmail} />
+      <ForecastOutlook
+        data={data}
+        view="executive"
+        canGenerate={canGenerate}
+        canSendEmail={canSendEmail}
+        onExecutiveReportChange={setForecastReport}
+      />
 
       <Panel title={<span className="inline-flex items-center gap-2"><Sparkles className="size-4 text-accent-cyan" aria-hidden />AI executive weather briefing</span>}
-        description="Synthesized from the current exposure analytics"
-        action={canGenerate && <Button size="sm" icon={Sparkles} loading={generate.isPending} disabled={!ai} title={ai ? undefined : AI_OFF} onClick={() => generate.mutate()}>{briefing ? "Regenerate" : "Generate briefing"}</Button>}>
+        description="Synthesized from the current exposure analytics. The PDF report also includes selected-day forecast details and its AI brief when available."
+        action={<div className="flex flex-wrap gap-2">
+          <Button size="sm" icon={FileDown} disabled={!briefing}
+            title={!briefing ? "Generate an executive briefing before exporting." : undefined}
+            onClick={() => printRegionalReport(`NOC IFC Regional Executive Weather Brief${forecastReport?.context?.date ? ` ${forecastReport.context.date}` : ""}`)}>
+            Export PDF
+          </Button>
+          {canGenerate && <Button size="sm" icon={Sparkles} loading={generate.isPending} disabled={!ai}
+            title={ai ? undefined : AI_OFF} onClick={() => generate.mutate()}>
+            {briefing ? "Regenerate" : "Generate briefing"}
+          </Button>}
+        </div>}>
         {briefing
           ? <div className="max-w-[900px] text-[13px] leading-6 text-fg-secondary [&_h2]:text-fg [&_h3]:text-fg [&_strong]:text-fg"><MarkdownContent content={briefing} /></div>
           : !ai ? <AiOffState inline />
           : <p className="text-xs text-fg-muted">{canGenerate ? "Generate a briefing to synthesize the current telemetry." : "No briefing has been generated in this session."}</p>}
+        {briefing && <ExecutiveBriefPrintDocument data={data} briefing={briefing} forecastReport={forecastReport} />}
       </Panel>
 
       <div className="grid gap-5 lg:grid-cols-3">

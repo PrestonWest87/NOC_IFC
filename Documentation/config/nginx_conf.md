@@ -12,7 +12,7 @@ The root SPA location has an `allow 10.0.0.0/8` directive but no matching `deny 
 
 ## API, backup, and WebSocket proxying
 
-`/api/`, the exact Shift Log summary and hazard-brief routes, the more-specific backup upload/download route, and `/ws` proxy to `http://noc-ifc-api:${NOC_API_PORT}`. Both LLM routes have six-minute read/send timeouts; the hazard brief backend allows up to five minutes for its bounded request. The backup route disables request and response buffering and sets one-hour timeouts for large encrypted package transfers. `/ws` enables HTTP/1.1 upgrade headers.
+`/api/`, the exact Shift Log summary route, the `/api/v1/llm/` prefix, the more-specific backup upload/download route, and `/ws` proxy to `http://noc-ifc-api:${NOC_API_PORT}`. The LLM prefix has six-minute read/send timeouts for report generation, whose backend request budget is five minutes. The backup route disables request and response buffering and sets one-hour timeouts for large encrypted package transfers. `/ws` enables HTTP/1.1 upgrade headers.
 
 The Vite development service uses its own proxy from `vite.config.ts`; the Python runtime proxy and duplicate Nginx configuration have been removed.
 
