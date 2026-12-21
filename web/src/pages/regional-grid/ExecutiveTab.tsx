@@ -9,29 +9,36 @@ import { Field, Input, Textarea } from "../../components/ui/Form";
 import { MarkdownContent } from "../../components/MarkdownContent";
 import api, { getApiErrorMessage } from "../../utils/api";
 import { toast } from "../../utils/toast";
-import { LEVEL_FILL, p1SiteCount, type Json } from "./geo";
+import { LEVEL_FILL, type Json } from "./geo";
 import type { RegionalData } from "./useRegionalData";
 import { AI_OFF, EMAIL_OFF, useIntegrations } from "../../hooks/useSystemStatus";
 import { AiOffState } from "../../components/AiOffState";
 import { ExecutiveBriefPrintDocument } from "./ExecutiveBriefPrintDocument";
 import { ForecastOutlook, type ExecutiveForecastReportSnapshot } from "./ForecastOutlook";
+import { executiveP1SiteCount, scopeExecutiveData } from "./executiveScope";
 import { printRegionalReport } from "./printRegionalReport";
 
 const TOOLTIP = { contentStyle: { background: "var(--bg-card)", border: "1px solid var(--border-primary)", borderRadius: 4, fontSize: 12, color: "var(--text-primary)" } };
 const LEGEND = { wrapperStyle: { fontSize: 11, color: "var(--text-secondary)" } };
 
 type Slice = { name: string; value: number };
+export type ExecutiveBriefResult = { scopeKey: string; content: string };
 
 /** Leadership view: exposure KPIs, the AI weather briefing, risk distributions, and the executive SitRep broadcast. */
 export function ExecutiveTab({ data, briefing, setBriefing, canGenerate, canSendEmail }: {
-  data: RegionalData; briefing: string | null; setBriefing: (brief: string) => void; canGenerate: boolean; canSendEmail: boolean;
+  data: RegionalData; briefing: ExecutiveBriefResult | null; setBriefing: (brief: ExecutiveBriefResult) => void; canGenerate: boolean; canSendEmail: boolean;
 }) {
   const { ai } = useIntegrations();
-  const { analytics, affectedSites } = data;
   const [forecastReport, setForecastReport] = useState<ExecutiveForecastReportSnapshot | null>(null);
+  const forecastContext = forecastReport?.context ?? null;
+  const scopedData = useMemo(
+    () => scopeExecutiveData(data, forecastContext?.siteTypes ?? []),
+    [data, forecastContext?.siteTypes],
+  );
+  const { analytics } = scopedData;
   const totalSites = analytics?.total_sites || 0;
   const atRisk = analytics?.at_risk_sites || 0;
-  const p1AtRisk = p1SiteCount(affectedSites);
+  const p1AtRisk = executiveP1SiteCount(scopedData);
 
   const spc: Slice[] = useMemo(() => (analytics?.spc_distribution || []).map((item: Json) => ({ name: item["SPC Risk"] || "None", value: item.count || 0 })), [analytics]);
   const nws: Slice[] = useMemo(() => (analytics?.nws_distribution || []).map((item: Json) => ({ name: item["NWS Alert"] || "None", value: item.count || 0 })), [analytics]);
@@ -46,9 +53,19 @@ export function ExecutiveTab({ data, briefing, setBriefing, canGenerate, canSend
     .map((row: Json) => ({ name: row.District || "Unknown", ...Object.fromEntries(Object.entries(row).filter(([key]) => key !== "District")) })), [analytics]);
   const riskKeys = useMemo(() => [...new Set(districtRisk.flatMap(row => Object.keys(row).filter(key => key !== "name")))], [districtRisk]);
 
+  const reportInput = useMemo(() => ({
+    analytics,
+    p1_at_risk: p1AtRisk,
+    forecast_date: forecastContext?.date ?? null,
+    forecast_data: forecastContext?.metrics ?? null,
+  }), [analytics, forecastContext, p1AtRisk]);
+  const scopeKey = useMemo(() => inputScopeKey(reportInput), [reportInput]);
+  const currentBrief = briefing?.scopeKey === scopeKey ? briefing.content : null;
+
   const generate = useMutation({
-    mutationFn: () => api.post<{ brief?: string }>("/llm/executive-weather-brief", { analytics, p1_at_risk: p1AtRisk }).then(r => r.data),
-    onSuccess: result => setBriefing(result.brief || "Brief generated."),
+    mutationFn: () => api.post<{ brief?: string }>("/llm/executive-weather-brief", reportInput)
+      .then(response => ({ ...response.data, scopeKey })),
+    onSuccess: result => setBriefing({ scopeKey: result.scopeKey, content: result.brief || "Brief generated." }),
     onError: error => toast({ tone: "danger", title: "Briefing not generated", message: getApiErrorMessage(error, "Check the AI configuration.") }),
   });
 
@@ -80,23 +97,28 @@ export function ExecutiveTab({ data, briefing, setBriefing, canGenerate, canSend
       />
 
       <Panel title={<span className="inline-flex items-center gap-2"><Sparkles className="size-4 text-accent-cyan" aria-hidden />AI executive weather briefing</span>}
-        description="Synthesized from the current exposure analytics. The PDF report also includes selected-day forecast details and its AI brief when available."
+        description={forecastContext
+          ? `Current exposure and selected-day forecast are limited to ${forecastContext.siteTypes.length ? forecastContext.siteTypes.join(", ") : "all authorized site types"}. Current hazards are present-time status; forecast evidence is for ${forecastContext.date}.`
+          : "Select a forecast day and site-type scope above before generating the unified executive brief."}
         action={<div className="flex flex-wrap gap-2">
-          <Button size="sm" icon={FileDown} disabled={!briefing}
-            title={!briefing ? "Generate an executive briefing before exporting." : undefined}
-            onClick={() => printRegionalReport(`NOC IFC Regional Executive Weather Brief${forecastReport?.context?.date ? ` ${forecastReport.context.date}` : ""}`)}>
+          <Button size="sm" icon={FileDown} disabled={!currentBrief}
+            title={!currentBrief ? "Generate an executive briefing for the current date and site-type scope before exporting." : undefined}
+            onClick={() => printRegionalReport(`NOC IFC Regional Executive Weather Brief${forecastContext?.date ? ` ${forecastContext.date}` : ""}`)}>
             Export PDF
           </Button>
-          {canGenerate && <Button size="sm" icon={Sparkles} loading={generate.isPending} disabled={!ai}
-            title={ai ? undefined : AI_OFF} onClick={() => generate.mutate()}>
-            {briefing ? "Regenerate" : "Generate briefing"}
+          {canGenerate && <Button size="sm" icon={Sparkles} loading={generate.isPending} disabled={!ai || !forecastContext}
+            title={!ai ? AI_OFF : !forecastContext ? "Selected-day forecast data must be available first." : undefined}
+            onClick={() => generate.mutate()}>
+            {currentBrief ? "Regenerate" : "Generate briefing"}
           </Button>}
         </div>}>
-        {briefing
-          ? <div className="max-w-[900px] text-[13px] leading-6 text-fg-secondary [&_h2]:text-fg [&_h3]:text-fg [&_strong]:text-fg"><MarkdownContent content={briefing} /></div>
+        {currentBrief
+          ? <div className="max-w-[900px] text-[13px] leading-6 text-fg-secondary [&_h2]:text-fg [&_h3]:text-fg [&_strong]:text-fg"><MarkdownContent content={currentBrief} /></div>
           : !ai ? <AiOffState inline />
-          : <p className="text-xs text-fg-muted">{canGenerate ? "Generate a briefing to synthesize the current telemetry." : "No briefing has been generated in this session."}</p>}
-        {briefing && <ExecutiveBriefPrintDocument data={data} briefing={briefing} forecastReport={forecastReport} />}
+          : !forecastContext
+            ? <p className="text-xs text-fg-muted">A selected-day forecast is required so the briefing cannot mix dates or site-type scopes.</p>
+            : <p className="text-xs text-fg-muted">{canGenerate ? "Generate a briefing for the current exposure and selected forecast date/site types." : "No briefing has been generated for this scope in this session."}</p>}
+        {currentBrief && <ExecutiveBriefPrintDocument data={scopedData} briefing={currentBrief} forecastReport={forecastReport} />}
       </Panel>
 
       <div className="grid gap-5 lg:grid-cols-3">
@@ -120,7 +142,7 @@ export function ExecutiveTab({ data, briefing, setBriefing, canGenerate, canSend
         </Panel>
       </div>
 
-      {canSendEmail && <SitrepForm data={data} briefing={briefing} p1AtRisk={p1AtRisk} />}
+      {canSendEmail && <SitrepForm data={scopedData} briefing={currentBrief} p1AtRisk={p1AtRisk} />}
 
       <details className="group rounded-sm border border-line bg-card">
         <summary className="flex cursor-pointer items-center justify-between px-5 py-3.5 select-none">
@@ -139,6 +161,10 @@ export function ExecutiveTab({ data, briefing, setBriefing, canGenerate, canSend
 
 function AllClear() {
   return <p className="flex items-center gap-2 py-8 text-xs text-accent-green"><CheckCircle2 className="size-4" aria-hidden />All clear.</p>;
+}
+
+function inputScopeKey(input: unknown) {
+  return JSON.stringify(input) ?? "";
 }
 
 function DonutPanel({ title, slices, total }: { title: string; slices: Slice[]; total: number }) {

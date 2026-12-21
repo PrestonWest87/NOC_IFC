@@ -139,31 +139,33 @@ public sealed record HazardWeatherBriefReportData(
         JsonElement? forecastSites,
         int totalForecastSites)
     {
-        var hasForecast = forecastDate is not null || forecastData.HasValue || forecastStatus is not null
-            || forecastGeneratedAtUtc is not null || forecastSites.HasValue || totalForecastSites != 0;
+        var hasForecast = forecastDate is not null || HasJsonValue(forecastData) || forecastStatus is not null
+            || forecastGeneratedAtUtc is not null || HasJsonValue(forecastSites) || totalForecastSites != 0;
         if (!hasForecast) return null;
-        if (forecastData is null || forecastSites is null)
+        if (!HasJsonValue(forecastData) || !HasJsonValue(forecastSites))
         {
             throw new ArgumentException("forecast_date, forecast_data, and forecast_sites must be supplied together.");
         }
+        var forecastDataElement = forecastData!.Value;
+        var forecastSitesElement = forecastSites!.Value;
         if (totalForecastSites is < 0 or > MaxSites)
         {
             throw new ArgumentOutOfRangeException(nameof(totalForecastSites), $"total_forecast_sites must be between 0 and {MaxSites}.");
         }
-        if (forecastSites.Value.ValueKind != JsonValueKind.Array
-            || forecastSites.Value.GetRawText().Length > MaxForecastSiteCharacters
-            || forecastSites.Value.GetArrayLength() > MaxForecastSites)
+        if (forecastSitesElement.ValueKind != JsonValueKind.Array
+            || forecastSitesElement.GetRawText().Length > MaxForecastSiteCharacters
+            || forecastSitesElement.GetArrayLength() > MaxForecastSites)
         {
             throw new ArgumentException(
                 $"forecast_sites must be an array of at most {MaxForecastSites} sites and {MaxForecastSiteCharacters:N0} characters.");
         }
 
-        var metrics = ForecastDayReportData.Parse(forecastDate, forecastData);
+        var metrics = ForecastDayReportData.Parse(forecastDate, forecastDataElement);
         if (metrics.SiteCount != totalForecastSites)
         {
             throw new ArgumentException("total_forecast_sites must match forecast_data.site_count.");
         }
-        var sourceSites = forecastSites.Value;
+        var sourceSites = forecastSitesElement;
         if (sourceSites.GetArrayLength() > totalForecastSites
             || totalForecastSites > 0 && sourceSites.GetArrayLength() == 0)
         {
@@ -319,6 +321,9 @@ public sealed record HazardWeatherBriefReportData(
         var characters = value.Select(character => char.IsControl(character) ? ' ' : character).ToArray();
         return string.Join(' ', new string(characters).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     }
+
+    private static bool HasJsonValue(JsonElement? value) =>
+        value is { ValueKind: not (JsonValueKind.Undefined or JsonValueKind.Null) };
 
     private static int PriorityTier(string priority)
     {

@@ -670,7 +670,7 @@ function HazardBriefPrintDocument({ data, rows, briefing, forecastContext }: {
       </section>
 
       {forecastContext && forecastMetrics && (
-        <section className="hazard-print-section hazard-print-page-break">
+        <section className="hazard-print-section">
           <div className="hazard-print-section-heading"><span>03</span><h2>Selected-day forecast outlook</h2></div>
           <div className="hazard-print-forecast-summary">
             <div><span>Valid date</span><strong>{forecastContext.date}</strong></div>
@@ -703,7 +703,7 @@ function HazardBriefPrintDocument({ data, rows, briefing, forecastContext }: {
         </section>
       )}
 
-      <section className="hazard-print-section hazard-print-page-break">
+      <section className="hazard-print-section">
         <div className="hazard-print-section-heading"><span>04</span><h2>Priority site and hazard intersections</h2></div>
         <p className="hazard-print-caption">
           {rows.length > priorityRows.length

@@ -189,7 +189,7 @@
 .hazard-print-metadata > div, .hazard-print-kpis > div, .hazard-print-forecast-summary > div { display: grid; align-content: start; gap: 4px; padding: 9px 10px; border: 1px solid #d7e0e8; border-radius: 5px; background: #f7f9fb; }
 .hazard-print-metadata span, .hazard-print-kpis span, .hazard-print-forecast-summary span { color: #56677a; font-size: 7pt; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
 .hazard-print-metadata strong, .hazard-print-kpis strong, .hazard-print-forecast-summary strong { color: #14283f; font-size: 9pt; overflow-wrap: anywhere; }
-.hazard-print-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 14px 0 18px; }
+.hazard-print-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin: 14px 0 18px; }
 .hazard-print-kpis > div { border-top: 3px solid #087f8c; }
 .hazard-print-kpis strong { font-size: 17pt; }
 .hazard-print-section { margin: 18px 0; }
@@ -233,12 +233,11 @@
 @page regional-report { size: letter landscape; margin: 0.42in 0.48in 0.5in; }
 @media print {
   body.regional-brief-printing { width: auto !important; height: auto !important; overflow: visible !important; background: #ffffff !important; color: #14283f !important; }
-  body.regional-brief-printing #root, body.regional-brief-printing #root > * { transform: none !important; contain: none !important; overflow: visible !important; }
+  body.regional-brief-printing #root { display: none !important; }
   body.regional-brief-printing * { visibility: hidden !important; }
   body.regional-brief-printing .regional-brief-print,
   body.regional-brief-printing .regional-brief-print * { visibility: visible !important; }
   body.regional-brief-printing .regional-brief-print { position: absolute !important; z-index: 99999 !important; top: 0 !important; right: auto !important; bottom: auto !important; left: 0 !important; width: 100% !important; margin: 0 !important; background: #ffffff !important; color: #14283f !important; box-shadow: none !important; }
-  .hazard-print-page-break { break-before: page; page-break-before: always; }
   .hazard-print-section-heading, .hazard-print-kpis > div, .hazard-print-forecast-summary > div, .hazard-print-chart-card { break-inside: avoid; }
   .hazard-print-table thead { display: table-header-group; }
   .hazard-print-table tr { break-inside: avoid; page-break-inside: avoid; }

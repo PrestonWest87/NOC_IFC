@@ -35,8 +35,9 @@ public sealed class LlmController(
         }
         try
         {
-            var brief = await weatherBriefs.GenerateAsync(request.Analytics, request.P1AtRisk, cancellationToken);
-            return Ok(new { brief = string.IsNullOrEmpty(brief) ? "Unable to generate weather brief." : brief });
+            var brief = await weatherBriefs.GenerateAsync(
+                request.Analytics, request.P1AtRisk, cancellationToken, request.ForecastDate, request.ForecastData);
+            return BriefResponse(brief, "Unable to generate weather brief.");
         }
         catch (ArgumentException exception)
         {
@@ -61,7 +62,7 @@ public sealed class LlmController(
         {
             var brief = await weatherBriefs.GenerateForecastDayAsync(
                 request.Date, request.ForecastData, cancellationToken);
-            return Ok(new { brief = string.IsNullOrEmpty(brief) ? "Unable to generate forecast-day brief." : brief });
+            return BriefResponse(brief, "Unable to generate forecast-day brief.");
         }
         catch (ArgumentException exception)
         {
@@ -94,11 +95,27 @@ public sealed class LlmController(
                 request.ForecastGeneratedAtUtc,
                 request.ForecastSites,
                 request.TotalForecastSites);
-            return Ok(new { brief = string.IsNullOrEmpty(brief) ? "Unable to generate hazard weather brief." : brief });
+            return BriefResponse(brief, "Unable to generate hazard weather brief.");
         }
         catch (ArgumentException exception)
         {
             return UnprocessableEntity(new { detail = exception.Message });
         }
+    }
+
+    private IActionResult BriefResponse(string? brief, string fallback)
+    {
+        if (string.IsNullOrEmpty(brief))
+        {
+            return Ok(new { brief = fallback });
+        }
+
+        const string failurePrefix = "[WARN] **AI REQUEST ERROR:**";
+        if (brief.StartsWith(failurePrefix, StringComparison.Ordinal))
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new { detail = brief[failurePrefix.Length..].Trim() });
+        }
+
+        return Ok(new { brief });
     }
 }

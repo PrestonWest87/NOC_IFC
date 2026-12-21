@@ -43,7 +43,7 @@ export function ExecutiveBriefPrintDocument({ data, briefing, forecastReport }: 
 
       <div className="hazard-print-metadata">
         <div><span>Prepared</span><strong>{generatedAt} · America/Chicago</strong></div>
-        <div><span>Highest current risk</span><strong>{highestRisk}</strong></div>
+        <div><span>Current site-type scope</span><strong>{forecast ? scopeLabel(forecast) : "Active facility-filter scope"}</strong></div>
         <div><span>Forecast date</span><strong>{forecast?.date ?? "No selected day loaded"}</strong></div>
         <div><span>Forecast scope / freshness</span><strong>{forecast
           ? `${scopeLabel(forecast)} · ${forecast.status} · ${formatDt(forecast.generatedAtUtc)}`
@@ -56,6 +56,7 @@ export function ExecutiveBriefPrintDocument({ data, briefing, forecastReport }: 
         <div><span>P1 sites exposed</span><strong>{p1Sites}</strong></div>
         <div><span>Under warnings</span><strong>{warningSites}</strong></div>
         <div><span>Under watches</span><strong>{watchSites}</strong></div>
+        <div><span>Highest current risk</span><strong>{highestRisk}</strong></div>
       </section>
 
       <section className="hazard-print-section hazard-print-narrative">
@@ -76,7 +77,7 @@ export function ExecutiveBriefPrintDocument({ data, briefing, forecastReport }: 
       </section>
 
       {forecast ? (
-        <section className="hazard-print-section hazard-print-page-break">
+        <section className="hazard-print-section">
           <div className="hazard-print-section-heading"><span>03</span><h2>Selected-day forecast outlook</h2></div>
           <div className="hazard-print-forecast-summary">
             <div><span>Valid date</span><strong>{forecast.date}</strong></div>
@@ -120,7 +121,7 @@ export function ExecutiveBriefPrintDocument({ data, briefing, forecastReport }: 
           )}
         </section>
       ) : (
-        <section className="hazard-print-section hazard-print-page-break">
+        <section className="hazard-print-section">
           <div className="hazard-print-section-heading"><span>03</span><h2>Selected-day forecast outlook</h2></div>
           <p className="hazard-print-empty">No selected-day forecast snapshot was available when this report was prepared.</p>
         </section>
