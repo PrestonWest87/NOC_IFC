@@ -568,9 +568,11 @@ function HazardWeatherBriefPanel({ data, rows, forecastContext, briefing, setBri
       title={<span className="inline-flex items-center gap-2"><Sparkles className="size-4 text-accent-cyan" aria-hidden />AI hazard operational brief</span>}
       description={`The brief uses the active authorization and facility-filter scope—not local table filters. ${briefScope} ${forecastScope} Table filters do not narrow either scope. Regenerate after feed updates to refresh the assessment.`}
       action={<div className="flex flex-wrap gap-2">
-        {currentBrief && <Button size="sm" icon={FileDown} onClick={() => printHazardBrief(forecastContext?.date)}>
+        <Button size="sm" icon={FileDown} disabled={!currentBrief}
+          title={!currentBrief ? "Generate a brief for the current scope before exporting." : undefined}
+          onClick={() => printHazardBrief(forecastContext?.date)}>
           Export PDF
-        </Button>}
+        </Button>
         {canGenerate && (
           <Button size="sm" icon={Sparkles} loading={generate.isPending}
             disabled={!ai || (rows.length === 0 && !forecastContext)}
@@ -589,7 +591,7 @@ function HazardWeatherBriefPanel({ data, rows, forecastContext, briefing, setBri
           : !ai ? <AiOffState inline />
             : rows.length === 0 && !forecastContext
               ? <p className="text-xs text-fg-muted">No current site-hazard intersections or selected-day forecast are available to brief.</p>
-              : <p className="text-xs text-fg-muted">{canGenerate ? "Generate a brief to review named current exposures and the selected-day forecast." : "No hazard brief has been generated in this session."}</p>}
+              : <p className="text-xs text-fg-muted">{canGenerate ? "Generate a brief to review named current exposures and the selected-day forecast. Export PDF is enabled when generation completes." : "No hazard brief has been generated in this session."}</p>}
       </div>
       {currentBrief && (
         <HazardBriefPrintDocument

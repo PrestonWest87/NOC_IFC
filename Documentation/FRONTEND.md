@@ -57,7 +57,7 @@ Settings & Admin includes Email Contacts and Network Orders & Circuits tabs. The
 - On 401, clears credentials, emits `noc:unauthorized`, redirects to `#/login`, and rejects the original request.
 - On 403, shows a **Permission required** warning toast (key `permission-denied`, so repeated denials replace rather than stack), preserves the session, and exposes the structured permission message to the caller.
 
-Production nginx proxies `/api/` and `/ws` to the API. The Vite dev server proxies the same paths to `VITE_API_URL` (default `http://localhost:8101` on `main`; the `dev` branch uses host port `8102`). Compose uses the `noc-ifc-api` host-gateway alias on `main`.
+Production nginx proxies `/api/` and `/ws` to the API. Its exact routes for Shift Log summary and Regional Grid hazard-brief generation allow six minutes for bounded LLM requests. The Vite dev server proxies the same paths to `VITE_API_URL` (default `http://localhost:8101` on `main`; the `dev` branch uses host port `8102`). Compose uses the `noc-ifc-api` host-gateway alias on `main`.
 
 ## Page guide
 
