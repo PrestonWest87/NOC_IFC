@@ -68,7 +68,7 @@ export function ExecutiveTab({ data, briefing, setBriefing, canGenerate, canSend
         ].map(item => <div key={item.label} className="bg-card px-5 py-4"><Stat label={item.label} value={item.value} hint={item.hint} tone={item.tone} /></div>)}
       </section>
 
-      <ForecastOutlook data={data} view="executive" />
+      <ForecastOutlook data={data} view="executive" canGenerate={canGenerate} canSendEmail={canSendEmail} />
 
       <Panel title={<span className="inline-flex items-center gap-2"><Sparkles className="size-4 text-accent-cyan" aria-hidden />AI executive weather briefing</span>}
         description="Synthesized from the current exposure analytics"

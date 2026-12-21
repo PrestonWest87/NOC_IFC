@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Builds and sends the two Regional Grid situation-report emails on the server from structured data, replacing the former generic endpoint that accepted caller-built HTML and attachments.
+Builds and sends Regional Grid situation-report emails on the server from structured data, replacing the former generic endpoint that accepted caller-built HTML and attachments.
 
 ## Behavior
 
@@ -12,4 +12,6 @@ Builds and sends the two Regional Grid situation-report emails on the server fro
 
 `SendHazardSitrepAsync` renders an encoded table of at most 50 affected sites.
 
-Both accept up to 20 unique recipients through `EmailAddressRules.ParseList`, require at least one, use fixed subjects, and send through `IEmailSender`. Bounds violations throw `ArgumentException` before anything is sent.
+`SendForecastDaySitrepAsync` validates the date and bounded priority/condition/SPC metrics with [`ForecastDayReportData`](../Regional/ForecastDayReportData.md), then builds a selected-day HTML email containing responsive-compatible table bar charts for forecast coverage, precipitation, condition mentions, and available SPC categories, probabilities, and significant areas. It includes a supplied AI brief and analyst notes as safe Markdown. Days 1–2 explain the 10%-within-25-miles significant-event hatch threshold and the EF2+/2-inch/74-mph event definitions; Day 3 is labeled as the combined significant-probability/conditional-intensity product. Temperature ranges and caller-supplied HTML are not included.
+
+All three send paths accept up to 20 unique recipients through `EmailAddressRules.ParseList`, require at least one, use fixed subjects, and send through `IEmailSender`. Bounds violations throw `ArgumentException` before anything is sent.

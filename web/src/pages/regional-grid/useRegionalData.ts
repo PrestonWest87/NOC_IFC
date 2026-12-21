@@ -32,6 +32,13 @@ export type RegionalForecastOutlook = {
 
 const NO_LAYERS: Toggles = { spc: false, warn: false, watch: false, oos: false, active_wildfires: false, earthquakes: false };
 const LAYERS_KEY = "regional-grid-layers";
+const DETAILED_SPC_LAYERS = [
+  "spc_day1_tornado", "spc_day1_hail", "spc_day1_wind",
+  "spc_day1_tornado_hatch", "spc_day1_hail_hatch", "spc_day1_wind_hatch",
+  "spc_day2_tornado", "spc_day2_hail", "spc_day2_wind",
+  "spc_day2_tornado_hatch", "spc_day2_hail_hatch", "spc_day2_wind_hatch",
+  "spc_day3_probability", "spc_day3_significant_hatch",
+];
 
 /** The layer switches as last left in this browser; unknown or missing keys stay off. */
 function savedLayers(): Toggles {
@@ -96,6 +103,7 @@ export function useRegionalData(tab: TabId) {
     const names = new Set<string>();
     if (analyticsView) {
       names.add("spc_day1"); names.add("spc_day2"); names.add("spc_day3");
+      DETAILED_SPC_LAYERS.forEach(name => names.add(name));
     } else if (geospatial && toggles.spc) {
       names.add("spc_day1");
     }

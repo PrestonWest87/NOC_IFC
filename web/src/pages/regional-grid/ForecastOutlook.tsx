@@ -1,25 +1,28 @@
-import { useMemo, useState } from "react";
-import { ExternalLink, RefreshCw } from "lucide-react";
+import { useMemo, useState, type FormEvent } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { ExternalLink, RefreshCw, Send, Sparkles } from "lucide-react";
 import { Badge, Notice } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { EmptyState, Skeleton, Stat, Table, Td, Th } from "../../components/ui/Data";
+import { Field, Input, Textarea } from "../../components/ui/Form";
 import { Panel } from "../../components/ui/PageShell";
-import { formatDt, pointInPolygon, priorityTier, SPC_ORDER, type Json } from "./geo";
-import type { RegionalData, RegionalForecastOutlook, RegionalForecastPeriod, RegionalSiteForecast } from "./useRegionalData";
+import { AI_OFF, EMAIL_OFF, useIntegrations } from "../../hooks/useSystemStatus";
+import api, { getApiErrorMessage } from "../../utils/api";
+import { toast } from "../../utils/toast";
+import { formatDt, priorityTier } from "./geo";
+import { ForecastCharts } from "./ForecastCharts";
+import {
+  buildDays,
+  buildForecastDayMetrics,
+  CONDITION_TAGS,
+  summarizeSpc,
+  type ForecastDay,
+  type ForecastDayMetrics,
+  type ForecastEntry,
+} from "./forecastMetrics";
+import type { RegionalData, RegionalForecastOutlook } from "./useRegionalData";
 
-type ForecastEntry = { site: RegionalSiteForecast; period: RegionalForecastPeriod };
-type ForecastDay = { date: string; entries: ForecastEntry[] };
 type ConditionCount = { label: string; count: number };
-type SpcSummary = { day: string; status: string; loaded: boolean; lastSuccessAt?: string; featureCount: number; siteCount: number; highestRisk: string; categories: string[] };
-
-const CONDITION_TAGS = [
-  { label: "Storm mentions", pattern: /\b(thunderstorms?|tornado|hail)\b/i },
-  { label: "Rain/flood mentions", pattern: /\b(rain|showers?|flood)\b/i },
-  { label: "Snow/ice mentions", pattern: /\b(snow|sleet|ice|freezing|blizzard)\b/i },
-  { label: "Wind mentions", pattern: /\b(wind|gust|breezy)\b/i },
-  { label: "Heat/cold mentions", pattern: /\b(heat|hot|cold|freeze|frost)\b/i },
-  { label: "Fire-weather mentions", pattern: /\b(red flag|fire weather|low humidity)\b/i },
-];
 
 const ADDITIONAL_OUTLOOKS = [
   { label: "SPC severe outlook · Days 4–8", url: "https://www.spc.noaa.gov/products/exper/day4-8/" },
@@ -29,12 +32,45 @@ const ADDITIONAL_OUTLOOKS = [
 ];
 
 /** Multi-source weather outlook shared by the Regional Grid Executive and Hazard tabs. */
-export function ForecastOutlook({ data, view }: { data: RegionalData; view: "executive" | "hazard" }) {
+export function ForecastOutlook({ data, view, canGenerate = false, canSendEmail = false }: {
+  data: RegionalData;
+  view: "executive" | "hazard";
+  canGenerate?: boolean;
+  canSendEmail?: boolean;
+}) {
+  const { ai } = useIntegrations();
   const [selectedDate, setSelectedDate] = useState("");
+  const [briefings, setBriefings] = useState<Record<string, string>>({});
   const outlook = data.forecastOutlook;
   const days = useMemo(() => buildDays(outlook), [outlook]);
   const activeDay = days.find(day => day.date === selectedDate) ?? days[0];
   const spcSummaries = useMemo(() => summarizeSpc(data.geojson, outlook?.forecasts ?? []), [data.geojson, outlook?.forecasts]);
+  const activeDayIndex = activeDay ? days.findIndex(day => day.date === activeDay.date) : -1;
+  const activeSpcSummary = activeDayIndex >= 0 && activeDayIndex < 3 ? spcSummaries[activeDayIndex] : undefined;
+  const activeDayMetrics = activeDay && outlook
+    ? buildForecastDayMetrics(activeDay, outlook, activeSpcSummary)
+    : undefined;
+  const briefing = activeDay ? briefings[activeDay.date] ?? "" : "";
+
+  const generateBrief = useMutation({
+    mutationFn: async () => {
+      const date = activeDay?.date;
+      if (!date || !activeDayMetrics) throw new Error("Select a forecast day first.");
+      const response = await api.post<{ brief?: string }>("/llm/forecast-day-brief", {
+        date,
+        forecast_data: activeDayMetrics,
+      });
+      return { date, brief: response.data.brief };
+    },
+    onSuccess: result => {
+      setBriefings(current => ({ ...current, [result.date]: result.brief || "Brief generated." }));
+    },
+    onError: error => toast({
+      tone: "danger",
+      title: "Forecast brief not generated",
+      message: getApiErrorMessage(error, "Check the AI configuration."),
+    }),
+  });
 
   const coverageTone = outlook?.status === "ok" ? "success"
     : outlook?.status === "partial" || outlook?.status === "no_coordinates" ? "warning"
@@ -60,7 +96,7 @@ export function ForecastOutlook({ data, view }: { data: RegionalData; view: "exe
       ) : !outlook ? (
         <>
           <EmptyState title="Forecast unavailable" description="No NWS weekly outlook is available yet. Check the API connection and try again." />
-          <SupplementalOutlooks summaries={spcSummaries} loading={data.feed.otherLoading} />
+          <SupplementalOutlooks />
         </>
       ) : (
         <>
@@ -114,28 +150,57 @@ export function ForecastOutlook({ data, view }: { data: RegionalData; view: "exe
                     </details>
                   )}
                   <ConditionIndicators entries={activeDay.entries} />
+                  {activeDayMetrics && <ForecastCharts metrics={activeDayMetrics} />}
+                  {view === "executive" && (
+                    <section className="mt-4 rounded-sm border border-line bg-card p-4">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <h4 className="inline-flex items-center gap-2 text-xs font-semibold text-fg">
+                            <Sparkles className="size-3.5 text-accent-cyan" aria-hidden />Selected-day AI weather brief
+                          </h4>
+                          <p className="mt-1 text-[10px] text-fg-muted">
+                            Generated on demand from this date’s NWS and site-matched SPC metrics.
+                          </p>
+                        </div>
+                        {canGenerate && (
+                          <Button size="sm" icon={Sparkles} loading={generateBrief.isPending}
+                            disabled={!ai || !activeDayMetrics} title={ai ? undefined : AI_OFF}
+                            onClick={() => generateBrief.mutate()}>
+                            {briefing ? "Regenerate brief" : "Generate brief"}
+                          </Button>
+                        )}
+                      </div>
+                      {briefing
+                        ? <div className="mt-3 whitespace-pre-wrap text-xs leading-5 text-fg-secondary">{briefing}</div>
+                        : canGenerate
+                          ? !ai ? <p className="mt-2 text-xs text-fg-muted">{AI_OFF}</p>
+                            : <p className="mt-2 text-xs text-fg-muted">Generate a brief for {dayLabel(activeDay.date)} when ready.</p>
+                          : <p className="mt-2 text-xs text-fg-muted">No brief has been generated for this date.</p>}
+                    </section>
+                  )}
+                  {canSendEmail && activeDayMetrics && (
+                    <ForecastSitrepForm
+                      key={activeDay.date}
+                      date={activeDay.date}
+                      metrics={activeDayMetrics}
+                      briefing={briefing}
+                    />
+                  )}
                 </div>
               )}
             </>
           )}
 
-          <SupplementalOutlooks summaries={spcSummaries} loading={data.feed.otherLoading} />
+          <SupplementalOutlooks />
         </>
       )}
     </Panel>
   );
 }
 
-function SupplementalOutlooks({ summaries, loading }: { summaries: SpcSummary[]; loading: boolean }) {
+function SupplementalOutlooks() {
   return (
     <div className="mt-5 grid gap-3">
-      <section aria-label="SPC convective outlooks">
-        <h3 className="mb-2 text-xs font-semibold tracking-wide text-fg uppercase">SPC convective outlook · Days 1–3</h3>
-        <p className="mb-2 text-[10px] text-fg-muted">Site counts are point-in-polygon matches at stored facility coordinates, not buffer or facility-impact estimates.</p>
-        <div className="grid gap-2 md:grid-cols-3">
-          {summaries.map(summary => <SpcCard key={summary.day} summary={summary} loading={loading} />)}
-        </div>
-      </section>
       <section aria-label="Additional official outlooks" className="rounded-sm border border-line bg-canvas/30 p-3">
         <h3 className="text-xs font-semibold text-fg">Additional official outlook products</h3>
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
@@ -231,41 +296,6 @@ function ConditionIndicators({ entries }: { entries: ForecastEntry[] }) {
   );
 }
 
-function SpcCard({ summary, loading }: { summary: SpcSummary; loading: boolean }) {
-  const awaiting = !summary.loaded && loading;
-  const unavailable = ["missing", "error"].includes(summary.status) || (!summary.loaded && !awaiting);
-  const stale = summary.status === "stale";
-  const tone = awaiting ? "neutral" : unavailable ? "danger" : stale ? "warning" : summary.featureCount > 0 ? "alert" : "success";
-  const statusLabel = awaiting ? "Loading" : unavailable ? "Unavailable" : stale ? "Stale last-good data"
-    : summary.status === "empty" ? "No risk area returned" : summary.status === "ok" ? "Current" : "Status unknown";
-  return (
-    <div className="rounded-sm border border-line bg-canvas/30 p-3">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-fg">{summary.day}</span>
-        <Badge tone={tone}>{statusLabel}</Badge>
-      </div>
-      {awaiting
-        ? <p className="mt-2 text-[11px] text-fg-muted">Loading SPC outlook areas.</p>
-        : unavailable
-          ? <p className="mt-2 text-[11px] text-fg-muted">SPC data has not been loaded or the feed failed.</p>
-          : (
-            <>
-              <p className="mt-2 text-[11px] text-fg-secondary">
-                {summary.siteCount} monitored site{summary.siteCount === 1 ? "" : "s"} intersect mapped outlook areas
-              </p>
-              <p className="mt-1 text-[10px] text-fg-muted">
-                {summary.featureCount} mapped area{summary.featureCount === 1 ? "" : "s"} · highest category {summary.highestRisk}
-              </p>
-              {summary.categories.length > 0 && <p className="mt-1 text-[10px] text-fg-muted">Categories: {summary.categories.join(", ")}</p>}
-            </>
-          )}
-      <p className="mt-1 text-[10px] text-fg-muted">
-        Feed last successful: {summary.lastSuccessAt ? formatDt(summary.lastSuccessAt) : "unknown"}
-      </p>
-    </div>
-  );
-}
-
 function conditionCounts(entries: ForecastEntry[]): ConditionCount[] {
   return CONDITION_TAGS.map(tag => {
     const sites = new Set(entries
@@ -275,74 +305,49 @@ function conditionCounts(entries: ForecastEntry[]): ConditionCount[] {
   }).filter(item => item.count > 0).sort((a, b) => b.count - a.count);
 }
 
-function buildDays(outlook?: RegionalForecastOutlook): ForecastDay[] {
-  const grouped = new Map<string, ForecastEntry[]>();
-  for (const site of outlook?.forecasts ?? []) {
-    for (const period of site.forecast_periods ?? []) {
-      const date = period.start_time?.slice(0, 10);
-      if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
-      const entries = grouped.get(date) ?? [];
-      entries.push({ site, period });
-      grouped.set(date, entries);
-    }
-  }
-  return [...grouped.entries()]
-    .sort(([left], [right]) => left.localeCompare(right))
-    .slice(0, 7)
-    .map(([date, entries]) => ({ date, entries }));
-}
-
-function summarizeSpc(geojson: Json, sites: RegionalSiteForecast[]): SpcSummary[] {
-  return ["spc_day1", "spc_day2", "spc_day3"].map((layer, index) => {
-    const collection = geojson?.[layer];
-    const loaded = collection !== undefined;
-    const features: Json[] = Array.isArray(collection?.features) ? collection.features : [];
-    const status = String(geojson?.meta?.[layer]?.status ?? (collection ? "unknown" : "missing"));
-    const lastSuccessAt = String(geojson?.meta?.[layer]?.last_success_at ?? "") || undefined;
-    const riskBySite = new Map<number, string>();
-
-    for (const feature of features) {
-        const label = String(feature?.properties?.LABEL || feature?.properties?.label || "TSTM").toUpperCase();
-        for (const site of sites) {
-          if (typeof site.latitude !== "number" || typeof site.longitude !== "number"
-            || !Number.isFinite(site.latitude) || !Number.isFinite(site.longitude)
-            || site.latitude < -90 || site.latitude > 90 || site.longitude < -180 || site.longitude > 180
-            || !geometryContainsPoint(feature?.geometry, site.longitude, site.latitude)) continue;
-        const current = riskBySite.get(site.site_id);
-        if (!current || riskRank(label) < riskRank(current)) riskBySite.set(site.site_id, label);
-      }
-    }
-
-    const categories = [...new Set(riskBySite.values())].sort((left, right) => riskRank(left) - riskRank(right));
-    return {
-      day: `Day ${index + 1}`,
-      status,
-      loaded,
-      lastSuccessAt,
-      featureCount: features.length,
-      siteCount: riskBySite.size,
-      highestRisk: categories[0] ?? "None",
-      categories,
-    };
+function ForecastSitrepForm({ date, metrics, briefing }: {
+  date: string;
+  metrics: ForecastDayMetrics;
+  briefing: string;
+}) {
+  const { email } = useIntegrations();
+  const [to, setTo] = useState("");
+  const [notes, setNotes] = useState("");
+  const send = useMutation({
+    mutationFn: () => api.post<{ status?: string; message?: string }>("/email/forecast-sitrep", {
+      to,
+      date,
+      forecast_data: metrics,
+      briefing,
+      analyst_notes: notes,
+    }).then(response => response.data),
+    onSuccess: result => result.status === "ok"
+      ? toast({ tone: "success", title: "Forecast SitRep sent", message: `Sent to ${to}` })
+      : toast({ tone: "danger", title: "Forecast SitRep not sent", message: result.message || "SMTP send failed." }),
+    onError: error => toast({
+      tone: "danger",
+      title: "Forecast SitRep not sent",
+      message: getApiErrorMessage(error, "SMTP send failed."),
+    }),
   });
-}
 
-function geometryContainsPoint(geometry: Json, longitude: number, latitude: number): boolean {
-  const containsPolygon = (rings: Json) => {
-    if (!Array.isArray(rings) || !Array.isArray(rings[0])) return false;
-    return pointInPolygon(longitude, latitude, rings[0])
-      && !rings.slice(1).some((ring: Json) => Array.isArray(ring) && pointInPolygon(longitude, latitude, ring));
-  };
-  if (geometry?.type === "Polygon") return containsPolygon(geometry.coordinates);
-  if (geometry?.type === "MultiPolygon" && Array.isArray(geometry.coordinates)) {
-    return geometry.coordinates.some((polygon: Json) => containsPolygon(polygon));
-  }
-  return false;
-}
-
-function riskRank(label: string) {
-  const index = SPC_ORDER.indexOf(label);
-  return index < 0 ? SPC_ORDER.length : index;
+  return (
+    <Panel title={<span className="inline-flex items-center gap-2"><Send className="size-4 text-fg-muted" aria-hidden />Selected-day forecast email</span>}
+      description="Sends this date’s priority metrics, forecast charts, SPC probability/hatching context, and any generated brief.">
+      <form className="grid max-w-3xl gap-3" onSubmit={(event: FormEvent) => { event.preventDefault(); send.mutate(); }}>
+        <Field label="Recipients" hint="Separate multiple addresses with commas.">
+          <Input value={to} onChange={event => setTo(event.target.value)} placeholder="leadership@example.com" required />
+        </Field>
+        <Field label="Analyst notes" hint="Optional context included with the selected-day outlook.">
+          <Textarea rows={3} maxLength={10_000} value={notes} onChange={event => setNotes(event.target.value)} />
+        </Field>
+        <Button type="submit" variant="primary" icon={Send} loading={send.isPending}
+          disabled={!to.trim() || !email} title={email ? undefined : EMAIL_OFF} className="justify-self-start">
+          Send forecast SitRep
+        </Button>
+      </form>
+    </Panel>
+  );
 }
 
 function dayLabel(date: string) {

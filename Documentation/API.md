@@ -284,7 +284,7 @@ Re-runs the article categorizer against every stored article and returns `{statu
 Returns the monitored locations allowed by the authenticated user's site-type access.
 
 ### GET /regional/geojson
-Returns cached GeoJSON layers plus active NWS event names and per-feed health metadata. Optional `layers` is a comma-separated subset of `spc_day1`, `spc_day2`, `spc_day3`, `nws_ar`, `nws_oos`, `usgs_ar`, and `usgs_oos`; `layers=summary` returns metadata/event names without geometry, and omitting `layers` preserves the all-layers compatibility response. Optional `bbox=west,south,east,north` scopes geometries to the WGS84 viewport while retaining complete intersecting alert polygons. CAP-expired and not-yet-effective NWS messages are omitted from active layers.
+Returns cached GeoJSON layers plus active NWS event names and per-feed health metadata. Core `layers` names are `spc_day1`, `spc_day2`, `spc_day3`, `nws_ar`, `nws_oos`, `usgs_ar`, and `usgs_oos`. Detailed SPC layers are `spc_day1_tornado`, `spc_day1_hail`, `spc_day1_wind`, `spc_day1_tornado_hatch`, `spc_day1_hail_hatch`, `spc_day1_wind_hatch`, the corresponding six `spc_day2_*` layers, `spc_day3_probability`, and `spc_day3_significant_hatch`. `layers` is a comma-separated subset; `layers=summary` returns metadata/event names without geometry, and omitting `layers` preserves the original core-layer response. Optional `bbox=west,south,east,north` scopes geometries to the WGS84 viewport while retaining complete intersecting alert polygons. CAP-expired and not-yet-effective NWS messages are omitted from active layers.
 
 ### GET /regional/wildfires
 
@@ -307,7 +307,11 @@ Requires `tab.regional-grid.atmos`. `lat` and `lon` must be finite WGS84 numbers
 
 Requires `tab.regional-grid.executive` or `tab.regional-grid.hazard`. The API resolves locations using the authenticated user's site-type access; clients cannot submit arbitrary sites or coordinates. Returns up to 14 NWS day/night periods spanning the seven-day point forecast for each authorized location, including forecast conditions, precipitation probability, temperature, and wind. Repeated coordinates are fetched once per request, with process-wide concurrency limited to six NWS lookups. The response reports per-site missing-coordinate, invalid-coordinate, and unavailable states so one failed lookup does not hide other sites; its overall status distinguishes `no_coordinates` from an unavailable NWS forecast. Successful provider results are cached for one hour.
 
-The Executive and Hazard tabs also summarize point-in-polygon matches between stored site coordinates and SPC convective outlooks for Days 1–3; the counts are not buffer or facility-impact estimates. Links to SPC Days 4–8, SPC fire-weather outlooks, and WPC rainfall products are broader national context and are not intersected with site coordinates. Wildfire and USGS earthquake records remain current observations, not predictions.
+The Executive and Hazard tabs also load SPC categorical, Day 1–2 tornado/hail/wind probability and significant-event layers, and Day 3 combined severe/significant-probability layers. The selected-day charts use point-in-polygon matches at authorized site coordinates; counts are not facility-impact estimates or facility-specific probabilities. Day 1–2 significant-event hatching marks at least a 10% probability within 25 miles for an EF2+ tornado, hail at least 2 inches, or wind gusts at least 74 mph. Day 3 uses a combined severe product, not separate peril probabilities. Links to SPC Days 4–8, SPC fire-weather outlooks, and WPC rainfall products are broader national context and are not intersected with site coordinates. Wildfire and USGS earthquake records remain current observations, not predictions.
+
+### POST /llm/forecast-day-brief
+
+Body: `{date: "YYYY-MM-DD", forecast_data}`. Requires the Regional Grid page, Executive tab, and `reports.generate`. Generates a two-paragraph selected-day brief from the bounded, priority-grouped NWS/SPC metrics; `forecast_data` must be a JSON object no larger than 20,000 characters. SPC probabilities and hatch matches are described as outlook context, not facility-specific odds.
 
 ### GET /regional/weather-alerts-log
 
@@ -853,6 +857,9 @@ Body: `{to, analytics, p1_at_risk, briefing, analyst_notes}`. Sends the Regional
 
 ### POST /email/hazard-sitrep
 Body: `{to, sites: [{site, priority, hazard, severity}]}` with at most 50 rows. Sends the server-built severe-weather hazard table to up to 20 recipients. Requires the Regional Grid page and `email.send`.
+
+### POST /email/forecast-sitrep
+Body: `{to, date, forecast_data, briefing, analyst_notes}`. Sends the selected day’s server-built email with priority charts for forecast coverage, precipitation probability, and forecast-text mentions, plus SPC categories/probabilities/significant areas when the selected day is SPC Day 1–3. `forecast_data` is a validated JSON object up to 20,000 characters; `briefing` is limited to 20,000 characters and `analyst_notes` to 10,000. Only the provided day’s metrics are included; temperature ranges are not part of this report. Up to 20 recipients. Requires the Regional Grid page and `email.send`.
 
 The former generic `POST /email/send`, which accepted caller-built HTML and attachment bytes, was removed.
 

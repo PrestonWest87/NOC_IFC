@@ -90,6 +90,27 @@ public sealed class EmailController(RegionalSitrepEmailCommands sitreps, BriefBr
             request.To, request.Analytics, request.P1AtRisk, request.Briefing, request.AnalystNotes, cancellationToken));
     }
 
+
+    [HttpPost("forecast-sitrep")]
+    [RequireAnyPage("page.regional-grid")]
+    [RequireAction("email.send")]
+    public async Task<IActionResult> SendForecastSitrep(
+        [FromBody] ForecastSitrepEmailRequest? request,
+        CancellationToken cancellationToken)
+    {
+        if (request?.To is null)
+        {
+            return UnprocessableEntity(new { detail = "A forecast sitrep request with recipients is required." });
+        }
+        return await Send(() => sitreps.SendForecastDaySitrepAsync(
+            request.To,
+            request.Date,
+            request.ForecastData,
+            request.Briefing,
+            request.AnalystNotes,
+            cancellationToken));
+    }
+
     [HttpPost("hazard-sitrep")]
     [RequireAnyPage("page.regional-grid")]
     [RequireAction("email.send")]

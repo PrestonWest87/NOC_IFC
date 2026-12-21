@@ -8,8 +8,17 @@ namespace NocIfc.Application.Features.Regional;
 
 public sealed class RegionalDataQueries(IRegionalDataStore regionalData)
 {
-    private static readonly string[] GeoJsonFeeds =
+    private static readonly string[] CoreGeoJsonFeeds =
     ["spc_day1", "spc_day2", "spc_day3", "nws_ar", "nws_oos", "usgs_ar", "usgs_oos"];
+    private static readonly string[] DetailedSpcGeoJsonFeeds =
+    [
+        "spc_day1_tornado", "spc_day1_hail", "spc_day1_wind",
+        "spc_day1_tornado_hatch", "spc_day1_hail_hatch", "spc_day1_wind_hatch",
+        "spc_day2_tornado", "spc_day2_hail", "spc_day2_wind",
+        "spc_day2_tornado_hatch", "spc_day2_hail_hatch", "spc_day2_wind_hatch",
+        "spc_day3_probability", "spc_day3_significant_hatch",
+    ];
+    private static readonly string[] GeoJsonFeeds = [.. CoreGeoJsonFeeds, .. DetailedSpcGeoJsonFeeds];
     private static readonly string[] NwsGeoJsonFeeds = ["nws_ar", "nws_oos"];
     private static readonly string[] WeatherLogFeeds = ["nws_ar", "nws_oos", "usgs_ar", "usgs_oos"];
     private static readonly string[] StatusFeeds = [.. GeoJsonFeeds, "nws_region"];
@@ -68,7 +77,8 @@ public sealed class RegionalDataQueries(IRegionalDataStore regionalData)
         HashSet<string> requested;
         if (layers is null)
         {
-            requested = GeoJsonFeeds.ToHashSet(StringComparer.Ordinal);
+            // Preserve the lightweight legacy default; outlook clients opt in to detailed SPC feeds by name.
+            requested = CoreGeoJsonFeeds.ToHashSet(StringComparer.Ordinal);
         }
         else if (string.Equals(layers.Trim(), "summary", StringComparison.OrdinalIgnoreCase))
         {

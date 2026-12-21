@@ -21,6 +21,25 @@ public sealed class RegionalSitrepEmailRequest
     public string? AnalystNotes { get; init; }
 }
 
+
+public sealed class ForecastSitrepEmailRequest
+{
+    [JsonPropertyName("to")]
+    public string? To { get; init; }
+
+    [JsonPropertyName("date")]
+    public string? Date { get; init; }
+
+    [JsonPropertyName("forecast_data")]
+    public JsonElement? ForecastData { get; init; }
+
+    [JsonPropertyName("briefing")]
+    public string? Briefing { get; init; }
+
+    [JsonPropertyName("analyst_notes")]
+    public string? AnalystNotes { get; init; }
+}
+
 public sealed class HazardSitrepEmailRequest
 {
     [JsonPropertyName("to")]

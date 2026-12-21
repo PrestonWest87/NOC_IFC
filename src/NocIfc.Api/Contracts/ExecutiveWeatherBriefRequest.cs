@@ -11,3 +11,13 @@ public sealed class ExecutiveWeatherBriefRequest
     [JsonPropertyName("p1_at_risk")]
     public int P1AtRisk { get; init; }
 }
+
+
+public sealed class ForecastDayBriefRequest
+{
+    [JsonPropertyName("date")]
+    public string? Date { get; init; }
+
+    [JsonPropertyName("forecast_data")]
+    public JsonElement? ForecastData { get; init; }
+}

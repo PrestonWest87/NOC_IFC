@@ -1,8 +1,10 @@
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
 using NocIfc.Application.Abstractions.Email;
 using NocIfc.Application.Features.Identity;
+using NocIfc.Application.Features.Regional;
 using NocIfc.Application.Features.Reporting;
 
 namespace NocIfc.Application.Features.Email;
@@ -80,6 +82,28 @@ public sealed class RegionalSitrepEmailCommands(IEmailSender emailSender)
                 new EmailAttachment("weather-posture.svg", "image/svg+xml", Encoding.UTF8.GetBytes(WarningChartSvg(nws))),
                 new EmailAttachment("weather-breakdown.csv", "text/csv", Encoding.UTF8.GetBytes(csv.ToString())),
             ],
+            cancellationToken);
+    }
+
+    public async Task<EmailSendResult> SendForecastDaySitrepAsync(
+        string to,
+        string? date,
+        JsonElement? forecastData,
+        string? briefing,
+        string? analystNotes,
+        CancellationToken cancellationToken)
+    {
+        var recipients = Recipients(to);
+        var report = ForecastDayReportData.Parse(date, forecastData);
+        if (briefing?.Length > 20_000 || analystNotes?.Length > 10_000)
+        {
+            throw new ArgumentException("The forecast brief or analyst notes are too long.");
+        }
+
+        return await emailSender.SendHtmlAsync(
+            recipients,
+            $"Selected-Day Weather Outlook — {report.Date:yyyy-MM-dd}",
+            ForecastSummaryHtml(report, briefing, analystNotes),
             cancellationToken);
     }
 
@@ -214,4 +238,272 @@ public sealed class RegionalSitrepEmailCommands(IEmailSender emailSender)
     }
 
     private static string Encode(string value) => WebUtility.HtmlEncode(value);
+
+
+    private static string ForecastSummaryHtml(
+        ForecastDayReportData report,
+        string? briefing,
+        string? analystNotes)
+    {
+        var dateLabel = report.Date.ToString("ddd, MMM d yyyy", CultureInfo.InvariantCulture);
+        var coverageBars = report.PriorityBreakdown.Select(row => new ForecastChartBar(
+            row.Priority,
+            row.ForecastedSiteCount,
+            $"{row.ForecastedSiteCount} / {row.SiteCount}",
+            PriorityColor(row.Priority))).ToArray();
+        var precipitationBars = report.PriorityBreakdown.Select(row => new ForecastChartBar(
+            row.Priority,
+            row.AveragePeakPrecipitation,
+            row.AveragePeakPrecipitation.HasValue ? $"{FormatPercent(row.AveragePeakPrecipitation)} average peak" : "No POP data",
+            "#2878c8")).ToArray();
+        var conditionBars = report.ConditionMentions
+            .Where(condition => condition.Count > 0)
+            .SelectMany(condition => condition.ByPriority
+                .Where(priority => priority.Count > 0)
+                .Select(priority => new ForecastChartBar(
+                    $"{priority.Priority} · {condition.Label}",
+                    priority.Count,
+                    $"{priority.Count} site{(priority.Count == 1 ? "" : "s")}",
+                    PriorityColor(priority.Priority))))
+            .ToArray();
+
+        var briefHtml = string.IsNullOrWhiteSpace(briefing)
+            ? "<p>No AI day-specific brief was generated. The forecast metrics and charts are included below.</p>"
+            : ReportingBroadcastCommands.RenderMarkdown(briefing);
+        var notesHtml = ReportingBroadcastCommands.RenderMarkdown(
+            string.IsNullOrWhiteSpace(analystNotes) ? "None provided." : analystNotes);
+
+        return $"""
+            <div style="font-family:Arial,sans-serif;max-width:820px;margin:0 auto;color:#243447;line-height:1.45;">
+              <h2 style="margin-bottom:4px;color:#172b4d;">Selected-Day Weather Outlook</h2>
+              <p style="margin-top:0;color:#667085;">{Encode(dateLabel)} · National Weather Service point forecasts and Storm Prediction Center outlooks</p>
+              <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin:14px 0;">
+                <tr>
+                  {ForecastMetric("Tracked sites", report.SiteCount.ToString(CultureInfo.InvariantCulture))}
+                  {ForecastMetric("Sites with a daily forecast", report.ForecastedSiteCount.ToString(CultureInfo.InvariantCulture))}
+                  {ForecastMetric("Sites with precipitation chance", report.PrecipitationSiteCount.ToString(CultureInfo.InvariantCulture))}
+                  {ForecastMetric("Average peak precipitation chance", FormatPercent(report.AveragePeakPrecipitation))}
+                </tr>
+              </table>
+
+              {ForecastBarChart(
+                  "Forecast coverage by priority",
+                  "Forecasted locations / all authorized tracked locations in each priority group.",
+                  coverageBars,
+                  "No selected-day site forecasts are available.")}
+              {ForecastBarChart(
+                  "Average peak precipitation chance by priority",
+                  "Average of each site's highest NWS precipitation probability across this calendar day.",
+                  precipitationBars,
+                  "No precipitation-probability values are available.",
+                  scaleMaximum: 100)}
+              {ForecastBarChart(
+                  "Forecast-text condition mentions by priority",
+                  "Keyword mentions in NWS forecast text; these are descriptive indicators, not a severity score.",
+                  conditionBars,
+                  "No storm, rain/flood, snow/ice, wind, temperature-extreme, or fire-weather mentions were found.")}
+
+              {ForecastSpcHtml(report.Spc)}
+
+              <h3 style="color:#2980b9;margin-bottom:6px;">Selected-day AI brief</h3>
+              <div style="padding:12px;border:1px solid #dfe5ec;border-radius:4px;">{briefHtml}</div>
+              <h3 style="color:#2980b9;margin-bottom:6px;">Analyst notes</h3>
+              <div style="padding:12px;border:1px solid #dfe5ec;border-radius:4px;">{notesHtml}</div>
+              <p style="margin-top:18px;font-size:11px;color:#667085;">
+                Sources: <a href="https://api.weather.gov">NWS</a> and
+                <a href="https://www.spc.noaa.gov/products/outlook/">SPC</a>.
+                SPC probabilities describe the chance of an event within 25 miles of a point, not facility-specific odds.
+                Site matches use point-in-polygon checks at authorized site coordinates. Earthquakes, active fires, and
+                current NWS alerts are not forecasts and are not represented as future events in this report.
+              </p>
+            </div>
+            """;
+    }
+
+    private static string ForecastSpcHtml(ForecastSpcReportData? spc)
+    {
+        if (spc is null)
+        {
+            return """
+                <section style="margin-top:18px;padding:12px;border:1px solid #dfe5ec;border-radius:4px;">
+                  <h3 style="margin:0;color:#2980b9;">SPC severe outlook</h3>
+                  <p>This forecast date is outside SPC Days 1–3; broader outlook products remain national context.</p>
+                </section>
+                """;
+        }
+
+        var categoryBars = spc.Categorical
+            .Where(category => category.Category != "None")
+            .SelectMany(category => category.ByPriority
+                .Where(priority => priority.Count > 0)
+                .Select(priority => new ForecastChartBar(
+                    $"{priority.Priority} · {category.Category}",
+                    priority.Count,
+                    $"{priority.Count} site{(priority.Count == 1 ? "" : "s")}",
+                    CategoryColor(category.Category))))
+            .ToArray();
+        var probabilityBars = spc.Hazards
+            .Where(hazard => hazard.Status is not "unavailable")
+            .SelectMany(hazard => hazard.ByPriority
+                .Where(priority => priority.MaximumProbability.HasValue || priority.ProbabilitySiteCount > 0)
+                .Select(priority => new ForecastChartBar(
+                    $"{priority.Priority} · {hazard.Name}",
+                    priority.MaximumProbability,
+                    priority.MaximumProbability.HasValue
+                        ? $"{FormatPercent(priority.MaximumProbability)} · {priority.ProbabilitySiteCount} site{(priority.ProbabilitySiteCount == 1 ? "" : "s")}"
+                        : $"Probability area · {priority.ProbabilitySiteCount} site{(priority.ProbabilitySiteCount == 1 ? "" : "s")}",
+                    HazardColor(hazard.Name))))
+            .ToArray();
+        var hatchBars = spc.Hazards
+            .Where(hazard => hazard.Status is not "unavailable")
+            .SelectMany(hazard => hazard.ByPriority
+                .Where(priority => priority.SignificantHatchSiteCount > 0)
+                .Select(priority => new ForecastChartBar(
+                    $"{priority.Priority} · {hazard.Name}",
+                    priority.SignificantHatchSiteCount,
+                    $"{priority.SignificantHatchSiteCount} site{(priority.SignificantHatchSiteCount == 1 ? "" : "s")}",
+                    HazardColor(hazard.Name))))
+            .ToArray();
+        var hazardStatuses = string.Join("; ", spc.Hazards.Select(hazard =>
+            $"{Encode(hazard.Name)}: {Encode(StatusLabel(hazard.Status))}"));
+        var categoryChart = spc.CategoricalStatus is "unavailable"
+            ? "<p>The SPC categorical feed is unavailable; no category chart is shown.</p>"
+            : ForecastBarChart(
+                "SPC categorical risk areas by priority",
+                "Monitored coordinates inside the highest SPC categorical risk area for that site.",
+                categoryBars,
+                "No monitored coordinates intersected a categorical risk area.");
+        var probabilityChart = ForecastBarChart(
+            "SPC published probability by priority",
+            "The bar is the highest published probability area intersecting a site's coordinate; site counts are shown beside it.",
+            probabilityBars,
+            "No monitored coordinates intersected a published probability area.",
+            scaleMaximum: 100);
+        var significantTitle = spc.DayIndex < 3
+            ? "SPC significant-event hatch matches by priority"
+            : "SPC significant-probability area matches by priority";
+        var significantDescription = spc.DayIndex < 3
+            ? "Day 1–2 hatching marks at least a 10% probability within 25 miles for EF2+ tornadoes, hail at least 2 inches, or wind gusts at least 74 mph."
+            : "Day 3 uses the combined significant-probability / conditional-intensity product, not separate tornado, hail, and wind outlooks.";
+        var hatchChart = ForecastBarChart(
+            significantTitle,
+            significantDescription,
+            hatchBars,
+            "No monitored coordinates intersected a published significant-risk area.");
+        var unavailableWarning = spc.Status is "partial" or "unavailable"
+            ? "<p style=\"color:#9a3412;\">Some SPC data is unavailable; missing bars must not be interpreted as zero risk.</p>"
+            : "";
+        var significantText = spc.DayIndex < 3
+            ? "Day 1–2 hatching indicates at least a 10% probability within 25 miles of a significant event: an EF2+ tornado, hail at least 2 inches, or wind gusts at least 74 mph."
+            : "Day 3 uses a combined significant-probability / conditional-intensity product, not separate tornado, hail, or wind outlooks.";
+
+        return $"""
+            <section style="margin-top:18px;padding:12px;border:1px solid #dfe5ec;border-radius:4px;">
+              <h3 style="margin:0;color:#2980b9;">SPC severe outlook · Day {spc.DayIndex}</h3>
+              <p style="margin:5px 0;font-size:12px;">Feed status: {Encode(StatusLabel(spc.Status))}. {hazardStatuses}</p>
+              {unavailableWarning}
+              <p style="font-size:11px;color:#667085;">
+                Point-in-polygon matches use {spc.CoordinateSiteCount} monitored site coordinates. SPC probabilities are the
+                chance of a hazard within 25 miles of a point, not facility-specific odds. {Encode(significantText)}
+                Site counts are not event probabilities for the facility.
+              </p>
+              {categoryChart}
+              {probabilityChart}
+              {hatchChart}
+            </section>
+            """;
+    }
+
+    private static string ForecastBarChart(
+        string title,
+        string description,
+        IReadOnlyList<ForecastChartBar> rows,
+        string emptyMessage,
+        double? scaleMaximum = null)
+    {
+        if (rows.Count == 0)
+        {
+            return $"""
+                <section style="margin:14px 0;padding:12px;border:1px solid #dfe5ec;border-radius:4px;">
+                  <h4 style="margin:0;color:#243447;">{Encode(title)}</h4>
+                  <p style="margin:5px 0;color:#667085;font-size:11px;">{Encode(description)}</p>
+                  <p style="margin:8px 0 0;color:#667085;font-size:12px;">{Encode(emptyMessage)}</p>
+                </section>
+                """;
+        }
+        var maximum = Math.Max(
+            1,
+            scaleMaximum ?? rows.Where(row => row.Value.HasValue).Select(row => row.Value!.Value).DefaultIfEmpty().Max());
+        var lines = string.Concat(rows.Select(row =>
+        {
+            var width = row.Value is { } value
+                ? Math.Clamp((int)Math.Round(value * 100.0 / maximum), 0, 100)
+                : 0;
+            return $"""
+                <tr>
+                  <td style="width:170px;padding:5px 8px 5px 0;font-size:11px;">{Encode(row.Label)}</td>
+                  <td style="padding:5px 4px;">
+                    <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;">
+                      <tr><td width="{width}%" bgcolor="{Encode(row.Color)}" style="height:12px;font-size:1px;line-height:1px;">&nbsp;</td>
+                      <td width="{100 - width}%" bgcolor="#edf1f5" style="height:12px;font-size:1px;line-height:1px;">&nbsp;</td></tr>
+                    </table>
+                  </td>
+                  <td style="width:150px;padding:5px 0 5px 8px;font-size:11px;text-align:right;">{Encode(row.Display)}</td>
+                </tr>
+                """;
+        }));
+        return $"""
+            <section style="margin:14px 0;padding:12px;border:1px solid #dfe5ec;border-radius:4px;">
+              <h4 style="margin:0;color:#243447;">{Encode(title)}</h4>
+              <p style="margin:5px 0;color:#667085;font-size:11px;">{Encode(description)}</p>
+              <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;">{lines}</table>
+            </section>
+            """;
+    }
+
+    private static string ForecastMetric(string label, string value) =>
+        $"""<td style="padding:9px;border:1px solid #dfe5ec;background:#f8fafc;vertical-align:top;"><span style="display:block;font-size:10px;color:#667085;">{Encode(label)}</span><b style="display:block;margin-top:3px;font-size:16px;color:#172b4d;">{Encode(value)}</b></td>""";
+
+    private static string FormatPercent(double? value) =>
+        value is { } number ? $"{number.ToString("0.#", CultureInfo.InvariantCulture)}%" : "—";
+
+    private static string StatusLabel(string status) => status switch
+    {
+        "current" => "current",
+        "empty" => "no risk area returned",
+        "stale" => "stale last-good data",
+        "partial" => "partially available",
+        _ => "unavailable",
+    };
+
+    private static string PriorityColor(string priority) => priority switch
+    {
+        "P1" => "#c62828",
+        "P2" => "#e66a16",
+        "P3" => "#b28a00",
+        "P4" => "#338a48",
+        "P5" => "#26869b",
+        _ => "#667085",
+    };
+
+    private static string CategoryColor(string category) => category switch
+    {
+        "HIGH" => "#c026d3",
+        "MDT" => "#dc2626",
+        "ENH" => "#ea7b0c",
+        "SLGT" => "#d1a800",
+        "MRGL" => "#39924f",
+        "TSTM" => "#85bf85",
+        _ => "#667085",
+    };
+
+    private static string HazardColor(string hazard) => hazard switch
+    {
+        "Tornado" => "#b91c1c",
+        "Hail" => "#6d28d9",
+        "Wind" => "#0369a1",
+        _ => "#334155",
+    };
+
+    private sealed record ForecastChartBar(string Label, double? Value, string Display, string Color);
 }

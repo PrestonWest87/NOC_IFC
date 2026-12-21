@@ -47,7 +47,7 @@ export function HazardTab({ data, canSendEmail }: { data: RegionalData; canSendE
         ].map(item => <div key={item.label} className="bg-card px-5 py-4"><Stat label={item.label} value={item.value} hint={item.hint} tone={item.tone} /></div>)}
       </section>
 
-      <ForecastOutlook data={data} view="hazard" />
+      <ForecastOutlook data={data} view="hazard" canSendEmail={canSendEmail} />
 
       <Panel flush title="Site and hazard intersections" description="Active weather and hazard geometry against the filtered monitored sites"
         action={<Badge tone={rows.length ? "warning" : "success"}>{rows.length}</Badge>}>

@@ -43,4 +43,29 @@ public sealed class LlmController(
             return UnprocessableEntity(new { detail = exception.Message });
         }
     }
+
+
+    [HttpPost("forecast-day-brief")]
+    [RequirePage("page.regional-grid")]
+    [RequireAction("tab.regional-grid.executive")]
+    [RequireAction("reports.generate")]
+    public async Task<IActionResult> ForecastDayBrief(
+        [FromBody] ForecastDayBriefRequest? request,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+        {
+            return UnprocessableEntity(new { detail = "A forecast-day brief request is required." });
+        }
+        try
+        {
+            var brief = await weatherBriefs.GenerateForecastDayAsync(
+                request.Date, request.ForecastData, cancellationToken);
+            return Ok(new { brief = string.IsNullOrEmpty(brief) ? "Unable to generate forecast-day brief." : brief });
+        }
+        catch (ArgumentException exception)
+        {
+            return UnprocessableEntity(new { detail = exception.Message });
+        }
+    }
 }

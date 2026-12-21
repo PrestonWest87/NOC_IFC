@@ -8,7 +8,7 @@ Serves requested cached GeoJSON layers, active NWS event names, freshness metada
 
 ## Layer and viewport flow
 
-Only the seven registered layers are accepted. `layers=summary` avoids geometry reads; absent `layers` preserves the all-layer response. `bbox` must be four finite WGS84 coordinates with west<east and south<north. Current CAP-effective NWS alerts are filtered before optional geometry clipping.
+Only the seven core layers and fourteen detailed SPC probability/significant-event layers are accepted. `layers=summary` avoids geometry reads; absent `layers` preserves the original core-layer response. Detailed SPC geometry is opt-in by layer name, while freshness metadata is returned for every registered feed. `bbox` must be four finite WGS84 coordinates with west<east and south<north. Current CAP-effective NWS alerts are filtered before optional geometry clipping.
 
 ## Metadata and logs
 
