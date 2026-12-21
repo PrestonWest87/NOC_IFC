@@ -1,5 +1,7 @@
 # NOC Intelligence Fusion Center — Enterprise Deployment Guide
 
+> This guide documents the `main` production topology. On `dev`, use [Getting Started](GETTING_STARTED.md) and [the dev Compose reference](config/docker_compose.md); the dev stack uses `noc-ifc-dev`, `./data-dev`, and ports 8102/8099/8503/5174. Keep main's `./data` and production Compose layout separate.
+
 ## 1. Prerequisites
 
 | Requirement | Details |

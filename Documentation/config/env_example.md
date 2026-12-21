@@ -31,9 +31,9 @@ This is the single reference for every variable in the environment template for 
 | `FIBER_GATEWAY_TOKEN` | For Fiber Incident Console | — | API, fiber gateway | Shared secret the API presents to the fiber gateway; generate with `openssl rand -hex 32`. Without it every fiber SQL request reports the gateway unavailable |
 | `WEBSOCKET_MAX_MESSAGE_BYTES` | No | `65536` | C# API | Maximum client WebSocket message |
 | `ALLOW_PRIVATE_LLM_ENDPOINTS` | No | `false` | C# LLM settings | Permit private targets for generic OpenAI-compatible connection tests; selected Ollama/vLLM providers can use validated local targets |
-| `NOC_MAIN_CORS_ORIGINS` | No | `http://localhost:8501,http://localhost:5173` | Compose → C# API `CORS_ORIGINS` | Main-checkout browser origin allowlist |
+| `NOC_CORS_ORIGINS` | No | `http://localhost:8503,http://localhost:5174` | Compose → C# API `CORS_ORIGINS` | Dev-checkout browser origin allowlist |
 | `ALLOW_UNSIGNED_WEBHOOKS` | No | `false` | C# Webhook | Controlled unsigned-webhook migration exception |
-| `NOC_MAIN_PUBLIC_APP_URL` | No | `http://localhost:8501` | Compose → C# API `PUBLIC_APP_URL` | Main-checkout registration link base URL |
+| `NOC_PUBLIC_APP_URL` | No | `http://localhost:8503` | Compose → C# API `PUBLIC_APP_URL` | Dev-checkout registration link base URL |
 | `NWS_API_USER_AGENT` | No | `NOC-IFC/2.0 (https://test.weasts.net)` | C# API (forecast) and Worker (alerts) | Identifies NWS requests; set the deployed public URL. `DEFAULT_ADMIN_EMAIL`, when set, is appended as the contact |
 | `REGISTRATION_INVITE_TTL_HOURS` | No | `72` | C# API | Default invite lifetime |
 | `BACKUP_ENCRYPTION_ACTIVE_KEY_ID` | For backups | `primary` | C# backup service | Active key ID for new encrypted full backups |
@@ -42,18 +42,18 @@ This is the single reference for every variable in the environment template for 
 
 ## Compose settings
 
-These choose the main production stack. Compose defaults to project `noc_ifc`, data directory `./data`, and host ports 8101/8100/8501/5173. The `NOC_MAIN_*` names are intentional: a `.env` left over from `dev` uses generic `NOC_DATA_DIR`/`NOC_*_PORT` values and cannot redirect the main database or ports. Because Compose lets `COMPOSE_PROJECT_NAME` in `.env` override YAML `name:`, use `./compose-main.sh` for Compose commands on `main`; it pins the project to `noc_ifc`. Compose still loads `.env` for application secrets and settings; use the main checkout's production values for those.
+These choose the isolated dev stack. Compose defaults to project `noc-ifc-dev`, data directory `./data-dev`, and host ports 8102/8099/8503/5174. The generic `NOC_*` names are intentional on `dev`; the host data directory must already exist because Compose sets `create_host_path: false`. Keep `./data-dev` separate from main's production `./data`. The `main` branch uses its own `NOC_MAIN_*` settings and production defaults.
 
-| Variable | Main default | Purpose |
+| Variable | Dev default | Purpose |
 |---|---|---|
-| `COMPOSE_PROJECT_NAME` | `noc_ifc` | Project name for direct Compose use; `./compose-main.sh` enforces `noc_ifc` even if `.env` has a stale value |
-| `NOC_MAIN_DATA_DIR` | `./data` | Host directory bound to `/app/data` (SQLite database, backups); it must already exist |
-| `NOC_MAIN_API_PORT` | `8101` | Host port for the API; Nginx and Vite proxy to it through the `noc-ifc-api` host-gateway alias |
-| `NOC_MAIN_WEBHOOK_PORT` | `8100` | Host port for the SolarWinds webhook |
-| `NOC_MAIN_WEB_PORT` | `8501` | Host port for the production web container |
-| `NOC_MAIN_VITE_PORT` | `5173` | Host port for the optional `web-dev` Vite server (`dev` profile) |
-| `NOC_MAIN_CORS_ORIGINS` | `http://localhost:8501,http://localhost:5173` | Comma-separated browser origin allowlist |
-| `NOC_MAIN_PUBLIC_APP_URL` | `http://localhost:8501` | Base URL used for registration links |
+| `COMPOSE_PROJECT_NAME` | `noc-ifc-dev` | Isolated project name for this checkout |
+| `NOC_DATA_DIR` | `./data-dev` | Existing host directory bound to `/app/data` (SQLite database and backups) |
+| `NOC_API_PORT` | `8102` | Host API port; Nginx and Vite proxy through the `noc-ifc-api` host-gateway alias |
+| `NOC_WEBHOOK_PORT` | `8099` | Host port for the SolarWinds webhook |
+| `NOC_WEB_PORT` | `8503` | Host port for the web container |
+| `NOC_VITE_PORT` | `5174` | Host port for optional Vite HMR (`dev` profile) |
+| `NOC_CORS_ORIGINS` | `http://localhost:8503,http://localhost:5174` | Comma-separated browser origin allowlist |
+| `NOC_PUBLIC_APP_URL` | `http://localhost:8503` | Base URL used for registration links |
 
 Variables marked *runtime settings* are fallbacks: a value saved in **Settings > Application Settings > Notification destinations and Elastic integration** takes precedence, an explicit blank disables that destination, and **Reset to environment** returns to the `.env` value. The API and Worker read the saved values on each use, so no restart is needed. Other variables are read at startup; recreate the container after changing them (for example `CORS_ORIGINS`, which must list the browser's exact origin with scheme and port).
 
