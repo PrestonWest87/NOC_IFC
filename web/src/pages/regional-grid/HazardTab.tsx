@@ -18,7 +18,7 @@ import { formatDt, hazardText, priorityTier, type AffectedSite } from "./geo";
 import type { RegionalData } from "./useRegionalData";
 import { AI_OFF, EMAIL_OFF, useIntegrations } from "../../hooks/useSystemStatus";
 import { ForecastOutlook, type HazardForecastContext } from "./ForecastOutlook";
-import { ForecastCharts } from "./ForecastCharts";
+import { ForecastPrintCharts } from "./ForecastPrintCharts";
 import { printRegionalReport } from "./printRegionalReport";
 import type { RegionalForecastPeriod } from "./useRegionalData";
 
@@ -681,7 +681,7 @@ function HazardBriefPrintDocument({ data, rows, briefing, forecastContext }: {
           <p className="hazard-print-caption">
             NWS forecasts describe expected conditions, not alerts or impact predictions. SPC probability areas and site counts are outlook context—not facility-specific odds.
           </p>
-          <ForecastCharts metrics={forecastMetrics} compact />
+          <ForecastPrintCharts metrics={forecastMetrics} />
           <div className="hazard-print-table-heading">
             <h3>Priority-ranked site forecasts</h3>
             <span>{forecastSites.length} of {forecastContext.sites.length} sites shown</span>

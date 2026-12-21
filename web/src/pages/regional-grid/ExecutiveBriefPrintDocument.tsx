@@ -1,7 +1,7 @@
 import { createPortal } from "react-dom";
 import { MarkdownContent } from "../../components/MarkdownContent";
 import { formatDt, p1SiteCount } from "./geo";
-import { ForecastCharts } from "./ForecastCharts";
+import { ForecastPrintCharts } from "./ForecastPrintCharts";
 import type { ExecutiveForecastReportSnapshot, HazardForecastContext } from "./ForecastOutlook";
 import type { RegionalData, RegionalSiteForecast } from "./useRegionalData";
 
@@ -89,7 +89,7 @@ export function ExecutiveBriefPrintDocument({ data, briefing, forecastReport }: 
           <p className="hazard-print-caption">
             Scope: {scopeLabel(forecast)}. NWS point forecasts describe expected conditions, not active alerts or site impacts. SPC probabilities are outlook context, not facility-specific odds.
           </p>
-          <ForecastCharts metrics={forecast.metrics} compact />
+          <ForecastPrintCharts metrics={forecast.metrics} />
 
           {forecastReport?.briefing && (
             <section className="hazard-print-section">

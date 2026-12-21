@@ -209,6 +209,13 @@
 .hazard-print-bar-row-wide > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hazard-print-bar-track { height: 9px; overflow: hidden; border-radius: 6px; background: #edf2f6; }
 .hazard-print-bar-track i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #087f8c, #2e7195); }
+.forecast-print-bar-row { grid-template-columns: minmax(0, 1fr) minmax(50px, 42%) auto; }
+.forecast-print-bar-row > strong { min-width: 34px; font-size: 7pt; }
+.forecast-print-coverage { display: grid; gap: 8px; }
+.forecast-print-coverage-row { display: grid; grid-template-columns: 38px minmax(0, 1fr); align-items: center; gap: 7px; color: #33465a; font-size: 8pt; font-weight: 700; }
+.forecast-print-coverage-detail { display: grid; grid-template-columns: minmax(0, 1fr) 38px; align-items: center; gap: 7px; }
+.forecast-print-coverage-detail > strong { color: #14283f; font-size: 7pt; text-align: right; }
+.forecast-print-spc-list { display: grid; gap: 8px; }
 .hazard-print-caption { margin: 7px 0 0; color: #56677a; font-size: 7.5pt; line-height: 1.45; }
 .hazard-print-forecast-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .hazard-print-table-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 12px 0 7px; }
