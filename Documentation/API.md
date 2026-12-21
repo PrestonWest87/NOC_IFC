@@ -680,6 +680,10 @@ Body: `{llm_provider, llm_endpoint, llm_api_key?, llm_model_name}`. Tests the se
 ### POST /llm/executive-weather-brief
 Body: `{analytics, p1_at_risk}`. Generates weather brief.
 
+### POST /llm/hazard-weather-brief
+
+Requires the Regional Grid page, Hazard tab, and `reports.generate`. Body: `{analytics: {total_sites, at_risk_sites, highest_risk}, affected_sites: [{site, priority, district, site_type, hazard, severity, effective, expires}], total_intersections}`. The application validates the bounded summary and site records before constructing the LLM prompt. `analytics` is limited to 10,000 characters; `affected_sites` contains at most 100 records and 50,000 characters, with bounded text fields; `total_intersections` must be between 0 and 100,000 and cannot be less than the supplied rows. The brief uses the current authorized and facility-filtered compile scope, prioritizes P1 and named generation/fiber critical assets, and flags omitted intersection detail when the list is truncated. Empty current intersections return a stable no-data message without an LLM call. Invalid input returns 422.
+
 ## Operational Email Endpoints (/operational-email)
 
 Every route requires `page.operational-email`, which covers templates, drafts, schedules, and delivery history (read). `POST /operational-email/send` additionally requires `email.operational.send`; `POST /operational-email/schedule` and `DELETE /operational-email/scheduled/{id}` require `email.operational.schedule`. Updating shared template defaults and managing signatures require `email.templates.manage`. All sends use the configured active global sender profile; callers cannot supply a From address.

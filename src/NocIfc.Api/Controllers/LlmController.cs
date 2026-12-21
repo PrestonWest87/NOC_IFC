@@ -68,4 +68,28 @@ public sealed class LlmController(
             return UnprocessableEntity(new { detail = exception.Message });
         }
     }
+
+    [HttpPost("hazard-weather-brief")]
+    [RequirePage("page.regional-grid")]
+    [RequireAction("tab.regional-grid.hazard")]
+    [RequireAction("reports.generate")]
+    public async Task<IActionResult> HazardWeatherBrief(
+        [FromBody] HazardWeatherBriefRequest? request,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+        {
+            return UnprocessableEntity(new { detail = "A hazard weather brief request is required." });
+        }
+        try
+        {
+            var brief = await weatherBriefs.GenerateHazardWeatherBriefAsync(
+                request.Analytics, request.AffectedSites, request.TotalIntersections, cancellationToken);
+            return Ok(new { brief = string.IsNullOrEmpty(brief) ? "Unable to generate hazard weather brief." : brief });
+        }
+        catch (ArgumentException exception)
+        {
+            return UnprocessableEntity(new { detail = exception.Message });
+        }
+    }
 }

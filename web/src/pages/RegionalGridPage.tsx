@@ -42,8 +42,9 @@ function RegionalGrid({ tabs }: { tabs: PageTab<TabId>[] }) {
   const queryClient = useQueryClient();
   const [tab, setTab] = useTabParam(tabs);
   const data = useRegionalData(tab);
-  // Kept here so a generated briefing survives switching tabs.
+  // Kept here so generated briefings survive switching tabs.
   const [briefing, setBriefing] = useState<string | null>(null);
+  const [hazardBriefing, setHazardBriefing] = useState<string | null>(null);
   const canSync = hasActionPermission(user, "data.sync") && SYNC_TABS.includes(tab);
 
   const sync = useMutation({
@@ -66,7 +67,10 @@ function RegionalGrid({ tabs }: { tabs: PageTab<TabId>[] }) {
           <ExecutiveTab data={data} briefing={briefing} setBriefing={setBriefing}
             canGenerate={hasActionPermission(user, "reports.generate")} canSendEmail={hasActionPermission(user, "email.send")} />
         )}
-        {tab === "hazard" && <HazardTab data={data} canSendEmail={hasActionPermission(user, "email.send")} />}
+        {tab === "hazard" && (
+          <HazardTab data={data} briefing={hazardBriefing} setBriefing={setHazardBriefing}
+            canGenerate={hasActionPermission(user, "reports.generate")} canSendEmail={hasActionPermission(user, "email.send")} />
+        )}
         {tab === "matrix" && <MatrixTab sites={data.sites} loading={data.locationsLoading} />}
         {tab === "alerts" && <AlertsTab feedStatus={data.feed.nwsStatus} nowMs={data.currentTimeMs} />}
         {tab === "atmos" && <AtmosTab sites={data.sites} geojson={data.geojson} feedStatus={data.feed.nwsStatus} nowMs={data.currentTimeMs} />}
