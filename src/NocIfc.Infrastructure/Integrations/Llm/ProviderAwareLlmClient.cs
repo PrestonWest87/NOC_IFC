@@ -519,47 +519,6 @@ public sealed class ProviderAwareLlmClient(HttpClient httpClient, LlmEndpointPol
         return true;
     }
 
-    private static int EstimatePromptTokens(IReadOnlyList<LlmChatMessage> messages)
-    {
-        long estimate = 16 + messages.Count * 8L;
-        foreach (var message in messages)
-        {
-            long asciiWordCharacters = 0;
-            void FlushWord()
-            {
-                if (asciiWordCharacters == 0) return;
-                estimate += (asciiWordCharacters + 2) / 3;
-                asciiWordCharacters = 0;
-            }
-
-            foreach (var rune in message.Content.EnumerateRunes())
-            {
-                if (Rune.IsWhiteSpace(rune))
-                {
-                    FlushWord();
-                }
-                else if (Rune.IsLetterOrDigit(rune) && rune.IsAscii)
-                {
-                    asciiWordCharacters++;
-                }
-                else if (Rune.IsLetterOrDigit(rune))
-                {
-                    FlushWord();
-                    estimate += 2;
-                }
-                else
-                {
-                    FlushWord();
-                    estimate++;
-                }
-            }
-            FlushWord();
-        }
-
-        estimate = (estimate * 5 + 3) / 4;
-        return (int)Math.Min(int.MaxValue, estimate);
-    }
-
     private static int ComputeOllamaContextTokens(
         LlmModelTokenLimits limits,
         int estimatedInputTokens,
@@ -672,7 +631,7 @@ public sealed class ProviderAwareLlmClient(HttpClient httpClient, LlmEndpointPol
             IReadOnlyList<LlmChatMessage> requestMessages = messages;
             for (var continuation = 0; ; continuation++)
             {
-                var estimatedInputTokens = EstimatePromptTokens(requestMessages);
+                var estimatedInputTokens = LlmPromptTokenEstimator.EstimatePromptTokens(requestMessages);
                 if (!TryResolveOutputBudget(
                         estimatedInputTokens, maxTokens, limits, out var requestMaxTokens, out var budgetError))
                 {

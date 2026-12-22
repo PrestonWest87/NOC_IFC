@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using NocIfc.Application.Abstractions.Dashboard;
@@ -23,6 +24,8 @@ public sealed class GlobalBriefGenerationCommands(
     private const int CrimeLookbackHours = 24;
     private const double CrimeRadiusMiles = 10.0;
     private const int MaxCrimeRecords = 50;
+    private const int MaxTokenBatchItems = 64;
+    private const int MaxTokenBatchSplitDepth = 8;
     private static readonly string[] RequiredReportSections =
     [
         "# Global Threat Brief",
@@ -85,10 +88,14 @@ public sealed class GlobalBriefGenerationCommands(
         var preferredContextWindow = Math.Clamp(config.LlmContextWindow ?? 128_000, 4096, 1_000_000);
         var settings = await GetLlmSettingsAsync(config, cancellationToken);
         var modelLimits = await llm.GetModelTokenLimitsAsync(settings, cancellationToken);
-        var contextWindow = modelLimits.ClampInputBudget(preferredContextWindow);
-        var maxMapTokens = modelLimits.ClampOutputBudget(Math.Max(1, Math.Min(contextWindow / 2, 8192)));
-        contextWindow = modelLimits.ClampInputBudget(preferredContextWindow, maxMapTokens);
-        var cyberPayload = articles.Select(article => FormatArticle(article, contextWindow))
+        var maxInputBudget = modelLimits.ClampInputBudget(preferredContextWindow);
+        var maxMapTokens = modelLimits.ClampOutputBudget(Math.Max(1, Math.Min(maxInputBudget / 2, 8192)));
+        var mapInputBudget = modelLimits.ClampInputBudget(preferredContextWindow, maxMapTokens);
+        var maxReductionTokens = modelLimits.ClampOutputBudget(Math.Max(1, Math.Min(maxInputBudget / 8, 4096)));
+        var reductionInputBudget = modelLimits.ClampInputBudget(preferredContextWindow, maxReductionTokens);
+        var maxReportTokens = modelLimits.ClampOutputBudget(Math.Max(1, Math.Min(maxInputBudget / 4, 6144)));
+        var reportInputBudget = modelLimits.ClampInputBudget(preferredContextWindow, maxReportTokens);
+        var cyberPayload = articles.Select(article => FormatArticle(article, mapInputBudget))
             .Concat(cves.Select(FormatKev))
             .Concat(outages.Select(FormatCloudOutage))
             .ToArray();
@@ -109,13 +116,17 @@ public sealed class GlobalBriefGenerationCommands(
         if (cyberPayload.Length > 0)
         {
             Report("cyber_map", $"Processing intelligence ({cyberPayload.Length} items)...", 5, total: cyberPayload.Length);
-            var cyberMaps = await MapAsync(cyberPayload, GlobalMapPrompt, settings, maxMapTokens, contextWindow,
+            var cyberMap = await MapAsync(cyberPayload, GlobalMapPrompt, settings, maxMapTokens, mapInputBudget,
                 "cyber_map", 5, 55, reportProgress, cancellationToken);
-            if (cyberMaps.Count == 0) return Fail("Intelligence processing failed.");
+            if (cyberMap.Error is not null)
+                return Fail(LlmFailureMessage("Intelligence processing failed", cyberMap.Error));
+            var cyberMaps = cyberMap.Outputs;
+            if (cyberMaps.Count == 0)
+                return Fail("Intelligence processing failed: no complete map output was produced.");
 
             Report("cyber_reduce", "Consolidating geopolitical, cyber, IT/cloud, and sector findings...", 62, total: cyberMaps.Count);
             var reducedCyberDigest = await ReduceMapOutputsAsync(cyberMaps, CyberReducePrompt, "cyber_reduce", "cyber, geopolitical, IT/cloud, and sector",
-                settings, contextWindow, reportProgress, 62, 18, cancellationToken);
+                settings, reductionInputBudget, maxReductionTokens, reportProgress, 62, 18, cancellationToken);
             if (IsFailedMapOutput(reducedCyberDigest))
                 return Fail(LlmFailureMessage("Cyber intelligence synthesis failed", reducedCyberDigest));
             cyberDigest = $"{cyberCoverageNote}\n\n{reducedCyberDigest}";
@@ -130,13 +141,17 @@ public sealed class GlobalBriefGenerationCommands(
         if (physicalPayload.Length > 0)
         {
             Report("phys_map", $"Processing physical intelligence ({physicalPayload.Length} items)...", 82, total: physicalPayload.Length);
-            var physicalMaps = await MapAsync(physicalPayload, PhysicalMapPrompt, settings, maxMapTokens, contextWindow,
+            var physicalMap = await MapAsync(physicalPayload, PhysicalMapPrompt, settings, maxMapTokens, mapInputBudget,
                 "phys_map", 82, 7, reportProgress, cancellationToken);
-            if (physicalMaps.Count == 0) return Fail("Physical intelligence processing failed.");
+            if (physicalMap.Error is not null)
+                return Fail(LlmFailureMessage("Physical intelligence processing failed", physicalMap.Error));
+            var physicalMaps = physicalMap.Outputs;
+            if (physicalMaps.Count == 0)
+                return Fail("Physical intelligence processing failed: no complete map output was produced.");
 
             Report("phys_reduce", "Consolidating physical crime and regional weather...", 90, total: physicalMaps.Count);
             var reducedPhysicalDigest = await ReduceMapOutputsAsync(physicalMaps, PhysicalReducePrompt, "phys_reduce", "physical crime and regional weather",
-                settings, contextWindow, reportProgress, 90, 6, cancellationToken);
+                settings, reductionInputBudget, maxReductionTokens, reportProgress, 90, 6, cancellationToken);
             if (IsFailedMapOutput(reducedPhysicalDigest))
                 return Fail(LlmFailureMessage("Physical intelligence synthesis failed", reducedPhysicalDigest));
             physicalDigest = $"{physicalCoverageNote}\n\n{reducedPhysicalDigest}";
@@ -152,7 +167,8 @@ public sealed class GlobalBriefGenerationCommands(
         }
 
         Report("synthesizing", "Writing the executive global threat report...", 98);
-        var report = await GenerateReportAsync(cyberDigest, physicalDigest, settings, contextWindow, reportProgress, cancellationToken);
+        var report = await GenerateReportAsync(
+            cyberDigest, physicalDigest, settings, reportInputBudget, maxReportTokens, reportProgress, cancellationToken);
         if (string.IsNullOrWhiteSpace(report) || report.Contains("[WARN]", StringComparison.Ordinal)
             || DashboardQueries.IsInternalRiskBriefFailureNotice(report))
         {
@@ -197,44 +213,123 @@ public sealed class GlobalBriefGenerationCommands(
         return new BriefGenerationResult(true, report, null);
     }
 
-    private async Task<IReadOnlyList<string>> MapAsync(
+    private async Task<MapResult> MapAsync(
         IReadOnlyList<string> items,
         string mapPrompt,
         LlmProviderSettings settings,
         int maxTokens,
-        int contextWindow,
+        int maxInputTokens,
         string stage,
         int progressStart,
         int progressSpan,
         Action<BriefGenerationProgress> reportProgress,
         CancellationToken cancellationToken)
     {
-        var chunkSize = Math.Clamp(contextWindow / 4096, 1, 64);
-        var chunks = items.Chunk(chunkSize).ToArray();
-        var outputs = new List<string>();
-        for (var index = 0; index < chunks.Length; index++)
+        var plan = BuildTokenBatches(items, mapPrompt, maxInputTokens);
+        if (plan.Error is not null)
         {
-            var done = index + 1;
-            var percent = progressStart + (int)(done / (double)chunks.Length * progressSpan);
+            return new MapResult([], plan.Error);
+        }
+        if (plan.Batches.Count == 0)
+        {
+            return new MapResult([], null);
+        }
+
+        var batches = plan.Batches.ToList();
+        var outputs = new List<string>(batches.Count);
+        var processedItems = 0;
+        for (var index = 0; index < batches.Count; index++)
+        {
+            var batch = batches[index];
+            var batchNumber = index + 1;
+            var batchEnd = batch.StartIndex + batch.Items.Count;
+            var progressPercent = progressStart
+                + (int)(processedItems / (double)Math.Max(1, items.Count) * progressSpan);
+            var stageLabel = stage == "cyber_map" ? "Intelligence" : "Physical intelligence";
             reportProgress(new BriefGenerationProgress(
                 stage,
-                stage == "cyber_map" ? $"Intelligence map: chunk {done}/{chunks.Length}" : $"Physical intel: chunk {done}/{chunks.Length}",
+                $"{stageLabel} map batch {batchNumber}/{batches.Count} (items {batch.StartIndex + 1}-{batchEnd}/{items.Count}; estimated prompt {batch.EstimatedInputTokens:N0}/{maxInputTokens:N0} tokens)",
                 items.Count,
-                index * chunkSize,
-                Math.Min(98, percent),
+                processedItems,
+                Math.Min(98, progressPercent),
                 null));
-            var response = await CompleteAsync(
+
+            var timer = Stopwatch.StartNew();
+            var response = await CompleteDetailedAsync(
                 settings,
-                [new LlmChatMessage("system", mapPrompt), new LlmChatMessage("user", string.Join('\n', chunks[index]))],
+                [new LlmChatMessage("system", mapPrompt), new LlmChatMessage("user", string.Join('\n', batch.Items))],
                 0.3,
                 maxTokens,
                 cancellationToken);
-            if (string.IsNullOrWhiteSpace(response)
-                || response.Contains("[WARN]", StringComparison.Ordinal)
-                || DashboardQueries.IsInternalRiskBriefFailureNotice(response)) return [];
-            outputs.Add(response.Trim());
+            timer.Stop();
+
+            if (!response.Success
+                || string.IsNullOrWhiteSpace(response.Content)
+                || IsOutputTokenLimitFinishReason(response.FinishReason)
+                || response.Content.Contains("[WARN]", StringComparison.Ordinal)
+                || DashboardQueries.IsInternalRiskBriefFailureNotice(response.Content))
+            {
+                if (ShouldSplitFailedMapBatch(response)
+                    && batch.Items.Count > 1
+                    && batch.SplitDepth < MaxTokenBatchSplitDepth)
+                {
+                    var splitIndex = batch.Items.Count / 2;
+                    var left = CreateTokenBatch(
+                        batch.Items.Take(splitIndex).ToArray(),
+                        batch.StartIndex,
+                        batch.SplitDepth + 1,
+                        mapPrompt);
+                    var right = CreateTokenBatch(
+                        batch.Items.Skip(splitIndex).ToArray(),
+                        batch.StartIndex + splitIndex,
+                        batch.SplitDepth + 1,
+                        mapPrompt);
+                    batches.RemoveAt(index);
+                    batches.Insert(index, right);
+                    batches.Insert(index, left);
+                    index--;
+                    reportProgress(new BriefGenerationProgress(
+                        stage,
+                        $"{stageLabel} batch exceeded provider limits; splitting it and retrying the affected items.",
+                        items.Count,
+                        processedItems,
+                        Math.Min(98, progressPercent),
+                        null));
+                    continue;
+                }
+
+                var detail = response.Error?.Trim();
+                if (string.IsNullOrWhiteSpace(detail))
+                {
+                    detail = response.FinishReason is null
+                        ? "The model returned an empty or incomplete response."
+                        : $"The model returned an incomplete response (finish reason: {response.FinishReason}).";
+                }
+                else if (response.FinishReason is not null
+                    && !detail.Contains(response.FinishReason, StringComparison.OrdinalIgnoreCase))
+                {
+                    detail = $"{detail} (finish reason: {response.FinishReason})";
+                }
+
+                return new MapResult(
+                    [],
+                    $"Batch {batchNumber}/{batches.Count} (items {batch.StartIndex + 1}-{batchEnd}/{items.Count}; estimated prompt {batch.EstimatedInputTokens:N0}/{maxInputTokens:N0} tokens) failed after {timer.Elapsed.TotalSeconds:0.0}s: {detail}");
+            }
+
+            outputs.Add(response.Content.Trim());
+            processedItems += batch.Items.Count;
+            progressPercent = progressStart
+                + (int)(processedItems / (double)Math.Max(1, items.Count) * progressSpan);
+            reportProgress(new BriefGenerationProgress(
+                stage,
+                $"{stageLabel} map batch {batchNumber}/{batches.Count} completed in {timer.Elapsed.TotalSeconds:0.0}s.",
+                items.Count,
+                processedItems,
+                Math.Min(98, progressPercent),
+                null));
         }
-        return outputs;
+
+        return new MapResult(outputs, null);
     }
 
     private async Task<string> CompleteReductionAsync(
@@ -267,7 +362,8 @@ public sealed class GlobalBriefGenerationCommands(
         string stage,
         string evidenceLabel,
         LlmProviderSettings settings,
-        int contextWindow,
+        int maxInputTokens,
+        int maxTokens,
         Action<BriefGenerationProgress> reportProgress,
         int progressStart,
         int progressSpan,
@@ -275,50 +371,66 @@ public sealed class GlobalBriefGenerationCommands(
     {
         if (mapOutputs.Count == 0) return "[WARN] No mapped evidence was available to consolidate.";
 
-        var batchSize = Math.Clamp(contextWindow / 4096, 2, 64);
-        var maximumBatchCharacters = (int)Math.Clamp((long)contextWindow * 2, 4_000L, 384_000L);
-        var maximumSummaryCharacters = Math.Max(512, maximumBatchCharacters / batchSize);
-        var maxTokens = Math.Max(1, Math.Min(contextWindow / 8, 4096));
         var current = mapOutputs.ToArray();
-        var roundBatchCounts = new List<int>();
-        for (var count = current.Length; count > 1; count = (count + batchSize - 1) / batchSize)
-        {
-            roundBatchCounts.Add((count + batchSize - 1) / batchSize);
-        }
-        var totalBatches = roundBatchCounts.Sum();
-        var completedBatches = 0;
         var round = 0;
-
+        var stageTimer = Stopwatch.StartNew();
         while (current.Length > 1)
         {
             round++;
-            var batches = current.Chunk(batchSize).ToArray();
-            var reduced = new List<string>(batches.Length);
-            for (var index = 0; index < batches.Length; index++)
+            var plan = BuildTokenBatches(current, systemPrompt, maxInputTokens);
+            if (plan.Error is not null)
             {
-                var userContent = string.Join("\n\n", batches[index].Select(item => Truncate(item, maximumSummaryCharacters)));
-                var response = await CompleteReductionAsync(settings, systemPrompt, userContent, maxTokens, cancellationToken);
+                return $"[WARN] Global threat evidence reduction failed before round {round}: {plan.Error}";
+            }
+
+            var batches = plan.Batches;
+            if (batches.Count >= current.Length)
+            {
+                return "[WARN] Global threat evidence reduction could not fit multiple mapped summaries into the model input budget; no evidence was discarded.";
+            }
+
+            var reduced = new List<string>(batches.Count);
+            var roundStart = 1.0 - current.Length / (double)mapOutputs.Count;
+            var roundEnd = 1.0 - batches.Count / (double)mapOutputs.Count;
+            for (var index = 0; index < batches.Count; index++)
+            {
+                var batch = batches[index];
+                var userContent = string.Join("\n\n", batch.Items);
+                var timer = Stopwatch.StartNew();
+                var response = await CompleteReductionAsync(
+                    settings, systemPrompt, userContent, maxTokens, cancellationToken);
+                timer.Stop();
                 if (IsFailedMapOutput(response))
                 {
                     var detail = response?.Trim() ?? "";
                     if (detail.StartsWith("[WARN]", StringComparison.Ordinal)) detail = detail[6..].Trim();
-                    return $"[WARN] Global threat evidence reduction failed: {Truncate(detail, 400)}";
+                    return $"[WARN] Global threat evidence reduction failed in round {round}, batch {index + 1}/{batches.Count} (estimated prompt {batch.EstimatedInputTokens:N0}/{maxInputTokens:N0} tokens) after {timer.Elapsed.TotalSeconds:0.0}s: {Truncate(detail, 400)}";
                 }
 
                 reduced.Add(response.Trim());
-                completedBatches++;
-                var percent = progressStart + (int)(completedBatches / (double)Math.Max(1, totalBatches) * progressSpan);
+                var progressFraction = roundStart
+                    + (roundEnd - roundStart) * ((index + 1) / (double)batches.Count);
+                var percent = progressStart + (int)(progressFraction * progressSpan);
                 reportProgress(new BriefGenerationProgress(
                     stage,
-                    $"Consolidating {evidenceLabel} evidence (round {round}, group {index + 1}/{batches.Length})",
-                    totalBatches,
-                    completedBatches,
+                    $"Consolidating {evidenceLabel} evidence (round {round}, batch {index + 1}/{batches.Count}; estimated prompt {batch.EstimatedInputTokens:N0}/{maxInputTokens:N0} tokens) completed in {timer.Elapsed.TotalSeconds:0.0}s.",
+                    batches.Count,
+                    index + 1,
                     Math.Min(97, percent),
                     null));
             }
+
             current = reduced.ToArray();
         }
 
+        stageTimer.Stop();
+        reportProgress(new BriefGenerationProgress(
+            stage,
+            $"Consolidated {evidenceLabel} evidence in {round} reduction round(s), {stageTimer.Elapsed.TotalSeconds:0.0}s.",
+            mapOutputs.Count,
+            mapOutputs.Count,
+            Math.Min(97, progressStart + progressSpan),
+            null));
         return current[0];
     }
 
@@ -326,34 +438,196 @@ public sealed class GlobalBriefGenerationCommands(
         string cyberDigest,
         string physicalDigest,
         LlmProviderSettings settings,
-        int contextWindow,
+        int maxInputTokens,
+        int maxTokens,
         Action<BriefGenerationProgress> reportProgress,
         CancellationToken cancellationToken)
     {
-        var evidenceContext = Truncate($"""
+        var evidenceContext = $"""
             ## Geopolitical, cyber, IT/cloud, and critical-infrastructure sector evidence digest
             {cyberDigest}
 
             ## Physical crime and regional weather evidence digest
             {physicalDigest}
-            """, (int)Math.Clamp((long)contextWindow * 2, 8_000L, 512_000L));
+            """;
         IReadOnlyList<LlmChatMessage> messages =
         [new LlmChatMessage("system", GlobalReportPrompt), new LlmChatMessage("user", evidenceContext)];
-        var maxTokens = Math.Max(1, Math.Min(contextWindow / 4, 6144));
+        var estimatedInputTokens = LlmPromptTokenEstimator.EstimatePromptTokens(messages);
+        if (estimatedInputTokens > maxInputTokens)
+        {
+            return $"[WARN] The complete evidence digest is estimated at {estimatedInputTokens:N0} tokens, above the {maxInputTokens:N0}-token synthesis input budget. Evidence was not truncated; no report was generated.";
+        }
+
+        var timer = Stopwatch.StartNew();
         var response = await CompleteAsync(
             settings,
             messages,
             0.35,
             maxTokens,
             cancellationToken);
-        if (!response.Contains("empty response", StringComparison.OrdinalIgnoreCase)) return response;
+        timer.Stop();
+        if (!response.Contains("empty response", StringComparison.OrdinalIgnoreCase))
+        {
+            var requestFailed = response.Contains("[WARN]", StringComparison.Ordinal)
+                || DashboardQueries.IsInternalRiskBriefFailureNotice(response);
+            reportProgress(new BriefGenerationProgress(
+                "synthesizing",
+                requestFailed
+                    ? $"Executive synthesis request failed after {timer.Elapsed.TotalSeconds:0.0}s."
+                    : $"Executive synthesis request completed in {timer.Elapsed.TotalSeconds:0.0}s.",
+                0,
+                0,
+                99,
+                requestFailed ? Truncate(response, 400) : null));
+            return response;
+        }
 
         reportProgress(new BriefGenerationProgress(
-            "synthesizing", "The model returned empty content; retrying report synthesis with more response capacity.",
-            0, 0, 99, null));
-        var retryMaxTokens = Math.Max(maxTokens, Math.Min(contextWindow / 2, 8192));
-        return await CompleteAsync(settings, messages, 0.2, retryMaxTokens, cancellationToken);
+            "synthesizing",
+            $"The model returned empty content after {timer.Elapsed.TotalSeconds:0.0}s; retrying report synthesis with more response capacity.",
+            0,
+            0,
+            99,
+            null));
+        var retryMaxTokens = Math.Max(maxTokens, Math.Min(maxInputTokens / 2, 8192));
+        timer.Restart();
+        response = await CompleteAsync(settings, messages, 0.2, retryMaxTokens, cancellationToken);
+        timer.Stop();
+        var retryFailed = response.Contains("[WARN]", StringComparison.Ordinal)
+            || DashboardQueries.IsInternalRiskBriefFailureNotice(response);
+        reportProgress(new BriefGenerationProgress(
+            "synthesizing",
+            retryFailed
+                ? $"Executive synthesis retry failed after {timer.Elapsed.TotalSeconds:0.0}s."
+                : $"Executive synthesis retry completed in {timer.Elapsed.TotalSeconds:0.0}s.",
+            0,
+            0,
+            99,
+            retryFailed ? Truncate(response, 400) : null));
+        return response;
     }
+
+    private sealed record TokenBatch(
+        IReadOnlyList<string> Items,
+        int StartIndex,
+        int EstimatedInputTokens,
+        int SplitDepth = 0);
+
+    private sealed record TokenBatchPlan(IReadOnlyList<TokenBatch> Batches, string? Error);
+
+    private sealed record MapResult(IReadOnlyList<string> Outputs, string? Error);
+
+    private static TokenBatchPlan BuildTokenBatches(
+        IReadOnlyList<string> items,
+        string systemPrompt,
+        int maxInputTokens)
+    {
+        if (maxInputTokens < 1)
+        {
+            return new TokenBatchPlan([], "The model has no available input-token budget.");
+        }
+
+        var batches = new List<TokenBatch>();
+        var currentItems = new List<string>();
+        var currentText = "";
+        var currentStart = 0;
+        var currentEstimate = 0;
+
+        for (var itemIndex = 0; itemIndex < items.Count; itemIndex++)
+        {
+            if (currentItems.Count >= MaxTokenBatchItems)
+            {
+                batches.Add(new TokenBatch(currentItems.ToArray(), currentStart, currentEstimate));
+                currentItems.Clear();
+                currentText = "";
+                currentStart = itemIndex;
+                currentEstimate = 0;
+            }
+
+            var candidateText = currentItems.Count == 0
+                ? items[itemIndex]
+                : $"{currentText}\n{items[itemIndex]}";
+            var candidateEstimate = EstimateBatchPromptTokens(systemPrompt, candidateText);
+            if (candidateEstimate <= maxInputTokens)
+            {
+                if (currentItems.Count == 0) currentStart = itemIndex;
+                currentItems.Add(items[itemIndex]);
+                currentText = candidateText;
+                currentEstimate = candidateEstimate;
+                continue;
+            }
+
+            if (currentItems.Count > 0)
+            {
+                batches.Add(new TokenBatch(currentItems.ToArray(), currentStart, currentEstimate));
+                currentItems.Clear();
+                currentText = "";
+                currentStart = itemIndex;
+            }
+
+            var singleItemEstimate = EstimateBatchPromptTokens(systemPrompt, items[itemIndex]);
+            if (singleItemEstimate > maxInputTokens)
+            {
+                return new TokenBatchPlan(
+                    [],
+                    $"Input record {itemIndex + 1} is estimated at {singleItemEstimate:N0} tokens, above the {maxInputTokens:N0}-token input budget.");
+            }
+
+            currentItems.Add(items[itemIndex]);
+            currentText = items[itemIndex];
+            currentEstimate = singleItemEstimate;
+        }
+
+        if (currentItems.Count > 0)
+        {
+            batches.Add(new TokenBatch(currentItems.ToArray(), currentStart, currentEstimate));
+        }
+
+        return new TokenBatchPlan(batches, null);
+    }
+
+    private static TokenBatch CreateTokenBatch(
+        IReadOnlyList<string> items,
+        int startIndex,
+        int splitDepth,
+        string systemPrompt) =>
+        new(
+            items,
+            startIndex,
+            EstimateBatchPromptTokens(systemPrompt, string.Join('\n', items)),
+            splitDepth);
+
+    private static int EstimateBatchPromptTokens(string systemPrompt, string userContent) =>
+        LlmPromptTokenEstimator.EstimatePromptTokens(
+        [
+            new LlmChatMessage("system", systemPrompt),
+            new LlmChatMessage("user", userContent),
+        ]);
+
+    private static bool ShouldSplitFailedMapBatch(LlmChatCompletionResult response)
+    {
+        if (IsOutputTokenLimitFinishReason(response.FinishReason)) return true;
+
+        var error = response.Error ?? "";
+        return error.Contains("HTTP 413", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("input limit", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("context limit", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("prompt is estimated", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("no safe output-token budget", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("too large", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsOutputTokenLimitFinishReason(string? reason) =>
+        string.Equals(reason, "length", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(reason, "max_tokens", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(reason, "max_output_tokens", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(reason, "max_completion_tokens", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(reason, "max_new_tokens", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(reason, "max_length", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(reason, "token_limit", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(reason, "token_limit_reached", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(reason, "output_limit", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(reason, "output_limit_reached", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsFailedMapOutput(string? output) =>
         string.IsNullOrWhiteSpace(output)
@@ -422,12 +696,32 @@ public sealed class GlobalBriefGenerationCommands(
         int maxTokens,
         CancellationToken cancellationToken)
     {
-        var response = await llm.CompleteAsync(
-            settings, messages, temperature, maxTokens, TimeSpan.FromSeconds(300), cancellationToken);
-        return response.Success && !string.IsNullOrWhiteSpace(response.Content)
-            ? response.Content.Trim()
-            : $"[WARN] **AI REQUEST ERROR:** {response.Error ?? "The model endpoint returned an empty response."}";
+        var response = await CompleteDetailedAsync(
+            settings, messages, temperature, maxTokens, cancellationToken);
+        var isOutputTruncated = IsOutputTokenLimitFinishReason(response.FinishReason);
+        if (response.Success && !string.IsNullOrWhiteSpace(response.Content) && !isOutputTruncated)
+        {
+            return response.Content.Trim();
+        }
+
+        var error = response.Error?.Trim();
+        if (string.IsNullOrWhiteSpace(error))
+        {
+            error = isOutputTruncated
+                ? $"The model returned an incomplete response (finish reason: {response.FinishReason})."
+                : "The model endpoint returned an empty response.";
+        }
+        return $"[WARN] **AI REQUEST ERROR:** {error}";
     }
+
+    private Task<LlmChatCompletionResult> CompleteDetailedAsync(
+        LlmProviderSettings settings,
+        IReadOnlyList<LlmChatMessage> messages,
+        double temperature,
+        int maxTokens,
+        CancellationToken cancellationToken) =>
+        llm.CompleteAsync(
+            settings, messages, temperature, maxTokens, TimeSpan.FromSeconds(300), cancellationToken);
 
     private static bool HasRequiredReportSections(string report) =>
         RequiredReportSections.All(section => report.Contains(section, StringComparison.OrdinalIgnoreCase));
