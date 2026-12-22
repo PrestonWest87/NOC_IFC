@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { ExternalLink, RefreshCw, Send, Sparkles } from "lucide-react";
 import { Badge, Notice } from "../../components/ui/Badge";
@@ -42,6 +42,12 @@ export type ExecutiveForecastReportSnapshot = {
   briefing: string | null;
 };
 
+export type ForecastOutlookState = {
+  selectedDate: string;
+  selectedSiteTypes: string[];
+  briefings: Record<string, string>;
+};
+
 const ADDITIONAL_OUTLOOKS = [
   { label: "SPC severe outlook · Days 4–8", url: "https://www.spc.noaa.gov/products/exper/day4-8/" },
   { label: "SPC fire-weather outlooks", url: "https://www.spc.noaa.gov/products/fire_wx/" },
@@ -55,6 +61,8 @@ export function ForecastOutlook({
   view,
   canGenerate = false,
   canSendEmail = false,
+  state,
+  setState,
   onHazardForecastChange,
   onExecutiveReportChange,
 }: {
@@ -62,13 +70,13 @@ export function ForecastOutlook({
   view: "executive" | "hazard";
   canGenerate?: boolean;
   canSendEmail?: boolean;
+  state: ForecastOutlookState;
+  setState: Dispatch<SetStateAction<ForecastOutlookState>>;
   onHazardForecastChange?: (context: HazardForecastContext | null) => void;
   onExecutiveReportChange?: (snapshot: ExecutiveForecastReportSnapshot) => void;
 }) {
   const { ai } = useIntegrations();
-  const [selectedDate, setSelectedDate] = useState("");
-  const [selectedSiteTypes, setSelectedSiteTypes] = useState<string[]>([]);
-  const [briefings, setBriefings] = useState<Record<string, string>>({});
+  const { selectedDate, selectedSiteTypes, briefings } = state;
   const rawOutlook = data.forecastOutlook;
   const siteTypeOptions = useMemo(() => [...new Set((rawOutlook?.forecasts ?? [])
     .map(site => siteTypeLabel(site.site_type)))].sort((left, right) => left.localeCompare(right)), [rawOutlook?.forecasts]);
@@ -109,6 +117,11 @@ export function ForecastOutlook({
   const briefing = activeReportKey ? briefings[activeReportKey] ?? "" : "";
 
   useEffect(() => {
+    if (!activeDay?.date || selectedDate === activeDay.date) return;
+    setState(current => ({ ...current, selectedDate: activeDay.date }));
+  }, [activeDay?.date, selectedDate, setState]);
+
+  useEffect(() => {
     onHazardForecastChange?.(activeForecastContext);
     if (view === "executive") {
       onExecutiveReportChange?.({
@@ -129,9 +142,10 @@ export function ForecastOutlook({
       });
       return { reportKey, brief: response.data.brief };
     },
-    onSuccess: result => {
-      setBriefings(current => ({ ...current, [result.reportKey]: result.brief || "Brief generated." }));
-    },
+    onSuccess: result => setState(current => ({
+      ...current,
+      briefings: { ...current.briefings, [result.reportKey]: result.brief || "Brief generated." },
+    })),
     onError: error => toast({
       tone: "danger",
       title: "Forecast brief not generated",
@@ -173,7 +187,7 @@ export function ForecastOutlook({
             <SiteTypeBreakdownSelector
               options={siteTypeOptions}
               value={selectedSiteTypeValues}
-              onChange={setSelectedSiteTypes}
+              onChange={selectedSiteTypes => setState(current => ({ ...current, selectedSiteTypes }))}
             />
           )}
 
@@ -205,7 +219,8 @@ export function ForecastOutlook({
                 </p>
               )}
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-7">
-                {days.map(day => <DayCard key={day.date} day={day} selected={activeDay?.date === day.date} onSelect={() => setSelectedDate(day.date)} />)}
+                {days.map(day => <DayCard key={day.date} day={day} selected={activeDay?.date === day.date}
+                  onSelect={() => setState(current => ({ ...current, selectedDate: day.date }))} />)}
               </div>
               {activeDay && (
                 <div className="mt-4 rounded-sm border border-line bg-canvas/30 p-4">

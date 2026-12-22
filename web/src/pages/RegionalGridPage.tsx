@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw, ShieldOff } from "lucide-react";
 import { PageShell, type PageTab } from "../components/ui/PageShell";
@@ -15,6 +15,11 @@ import { FeedNotices } from "./regional-grid/FeedNotices";
 import { GeospatialTab } from "./regional-grid/GeospatialTab";
 import { ExecutiveTab, type ExecutiveBriefResult } from "./regional-grid/ExecutiveTab";
 import { HazardTab, type HazardBriefResult } from "./regional-grid/HazardTab";
+import type {
+  ExecutiveForecastReportSnapshot,
+  ForecastOutlookState,
+  HazardForecastContext,
+} from "./regional-grid/ForecastOutlook";
 import { MatrixTab } from "./regional-grid/MatrixTab";
 import { AlertsTab } from "./regional-grid/AlertsTab";
 import { AtmosTab } from "./regional-grid/AtmosTab";
@@ -45,6 +50,22 @@ function RegionalGrid({ tabs }: { tabs: PageTab<TabId>[] }) {
   // Kept here so generated briefings survive switching tabs.
   const [briefing, setBriefing] = useState<ExecutiveBriefResult | null>(null);
   const [hazardBriefing, setHazardBriefing] = useState<HazardBriefResult | null>(null);
+  const [executiveForecastState, setExecutiveForecastState] = useState<ForecastOutlookState>(emptyForecastOutlookState);
+  const [hazardForecastState, setHazardForecastState] = useState<ForecastOutlookState>(emptyForecastOutlookState);
+  const [executiveForecastReport, setExecutiveForecastReport] = useState<ExecutiveForecastReportSnapshot | null>(null);
+  const [hazardForecastContext, setHazardForecastContext] = useState<HazardForecastContext | null>(null);
+  const accessScope = JSON.stringify([
+    user?.id ?? user?.username ?? null,
+    [...(user?.allowed_site_types ?? [])].sort(),
+  ]);
+  useEffect(() => {
+    setBriefing(null);
+    setHazardBriefing(null);
+    setExecutiveForecastState(emptyForecastOutlookState());
+    setHazardForecastState(emptyForecastOutlookState());
+    setExecutiveForecastReport(null);
+    setHazardForecastContext(null);
+  }, [accessScope]);
   const canSync = hasActionPermission(user, "data.sync") && SYNC_TABS.includes(tab);
 
   const sync = useMutation({
@@ -65,10 +86,14 @@ function RegionalGrid({ tabs }: { tabs: PageTab<TabId>[] }) {
         {tab === "geospatial" && <GeospatialTab data={data} />}
         {tab === "executive" && (
           <ExecutiveTab data={data} briefing={briefing} setBriefing={setBriefing}
+            forecastState={executiveForecastState} setForecastState={setExecutiveForecastState}
+            forecastReport={executiveForecastReport} setForecastReport={setExecutiveForecastReport}
             canGenerate={hasActionPermission(user, "reports.generate")} canSendEmail={hasActionPermission(user, "email.send")} />
         )}
         {tab === "hazard" && (
           <HazardTab data={data} briefing={hazardBriefing} setBriefing={setHazardBriefing}
+            forecastState={hazardForecastState} setForecastState={setHazardForecastState}
+            forecastContext={hazardForecastContext} setForecastContext={setHazardForecastContext}
             canGenerate={hasActionPermission(user, "reports.generate")} canSendEmail={hasActionPermission(user, "email.send")} />
         )}
         {tab === "matrix" && <MatrixTab sites={data.sites} loading={data.locationsLoading} />}
@@ -77,4 +102,8 @@ function RegionalGrid({ tabs }: { tabs: PageTab<TabId>[] }) {
       </div>
     </PageShell>
   );
+}
+
+function emptyForecastOutlookState(): ForecastOutlookState {
+  return { selectedDate: "", selectedSiteTypes: [], briefings: {} };
 }

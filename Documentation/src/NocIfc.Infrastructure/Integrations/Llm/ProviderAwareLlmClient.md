@@ -12,9 +12,9 @@
 
 ## Request, response, and failure handling
 
-Requests require endpoint, model name, at least one message, positive `maxTokens`, and positive timeout. OpenAI-compatible protocols use `max_tokens`; native Ollama uses `options.num_predict` and `stream:false`. An optional API key is sent as Bearer authorization. A linked cancellation source enforces the per-request deadline. Responses are capped at 1 MiB, parsed according to the selected provider, and empty model output is a failure.
+Requests require endpoint, model name, at least one message, positive `maxTokens`, and positive timeout. OpenAI-compatible protocols use `max_tokens`; native Ollama uses `options.num_predict` and `stream:false`. An optional API key is sent as Bearer authorization. A linked cancellation source enforces the per-request deadline. Responses are capped at 1 MiB and parsed according to the selected provider. Empty output and provider finish reasons indicating an output-token limit are failures; partial text is not treated as a completed brief.
 
-Provider HTTP errors, DNS/connection errors, timeouts, malformed JSON/protocol responses, and unexpected failures become `LlmChatCompletionResult(false, ..., safeMessage)` instead of leaking exception detail. Caller cancellation is distinguished from timeout and is not converted into a normal provider failure. `TestAsync` uses a fixed `CONNECTION_OK` prompt with a 30-second timeout and limits echoed model output to 240 characters.
+Provider HTTP errors, DNS/connection errors, timeouts, empty/truncated output, malformed JSON/protocol responses, and unexpected failures become `LlmChatCompletionResult(false, ..., safeMessage)` instead of leaking exception detail. When present, `finish_reason` (`done_reason` for native Ollama) is retained on the result; `length`/token-limit reasons reject partial output. Caller cancellation is distinguished from timeout and is not converted into a normal provider failure. `TestAsync` uses a fixed `CONNECTION_OK` prompt with a 30-second timeout and limits echoed model output to 240 characters.
 
 ## Callers
 

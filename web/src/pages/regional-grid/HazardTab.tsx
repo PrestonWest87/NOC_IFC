@@ -1,4 +1,4 @@
-import { useDeferredValue, useMemo, useState, type FormEvent } from "react";
+import { useDeferredValue, useMemo, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { createPortal } from "react-dom";
 import { useMutation } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, FileDown, Search, Send, Sparkles, X } from "lucide-react";
@@ -17,7 +17,7 @@ import { toast } from "../../utils/toast";
 import { formatDt, hazardText, priorityTier, type AffectedSite } from "./geo";
 import type { RegionalData } from "./useRegionalData";
 import { AI_OFF, EMAIL_OFF, useIntegrations } from "../../hooks/useSystemStatus";
-import { ForecastOutlook, type HazardForecastContext } from "./ForecastOutlook";
+import { ForecastOutlook, type ForecastOutlookState, type HazardForecastContext } from "./ForecastOutlook";
 import { ForecastPrintCharts } from "./ForecastPrintCharts";
 import { printRegionalReport } from "./printRegionalReport";
 import type { RegionalForecastPeriod } from "./useRegionalData";
@@ -50,12 +50,26 @@ const SORT_COLUMNS: { key: HazardSortKey; label: string }[] = [
   { key: "expires", label: "Expires" },
 ];
 
-export function HazardTab({ data, briefing, setBriefing, canGenerate, canSendEmail }: {
+export function HazardTab({
+  data,
+  briefing,
+  setBriefing,
+  canGenerate,
+  canSendEmail,
+  forecastState,
+  setForecastState,
+  forecastContext,
+  setForecastContext,
+}: {
   data: RegionalData;
   briefing: HazardBriefResult | null;
   setBriefing: (brief: HazardBriefResult) => void;
   canGenerate: boolean;
   canSendEmail: boolean;
+  forecastState: ForecastOutlookState;
+  setForecastState: Dispatch<SetStateAction<ForecastOutlookState>>;
+  forecastContext: HazardForecastContext | null;
+  setForecastContext: (context: HazardForecastContext | null) => void;
 }) {
   const [search, setSearch] = useState("");
   const [priorityFilter, setPriorityFilter] = useState("");
@@ -65,7 +79,6 @@ export function HazardTab({ data, briefing, setBriefing, canGenerate, canSendEma
   const [severityFilter, setSeverityFilter] = useState("");
   const [sort, setSort] = useState<HazardSort>({ key: "priority", direction: 1 });
   const deferredSearch = useDeferredValue(search.trim().toLowerCase());
-  const [forecastContext, setForecastContext] = useState<HazardForecastContext | null>(null);
 
   const rows = useMemo(() => {
     const seen = new Set<string>();
@@ -153,12 +166,14 @@ export function HazardTab({ data, briefing, setBriefing, canGenerate, canSendEma
         data={data}
         rows={rows}
         forecastContext={forecastContext}
+        forecastState={forecastState}
         briefing={briefing}
         setBriefing={setBriefing}
         canGenerate={canGenerate}
       />
 
       <ForecastOutlook data={data} view="hazard" canSendEmail={canSendEmail}
+        state={forecastState} setState={setForecastState}
         onHazardForecastChange={setForecastContext} />
 
       <Panel flush title="Site and hazard intersections"
@@ -410,16 +425,6 @@ function boundedCount(value: unknown, fallback: number) {
   return Number.isInteger(count) && count >= 0 && count <= 100_000 ? count : fallback;
 }
 
-function briefInputFingerprint(input: unknown) {
-  const serialized = JSON.stringify(input);
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < serialized.length; index++) {
-    hash ^= serialized.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return (hash >>> 0).toString(16).padStart(8, "0");
-}
-
 type HazardForecastBriefSite = {
   site_id: number;
   site: string;
@@ -479,10 +484,11 @@ function printHazardBrief(forecastDate?: string) {
   printRegionalReport(`NOC IFC Regional Hazard Executive Brief${label}`);
 }
 
-function HazardWeatherBriefPanel({ data, rows, forecastContext, briefing, setBriefing, canGenerate }: {
+function HazardWeatherBriefPanel({ data, rows, forecastContext, forecastState, briefing, setBriefing, canGenerate }: {
   data: RegionalData;
   rows: AffectedSite[];
   forecastContext: HazardForecastContext | null;
+  forecastState: ForecastOutlookState;
   briefing: HazardBriefResult | null;
   setBriefing: (brief: HazardBriefResult) => void;
   canGenerate: boolean;
@@ -526,12 +532,27 @@ function HazardWeatherBriefPanel({ data, rows, forecastContext, briefing, setBri
     intersections,
     rows,
   ]);
-  const scope = forecastContext
-    ? `${forecastContext.date}:${JSON.stringify(forecastContext.siteTypes)}`
-    : "no-selected-forecast";
+  const selectedSiteTypes = forecastState.selectedSiteTypes;
   const scopeKey = useMemo(
-    () => `${scope}:${briefInputFingerprint(reportInput)}`,
-    [reportInput, scope],
+    () => JSON.stringify({
+      forecast_date: forecastState.selectedDate || forecastContext?.date || null,
+      site_types: [...selectedSiteTypes].sort((left, right) => left.localeCompare(right)),
+      current_sites: data.sites
+        .map(site => ({
+          id: site.id ?? null,
+          name: site.name,
+          site_type: site.loc_type ?? null,
+          priority: site.priority ?? null,
+          district: site.district ?? null,
+        }))
+        .sort((left, right) => String(left.id ?? left.name).localeCompare(String(right.id ?? right.name))),
+    }) ?? "",
+    [
+      data.sites,
+      forecastContext?.date,
+      forecastState.selectedDate,
+      selectedSiteTypes,
+    ],
   );
   const currentBrief = briefing?.scopeKey === scopeKey ? briefing.content : null;
 

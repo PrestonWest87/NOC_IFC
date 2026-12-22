@@ -109,9 +109,7 @@ public sealed class ExecutiveWeatherBriefCommands(
             maxTokens,
             TimeSpan.FromSeconds(300),
             cancellationToken);
-        return completion.Success && !string.IsNullOrWhiteSpace(completion.Content)
-            ? completion.Content.Trim()
-            : $"[WARN] **AI REQUEST ERROR:** {completion.Error ?? "The model endpoint returned an empty response."}";
+        return FormatCompletion(completion);
     }
 
     public async Task<string> GenerateForecastDayAsync(
@@ -192,9 +190,7 @@ public sealed class ExecutiveWeatherBriefCommands(
             maxTokens,
             TimeSpan.FromSeconds(300),
             cancellationToken);
-        return completion.Success && !string.IsNullOrWhiteSpace(completion.Content)
-            ? completion.Content.Trim()
-            : $"[WARN] **AI REQUEST ERROR:** {completion.Error ?? "The model endpoint returned an empty response."}";
+        return FormatCompletion(completion);
     }
 
     public async Task<string> GenerateHazardWeatherBriefAsync(
@@ -230,7 +226,7 @@ public sealed class ExecutiveWeatherBriefCommands(
         var settings = new LlmProviderSettings(
             provider, config.LlmEndpoint ?? "", key, config.LlmModelName ?? "");
         var contextWindow = Math.Max(1, config.LlmContextWindow ?? 128_000);
-        var maxTokens = Math.Max(1, Math.Min(contextWindow / 4, 2048));
+        var maxTokens = Math.Max(1, Math.Min(contextWindow / 2, 8192));
         var hazardScope = report.TotalIntersections == 0
             ? "No current site-hazard intersections were supplied. Do not describe the current situation as all clear; assess forecast exposure separately if available."
             : "Current site-hazard intersections describe the authorized, facility-filtered compile scope.";
@@ -254,9 +250,7 @@ public sealed class ExecutiveWeatherBriefCommands(
             completionTokens,
             TimeSpan.FromSeconds(300),
             cancellationToken);
-        return completion.Success && !string.IsNullOrWhiteSpace(completion.Content)
-            ? completion.Content.Trim()
-            : $"[WARN] **AI REQUEST ERROR:** {completion.Error ?? "The model endpoint returned an empty response."}";
+        return FormatCompletion(completion);
     }
 
     private static string BuildExecutiveForecastSummary(ForecastDayReportData report) =>
@@ -274,6 +268,7 @@ public sealed class ExecutiveWeatherBriefCommands(
         string forecastScope)
     {
         var completionTokens = maxTokens;
+        var minimumCompletionTokens = Math.Min(128, maxTokens);
         var intersectionLimit = Math.Min(report.Intersections.Count, 25);
         var forecastSiteLimit = Math.Min(report.Forecast?.Sites.Count ?? 0, 20);
         var conditionLimit = 300;
@@ -311,18 +306,10 @@ public sealed class ExecutiveWeatherBriefCommands(
                 {serializedReport}
 
                 Tone: clear, measured, operationally useful, and accessible to non-meteorologists. Avoid generic safety language.
+                Keep the full brief concise (about 600–800 words), use compact bullets, avoid repeating metrics, and finish every
+                sentence and section. Do not leave a list or parenthetical statement open.
             """;
             if (EstimateTokens(prompt) <= inputBudget) return (prompt, completionTokens);
-
-            if (completionTokens > 128)
-            {
-                var reducedCompletionTokens = Math.Max(128, completionTokens / 2);
-                if (InputTokenBudget(contextWindow, reducedCompletionTokens) > inputBudget)
-                {
-                    completionTokens = reducedCompletionTokens;
-                    continue;
-                }
-            }
 
             if (forecastSiteLimit > 0)
             {
@@ -335,6 +322,16 @@ public sealed class ExecutiveWeatherBriefCommands(
             else if (conditionLimit > 80)
             {
                 conditionLimit /= 2;
+            }
+            else if (completionTokens > minimumCompletionTokens)
+            {
+                var reducedCompletionTokens = Math.Max(minimumCompletionTokens, completionTokens / 2);
+                if (InputTokenBudget(contextWindow, reducedCompletionTokens) > inputBudget)
+                {
+                    completionTokens = reducedCompletionTokens;
+                    continue;
+                }
+                return (null, completionTokens);
             }
             else
             {
@@ -450,7 +447,11 @@ public sealed class ExecutiveWeatherBriefCommands(
             Categorical = spc.Categorical
                 .Where(item => item.SiteCount > 0)
                 .Select(item => new { item.Category, item.SiteCount }),
-            Hazards = spc.Hazards.Select(item => new
+            Hazards = spc.Hazards
+                .Where(item => item.ProbabilitySiteCount > 0
+                    || item.SignificantHatchSiteCount > 0
+                    || item.Status is not "empty")
+                .Select(item => new
             {
                 item.Name,
                 item.Status,
@@ -460,13 +461,43 @@ public sealed class ExecutiveWeatherBriefCommands(
             }),
         };
 
-    private static string? CompactSiteTypeSpc(ForecastSiteTypeSpcReportData? spc) => spc is null
-        ? null
-        : $"Day {spc.DayIndex}; status={spc.Status}/{spc.CategoricalStatus}; "
-            + $"categories={string.Join(", ", spc.Categorical.Where(item => item.SiteCount > 0).Select(item => $"{item.Category}:{item.SiteCount}"))}; "
-            + $"hazards={string.Join(", ", spc.Hazards.Select(item =>
+    private static string? CompactSiteTypeSpc(ForecastSiteTypeSpcReportData? spc)
+    {
+        if (spc is null) return null;
+        var categories = string.Join(", ", spc.Categorical
+            .Where(item => item.SiteCount > 0)
+            .Select(item => $"{item.Category}:{item.SiteCount}"));
+        var hazards = string.Join(", ", spc.Hazards
+            .Where(item => item.ProbabilitySiteCount > 0
+                || item.SignificantHatchSiteCount > 0
+                || item.Status is not "empty")
+            .Select(item =>
                 $"{item.Name} {item.ProbabilitySiteCount} probability matches, max {item.MaximumProbability?.ToString(CultureInfo.InvariantCulture) ?? "n/a"}, "
-                + $"{item.SignificantHatchSiteCount} hatch matches ({item.Status})"))}";
+                + $"{item.SignificantHatchSiteCount} hatch matches ({item.Status})"));
+        return $"Day {spc.DayIndex}; status={spc.Status}/{spc.CategoricalStatus}; "
+            + $"categories={categories}; hazards={(hazards.Length > 0 ? hazards : "no matches")}";
+    }
+
+    private static string FormatCompletion(LlmChatCompletionResult completion)
+    {
+        if (completion.Success && !string.IsNullOrWhiteSpace(completion.Content))
+        {
+            if (IsOutputTokenLimitFinishReason(completion.FinishReason))
+            {
+                return "[WARN] **AI REQUEST ERROR:** The model reached its output-token limit before completing the brief. "
+                    + "The partial result was not accepted. Reduce the report detail or use a model with a higher output-token limit.";
+            }
+            return completion.Content.Trim();
+        }
+
+        return $"[WARN] **AI REQUEST ERROR:** {completion.Error ?? "The model endpoint returned an empty response."}";
+    }
+
+    private static bool IsOutputTokenLimitFinishReason(string? reason) =>
+        string.Equals(reason, "length", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(reason, "max_tokens", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(reason, "max_output_tokens", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(reason, "max_length", StringComparison.OrdinalIgnoreCase);
 
     private static int InputTokenBudget(int contextWindow, int maxTokens)
     {

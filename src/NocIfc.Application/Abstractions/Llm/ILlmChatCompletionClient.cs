@@ -2,7 +2,11 @@ namespace NocIfc.Application.Abstractions.Llm;
 
 public sealed record LlmChatMessage(string Role, string Content);
 
-public sealed record LlmChatCompletionResult(bool Success, string? Content, string? Error);
+public sealed record LlmChatCompletionResult(
+    bool Success,
+    string? Content,
+    string? Error,
+    string? FinishReason = null);
 
 public interface ILlmChatCompletionClient
 {

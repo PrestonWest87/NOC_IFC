@@ -112,11 +112,21 @@ public sealed class ProviderAwareLlmClient(HttpClient httpClient, LlmEndpointPol
             }
             using var document = JsonDocument.Parse(responseBytes);
             var content = ReadContent(document.RootElement, settings.Provider);
+            var finishReason = ReadFinishReason(document.RootElement, settings.Provider);
             if (string.IsNullOrWhiteSpace(content))
             {
-                return new LlmChatCompletionResult(false, null, "The model endpoint returned an empty response.");
+                var detail = finishReason is null ? "" : $" (finish reason: {finishReason})";
+                return new LlmChatCompletionResult(false, null,
+                    $"The model endpoint returned an empty response{detail}.",
+                    finishReason);
             }
-            return new LlmChatCompletionResult(true, content.Trim(), null);
+            if (IsOutputTokenLimitFinishReason(finishReason))
+            {
+                return new LlmChatCompletionResult(false, null,
+                    $"The {settings.Provider} endpoint stopped at its output-token limit before completing the response.",
+                    finishReason);
+            }
+            return new LlmChatCompletionResult(true, content.Trim(), null, finishReason);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -285,6 +295,38 @@ public sealed class ProviderAwareLlmClient(HttpClient httpClient, LlmEndpointPol
         }
         return root.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString();
     }
+
+    private static string? ReadFinishReason(JsonElement root, string provider)
+    {
+        JsonElement value;
+        if (provider == "ollama_native")
+        {
+            if (!root.TryGetProperty("done_reason", out value) || value.ValueKind != JsonValueKind.String)
+            {
+                return null;
+            }
+        }
+        else if (!root.TryGetProperty("choices", out var choices)
+            || choices.ValueKind != JsonValueKind.Array
+            || choices.GetArrayLength() == 0
+            || !choices[0].TryGetProperty("finish_reason", out value)
+            || value.ValueKind != JsonValueKind.String)
+        {
+            return null;
+        }
+
+        var reason = value.GetString();
+        if (string.IsNullOrWhiteSpace(reason)) return null;
+        var sanitized = new string(reason.Where(character =>
+            char.IsLetterOrDigit(character) || character is '_' or '-').Take(40).ToArray());
+        return sanitized.Length == 0 ? null : sanitized;
+    }
+
+    private static bool IsOutputTokenLimitFinishReason(string? reason) =>
+        string.Equals(reason, "length", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(reason, "max_tokens", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(reason, "max_output_tokens", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(reason, "max_length", StringComparison.OrdinalIgnoreCase);
 
     private static async Task<byte[]?> ReadBoundedResponseAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
