@@ -25,6 +25,7 @@ public sealed class GlobalBriefGenerationCommands(
     private const double CrimeRadiusMiles = 10.0;
     private const int MaxCrimeRecords = 50;
     private const int MaxTokenBatchItems = 64;
+    private const int MaxReductionBatchInputTokens = 32_768;
     private const int MaxTokenBatchSplitDepth = 8;
     private static readonly string[] RequiredReportSections =
     [
@@ -92,7 +93,9 @@ public sealed class GlobalBriefGenerationCommands(
         var maxMapTokens = modelLimits.ClampOutputBudget(Math.Max(1, Math.Min(maxInputBudget / 2, 8192)));
         var mapInputBudget = modelLimits.ClampInputBudget(preferredContextWindow, maxMapTokens);
         var maxReductionTokens = modelLimits.ClampOutputBudget(Math.Max(1, Math.Min(maxInputBudget / 8, 4096)));
-        var reductionInputBudget = modelLimits.ClampInputBudget(preferredContextWindow, maxReductionTokens);
+        var reductionInputBudget = Math.Min(
+            modelLimits.ClampInputBudget(preferredContextWindow, maxReductionTokens),
+            MaxReductionBatchInputTokens);
         var maxReportTokens = modelLimits.ClampOutputBudget(Math.Max(1, Math.Min(maxInputBudget / 4, 6144)));
         var reportInputBudget = modelLimits.ClampInputBudget(preferredContextWindow, maxReportTokens);
         var cyberPayload = articles.Select(article => FormatArticle(article, mapInputBudget))
@@ -378,13 +381,13 @@ public sealed class GlobalBriefGenerationCommands(
         while (current.Length > 1)
         {
             round++;
-            var plan = BuildTokenBatches(current, systemPrompt, maxInputTokens);
+            var plan = BuildTokenBatches(current, systemPrompt, maxInputTokens, "\n\n");
             if (plan.Error is not null)
             {
                 return $"[WARN] Global threat evidence reduction failed before round {round}: {plan.Error}";
             }
 
-            var batches = plan.Batches;
+            var batches = plan.Batches.ToList();
             if (batches.Count >= current.Length)
             {
                 return "[WARN] Global threat evidence reduction could not fit multiple mapped summaries into the model input budget; no evidence was discarded.";
@@ -396,6 +399,8 @@ public sealed class GlobalBriefGenerationCommands(
             for (var index = 0; index < batches.Count; index++)
             {
                 var batch = batches[index];
+                var batchNumber = index + 1;
+                var batchEnd = batch.StartIndex + batch.Items.Count;
                 var userContent = string.Join("\n\n", batch.Items);
                 var timer = Stopwatch.StartNew();
                 var response = await CompleteReductionAsync(
@@ -403,9 +408,40 @@ public sealed class GlobalBriefGenerationCommands(
                 timer.Stop();
                 if (IsFailedMapOutput(response))
                 {
+                    if (ShouldSplitFailedReductionBatch(response)
+                        && batch.Items.Count > 1
+                        && batch.SplitDepth < MaxTokenBatchSplitDepth)
+                    {
+                        var splitIndex = batch.Items.Count / 2;
+                        var left = CreateTokenBatch(
+                            batch.Items.Take(splitIndex).ToArray(),
+                            batch.StartIndex,
+                            batch.SplitDepth + 1,
+                            systemPrompt,
+                            "\n\n");
+                        var right = CreateTokenBatch(
+                            batch.Items.Skip(splitIndex).ToArray(),
+                            batch.StartIndex + splitIndex,
+                            batch.SplitDepth + 1,
+                            systemPrompt,
+                            "\n\n");
+                        batches.RemoveAt(index);
+                        batches.Insert(index, right);
+                        batches.Insert(index, left);
+                        index--;
+                        reportProgress(new BriefGenerationProgress(
+                            stage,
+                            $"Consolidating {evidenceLabel} evidence: reduction batch {batchNumber}/{batches.Count} failed; splitting its {batch.Items.Count} summaries and retrying.",
+                            batches.Count,
+                            reduced.Count,
+                            Math.Min(97, progressStart + (int)(roundStart * progressSpan)),
+                            null));
+                        continue;
+                    }
+
                     var detail = response?.Trim() ?? "";
                     if (detail.StartsWith("[WARN]", StringComparison.Ordinal)) detail = detail[6..].Trim();
-                    return $"[WARN] Global threat evidence reduction failed in round {round}, batch {index + 1}/{batches.Count} (estimated prompt {batch.EstimatedInputTokens:N0}/{maxInputTokens:N0} tokens) after {timer.Elapsed.TotalSeconds:0.0}s: {Truncate(detail, 400)}";
+                    return $"[WARN] Global threat evidence reduction failed in round {round}, batch {batchNumber}/{batches.Count} (map summaries {batch.StartIndex + 1}-{batchEnd}/{current.Length}; estimated prompt {batch.EstimatedInputTokens:N0}/{maxInputTokens:N0} tokens) after {timer.Elapsed.TotalSeconds:0.0}s: {Truncate(detail, 400)}";
                 }
 
                 reduced.Add(response.Trim());
@@ -414,7 +450,7 @@ public sealed class GlobalBriefGenerationCommands(
                 var percent = progressStart + (int)(progressFraction * progressSpan);
                 reportProgress(new BriefGenerationProgress(
                     stage,
-                    $"Consolidating {evidenceLabel} evidence (round {round}, batch {index + 1}/{batches.Count}; estimated prompt {batch.EstimatedInputTokens:N0}/{maxInputTokens:N0} tokens) completed in {timer.Elapsed.TotalSeconds:0.0}s.",
+                    $"Consolidating {evidenceLabel} evidence (round {round}, batch {batchNumber}/{batches.Count}; estimated prompt {batch.EstimatedInputTokens:N0}/{maxInputTokens:N0} tokens) completed in {timer.Elapsed.TotalSeconds:0.0}s.",
                     batches.Count,
                     index + 1,
                     Math.Min(97, percent),
@@ -521,7 +557,8 @@ public sealed class GlobalBriefGenerationCommands(
     private static TokenBatchPlan BuildTokenBatches(
         IReadOnlyList<string> items,
         string systemPrompt,
-        int maxInputTokens)
+        int maxInputTokens,
+        string itemSeparator = "\n")
     {
         if (maxInputTokens < 1)
         {
@@ -547,7 +584,7 @@ public sealed class GlobalBriefGenerationCommands(
 
             var candidateText = currentItems.Count == 0
                 ? items[itemIndex]
-                : $"{currentText}\n{items[itemIndex]}";
+                : $"{currentText}{itemSeparator}{items[itemIndex]}";
             var candidateEstimate = EstimateBatchPromptTokens(systemPrompt, candidateText);
             if (candidateEstimate <= maxInputTokens)
             {
@@ -591,11 +628,12 @@ public sealed class GlobalBriefGenerationCommands(
         IReadOnlyList<string> items,
         int startIndex,
         int splitDepth,
-        string systemPrompt) =>
+        string systemPrompt,
+        string itemSeparator = "\n") =>
         new(
             items,
             startIndex,
-            EstimateBatchPromptTokens(systemPrompt, string.Join('\n', items)),
+            EstimateBatchPromptTokens(systemPrompt, string.Join(itemSeparator, items)),
             splitDepth);
 
     private static int EstimateBatchPromptTokens(string systemPrompt, string userContent) =>
@@ -605,11 +643,21 @@ public sealed class GlobalBriefGenerationCommands(
             new LlmChatMessage("user", userContent),
         ]);
 
-    private static bool ShouldSplitFailedMapBatch(LlmChatCompletionResult response)
-    {
-        if (IsOutputTokenLimitFinishReason(response.FinishReason)) return true;
+    private static bool ShouldSplitFailedMapBatch(LlmChatCompletionResult response) =>
+        IsOutputTokenLimitFinishReason(response.FinishReason)
+        || IsProviderBatchLimitFailure(response.Error);
 
-        var error = response.Error ?? "";
+    private static bool ShouldSplitFailedReductionBatch(string? response) =>
+        IsProviderBatchLimitFailure(response)
+        || response?.Contains("empty response", StringComparison.OrdinalIgnoreCase) == true
+        || response?.Contains("empty content", StringComparison.OrdinalIgnoreCase) == true
+        || response?.Contains("incomplete response", StringComparison.OrdinalIgnoreCase) == true
+        || response?.Contains("finish reason: length", StringComparison.OrdinalIgnoreCase) == true;
+
+    private static bool IsProviderBatchLimitFailure(string? error)
+    {
+        if (string.IsNullOrWhiteSpace(error)) return false;
+
         return IsRequestTimeoutFailure(error)
             || error.Contains("HTTP 413", StringComparison.OrdinalIgnoreCase)
             || error.Contains("input limit", StringComparison.OrdinalIgnoreCase)

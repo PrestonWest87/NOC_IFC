@@ -324,6 +324,119 @@ public sealed class GlobalBriefGenerationCommandsTests
     }
 
     [Fact]
+    public async Task CapsAndRetriesAnIncompleteLargeReductionWithoutDroppingMapOutputs()
+    {
+        var now = DateTime.UtcNow;
+        var articles = Enumerable.Range(1, 500)
+            .Select(index => Article(index, $"Reduction-scale article {index:D3} APT29 power-grid activity",
+                "Distinct source reporting.", "Cyber: Malware & Threats"))
+            .ToArray();
+        var cves = Enumerable.Range(1, 300)
+            .Select(index => new CisaKevEntry(
+                index, $"CVE-2026-{index:D4}", $"Vendor {index}", "Router", $"Issue {index}",
+                now.AddDays(-index), $"KEV description {index}", "Apply the supplied patch", "2026-12-31"))
+            .ToArray();
+        var outages = Enumerable.Range(1, 30)
+            .Select(index => new CloudOutageEntry(
+                index, $"Provider {index}", "Storage", $"Reduction-outage-{index:D2}", "Status description",
+                $"https://status.example.test/{index}", null, now.AddMinutes(-index), $"incident-{index}", "investigating"))
+            .ToArray();
+        var emptyResponsesRemaining = 2;
+        var failedReductionCalls = new HashSet<int>();
+        var llm = new StubLlm((callIndex, messages, _) =>
+        {
+            var prompt = messages[0].Content;
+            if (prompt.Contains("Analyze all input items as supplied source evidence", StringComparison.Ordinal))
+                return new LlmChatCompletionResult(true, new string('x', 18_000) + $" MAP_OUTPUT_{callIndex}_END", null);
+            if (prompt.Contains("Consolidate only the geopolitical", StringComparison.Ordinal))
+            {
+                if (emptyResponsesRemaining > 0)
+                {
+                    emptyResponsesRemaining--;
+                    failedReductionCalls.Add(callIndex);
+                    return new LlmChatCompletionResult(
+                        false, null, "The model endpoint returned an empty response.", "length");
+                }
+                return new LlmChatCompletionResult(true, $"Reduced evidence batch {callIndex}.", null);
+            }
+            return new LlmChatCompletionResult(true, ReportFixture(), null);
+        });
+        var progress = new List<BriefGenerationProgress>();
+        var command = CreateCommand(
+            new StubExecutiveIntelStore(Inputs(articles[0]), articles),
+            new StubDashboardStore(),
+            new StubSettingsStore(ActiveSettings()),
+            llm,
+            new StubKevStore(cves),
+            new StubThreatStatusStore([], outages));
+
+        var result = await command.GenerateAsync(progress.Add, CancellationToken.None);
+
+        Assert.True(result.Success);
+        var mapCalls = llm.Calls
+            .Where(call => call.Messages[0].Content.Contains("Analyze all input items as supplied source evidence", StringComparison.Ordinal))
+            .ToArray();
+        Assert.Equal(13, mapCalls.Length);
+        var reductionCalls = llm.Calls
+            .Select((call, index) => (call, index))
+            .Where(item => item.call.Messages[0].Content.Contains("Consolidate only the geopolitical", StringComparison.Ordinal))
+            .ToArray();
+        Assert.Equal(2, failedReductionCalls.Count);
+        Assert.All(reductionCalls, item =>
+            Assert.InRange(LlmPromptTokenEstimator.EstimatePromptTokens(item.call.Messages), 1, 32_768));
+        Assert.Contains(progress, item => item.Stage == "cyber_reduce"
+            && item.Message.Contains("splitting", StringComparison.OrdinalIgnoreCase)
+            && item.Message.Contains("retrying", StringComparison.OrdinalIgnoreCase));
+
+        var successfulReductionInputs = reductionCalls
+            .Where(item => !failedReductionCalls.Contains(item.index))
+            .Select(item => item.call.Messages[1].Content)
+            .ToArray();
+        for (var index = 0; index < mapCalls.Length; index++)
+        {
+            var marker = $"MAP_OUTPUT_{index}_END";
+            Assert.Equal(1, successfulReductionInputs.Count(input =>
+                input.Contains(marker, StringComparison.Ordinal)));
+        }
+    }
+
+    [Fact]
+    public async Task FailsClosedWhenASingleReductionSummaryStaysIncomplete()
+    {
+        var articles = Enumerable.Range(1, 65)
+            .Select(index => Article(index, $"Reduction-failure record {index:D2} APT29 activity",
+                "Distinct source reporting.", "Cyber: Malware & Threats"))
+            .ToArray();
+        var dashboard = new StubDashboardStore();
+        dashboard.SeedGlobalBrief("last successful brief");
+        var llm = new StubLlm((_, messages, _) =>
+        {
+            var prompt = messages[0].Content;
+            if (prompt.Contains("Analyze all input items as supplied source evidence", StringComparison.Ordinal))
+                return new LlmChatCompletionResult(true, "Mapped source evidence.", null);
+            if (prompt.Contains("Consolidate only the geopolitical", StringComparison.Ordinal))
+                return new LlmChatCompletionResult(
+                    false, null, "The model endpoint returned an empty response.", "length");
+            return new LlmChatCompletionResult(true, ReportFixture(), null);
+        });
+        var command = CreateCommand(
+            new StubExecutiveIntelStore(Inputs(articles[0]), articles),
+            dashboard,
+            new StubSettingsStore(ActiveSettings()),
+            llm,
+            new StubKevStore([]));
+
+        var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Contains("Global threat evidence reduction failed", result.Message ?? "", StringComparison.Ordinal);
+        Assert.Contains("map summaries", result.Message ?? "", StringComparison.Ordinal);
+        Assert.Equal("last successful brief", dashboard.SavedGlobalBrief);
+        Assert.DoesNotContain(llm.Calls, call =>
+            call.Messages[0].Content.Contains("You are preparing the Global Threat Brief", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task SplitsAndRetriesAProviderRejectedMapBatchWithoutDroppingRecords()
     {
         var articles = Enumerable.Range(1, 25)
@@ -716,10 +829,18 @@ public sealed class GlobalBriefGenerationCommandsTests
             .ToArray();
         var dashboard = new StubDashboardStore();
         dashboard.SeedGlobalBrief("last successful brief");
-        var llm = new StubLlm(
-            new LlmChatCompletionResult(true, "first mapped batch", null),
-            new LlmChatCompletionResult(true, "second mapped batch", null),
-            new LlmChatCompletionResult(false, null, "The openai_compatible endpoint returned HTTP 413."));
+        var llm = new StubLlm((callIndex, messages, _) =>
+        {
+            var prompt = messages[0].Content;
+            if (prompt.Contains("Analyze all input items as supplied source evidence", StringComparison.Ordinal))
+            {
+                return new LlmChatCompletionResult(
+                    true, callIndex == 0 ? "first mapped batch" : "second mapped batch", null);
+            }
+            if (prompt.Contains("Consolidate only the geopolitical", StringComparison.Ordinal))
+                return new LlmChatCompletionResult(false, null, "The openai_compatible endpoint returned HTTP 413.");
+            return new LlmChatCompletionResult(true, ReportFixture(), null);
+        });
         var command = CreateCommand(
             new StubExecutiveIntelStore(Inputs(articles[0]), articles), dashboard,
             new StubSettingsStore(ActiveSettings(contextWindow: 64_000)), llm);
@@ -729,9 +850,9 @@ public sealed class GlobalBriefGenerationCommandsTests
         Assert.False(result.Success);
         Assert.Contains("Cyber intelligence synthesis failed", result.Message ?? "", StringComparison.Ordinal);
         Assert.Contains("HTTP 413", result.Message ?? "", StringComparison.Ordinal);
-        Assert.Contains("round 1, batch 1/1", result.Message ?? "", StringComparison.Ordinal);
+        Assert.Contains("round 1, batch 1/2", result.Message ?? "", StringComparison.Ordinal);
         Assert.Equal("last successful brief", dashboard.SavedGlobalBrief);
-        Assert.Equal(3, llm.Calls.Count);
+        Assert.Equal(4, llm.Calls.Count);
     }
 
     [Fact]
