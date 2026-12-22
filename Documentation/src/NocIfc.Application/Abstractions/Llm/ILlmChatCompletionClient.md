@@ -8,4 +8,4 @@ Provider-neutral chat-completion port used by report, brief, RCA, and connection
 
 ## Contract
 
-Calls receive validated provider settings, ordered role/content messages, temperature, token ceiling, timeout, and cancellation. The result carries success, optional content, optional safe error text, and the provider finish reason when available; endpoint construction, secret handling, redirects, and provider protocols belong to `ProviderAwareLlmClient`.
+Calls receive validated provider settings, ordered role/content messages, temperature, token ceiling, timeout, and cancellation. The result carries success, optional content, optional safe error text, and the provider finish reason when available. A token-limited response has `Success == false` but may retain nonempty partial content for Regional Grid commands to label explicitly; other callers should treat it as a failure. Endpoint construction, secret handling, redirects, and provider protocols belong to `ProviderAwareLlmClient`.

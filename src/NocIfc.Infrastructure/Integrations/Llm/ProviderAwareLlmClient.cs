@@ -122,7 +122,7 @@ public sealed class ProviderAwareLlmClient(HttpClient httpClient, LlmEndpointPol
             }
             if (IsOutputTokenLimitFinishReason(finishReason))
             {
-                return new LlmChatCompletionResult(false, null,
+                return new LlmChatCompletionResult(false, content.Trim(),
                     $"The {settings.Provider} endpoint stopped at its output-token limit before completing the response.",
                     finishReason);
             }

@@ -503,13 +503,15 @@ public sealed class ExecutiveWeatherBriefCommands(
 
     private static string FormatCompletion(LlmChatCompletionResult completion)
     {
+        if (IsOutputTokenLimitFinishReason(completion.FinishReason)
+            && !string.IsNullOrWhiteSpace(completion.Content))
+        {
+            return "> **Partial brief:** The model reached its output-token limit; the text below may be incomplete.\n\n"
+                + completion.Content.Trim();
+        }
+
         if (completion.Success && !string.IsNullOrWhiteSpace(completion.Content))
         {
-            if (IsOutputTokenLimitFinishReason(completion.FinishReason))
-            {
-                return "[WARN] **AI REQUEST ERROR:** The model reached its output-token limit before completing the brief. "
-                    + "The partial result was not accepted. Reduce the report detail or use a model with a higher output-token limit.";
-            }
             return completion.Content.Trim();
         }
 
