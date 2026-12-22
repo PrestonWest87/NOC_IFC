@@ -119,6 +119,33 @@ public sealed class CustomReportCommandsTests
         Assert.Equal("error", progress[^1].Stage);
     }
 
+    [Fact]
+    public async Task RejectsAReportWhenALaterEvidenceBatchFails()
+    {
+        var llm = new StubLlm("first evidence digest", null);
+        var command = new CustomReportCommands(
+            new ThreatArticleQueries(new StubArticleStore
+            {
+                Articles = [Article(9, "First evidence"), Article(10, "Second evidence")],
+            }),
+            new ThreatHuntingQueries(new StubHuntingStore()),
+            new StubSettingsStore(ActiveSettings()),
+            llm);
+        var progress = new List<CustomReportProgress>();
+
+        var result = await command.GenerateAsync(
+            new CustomReportGenerationInput("", 7, [9, 10], "", "Unknown"),
+            progress.Add,
+            CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Null(result.Content);
+        Assert.Equal("Report generation failed or AI is disabled.", result.Message);
+        Assert.Equal(2, llm.Calls.Count);
+        Assert.Equal("error", progress[^1].Stage);
+        Assert.Contains("no complete report was produced", progress[^1].Message, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static ThreatArticle Article(int id, string content) => new(
         id, $"Source title {id}", null, "Summary", DateTime.UtcNow, "Test Source", 90, "Cyber",
         [], false, null, content, null, false, DateTime.UtcNow, null, null, null, null);

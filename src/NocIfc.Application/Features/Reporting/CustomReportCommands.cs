@@ -83,9 +83,12 @@ public sealed class CustomReportCommands(
         var key = await aiSettings.GetSavedLlmApiKeyForProviderAsync(provider, cancellationToken);
         var llmSettings = new LlmProviderSettings(
             provider, config.LlmEndpoint ?? "", key, config.LlmModelName ?? "");
-        var contextWindow = Math.Max(1, config.LlmContextWindow ?? 128_000);
-        var maxTokens = Math.Max(1, Math.Min(contextWindow / 2, 8192));
-        var chunkSize = Math.Max(8, (int)(8 * Math.Max(1d, contextWindow / 128_000d)));
+        var modelLimits = await llm.GetModelTokenLimitsAsync(llmSettings, cancellationToken);
+        var preferredContextWindow = config.LlmContextWindow;
+        var contextWindow = modelLimits.ClampInputBudget(preferredContextWindow);
+        var maxTokens = modelLimits.ClampOutputBudget(Math.Max(1, Math.Min(contextWindow / 2, 8192)));
+        contextWindow = modelLimits.ClampInputBudget(preferredContextWindow, maxTokens);
+        var chunkSize = Math.Max(1, (int)(8 * contextWindow / 128_000d));
         var reportTargetLabel = hasTarget ? target : "Not specified";
         var mapPrompt = $"""
             You are supporting a senior cyber threat intelligence analyst.
@@ -144,7 +147,14 @@ public sealed class CustomReportCommands(
                 0.1,
                 maxTokens,
                 cancellationToken);
-            if (map.Length > 0 && !map.Contains("[WARN]", StringComparison.Ordinal) && !NoThreatNoise.IsMatch(map))
+            if (string.IsNullOrWhiteSpace(map) || map.Contains("[WARN]", StringComparison.Ordinal))
+            {
+                reportProgress(new CustomReportProgress(
+                    "error", "AI report generation failed; no complete report was produced.", 0));
+                return new CustomReportGenerationResult(
+                    false, null, "Report generation failed or AI is disabled.");
+            }
+            if (!NoThreatNoise.IsMatch(map))
             {
                 summaries.Add(map);
             }

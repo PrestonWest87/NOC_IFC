@@ -82,9 +82,12 @@ public sealed class GlobalBriefGenerationCommands(
 
         Report("filtering", "Preparing bounded source records for evidence-only processing...", 1);
 
-        var contextWindow = Math.Clamp(config.LlmContextWindow ?? 128_000, 4096, 1_000_000);
-        var maxMapTokens = Math.Max(1, Math.Min(contextWindow / 2, 8192));
+        var preferredContextWindow = Math.Clamp(config.LlmContextWindow ?? 128_000, 4096, 1_000_000);
         var settings = await GetLlmSettingsAsync(config, cancellationToken);
+        var modelLimits = await llm.GetModelTokenLimitsAsync(settings, cancellationToken);
+        var contextWindow = modelLimits.ClampInputBudget(preferredContextWindow);
+        var maxMapTokens = modelLimits.ClampOutputBudget(Math.Max(1, Math.Min(contextWindow / 2, 8192)));
+        contextWindow = modelLimits.ClampInputBudget(preferredContextWindow, maxMapTokens);
         var cyberPayload = articles.Select(article => FormatArticle(article, contextWindow))
             .Concat(cves.Select(FormatKev))
             .Concat(outages.Select(FormatCloudOutage))

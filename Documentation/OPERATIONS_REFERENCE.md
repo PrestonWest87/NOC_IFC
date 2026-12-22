@@ -91,7 +91,7 @@ These persisted controls are managed through Settings.
 - Keyword weights: `Keyword.weight`; they contribute to contextual scoring through `KeywordScorer` and do not independently determine article priority.
 - Feed reliability: `FeedSource.ReliabilityTier` is `unknown`, `low`, `medium`, or `high`; unknown is neutral.
 - CIS scoring mode and overrides: `scoring_mode`, criticality/lethality overrides, countermeasures, and risk offsets. Global Risk and Internal Risk expose score, level, status, evidence, components, and adjustments. Unified uses its calculated assessment internally for qualitative posture and narrative validation; the saved brief omits raw component scores, settings, and source-sync details.
-- LLM provider/model/context: `SystemConfig` LLM fields; provider-aware context limits are applied by the C# application/infrastructure services.
+- LLM provider/model/context: `SystemConfig` LLM fields; the provider-aware client discovers model metadata from Ollama `/api/show` or compatible `/v1/models` responses, clamps per-task input/output budgets, and stitches output-limit continuations. If limits are unpublished or discovery fails, it uses 245,760 input and 16,384 output tokens; the configured context preference can be lower.
 - Notification destinations and Elastic URL/key/TLS/query bounds: Settings > Application Settings; null overrides use the matching environment value.
 - SMTP host, port, credentials, sender, and recipients: `SystemConfig`; the C# email sender delivers messages.
 - SMTP relay settings: `SystemConfig`; the C# email sender reads them for every message.

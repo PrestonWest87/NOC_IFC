@@ -10,6 +10,11 @@ public sealed record LlmChatCompletionResult(
 
 public interface ILlmChatCompletionClient
 {
+    Task<LlmModelTokenLimits> GetModelTokenLimitsAsync(
+        LlmProviderSettings settings,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(LlmModelTokenLimits.Baseline);
+
     Task<LlmChatCompletionResult> CompleteAsync(
         LlmProviderSettings settings,
         IReadOnlyList<LlmChatMessage> messages,

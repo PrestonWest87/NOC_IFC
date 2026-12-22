@@ -107,6 +107,15 @@ public sealed class AiopsSitrepActionCommands(
         var cyberDigest = articles.Length == 0
             ? "No active OSINT intelligence to report."
             : await SummarizeArticlesAsync(config, articles, cancellationToken);
+        if (string.IsNullOrWhiteSpace(cyberDigest)
+            || cyberDigest.StartsWith("[WARN]", StringComparison.Ordinal)
+            || cyberDigest.StartsWith("AI failed to process batch.", StringComparison.OrdinalIgnoreCase))
+        {
+            return new AiopsSitrepActionResult(
+                false,
+                "[WARN] Cyber evidence processing failed; no complete scoring rationale was produced. "
+                + cyberDigest?.Trim());
+        }
         var crimesContext = crimes.Length == 0
             ? "No active perimeter crime incidents."
             : string.Join('\n', crimes.Select(crime =>
@@ -171,9 +180,13 @@ public sealed class AiopsSitrepActionCommands(
                 [new LlmChatMessage("system", mapPrompt), new LlmChatMessage("user", $"KEV Batch:\n{context}")],
                 0,
                 cancellationToken);
-            if (!string.IsNullOrEmpty(response)
-                && !response.Contains("CLEAR", StringComparison.OrdinalIgnoreCase)
-                && !response.Contains("[WARN]", StringComparison.Ordinal))
+            if (string.IsNullOrWhiteSpace(response)
+                || response.Contains("[WARN]", StringComparison.Ordinal)
+                || response.StartsWith("AI failed to process batch.", StringComparison.OrdinalIgnoreCase))
+            {
+                return $"[WARN] Security audit incomplete; no clear determination was made. {response?.Trim()}";
+            }
+            if (!response.Contains("CLEAR", StringComparison.OrdinalIgnoreCase))
             {
                 matches.Add(response.Replace("MATCH:", "", StringComparison.Ordinal).Trim());
             }
@@ -185,6 +198,11 @@ public sealed class AiopsSitrepActionCommands(
             [new LlmChatMessage("system", reducePrompt), new LlmChatMessage("user", string.Join("\n\n", matches))],
             0.2,
             cancellationToken);
+        if (string.IsNullOrWhiteSpace(final)
+            || final.Contains("[WARN]", StringComparison.Ordinal))
+        {
+            return $"[WARN] Security audit match reduction failed; no complete assessment was produced. {final?.Trim()}";
+        }
         return $"MATCH DETECTED:\n\n{final}";
     }
 
@@ -208,10 +226,12 @@ public sealed class AiopsSitrepActionCommands(
                 [new LlmChatMessage("system", ScoringMapPrompt), new LlmChatMessage("user", context)],
                 0.1,
                 cancellationToken);
-            if (!string.IsNullOrWhiteSpace(response) && !response.Contains("[WARN]", StringComparison.Ordinal))
+            if (string.IsNullOrWhiteSpace(response)
+                || response.Contains("[WARN]", StringComparison.Ordinal))
             {
-                summaries.Add(response.Trim());
+                return "[WARN] AI evidence batch processing failed; the scoring rationale is incomplete.";
             }
+            summaries.Add(response.Trim());
         }
         if (summaries.Count == 0) return "AI failed to process batch.";
         if (summaries.Count == 1) return summaries[0];
@@ -231,9 +251,13 @@ public sealed class AiopsSitrepActionCommands(
             ? "openai_compatible"
             : config.LlmProvider.Trim().ToLowerInvariant();
         var apiKey = await aiSettings.GetSavedLlmApiKeyForProviderAsync(provider, cancellationToken);
-        var maxTokens = Math.Max(1, Math.Min((config.LlmContextWindow ?? 128_000) / 2, 8192));
+        var settings = new LlmProviderSettings(
+            provider, config.LlmEndpoint ?? "", apiKey, config.LlmModelName ?? "");
+        var modelLimits = await llm.GetModelTokenLimitsAsync(settings, cancellationToken);
+        var contextWindow = modelLimits.ClampInputBudget(config.LlmContextWindow);
+        var maxTokens = modelLimits.ClampOutputBudget(Math.Max(1, Math.Min(contextWindow / 2, 8192)));
         var response = await llm.CompleteAsync(
-            new LlmProviderSettings(provider, config.LlmEndpoint ?? "", apiKey, config.LlmModelName ?? ""),
+            settings,
             messages,
             temperature,
             maxTokens,

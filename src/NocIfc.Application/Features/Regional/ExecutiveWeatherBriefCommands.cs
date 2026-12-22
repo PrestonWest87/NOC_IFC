@@ -63,8 +63,11 @@ public sealed class ExecutiveWeatherBriefCommands(
         var key = await aiSettings.GetSavedLlmApiKeyForProviderAsync(provider, cancellationToken);
         var settings = new LlmProviderSettings(
             provider, config.LlmEndpoint ?? "", key, config.LlmModelName ?? "");
-        var contextWindow = Math.Max(1, config.LlmContextWindow ?? 128_000);
-        var maxTokens = Math.Max(1, Math.Min(contextWindow / 4, 2048));
+        var modelLimits = await llm.GetModelTokenLimitsAsync(settings, cancellationToken);
+        var preferredContextWindow = config.LlmContextWindow;
+        var contextWindow = modelLimits.ClampInputBudget(preferredContextWindow);
+        var maxTokens = modelLimits.ClampOutputBudget(Math.Max(1, Math.Min(contextWindow / 4, 2048)));
+        contextWindow = modelLimits.ClampInputBudget(preferredContextWindow, maxTokens);
         var prompt = $"""
             Write a concise, decision-ready executive weather briefing for electrical-grid leadership.
             Keep the two time scopes distinct: current hazards are current-status observations as of generation time;
@@ -136,8 +139,11 @@ public sealed class ExecutiveWeatherBriefCommands(
         var key = await aiSettings.GetSavedLlmApiKeyForProviderAsync(provider, cancellationToken);
         var settings = new LlmProviderSettings(
             provider, config.LlmEndpoint ?? "", key, config.LlmModelName ?? "");
-        var contextWindow = Math.Max(1, config.LlmContextWindow ?? 128_000);
-        var maxTokens = Math.Max(1, Math.Min(contextWindow / 2, 8192));
+        var modelLimits = await llm.GetModelTokenLimitsAsync(settings, cancellationToken);
+        var preferredContextWindow = config.LlmContextWindow;
+        var contextWindow = modelLimits.ClampInputBudget(preferredContextWindow);
+        var maxTokens = modelLimits.ClampOutputBudget(Math.Max(1, Math.Min(contextWindow / 2, 8192)));
+        contextWindow = modelLimits.ClampInputBudget(preferredContextWindow, maxTokens);
         var serializedReport = JsonSerializer.Serialize(
             report,
             new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower });
@@ -235,8 +241,11 @@ public sealed class ExecutiveWeatherBriefCommands(
         var key = await aiSettings.GetSavedLlmApiKeyForProviderAsync(provider, cancellationToken);
         var settings = new LlmProviderSettings(
             provider, config.LlmEndpoint ?? "", key, config.LlmModelName ?? "");
-        var contextWindow = Math.Max(1, config.LlmContextWindow ?? 128_000);
-        var maxTokens = Math.Max(1, Math.Min(contextWindow / 2, 8192));
+        var modelLimits = await llm.GetModelTokenLimitsAsync(settings, cancellationToken);
+        var preferredContextWindow = config.LlmContextWindow;
+        var contextWindow = modelLimits.ClampInputBudget(preferredContextWindow);
+        var maxTokens = modelLimits.ClampOutputBudget(Math.Max(1, Math.Min(contextWindow / 2, 8192)));
+        contextWindow = modelLimits.ClampInputBudget(preferredContextWindow, maxTokens);
         var hazardScope = report.TotalIntersections == 0
             ? "No current site-hazard intersections were supplied. Do not describe the current situation as all clear; assess forecast exposure separately if available."
             : "Current site-hazard intersections describe the authorized, facility-filtered compile scope.";
@@ -579,7 +588,13 @@ public sealed class ExecutiveWeatherBriefCommands(
         string.Equals(reason, "length", StringComparison.OrdinalIgnoreCase)
         || string.Equals(reason, "max_tokens", StringComparison.OrdinalIgnoreCase)
         || string.Equals(reason, "max_output_tokens", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(reason, "max_length", StringComparison.OrdinalIgnoreCase);
+        || string.Equals(reason, "max_completion_tokens", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(reason, "max_new_tokens", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(reason, "max_length", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(reason, "token_limit", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(reason, "token_limit_reached", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(reason, "output_limit", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(reason, "output_limit_reached", StringComparison.OrdinalIgnoreCase);
 
     private static int InputTokenBudget(int contextWindow, int maxTokens)
     {

@@ -61,7 +61,9 @@ public sealed class ReadinessBriefCommands(IResourceStore store, IAiSmtpSettings
         var provider = string.IsNullOrWhiteSpace(config.LlmProvider) ? "openai_compatible" : config.LlmProvider.Trim().ToLowerInvariant();
         var key = await aiSettings.GetSavedLlmApiKeyForProviderAsync(provider, cancellationToken);
         var settings = new LlmProviderSettings(provider, config.LlmEndpoint ?? "", key, config.LlmModelName ?? "");
-        var maxTokens = Math.Max(1, Math.Min(Math.Max(1, config.LlmContextWindow ?? 128_000) / 2, 4096));
+        var modelLimits = await llm.GetModelTokenLimitsAsync(settings, cancellationToken);
+        var contextWindow = modelLimits.ClampInputBudget(config.LlmContextWindow);
+        var maxTokens = modelLimits.ClampOutputBudget(Math.Max(1, Math.Min(contextWindow / 2, 4096)));
 
         Report("synthesizing", "Writing the readiness brief...", 40);
         var completion = await llm.CompleteAsync(settings,

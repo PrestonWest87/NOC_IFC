@@ -68,6 +68,25 @@ public sealed class AiopsSitrepActionCommandsTests
     }
 
     [Fact]
+    public async Task ScoringRationaleRejectsAnIncompleteEvidenceBatch()
+    {
+        var llm = new StubLlmClient(
+            new LlmChatCompletionResult(false, "partial evidence digest", "output limit"));
+        var commands = Commands(new StubActionStore(), llm, ActiveAiSettings());
+        var intel = new AiopsScoringRationaleInput(
+            "ORANGE",
+            [new AiopsScoringRationaleArticle("CISA", "Cyber", "Router exploit", "A vulnerability was reported.")],
+            [],
+            []);
+
+        var result = await commands.GenerateScoringRationaleAsync(intel, CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Contains("no complete scoring rationale", result.Content, StringComparison.OrdinalIgnoreCase);
+        Assert.Single(llm.Calls);
+    }
+
+    [Fact]
     public async Task SecurityAuditUsesConfiguredTechStackAndCveMatches()
     {
         var llm = new StubLlmClient(
@@ -88,6 +107,27 @@ public sealed class AiopsSitrepActionCommandsTests
         Assert.Contains("Vendor Alpha / SCADA", llm.Calls[0].Messages[0].Content);
         Assert.Contains("CVE-2026-1234", llm.Calls[0].Messages[1].Content);
         Assert.Equal(2, llm.Calls.Count);
+    }
+
+    [Fact]
+    public async Task SecurityAuditDoesNotTurnAFailedCveBatchIntoClear()
+    {
+        var llm = new StubLlmClient(
+            new LlmChatCompletionResult(false, "partial CVE response", "output limit"));
+        var commands = Commands(
+            new StubActionStore
+            {
+                Cves = [new CisaKevEntry(1, "CVE-2026-1234", "Vendor Alpha", "Router", "Remote code execution", null, null, null, null)],
+            },
+            llm,
+            ActiveAiSettings(),
+            new GlobalApplicationSettings("", "Vendor Alpha / SCADA", "", false, "", 5, 5));
+
+        var report = await commands.GenerateSecurityAuditAsync(CancellationToken.None);
+
+        Assert.StartsWith("[WARN] Security audit incomplete", report, StringComparison.Ordinal);
+        Assert.DoesNotContain("CLEAR:", report, StringComparison.OrdinalIgnoreCase);
+        Assert.Single(llm.Calls);
     }
 
     private static AiopsSitrepActionCommands Commands(

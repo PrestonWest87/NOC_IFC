@@ -8,7 +8,7 @@ Generates an asynchronous source-grounded intelligence report from selected arti
 
 ## Input and analysis flow
 
-Target, lookback (1–30 days), article IDs (at most 100 positive IDs), objective (4,000 chars), and analyst (120 chars) are validated. Search input is parsed by `ThreatHuntingQueries`; selected IDs use `ThreatArticleQueries`. Empty evidence or disabled AI returns a failed result. Evidence is split by configured context window, mapped into source-backed facts, and reduced into an analytic report.
+Target, lookback (1–30 days), article IDs (at most 100 positive IDs), objective (4,000 chars), and analyst (120 chars) are validated. Search input is parsed by `ThreatHuntingQueries`; selected IDs use `ThreatArticleQueries`. Empty evidence or disabled AI returns a failed result. Evidence is split using the configured context preference and discovered model input/output/context limits (245,760 input/16,384 output fallback), mapped into source-backed facts, and reduced into an analytic report. The shared provider adapter stitches output-limit continuations; any failed or incomplete evidence batch aborts generation rather than reducing only the successful subset.
 
 ## Output and failure behavior
 

@@ -47,12 +47,15 @@ public sealed class GenerateArticleBlufCommands(
             ? "openai_compatible"
             : config.LlmProvider.Trim().ToLowerInvariant();
         var key = await aiSettings.GetSavedLlmApiKeyForProviderAsync(provider, cancellationToken);
-        var contextWindow = Math.Max(1, config.LlmContextWindow ?? 128_000);
+        var settings = new LlmProviderSettings(
+            provider, config.LlmEndpoint ?? "", key, config.LlmModelName ?? "");
+        var modelLimits = await llm.GetModelTokenLimitsAsync(settings, cancellationToken);
+        var contextWindow = modelLimits.ClampInputBudget(config.LlmContextWindow);
         var completion = await llm.CompleteAsync(
-            new LlmProviderSettings(provider, config.LlmEndpoint ?? "", key, config.LlmModelName ?? ""),
+            settings,
             [new LlmChatMessage("system", systemPrompt), new LlmChatMessage("user", articleText)],
             0.1,
-            Math.Max(1, Math.Min(contextWindow / 2, 8192)),
+            modelLimits.ClampOutputBudget(Math.Max(1, Math.Min(contextWindow / 2, 8192))),
             TimeSpan.FromSeconds(300),
             cancellationToken);
         var bluf = completion.Success && !string.IsNullOrWhiteSpace(completion.Content)

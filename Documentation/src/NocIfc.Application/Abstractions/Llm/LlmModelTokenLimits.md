@@ -1,0 +1,9 @@
+# `LlmModelTokenLimits`
+
+**Source:** [`src/NocIfc.Application/Abstractions/Llm/LlmModelTokenLimits.cs`](../../../../../src/NocIfc.Application/Abstractions/Llm/LlmModelTokenLimits.cs)
+
+## Purpose and bounds
+
+Provider-neutral model capability record for maximum input, maximum output, and (when published) shared context tokens. Missing metadata uses the conservative configured fallback of 245,760 input tokens and 16,384 output tokens; the normal unset task input budget remains 128,000 tokens.
+
+`ClampInputBudget` applies the configured/task input preference, respects the discovered input maximum, and, for shared-context models, reserves the requested output allowance plus a safety margin. `ClampOutputBudget` retains smaller per-task ceilings and never exceeds the model's output limit. `ContextSafetyReserveTokens` is shared with the provider adapter so planning and final request enforcement use the same context margin.

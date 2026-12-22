@@ -82,9 +82,12 @@ public sealed class UnifiedBriefGenerationCommands(
                 $"Perimeter Crime - Type: {crime.Incident.RawTitle ?? "Unknown"} | Distance from HQ: {crime.Incident.DistanceMiles?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "0"} miles | FBI Category: {crime.FbiCategory}"))
             .ToArray();
 
-        var contextWindow = Math.Max(1, config.LlmContextWindow ?? 128_000);
-        var maxTokens = Math.Max(1, Math.Min(contextWindow / 2, 8192));
         var llmSettings = await GetLlmSettingsAsync(config, cancellationToken);
+        var modelLimits = await llm.GetModelTokenLimitsAsync(llmSettings, cancellationToken);
+        var preferredContextWindow = config.LlmContextWindow;
+        var contextWindow = modelLimits.ClampInputBudget(preferredContextWindow);
+        var maxTokens = modelLimits.ClampOutputBudget(Math.Max(1, Math.Min(contextWindow / 2, 8192)));
+        contextWindow = modelLimits.ClampInputBudget(preferredContextWindow, maxTokens);
         var cyberDigest = cyberPayload.Length == 0
             ? "No active cyber OSINT, KEVs, or cloud outages reported in the last 48 hours."
             : await SummarizeAsync(cyberPayload, CyberMapPrompt, CyberReducePrompt,
@@ -202,7 +205,7 @@ public sealed class UnifiedBriefGenerationCommands(
         Action<BriefGenerationProgress> reportProgress,
         CancellationToken cancellationToken)
     {
-        var chunkSize = Math.Max(1, (int)(15 * Math.Max(1d, contextWindow / 128_000d)));
+        var chunkSize = Math.Max(1, (int)(15 * contextWindow / 128_000d));
         var chunks = items.Chunk(chunkSize).ToArray();
         var summaries = new List<string>();
         for (var index = 0; index < chunks.Length; index++)

@@ -32,8 +32,11 @@ public sealed class DailyFusionCommands(
         var dateLabel = reportDateLocal.ToString("dddd, MMMM dd, yyyy", CultureInfo.InvariantCulture);
         var inputs = await briefings.GetGenerationInputsAsync(startUtc, endUtc, DateTime.UtcNow, cancellationToken);
         var llmSettings = await GetLlmSettingsAsync(config, cancellationToken);
-        var contextWindow = config.LlmContextWindow ?? 128_000;
-        var maxTokens = Math.Max(1, Math.Min(contextWindow / 2, 8192));
+        var modelLimits = await llm.GetModelTokenLimitsAsync(llmSettings, cancellationToken);
+        var preferredContextWindow = config.LlmContextWindow;
+        var contextWindow = modelLimits.ClampInputBudget(preferredContextWindow);
+        var maxTokens = modelLimits.ClampOutputBudget(Math.Max(1, Math.Min(contextWindow / 2, 8192)));
+        contextWindow = modelLimits.ClampInputBudget(preferredContextWindow, maxTokens);
 
         var cyberSummary = inputs.Articles.Count == 0
             ? "No critical intelligence alerts tracked yesterday."
@@ -41,28 +44,42 @@ public sealed class DailyFusionCommands(
                 "Summarize the key cyber threats in these headlines. Be brief.",
                 "Combine these summaries into a cohesive, highly technical 2-paragraph situational report. Bold specific threat actors and malware.",
                 article => $"- [{(int)(article.Score ?? 0)}] {article.Title ?? "None"}",
-                llmSettings, maxTokens, 0.1, 0.2, cancellationToken);
+                llmSettings, maxTokens, contextWindow, 0.1, 0.2, cancellationToken);
         var cveSummary = inputs.Cves.Count == 0
             ? "No new KEVs added yesterday."
             : await SummarizeAsync(inputs.Cves, 8,
                 "Extract the vendor, product, and vulnerability name from this list. Be extremely concise.",
                 "Write a brief summary of the new vulnerabilities added to the KEV catalog. You MUST integrate the specific CVE IDs directly into your narrative.",
                 cve => $"- {cve.CveId ?? "None"} ({cve.Vendor ?? "None"}): {cve.VulnerabilityName ?? "None"}",
-                llmSettings, maxTokens, 0.1, 0.2, cancellationToken);
+                llmSettings, maxTokens, contextWindow, 0.1, 0.2, cancellationToken);
         var hazardSummary = inputs.Hazards.Count == 0
             ? "Grid operated normally with no reported hazards."
             : await SummarizeAsync(inputs.Hazards, 6,
                 "List the severe weather events and locations.",
                 "Summarize the physical threats and weather hazards from yesterday. Highlight the most severe classifications (e.g., Warnings, High Risk).",
                 hazard => $"- {hazard.Severity ?? "None"}: {hazard.Title ?? "None"} ({hazard.Location ?? "None"})",
-                llmSettings, maxTokens, 0.1, 0.2, cancellationToken);
+                llmSettings, maxTokens, contextWindow, 0.1, 0.2, cancellationToken);
         var cloudSummary = inputs.CloudOutages.Count == 0
             ? "No major tier-1 cloud outages reported."
             : await SummarizeAsync(inputs.CloudOutages, 5,
                 "List the cloud provider, service, and geographic region affected.",
                 "Summarize the major tier-1 cloud service disruptions from yesterday. Explicitly mention the geographic regions impacted and resolution status.",
                 outage => $"- {outage.Provider ?? "None"} ({outage.Service ?? "None"}): {outage.Title ?? "None"}",
-                llmSettings, maxTokens, 0.1, 0.2, cancellationToken);
+                llmSettings, maxTokens, contextWindow, 0.1, 0.2, cancellationToken);
+
+        var failedDomain = new[] { cyberSummary, cveSummary, hazardSummary, cloudSummary }
+            .FirstOrDefault(IsFailedSummary);
+        if (failedDomain is not null)
+        {
+            var detail = failedDomain.StartsWith("[WARN]", StringComparison.Ordinal)
+                ? failedDomain[6..].Trim()
+                : failedDomain.Trim();
+            return new DailyFusionGenerationResult(
+                false,
+                reportDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                null,
+                $"Daily Fusion evidence processing was incomplete; no report was saved. {detail}");
+        }
 
         var compiledDomains = $"""
             --- CYBER INTELLIGENCE ---
@@ -110,27 +127,37 @@ public sealed class DailyFusionCommands(
         Func<T, string> format,
         LlmProviderSettings settings,
         int maxTokens,
+        int contextWindow,
         double mapTemperature,
         double reduceTemperature,
         CancellationToken cancellationToken)
     {
         var summaries = new List<string>();
-        foreach (var chunk in items.Chunk(chunkSize))
+        var effectiveChunkSize = Math.Max(1, (int)(chunkSize * Math.Min(1d, contextWindow / 128_000d)));
+        foreach (var chunk in items.Chunk(effectiveChunkSize))
         {
             var response = await CompleteAsync(settings,
                 [new LlmChatMessage("system", mapPrompt), new LlmChatMessage("user", string.Join('\n', chunk.Select(format)))],
                 mapTemperature, maxTokens, cancellationToken);
-            if (!string.IsNullOrWhiteSpace(response) && !response.Contains("[WARN]", StringComparison.Ordinal))
+            if (IsFailedSummary(response))
             {
-                summaries.Add(response.Trim());
+                return string.IsNullOrWhiteSpace(response)
+                    ? "[WARN] The model returned an empty evidence batch."
+                    : response;
             }
+            summaries.Add(response.Trim());
         }
-        if (summaries.Count == 0) return "AI failed to process batch.";
+        if (summaries.Count == 0) return "[WARN] AI failed to process batch.";
         if (summaries.Count == 1) return summaries[0];
         return await CompleteAsync(settings,
             [new LlmChatMessage("system", reducePrompt), new LlmChatMessage("user", string.Join("\n\n", summaries))],
             reduceTemperature, maxTokens, cancellationToken);
     }
+
+    private static bool IsFailedSummary(string? summary) =>
+        string.IsNullOrWhiteSpace(summary)
+        || summary.StartsWith("[WARN]", StringComparison.Ordinal)
+        || summary.StartsWith("AI failed to process batch.", StringComparison.OrdinalIgnoreCase);
 
     private async Task<LlmProviderSettings> GetLlmSettingsAsync(
         AiSmtpSettings config,

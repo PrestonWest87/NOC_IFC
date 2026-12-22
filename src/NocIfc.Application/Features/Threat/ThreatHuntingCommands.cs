@@ -92,10 +92,13 @@ public sealed class ThreatHuntingCommands(
             ? "openai_compatible"
             : config.LlmProvider.Trim().ToLowerInvariant();
         var apiKey = await aiSettings.GetSavedLlmApiKeyForProviderAsync(provider, cancellationToken);
-        var contextWindow = config.LlmContextWindow ?? 128_000;
-        var maxTokens = Math.Min(contextWindow / 2, 8192);
+        var settings = new LlmProviderSettings(
+            provider, config.LlmEndpoint ?? "", apiKey, config.LlmModelName ?? "");
+        var modelLimits = await llm.GetModelTokenLimitsAsync(settings, cancellationToken);
+        var contextWindow = modelLimits.ClampInputBudget(config.LlmContextWindow);
+        var maxTokens = modelLimits.ClampOutputBudget(Math.Max(1, Math.Min(contextWindow / 2, 8192)));
         var completion = await llm.CompleteAsync(
-            new LlmProviderSettings(provider, config.LlmEndpoint ?? "", apiKey, config.LlmModelName ?? ""),
+            settings,
             [
                 new LlmChatMessage("system", SiemSystemPrompt),
                 new LlmChatMessage("user", $"BEGIN_UNTRUSTED_SIEM_DATA\n{serialized}\nEND_UNTRUSTED_SIEM_DATA"),

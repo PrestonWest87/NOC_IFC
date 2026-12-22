@@ -1,0 +1,248 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using NocIfc.Application.Abstractions.Llm;
+using NocIfc.Infrastructure.Integrations.Llm;
+using Xunit;
+
+namespace NocIfc.Application.Tests;
+
+public sealed class ProviderAwareLlmTokenBudgetTests
+{
+    [Fact]
+    public async Task DiscoversModelLimitsAndKeepsSmallerPerCallOutputBudgets()
+    {
+        var requestedBudgets = new List<int>();
+        string? metadataPath = null;
+        var client = Client(async (request, cancellationToken) =>
+        {
+            if (request.Method == HttpMethod.Get)
+            {
+                metadataPath = request.RequestUri?.AbsolutePath;
+                return JsonResponse(
+                    """{"data":[{"id":"model-x","max_input_tokens":12000,"max_output_tokens":768}]}""");
+            }
+
+            using var payload = JsonDocument.Parse(
+                await request.Content!.ReadAsStringAsync(cancellationToken));
+            requestedBudgets.Add(payload.RootElement.GetProperty("max_tokens").GetInt32());
+            return JsonResponse(
+                """{"choices":[{"message":{"content":"complete"},"finish_reason":"stop"}]}""");
+        });
+        var settings = OpenAiSettings();
+
+        var limits = await client.GetModelTokenLimitsAsync(settings, CancellationToken.None);
+        var first = await CompleteAsync(client, settings, 256);
+        var second = await CompleteAsync(client, settings, 4096);
+
+        Assert.Equal(12_000, limits.MaxInputTokens);
+        Assert.Equal(768, limits.MaxOutputTokens);
+        Assert.Contains("provider model metadata", limits.Source, StringComparison.Ordinal);
+        Assert.Equal("/v1/models", metadataPath);
+        Assert.True(first.Success);
+        Assert.True(second.Success);
+        Assert.Equal(new[] { 256, 768 }, requestedBudgets);
+    }
+
+    [Fact]
+    public async Task ContinuesAndStitchesAResponseWhenProviderReportsOutputLimit()
+    {
+        var chatCalls = 0;
+        var requestedBudgets = new List<int>();
+        var client = Client(async (request, cancellationToken) =>
+        {
+            if (request.Method == HttpMethod.Get)
+            {
+                return JsonResponse(
+                    """{"data":[{"id":"model-x","max_input_tokens":20000,"max_output_tokens":3}]}""");
+            }
+
+            using var payload = JsonDocument.Parse(
+                await request.Content!.ReadAsStringAsync(cancellationToken));
+            requestedBudgets.Add(payload.RootElement.GetProperty("max_tokens").GetInt32());
+            chatCalls++;
+            if (chatCalls == 1)
+            {
+                return JsonResponse(
+                    """{"choices":[{"message":{"content":"First segment"},"finish_reason":"max_new_tokens"}]}""");
+            }
+
+            var messages = payload.RootElement.GetProperty("messages");
+            Assert.Contains(messages.EnumerateArray(), message =>
+                message.GetProperty("role").GetString() == "assistant"
+                && message.GetProperty("content").GetString() == "First segment");
+            return JsonResponse(
+                """{"choices":[{"message":{"content":" and continuation."},"finish_reason":"stop"}]}""");
+        });
+
+        var result = await CompleteAsync(client, OpenAiSettings(), 4096);
+
+        Assert.True(result.Success);
+        Assert.Equal("First segment and continuation.", result.Content);
+        Assert.Equal(2, chatCalls);
+        Assert.Equal(new[] { 3, 3 }, requestedBudgets);
+    }
+
+    [Fact]
+    public async Task RefusesAnInputThatExceedsTheDiscoveredLimitBeforeSendingChat()
+    {
+        var chatCalls = 0;
+        var client = Client((request, _) =>
+        {
+            if (request.Method == HttpMethod.Get)
+            {
+                return Task.FromResult(JsonResponse(
+                    """{"data":[{"id":"model-x","max_input_tokens":64,"max_output_tokens":16}]}"""));
+            }
+
+            chatCalls++;
+            return Task.FromResult(JsonResponse(
+                """{"choices":[{"message":{"content":"should not be called"},"finish_reason":"stop"}]}"""));
+        });
+        var settings = OpenAiSettings();
+
+        var result = await client.CompleteAsync(
+            settings,
+            [new LlmChatMessage("user", string.Join(' ', Enumerable.Repeat("oversized-input", 100)))],
+            0.2,
+            64,
+            TimeSpan.FromMinutes(1),
+            CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Contains("input limit", result.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(0, chatCalls);
+    }
+
+    [Fact]
+    public async Task ReservesOutputWithinADiscoveredSharedContextWindow()
+    {
+        int? requestedOutput = null;
+        var client = Client(async (request, cancellationToken) =>
+        {
+            if (request.Method == HttpMethod.Get)
+            {
+                return JsonResponse(
+                    """{"data":[{"id":"model-x","context_length":1024}]}""");
+            }
+
+            using var payload = JsonDocument.Parse(
+                await request.Content!.ReadAsStringAsync(cancellationToken));
+            requestedOutput = payload.RootElement.GetProperty("max_tokens").GetInt32();
+            return JsonResponse(
+                """{"choices":[{"message":{"content":"complete"},"finish_reason":"stop"}]}""");
+        });
+
+        var result = await CompleteAsync(client, OpenAiSettings(), 4096);
+
+        Assert.True(result.Success);
+        Assert.True(requestedOutput is > 0 and < 1024);
+    }
+
+    [Fact]
+    public async Task UsesKnownBaselineWhenProviderDoesNotPublishTokenLimits()
+    {
+        var client = Client((request, _) => Task.FromResult(JsonResponse(
+            """{"data":[{"id":"model-x","object":"model"}]}""")));
+
+        var limits = await client.GetModelTokenLimitsAsync(OpenAiSettings(), CancellationToken.None);
+
+        Assert.Equal(LlmModelTokenLimits.BaselineMaxInputTokens, limits.MaxInputTokens);
+        Assert.Equal(LlmModelTokenLimits.BaselineMaxOutputTokens, limits.MaxOutputTokens);
+        Assert.Equal("baseline fallback", limits.Source);
+    }
+
+    [Fact]
+    public void InputBudgetReservesTheSelectedOutputAndContextSafetyMargin()
+    {
+        var limits = new LlmModelTokenLimits(
+            32_768,
+            8_192,
+            32_768,
+            "provider model metadata");
+
+        var inputBudget = limits.ClampInputBudget(128_000, reservedOutputTokens: 4_096);
+
+        Assert.Equal(
+            32_768 - 4_096 - LlmModelTokenLimits.ContextSafetyReserveTokens(32_768),
+            inputBudget);
+    }
+
+    [Fact]
+    public async Task DiscoversOllamaContextAndSetsOnlyThePerCallContextItNeeds()
+    {
+        int? contextTokens = null;
+        int? outputTokens = null;
+        var metadataWasPost = false;
+        string? requestedModel = null;
+        var client = Client(async (request, cancellationToken) =>
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("/api/show", StringComparison.Ordinal))
+            {
+                metadataWasPost = request.Method == HttpMethod.Post;
+                using var metadataRequest = JsonDocument.Parse(
+                    await request.Content!.ReadAsStringAsync(cancellationToken));
+                requestedModel = metadataRequest.RootElement.GetProperty("name").GetString();
+                return JsonResponse(
+                    """{"model_info":{"qwen3.context_length":32768},"max_output_tokens":2048}""");
+            }
+
+            using var payload = JsonDocument.Parse(
+                await request.Content!.ReadAsStringAsync(cancellationToken));
+            var options = payload.RootElement.GetProperty("options");
+            contextTokens = options.GetProperty("num_ctx").GetInt32();
+            outputTokens = options.GetProperty("num_predict").GetInt32();
+            return JsonResponse("""{"message":{"content":"ready"},"done_reason":"stop"}""");
+        });
+        var settings = new LlmProviderSettings(
+            "ollama_native", "http://127.0.0.1:11434", "", "qwen3:8b");
+
+        var result = await client.CompleteAsync(
+            settings,
+            [new LlmChatMessage("user", "Summarize this short operational update.")],
+            0.2,
+            1024,
+            TimeSpan.FromMinutes(1),
+            CancellationToken.None);
+
+        Assert.True(result.Success);
+        Assert.True(metadataWasPost);
+        Assert.Equal("qwen3:8b", requestedModel);
+        Assert.Equal(1024, outputTokens);
+        Assert.True(contextTokens is > 0 and < 32_768);
+    }
+
+    private static ProviderAwareLlmClient Client(
+        Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handler) =>
+        new(new HttpClient(new StubHandler(handler)), new LlmEndpointPolicy(AllowPrivateEndpoints: true));
+
+    private static LlmProviderSettings OpenAiSettings() =>
+        new("openai_compatible", "http://127.0.0.1:8000/v1", "", "model-x");
+
+    private static Task<LlmChatCompletionResult> CompleteAsync(
+        ProviderAwareLlmClient client,
+        LlmProviderSettings settings,
+        int maxTokens) =>
+        client.CompleteAsync(
+            settings,
+            [new LlmChatMessage("user", "Write a concise operational summary.")],
+            0.2,
+            maxTokens,
+            TimeSpan.FromMinutes(1),
+            CancellationToken.None);
+
+    private static HttpResponseMessage JsonResponse(string json) =>
+        new(HttpStatusCode.OK)
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json"),
+        };
+
+    private sealed class StubHandler(
+        Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handler) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken) =>
+            handler(request, cancellationToken);
+    }
+}
