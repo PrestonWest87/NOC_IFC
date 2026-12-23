@@ -2044,6 +2044,9 @@ public partial class NocIfcDbContext : DbContext
             entity.Property(e => e.FiberNetworkDatabaseTablesJson)
                 .HasColumnType("TEXT")
                 .HasColumnName("fiber_network_database_tables_json");
+            entity.Property(e => e.BrandingSettingsJson)
+                .HasColumnType("TEXT")
+                .HasColumnName("branding_settings_json");
             entity.Property(e => e.UpdatedAtUtc)
                 .HasColumnType("DATETIME")
                 .HasColumnName("updated_at_utc");

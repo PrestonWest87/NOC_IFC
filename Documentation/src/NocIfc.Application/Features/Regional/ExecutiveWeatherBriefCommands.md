@@ -15,3 +15,5 @@ Produces weather briefings from bounded Regional Grid analytics using the active
 ## Provider call and fallback
 
 Provider/key/model come from saved AI settings. Discovered model limits clamp the configured context and per-task output budgets; prompts treat supplied data as untrusted and run at temperature 0.2 with a five-minute timeout. The shared adapter attempts bounded output continuation before Executive/selected-day and Hazard-specific empty-output retries. Those command retries increase output capacity only when the configured context leaves headroom and remain capped by the model's published limit. Nonempty partial output that remains after continuation is visibly labeled rather than presented as complete. Model completion failures and remaining empty output return a `[WARN]` result, which the API maps to HTTP 502 instead of a successful report.
+
+Successful Executive, selected-day, and Hazard report prose is emoji-stripped before it is returned. The browser print views also sanitize the displayed Markdown.

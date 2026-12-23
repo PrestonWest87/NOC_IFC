@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Clock, RefreshCw, Send } from "lucide-react";
+import { Clock, FileDown, RefreshCw, Send } from "lucide-react";
 import { Panel } from "../../components/ui/PageShell";
 import { Button } from "../../components/ui/Button";
 import { Field, Input } from "../../components/ui/Form";
@@ -13,6 +13,10 @@ import { toast } from "../../utils/toast";
 import { BRIEFS_KEY } from "./briefs";
 import { AI_OFF, EMAIL_OFF, useIntegrations } from "../../hooks/useSystemStatus";
 import { AiOffState } from "../../components/AiOffState";
+import { ReportPrintDocument } from "../../components/ReportPrintDocument";
+import { DEFAULT_BRANDING, useBranding } from "../../utils/branding";
+import { stripReportEmojis } from "../../utils/reportText";
+import { printReport } from "../reporting/printReport";
 
 type Progress = { stage?: string; status?: string; message?: string; percent?: number; processed_items?: number; total_items?: number };
 type Kind = "unified" | "global" | "internal" | "readiness";
@@ -126,28 +130,39 @@ export function BriefPanel({ kind, title, description, eyebrow, content, generat
 }) {
   const generation = useBriefGeneration(GENERATION[kind]);
   const { ai } = useIntegrations();
+  const branding = useBranding().data ?? DEFAULT_BRANDING;
+  const printable = kind === "unified" || kind === "global";
+  const cleanContent = stripReportEmojis(content);
+  const department = kind === "global"
+    ? branding.department_names.situational_awareness
+    : branding.department_names.operations;
 
   return (
     <div className="grid gap-5">
       <Panel
         title={<>{eyebrow && <span className="mb-1.5 block text-[10px] font-semibold tracking-[.14em] text-accent-cyan uppercase">{eyebrow}</span>}{title}</>}
         description={description}
-        action={canGenerate && <Button size="sm" icon={RefreshCw} loading={generation.running} disabled={!ai} title={ai ? undefined : AI_OFF} onClick={generation.start}>{generation.running ? "Generating" : "Regenerate"}</Button>}
+        action={<div className="flex flex-wrap gap-2">
+          {printable && cleanContent && <Button size="sm" icon={FileDown}
+            onClick={() => printReport(`${branding.application_name} · ${title}`)}>Export PDF</Button>}
+          {canGenerate && <Button size="sm" icon={RefreshCw} loading={generation.running} disabled={!ai} title={ai ? undefined : AI_OFF} onClick={generation.start}>{generation.running ? "Generating" : "Regenerate"}</Button>}
+        </div>}
       >
         {generation.running && <div className="mb-4"><BriefProgress generation={generation} /></div>}
         {generation.failure && !generation.running && <Notice tone="danger" className="mb-4">Generation failed: {generation.failure}</Notice>}
-        {content ? (
+        {cleanContent ? (
           <>
             <p className="mb-3 inline-flex items-center gap-1.5 text-[11px] text-fg-muted">
               <Clock className="size-3.5" aria-hidden />Generated {generatedAt ? formatInChicago(generatedAt) : "at an unknown time"}
             </p>
             <div className="max-w-[900px] text-[13px] leading-6 text-fg-secondary [&_h2]:text-fg [&_h3]:text-fg [&_h4]:text-fg [&_strong]:text-fg">
-              <MarkdownContent content={content} />
+              <MarkdownContent content={cleanContent} />
             </div>
           </>
         ) : !generation.running && (ai ? <EmptyState title="No brief yet" description={emptyMessage} /> : <AiOffState />)}
       </Panel>
-      {canBroadcast && broadcastEndpoint && content && <BroadcastForm endpoint={broadcastEndpoint} label={generation.config.label} />}
+      {printable && cleanContent && <ReportPrintDocument title={title} department={department} content={cleanContent} generatedAt={generatedAt} />}
+      {canBroadcast && broadcastEndpoint && cleanContent && <BroadcastForm endpoint={broadcastEndpoint} label={generation.config.label} />}
     </div>
   );
 }

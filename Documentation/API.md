@@ -506,6 +506,12 @@ All fiber SQL Server work (this test, column discovery, topology diagnostics, `/
 - `GET /application-settings/scheduler` — registered jobs, defaults, bounds, and current schedules.
 - `PATCH /application-settings/scheduler/jobs/{job_key}` — writes require `settings.scheduler.manage`; settings are bounded and reloaded by the worker without restart.
 
+## System Branding (`/system/branding`)
+
+- `GET /system/branding` is intentionally public so the sign-in page and application shell can render before authentication. It returns organization/application names, an optional logo data URL, curated app/module icons, department/module labels, brand colors, and PDF classification/footer text; it contains no secrets.
+- `PUT /system/branding` requires the Settings & Admin page, Application Settings tab, and `settings.application.manage`. The body uses the same fields as the GET response. Organization/application names are limited to 120/60 characters; department/module labels to 80; the PDF classification/footer to 64/500. Colors must be six-digit hex values, dictionary keys and Lucide icon IDs must be cataloged, and a logo must be a PNG/JPEG/WebP data URL whose decoded image is at most 512 KiB and matches its declared image signature. Invalid input returns 422.
+- Branding is stored in `system_config.branding_settings_json`. Colors affect brand surfaces and printable reports only; they do not alter appearance themes or risk/status colors.
+
 ## Admin Endpoints (/admin)
 
 ### GET /admin/lists

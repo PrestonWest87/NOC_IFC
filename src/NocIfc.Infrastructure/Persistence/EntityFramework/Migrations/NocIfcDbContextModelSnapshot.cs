@@ -3576,6 +3576,10 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                         .HasColumnType("FLOAT")
                         .HasColumnName("baseline_override_phys");
 
+                    b.Property<string>("BrandingSettingsJson")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("branding_settings_json");
+
                     b.Property<string>("CrimeAlertEmail")
                         .HasColumnType("TEXT")
                         .HasColumnName("crime_alert_email");

@@ -112,7 +112,7 @@ public sealed class ReadinessBriefCommandsTests : IDisposable
         var resources = new ResourceCommands(store);
         var trailer = await resources.CreateEquipmentCategoryAsync("Fuel trailer", admin, CancellationToken.None);
         await resources.CreateEquipmentAsync(new EquipmentInput("Trailer 1", trailer.Key, "READY", "Full", "CAMPUS", null, null, null), admin, CancellationToken.None);
-        var llm = new StubLlm(new LlmChatCompletionResult(true, "## Readiness Summary (BLUF)\nAll good.", null), new LlmChatCompletionResult(false, null, "timeout"));
+        var llm = new StubLlm(new LlmChatCompletionResult(true, "## Readiness Summary (BLUF)\nAll good🚨.", null), new LlmChatCompletionResult(false, null, "timeout"));
         var commands = new ReadinessBriefCommands(store, new StubSettings(), llm);
         var stages = new List<string>();
 
@@ -129,6 +129,9 @@ public sealed class ReadinessBriefCommandsTests : IDisposable
         Assert.False(second.Success);
         Assert.Contains("timeout", second.Message);
         Assert.Equal(saved, await commands.GetLatestAsync(CancellationToken.None));
+
+        await store.SaveReadinessBriefAsync("Old🚨 report", DateTime.UtcNow, CancellationToken.None);
+        Assert.Equal("Old report", (await commands.GetLatestAsync(CancellationToken.None)).Content);
     }
 
     private sealed class StubSettings : IAiSmtpSettingsStore

@@ -174,12 +174,50 @@
   font-size: 10pt;
   line-height: 1.45;
 }
-.hazard-print-cover { overflow: hidden; border-radius: 8px; background: #102a43; color: #ffffff; }
+.report-print-document {
+  position: fixed;
+  page: report-document;
+  z-index: -1;
+  top: 0;
+  left: -10000px;
+  width: 7.5in;
+  visibility: hidden;
+  background: #ffffff;
+  color: #14283f;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 10pt;
+  line-height: 1.55;
+}
+.report-print-cover { overflow: hidden; border-radius: 7px; background: var(--report-primary, #102a43); color: #ffffff; }
+.report-print-brand { display: flex; align-items: center; gap: 12px; padding: 13px 18px; border-bottom: 1px solid rgb(255 255 255 / 18%); }
+.report-print-mark { display: grid; width: 42px; height: 42px; flex-shrink: 0; place-items: center; overflow: hidden; border: 1px solid var(--report-accent, #087f8c); border-radius: 6px; color: #ffffff; }
+.report-print-brand > div { display: grid; min-width: 0; gap: 2px; }
+.report-print-brand > div strong { overflow-wrap: anywhere; font-size: 9pt; letter-spacing: 0.02em; }
+.report-print-brand > div span { color: #d3e1ec; font-size: 8pt; }
+.report-print-classification { margin-left: auto; color: #d3e1ec; font-size: 7pt; font-weight: 700; letter-spacing: 0.12em; text-align: right; }
+.report-print-heading { padding: 24px 20px 26px; }
+.report-print-heading p { margin: 0 0 7px; color: #d3e1ec; font-size: 7pt; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+.report-print-heading h1 { margin: 0; color: #ffffff; font-size: 24pt; line-height: 1.18; overflow-wrap: anywhere; }
+.report-print-metadata { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin: 14px 0 18px; }
+.report-print-metadata > div { display: grid; gap: 4px; padding: 9px 10px; border: 1px solid #d7e0e8; border-radius: 5px; background: #f7f9fb; }
+.report-print-metadata span { color: #56677a; font-size: 7pt; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.report-print-metadata strong { color: #14283f; font-size: 9pt; overflow-wrap: anywhere; }
+.report-print-content { color: #263b50; font-size: 9.5pt; line-height: 1.65; }
+.report-print-content h1, .report-print-content h2, .report-print-content h3, .report-print-content h4 { color: #14283f !important; break-after: avoid-page; }
+.report-print-content h1 { font-size: 18pt; }
+.report-print-content h2 { margin-top: 20px; font-size: 14pt; }
+.report-print-content h3 { margin-top: 15px; font-size: 11pt; }
+.report-print-content p, .report-print-content li { overflow-wrap: anywhere; }
+.report-print-content table { width: 100%; border-collapse: collapse; }
+.report-print-content th, .report-print-content td { padding: 5px 7px; border: 1px solid #d7e0e8; text-align: left; vertical-align: top; }
+.report-print-content th { background: #edf3f7; color: #23384c; font-weight: 700; }
+.report-print-footer { margin-top: 22px; padding: 10px 12px; border-top: 2px solid var(--report-accent, #087f8c); background: #f4f7f9; color: #33465a; font-size: 8pt; break-inside: avoid; }
+.hazard-print-cover { overflow: hidden; border-radius: 8px; background: var(--report-primary, #102a43); color: #ffffff; }
 .hazard-print-brand { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid rgb(255 255 255 / 18%); }
 .hazard-print-brand > div { display: grid; gap: 2px; }
 .hazard-print-brand > div strong { font-size: 10pt; letter-spacing: 0.02em; }
 .hazard-print-brand > div span { color: #c7d7e5; font-size: 8pt; }
-.hazard-print-mark { display: grid; width: 38px; height: 38px; place-items: center; border: 1px solid #61c6d0; border-radius: 7px; color: #b6f0ee; font-size: 11pt; font-weight: 800; letter-spacing: 0.08em; }
+.hazard-print-mark { display: grid; width: 38px; height: 38px; flex-shrink: 0; place-items: center; overflow: hidden; border: 1px solid var(--report-accent, #61c6d0); border-radius: 7px; color: #b6f0ee; font-size: 11pt; font-weight: 800; letter-spacing: 0.08em; }
 .hazard-print-classification { margin-left: auto; color: #a9dce1; font-size: 7pt; font-weight: 700; letter-spacing: 0.12em; }
 .hazard-print-title { padding: 22px 22px 24px; }
 .hazard-print-title p { margin: 0 0 7px; color: #a9dce1; font-size: 7pt; font-weight: 700; letter-spacing: 0.14em; }
@@ -190,11 +228,11 @@
 .hazard-print-metadata span, .hazard-print-kpis span, .hazard-print-forecast-summary span { color: #56677a; font-size: 7pt; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
 .hazard-print-metadata strong, .hazard-print-kpis strong, .hazard-print-forecast-summary strong { color: #14283f; font-size: 9pt; overflow-wrap: anywhere; }
 .hazard-print-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin: 14px 0 18px; }
-.hazard-print-kpis > div { border-top: 3px solid #087f8c; }
+.hazard-print-kpis > div { border-top: 3px solid var(--report-accent, #087f8c); }
 .hazard-print-kpis strong { font-size: 17pt; }
 .hazard-print-section { margin: 18px 0; }
 .hazard-print-section-heading { display: flex; align-items: center; gap: 9px; margin-bottom: 9px; padding-bottom: 6px; border-bottom: 1px solid #cbd5e1; }
-.hazard-print-section-heading > span { display: grid; width: 22px; height: 22px; place-items: center; border-radius: 50%; background: #e5f3f4; color: #087f8c; font-size: 7pt; font-weight: 800; }
+.hazard-print-section-heading > span { display: grid; width: 22px; height: 22px; place-items: center; border-radius: 50%; background: #e5f3f4; color: var(--report-accent, #087f8c); font-size: 7pt; font-weight: 800; }
 .hazard-print-section-heading h2 { margin: 0; color: #14283f; font-size: 14pt; }
 .hazard-print-markdown { color: #263b50; font-size: 9.5pt; line-height: 1.6; }
 .hazard-print-markdown h2, .hazard-print-markdown h3, .hazard-print-markdown h4 { color: #14283f !important; }
@@ -208,7 +246,7 @@
 .hazard-print-bar-row-wide { grid-template-columns: minmax(0, 1fr) minmax(50px, 42%) 28px; }
 .hazard-print-bar-row-wide > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hazard-print-bar-track { height: 9px; overflow: hidden; border-radius: 6px; background: #edf2f6; }
-.hazard-print-bar-track i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #087f8c, #2e7195); }
+.hazard-print-bar-track i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--report-accent, #087f8c), var(--report-primary, #2e7195)); }
 .forecast-print-bar-row { grid-template-columns: minmax(0, 1fr) minmax(50px, 42%) auto; }
 .forecast-print-bar-row > strong { min-width: 34px; font-size: 7pt; }
 .forecast-print-coverage { display: grid; gap: 8px; }
@@ -231,13 +269,26 @@
 .hazard-print-recommendations ul { margin: 0; padding-left: 16px; }
 .hazard-print-recommendations li { margin: 5px 0; color: #263b50; font-size: 7.5pt; }
 .hazard-print-recommendations li span { display: block; margin-top: 2px; color: #56677a; font-size: 7pt; }
-.hazard-print-footer { margin-top: 20px; padding: 10px 12px; border-top: 2px solid #087f8c; background: #f4f7f9; color: #33465a; break-inside: avoid; }
+.hazard-print-footer { margin-top: 20px; padding: 10px 12px; border-top: 2px solid var(--report-accent, #087f8c); background: #f4f7f9; color: #33465a; break-inside: avoid; }
 .hazard-print-footer strong { color: #14283f; font-size: 8pt; letter-spacing: 0.05em; text-transform: uppercase; }
 .hazard-print-footer p { margin: 5px 0; font-size: 7.5pt; }
 .hazard-print-footer > span { display: block; margin-top: 7px; color: #56677a; font-size: 7pt; }
 
+@page report-document { size: letter portrait; margin: 0.52in; }
 @page regional-report { size: letter landscape; margin: 0.42in 0.48in 0.5in; }
 @media print {
+  body.report-printing { width: auto !important; height: auto !important; overflow: visible !important; background: #ffffff !important; color: #14283f !important; }
+  body.report-printing #root { display: none !important; }
+  body.report-printing * { visibility: hidden !important; }
+  body.report-printing .report-print-document,
+  body.report-printing .report-print-document * { visibility: visible !important; }
+  body.report-printing .report-print-document { position: absolute !important; z-index: 99999 !important; top: 0 !important; right: auto !important; bottom: auto !important; left: 0 !important; width: 100% !important; margin: 0 !important; background: #ffffff !important; color: #14283f !important; box-shadow: none !important; }
+  body.report-printing .report-print-cover,
+  body.report-printing .report-print-classification,
+  body.report-printing .report-print-heading,
+  body.report-printing .report-print-content,
+  body.report-printing .report-print-footer { break-inside: auto; }
+  .report-print-content h1, .report-print-content h2, .report-print-content h3, .report-print-content h4 { break-after: avoid-page; }
   body.regional-brief-printing { width: auto !important; height: auto !important; overflow: visible !important; background: #ffffff !important; color: #14283f !important; }
   body.regional-brief-printing #root { display: none !important; }
   body.regional-brief-printing * { visibility: hidden !important; }

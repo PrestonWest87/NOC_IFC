@@ -63,7 +63,7 @@ Production nginx proxies `/api/` and `/ws` to the API; the `/api/v1/llm/` prefix
 
 ### Global Dashboards
 
-Four URL-backed tabs (`?tab=operational|global|internal|brief`): Operational, Global risk, Internal risk, and Unified brief, split into `pages/dashboard/`. Operational shows 24-hour counts, the NOC IFS handoff brief and security audit, live and pinned articles, and KEV/cloud/hazard lists. Dashboard queries poll at 15–300 second intervals according to their data source. See [DashboardPage](web/src/pages/DashboardPage.md).
+Four URL-backed tabs (`?tab=operational|global|internal|brief`): Operational, Global risk, Internal risk, and Unified brief, split into `pages/dashboard/`. Operational shows 24-hour counts, the NOC IFS handoff brief and security audit, live and pinned articles, and KEV/cloud/hazard lists. Dashboard queries poll at 15–300 second intervals according to their data source. Unified and Global brief panels offer a browser-native **Export PDF** flow, using the shared branded print document. See [DashboardPage](web/src/pages/DashboardPage.md).
 
 Global Risk uses the API's cyber, physical, and overall CIS scores/levels, shows each component's completeness with deterministic evidence and adjustments, and includes the Global Threat Brief. Internal Risk displays the latest assessment status/snapshot, history, hardware/software correlations, and Internal Asset Risk Brief. Unified uses the more severe available Global/Internal assessment and marks partial inputs, but its saved narrative includes qualitative posture labels rather than raw CIS components, settings, or source diagnostics. Risk overrides and scheduler forms are in Administration > Application settings, not on Dashboard. All briefs render as Markdown through the shared `BriefPanel`. Unified, global, and internal brief generation returns a generation ID; the page polls every two seconds and keeps the ID in `sessionStorage` across SPA navigation. Brief broadcasts require `reports.dispatch`.
 
@@ -116,7 +116,7 @@ Auto-Draft requires `AIOps RCA` page access, `aiops.rca.run`, and the Active Boa
 
 ### Reporting & Briefings
 
-Three URL-backed tabs: Daily Fusion (`daily`), Report builder (`builder`), and Shared library (`library`); see [ReportingPage](web/src/pages/ReportingPage.md). Daily Fusion lists archived reports by Central date, generates the previous day's report, and emails the selected one. The builder searches articles (up to 30 matches), selects sources, and polls asynchronous generation; the finished report survives navigation for the session and can be saved or emailed. The library lists saved reports with a search and opens each in a dialog. Recipient lists are validated by the server (up to 20 comma/semicolon-separated addresses, no line breaks).
+Three URL-backed tabs: Daily Fusion (`daily`), Report builder (`builder`), and Shared library (`library`); see [ReportingPage](web/src/pages/ReportingPage.md). Daily Fusion lists archived reports by Central date, generates the previous day's report, and emails the selected one. The builder searches articles (up to 30 matches), selects sources, and polls asynchronous generation; the finished report survives navigation for the session and can be saved, emailed, or exported through the browser's native print dialog. Exported PDFs use the shared branded cover/footer document; no server-side PDF renderer is used. The library lists saved reports with a search and opens each in a dialog. Recipient lists are validated by the server (up to 20 comma/semicolon-separated addresses, no line breaks). Report prose is emoji-stripped on generation, edit/save, API read, display, print, and email; legacy persisted bodies are cleaned when returned without a data migration.
 
 ### Keyword Analysis
 
@@ -134,6 +134,7 @@ Each section is a file under `web/src/pages/admin/`, documented in [pages/admin]
 
 ## Shared components and state
 
+- Branding is loaded from the public `GET /system/branding` endpoint so the auth shell can render before login. Names, logos, curated icons/labels, and brand colors feed the shell and report-print documents; theme palettes and risk/status colors remain independent. Missing/unavailable settings fall back to `DEFAULT_BRANDING`.
 - `Layout` opens the [`CommandPalette`](web/src/components/CommandPalette.md) quick-open search (pages, their tabs, and starred views) with Ctrl+K or Cmd+K. Tab lists and their grant rules live in [`utils/pageTabs.ts`](web/src/utils/pageTabs.md), shared by the pages and the palette.
 - `Layout` has a **Starred** sidebar group for pages and tabs the user stars from the header (saved on the account through `POST /auth/update-favorites`).
 - `Layout` filters sidebar links by page permission and shows the individual-account recovery reminder as a toast. Display accounts are exempt.

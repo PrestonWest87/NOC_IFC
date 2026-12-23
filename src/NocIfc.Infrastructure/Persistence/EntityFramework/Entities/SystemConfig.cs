@@ -154,6 +154,8 @@ public partial class SystemConfig
 
     public string? FiberNetworkDatabaseTablesJson { get; set; }
 
+    public string? BrandingSettingsJson { get; set; }
+
     public DateTime? UpdatedAtUtc { get; set; }
 
     public string? UpdatedBy { get; set; }

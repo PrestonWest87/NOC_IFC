@@ -128,6 +128,8 @@ builder.Services.AddScoped<AccountRecoveryCommands>();
 builder.Services.AddScoped<RecoveryEmailCommands>();
 builder.Services.AddScoped<IApplicationSettingsStore, SqliteApplicationSettingsStore>();
 builder.Services.AddScoped<ApplicationSettingsCommands>();
+builder.Services.AddScoped<IApplicationBrandingStore, SqliteApplicationBrandingStore>();
+builder.Services.AddScoped<BrandingSettingsCommands>();
 builder.Services.AddScoped<IAssetInventoryStore, SqliteAssetInventoryStore>();
 builder.Services.AddScoped<AssetInventoryCommands>();
 builder.Services.AddScoped<IAiSmtpSettingsStore, SqliteAiSmtpSettingsStore>();

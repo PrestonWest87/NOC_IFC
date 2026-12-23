@@ -1,7 +1,9 @@
-import { useId, type ReactNode } from "react";
-import { Map as MapIcon, type LucideIcon } from "lucide-react";
+import { useId, type CSSProperties, type ReactNode } from "react";
+import { type LucideIcon } from "lucide-react";
 import { Field, Input } from "./ui/Form";
 import { cx } from "../utils/cx";
+import { DEFAULT_BRANDING, useBranding } from "../utils/branding";
+import { BrandMark } from "./BrandMark";
 
 /** Accent text link used on the sign-in and account-setup screens (Back to sign in, Forgot password?). */
 export const AUTH_LINK = "inline-flex items-center gap-1.5 text-[11px] font-semibold text-accent-cyan hover:underline";
@@ -12,18 +14,21 @@ export const AUTH_LINK = "inline-flex items-center gap-1.5 text-[11px] font-semi
  * The form panel scrolls on its own when its content is taller than the card.
  */
 export function AuthLayout({ children }: { children: ReactNode }) {
+  const branding = useBranding().data ?? DEFAULT_BRANDING;
   return (
-    <main className="grid min-h-dvh place-items-center bg-canvas px-4 py-6 font-sans text-fg antialiased sm:px-8 lg:px-12 lg:py-10">
+    <main className="grid min-h-dvh place-items-center bg-canvas px-4 py-6 font-sans text-fg antialiased sm:px-8 lg:px-12 lg:py-10"
+      style={{ "--brand-primary": branding.primary_color, "--brand-accent": branding.accent_color } as CSSProperties}>
       <div className="grid w-full max-w-[1420px] animate-page-in overflow-hidden border border-line bg-card lg:h-[min(760px,calc(100dvh-80px))] lg:grid-cols-[minmax(440px,.8fr)_minmax(0,1.2fr)] 3xl:max-w-[1640px] 3xl:grid-cols-[minmax(480px,.75fr)_minmax(0,1.4fr)] 4xl:h-[min(900px,calc(100dvh-80px))] 4xl:max-w-[1920px] 4xl:grid-cols-[minmax(520px,.7fr)_minmax(0,1.5fr)]">
         {/* Form panel: first on desktop; below the notice on phones so the notice is read before signing in. */}
         <section className="order-2 flex flex-col justify-center-safe p-6 sm:p-10 lg:order-1 lg:overflow-y-auto lg:px-12 xl:px-16">
           <div className="mb-10 flex items-center gap-3">
-            <span className="grid size-10 shrink-0 place-items-center border border-accent-cyan/40 text-accent-cyan">
-              <MapIcon className="size-5" strokeWidth={1.7} aria-hidden />
+            <span className="grid size-10 shrink-0 place-items-center overflow-hidden border"
+              style={{ borderColor: `${branding.accent_color}80`, backgroundColor: branding.primary_color, color: "#ffffff" }}>
+              <BrandMark branding={branding} className={branding.logo_data_url ? "max-h-8 max-w-8 object-contain" : "size-5"} />
             </span>
             <span className="leading-tight">
-              <strong className="block text-xs tracking-[.1em]">NOC INTELLIGENCE</strong>
-              <span className="text-[10px] tracking-[.13em] text-fg-muted">FUSION CENTER</span>
+              <strong className="block text-xs tracking-[.05em]">{branding.organization_name}</strong>
+              <span className="text-[10px] tracking-[.08em] text-fg-muted">{branding.application_name}</span>
             </span>
           </div>
           {children}

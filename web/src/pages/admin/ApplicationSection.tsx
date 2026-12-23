@@ -12,6 +12,7 @@ import api, { getApiErrorMessage } from "../../utils/api";
 import { hasActionPermission, type PermissionUser } from "../../utils/permissions";
 import { toast } from "../../utils/toast";
 import { csvSafe, downloadCsv, parseCsvRecords } from "../../utils/csv";
+import { BrandingPanel } from "./BrandingPanel";
 import { NotificationSettingsPanel } from "./NotificationSettingsPanel";
 
 type ApplicationSettings = {
@@ -124,6 +125,7 @@ export function ApplicationSection({ user }: { user: PermissionUser | null }) {
         <Notice>View-only. Editing requires the Manage Application Settings, Adjust Risk Scoring Overrides, or Manage Scheduler Settings action.</Notice>
       )}
       {canManageApp && <DefaultsPanel />}
+      {canManageApp && <BrandingPanel />}
       {canManageApp && <NotificationSettingsPanel />}
       {canAdjustRisk && <RiskPanel />}
       {canManageScheduler && <SchedulerPanel />}

@@ -385,8 +385,9 @@ A user's effective access is the union across their `user_roles`. Written by [`S
 | `fiber_network_database_config_json` | Text | YES | NULL | — | SQL Server hostname/IP/instance/optional catalog and SQL username; never includes the password |
 | `fiber_network_database_password` | Text | YES | NULL | — | Write-only SQL password for the configured read-only login; stored like existing API keys (not field-encrypted), never returned or logged |
 | `fiber_network_database_tables_json` | Text | YES | NULL | — | Point/cable schema/table names, mapped ICM columns, geometry/topology roles, and optional selected fields |
-| `updated_at_utc` | DateTime | YES | NULL | — | Last Fiber Network Database or legacy GIS settings update time |
-| `updated_by` | String | YES | NULL | — | Username that last changed Fiber Network Database or legacy GIS settings |
+| `updated_at_utc` | DateTime | YES | NULL | — | Last Fiber Network Database, legacy GIS, or application-branding settings update time |
+| `updated_by` | String | YES | NULL | — | Username that last changed Fiber Network Database, legacy GIS, or application-branding settings |
+| `branding_settings_json` | Text | YES | NULL | — | JSON for organization/application branding, curated icons/labels/colors, and PDF cover/footer; optional PNG/JPEG/WebP logo data URL is limited to 512 KiB decoded bytes |
 
 > **Application convention:** Bootstrap inserts one `SystemConfig` row when the table is empty and application code normally reads the first row. The schema does not enforce singleton cardinality.
 

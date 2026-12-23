@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using NocIfc.Application.Abstractions.Dashboard;
+using NocIfc.Application.Features.Reporting;
 using NocIfc.Domain.Dashboard;
 using NocIfc.Domain.Identity;
 
@@ -85,14 +86,14 @@ public sealed class DashboardQueries(IOperationalDashboardStore dashboard)
         }
 
         var values = new Dictionary<string, object?>(StringComparer.Ordinal);
-        Add("tab.dashboards.operational", "rolling_summary", snapshot.RollingSummary);
+        Add("tab.dashboards.operational", "rolling_summary", ReportTextSanitizer.StripEmojiIfPresent(snapshot.RollingSummary));
         Add("tab.dashboards.operational", "rolling_summary_time", FormatDate(snapshot.RollingSummaryTime));
-        Add("tab.dashboards.global-risk", "global_brief", snapshot.GlobalBrief);
+        Add("tab.dashboards.global-risk", "global_brief", ReportTextSanitizer.StripEmojiIfPresent(snapshot.GlobalBrief));
         Add("tab.dashboards.global-risk", "global_brief_time", FormatDate(snapshot.GlobalBriefTime));
         var internalBrief = IsInternalRiskBriefFailureNotice(snapshot.InternalBrief) ? null : snapshot.InternalBrief;
-        Add("tab.dashboards.internal-risk", "internal_brief", internalBrief);
+        Add("tab.dashboards.internal-risk", "internal_brief", ReportTextSanitizer.StripEmojiIfPresent(internalBrief));
         Add("tab.dashboards.internal-risk", "internal_brief_time", FormatDate(snapshot.InternalBriefTime));
-        Add("tab.dashboards.unified-brief", "unified_brief", snapshot.UnifiedBrief);
+        Add("tab.dashboards.unified-brief", "unified_brief", ReportTextSanitizer.StripEmojiIfPresent(snapshot.UnifiedBrief));
         Add("tab.dashboards.unified-brief", "unified_brief_time", FormatDate(snapshot.UnifiedBriefTime));
         return values;
 

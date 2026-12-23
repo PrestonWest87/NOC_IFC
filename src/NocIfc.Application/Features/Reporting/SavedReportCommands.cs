@@ -5,14 +5,22 @@ namespace NocIfc.Application.Features.Reporting;
 
 public sealed class SavedReportCommands(ISavedReportStore reports)
 {
-    public Task<IReadOnlyList<SavedReportEntry>> GetAllAsync(CancellationToken cancellationToken) =>
-        reports.GetAllAsync(cancellationToken);
+    public async Task<IReadOnlyList<SavedReportEntry>> GetAllAsync(CancellationToken cancellationToken)
+    {
+        var stored = await reports.GetAllAsync(cancellationToken);
+        return stored.Select(report => report with
+        {
+            Title = ReportTextSanitizer.StripEmojiIfPresent(report.Title),
+            Content = ReportTextSanitizer.StripEmojiIfPresent(report.Content),
+        }).ToArray();
+    }
 
     public Task SaveAsync(string? title, string? author, string? content, CancellationToken cancellationToken)
     {
         title ??= "Untitled Report";
         author ??= "Unknown";
-        content ??= "";
+        title = ReportTextSanitizer.StripEmoji(title);
+        content = ReportTextSanitizer.StripEmoji(content);
         if (title.Length > 200 || author.Length > 120 || content.Length > 200_000)
         {
             throw new ArgumentException("Saved report fields exceed their maximum length.");

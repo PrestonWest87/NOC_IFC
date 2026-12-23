@@ -1,4 +1,4 @@
-import { useDeferredValue, useMemo, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
+import { useDeferredValue, useMemo, useState, type CSSProperties, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { createPortal } from "react-dom";
 import { useMutation } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, FileDown, Search, Send, Sparkles, X } from "lucide-react";
@@ -14,6 +14,9 @@ import { chicagoDateString } from "../../utils/timezone";
 import { cx } from "../../utils/cx";
 import api, { getApiErrorMessage } from "../../utils/api";
 import { toast } from "../../utils/toast";
+import { BrandMark } from "../../components/BrandMark";
+import { DEFAULT_BRANDING, useBranding } from "../../utils/branding";
+import { stripReportEmojis } from "../../utils/reportText";
 import { formatDt, hazardText, priorityTier, type AffectedSite } from "./geo";
 import type { RegionalData } from "./useRegionalData";
 import { AI_OFF, EMAIL_OFF, useIntegrations } from "../../hooks/useSystemStatus";
@@ -1045,6 +1048,7 @@ function HazardBriefPrintDocument({
   briefing: string;
   forecastContext: HazardForecastContext | null;
 }) {
+  const branding = useBranding().data ?? DEFAULT_BRANDING;
   const priorityRows = [...rows].sort(compareBriefPriority).slice(0, BRIEF_INTERSECTION_LIMIT);
   const forecastSites = buildForecastBriefSites(forecastContext);
   const p1Sites = uniqueSiteCount(rows.filter(row => priorityTier(row.Priority) === 1));
@@ -1054,17 +1058,23 @@ function HazardBriefPrintDocument({
   const forecastMetrics = forecastContext?.metrics;
   const trackedSites = sites.length;
   const siteTypeScope = selectedSiteTypes.length ? selectedSiteTypes.join(", ") : "All authorized site types";
+  const printStyle = {
+    "--report-primary": branding.primary_color,
+    "--report-accent": branding.accent_color,
+  } as CSSProperties;
 
   return createPortal(
-    <article className="regional-brief-print">
+    <article className="regional-brief-print" style={printStyle}>
       <header className="hazard-print-cover">
         <div className="hazard-print-brand">
-          <span className="hazard-print-mark" aria-hidden="true">IFC</span>
-          <div><strong>NOC Intelligence Fusion Center</strong><span>Regional Operations</span></div>
-          <span className="hazard-print-classification">OPERATIONAL BRIEF</span>
+          <span className="hazard-print-mark" aria-hidden="true">
+            <BrandMark branding={branding} className={branding.logo_data_url ? "max-h-8 max-w-8 object-contain" : "size-5"} />
+          </span>
+          <div><strong>{branding.organization_name}</strong><span>{branding.department_names.situational_awareness}</span></div>
+          {branding.pdf_classification_label && <span className="hazard-print-classification">{branding.pdf_classification_label}</span>}
         </div>
         <div className="hazard-print-title">
-          <p>REGIONAL GRID · WEATHER & HAZARD INTELLIGENCE</p>
+          <p>{branding.module_labels.regional_grid} · WEATHER & HAZARD INTELLIGENCE</p>
           <h1>Hazard &amp; Forecast Executive Brief</h1>
           <span>Current site exposure and selected-day forecast outlook</span>
         </div>
@@ -1090,7 +1100,7 @@ function HazardBriefPrintDocument({
 
       <section className="hazard-print-section hazard-print-narrative">
         <div className="hazard-print-section-heading"><span>01</span><h2>Executive assessment</h2></div>
-        <div className="hazard-print-markdown"><MarkdownContent content={briefing} /></div>
+        <div className="hazard-print-markdown"><MarkdownContent content={stripReportEmojis(briefing)} /></div>
       </section>
 
       <section className="hazard-print-section">
@@ -1239,7 +1249,8 @@ function HazardBriefPrintDocument({
       <footer className="hazard-print-footer">
         <strong>Interpretation &amp; limitations</strong>
         <p>Point-in-polygon matches are situational awareness, not proof of facility impact. NWS precipitation probabilities are not probabilities of damage. SPC Day 1–2 significant-event hatching indicates at least a 10% probability within 25 miles for specified significant events; Day 3 is a combined product. Missing or unavailable feed data must not be interpreted as zero risk.</p>
-        <span>Prepared from Regional Grid data · {generatedAt} · NOC Intelligence Fusion Center</span>
+        <span>Prepared from {branding.module_labels.regional_grid} data · {generatedAt} · {branding.organization_name}</span>
+        {branding.pdf_footer && <span>{branding.pdf_footer}</span>}
       </footer>
     </article>,
     document.body,

@@ -115,6 +115,7 @@ public sealed class DailyFusionCommands(
             report = $"#  NOC Daily Fusion Report: {dateLabel}\n\n##  Cyber\n{cyberSummary}\n\n##  KEVs\n{cveSummary}\n\n##  Infrastructure\n{hazardSummary}\n\n##  Cloud\n{cloudSummary}";
         }
 
+        report = ReportTextSanitizer.StripEmoji(report);
         await briefings.SaveAsync(reportDateLocal, report, DateTime.UtcNow, cancellationToken);
         return new DailyFusionGenerationResult(true, reportDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), report, null);
     }

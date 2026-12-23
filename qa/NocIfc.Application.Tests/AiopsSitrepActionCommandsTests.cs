@@ -25,7 +25,7 @@ public sealed class AiopsSitrepActionCommandsTests
             RollingInputs = new AiopsRollingBriefInputs(["router outage"], [], []),
         };
         var llm = new StubLlmClient(
-            new LlmChatCompletionResult(true, "Two paragraph summary.", null),
+            new LlmChatCompletionResult(true, "Two 🚨paragraph summary.", null),
             new LlmChatCompletionResult(false, null, "endpoint unavailable"));
         var commands = Commands(store, llm, ActiveAiSettings());
 

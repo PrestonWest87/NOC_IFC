@@ -16,6 +16,7 @@ public sealed class ReportingBroadcastCommands(IEmailSender emailSender)
         string recipients,
         CancellationToken cancellationToken)
     {
+        content = ReportTextSanitizer.StripEmoji(content);
         if (reportDate.Length > 50 || content.Length > 200_000 || recipients.Length > 2_000)
         {
             throw new ArgumentException("Daily Fusion email fields exceed their maximum length.");
@@ -40,6 +41,8 @@ public sealed class ReportingBroadcastCommands(IEmailSender emailSender)
         CancellationToken cancellationToken)
     {
         title ??= "NOC Custom Intel Report";
+        title = ReportTextSanitizer.StripEmoji(title);
+        content = ReportTextSanitizer.StripEmoji(content);
         if (title.Length > 200 || content.Length > 200_000 || recipients.Length > 2_000)
         {
             throw new ArgumentException("Custom report email fields exceed their maximum length.");
@@ -89,6 +92,7 @@ public sealed class ReportingBroadcastCommands(IEmailSender emailSender)
 
     internal static string RenderMarkdown(string markdown)
     {
+        markdown = ReportTextSanitizer.StripEmoji(markdown);
         var output = new StringBuilder();
         var inList = false;
         foreach (var line in markdown.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n'))

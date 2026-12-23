@@ -4,6 +4,7 @@ using NocIfc.Application.Abstractions.Dashboard;
 using NocIfc.Application.Abstractions.Llm;
 using NocIfc.Application.Abstractions.Settings;
 using NocIfc.Application.Features.Settings;
+using NocIfc.Application.Features.Reporting;
 using NocIfc.Application.Features.Threat;
 using NocIfc.Domain.Dashboard;
 
@@ -174,6 +175,7 @@ public sealed class UnifiedBriefGenerationCommands(
             ---
             {final.Trim()}
             """;
+        brief = ReportTextSanitizer.StripEmoji(brief);
         if (!await dashboardStore.SaveUnifiedBriefAsync(brief, DateTime.UtcNow, cancellationToken))
         {
             return Fail("Unified brief could not be saved.");

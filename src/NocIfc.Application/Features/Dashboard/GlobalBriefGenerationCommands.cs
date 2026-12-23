@@ -6,6 +6,7 @@ using NocIfc.Application.Abstractions.Llm;
 using NocIfc.Application.Abstractions.Settings;
 using NocIfc.Application.Abstractions.Threat;
 using NocIfc.Application.Features.Settings;
+using NocIfc.Application.Features.Reporting;
 using NocIfc.Application.Features.Threat;
 using NocIfc.Domain.Dashboard;
 using NocIfc.Domain.Threat;
@@ -207,6 +208,7 @@ public sealed class GlobalBriefGenerationCommands(
         Action<BriefGenerationProgress> reportProgress,
         CancellationToken cancellationToken)
     {
+        report = ReportTextSanitizer.StripEmoji(report);
         if (!await dashboardStore.SaveGlobalBriefAsync(report, DateTime.UtcNow, cancellationToken))
         {
             reportProgress(new BriefGenerationProgress("error", "Global brief could not be saved.", 0, 0, 0, "Global brief could not be saved."));

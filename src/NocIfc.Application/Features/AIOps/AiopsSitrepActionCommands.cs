@@ -5,6 +5,7 @@ using NocIfc.Application.Abstractions.Llm;
 using NocIfc.Application.Abstractions.Settings;
 using NocIfc.Application.Abstractions.Threat;
 using NocIfc.Application.Features.Identity;
+using NocIfc.Application.Features.Reporting;
 using NocIfc.Application.Features.Settings;
 using NocIfc.Domain.AIOps;
 using NocIfc.Domain.Identity;
@@ -79,14 +80,15 @@ public sealed class AiopsSitrepActionCommands(
             [new LlmChatMessage("system", RollingSummarySystemPrompt), new LlmChatMessage("user", context)],
             0.2,
             cancellationToken);
-        if (string.IsNullOrWhiteSpace(response)
-            || response.Contains("[WARN]", StringComparison.Ordinal)
-            || response.Contains("Generation failed", StringComparison.Ordinal))
+        var cleanResponse = ReportTextSanitizer.StripEmoji(response).Trim();
+        if (string.IsNullOrWhiteSpace(cleanResponse)
+            || cleanResponse.Contains("[WARN]", StringComparison.Ordinal)
+            || cleanResponse.Contains("Generation failed", StringComparison.Ordinal))
         {
-            return new AiopsSitrepActionResult(false, response ?? "Generation failed.");
+            return new AiopsSitrepActionResult(false, cleanResponse.Length == 0 ? "Generation failed." : cleanResponse);
         }
-        await data.SaveRollingSummaryAsync(response.Trim(), DateTime.UtcNow, cancellationToken);
-        return new AiopsSitrepActionResult(true, response.Trim());
+        await data.SaveRollingSummaryAsync(cleanResponse, DateTime.UtcNow, cancellationToken);
+        return new AiopsSitrepActionResult(true, cleanResponse);
     }
 
     public async Task<AiopsSitrepActionResult> GenerateScoringRationaleAsync(

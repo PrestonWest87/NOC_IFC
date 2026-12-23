@@ -35,8 +35,8 @@ public sealed class DashboardQueriesTests
 
         var admin = await queries.GetBriefsAsync(
             TestIdentity.User(1, "admin", "admin", [], [], []), CancellationToken.None);
-        Assert.Equal("global", admin["global_brief"]);
-        Assert.Equal("unified", admin["unified_brief"]);
+        Assert.Equal("global ", admin["global_brief"]);
+        Assert.Equal("unified ", admin["unified_brief"]);
     }
 
     [Fact]
@@ -91,9 +91,9 @@ public sealed class DashboardQueriesTests
         public Task<DashboardBriefSnapshot?> GetBriefsAsync(CancellationToken cancellationToken) =>
             Task.FromResult<DashboardBriefSnapshot?>(new DashboardBriefSnapshot(
                 "shift summary", DateTime.UtcNow,
-                "global", DateTime.UtcNow,
+                "global 🚨", DateTime.UtcNow,
                 "AI failed to process batch.", DateTime.UtcNow,
-                "unified", DateTime.UtcNow));
+                "unified 🚨", DateTime.UtcNow));
 
         public Task<bool> SaveUnifiedBriefAsync(string content, DateTime savedAtUtc, CancellationToken cancellationToken) =>
             Task.FromResult(true);

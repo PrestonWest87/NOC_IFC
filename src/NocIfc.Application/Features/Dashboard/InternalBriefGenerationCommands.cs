@@ -4,6 +4,7 @@ using NocIfc.Application.Abstractions.Llm;
 using NocIfc.Application.Abstractions.Settings;
 using NocIfc.Application.Abstractions.Threat;
 using NocIfc.Application.Features.Settings;
+using NocIfc.Application.Features.Reporting;
 using NocIfc.Application.Features.Threat;
 using NocIfc.Domain.Dashboard;
 using NocIfc.Domain.Threat;
@@ -240,7 +241,7 @@ public sealed class InternalBriefGenerationCommands(
         {
             return Fail("Internal brief output included CIS scoring diagnostics; no report was saved.");
         }
-        var brief = final.Trim();
+        var brief = ReportTextSanitizer.StripEmoji(final.Trim());
         if (!await dashboardStore.SaveInternalBriefAsync(brief, DateTime.UtcNow, cancellationToken))
         {
             return Fail("Internal brief could not be saved.");

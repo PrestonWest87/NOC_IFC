@@ -185,7 +185,8 @@ public sealed class CustomReportCommands(
         var zoneName = now.Offset == TimeSpan.FromHours(-5) ? "CDT" : "CST";
         var date = $"{now.ToString("dddd, MMMM dd, yyyy 'at' hh:mm tt", CultureInfo.InvariantCulture)} {zoneName}";
         var reportTarget = hasTarget ? target : string.Join(", ", articleIds);
-        var content = $"# 📋 NOC Custom Intel Report\n**Target:** {reportTarget}\n**Date:** {date}\n**Analyst:** {analyst}\n\n---\n\n{report}";
+        var content = $"# NOC Custom Intel Report\n**Target:** {reportTarget}\n**Date:** {date}\n**Analyst:** {analyst}\n\n---\n\n{report}";
+        content = ReportTextSanitizer.StripEmoji(content);
         reportProgress(new CustomReportProgress("complete", "Report generation complete.", 100));
         return new CustomReportGenerationResult(true, content, null);
     }

@@ -4,6 +4,7 @@ using System.Text.Json;
 using NocIfc.Application.Abstractions.Llm;
 using NocIfc.Application.Abstractions.Settings;
 using NocIfc.Application.Features.Settings;
+using NocIfc.Application.Features.Reporting;
 
 namespace NocIfc.Application.Features.Regional;
 
@@ -600,13 +601,14 @@ public sealed class ExecutiveWeatherBriefCommands(
         if (IsOutputTokenLimitFinishReason(completion.FinishReason)
             && !string.IsNullOrWhiteSpace(completion.Content))
         {
-            return "> **Partial brief:** The model reached its output-token limit; the text below may be incomplete.\n\n"
-                + completion.Content.Trim();
+            return ReportTextSanitizer.StripEmoji(
+                "> **Partial brief:** The model reached its output-token limit; the text below may be incomplete.\n\n"
+                + completion.Content.Trim());
         }
 
         if (completion.Success && !string.IsNullOrWhiteSpace(completion.Content))
         {
-            return completion.Content.Trim();
+            return ReportTextSanitizer.StripEmoji(completion.Content.Trim());
         }
 
         return $"[WARN] **AI REQUEST ERROR:** {completion.Error ?? "The model endpoint returned an empty response."}";

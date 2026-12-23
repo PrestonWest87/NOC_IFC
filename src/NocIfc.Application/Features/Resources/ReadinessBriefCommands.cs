@@ -2,6 +2,7 @@ using NocIfc.Application.Abstractions.Llm;
 using NocIfc.Application.Abstractions.Resources;
 using NocIfc.Application.Abstractions.Settings;
 using NocIfc.Application.Features.Dashboard;
+using NocIfc.Application.Features.Reporting;
 using NocIfc.Domain.Resources;
 
 namespace NocIfc.Application.Features.Resources;
@@ -69,7 +70,7 @@ public sealed class ReadinessBriefCommands(IResourceStore store, IAiSmtpSettings
         var completion = await llm.CompleteAsync(settings,
             [new LlmChatMessage("system", SystemPrompt), new LlmChatMessage("user", readiness.Facts)],
             0.3, maxTokens, TimeSpan.FromSeconds(300), cancellationToken);
-        var brief = completion.Content?.Trim();
+        var brief = ReportTextSanitizer.StripEmoji(completion.Content?.Trim());
         if (!completion.Success || string.IsNullOrWhiteSpace(brief))
         {
             return Fail($"Readiness brief generation failed; the previous brief was kept. {completion.Error ?? "The model returned an empty response."}");
@@ -87,5 +88,9 @@ public sealed class ReadinessBriefCommands(IResourceStore store, IAiSmtpSettings
             reportProgress(new BriefGenerationProgress(stage, message, 0, 0, percent, error));
     }
 
-    public Task<ReadinessBrief> GetLatestAsync(CancellationToken cancellationToken) => store.GetReadinessBriefAsync(cancellationToken);
+    public async Task<ReadinessBrief> GetLatestAsync(CancellationToken cancellationToken)
+    {
+        var brief = await store.GetReadinessBriefAsync(cancellationToken);
+        return brief with { Content = ReportTextSanitizer.StripEmojiIfPresent(brief.Content) };
+    }
 }

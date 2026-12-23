@@ -1,3 +1,4 @@
+using NocIfc.Application.Abstractions.FiberIncidents;
 using NocIfc.Application.Features.FiberIncidents;
 using NocIfc.Domain.FiberIncidents;
 using Xunit;
@@ -33,6 +34,17 @@ public sealed class FiberIncidentBriefFactsTests
         Assert.DoesNotContain("span-2", facts);
     }
 
+    [Fact]
+    public async Task GetBriefStripsEmojiFromPreviouslySavedContent()
+    {
+        var saved = new FiberIncidentBrief("Legacy🚨 brief", Started);
+        var commands = new FiberIncidentBriefCommands(null!, new BriefStore(saved), null!, null!);
+
+        var result = await commands.GetAsync(7, CancellationToken.None);
+
+        Assert.Equal("Legacy brief", result?.Content);
+    }
+
     private static FiberIncidentDetail Detail(params IncidentSection[] sections)
     {
         var route = new IncidentRouteSnapshot(1, 7, "INITIAL", "SPL-1", "SPL-2", "READY", Started, "rev-1", null, null, null);
@@ -47,4 +59,13 @@ public sealed class FiberIncidentBriefFactsTests
 
     private static IncidentSection Section(int id, double? meters, string state) =>
         new(id, 7, $"span-{id}", $"Span {id}", "A", "B", "{}", meters, state, null, null, null);
+
+    private sealed class BriefStore(FiberIncidentBrief? brief) : IFiberIncidentBriefStore
+    {
+        public Task<FiberIncidentBrief?> GetBriefAsync(int incidentId, CancellationToken cancellationToken) =>
+            Task.FromResult(brief);
+
+        public Task SaveBriefAsync(int incidentId, string content, DateTime generatedAtUtc, CancellationToken cancellationToken) =>
+            Task.CompletedTask;
+    }
 }

@@ -12,4 +12,4 @@ Target, lookback (1–30 days), article IDs (at most 100 positive IDs), objectiv
 
 ## Output and failure behavior
 
-Provider-specific settings and API keys are loaded from the saved profile; calls use bounded token/timeout settings. Empty/warning/no-threat-noise output is rejected. Successful output receives Central-time metadata and progress stages; this command returns content but does not persist it. The API state holder owns progress/result lifetime.
+Provider-specific settings and API keys are loaded from the saved profile; calls use bounded token/timeout settings. Empty/warning/no-threat-noise output is rejected. Successful output is emoji-stripped before it receives Central-time metadata and progress stages; this command returns content but does not persist it. The API state holder owns progress/result lifetime.

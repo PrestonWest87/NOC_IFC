@@ -63,7 +63,7 @@ public sealed class OperationalEmailSendCommandsTests
     {
         var store = new TestEmailStore([]);
         var sender = new TestOperationalEmailSender(_ => new EmailSendResult(true, "sent"));
-        var command = CreateCommand(store, sender, "Latest dashboard shift handoff");
+        var command = CreateCommand(store, sender, "Latest🚨 dashboard shift handoff");
         var attachment = Convert.ToBase64String([1, 2, 3]);
         var input = new OperationalEmailSendInput(
             "morning_report", "ops@example.com", null, null, null, null, new Dictionary<string, string>(),

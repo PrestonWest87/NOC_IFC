@@ -1,5 +1,9 @@
 import { createPortal } from "react-dom";
+import type { CSSProperties } from "react";
 import { MarkdownContent } from "../../components/MarkdownContent";
+import { BrandMark } from "../../components/BrandMark";
+import { DEFAULT_BRANDING, useBranding } from "../../utils/branding";
+import { stripReportEmojis } from "../../utils/reportText";
 import { formatDt, p1SiteCount } from "./geo";
 import { ForecastPrintCharts } from "./ForecastPrintCharts";
 import type { ExecutiveForecastReportSnapshot, HazardForecastContext } from "./ForecastOutlook";
@@ -12,6 +16,7 @@ export function ExecutiveBriefPrintDocument({ data, briefing, forecastReport }: 
   briefing: string;
   forecastReport: ExecutiveForecastReportSnapshot | null;
 }) {
+  const branding = useBranding().data ?? DEFAULT_BRANDING;
   const analytics = asRecord(data.analytics) ?? {};
   const forecast = forecastReport?.context ?? null;
   const nwsDistribution = distributionItems(analytics.nws_distribution, ["NWS Alert", "nws_alert", "label", "name"]);
@@ -25,14 +30,20 @@ export function ExecutiveBriefPrintDocument({ data, briefing, forecastReport }: 
   const highestRisk = String(analytics.highest_risk || "None");
   const generatedAt = formatDt(new Date().toISOString());
   const forecastSites = forecast ? selectedDaySites(forecast) : [];
+  const printStyle = {
+    "--report-primary": branding.primary_color,
+    "--report-accent": branding.accent_color,
+  } as CSSProperties;
 
   return createPortal(
-    <article className="regional-brief-print" aria-label="Executive weather briefing print report">
+    <article className="regional-brief-print" style={printStyle} aria-label="Executive weather briefing print report">
       <header className="hazard-print-cover">
         <div className="hazard-print-brand">
-          <span className="hazard-print-mark" aria-hidden="true">IFC</span>
-          <div><strong>NOC Intelligence Fusion Center</strong><span>Regional Operations</span></div>
-          <span className="hazard-print-classification">EXECUTIVE REPORT</span>
+          <span className="hazard-print-mark" aria-hidden="true">
+            <BrandMark branding={branding} className={branding.logo_data_url ? "max-h-8 max-w-8 object-contain" : "size-5"} />
+          </span>
+          <div><strong>{branding.organization_name}</strong><span>{branding.department_names.situational_awareness}</span></div>
+          {branding.pdf_classification_label && <span className="hazard-print-classification">{branding.pdf_classification_label}</span>}
         </div>
         <div className="hazard-print-title">
           <p>REGIONAL GRID · EXECUTIVE WEATHER</p>
@@ -61,7 +72,7 @@ export function ExecutiveBriefPrintDocument({ data, briefing, forecastReport }: 
 
       <section className="hazard-print-section hazard-print-narrative">
         <div className="hazard-print-section-heading"><span>01</span><h2>AI executive weather briefing</h2></div>
-        <div className="hazard-print-markdown"><MarkdownContent content={briefing} /></div>
+        <div className="hazard-print-markdown"><MarkdownContent content={stripReportEmojis(briefing)} /></div>
       </section>
 
       <section className="hazard-print-section">
@@ -131,7 +142,8 @@ export function ExecutiveBriefPrintDocument({ data, briefing, forecastReport }: 
         <strong>Interpretation and data limits</strong>
         <p>NWS point forecasts describe expected weather conditions and do not establish active alerts, facility impacts, outages, or damage.</p>
         <p>SPC outlook probabilities and geometry matches are situational awareness, not facility-specific probabilities. Missing or stale source data is not a zero-risk finding.</p>
-        <span>Prepared from the Regional Grid data and generated briefs available in this session.</span>
+        <span>Prepared from the {branding.module_labels.regional_grid} data and generated briefs available in this session.</span>
+        {branding.pdf_footer && <span>{branding.pdf_footer}</span>}
       </footer>
     </article>,
     document.body,

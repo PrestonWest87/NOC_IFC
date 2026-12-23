@@ -214,6 +214,12 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "column users.favorites type=TEXT notnull=0 default=null pk=0",
     ];
 
+    // AddBrandingSettings: administrator-configured app/report names, icons, colors, and PDF marks.
+    private static readonly string[] BrandingSettingsLines =
+    [
+        "column system_config.branding_settings_json type=TEXT notnull=0 default=null pk=0",
+    ];
+
     // AddArticleScoringAndSourceSync: explicit article assessment, neutral feed tier, and source poll state.
     private static readonly string[] ArticleScoringLines =
     [
@@ -582,6 +588,7 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         .Concat(ArticleScoringLines)
         .Concat(CloudMaintenanceLines)
         .Concat(GisLinkSettingsLines)
+        .Concat(BrandingSettingsLines)
         .Concat(FiberIncidentCoreLines)
         .Concat(FiberIncidentCommunicationLines)
         .Concat(FiberIncidentArtifactLines)

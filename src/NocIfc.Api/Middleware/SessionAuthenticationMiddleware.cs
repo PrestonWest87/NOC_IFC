@@ -22,6 +22,11 @@ public sealed class SessionAuthenticationMiddleware(
         "/api/v1/restore-status/active",
     };
 
+    private static readonly HashSet<string> PublicGetRoutes = new(StringComparer.Ordinal)
+    {
+        "/api/v1/system/branding",
+    };
+
     public async Task InvokeAsync(
         HttpContext context,
         IUserSessionResolver sessions,
@@ -52,7 +57,8 @@ public sealed class SessionAuthenticationMiddleware(
         {
             if (HttpMethods.IsOptions(context.Request.Method)
                 || !apiPath
-                || PublicRoutes.Contains(path))
+                || PublicRoutes.Contains(path)
+                || HttpMethods.IsGet(context.Request.Method) && PublicGetRoutes.Contains(path))
             {
                 await next(context);
                 return;

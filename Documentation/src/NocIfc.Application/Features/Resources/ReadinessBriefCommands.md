@@ -10,7 +10,7 @@ Generates the Resource Allocation readiness brief. It reads equipment, equipment
 
 - Progress stages: `gathering`, `synthesizing`, `complete`, or `error` (the shared `BriefGenerationProgress`).
 - Fails without calling the LLM when AI is disabled or there is nothing to count (both the Deployable and Site totals are zero).
-- A failed or empty completion returns an error and keeps the previous brief; only a successful brief is saved, with the current UTC time.
-- `GetLatestAsync` returns the saved brief.
+- A failed or empty completion returns an error and keeps the previous brief; only a successful brief is emoji-stripped and saved, with the current UTC time.
+- `GetLatestAsync` returns the saved brief with legacy content emoji-stripped on read, without rewriting the persisted value.
 
 Started from [`ResourcesController`](../../../NocIfc.Api/Controllers/ResourcesController.md) through `DashboardBriefGenerationState`. There is no schedule and no email; generation is on demand.

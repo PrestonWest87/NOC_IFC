@@ -4,6 +4,7 @@ using NocIfc.Application.Abstractions.Email;
 using NocIfc.Application.Abstractions.OperationalEmail;
 using NocIfc.Application.Abstractions.Settings;
 using NocIfc.Application.Features.Identity;
+using NocIfc.Application.Features.Reporting;
 using NocIfc.Application.Features.Settings;
 
 namespace NocIfc.Application.Features.OperationalEmail;
@@ -55,7 +56,7 @@ public sealed class OperationalEmailQueueProcessor(
 
         if (OperationalEmailTemplateCatalog.Find(email.TemplateKey)?.LiveSource == "global_shift_analysis")
         {
-            var latest = (await dashboard.GetBriefsAsync(cancellationToken))?.RollingSummary ?? "";
+            var latest = ReportTextSanitizer.StripEmoji((await dashboard.GetBriefsAsync(cancellationToken))?.RollingSummary);
             fields["shift_analysis"] = latest;
             body = OperationalEmailSendCommands.AppendSignature(latest, email.SignatureContent)
                 .Replace("\r\n", "\n").Replace('\r', '\n');

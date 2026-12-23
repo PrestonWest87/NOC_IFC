@@ -18,7 +18,7 @@ public sealed class CustomReportCommandsTests
         var articleStore = new StubArticleStore { Articles = [article] };
         var huntingStore = new StubHuntingStore();
         var settingsStore = new StubSettingsStore(ActiveSettings() with { LlmProvider = "ollama_native" });
-        var llm = new StubLlm("Evidence digest", "## Executive Assessment\nOperational risk is elevated.");
+        var llm = new StubLlm("Evidence digest", "## Executive Assessment\nOperational risk is elevated🚨.");
         var command = new CustomReportCommands(
             new ThreatArticleQueries(articleStore),
             new ThreatHuntingQueries(huntingStore),
@@ -32,7 +32,9 @@ public sealed class CustomReportCommandsTests
             CancellationToken.None);
 
         Assert.True(result.Success);
-        Assert.Contains("# 📋 NOC Custom Intel Report", result.Content);
+        Assert.Contains("# NOC Custom Intel Report", result.Content);
+        Assert.DoesNotContain("📋", result.Content);
+        Assert.DoesNotContain("🚨", result.Content);
         Assert.Contains("**Target:** APT29", result.Content);
         Assert.Contains("**Analyst:** Analyst One", result.Content);
         Assert.Matches(@"\*\*Date:\*\* .* (CST|CDT)", result.Content);

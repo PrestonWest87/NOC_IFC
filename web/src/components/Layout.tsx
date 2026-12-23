@@ -1,7 +1,7 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { Menu as HMenu, MenuButton, MenuItem, MenuItems } from "@headlessui/react";
-import { ChevronDown, Eye, GripVertical, LogOut, Map as MapIcon, Menu, PanelLeftClose, PanelLeftOpen, Star, UserRound, X } from "lucide-react";
+import { ChevronDown, Eye, GripVertical, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Star, UserRound, X } from "lucide-react";
 import { useAuth } from "../utils/AuthContext";
 import { hasActionPermission, hasPagePermission } from "../utils/permissions";
 import { ACCOUNT_PATH, NAV_GROUPS, PAGE_PERMISSION_MAP, PAGE_ROUTES, ROUTE_TITLES, type PageRoute } from "../utils/routeConfig";
@@ -19,6 +19,8 @@ import { CoreServicesWidget } from "./widgets/CoreServicesWidget";
 import { SystemMarquee } from "./SystemMarquee";
 import { dismissToast, toast } from "../utils/toast";
 import { getShadowRoles, stopShadow } from "../utils/shadow";
+import { DEFAULT_BRANDING, getBrandIcon, useBranding } from "../utils/branding";
+import { BrandMark } from "./BrandMark";
 
 const RECOVERY_PROMPT_STATES = ["missing", "unverified", "pending_approval", "pending_verification"];
 
@@ -72,6 +74,7 @@ function RecoveryEmailReminder({ user }: { user: NonNullable<ReturnType<typeof u
  */
 export function Layout({ children }: { children: ReactNode }) {
   const { user, logout, refreshUser } = useAuth();
+  const branding = useBranding().data ?? DEFAULT_BRANDING;
   const queryClient = useQueryClient();
   const showCloud = hasPagePermission(user, "Threat Telemetry") && hasActionPermission(user, "tab.threat-telemetry.cloud");
   const { pathname, search } = useLocation();
@@ -86,7 +89,10 @@ export function Layout({ children }: { children: ReactNode }) {
   // Collapsed styling applies only at lg+; the small-screen drawer always shows labels. Collapse is instant (no width
   // animation); labels are hidden and clipped rather than removed so the icons keep their position.
   const hideWhenCollapsed = collapsed ? "lg:pointer-events-none lg:opacity-0" : "";
-  const pageTitle = ROUTE_TITLES[pathname] ?? "Workspace";
+  const currentRoute = PAGE_ROUTES.find(route => route.path === pathname);
+  const pageTitle = currentRoute
+    ? branding.module_labels[currentRoute.brandingKey] || currentRoute.label || currentRoute.page
+    : ROUTE_TITLES[pathname] ?? "Workspace";
   const displayName = user?.full_name || user?.username || "";
   const initials = displayName.split(/\s+/).map(part => part[0]).join("").slice(0, 2).toUpperCase();
   const auditPage = PAGE_PERMISSION_MAP[pathname] ?? (pathname === ACCOUNT_PATH ? "Account settings" : null);
@@ -133,7 +139,15 @@ export function Layout({ children }: { children: ReactNode }) {
 
   const canSee = (route: PageRoute) => hasPagePermission(user, route.page) && (route.visible?.(user) ?? true);
   const groups = NAV_GROUPS
-    .map(group => ({ ...group, routes: group.routes.filter(canSee) }))
+    .map(group => ({
+      ...group,
+      label: branding.department_names[group.brandingKey] || group.label,
+      routes: group.routes.filter(canSee).map(route => ({
+        ...route,
+        label: branding.module_labels[route.brandingKey] || route.label || route.page,
+        icon: getBrandIcon(branding.module_icons[route.brandingKey]),
+      })),
+    }))
     .filter(group => group.routes.length > 0);
 
   // Starred views: the current page plus the tab it shows (tabbed pages publish theirs via useTabParam).
@@ -151,9 +165,11 @@ export function Layout({ children }: { children: ReactNode }) {
   const savedList = (saveFavorites.isPending ? saveFavorites.variables : user?.favorites) ?? [];
   const favorites = savedList.flatMap(favorite => {
     const route = PAGE_ROUTES.find(item => item.path === favorite.path);
-    const icon = favorite.path === ACCOUNT_PATH ? Star : route && canSee(route) ? route.icon : null;
+    const icon = favorite.path === ACCOUNT_PATH ? Star : route && canSee(route) ? getBrandIcon(branding.module_icons[route.brandingKey]) : null;
     if (!icon) return [];
-    const page = ROUTE_TITLES[favorite.path] ?? favorite.path;
+    const page = route
+      ? branding.module_labels[route.brandingKey] || route.label || route.page
+      : ROUTE_TITLES[favorite.path] ?? favorite.path;
     return [{ to: favorite.to, icon, label: favorite.tab ?? page, fullLabel: favorite.tab ? `${page} · ${favorite.tab}` : page }];
   });
   const starred = favorites.some(favorite => favorite.to === currentTo);
@@ -197,7 +213,8 @@ export function Layout({ children }: { children: ReactNode }) {
   );
 
   return (
-    <div className="flex h-dvh bg-canvas font-sans text-fg antialiased">
+    <div className="flex h-dvh bg-canvas font-sans text-fg antialiased"
+      style={{ "--brand-primary": branding.primary_color, "--brand-accent": branding.accent_color } as CSSProperties}>
       <div
         className={`fixed inset-0 z-40 bg-black/50 backdrop-blur-[2px] transition-opacity duration-300 lg:hidden ${navOpen ? "opacity-100" : "pointer-events-none opacity-0"}`}
         onClick={closeNav}
@@ -210,12 +227,13 @@ export function Layout({ children }: { children: ReactNode }) {
         className={`fixed inset-y-0 left-0 z-50 flex w-[min(17rem,85vw)] shrink-0 cursor-default flex-col select-none overflow-x-clip border-r border-line bg-surface px-4 py-5 transition-[translate,visibility] duration-300 ease-snappy lg:static lg:visible lg:translate-x-0 lg:px-2.5 ${collapsed ? "lg:w-16" : "lg:w-58 3xl:w-63 4xl:w-70"} ${navOpen ? "translate-x-0" : "invisible -translate-x-full"}`}
       >
         <div className="flex items-center gap-3 px-2 lg:px-1">
-          <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-accent-cyan/40 text-accent-cyan">
-            <MapIcon className="size-5" strokeWidth={1.7} aria-hidden />
+          <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-lg border"
+            style={{ borderColor: `${branding.accent_color}80`, backgroundColor: branding.primary_color, color: "#ffffff" }}>
+            <BrandMark branding={branding} className={branding.logo_data_url ? "max-h-8 max-w-8 object-contain" : "size-5"} />
           </span>
           <span className={`min-w-0 leading-tight whitespace-nowrap ${hideWhenCollapsed}`}>
-            <strong className="block text-sm font-bold tracking-[.08em]">NOC INTELLIGENCE</strong>
-            <span className="mt-0.5 block text-[10px] tracking-[.13em] text-fg-muted">FUSION CENTER</span>
+            <strong className="block truncate text-sm font-bold tracking-[.04em]">{branding.organization_name}</strong>
+            <span className="mt-0.5 block truncate text-[10px] tracking-[.08em] text-fg-muted">{branding.application_name}</span>
           </span>
           <Button variant="ghost" size="icon-sm" icon={X} onClick={closeNav} aria-label="Close navigation" className="ml-auto lg:hidden" />
         </div>
@@ -297,6 +315,9 @@ export function Layout({ children }: { children: ReactNode }) {
                     className={({ isActive }) => `group flex h-10 items-center gap-3 rounded-md border-l-2 px-3 text-[13px] transition-[color,background-color,border-color] duration-150 ${isActive
                       ? "border-accent-cyan bg-surface-raised font-semibold text-fg"
                       : "border-transparent text-fg-secondary hover:bg-surface-raised hover:text-fg"}`}
+                    style={({ isActive }) => isActive
+                      ? { borderLeftColor: branding.accent_color, backgroundColor: `${branding.accent_color}12` }
+                      : undefined}
                   >
                     <Icon className="size-[17px] shrink-0" strokeWidth={1.7} aria-hidden />
                     <span className={`truncate ${hideWhenCollapsed}`}>{name}</span>
@@ -335,7 +356,7 @@ export function Layout({ children }: { children: ReactNode }) {
           <Button variant="ghost" size="icon" icon={collapsed ? PanelLeftOpen : PanelLeftClose} onClick={toggleCollapsed}
             aria-label={collapsed ? "Expand navigation" : "Collapse navigation to icons"} aria-pressed={collapsed} className="-ml-1 hidden lg:inline-flex" />
           <div className="flex min-w-0 items-center gap-2 text-xs">
-            <span className="hidden text-fg-muted sm:inline">NOC IFC</span>
+            <span className="hidden text-fg-muted sm:inline">{branding.application_name}</span>
             <span className="hidden text-line sm:inline" aria-hidden>/</span>
             <strong key={pageTitle} className="animate-fade-in truncate font-semibold text-fg">{pageTitle}</strong>
             {canStar && (

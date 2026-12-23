@@ -47,7 +47,8 @@ Global Dashboards page at `#/` (page permission `Global Dashboards`).
 Shared by the global, internal, and unified briefs.
 
 - **Regenerate** (`reports.generate`) posts the kind's `generate-*-brief` endpoint and stores the returned `generation_id` in `sessionStorage` (`global_brief_gen_id`, `internal_brief_gen_id`, `brief_gen_id`). The panel polls the matching `*-generation-status` endpoint every 2 seconds, shows message/percent and item counts during map stages, and resumes polling after SPA navigation. On `complete` it refreshes the briefs query; on `error` it shows the failure; `status: "unknown"` or a request error stops polling.
-- Content renders through `MarkdownContent` with its generation time in Central.
+- Content renders through `MarkdownContent` with its generation time in Central. Report prose is emoji-stripped for display; API reads also clean any older stored brief content without rewriting the database.
+- Unified and Global briefs show **Export PDF** when content exists. `ReportPrintDocument` builds the branded cover, metadata, Markdown body, and optional footer in a portal; `printReport` invokes the browser-native print dialog and users choose **Save as PDF**.
 - The broadcast form (comma-separated recipients) appears only with `reports.dispatch` and posts `/email/broadcast-global-brief`, `/email/broadcast-internal-brief`, or `/email/broadcast-brief`.
 
 All results and failures are reported with toasts.

@@ -4,6 +4,7 @@ import {
 } from "lucide-react";
 
 import { canOpenAdmin, hasPagePermission, type PermissionUser } from "./permissions";
+import type { BrandingDepartmentKey, BrandingModuleKey } from "./branding";
 
 /** A protected workspace page: its route, backend page-permission key, nav icon, and lazy module loader. */
 export interface PageRoute {
@@ -12,6 +13,8 @@ export interface PageRoute {
   page: string;
   /** Navigation and header label, when it differs from the permission key. */
   label?: string;
+  /** Stable branding key for the visible module label and icon. */
+  brandingKey: BrandingModuleKey;
   /** Extra condition for showing the page in navigation, beyond the page grant. */
   visible?: (user: PermissionUser | null) => boolean;
   icon: LucideIcon;
@@ -19,32 +22,35 @@ export interface PageRoute {
 }
 
 /** Protected workspace pages grouped as they appear in the navigation rail. */
-export const NAV_GROUPS: { label: string; routes: PageRoute[] }[] = [
+export const NAV_GROUPS: { label: string; brandingKey: BrandingDepartmentKey; routes: PageRoute[] }[] = [
   {
     label: "Situational awareness",
+    brandingKey: "situational_awareness",
     routes: [
-      { path: "/", page: "Global Dashboards", icon: LayoutDashboard, load: () => import("../pages/DashboardPage").then(m => ({ default: m.DashboardPage })) },
-      { path: "/threat-telemetry", page: "Threat Telemetry", icon: Globe, load: () => import("../pages/ThreatTelemetryPage").then(m => ({ default: m.ThreatTelemetryPage })) },
-      { path: "/regional-grid", page: "Regional Grid", icon: Map, load: () => import("../pages/RegionalGridPage").then(m => ({ default: m.RegionalGridPage })) },
-      { path: "/resources", page: "Resource Allocation", icon: Boxes, load: () => import("../pages/ResourcesPage").then(m => ({ default: m.ResourcesPage })) },
+      { path: "/", page: "Global Dashboards", brandingKey: "dashboard", icon: LayoutDashboard, load: () => import("../pages/DashboardPage").then(m => ({ default: m.DashboardPage })) },
+      { path: "/threat-telemetry", page: "Threat Telemetry", brandingKey: "threat_telemetry", icon: Globe, load: () => import("../pages/ThreatTelemetryPage").then(m => ({ default: m.ThreatTelemetryPage })) },
+      { path: "/regional-grid", page: "Regional Grid", brandingKey: "regional_grid", icon: Map, load: () => import("../pages/RegionalGridPage").then(m => ({ default: m.RegionalGridPage })) },
+      { path: "/resources", page: "Resource Allocation", brandingKey: "resources", icon: Boxes, load: () => import("../pages/ResourcesPage").then(m => ({ default: m.ResourcesPage })) },
     ],
   },
   {
     label: "Operations",
+    brandingKey: "operations",
     routes: [
-      { path: "/threat-hunting", page: "Threat Hunting & IOCs", icon: ShieldCheck, load: () => import("../pages/ThreatHuntingPage").then(m => ({ default: m.ThreatHuntingPage })) },
-      { path: "/aiops-rca", page: "AIOps RCA", icon: Radio, load: () => import("../pages/AiopsRcaPage").then(m => ({ default: m.AiopsRcaPage })) },
-      { path: "/fiber-incidents", page: "Fiber Incident Console", icon: Cable, load: () => import("../pages/FiberIncidentPage").then(m => ({ default: m.FiberIncidentPage })) },
-      { path: "/shift-logbook", page: "Shift Logbook", icon: BookOpen, load: () => import("../pages/ShiftLogbookPage").then(m => ({ default: m.ShiftLogbookPage })) },
-      { path: "/reporting", page: "Reporting & Briefings", icon: FileText, load: () => import("../pages/ReportingPage").then(m => ({ default: m.ReportingPage })) },
-      { path: "/operational-email", page: "Operational Email", icon: Mail, load: () => import("../pages/OperationalEmailPage").then(m => ({ default: m.OperationalEmailPage })) },
+      { path: "/threat-hunting", page: "Threat Hunting & IOCs", brandingKey: "threat_hunting", icon: ShieldCheck, load: () => import("../pages/ThreatHuntingPage").then(m => ({ default: m.ThreatHuntingPage })) },
+      { path: "/aiops-rca", page: "AIOps RCA", brandingKey: "aiops_rca", icon: Radio, load: () => import("../pages/AiopsRcaPage").then(m => ({ default: m.AiopsRcaPage })) },
+      { path: "/fiber-incidents", page: "Fiber Incident Console", brandingKey: "fiber_incidents", icon: Cable, load: () => import("../pages/FiberIncidentPage").then(m => ({ default: m.FiberIncidentPage })) },
+      { path: "/shift-logbook", page: "Shift Logbook", brandingKey: "shift_logbook", icon: BookOpen, load: () => import("../pages/ShiftLogbookPage").then(m => ({ default: m.ShiftLogbookPage })) },
+      { path: "/reporting", page: "Reporting & Briefings", brandingKey: "reporting", icon: FileText, load: () => import("../pages/ReportingPage").then(m => ({ default: m.ReportingPage })) },
+      { path: "/operational-email", page: "Operational Email", brandingKey: "operational_email", icon: Mail, load: () => import("../pages/OperationalEmailPage").then(m => ({ default: m.OperationalEmailPage })) },
     ],
   },
   {
     label: "Analysis & administration",
+    brandingKey: "analysis_administration",
     routes: [
-      { path: "/keyword-analysis", page: "Keyword Analysis", icon: ChartLine, load: () => import("../pages/KeywordAnalysisPage").then(m => ({ default: m.KeywordAnalysisPage })) },
-      { path: "/admin", page: "Settings & Admin", label: "Administration", icon: Settings, visible: canOpenAdmin, load: () => import("../pages/AdminPage").then(m => ({ default: m.AdminPage })) },
+      { path: "/keyword-analysis", page: "Keyword Analysis", brandingKey: "keyword_analysis", icon: ChartLine, load: () => import("../pages/KeywordAnalysisPage").then(m => ({ default: m.KeywordAnalysisPage })) },
+      { path: "/admin", page: "Settings & Admin", brandingKey: "administration", label: "Administration", icon: Settings, visible: canOpenAdmin, load: () => import("../pages/AdminPage").then(m => ({ default: m.AdminPage })) },
     ],
   },
 ];

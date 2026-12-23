@@ -1,5 +1,6 @@
 import { useEffect, useId, type ReactNode } from "react";
 import { Tab, TabGroup, TabList } from "@headlessui/react";
+import { DEFAULT_BRANDING, getBrandedModuleLabel, useBranding } from "../../utils/branding";
 
 /** One tab in a page's tab row. */
 export interface PageTab<T extends string = string> {
@@ -55,14 +56,16 @@ export function PageShell<T extends string>({
 }: PageShellProps<T>) {
   const idPrefix = useId().replace(/:/g, "");
   const hasTabs = Boolean(tabs?.length && activeTab && onTabChange);
+  const branding = useBranding().data ?? DEFAULT_BRANDING;
+  const pageTitle = getBrandedModuleLabel(title, branding);
 
   useEffect(() => {
-    document.title = `IFC · ${title}`;
-  }, [title]);
+    document.title = `${branding.application_name} · ${pageTitle}`;
+  }, [branding.application_name, pageTitle]);
 
   return (
     <div className="w-full px-4 py-5 sm:px-6 lg:px-8 lg:py-7 3xl:px-10 4xl:px-16">
-      <h1 className="sr-only">{title}</h1>
+      <h1 className="sr-only">{pageTitle}</h1>
       {hasTabs
         ? <TabRow tabs={tabs!} active={activeTab!} onChange={onTabChange!} idPrefix={idPrefix} actions={actions} />
         : actions && <div className="mb-4 flex flex-wrap items-center justify-end gap-2 text-[11px] text-fg-muted">{actions}</div>}
