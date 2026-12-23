@@ -25,7 +25,7 @@ public sealed class GlobalBriefGenerationCommands(
     private const double CrimeRadiusMiles = 10.0;
     private const int MaxCrimeRecords = 50;
     private const int MaxTokenBatchItems = 64;
-    private const int MaxReductionBatchInputTokens = 32_768;
+    private const int MaxReductionBatchInputTokens = 40_960;
     private const int MaxTokenBatchSplitDepth = 8;
     private static readonly string[] RequiredReportSections =
     [

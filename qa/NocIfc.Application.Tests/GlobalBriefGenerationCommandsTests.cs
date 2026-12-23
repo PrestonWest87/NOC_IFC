@@ -383,7 +383,7 @@ public sealed class GlobalBriefGenerationCommandsTests
             .ToArray();
         Assert.Equal(2, failedReductionCalls.Count);
         Assert.All(reductionCalls, item =>
-            Assert.InRange(LlmPromptTokenEstimator.EstimatePromptTokens(item.call.Messages), 1, 32_768));
+            Assert.InRange(LlmPromptTokenEstimator.EstimatePromptTokens(item.call.Messages), 1, 40_960));
         Assert.Contains(progress, item => item.Stage == "cyber_reduce"
             && item.Message.Contains("splitting", StringComparison.OrdinalIgnoreCase)
             && item.Message.Contains("retrying", StringComparison.OrdinalIgnoreCase));
@@ -398,6 +398,93 @@ public sealed class GlobalBriefGenerationCommandsTests
             Assert.Equal(1, successfulReductionInputs.Count(input =>
                 input.Contains(marker, StringComparison.Ordinal)));
         }
+    }
+
+    [Fact]
+    public async Task ReducesMapSummaryEstimatedAt35658TokensWithoutDiscardingIt()
+    {
+        var articles = Enumerable.Range(1, 129)
+            .Select(index => Article(index, $"Large-reduction record {index:D3} APT29 power-grid activity",
+                "Distinct source reporting.", "Cyber: Malware & Threats"))
+            .ToArray();
+        const string marker = "LARGE_REDUCTION_SUMMARY_END";
+        var largeSummary = new string('x', 84_620) + " " + marker;
+        var mapBatch = 0;
+        var llm = new StubLlm((_, messages, _) =>
+        {
+            var prompt = messages[0].Content;
+            if (prompt.Contains("Analyze all input items as supplied source evidence", StringComparison.Ordinal))
+            {
+                mapBatch++;
+                return new LlmChatCompletionResult(
+                    true,
+                    mapBatch == 1 ? largeSummary : $"Mapped source evidence batch {mapBatch}.",
+                    null);
+            }
+            if (prompt.Contains("Consolidate only the geopolitical", StringComparison.Ordinal))
+                return new LlmChatCompletionResult(true, "Reduced source evidence.", null);
+            return new LlmChatCompletionResult(true, ReportFixture(), null);
+        });
+        var command = CreateCommand(
+            new StubExecutiveIntelStore(Inputs(articles[0]), articles),
+            new StubDashboardStore(),
+            new StubSettingsStore(ActiveSettings()),
+            llm,
+            new StubKevStore([]));
+
+        var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
+
+        Assert.True(result.Success, result.Message);
+        var reductionCalls = llm.Calls
+            .Where(call => call.Messages[0].Content.Contains("Consolidate only the geopolitical", StringComparison.Ordinal))
+            .ToArray();
+        var largeSummaryCall = Assert.Single(reductionCalls, call => call.Messages[1].Content.Contains(marker, StringComparison.Ordinal));
+        var estimate = LlmPromptTokenEstimator.EstimatePromptTokens(largeSummaryCall.Messages);
+        Assert.Equal(35_658, estimate);
+        Assert.Contains(marker, largeSummaryCall.Messages[1].Content, StringComparison.Ordinal);
+        Assert.All(reductionCalls, call =>
+            Assert.InRange(LlmPromptTokenEstimator.EstimatePromptTokens(call.Messages), 1, 40_960));
+    }
+
+    [Fact]
+    public async Task FailsClosedWhenSingleReductionSummaryExceedsRaisedBudget()
+    {
+        var articles = Enumerable.Range(1, 129)
+            .Select(index => Article(index, $"Oversized-reduction record {index:D3} APT29 activity",
+                "Distinct source reporting.", "Cyber: Malware & Threats"))
+            .ToArray();
+        var dashboard = new StubDashboardStore();
+        dashboard.SeedGlobalBrief("last successful brief");
+        var mapBatch = 0;
+        var llm = new StubLlm((_, messages, _) =>
+        {
+            var prompt = messages[0].Content;
+            if (prompt.Contains("Analyze all input items as supplied source evidence", StringComparison.Ordinal))
+            {
+                mapBatch++;
+                return new LlmChatCompletionResult(
+                    true,
+                    mapBatch == 1 ? new string('x', 100_000) : $"Mapped source evidence batch {mapBatch}.",
+                    null);
+            }
+            if (prompt.Contains("Consolidate only the geopolitical", StringComparison.Ordinal))
+                return new LlmChatCompletionResult(true, "Reduced source evidence.", null);
+            return new LlmChatCompletionResult(true, ReportFixture(), null);
+        });
+        var command = CreateCommand(
+            new StubExecutiveIntelStore(Inputs(articles[0]), articles),
+            dashboard,
+            new StubSettingsStore(ActiveSettings()),
+            llm,
+            new StubKevStore([]));
+
+        var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Contains("above the 40,960-token input budget", result.Message ?? "", StringComparison.Ordinal);
+        Assert.Equal("last successful brief", dashboard.SavedGlobalBrief);
+        Assert.DoesNotContain(llm.Calls, call =>
+            call.Messages[0].Content.Contains("You are preparing the Global Threat Brief", StringComparison.Ordinal));
     }
 
     [Fact]
