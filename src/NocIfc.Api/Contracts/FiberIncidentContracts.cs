@@ -91,6 +91,11 @@ public sealed class AdditionalIncidentRouteRequest
     public string? EndSpliceId { get; init; }
 }
 
+public sealed class AddIncidentCircuitsRequest
+{
+    public IReadOnlyList<int>? CircuitIds { get; init; }
+}
+
 public sealed class RestoreIncidentRangeRequest
 {
     public int? RouteSnapshotId { get; init; }

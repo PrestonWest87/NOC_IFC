@@ -9,6 +9,83 @@ namespace NocIfc.Infrastructure.Persistence.Sqlite;
 
 public sealed partial class SqliteFiberIncidentStore
 {
+    public async Task<FiberIncidentDetail> AddCircuitsAsync(
+        int incidentId,
+        IReadOnlyList<IncidentCircuitSnapshot> circuits,
+        AuthenticatedUser actor,
+        CancellationToken cancellationToken)
+    {
+        if (incidentId <= 0) throw new ArgumentException("incidentId must be a positive integer.");
+        if (circuits.Count is < 1 or > 250)
+        {
+            throw new ArgumentException("Select between 1 and 250 Network Order/Circuit entries.");
+        }
+        if (circuits.Any(circuit => circuit.SourceDirectoryId is null or <= 0))
+        {
+            throw new ArgumentException("Each circuit must reference a positive Network Order/Circuit row id.");
+        }
+
+        await using var connection = connections.Create();
+        await connection.OpenAsync(cancellationToken);
+        using var transaction = connection.BeginTransaction();
+        await EnsureActiveIncidentAsync(connection, transaction, incidentId, cancellationToken);
+
+        var existing = await ReadRowsAsync(connection, transaction, incidentId, """
+            SELECT id, incident_id, source_directory_id, circuit_network_order_id, company, a_location, z_location, display_order
+            FROM fiber_incident_circuits
+            WHERE incident_id = $id
+            ORDER BY display_order, id
+            """,
+            reader => new IncidentCircuitSnapshot(reader.GetInt32(0), reader.GetInt32(1), ReadNullableInt(reader, 2),
+                reader.GetString(3), reader.GetString(4), reader.GetString(5), reader.GetString(6), reader.GetInt32(7)),
+            cancellationToken);
+
+        var accepted = new List<IncidentCircuitSnapshot>(circuits.Count);
+        foreach (var circuit in circuits)
+        {
+            if (accepted.Any(saved => saved.SourceDirectoryId == circuit.SourceDirectoryId
+                                      || SameCircuitSnapshot(saved, circuit)))
+            {
+                throw new ArgumentException("The selected Network Order/Circuit entries contain duplicates.");
+            }
+            if (existing.Any(saved => saved.SourceDirectoryId == circuit.SourceDirectoryId
+                                      || SameCircuitSnapshot(saved, circuit)))
+            {
+                throw new InvalidOperationException("One or more selected Network Order/Circuit entries are already linked to this incident.");
+            }
+            accepted.Add(circuit);
+        }
+
+        var nextDisplayOrder = existing.Count == 0 ? 0 : checked(existing.Max(circuit => circuit.DisplayOrder) + 1);
+        foreach (var (circuit, index) in accepted.Select((value, index) => (value, index)))
+        {
+            await using var insert = connection.CreateCommand();
+            insert.Transaction = transaction;
+            insert.CommandText = """
+                INSERT INTO fiber_incident_circuits
+                    (incident_id, source_directory_id, circuit_network_order_id, company, a_location, z_location, display_order)
+                VALUES ($incident_id, $source_id, $circuit_id, $company, $a_location, $z_location, $display_order)
+                """;
+            Add(insert, "$incident_id", incidentId);
+            Add(insert, "$source_id", circuit.SourceDirectoryId);
+            Add(insert, "$circuit_id", circuit.CircuitNetworkOrderId);
+            Add(insert, "$company", circuit.Company);
+            Add(insert, "$a_location", circuit.ALocation);
+            Add(insert, "$z_location", circuit.ZLocation);
+            Add(insert, "$display_order", checked(nextDisplayOrder + index));
+            await insert.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        var count = accepted.Count;
+        var body = count == 1
+            ? "Added 1 Network Order/Circuit entry."
+            : $"Added {count} Network Order/Circuit entries.";
+        var detail = await CompleteMutationAsync(connection, transaction, incidentId, actor, "CIRCUITS_ADDED",
+            body, DateTime.UtcNow, "fiber_incident_circuits_added", "added", cancellationToken);
+        transaction.Commit();
+        return detail;
+    }
+
     public async Task<FiberIncidentDetail> AddRouteAsync(
         int incidentId,
         IncidentRouteSnapshot route,
@@ -146,6 +223,12 @@ public sealed partial class SqliteFiberIncidentStore
         transaction.Commit();
         return detail;
     }
+
+    private static bool SameCircuitSnapshot(IncidentCircuitSnapshot left, IncidentCircuitSnapshot right) =>
+        string.Equals(left.CircuitNetworkOrderId.Trim(), right.CircuitNetworkOrderId.Trim(), StringComparison.OrdinalIgnoreCase)
+        && string.Equals(left.Company.Trim(), right.Company.Trim(), StringComparison.OrdinalIgnoreCase)
+        && string.Equals(left.ALocation.Trim(), right.ALocation.Trim(), StringComparison.OrdinalIgnoreCase)
+        && string.Equals(left.ZLocation.Trim(), right.ZLocation.Trim(), StringComparison.OrdinalIgnoreCase);
 
     private static async Task<FiberIncidentDetail> CompleteMutationAsync(
         SqliteConnection connection,

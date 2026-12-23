@@ -211,6 +211,15 @@ public sealed class FiberIncidentsController(
         Write(async user => Ok(FiberIncidentDetailResponse.From(await response.RecordCrewGroupMilestoneAsync(
             incidentId, crewGroupId, request.Milestone, user, cancellationToken))));
 
+    [HttpPost("{incidentId:int}/circuits")]
+    [RequireAction("fiber.incidents.manage")]
+    public Task<IActionResult> AddCircuits(
+        int incidentId,
+        [FromBody] AddIncidentCircuitsRequest request,
+        CancellationToken cancellationToken) =>
+        Write(async user => Ok(FiberIncidentDetailResponse.From(await incidents.AddCircuitsAsync(
+            incidentId, request.CircuitIds, user, cancellationToken))));
+
     [HttpPost("{incidentId:int}/routes")]
     [RequireAction("fiber.incidents.manage")]
     public Task<IActionResult> AddRoute(

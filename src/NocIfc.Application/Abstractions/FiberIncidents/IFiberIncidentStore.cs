@@ -53,6 +53,12 @@ public interface IFiberIncidentStore
         AuthenticatedUser actor,
         CancellationToken cancellationToken);
 
+    Task<FiberIncidentDetail> AddCircuitsAsync(
+        int incidentId,
+        IReadOnlyList<IncidentCircuitSnapshot> circuits,
+        AuthenticatedUser actor,
+        CancellationToken cancellationToken);
+
     Task<FiberIncidentDetail> AddRouteAsync(
         int incidentId,
         IncidentRouteSnapshot route,

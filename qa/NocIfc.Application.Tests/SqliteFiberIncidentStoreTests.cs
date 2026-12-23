@@ -79,8 +79,28 @@ public sealed class SqliteFiberIncidentStoreTests
             Assert.Equal("INCIDENT_CREATED", Assert.Single(saved.Timeline).EventType);
             Assert.Equal(saved.Incident.Id, Assert.Single(saved.Routes).IncidentId);
 
+            var appended = await store.AddCircuitsAsync(saved.Incident.Id,
+            [
+                new IncidentCircuitSnapshot(0, 0, 45, "NO-23", "FiberCo", "River Crossing", "South Feeder", 0),
+                new IncidentCircuitSnapshot(0, 0, 46, "NO-24", "Carrier Two", "South Feeder", "West Site", 1),
+            ], actor, CancellationToken.None);
+            Assert.Equal(["NO-22", "NO-23", "NO-24"], appended.Circuits.Select(circuit => circuit.CircuitNetworkOrderId).ToArray());
+            Assert.Equal([44, 45, 46], appended.Circuits.Select(circuit => circuit.SourceDirectoryId).ToArray());
+            Assert.Equal([0, 1, 2], appended.Circuits.Select(circuit => circuit.DisplayOrder).ToArray());
+            Assert.Equal("CIRCUITS_ADDED", appended.Timeline.Last(entry => entry.EventType == "CIRCUITS_ADDED").EventType);
+            Assert.Contains("Added 2", appended.Timeline.Last(entry => entry.EventType == "CIRCUITS_ADDED").Body);
+            Assert.True(appended.Incident.UpdatedAtUtc >= saved.Incident.UpdatedAtUtc);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => store.AddCircuitsAsync(saved.Incident.Id,
+                [new IncidentCircuitSnapshot(0, 0, 45, "NO-23", "FiberCo", "River Crossing", "South Feeder", 0)],
+                actor, CancellationToken.None));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => store.AddCircuitsAsync(saved.Incident.Id,
+                [new IncidentCircuitSnapshot(0, 0, 99, "NO-23", "FiberCo", "River Crossing", "South Feeder", 0)],
+                actor, CancellationToken.None));
+            Assert.Equal(3, (await store.GetAsync(saved.Incident.Id, CancellationToken.None))!.Circuits.Count);
+            Assert.Equal(1L, Scalar(path, "SELECT count(*) FROM account_audit_events WHERE event_type = 'fiber_incident_circuits_added'"));
+
             var retrieved = await store.GetAsync(saved.Incident.Id, CancellationToken.None);
-            Assert.Equal(saved.Incident, retrieved!.Incident);
+            Assert.Equal(saved.Incident with { UpdatedAtUtc = appended.Incident.UpdatedAtUtc }, retrieved!.Incident);
             Assert.Equal(saved.Sections.Select(section => section.GisSpanId), retrieved.Sections.Select(section => section.GisSpanId));
             Assert.Equal(saved.RoutePoints.Select(point => point.SourceRevision), retrieved.RoutePoints.Select(point => point.SourceRevision));
             var activeBoard = await store.GetActiveBoardAsync(CancellationToken.None);
@@ -324,6 +344,9 @@ public sealed class SqliteFiberIncidentStoreTests
             Assert.Equal("Damage remains at two spans.", closed.Incident.ClosureReason);
             Assert.Contains($"Fiber incident {detail.Incident.Id} close-out", closed.Incident.ClosureBrief, StringComparison.Ordinal);
             Assert.Equal(2, closed.Sections.Count(section => section.RestorationState == "DAMAGED"));
+            await Assert.ThrowsAsync<KeyNotFoundException>(() => store.AddCircuitsAsync(detail.Incident.Id,
+                [new IncidentCircuitSnapshot(0, 0, 88, "NO-88", "FiberCo", "North", "South", 0)],
+                actor, CancellationToken.None));
             Assert.Empty(await store.GetActiveBoardAsync(CancellationToken.None));
             Assert.Equal(detail.Incident.Id, Assert.Single(await store.GetHistoryAsync(null, 100, CancellationToken.None)).Id);
             Assert.Equal("UNAVAILABLE", closure.Artifact.Status);

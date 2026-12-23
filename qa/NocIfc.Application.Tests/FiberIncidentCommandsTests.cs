@@ -35,6 +35,41 @@ public sealed class FiberIncidentCommandsTests
         Assert.Equal(["Lead 7", "Lead 8"], crewGroup.LeadNames);
     }
 
+    [Fact]
+    public async Task AddCircuitsSnapshotsConfiguredRowsInTheRequestedOrder()
+    {
+        var first = new NetworkOrderCircuitEntry(3, "North Substation", "River Crossing", "NO-22", "FiberCo", [], 0);
+        var second = new NetworkOrderCircuitEntry(4, "River Crossing", "South Feeder", "NO-23", "FiberCo", [], 1);
+        var store = new CaptureIncidentStore();
+        var directories = new StubDirectoryStore { NetworkOrders = [first, second] };
+        var command = new FiberIncidentCommands(store,
+            new StubNetworkProvider(FiberNetworkFixtures.UnavailableRoute()), directories);
+
+        var detail = await command.AddCircuitsAsync(7, [4, 3], Actor(), CancellationToken.None);
+
+        Assert.Equal(1, store.AddCircuitsCount);
+        Assert.Equal([4, 3], store.AddedCircuits.Select(circuit => circuit.SourceDirectoryId).ToArray());
+        Assert.Equal(["NO-23", "NO-22"], store.AddedCircuits.Select(circuit => circuit.CircuitNetworkOrderId).ToArray());
+        Assert.Equal([0, 1], store.AddedCircuits.Select(circuit => circuit.DisplayOrder).ToArray());
+        Assert.Equal(7, detail.Incident.Id);
+    }
+
+    [Fact]
+    public async Task AddCircuitsRejectsEmptyDuplicateUnknownAndOversizedSelections()
+    {
+        var store = new CaptureIncidentStore();
+        var command = CreateCommands(store, new StubNetworkProvider(FiberNetworkFixtures.UnavailableRoute()));
+
+        await Assert.ThrowsAsync<ArgumentException>(() => command.AddCircuitsAsync(7, [], Actor(), CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => command.AddCircuitsAsync(7, [0], Actor(), CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => command.AddCircuitsAsync(7, [3, 3], Actor(), CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => command.AddCircuitsAsync(7, [999], Actor(), CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => command.AddCircuitsAsync(
+            7, Enumerable.Range(1, 251).ToArray(), Actor(), CancellationToken.None));
+
+        Assert.Equal(0, store.AddCircuitsCount);
+    }
+
     [Theory]
     [InlineData(FiberNetworkFailure.InvalidRoute, "fiber_route_start_station_id_not_found", "Start station ID 'SPL-100' was not found")]
     [InlineData(FiberNetworkFailure.Disconnected, "fiber_route_disconnected", "No connected route exists")]
@@ -283,9 +318,11 @@ public sealed class FiberIncidentCommandsTests
     private sealed class CaptureIncidentStore : IFiberIncidentStore
     {
         public int CreateCount { get; private set; }
+        public int AddCircuitsCount { get; private set; }
         public FiberIncident? Incident { get; private set; }
         public IncidentRouteSnapshot? Route { get; private set; }
         public IReadOnlyList<IncidentCircuitSnapshot> Circuits { get; private set; } = [];
+        public IReadOnlyList<IncidentCircuitSnapshot> AddedCircuits { get; private set; } = [];
         public IReadOnlyList<IncidentCrewGroup> CrewGroups { get; private set; } = [];
         public IReadOnlyList<IncidentCompany> Companies { get; init; } = [];
         public IReadOnlyList<IncidentCrewType> CrewTypes { get; init; } =
@@ -350,6 +387,16 @@ public sealed class FiberIncidentCommandsTests
         public Task<FiberIncidentDetail> UpdateCrewGroupMilestoneAsync(int incidentId, int crewGroupId, string milestone, AuthenticatedUser actor, CancellationToken cancellationToken) =>
             throw new NotImplementedException();
 
+        public Task<FiberIncidentDetail> AddCircuitsAsync(int incidentId, IReadOnlyList<IncidentCircuitSnapshot> circuits, AuthenticatedUser actor, CancellationToken cancellationToken)
+        {
+            AddCircuitsCount++;
+            AddedCircuits = circuits;
+            var incident = new FiberIncident(incidentId, "ACTIVE", DateTime.UnixEpoch, "A", "Z", "S1", "S2",
+                "NOC", null, null, "PENDING", null, null, null, null, null, DateTime.UnixEpoch, actor.Id,
+                DateTime.UnixEpoch, null, null);
+            return Task.FromResult(new FiberIncidentDetail(incident, [], [], [], [], circuits, [], []));
+        }
+
         public Task<FiberIncidentDetail> AddRouteAsync(int incidentId, IncidentRouteSnapshot route, FiberNetworkRoute networkRoute, AuthenticatedUser actor, CancellationToken cancellationToken) =>
             throw new NotImplementedException();
 
@@ -412,9 +459,10 @@ public sealed class FiberIncidentCommandsTests
 
     private sealed class StubDirectoryStore : ISettingsReferenceDirectoryStore
     {
+        public IReadOnlyList<NetworkOrderCircuitEntry> NetworkOrders { get; init; } =
+            [new NetworkOrderCircuitEntry(3, "North Substation", "River Crossing", "NO-22", "FiberCo", [], 0)];
         public Task<IReadOnlyList<NetworkOrderCircuitEntry>> GetNetworkOrdersAsync(CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<NetworkOrderCircuitEntry>>(
-                [new NetworkOrderCircuitEntry(3, "North Substation", "River Crossing", "NO-22", "FiberCo", [], 0)]);
+            Task.FromResult(NetworkOrders);
         public Task<IReadOnlyList<FiberEmailContactEntry>> GetFiberAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<FiberEmailContactEntry>>([]);
         public Task<IReadOnlyList<FiberEmailContactEntry>> ReplaceFiberAsync(IReadOnlyList<FiberEmailContactValue> contacts, int actorUserId, CancellationToken cancellationToken) =>

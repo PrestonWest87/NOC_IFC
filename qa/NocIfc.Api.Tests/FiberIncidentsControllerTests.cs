@@ -204,6 +204,7 @@ public sealed class FiberIncidentsControllerTests
                      nameof(FiberIncidentsController.AssignCrewGroup),
                      nameof(FiberIncidentsController.UpdateCrewGroup),
                      nameof(FiberIncidentsController.RecordCrewGroupMilestone),
+                     nameof(FiberIncidentsController.AddCircuits),
                      nameof(FiberIncidentsController.AddRoute),
                      nameof(FiberIncidentsController.RestoreRange),
                      nameof(FiberIncidentsController.AddNote),
@@ -229,6 +230,10 @@ public sealed class FiberIncidentsControllerTests
 
         Assert.IsType<UnprocessableEntityObjectResult>(await controller.CreateCompany(
             new IncidentCompanyRequest { Name = " " }, CancellationToken.None));
+        Assert.IsType<UnprocessableEntityObjectResult>(await controller.AddCircuits(
+            7, new AddIncidentCircuitsRequest { CircuitIds = [] }, CancellationToken.None));
+        Assert.IsType<UnprocessableEntityObjectResult>(await controller.AddCircuits(
+            7, new AddIncidentCircuitsRequest { CircuitIds = [44] }, CancellationToken.None));
         Assert.IsType<UnprocessableEntityObjectResult>(await controller.AssignCrewGroup(
             7, new CreateIncidentCrewGroupRequest { CrewTypeId = 1, CrewCount = 0, LeadNames = ["Lead"] }, CancellationToken.None));
         Assert.IsType<UnprocessableEntityObjectResult>(await controller.RecordCrewGroupMilestone(
@@ -397,6 +402,24 @@ public sealed class FiberIncidentsControllerTests
         Assert.Equal([7], generation.IncidentIds);
         Assert.Equal(generation.GenerationId, response.BriefGenerationId);
         Assert.Equal("CLOSED", response.Incident.Incident.Status);
+    }
+
+    [Fact]
+    public async Task AddCircuitsSnapshotsReferenceRowsAndReturnsUpdatedIncidentDetail()
+    {
+        var row = new NetworkOrderCircuitEntry(44, "North Substation", "River Crossing", "NO-44", "FiberCo", [], 0);
+        var store = new StubIncidentStore();
+        var directories = new StubDirectoryStore { NetworkOrders = [row] };
+        var controller = await CreateControllerAsync(
+            Creator("fiber.incidents.manage"), incidents: store, directories: directories);
+
+        var result = Assert.IsType<OkObjectResult>(await controller.AddCircuits(
+            7, new AddIncidentCircuitsRequest { CircuitIds = [44] }, CancellationToken.None));
+
+        var response = Assert.IsType<FiberIncidentDetailResponse>(result.Value);
+        Assert.Equal(7, response.Incident.Id);
+        Assert.Equal("NO-44", Assert.Single(store.AddedCircuits).CircuitNetworkOrderId);
+        Assert.Equal(44, store.AddedCircuits.Single().SourceDirectoryId);
     }
 
     [Fact]
@@ -605,6 +628,7 @@ public sealed class FiberIncidentsControllerTests
         public IncidentRouteSnapshot? CreatedRoute { get; private set; }
         public IncidentCrewType? SavedCrewType { get; private set; }
         public AuthenticatedUser? Actor { get; private set; }
+        public IReadOnlyList<IncidentCircuitSnapshot> AddedCircuits { get; private set; } = [];
 
         public Task<FiberIncidentDetail?> GetAsync(int incidentId, CancellationToken cancellationToken) =>
             Task.FromResult(ExistingDetail);
@@ -654,6 +678,19 @@ public sealed class FiberIncidentsControllerTests
 
         public Task<FiberIncidentDetail> UpdateCrewGroupMilestoneAsync(int incidentId, int crewGroupId, string milestone, AuthenticatedUser actor, CancellationToken cancellationToken) =>
             throw new NotImplementedException();
+
+        public Task<FiberIncidentDetail> AddCircuitsAsync(int incidentId, IReadOnlyList<IncidentCircuitSnapshot> circuits, AuthenticatedUser actor, CancellationToken cancellationToken)
+        {
+            AddedCircuits = circuits;
+            var detail = ExistingDetail ?? SampleDetail();
+            var appended = circuits.Select((circuit, index) => circuit with
+            {
+                Id = detail.Circuits.Count + index + 1,
+                IncidentId = incidentId,
+                DisplayOrder = detail.Circuits.Count + index,
+            });
+            return Task.FromResult(detail with { Circuits = detail.Circuits.Concat(appended).ToArray() });
+        }
 
         public Task<FiberIncidentDetail> AddRouteAsync(int incidentId, IncidentRouteSnapshot route, FiberNetworkRoute networkRoute, AuthenticatedUser actor, CancellationToken cancellationToken) =>
             throw new NotImplementedException();
