@@ -197,7 +197,7 @@ Requires `ai.functions.trigger`. Generates an AI BLUF summary for an article.
 
 ### GET /threat/cloud-outages?active_only=true&days_back=7
 
-Requires `Tab: Threat Telemetry -> Cloud Services`. Returns provider status rows updated within `days_back` (1–90, else 422), plus maintenance whose window has not ended however long ago it was posted; `active_only` keeps unresolved rows. Each row has `id, provider, service, title, description, link, is_resolved, updated_at, external_id, status_code, is_maintenance, window_start, window_end, maintenance_status`. Window times are UTC (null when the notice states none). `maintenance_status` is `planned`, `in_progress`, or `completed` for maintenance and null for incidents. Maintenance is not an incident: the dashboard count, AIOps context, SitRep, Daily Fusion report, and brief inputs leave it out.
+Requires `Tab: Threat Telemetry -> Cloud Services`. Returns U.S.-scoped provider status rows updated within `days_back` (1–90, else 422), plus maintenance whose window has not ended however long ago it was posted; `active_only` keeps unresolved rows. The sync filters all providers to explicit U.S. region/location evidence and periodically removes stored out-of-scope rows and exact duplicates. Each row has `id, provider, service, title, description, link, is_resolved, updated_at, external_id, status_code, is_maintenance, window_start, window_end, maintenance_status`. Window times are UTC (null when the notice states none). `maintenance_status` is `planned`, `in_progress`, or `completed` for maintenance and null for incidents. Maintenance is not an incident: the dashboard count, AIOps context, SitRep, Daily Fusion report, and brief inputs leave it out.
 
 ### GET /threat/microsoft-365-status
 

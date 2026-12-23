@@ -13,7 +13,7 @@ This internal dispatcher maps the persisted scheduler registry key to one applic
 | `operational_email_queue` | Process up to 25 due messages at the current UTC time. |
 | `database_backup` | Create an encrypted backup labeled `scheduled`. |
 | `rss_fetch`, `article_enrichment` | Ingest feeds and enrich up to 25 articles. |
-| `cisa_kev`, `cloud_outages`, `crime_fetch` | Synchronize the CISA KEV catalog, cloud-status feeds, or perimeter incidents. |
+| `cisa_kev`, `cloud_outages`, `crime_fetch` | Synchronize the CISA KEV catalog, U.S.-scoped cloud-status feeds (and log any out-of-scope/duplicate cleanup), or perimeter incidents. |
 | `nws_alerts`, `regional_hazards`, `telemetry_sync` | Poll NWS alerts, other regional hazards, or power/BGP/IODA telemetry. |
 | `elastic_sync` | Refresh the Elastic event cache over a 24-hour window. |
 | `dashboard_metric_history` | Store the current Operational metrics in this hour's history row (`DashboardQueries.RecordMetricSampleAsync`). |
@@ -26,7 +26,7 @@ This internal dispatcher maps the persisted scheduler registry key to one applic
 
 ## Failure semantics
 
-The dispatcher awaits asynchronous work and lets failures propagate to `SchedulerWorker`, which logs the failed job and continues the scheduler. Brief-generation results are checked by `RequireSuccessAsync`; a failed generation becomes an exception so it is not reported as a successful scheduled run. Daily Fusion and daily email results are similarly checked. No success is inferred from a missing result. Console messages are limited to useful non-zero outcomes such as processed queue items, synchronized telemetry, or sent escalations.
+The dispatcher awaits asynchronous work and lets failures propagate to `SchedulerWorker`, which logs the failed job and continues the scheduler. Brief-generation results are checked by `RequireSuccessAsync`; a failed generation becomes an exception so it is not reported as a successful scheduled run. Daily Fusion and daily email results are similarly checked. No success is inferred from a missing result. Console messages are limited to useful non-zero outcomes such as processed queue items, cloud-status cleanup, synchronized telemetry, or sent escalations.
 
 The final `NotSupportedException` is a defensive guard. A missing handler is also caught during Worker startup by the registry validation, before schedules are activated.
 

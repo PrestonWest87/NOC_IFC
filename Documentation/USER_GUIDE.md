@@ -54,9 +54,9 @@ Shows Known Exploited Vulnerabilities added in the last 30 days: counts of new, 
 
 ### Cloud Services
 
-Review active provider incidents (filter by provider) and incidents resolved in the last 72 hours. Provider status is polled from configured RSS/Atom feeds; scheduled sync runs every eight minutes by default. Manual sync requires the same manual-sync action.
+Review active provider incidents (filter by provider) and incidents resolved in the last 72 hours. Provider status is polled from configured RSS/Atom feeds; scheduled sync runs every eight minutes by default. Only entries with explicit U.S. region/location evidence are retained across all providers; global, non-U.S., and unscoped notices are filtered. Each sync also removes existing out-of-scope rows and exact duplicates. Manual sync requires the same manual-sync action.
 
-The Cloud Services tab also shows Microsoft-published incident notices for Outlook/Exchange Online, Teams, SharePoint, OneDrive, and related Microsoft 365 applications. The source is Microsoft's public status feed; a service with no matching notice is labeled “No active incident reported,” not verified operational. Tenant-specific service health requires Microsoft Graph permissions and is not represented here.
+The Cloud Services tab also shows U.S.-scoped Microsoft-published incident notices for Outlook/Exchange Online, Teams, SharePoint, OneDrive, and related Microsoft 365 applications. The source is Microsoft's public status feed; entries without U.S. location evidence are omitted. A service with no matching notice is labeled “No active incident reported,” not verified operational. Tenant-specific service health requires Microsoft Graph permissions and is not represented here.
 
 ### Perimeter Crime
 

@@ -63,8 +63,15 @@ internal static class ScheduledJobExecutor
                 return;
             }
             case "cloud_outages":
-                await services.GetRequiredService<CloudStatusSyncCommands>().ExecuteAsync(cancellationToken);
+            {
+                var result = await services.GetRequiredService<CloudStatusSyncCommands>().ExecuteAsync(cancellationToken);
+                if (result.OutOfScopeRowsRemovedCount > 0 || result.DuplicatesRemovedCount > 0)
+                {
+                    Console.WriteLine(
+                        $"Cloud status sync removed {result.OutOfScopeRowsRemovedCount} out-of-scope row(s) and {result.DuplicatesRemovedCount} duplicate row(s).");
+                }
                 return;
+            }
             case "crime_fetch":
                 await services.GetRequiredService<CrimeDataSyncCommands>().ExecuteAsync(cancellationToken);
                 return;
