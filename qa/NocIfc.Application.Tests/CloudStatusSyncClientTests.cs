@@ -42,11 +42,21 @@ public sealed class CloudStatusSyncClientTests
             }
 
             var published = DateTimeOffset.UtcNow.ToString("r", CultureInfo.InvariantCulture);
+            var awsPublishedAt = DateTimeOffset.UtcNow.AddMinutes(-1);
+            var awsPdtPublished = awsPublishedAt.ToOffset(TimeSpan.FromHours(-7))
+                .ToString("ddd, dd MMM yyyy HH:mm:ss 'PDT'", CultureInfo.InvariantCulture);
+            var awsPstPublished = awsPublishedAt.ToOffset(TimeSpan.FromHours(-8))
+                .ToString("ddd, dd MMM yyyy HH:mm:ss 'PST'", CultureInfo.InvariantCulture);
+            var awsPublishedUtc = awsPublishedAt.UtcDateTime;
+            var expectedAwsPublished = DateTime.SpecifyKind(
+                awsPublishedUtc.AddTicks(-(awsPublishedUtc.Ticks % TimeSpan.TicksPerSecond)),
+                DateTimeKind.Unspecified);
+            var awsGuid = $"https://status.aws.amazon.com/#ec2-us-east-1_{awsPublishedAt.ToUnixTimeSeconds()}";
             var awsFeed = $"""
                 <rss><channel>
-                  <item><title>Amazon EC2 - API outage [Resolved] us-east-1</title><link>https://aws.example.test/1</link><description>Resolved incident</description><pubDate>{published}</pubDate><guid>aws-incident-1</guid></item>
-                  <item><title>AWS - Scheduled maintenance us-east-1</title><description>THIS IS A SCHEDULED EVENT Jan 5 , 2099 , 02:00 - 04:00 UTC</description><pubDate>{published}</pubDate></item>
-                  <item><title>AWS - Singapore outage</title><description>Regional incident</description><pubDate>{published}</pubDate></item>
+                  <item><title>Amazon EC2 - API outage us-east-1</title><link>https://aws.example.test/1</link><description>We are investigating elevated API errors.</description><pubDate>{awsPdtPublished}</pubDate><guid isPermaLink="false">{awsGuid}</guid></item>
+                  <item><title>AWS - Scheduled maintenance us-east-1</title><description>THIS IS A SCHEDULED EVENT Jan 5 , 2099 , 02:00 - 04:00 UTC</description><pubDate>{awsPdtPublished}</pubDate></item>
+                  <item><title>AWS - Singapore outage</title><description>Regional incident</description><pubDate>{awsPdtPublished}</pubDate></item>
                 </channel></rss>
                 """;
             var microsoftFeed = $"""
@@ -75,14 +85,16 @@ public sealed class CloudStatusSyncClientTests
             {
                 await connection.OpenAsync();
                 await using var outages = connection.CreateCommand();
-                outages.CommandText = "SELECT provider, service, description, is_resolved, external_id, status_code, is_maintenance, window_start, window_end FROM cloud_outages ORDER BY provider, id";
+                outages.CommandText = "SELECT provider, service, description, is_resolved, external_id, status_code, is_maintenance, window_start, window_end, updated_at FROM cloud_outages ORDER BY provider, id";
                 await using var reader = await outages.ExecuteReaderAsync();
                 Assert.True(await reader.ReadAsync());
                 Assert.Equal("AWS", reader.GetString(0));
                 Assert.Equal("Amazon EC2 [US-East (N. Virginia)]", reader.GetString(1));
-                Assert.True(reader.GetBoolean(3));
+                Assert.False(reader.GetBoolean(3));
+                Assert.Equal(awsGuid, reader.GetString(4));
                 Assert.Equal("", reader.GetString(5));
                 Assert.False(reader.GetBoolean(6));
+                Assert.Equal(expectedAwsPublished, reader.GetDateTime(9));
                 Assert.True(await reader.ReadAsync());
                 Assert.Equal("AWS", reader.GetString(0));
                 Assert.False(reader.GetBoolean(3));
@@ -106,6 +118,32 @@ public sealed class CloudStatusSyncClientTests
             var second = await client.SyncAsync(CancellationToken.None);
             Assert.Equal(0, second.AddedCount);
             Assert.Equal(0, second.ResolvedCount);
+
+            // AWS retroactively changes the same RSS item when it is resolved. Its guid must update
+            // the existing row even when the title changes and the feed uses the other Pacific offset.
+            handler.AwsFeed = $"""
+                <rss><channel>
+                  <item><title>Amazon EC2 - API outage [Resolved] us-east-1</title><link>https://aws.example.test/1</link><description>The issue has been resolved.</description><pubDate>{awsPstPublished}</pubDate><guid isPermaLink="false">{awsGuid}</guid></item>
+                </channel></rss>
+                """;
+            var awsResolved = await client.SyncAsync(CancellationToken.None);
+            Assert.Equal(0, awsResolved.AddedCount);
+            Assert.Equal(1, awsResolved.ResolvedCount);
+            await using (var connection = connections.Create())
+            {
+                await connection.OpenAsync();
+                await using var incident = connection.CreateCommand();
+                incident.CommandText = "SELECT is_resolved, title, description, updated_at FROM cloud_outages WHERE provider='AWS' AND external_id=$id";
+                incident.Parameters.AddWithValue("$id", awsGuid);
+                await using var reader = await incident.ExecuteReaderAsync();
+                Assert.True(await reader.ReadAsync());
+                Assert.True(reader.GetBoolean(0));
+                Assert.Equal("Amazon EC2 - API outage [Resolved] us-east-1", reader.GetString(1));
+                Assert.Equal("The issue has been resolved.", reader.GetString(2));
+                Assert.Equal(expectedAwsPublished, reader.GetDateTime(3));
+                Assert.False(await reader.ReadAsync());
+            }
+
             handler.MicrosoftFeed = $"""
                 <rss><channel>
                   <item><title>Exchange Online service restored</title><link>https://m365.example.test/1</link><description>Service restored</description><pubDate>{DateTimeOffset.UtcNow.AddMinutes(1).ToString("r", CultureInfo.InvariantCulture)}</pubDate><guid>m365-incident-1</guid><status>ServiceOperational</status></item>
@@ -162,6 +200,15 @@ public sealed class CloudStatusSyncClientTests
                 Assert.True(reader.GetBoolean(0));
                 Assert.Equal("available", reader.GetString(1));
             }
+
+            handler.AwsFeed = """
+                <rss><channel>
+                  <item><title>Amazon EC2 - Bad timestamp</title><description>Do not treat this as current.</description><pubDate>not-a-date</pubDate><guid>aws-invalid-date</guid></item>
+                </channel></rss>
+                """;
+            var invalidTimestamp = await client.SyncAsync(CancellationToken.None);
+            Assert.Contains("AWS", invalidTimestamp.FailedProviders);
+            Assert.Equal(0, invalidTimestamp.AddedCount);
         }
         finally
         {
@@ -193,6 +240,8 @@ public sealed class CloudStatusSyncClientTests
 
     private sealed class FeedHandler(string awsFeed, string microsoftFeed, string sapFeed) : HttpMessageHandler
     {
+        public string AwsFeed { get; set; } = awsFeed;
+
         public string MicrosoftFeed { get; set; } = microsoftFeed;
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -200,7 +249,7 @@ public sealed class CloudStatusSyncClientTests
             var url = request.RequestUri?.ToString();
             var body = url switch
             {
-                AwsUrl => awsFeed,
+                AwsUrl => AwsFeed,
                 MicrosoftUrl => MicrosoftFeed,
                 SapUrl => sapFeed,
                 _ => "<rss><channel /></rss>",

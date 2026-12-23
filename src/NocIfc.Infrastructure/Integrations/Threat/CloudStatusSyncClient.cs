@@ -70,6 +70,10 @@ public sealed class CloudStatusSyncClient(
     private static readonly Regex HtmlTags = new("<[^>]*>", RegexOptions.CultureInvariant | RegexOptions.Compiled);
     private static readonly Regex HorizontalWhitespace = new("[ \\t]+", RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
+    private static readonly Regex AwsDateZone = new(
+        @"\s+(?<zone>PST|PDT)$",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
     public async Task<CloudStatusSyncOutcome> SyncAsync(CancellationToken cancellationToken)
     {
         var startedAt = DateTime.UtcNow;
@@ -141,6 +145,21 @@ public sealed class CloudStatusSyncClient(
             }
             foreach (var entry in entries.Take(15))
             {
+                if (entry.UpdatedAt == DateTime.MinValue)
+                {
+                    if (!failedProviders.Contains(result.Feed.Provider, StringComparer.Ordinal))
+                    {
+                        failedProviders.Add(result.Feed.Provider);
+                    }
+                    if (result.Feed.Provider == "Microsoft 365")
+                    {
+                        microsoftState = new Microsoft365FeedState(
+                            startedAt, null, ElapsedMilliseconds(startedAt), result.HttpStatus,
+                            "Microsoft 365 status feed returned an entry with an invalid timestamp.");
+                    }
+                    continue;
+                }
+
                 var title = entry.Title ?? "Unknown Alert";
                 var description = entry.Description ?? "";
                 var maintenance = (IsMaintenance: false, StartUtc: (DateTime?)null, EndUtc: (DateTime?)null);
@@ -170,7 +189,7 @@ public sealed class CloudStatusSyncClient(
                     service += $" [{string.Join(", ", regions)}]";
                 }
                 var externalIdValue = entry.Id;
-                var externalId = result.Feed.Provider == "Microsoft 365" && !string.IsNullOrEmpty(externalIdValue)
+                var externalId = (result.Feed.Provider is "Microsoft 365" or "AWS") && !string.IsNullOrEmpty(externalIdValue)
                     ? externalIdValue[..Math.Min(255, externalIdValue.Length)]
                     : null;
                 candidates.Add(new CloudOutageEntry(
@@ -276,11 +295,38 @@ public sealed class CloudStatusSyncClient(
         (string?)element.Attributes().FirstOrDefault(attribute =>
             attribute.Name.LocalName.Equals(name, StringComparison.OrdinalIgnoreCase));
 
-    private static DateTime ParseDate(string? value) =>
-        DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture,
-            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsed)
-            ? DateTime.SpecifyKind(parsed.UtcDateTime, DateTimeKind.Unspecified)
-            : DateTime.UtcNow;
+    private static DateTime ParseDate(string? value)
+    {
+        if (DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsed))
+        {
+            return DateTime.SpecifyKind(parsed.UtcDateTime, DateTimeKind.Unspecified);
+        }
+
+        // AWS RSS uses RFC-style PST/PDT abbreviations, which DateTimeOffset.TryParse does not accept.
+        var zone = AwsDateZone.Match(value ?? "");
+        if (zone.Success)
+        {
+            var offset = zone.Groups["zone"].Value.ToUpperInvariant() switch
+            {
+                "PST" => "-08:00",
+                "PDT" => "-07:00",
+                _ => null,
+            };
+            if (offset is not null &&
+                DateTimeOffset.TryParse(
+                    AwsDateZone.Replace(value!, $" {offset}", 1),
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+                    out parsed))
+            {
+                return DateTime.SpecifyKind(parsed.UtcDateTime, DateTimeKind.Unspecified);
+            }
+        }
+
+        // Never substitute poll time: malformed or absent source dates must not make old entries look fresh.
+        return DateTime.MinValue;
+    }
 
     private static bool IsForeignRegion(string text)
     {

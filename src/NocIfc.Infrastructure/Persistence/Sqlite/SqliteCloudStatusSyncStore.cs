@@ -40,11 +40,12 @@ public sealed class SqliteCloudStatusSyncStore(SqliteConnectionFactory connectio
                     continue;
                 }
 
-                if (providerItems.Key == "Microsoft 365")
+                if (providerItems.Key == "Microsoft 365" ||
+                    (providerItems.Key == "AWS" && !string.IsNullOrEmpty(item.ExternalId)))
                 {
                     if (existing.UpdatedAt is null || item.UpdatedAt >= existing.UpdatedAt)
                     {
-                        await UpdateMicrosoft365Async(connection, transaction, existing.Id, item, cancellationToken);
+                        await UpdateByExternalIdAsync(connection, transaction, existing.Id, item, cancellationToken);
                         if (existing.IsResolved != true && item.IsResolved == true) resolved++;
                         var updated = ToExisting(existing.Id, item);
                         byKey[key] = updated;
@@ -56,7 +57,9 @@ public sealed class SqliteCloudStatusSyncStore(SqliteConnectionFactory connectio
                     // Rows stored before maintenance was classified, or whose notice now states its window.
                     await UpdateMaintenanceAsync(connection, transaction, existing.Id, item, cancellationToken);
                 }
-                if (providerItems.Key != "Microsoft 365" && item.IsResolved == true && existing.IsResolved != true)
+                if (providerItems.Key != "Microsoft 365" &&
+                    string.IsNullOrEmpty(item.ExternalId) &&
+                    item.IsResolved == true && existing.IsResolved != true)
                 {
                     await MarkResolvedAsync(connection, transaction, existing.Id, item.UpdatedAt ?? DateTime.UtcNow, cancellationToken);
                     resolved++;
@@ -209,7 +212,7 @@ public sealed class SqliteCloudStatusSyncStore(SqliteConnectionFactory connectio
         return ToExisting(id, item);
     }
 
-    private static async Task UpdateMicrosoft365Async(
+    private static async Task UpdateByExternalIdAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
         int id,
@@ -221,7 +224,8 @@ public sealed class SqliteCloudStatusSyncStore(SqliteConnectionFactory connectio
         command.CommandText = """
             UPDATE cloud_outages
             SET service = $service, title = $title, description = $description, link = $link,
-                is_resolved = $is_resolved, updated_at = $updated_at, status_code = $status_code
+                is_resolved = $is_resolved, updated_at = $updated_at, status_code = $status_code,
+                is_maintenance = $is_maintenance, window_start = $window_start, window_end = $window_end
             WHERE id = $id
             """;
         AddOutageParameters(command, item);
