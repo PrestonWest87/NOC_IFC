@@ -32,7 +32,7 @@ export function BrandingPanel() {
   const query = useBranding();
   return (
     <Panel title={<span className="inline-flex items-center gap-2"><Image className="size-4 text-fg-muted" aria-hidden />Branding</span>}
-      description="Names, icon choices, and brand colors for the application shell and printable reports. Status colors and appearance themes are not changed.">
+      description="Names, background-specific logos, the favicon, and brand colors for the application shell and printable reports. Status colors and appearance themes are not changed.">
       {query.isLoading ? <Skeleton className="h-72" />
         : query.isError ? <Notice tone="danger">{getApiErrorMessage(query.error, "Branding settings could not be loaded.")}</Notice>
           : <BrandingForm key={query.dataUpdatedAt} initial={query.data ?? DEFAULT_BRANDING} />}
@@ -62,20 +62,47 @@ function BrandingForm({ initial }: { initial: BrandingSettings }) {
   const updateModuleIcon = (key: BrandingModuleKey, value: BrandIconKey) =>
     setForm(previous => ({ ...previous, module_icons: { ...previous.module_icons, [key]: value } }));
 
-  const loadLogo = (file?: File) => {
+  const loadImage = (
+    key: "logo_dark_background_data_url" | "logo_light_background_data_url" | "favicon_data_url",
+    label: string,
+    file?: File,
+  ) => {
     if (!file) return;
-    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
-      toast({ tone: "danger", title: "Unsupported logo format", message: "Choose a PNG, JPEG, or WebP image." });
+    const fileType = file.type.toLowerCase();
+    const isSvg = fileType === "image/svg+xml" || file.name.toLowerCase().endsWith(".svg");
+    const mime = isSvg ? "image/svg+xml" : fileType;
+    if (!["image/png", "image/jpeg", "image/webp", "image/svg+xml"].includes(mime)) {
+      toast({ tone: "danger", title: "Unsupported image format", message: "Choose a PNG, JPEG, WebP, or SVG image." });
       return;
     }
     if (file.size > 512 * 1024) {
-      toast({ tone: "danger", title: "Logo is too large", message: "The image must be 512 KiB or smaller." });
+      toast({ tone: "danger", title: "Image is too large", message: "Each branding image must be 512 KiB or smaller." });
       return;
     }
     const reader = new FileReader();
-    reader.onload = () => update("logo_data_url", typeof reader.result === "string" ? reader.result : "");
-    reader.onerror = () => toast({ tone: "danger", title: "Logo could not be read" });
+    reader.onload = () => {
+      const result = typeof reader.result === "string" ? reader.result : "";
+      const comma = result.indexOf(",");
+      if (comma < 0) {
+        toast({ tone: "danger", title: `${label} could not be read` });
+        return;
+      }
+      const dataUrl = `data:${mime};base64,${result.slice(comma + 1)}`;
+      if (key === "logo_light_background_data_url") {
+        setForm(previous => ({ ...previous, logo_light_background_data_url: dataUrl, logo_data_url: dataUrl }));
+      } else {
+        update(key, dataUrl);
+      }
+    };
+    reader.onerror = () => toast({ tone: "danger", title: `${label} could not be read` });
     reader.readAsDataURL(file);
+  };
+  const removeImage = (key: "logo_dark_background_data_url" | "logo_light_background_data_url" | "favicon_data_url") => {
+    if (key === "logo_light_background_data_url") {
+      setForm(previous => ({ ...previous, logo_light_background_data_url: "", logo_data_url: "" }));
+    } else {
+      update(key, "");
+    }
   };
 
   return (
@@ -94,19 +121,49 @@ function BrandingForm({ initial }: { initial: BrandingSettings }) {
           <Field label="Application icon">
             <IconSelect value={form.app_icon} onChange={value => update("app_icon", value)} />
           </Field>
-          <Field label="Organization logo" hint="PNG, JPEG, or WebP; maximum 512 KiB. Stored with the application database and included in backups.">
-            <Input type="file" accept="image/png,image/jpeg,image/webp" onChange={event => loadLogo(event.target.files?.[0])} />
-          </Field>
-          {form.logo_data_url && (
-            <div className="flex items-center gap-3">
-              <img src={form.logo_data_url} alt="Current organization logo preview" className="max-h-14 max-w-48 border border-line bg-white p-2 object-contain" />
-              <Button size="sm" variant="ghost" onClick={() => update("logo_data_url", "")}>Remove logo</Button>
-            </div>
-          )}
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
           <ColorField label="Primary brand color" value={form.primary_color} onChange={value => update("primary_color", value)} />
           <ColorField label="Accent brand color" value={form.accent_color} onChange={value => update("accent_color", value)} />
+        </div>
+      </section>
+
+      <section className="grid gap-4 lg:grid-cols-3">
+        <div className="grid content-start gap-2">
+          <Field label="Logo for dark backgrounds" hint="PNG, JPEG, WebP, or SVG; maximum 512 KiB. Used on dark brand surfaces.">
+            <Input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg"
+              onChange={event => { loadImage("logo_dark_background_data_url", "Dark-background logo", event.target.files?.[0]); event.currentTarget.value = ""; }} />
+          </Field>
+          {form.logo_dark_background_data_url && (
+            <div className="flex min-h-20 items-center gap-3 rounded border border-line p-3" style={{ backgroundColor: form.primary_color }}>
+              <img src={form.logo_dark_background_data_url} alt="Dark-background logo preview" className="max-h-14 max-w-40 object-contain" />
+              <Button size="sm" variant="ghost" onClick={() => removeImage("logo_dark_background_data_url")}>Remove</Button>
+            </div>
+          )}
+        </div>
+        <div className="grid content-start gap-2">
+          <Field label="Logo for light backgrounds" hint="PNG, JPEG, WebP, or SVG; maximum 512 KiB. Used on light brand surfaces.">
+            <Input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg"
+              onChange={event => { loadImage("logo_light_background_data_url", "Light-background logo", event.target.files?.[0]); event.currentTarget.value = ""; }} />
+          </Field>
+          {form.logo_light_background_data_url && (
+            <div className="flex min-h-20 items-center gap-3 rounded border border-line bg-white p-3">
+              <img src={form.logo_light_background_data_url} alt="Light-background logo preview" className="max-h-14 max-w-40 object-contain" />
+              <Button size="sm" variant="ghost" onClick={() => removeImage("logo_light_background_data_url")}>Remove</Button>
+            </div>
+          )}
+        </div>
+        <div className="grid content-start gap-2">
+          <Field label="Favicon and top-left home icon" hint="This icon appears in browser tabs and the clickable top-left shortcut. SVG is supported. Maximum 512 KiB.">
+            <Input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg"
+              onChange={event => { loadImage("favicon_data_url", "Favicon", event.target.files?.[0]); event.currentTarget.value = ""; }} />
+          </Field>
+          {form.favicon_data_url && (
+            <div className="flex min-h-20 items-center gap-3 rounded border border-line p-3" style={{ backgroundColor: form.primary_color }}>
+              <img src={form.favicon_data_url} alt="Favicon preview" className="size-10 object-contain" />
+              <Button size="sm" variant="ghost" onClick={() => removeImage("favicon_data_url")}>Remove</Button>
+            </div>
+          )}
         </div>
       </section>
 
@@ -155,7 +212,7 @@ function BrandingForm({ initial }: { initial: BrandingSettings }) {
       <div className="rounded-md border border-line p-4" style={{ borderColor: `${form.accent_color}80` }}>
         <div className="flex items-center gap-3">
           <span className="grid size-10 shrink-0 place-items-center rounded-md text-white" style={{ backgroundColor: form.primary_color }}>
-            <BrandMark branding={form} className={form.logo_data_url ? "max-h-8 max-w-8 object-contain" : "size-5"} />
+            <BrandMark branding={form} variant="favicon" className="size-5 max-h-8 max-w-8 object-contain" />
           </span>
           <div className="min-w-0">
             <strong className="block truncate text-sm text-fg">{form.organization_name || DEFAULT_BRANDING.organization_name}</strong>

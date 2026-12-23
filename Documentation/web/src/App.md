@@ -1,6 +1,6 @@
 # Module: `web/src/App.tsx`
 
-Application root for the React SPA. It provides React Query, hash routing, authentication, theme synchronization, error boundaries with status pages, and the realtime AIOps bridge.
+Application root for the React SPA. It provides React Query, hash routing, authentication, theme synchronization, error boundaries with status pages, the realtime AIOps bridge, and `BrandingFavicon`, which applies the public branding favicon to browser-tab icon links and restores static defaults when it is cleared.
 
 ## `ProtectedLayout()`
 

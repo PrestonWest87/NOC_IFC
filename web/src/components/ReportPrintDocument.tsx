@@ -35,7 +35,7 @@ export function ReportPrintDocument({
       <header className="report-print-cover">
         <div className="report-print-brand">
           <span className="report-print-mark" aria-hidden="true">
-            <BrandMark branding={branding} className={branding.logo_data_url ? "max-h-9 max-w-20 object-contain" : "size-5"} />
+            <BrandMark branding={branding} variant="dark-background" className="max-h-9 max-w-20 object-contain" />
           </span>
           <div><strong>{branding.organization_name}</strong><span>{branding.application_name}</span></div>
           {branding.pdf_classification_label && <span className="report-print-classification">{branding.pdf_classification_label}</span>}

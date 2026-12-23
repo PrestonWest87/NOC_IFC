@@ -31,7 +31,7 @@ Root HTML document for the React single-page application. Served as the entry po
 
 #### Icons (`<link rel="icon">`, `<link rel="apple-touch-icon">`)
 
-The Electric Cooperatives of Arkansas logo, served from `web/public/` (copied into `dist/` by Vite and served by Nginx's `location /`).
+Static icons are served from `web/public/` (copied into `dist/` by Vite and served by Nginx's `location /`). `App.tsx` replaces each browser `rel="icon"` link with the configured, validated favicon data URL from the public branding endpoint; when no favicon is configured, the original static icons remain active.
 
 | File | Size | Use |
 |------|------|-----|

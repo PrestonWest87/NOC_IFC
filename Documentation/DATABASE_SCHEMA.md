@@ -387,7 +387,7 @@ A user's effective access is the union across their `user_roles`. Written by [`S
 | `fiber_network_database_tables_json` | Text | YES | NULL | — | Point/cable schema/table names, mapped ICM columns, geometry/topology roles, and optional selected fields |
 | `updated_at_utc` | DateTime | YES | NULL | — | Last Fiber Network Database, legacy GIS, or application-branding settings update time |
 | `updated_by` | String | YES | NULL | — | Username that last changed Fiber Network Database, legacy GIS, or application-branding settings |
-| `branding_settings_json` | Text | YES | NULL | — | JSON for organization/application branding, curated icons/labels/colors, and PDF cover/footer; optional PNG/JPEG/WebP logo data URL is limited to 512 KiB decoded bytes |
+| `branding_settings_json` | Text | YES | NULL | — | JSON for organization/application branding, curated icons/labels/colors, dark-/light-background logos, favicon, and PDF cover/footer; each optional PNG/JPEG/WebP/SVG data URL is limited to 512 KiB decoded bytes |
 
 > **Application convention:** Bootstrap inserts one `SystemConfig` row when the table is empty and application code normally reads the first row. The schema does not enforce singleton cardinality.
 

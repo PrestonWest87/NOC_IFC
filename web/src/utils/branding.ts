@@ -69,7 +69,11 @@ const ICONS: Record<BrandIconKey, LucideIcon> = {
 export type BrandingSettings = {
   organization_name: string;
   application_name: string;
+  /** Legacy single-logo alias; the API keeps this mapped to the light-background logo. */
   logo_data_url: string;
+  logo_dark_background_data_url: string;
+  logo_light_background_data_url: string;
+  favicon_data_url: string;
   app_icon: BrandIconKey;
   primary_color: string;
   accent_color: string;
@@ -84,6 +88,9 @@ export const DEFAULT_BRANDING: BrandingSettings = {
   organization_name: "NOC Intelligence Fusion Center",
   application_name: "NOC IFC",
   logo_data_url: "",
+  logo_dark_background_data_url: "",
+  logo_light_background_data_url: "",
+  favicon_data_url: "",
   app_icon: "map",
   primary_color: "#102A43",
   accent_color: "#087F8C",

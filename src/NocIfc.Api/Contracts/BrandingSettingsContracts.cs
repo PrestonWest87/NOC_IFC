@@ -15,6 +15,15 @@ public sealed class BrandingSettingsRequest
     [JsonPropertyName("logo_data_url")]
     public string? LogoDataUrl { get; init; }
 
+    [JsonPropertyName("logo_dark_background_data_url")]
+    public string? LogoDarkBackgroundDataUrl { get; init; }
+
+    [JsonPropertyName("logo_light_background_data_url")]
+    public string? LogoLightBackgroundDataUrl { get; init; }
+
+    [JsonPropertyName("favicon_data_url")]
+    public string? FaviconDataUrl { get; init; }
+
     [JsonPropertyName("app_icon")]
     public string? AppIcon { get; init; }
 
@@ -43,6 +52,9 @@ public sealed class BrandingSettingsRequest
         OrganizationName ?? "",
         ApplicationName ?? "",
         LogoDataUrl ?? "",
+        LogoDarkBackgroundDataUrl ?? "",
+        LogoLightBackgroundDataUrl ?? "",
+        FaviconDataUrl ?? "",
         AppIcon ?? "",
         PrimaryColor ?? "",
         AccentColor ?? "",
@@ -57,6 +69,9 @@ public sealed record BrandingSettingsResponse(
     [property: JsonPropertyName("organization_name")] string OrganizationName,
     [property: JsonPropertyName("application_name")] string ApplicationName,
     [property: JsonPropertyName("logo_data_url")] string LogoDataUrl,
+    [property: JsonPropertyName("logo_dark_background_data_url")] string LogoDarkBackgroundDataUrl,
+    [property: JsonPropertyName("logo_light_background_data_url")] string LogoLightBackgroundDataUrl,
+    [property: JsonPropertyName("favicon_data_url")] string FaviconDataUrl,
     [property: JsonPropertyName("app_icon")] string AppIcon,
     [property: JsonPropertyName("primary_color")] string PrimaryColor,
     [property: JsonPropertyName("accent_color")] string AccentColor,
@@ -69,7 +84,10 @@ public sealed record BrandingSettingsResponse(
     public static BrandingSettingsResponse From(BrandingSettings settings) => new(
         settings.OrganizationName,
         settings.ApplicationName,
-        settings.LogoDataUrl,
+        settings.LogoLightBackgroundDataUrl ?? settings.LogoDataUrl ?? "",
+        settings.LogoDarkBackgroundDataUrl ?? "",
+        settings.LogoLightBackgroundDataUrl ?? "",
+        settings.FaviconDataUrl ?? "",
         settings.AppIcon,
         settings.PrimaryColor,
         settings.AccentColor,

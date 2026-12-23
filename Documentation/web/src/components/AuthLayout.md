@@ -8,7 +8,7 @@ Frame and shared pieces for the signed-out screens: [sign-in and password-reset 
 
 A bordered two-panel card centered on the canvas, sized for widescreen displays (max width 1420px, 1640px at `3xl`, 1920px at `4xl`; height capped at 760px, or 900px at `4xl`).
 
-- **Left panel (form):** organization/application names and the configured logo or curated app icon from public `GET /system/branding`, then `children`. Defaults are used while loading or if the branding request fails. Content is vertically centered and scrolls within the panel when taller than the card (`justify-center-safe`, `overflow-y-auto` on large screens), as the registration form can be.
+- **Left panel (form):** organization/application names and the configured favicon (or fallback mark) from public `GET /system/branding`, then `children`. Defaults are used while loading or if the branding request fails. Content is vertically centered and scrolls within the panel when taller than the card (`justify-center-safe`, `overflow-y-auto` on large screens), as the registration form can be.
 - **Right panel (notice):** the restricted-system notice, centered over `AnalyticsBackdrop`, a decorative SVG (dot grid, guide lines, low bar columns, and two trend lines, faded toward the edges) drawn in theme colors, so it follows every theme and needs no external image request.
 - **Phones:** the panels stack with the notice first, so it is read before signing in.
 

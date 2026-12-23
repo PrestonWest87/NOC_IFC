@@ -76,5 +76,7 @@ export const PAGE_ROUTE_MAP: Record<string, string> = Object.fromEntries(PAGE_RO
 
 /** Where a signed-in user starts: the first granted page in navigation order, or personal settings without any page. */
 export function homePath(user: PermissionUser | null | undefined): string {
-  return PAGE_ROUTES.find(route => hasPagePermission(user, route.page))?.path ?? ACCOUNT_PATH;
+  const accessUser = user ?? null;
+  return PAGE_ROUTES.find(route =>
+    hasPagePermission(accessUser, route.page) && (route.visible?.(accessUser) ?? true))?.path ?? ACCOUNT_PATH;
 }

@@ -4,7 +4,7 @@ import { Menu as HMenu, MenuButton, MenuItem, MenuItems } from "@headlessui/reac
 import { ChevronDown, Eye, GripVertical, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Star, UserRound, X } from "lucide-react";
 import { useAuth } from "../utils/AuthContext";
 import { hasActionPermission, hasPagePermission } from "../utils/permissions";
-import { ACCOUNT_PATH, NAV_GROUPS, PAGE_PERMISSION_MAP, PAGE_ROUTES, ROUTE_TITLES, type PageRoute } from "../utils/routeConfig";
+import { ACCOUNT_PATH, NAV_GROUPS, PAGE_PERMISSION_MAP, PAGE_ROUTES, ROUTE_TITLES, homePath, type PageRoute } from "../utils/routeConfig";
 import { cx } from "../utils/cx";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import api, { getApiErrorMessage } from "../utils/api";
@@ -227,10 +227,11 @@ export function Layout({ children }: { children: ReactNode }) {
         className={`fixed inset-y-0 left-0 z-50 flex w-[min(17rem,85vw)] shrink-0 cursor-default flex-col select-none overflow-x-clip border-r border-line bg-surface px-4 py-5 transition-[translate,visibility] duration-300 ease-snappy lg:static lg:visible lg:translate-x-0 lg:px-2.5 ${collapsed ? "lg:w-16" : "lg:w-58 3xl:w-63 4xl:w-70"} ${navOpen ? "translate-x-0" : "invisible -translate-x-full"}`}
       >
         <div className="flex items-center gap-3 px-2 lg:px-1">
-          <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-lg border"
+          <NavLink to={homePath(user)} onClick={closeNav} aria-label="Go to your home page" title="Go to your home page"
+            className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-lg border no-underline transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-cyan"
             style={{ borderColor: `${branding.accent_color}80`, backgroundColor: branding.primary_color, color: "#ffffff" }}>
-            <BrandMark branding={branding} className={branding.logo_data_url ? "max-h-8 max-w-8 object-contain" : "size-5"} />
-          </span>
+            <BrandMark branding={branding} variant="favicon" className="size-5 max-h-8 max-w-8 object-contain" />
+          </NavLink>
           <span className={`min-w-0 leading-tight whitespace-nowrap ${hideWhenCollapsed}`}>
             <strong className="block truncate text-sm font-bold tracking-[.04em]">{branding.organization_name}</strong>
             <span className="mt-0.5 block truncate text-[10px] tracking-[.08em] text-fg-muted">{branding.application_name}</span>

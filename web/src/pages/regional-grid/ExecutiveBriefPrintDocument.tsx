@@ -40,7 +40,7 @@ export function ExecutiveBriefPrintDocument({ data, briefing, forecastReport }: 
       <header className="hazard-print-cover">
         <div className="hazard-print-brand">
           <span className="hazard-print-mark" aria-hidden="true">
-            <BrandMark branding={branding} className={branding.logo_data_url ? "max-h-8 max-w-8 object-contain" : "size-5"} />
+            <BrandMark branding={branding} variant="dark-background" className="max-h-8 max-w-8 object-contain" />
           </span>
           <div><strong>{branding.organization_name}</strong><span>{branding.department_names.situational_awareness}</span></div>
           {branding.pdf_classification_label && <span className="hazard-print-classification">{branding.pdf_classification_label}</span>}

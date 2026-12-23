@@ -24,7 +24,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           <div className="mb-10 flex items-center gap-3">
             <span className="grid size-10 shrink-0 place-items-center overflow-hidden border"
               style={{ borderColor: `${branding.accent_color}80`, backgroundColor: branding.primary_color, color: "#ffffff" }}>
-              <BrandMark branding={branding} className={branding.logo_data_url ? "max-h-8 max-w-8 object-contain" : "size-5"} />
+              <BrandMark branding={branding} variant="favicon" className="size-5 max-h-8 max-w-8 object-contain" />
             </span>
             <span className="leading-tight">
               <strong className="block text-xs tracking-[.05em]">{branding.organization_name}</strong>
