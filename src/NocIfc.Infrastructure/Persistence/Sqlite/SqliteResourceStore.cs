@@ -26,7 +26,7 @@ public sealed class SqliteResourceStore(SqliteConnectionFactory connections) : I
 
     private const string PersonnelSelect = """
         SELECT p.id, p.name, p.email, p.phone, p.status, p.site_kind, p.site_id, s.name,
-               p.created_at, p.updated_at, p.updated_by
+               p.created_at, p.updated_at, p.updated_by, p.off_duty_until
         FROM personnel AS p
         LEFT JOIN monitored_locations AS s ON s.id = p.site_id
         """;
@@ -129,8 +129,8 @@ public sealed class SqliteResourceStore(SqliteConnectionFactory connections) : I
         {
             insert.Transaction = transaction;
             insert.CommandText = """
-                INSERT INTO personnel (name, email, phone, status, site_kind, site_id, created_at, updated_at, updated_by)
-                VALUES ($name, $email, $phone, $status, $kind, $site_id, $now, $now, $updated_by)
+                INSERT INTO personnel (name, email, phone, status, site_kind, site_id, off_duty_until, created_at, updated_at, updated_by)
+                VALUES ($name, $email, $phone, $status, $kind, $site_id, $off_duty_until, $now, $now, $updated_by)
                 """;
             AddPersonnelParameters(insert, value, now, actor.Username);
             await insert.ExecuteNonQueryAsync(cancellationToken);
@@ -159,7 +159,7 @@ public sealed class SqliteResourceStore(SqliteConnectionFactory connections) : I
             update.CommandText = """
                 UPDATE personnel
                 SET name = $name, email = $email, phone = $phone, status = $status, site_kind = $kind,
-                    site_id = $site_id, updated_at = $now, updated_by = $updated_by
+                    site_id = $site_id, off_duty_until = $off_duty_until, updated_at = $now, updated_by = $updated_by
                 WHERE id = $id
                 """;
             AddPersonnelParameters(update, value, FormatDate(DateTime.UtcNow), actor.Username);
@@ -188,6 +188,56 @@ public sealed class SqliteResourceStore(SqliteConnectionFactory connections) : I
         await AuditAsync(connection, transaction, actor, "resource_personnel_deleted", "personnel", id, before, null, null, cancellationToken);
         transaction.Commit();
         return true;
+    }
+
+    public async Task<int> ExpireOffDutyPersonnelAsync(DateTime nowUtc, CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        using var transaction = connection.BeginTransaction();
+        var now = FormatDate(nowUtc);
+        var expired = await ReadPersonnelAsync(
+            connection,
+            transaction,
+            "p.status = 'OFF_DUTY' AND p.off_duty_until IS NOT NULL AND p.off_duty_until <= $now",
+            command => command.Parameters.AddWithValue("$now", now),
+            cancellationToken);
+
+        foreach (var before in expired)
+        {
+            await using var update = connection.CreateCommand();
+            update.Transaction = transaction;
+            update.CommandText = """
+                UPDATE personnel
+                SET status = 'AVAILABLE',
+                    off_duty_until = NULL,
+                    updated_at = $now,
+                    updated_by = 'System (Off-duty End Reached)'
+                WHERE id = $id
+                  AND status = 'OFF_DUTY'
+                  AND off_duty_until IS NOT NULL
+                  AND off_duty_until <= $now
+                """;
+            update.Parameters.AddWithValue("$now", now);
+            update.Parameters.AddWithValue("$id", before.Id);
+            if (await update.ExecuteNonQueryAsync(cancellationToken) == 0) continue;
+
+            var after = await ReadPersonnelByIdAsync(connection, transaction, before.Id, cancellationToken)
+                ?? throw new InvalidOperationException("Expired personnel record disappeared inside its transaction.");
+            await AuditAsync(
+                connection,
+                transaction,
+                null,
+                "resource_personnel_off_duty_expired",
+                "personnel",
+                before.Id,
+                before,
+                after,
+                "The scheduled OFF_DUTY end time was reached.",
+                cancellationToken);
+        }
+
+        transaction.Commit();
+        return expired.Count;
     }
 
     private const string SiteSelect = """
@@ -630,6 +680,8 @@ public sealed class SqliteResourceStore(SqliteConnectionFactory connections) : I
         command.Parameters.AddWithValue("$status", value.Status);
         command.Parameters.AddWithValue("$kind", value.SiteKind);
         command.Parameters.AddWithValue("$site_id", (object?)value.SiteId ?? DBNull.Value);
+        command.Parameters.AddWithValue("$off_duty_until",
+            value.OffDutyUntilUtc is { } offDutyUntil ? FormatDate(offDutyUntil) : DBNull.Value);
         command.Parameters.AddWithValue("$now", now);
         command.Parameters.AddWithValue("$updated_by", username);
     }
@@ -637,7 +689,7 @@ public sealed class SqliteResourceStore(SqliteConnectionFactory connections) : I
     private static async Task AuditAsync<T>(
         SqliteConnection connection,
         SqliteTransaction transaction,
-        AuthenticatedUser actor,
+        AuthenticatedUser? actor,
         string eventType,
         string resource,
         int? id,
@@ -653,7 +705,7 @@ public sealed class SqliteResourceStore(SqliteConnectionFactory connections) : I
             INSERT INTO account_audit_events (actor_user_id, subject_user_id, event_type, event_detail, created_at)
             VALUES ($actor_id, NULL, $event_type, $detail, $created_at)
             """;
-        audit.Parameters.AddWithValue("$actor_id", actor.Id);
+        audit.Parameters.AddWithValue("$actor_id", (object?)actor?.Id ?? DBNull.Value);
         audit.Parameters.AddWithValue("$event_type", eventType);
         audit.Parameters.AddWithValue("$detail", JsonSerializer.Serialize(new { resource, id, reason, before, after }, AuditJson));
         audit.Parameters.AddWithValue("$created_at", FormatDate(DateTime.UtcNow));
@@ -707,7 +759,7 @@ public sealed class SqliteResourceStore(SqliteConnectionFactory connections) : I
             rows.Add(new PersonnelEntry(
                 reader.GetInt32(0), reader.GetString(1), ReadString(reader, 2), ReadString(reader, 3),
                 reader.GetString(4), reader.GetString(5), ReadInt(reader, 6), ReadString(reader, 7),
-                ReadDateTime(reader, 8), ReadDateTime(reader, 9), ReadString(reader, 10)));
+                ReadDateTime(reader, 8), ReadDateTime(reader, 9), ReadString(reader, 10), ReadNullableDateTime(reader, 11)));
         }
         return rows;
     }
@@ -723,4 +775,7 @@ public sealed class SqliteResourceStore(SqliteConnectionFactory connections) : I
 
     private static DateTime ReadDateTime(SqliteDataReader reader, int ordinal) =>
         DateTime.SpecifyKind(reader.GetDateTime(ordinal), DateTimeKind.Utc);
+
+    private static DateTime? ReadNullableDateTime(SqliteDataReader reader, int ordinal) =>
+        reader.IsDBNull(ordinal) ? null : DateTime.SpecifyKind(reader.GetDateTime(ordinal), DateTimeKind.Utc);
 }

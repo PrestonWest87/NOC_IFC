@@ -14,6 +14,7 @@ Defines the canonical job registry, returns persisted/default schedule snapshots
 | `rss_fetch` | 5 minutes | 3–30 minutes | Yes | Yes |
 | `article_enrichment` | 3 minutes | 1–30 minutes | Yes | No |
 | `maintenance_expiry` | 5 minutes | 1–30 minutes | Yes | Yes |
+| `resource_off_duty_expiry` | 1 minute | fixed at 1 minute | No | Yes |
 | `telemetry_sync` | 6 minutes | 3–60 minutes | Yes | Yes |
 | `elastic_sync` | 6 minutes | 5–120 minutes | Yes | Yes |
 | `nws_alerts` | 1 minute | fixed at 1 minute | No | Yes |

@@ -12,7 +12,7 @@ import { formatInChicago } from "../../utils/timezone";
 import { toast } from "../../utils/toast";
 import { EquipmentDialog, PersonnelDialog } from "./RecordDialogs";
 import {
-  EQUIPMENT_KEY, EQUIPMENT_STATUSES, PERSONNEL_KEY, PERSONNEL_STATUSES, SITES_KEY, equipmentStatus,
+  EQUIPMENT_KEY, EQUIPMENT_STATUSES, PERSONNEL_KEY, PERSONNEL_STATUSES, SITES_KEY, equipmentStatus, formatOffDutyUntil,
   locationKinds, personnelStatus, techContact, type Equipment, type Personnel, type ResourceData,
 } from "./resources";
 
@@ -167,7 +167,12 @@ export function PersonnelTab({ data, canEdit }: { data: ResourceData; canEdit: b
                   <Td className="font-semibold text-fg">{tech.name}</Td>
                   <Td>{tech.email ? <a href={`mailto:${tech.email}`} className="hover:underline">{tech.email}</a> : <span className="text-fg-muted">—</span>}</Td>
                   <Td className="whitespace-nowrap">{tech.phone ? <a href={`tel:${tech.phone}`} className="hover:underline">{tech.phone}</a> : <span className="text-fg-muted">—</span>}</Td>
-                  <Td><Badge tone={personnelStatus(tech.status).tone}>{personnelStatus(tech.status).label}</Badge></Td>
+                  <Td>
+                    <Badge tone={personnelStatus(tech.status).tone}>{personnelStatus(tech.status).label}</Badge>
+                    {tech.status === "OFF_DUTY" && tech.off_duty_until && (
+                      <span className="mt-1 block whitespace-nowrap text-[10px] text-fg-muted">Back {formatOffDutyUntil(tech.off_duty_until)}</span>
+                    )}
+                  </Td>
                   <Td>{tech.site_name}</Td>
                   <Td className="max-w-[220px] text-[11px]">{carrying.length ? carrying.map(item => item.name).join(", ") : <span className="text-fg-muted">—</span>}</Td>
                   <Td>{updated(tech.updated_at, tech.updated_by)}</Td>

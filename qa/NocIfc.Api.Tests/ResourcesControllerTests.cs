@@ -156,6 +156,11 @@ public sealed class ResourcesControllerTests : IDisposable
             context.SaveChanges();
         }
         var controller = await ControllerAsync(Admin);
+        var futureUtc = DateTime.UtcNow.AddDays(30);
+        futureUtc = new DateTime(futureUtc.Ticks / TimeSpan.TicksPerMinute * TimeSpan.TicksPerMinute, DateTimeKind.Utc);
+        var offDutyUntil = DateTime.SpecifyKind(
+            TimeZoneInfo.ConvertTimeFromUtc(futureUtc, TimeZoneInfo.FindSystemTimeZoneById("America/Chicago")),
+            DateTimeKind.Unspecified);
 
         var invalid = await controller.CreateEquipment(
             new EquipmentRequest { Name = "Gen", Category = "MOBILE_GENERATOR", Status = "DEPLOYED", StatusDescription = "x" },
@@ -163,9 +168,19 @@ public sealed class ResourcesControllerTests : IDisposable
         Assert.IsType<UnprocessableEntityObjectResult>(invalid);
 
         var tech = Assert.IsType<PersonnelResponse>(Assert.IsType<ObjectResult>(await controller.CreatePersonnel(
-            new PersonnelRequest { Name = "Pat Tech", Phone = "501-555-0101", Status = "AVAILABLE" },
+            new PersonnelRequest { Name = "Pat Tech", Phone = "501-555-0101", Status = "OFF_DUTY", OffDutyUntil = offDutyUntil },
             CancellationToken.None)).Value);
         Assert.Equal("LR Campus", tech.SiteName);
+        Assert.Equal(offDutyUntil, tech.OffDutyUntil);
+
+        var rescheduledUntil = offDutyUntil.AddDays(1);
+        var rescheduled = Assert.IsType<PersonnelResponse>(Assert.IsType<OkObjectResult>(await controller.AssignPersonnel(tech.Id,
+            new PersonnelAssignmentRequest
+            {
+                Status = "OFF_DUTY", SiteKind = "CAMPUS", OffDutyUntil = rescheduledUntil,
+            }, CancellationToken.None)).Value);
+        Assert.Equal(rescheduledUntil, rescheduled.OffDutyUntil);
+
         var installed = Assert.IsType<EquipmentResponse>(Assert.IsType<ObjectResult>(await controller.CreateEquipment(new EquipmentRequest
         {
             Name = "Static 1", Category = "STATIC_GENERATOR", Status = "READY", StatusDescription = "Installed",
@@ -187,6 +202,7 @@ public sealed class ResourcesControllerTests : IDisposable
         var moved = Assert.IsType<PersonnelResponse>(Assert.IsType<OkObjectResult>(await controller.AssignPersonnel(tech.Id,
             new PersonnelAssignmentRequest { Status = "EN_ROUTE", SiteKind = "SITE", SiteId = 7 }, CancellationToken.None)).Value);
         Assert.Equal(("Pat Tech", "501-555-0101", "EN_ROUTE", "North Yard"), (moved.Name, moved.Phone, moved.Status, moved.SiteName));
+        Assert.Null(moved.OffDutyUntil);
         var riding = Assert.Single(Assert.IsType<EquipmentResponse[]>(Assert.IsType<OkObjectResult>(
             await controller.GetEquipment(CancellationToken.None)).Value));
         Assert.Equal("With Pat Tech (North Yard)", riding.Location.Label);

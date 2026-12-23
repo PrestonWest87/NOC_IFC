@@ -146,6 +146,12 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "column system_config.resource_home_base_site_id type=INTEGER notnull=0 default=null pk=0",
     ];
 
+    // AddPersonnelOffDutyExpiry: Central-time end instant for automatic OFF_DUTY return.
+    private static readonly string[] PersonnelOffDutyExpiryLines =
+    [
+        "column personnel.off_duty_until type=DATETIME notnull=0 default=null pk=0",
+    ];
+
     // AddDashboardMetricHistory: hourly peaks of the Operational dashboard metrics.
     private static readonly string[] DashboardMetricHistoryLines =
     [
@@ -565,6 +571,7 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         .Except(RemovedRoleLines, StringComparer.Ordinal)
         .Concat(RoleBasedAccessLines)
         .Concat(ResourceManagementLines)
+        .Concat(PersonnelOffDutyExpiryLines)
         .Concat(DashboardMetricHistoryLines)
         .Concat(ResourceSiteStatusLines)
         .Concat(ReadinessBriefLines)

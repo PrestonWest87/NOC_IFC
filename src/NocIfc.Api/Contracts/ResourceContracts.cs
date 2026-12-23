@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using NocIfc.Application.Features.Resources;
+using NocIfc.Application.Features.Settings;
 using NocIfc.Domain.Resources;
 
 namespace NocIfc.Api.Contracts;
@@ -30,8 +31,9 @@ public sealed class PersonnelRequest
     [JsonPropertyName("status")] public string? Status { get; init; }
     [JsonPropertyName("site_kind")] public string? SiteKind { get; init; }
     [JsonPropertyName("site_id")] public int? SiteId { get; init; }
+    [JsonPropertyName("off_duty_until")] public DateTime? OffDutyUntil { get; init; }
 
-    public PersonnelInput ToInput() => new(Name, Email, Phone, Status, SiteKind, SiteId);
+    public PersonnelInput ToInput() => new(Name, Email, Phone, Status, SiteKind, SiteId, OffDutyUntil);
 }
 
 /// <summary>CSV text to add or update equipment or techs from; columns match the Admin CSV export.</summary>
@@ -68,8 +70,9 @@ public sealed class PersonnelAssignmentRequest
     [JsonPropertyName("status")] public string? Status { get; init; }
     [JsonPropertyName("site_kind")] public string? SiteKind { get; init; }
     [JsonPropertyName("site_id")] public int? SiteId { get; init; }
+    [JsonPropertyName("off_duty_until")] public DateTime? OffDutyUntil { get; init; }
 
-    public PersonnelAssignment ToInput() => new(Status, SiteKind, SiteId);
+    public PersonnelAssignment ToInput() => new(Status, SiteKind, SiteId, OffDutyUntil);
 }
 
 /// <summary>A fiber site with its Resource Allocation status (DOWN, GOOD, or DEGRADED). No AIOps data.</summary>
@@ -249,13 +252,19 @@ public sealed record PersonnelResponse(
     [property: JsonPropertyName("site_name")] string SiteName,
     [property: JsonPropertyName("created_at")] DateTime CreatedAt,
     [property: JsonPropertyName("updated_at")] DateTime UpdatedAt,
-    [property: JsonPropertyName("updated_by")] string? UpdatedBy)
+    [property: JsonPropertyName("updated_by")] string? UpdatedBy,
+    [property: JsonPropertyName("off_duty_until")] DateTime? OffDutyUntil = null)
 {
     /// <remarks>For a CAMPUS tech, <c>site_id</c> is the home-base site (null when it is LR Campus).</remarks>
     public static PersonnelResponse From(PersonnelEntry entry, HomeBase home)
     {
         var (kind, siteId, siteName) = EquipmentResponse.ResolveSite(entry.SiteKind, entry.SiteId, entry.SiteName, home);
+        DateTime? offDutyUntil = entry.OffDutyUntilUtc is { } utc
+            ? DateTime.SpecifyKind(
+                TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), SchedulerScheduleClock.CentralTimeZone),
+                DateTimeKind.Unspecified)
+            : null;
         return new(entry.Id, entry.Name, entry.Email, entry.Phone, entry.Status, kind, siteId, siteName,
-            entry.CreatedAt, entry.UpdatedAt, entry.UpdatedBy);
+            entry.CreatedAt, entry.UpdatedAt, entry.UpdatedBy, offDutyUntil);
     }
 }

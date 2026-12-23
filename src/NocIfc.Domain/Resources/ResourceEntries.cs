@@ -51,10 +51,21 @@ public sealed record PersonnelEntry(
     string? SiteName,
     DateTime CreatedAt,
     DateTime UpdatedAt,
-    string? UpdatedBy);
+    string? UpdatedBy,
+    DateTime? OffDutyUntilUtc = null);
 
-/// <summary>Validated personnel fields; at least one of email and phone is set, and <see cref="SiteId"/> only for a <c>SITE</c> kind.</summary>
-public sealed record PersonnelValue(string Name, string? Email, string? Phone, string Status, string SiteKind, int? SiteId);
+/// <summary>
+/// Validated personnel fields; at least one of email and phone is set, <see cref="SiteId"/> is set only for a
+/// <c>SITE</c> kind, and <see cref="OffDutyUntilUtc"/> is set only for an expiring <c>OFF_DUTY</c> status.
+/// </summary>
+public sealed record PersonnelValue(
+    string Name,
+    string? Email,
+    string? Phone,
+    string Status,
+    string SiteKind,
+    int? SiteId,
+    DateTime? OffDutyUntilUtc = null);
 
 /// <summary>
 /// A fiber site's Resource Allocation status: the more severe of the operator's status (<see cref="ManualStatus"/>, GOOD when

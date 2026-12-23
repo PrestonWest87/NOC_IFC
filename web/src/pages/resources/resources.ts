@@ -14,7 +14,7 @@ export type Equipment = {
 };
 export type Personnel = {
   id: number; name: string; email: string | null; phone: string | null; status: string; site_kind: string;
-  site_id: number | null; site_name: string; updated_at: string; updated_by: string | null;
+  site_id: number | null; site_name: string; updated_at: string; updated_by: string | null; off_duty_until: string | null;
 };
 /**
  * A fiber site. `status` is the more severe of the operator's `manual_status` (GOOD when none) and the `equipment_status`
@@ -151,7 +151,7 @@ export function useSetSiteStatus() {
 
 export type Assignment =
   | { type: "equipment"; id: number; body: { status: string; status_description: string; location_kind: string; site_id?: number | null; tech_id?: number | null } }
-  | { type: "personnel"; id: number; body: { status: string; site_kind: string; site_id?: number | null } };
+  | { type: "personnel"; id: number; body: { status: string; site_kind: string; site_id?: number | null; off_duty_until?: string | null } };
 
 /** Apply allocation or equipment-status changes; equipment, personnel, and site statuses refresh afterwards either way. */
 export function useAssign() {
@@ -174,7 +174,7 @@ export const techContact = (tech: Personnel) => [tech.email, tech.phone].filter(
 
 // Column order matches ResourceCommands.EquipmentCsvColumns / PersonnelCsvColumns, so an export re-imports as updates.
 export const EQUIPMENT_CSV = ["id", "name", "category", "status", "status_description", "location_kind", "site", "tech", "offsite_custodian", "is_permanent"];
-export const PERSONNEL_CSV = ["id", "name", "email", "phone", "status", "site"];
+export const PERSONNEL_CSV = ["id", "name", "email", "phone", "status", "site", "off_duty_until"];
 
 export function exportEquipmentCsv(items: Equipment[]) {
   downloadCsv("equipment.csv", EQUIPMENT_CSV, items.map(item => [
@@ -186,7 +186,18 @@ export function exportEquipmentCsv(items: Equipment[]) {
 export function exportPersonnelCsv(techs: Personnel[]) {
   downloadCsv("personnel.csv", PERSONNEL_CSV, techs.map(tech => [
     tech.id, tech.name, tech.email, tech.phone, tech.status, tech.site_kind === "SITE" ? tech.site_name : "CAMPUS",
+    tech.off_duty_until,
   ].map(value => csvSafe(String(value ?? "")))));
+}
+
+/** `off_duty_until` is a Central wall time without a zone suffix; format its displayed fields without browser-zone conversion. */
+export function formatOffDutyUntil(value: string | null): string {
+  if (!value) return "";
+  const date = new Date(`${value}Z`);
+  if (Number.isNaN(date.getTime())) return value;
+  return `${date.toLocaleString("en-US", {
+    timeZone: "UTC", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit",
+  })} CT`;
 }
 
 /** Upload a CSV that adds or updates equipment or techs; both lists refresh because equipment shows its tech. */

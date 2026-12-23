@@ -20,6 +20,8 @@ public interface IResourceStore
     Task<PersonnelEntry> CreatePersonnelAsync(PersonnelValue value, AuthenticatedUser actor, CancellationToken cancellationToken);
     Task<PersonnelEntry?> UpdatePersonnelAsync(int id, PersonnelValue value, AuthenticatedUser actor, CancellationToken cancellationToken);
     Task<bool> DeletePersonnelAsync(int id, AuthenticatedUser actor, CancellationToken cancellationToken);
+    /// <summary>Returns due OFF_DUTY techs to AVAILABLE and audits each change as a system event.</summary>
+    Task<int> ExpireOffDutyPersonnelAsync(DateTime nowUtc, CancellationToken cancellationToken);
 
     /// <summary>Monitored sites whose type contains "fiber", with the operator's status and the status their equipment implies.</summary>
     Task<IReadOnlyList<ResourceSiteEntry>> GetFiberSitesAsync(CancellationToken cancellationToken);

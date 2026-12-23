@@ -6,6 +6,7 @@ import { Notice } from "../../components/ui/Badge";
 import { Dialog } from "../../components/ui/Dialog";
 import { Checkbox, Field, Input, Select, Textarea } from "../../components/ui/Form";
 import api, { getApiErrorMessage } from "../../utils/api";
+import { chicagoDateTimeInputs } from "../../utils/timezone";
 import { toast } from "../../utils/toast";
 import {
   EQUIPMENT_KEY, EQUIPMENT_STATUSES, PERSONNEL_KEY, PERSONNEL_STATUSES, SITES_KEY, locationKinds, statusAllowed, useResourceRules,
@@ -164,7 +165,10 @@ export function PersonnelDialog({ item, sites, home, onClose }: {
   const [form, setForm] = useState({
     name: item?.name ?? "", email: item?.email ?? "", phone: item?.phone ?? "", status: item?.status ?? "AVAILABLE",
     site_kind: item?.site_kind ?? "CAMPUS", site_id: item?.site_kind === "SITE" && item.site_id ? String(item.site_id) : "",
+    off_duty_until_date: item?.off_duty_until?.slice(0, 10) ?? "",
+    off_duty_until_time: item?.off_duty_until?.slice(11, 16) ?? "",
   });
+  const minimumCentral = chicagoDateTimeInputs(new Date(Date.now() + 60_000));
   // Equipment and site status depend on a tech's current site.
   const save = useSave("/resources/personnel", "Tech", [PERSONNEL_KEY, EQUIPMENT_KEY, SITES_KEY], onClose);
   const set = (key: keyof typeof form) => (value: string) => setForm(current => ({ ...current, [key]: value }));
@@ -174,12 +178,30 @@ export function PersonnelDialog({ item, sites, home, onClose }: {
   if (!form.email.trim() && !form.phone.trim()) local.email = local.phone = "Enter an email or a phone number.";
   else if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) local.email = "Enter a valid email address.";
   if (form.site_kind === "SITE" && !form.site_id) local.site_id = "Select a site.";
-  const { errors, general, attempt } = useFieldErrors(local, save.error, "Tech could not be saved.", ["name", "email", "phone", "site_id"]);
+  if (form.status === "OFF_DUTY") {
+    const hasDate = Boolean(form.off_duty_until_date);
+    const hasTime = Boolean(form.off_duty_until_time);
+    if (hasDate !== hasTime) local.off_duty_until = "Choose both an end date and a return time.";
+    else if (hasDate && `${form.off_duty_until_date}T${form.off_duty_until_time}` < `${minimumCentral.date}T${minimumCentral.time}`)
+      local.off_duty_until = "Choose a future America/Chicago time.";
+  }
+  const { errors, general, attempt } = useFieldErrors(
+    local, save.error, "Tech could not be saved.", ["name", "email", "phone", "site_id", "off_duty_until"]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!attempt()) return;
-    save.mutate({ id: item?.id, body: { ...form, email: form.email || null, phone: form.phone || null, site_id: form.site_kind === "SITE" ? Number(form.site_id) : null } });
+    save.mutate({ id: item?.id, body: {
+      name: form.name,
+      email: form.email || null,
+      phone: form.phone || null,
+      status: form.status,
+      site_kind: form.site_kind,
+      site_id: form.site_kind === "SITE" ? Number(form.site_id) : null,
+      off_duty_until: form.status === "OFF_DUTY" && form.off_duty_until_date && form.off_duty_until_time
+        ? `${form.off_duty_until_date}T${form.off_duty_until_time}:00`
+        : null,
+    } });
   };
 
   return (
@@ -192,7 +214,14 @@ export function PersonnelDialog({ item, sites, home, onClose }: {
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Status">
-            <Select value={form.status} onChange={event => set("status")(event.target.value)}>
+            <Select value={form.status} onChange={event => {
+              const status = event.target.value;
+              setForm(current => ({
+                ...current,
+                status,
+                ...(status === "OFF_DUTY" ? {} : { off_duty_until_date: "", off_duty_until_time: "" }),
+              }));
+            }}>
               {Object.entries(PERSONNEL_STATUSES).map(([key, { label }]) => <option key={key} value={key}>{label}</option>)}
             </Select>
           </Field>
@@ -204,6 +233,20 @@ export function PersonnelDialog({ item, sites, home, onClose }: {
           </Field>
         </div>
         {form.site_kind === "SITE" && <SitePicker sites={sites} value={form.site_id} onChange={set("site_id")} error={errors.site_id} />}
+        {form.status === "OFF_DUTY" && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Off-duty end date" hint="Leave both fields blank for an indefinite OFF_DUTY status." error={errors.off_duty_until}>
+              <Input type="date" min={minimumCentral.date} value={form.off_duty_until_date}
+                onChange={event => set("off_duty_until_date")(event.target.value)} />
+            </Field>
+            <Field label="Return time (America/Chicago)" hint="CST/CDT; the worker checks due times once per minute.">
+              <Input type="time" step={60}
+                min={form.off_duty_until_date === minimumCentral.date ? minimumCentral.time : undefined}
+                value={form.off_duty_until_time}
+                onChange={event => set("off_duty_until_time")(event.target.value)} />
+            </Field>
+          </div>
+        )}
         {general && <Notice tone="danger">{general}</Notice>}
       </form>
     </Dialog>

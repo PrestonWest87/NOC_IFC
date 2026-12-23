@@ -787,6 +787,7 @@ public partial class NocIfcDbContext : DbContext
             entity.Property(e => e.Status).HasColumnType("VARCHAR(16)").HasColumnName("status");
             entity.Property(e => e.SiteKind).HasColumnType("VARCHAR(16)").HasColumnName("site_kind");
             entity.Property(e => e.SiteId).HasColumnName("site_id");
+            entity.Property(e => e.OffDutyUntilUtc).HasColumnType("DATETIME").HasColumnName("off_duty_until");
             entity.Property(e => e.CreatedAt).HasColumnType("DATETIME").HasColumnName("created_at");
             entity.Property(e => e.UpdatedAt).HasColumnType("DATETIME").HasColumnName("updated_at");
             entity.Property(e => e.UpdatedBy).HasColumnType("VARCHAR").HasColumnName("updated_by");

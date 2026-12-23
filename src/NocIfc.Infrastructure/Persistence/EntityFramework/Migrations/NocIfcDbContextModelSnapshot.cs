@@ -2883,6 +2883,10 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                         .HasColumnType("VARCHAR(128)")
                         .HasColumnName("name");
 
+                    b.Property<string>("OffDutyUntilUtc")
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("off_duty_until");
+
                     b.Property<string>("Phone")
                         .HasColumnType("VARCHAR(64)")
                         .HasColumnName("phone");

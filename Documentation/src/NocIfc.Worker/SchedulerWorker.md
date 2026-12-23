@@ -30,4 +30,4 @@ Running tasks, startup deadlines, loaded schedules, and the settings revision ar
 
 - [Scheduler schedule clock](../NocIfc.Application/Features/Settings/SchedulerScheduleClock.md) defines recurrence and Central-time/DST behavior.
 - [Worker composition](Program.md) registers job dependencies and hosted services.
-- [Scheduler guide](../../SCHEDULER.md) lists all 21 supported jobs and operational defaults.
+- [Scheduler guide](../../SCHEDULER.md) lists all 23 supported jobs and operational defaults.

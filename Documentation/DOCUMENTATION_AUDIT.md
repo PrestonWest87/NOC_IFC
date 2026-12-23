@@ -9,7 +9,7 @@
 - Active backend: .NET 10 Domain, Application, Infrastructure, API, Worker, Webhook, and Migrator projects; React/Vite/Nginx frontend.
 - Database: SQLite schema owned by EF Core migrations (baseline reproduces Alembic `20261125_0025`; Alembic databases are adopted). The one-shot `migrate` service applies migrations and seeds; the other hosts require the latest migration and never migrate.
 - API: the OpenAPI schema is generated from current MVC controllers; CIS/RBAC, crime-feed, and Fiber Incident Console routes are listed in [API](API.md).
-- Worker: 22 registry-managed jobs with handlers validated at startup.
+- Worker: 23 registry-managed jobs with handlers validated at startup.
 - Permissions: stable permission IDs and labels are sourced from `contracts/permission_catalog.json`; Fiber Incident grants remain explicit and are not seeded to analyst/custom roles.
 - Shared schema: full application table inventory is documented in [Database Schema](DATABASE_SCHEMA.md).
 - Python: none. The former `src/core/`, `src/models/`, `migrations/`, `tools/offline-python/`, and `alembic.ini` were removed.
@@ -46,7 +46,7 @@
 |---|---|
 | C# per-file coverage | RBAC, CIS/source-scoring, and Fiber Incident references are mapped; exact post-merge source/page totals were not recalculated. |
 | Frontend coverage | Route and component references include the new incident console and RBAC UI; exact post-merge totals were not recalculated. |
-| API/scheduler/schema inventory | [API](API.md), [Scheduler](SCHEDULER.md), and [Database Schema](DATABASE_SCHEMA.md) describe the merged routes, 22 jobs, and schema. |
+| API/scheduler/schema inventory | [API](API.md), [Scheduler](SCHEDULER.md), and [Database Schema](DATABASE_SCHEMA.md) describe the merged routes, 23 jobs, and schema. |
 | Local Markdown paths/headings | Passed: checked 577 tracked Markdown files; no missing local targets or heading anchors. |
 | Whitespace | Passed: `git diff --cached --check`. |
 | Runtime/build tests | Passed: 702 .NET tests (550 application, 152 API); frontend production build passed under Node 22. `npm run lint` still reports existing React lint errors outside the SQL database panel. |

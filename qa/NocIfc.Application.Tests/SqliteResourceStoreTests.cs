@@ -84,6 +84,40 @@ public sealed class SqliteResourceStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task OffDutyEndIsPreservedBySameStatusAssignmentsAndExpiresToAvailableWithAudit()
+    {
+        var futureUtc = DateTime.UtcNow.AddHours(1);
+        futureUtc = new DateTime(futureUtc.Ticks / TimeSpan.TicksPerMinute * TimeSpan.TicksPerMinute, DateTimeKind.Utc);
+        var centralLocal = DateTime.SpecifyKind(
+            TimeZoneInfo.ConvertTimeFromUtc(futureUtc, TimeZoneInfo.FindSystemTimeZoneById("America/Chicago")),
+            DateTimeKind.Unspecified);
+        var tech = await _resources.CreatePersonnelAsync(
+            new("Pat Tech", null, "501-555-0101", "OFF_DUTY", null, null, centralLocal),
+            Admin,
+            CancellationToken.None);
+        Assert.Equal(futureUtc, tech.OffDutyUntilUtc);
+
+        var assigned = await _resources.AssignPersonnelAsync(
+            tech.Id, new("OFF_DUTY", "CAMPUS", null), Admin, CancellationToken.None);
+        Assert.Equal(futureUtc, assigned.OffDutyUntilUtc);
+        Assert.Equal(0, await _resources.ExpireOffDutyPersonnelAsync(futureUtc.AddSeconds(-1), CancellationToken.None));
+
+        Assert.Equal(1, await _resources.ExpireOffDutyPersonnelAsync(futureUtc, CancellationToken.None));
+        var expired = Assert.Single(await _resources.GetPersonnelAsync(CancellationToken.None));
+        Assert.Equal("AVAILABLE", expired.Status);
+        Assert.Null(expired.OffDutyUntilUtc);
+        Assert.Equal("System (Off-duty End Reached)", expired.UpdatedBy);
+        Assert.Equal(0, await _resources.ExpireOffDutyPersonnelAsync(futureUtc, CancellationToken.None));
+
+        var audit = Assert.Single(ReadAudit(), item => item.Type == "resource_personnel_off_duty_expired");
+        Assert.Null(audit.Actor);
+        using var detail = JsonDocument.Parse(audit.Detail);
+        Assert.Equal("OFF_DUTY", detail.RootElement.GetProperty("before").GetProperty("status").GetString());
+        Assert.Equal("AVAILABLE", detail.RootElement.GetProperty("after").GetProperty("status").GetString());
+        Assert.Equal("The scheduled OFF_DUTY end time was reached.", detail.RootElement.GetProperty("reason").GetString());
+    }
+
+    [Fact]
     public async Task DeletingATechReturnsTheirEquipmentToHomeBase()
     {
         var tech = await _resources.CreatePersonnelAsync(new("Pat Tech", null, "501-555-0101", "AVAILABLE", null, null), Admin, CancellationToken.None);
@@ -257,6 +291,39 @@ public sealed class SqliteResourceStoreTests : IDisposable
             $"id,name,category,status,status_description\n{items["Gen 1"].Id},Gen 1A,MOBILE_GENERATOR,READY,Back\n", Admin, CancellationToken.None);
         Assert.Equal((1, 0, 1), (renamed.ImportedRows, renamed.Added, renamed.Updated));
         Assert.Contains(await _resources.GetEquipmentAsync(CancellationToken.None), item => item.Name == "Gen 1A" && item.LocationKind == "CAMPUS");
+    }
+
+    [Fact]
+    public async Task PersonnelCsvRoundTripsOffDutyEndAndLegacyCsvPreservesIt()
+    {
+        var futureUtc = DateTime.UtcNow.AddDays(10);
+        futureUtc = new DateTime(futureUtc.Ticks / TimeSpan.TicksPerMinute * TimeSpan.TicksPerMinute, DateTimeKind.Utc);
+        var centralLocal = DateTime.SpecifyKind(
+            TimeZoneInfo.ConvertTimeFromUtc(futureUtc, TimeZoneInfo.FindSystemTimeZoneById("America/Chicago")),
+            DateTimeKind.Unspecified);
+        var tech = await _resources.CreatePersonnelAsync(
+            new("Pat Tech", "pat@example.com", null, "OFF_DUTY", null, null, centralLocal),
+            Admin,
+            CancellationToken.None);
+        var csvTime = centralLocal.ToString("yyyy-MM-dd'T'HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+
+        await _resources.ImportPersonnelAsync(
+            $"id,name,email,phone,status,site,off_duty_until\n{tech.Id},Pat Tech,pat@example.com,,OFF_DUTY,CAMPUS,{csvTime}",
+            Admin,
+            CancellationToken.None);
+        Assert.Equal(futureUtc, Assert.Single(await _resources.GetPersonnelAsync(CancellationToken.None)).OffDutyUntilUtc);
+
+        await _resources.ImportPersonnelAsync(
+            $"id,name,email,phone,status,site\n{tech.Id},Pat Tech,pat@example.com,,OFF_DUTY,CAMPUS",
+            Admin,
+            CancellationToken.None);
+        Assert.Equal(futureUtc, Assert.Single(await _resources.GetPersonnelAsync(CancellationToken.None)).OffDutyUntilUtc);
+
+        await _resources.ImportPersonnelAsync(
+            $"id,name,email,phone,status,site,off_duty_until\n{tech.Id},Pat Tech,pat@example.com,,OFF_DUTY,CAMPUS,",
+            Admin,
+            CancellationToken.None);
+        Assert.Null(Assert.Single(await _resources.GetPersonnelAsync(CancellationToken.None)).OffDutyUntilUtc);
     }
 
     [Theory]

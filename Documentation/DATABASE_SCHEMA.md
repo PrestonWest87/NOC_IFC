@@ -1048,9 +1048,9 @@ Stores the latest poll outcome for Microsoft's public service-health feed. Last-
 | `last_http_status` | Integer | YES | NULL | Most recent HTTP status |
 | `last_error` | String(500) | YES | NULL | Sanitized fetch/parse error |
 
-### 2.46 `personnel` — Field Technicians (10 columns)
+### 2.46 `personnel` — Field Technicians (11 columns)
 
-Resource Management technician records. Techs are not user accounts: there is no login and no link to `users`. Written by [`SqliteResourceStore`](src/NocIfc.Infrastructure/Persistence/Sqlite/SqliteResourceStore.md); every create/update/delete also writes an `account_audit_events` row (`resource_personnel_*`) with before/after values.
+Resource Management technician records. Techs are not user accounts: there is no login and no link to `users`. `off_duty_until` stores the optional scheduled return instant in UTC; a Worker job returns a due OFF_DUTY tech to AVAILABLE and writes a system `resource_personnel_off_duty_expired` audit event. Written by [`SqliteResourceStore`](src/NocIfc.Infrastructure/Persistence/Sqlite/SqliteResourceStore.md); every create/update/delete also writes an `account_audit_events` row (`resource_personnel_*`) with before/after values.
 
 | Column | Type | Nullable | Default | Index / constraint |
 |---|---|---|---|---|
@@ -1061,6 +1061,7 @@ Resource Management technician records. Techs are not user accounts: there is no
 | `status` | String(16) | NO | — | CHECK: `AVAILABLE`, `EN_ROUTE`, `COMMITTED`, `OFF_DUTY` |
 | `site_kind` | String(16) | NO | `CAMPUS` (app) | CHECK: `CAMPUS` or `SITE` — the tech's associated location, independent of status |
 | `site_id` | Integer | YES | NULL | Index; FK to `monitored_locations.id` `ON DELETE RESTRICT`; CHECK: set exactly when `site_kind = 'SITE'` |
+| `off_duty_until` | DateTime | YES | NULL | Scheduled OFF_DUTY end; stored as a UTC instant, null for indefinite/non-OFF_DUTY |
 | `created_at` | DateTime | NO | `utcnow` (app) | — |
 | `updated_at` | DateTime | NO | `utcnow` (app, also on update) | — |
 | `updated_by` | String | YES | NULL | Username of the administrator who made the last change |

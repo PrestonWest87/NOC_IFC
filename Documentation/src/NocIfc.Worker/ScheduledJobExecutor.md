@@ -18,6 +18,7 @@ This internal dispatcher maps the persisted scheduler registry key to one applic
 | `elastic_sync` | Refresh the Elastic event cache over a 24-hour window. |
 | `dashboard_metric_history` | Store the current Operational metrics in this hour's history row (`DashboardQueries.RecordMetricSampleAsync`). |
 | `database_maintenance`, `maintenance_expiry` | Apply bounded retention/maintenance cleanup or clear expired site maintenance. |
+| `resource_off_duty_expiry` | Return due OFF_DUTY technicians to AVAILABLE and audit the system change. |
 | `tiered_alert_escalation` | Evaluate ticket/page actions; log only when delivery occurred. |
 | `internal_risk`, `rolling_summary` | Persist internal risk scoring or refresh the rolling AIOps briefing. |
 | `internal_brief`, `unified_brief`, `global_brief` | Generate the corresponding saved brief. |

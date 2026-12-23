@@ -8,6 +8,7 @@ using NocIfc.Application.Features.Email;
 using NocIfc.Application.Features.OperationalEmail;
 using NocIfc.Application.Features.Regional;
 using NocIfc.Application.Features.Reporting;
+using NocIfc.Application.Features.Resources;
 using NocIfc.Application.Features.Settings;
 using NocIfc.Application.Features.Threat;
 
@@ -19,7 +20,7 @@ internal static class ScheduledJobExecutor
     [
         "operational_email_queue", "database_backup", "rss_fetch", "cisa_kev", "nws_alerts",
         "regional_hazards", "telemetry_sync", "cloud_outages", "crime_fetch", "elastic_sync", "database_maintenance",
-        "maintenance_expiry", "internal_risk", "rolling_summary", "internal_brief", "unified_brief",
+        "maintenance_expiry", "resource_off_duty_expiry", "internal_risk", "rolling_summary", "internal_brief", "unified_brief",
         "global_brief", "daily_fusion_report", "daily_email_brief", "article_enrichment",
         "tiered_alert_escalation", "dashboard_metric_history",
     ];
@@ -80,6 +81,13 @@ internal static class ScheduledJobExecutor
             {
                 var cleared = await services.GetRequiredService<MaintenanceExpiryCommands>().ExecuteAsync(cancellationToken);
                 if (cleared.Count > 0) Console.WriteLine($"Auto-cleared expired maintenance for {cleared.Count} site(s).");
+                return;
+            }
+            case "resource_off_duty_expiry":
+            {
+                var expired = await services.GetRequiredService<ResourceCommands>()
+                    .ExpireOffDutyPersonnelAsync(DateTime.UtcNow, cancellationToken);
+                if (expired > 0) Console.WriteLine($"Returned {expired} off-duty tech(s) to Available.");
                 return;
             }
             case "tiered_alert_escalation":
