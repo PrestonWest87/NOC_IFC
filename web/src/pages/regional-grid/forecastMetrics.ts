@@ -223,11 +223,13 @@ export function buildForecastDayMetrics(
   outlook: RegionalForecastOutlook | undefined,
   spcSummary: SpcSummary | undefined,
   geojson: Json,
-  selectedSiteTypes: string[] = [],
+  siteTypesToBreakDown: string[] = [],
 ): ForecastDayMetrics {
   const allSites = outlook?.forecasts ?? [];
   const totals = calculateForecastMetrics(day, allSites, spcSummary);
-  const siteTypeBreakdowns = selectedSiteTypes.map(siteType => {
+  const siteTypeBreakdowns = [...new Set(siteTypesToBreakDown)]
+    .slice(0, MAX_SITE_TYPE_BREAKDOWNS)
+    .map(siteType => {
     const sites = allSites.filter(site => siteTypeLabel(site.site_type) === siteType);
     const siteIds = new Set(sites.map(site => site.site_id));
     const typeDay = { ...day, entries: day.entries.filter(entry => siteIds.has(entry.site.site_id)) };
@@ -254,7 +256,7 @@ export function buildForecastDayMetrics(
         }) => ({ name, status, probability_site_count, maximum_probability, significant_hatch_site_count })),
       } : null,
     };
-  });
+    });
   return { ...totals, site_type_breakdowns: siteTypeBreakdowns };
 }
 

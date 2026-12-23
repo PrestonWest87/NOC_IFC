@@ -118,13 +118,16 @@ public sealed class EmailController(RegionalSitrepEmailCommands sitreps, BriefBr
         [FromBody] HazardSitrepEmailRequest? request,
         CancellationToken cancellationToken)
     {
-        if (request?.To is null || request.Sites is null || request.Sites.Any(site => site is null))
+        if (request?.To is null || request.SiteTypeScope is null
+            || request.Sites is null || request.Sites.Any(site => site is null))
         {
-            return UnprocessableEntity(new { detail = "A hazard sitrep request with recipients and sites is required." });
+            return UnprocessableEntity(new { detail = "A hazard sitrep request with recipients, site-type scope, and sites is required." });
         }
         var sites = request.Sites.Select(site => new HazardSitrepSite(
-            site!.Site ?? "", site.Priority ?? "", site.Hazard ?? "", site.Severity ?? "")).ToArray();
-        return await Send(() => sitreps.SendHazardSitrepAsync(request.To, sites, cancellationToken));
+            site!.Site ?? "", site.Priority ?? "", site.Hazard ?? "", site.Severity ?? "",
+            site.SiteType ?? "Unspecified", site.District ?? "Unknown")).ToArray();
+        return await Send(() => sitreps.SendHazardSitrepAsync(
+            request.To, sites, request.SiteTypeScope, cancellationToken));
     }
 
     private async Task<IActionResult> Send(Func<Task<NocIfc.Application.Abstractions.Email.EmailSendResult>> send)

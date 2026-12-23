@@ -225,6 +225,12 @@
 .hazard-print-table td { padding: 5px; border-bottom: 1px solid #e0e6ec; vertical-align: top; overflow-wrap: anywhere; }
 .hazard-print-table tbody tr:nth-child(even) { background: #f8fafc; }
 .hazard-print-empty { color: #56677a; font-size: 9pt; }
+.hazard-print-recommendations { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.hazard-print-recommendations > section { padding: 9px 10px; border: 1px solid #d7e0e8; border-radius: 5px; background: #ffffff; break-inside: avoid; }
+.hazard-print-recommendations h3 { margin: 0 0 6px; color: #14283f; font-size: 9pt; }
+.hazard-print-recommendations ul { margin: 0; padding-left: 16px; }
+.hazard-print-recommendations li { margin: 5px 0; color: #263b50; font-size: 7.5pt; }
+.hazard-print-recommendations li span { display: block; margin-top: 2px; color: #56677a; font-size: 7pt; }
 .hazard-print-footer { margin-top: 20px; padding: 10px 12px; border-top: 2px solid #087f8c; background: #f4f7f9; color: #33465a; break-inside: avoid; }
 .hazard-print-footer strong { color: #14283f; font-size: 8pt; letter-spacing: 0.05em; text-transform: uppercase; }
 .hazard-print-footer p { margin: 5px 0; font-size: 7.5pt; }

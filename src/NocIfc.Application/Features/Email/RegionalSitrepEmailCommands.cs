@@ -9,7 +9,13 @@ using NocIfc.Application.Features.Reporting;
 
 namespace NocIfc.Application.Features.Email;
 
-public sealed record HazardSitrepSite(string Site, string Priority, string Hazard, string Severity);
+public sealed record HazardSitrepSite(
+    string Site,
+    string Priority,
+    string Hazard,
+    string Severity,
+    string SiteType = "Unspecified",
+    string District = "Unknown");
 
 // Builds the Regional Grid sitrep emails on the server from structured data, so callers cannot send
 // arbitrary HTML or attachment bytes. All supplied text is HTML-encoded or rendered as safe Markdown.
@@ -115,34 +121,63 @@ public sealed class RegionalSitrepEmailCommands(IEmailSender emailSender)
     public async Task<EmailSendResult> SendHazardSitrepAsync(
         string to,
         IReadOnlyList<HazardSitrepSite> sites,
+        IReadOnlyList<string> siteTypeScope,
         CancellationToken cancellationToken)
     {
         var recipients = Recipients(to);
+        if (siteTypeScope.Count > 20)
+        {
+            throw new ArgumentException("site_type_scope must contain at most 20 unique site types of at most 120 characters.");
+        }
+        var normalizedScope = siteTypeScope.Select(type => type?.Trim() ?? "").ToArray();
+        if (normalizedScope.Any(type => string.IsNullOrWhiteSpace(type) || type.Length > 120)
+            || normalizedScope.Distinct(StringComparer.OrdinalIgnoreCase).Count() != normalizedScope.Length)
+        {
+            throw new ArgumentException("site_type_scope must contain at most 20 unique site types of at most 120 characters.");
+        }
         if (sites.Count > MaxHazardRows)
         {
             throw new ArgumentException($"At most {MaxHazardRows} sites can be included.");
         }
         if (sites.Any(site => site.Site.Length > 250 || site.Priority.Length > 50
+            || site.SiteType.Length > 120 || site.District.Length > 120
             || site.Hazard.Length > 1_000 || site.Severity.Length > 50))
         {
             throw new ArgumentException("A hazard site row exceeds its field length.");
         }
+        if (normalizedScope.Length > 0
+            && sites.Any(site => !normalizedScope.Contains(site.SiteType.Trim(), StringComparer.OrdinalIgnoreCase)))
+        {
+            throw new ArgumentException("Every supplied site must belong to site_type_scope.");
+        }
+        var scope = normalizedScope.Length > 0
+            ? string.Join(", ", normalizedScope)
+            : "All site types in the current Hazard Analytics view";
         const string cell = "padding:8px; border:1px solid #ddd;";
         var rows = string.Concat(sites.Select(site =>
-            $"<tr><td style='{cell}'>{Encode(site.Site)}</td><td style='{cell}'>{Encode(site.Priority)}</td>"
+            $"<tr><td style='{cell}'>{Encode(site.Site)}</td><td style='{cell}'>{Encode(site.SiteType)}</td>"
+            + $"<td style='{cell}'>{Encode(site.District)}</td><td style='{cell}'>{Encode(site.Priority)}</td>"
             + $"<td style='{cell}'>{Encode(site.Hazard)}</td><td style='{cell}'>{Encode(site.Severity)}</td></tr>"));
         var html = $"""
             <div style="font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto;">
-              <h2 style='color:#d9534f;'>URGENT: Active Severe Weather Impacting Operations</h2>
+              <h2 style='color:#2c3e50;'>Regional Grid Weather &amp; Hazard Situation Report</h2>
+              <p><b>Site-type scope:</b> {Encode(scope)}</p>
+              <p>Current rows show mapped hazard intersections for situational awareness. A geometry match does not confirm facility damage, outage, or operational impact.</p>
               <table style="width:100%; border-collapse:collapse; margin-top:15px;">
-                <tr style="background:#f8f9fa;"><th style="text-align:left; {cell}">Site</th><th style="text-align:left; {cell}">Priority</th><th style="text-align:left; {cell}">Hazard</th><th style="text-align:left; {cell}">Severity</th></tr>
-                {rows}
+                <tr style="background:#f8f9fa;"><th style="text-align:left; {cell}">Site</th><th style="text-align:left; {cell}">Site type</th><th style="text-align:left; {cell}">District</th><th style="text-align:left; {cell}">Priority</th><th style="text-align:left; {cell}">Mapped hazard</th><th style="text-align:left; {cell}">Source severity</th></tr>
+                {(sites.Count > 0 ? rows : $"<tr><td style='{cell}' colspan='6'>No current mapped intersections are available in this scope.</td></tr>")}
               </table>
             </div>
             """;
         return await emailSender.SendHtmlAsync(
-            recipients, "URGENT: Active Severe Weather Impacting Operations", html, cancellationToken);
+            recipients, "Regional Grid Weather & Hazard Situation Report", html, cancellationToken);
     }
+
+    public Task<EmailSendResult> SendHazardSitrepAsync(
+        string to,
+        IReadOnlyList<HazardSitrepSite> sites,
+        CancellationToken cancellationToken) =>
+        SendHazardSitrepAsync(to, sites, [], cancellationToken);
 
     private static string Recipients(string to)
     {

@@ -22,6 +22,17 @@ public sealed record HazardWeatherBriefForecastSite(
     string Status,
     string ExpectedConditions);
 
+public sealed record HazardWeatherBriefHazardCount(string Hazard, int Intersections);
+
+public sealed record HazardWeatherBriefSiteTypeBreakdown(
+    string SiteType,
+    int TotalSites,
+    int AtRiskSites,
+    int TotalIntersections,
+    int PriorityOneSites,
+    int PriorityTwoSites,
+    IReadOnlyList<HazardWeatherBriefHazardCount> TopHazards);
+
 public sealed record HazardWeatherBriefForecastReport(
     DateOnly Date,
     string Status,
@@ -36,6 +47,9 @@ public sealed record HazardWeatherBriefReportData(
     int TotalSites,
     int AtRiskSites,
     string HighestRisk,
+    IReadOnlyList<string> SelectedSiteTypes,
+    IReadOnlyList<HazardWeatherBriefSiteTypeBreakdown> SiteTypeBreakdowns,
+    bool SiteTypeBreakdownsTruncated,
     int TotalIntersections,
     int IncludedAffectedSites,
     int IncludedPriorityOneSites,
@@ -46,10 +60,12 @@ public sealed record HazardWeatherBriefReportData(
 {
     private const int MaxSites = 100_000;
     private const int MaxIntersections = 100;
-    private const int MaxAnalyticsCharacters = 10_000;
+    private const int MaxAnalyticsCharacters = 20_000;
     private const int MaxIntersectionCharacters = 50_000;
     private const int MaxForecastSites = 50;
     private const int MaxForecastSiteCharacters = 50_000;
+    private const int MaxSiteTypeBreakdowns = 20;
+    private const int MaxHazardsPerSiteType = 3;
 
     public static HazardWeatherBriefReportData Parse(
         JsonElement? analytics,
@@ -99,6 +115,40 @@ public sealed record HazardWeatherBriefReportData(
         {
             throw new ArgumentException("analytics.at_risk_sites cannot exceed analytics.total_sites.");
         }
+        var selectedSiteTypes = ReadStringArray(
+            analyticsRoot, "selected_site_types", MaxSiteTypeBreakdowns, 120, "analytics.selected_site_types");
+        if (selectedSiteTypes.Distinct(StringComparer.OrdinalIgnoreCase).Count() != selectedSiteTypes.Count)
+        {
+            throw new ArgumentException("analytics.selected_site_types cannot contain duplicate types.");
+        }
+        var siteTypeBreakdowns = ReadSiteTypeBreakdowns(analyticsRoot);
+        var siteTypeBreakdownsTruncated = ReadOptionalBoolean(analyticsRoot, "site_type_breakdowns_truncated");
+        if (siteTypeBreakdowns.Count > 0)
+        {
+            if (siteTypeBreakdowns.Select(item => item.SiteType).Distinct(StringComparer.OrdinalIgnoreCase).Count()
+                != siteTypeBreakdowns.Count)
+            {
+                throw new ArgumentException("analytics.site_type_breakdowns cannot contain duplicate site types.");
+            }
+            if (siteTypeBreakdowns.Any(item => item.TotalSites > totalSites
+                || item.AtRiskSites > atRiskSites
+                || item.TotalIntersections > totalIntersections))
+            {
+                throw new ArgumentException("analytics.site_type_breakdowns counts cannot exceed the overall scope.");
+            }
+            if (selectedSiteTypes.Count > 0
+                && siteTypeBreakdowns.Any(item => !selectedSiteTypes.Contains(item.SiteType, StringComparer.OrdinalIgnoreCase)))
+            {
+                throw new ArgumentException("analytics.site_type_breakdowns must remain within analytics.selected_site_types.");
+            }
+            if (!siteTypeBreakdownsTruncated
+                && (siteTypeBreakdowns.Sum(item => item.TotalSites) > totalSites
+                    || siteTypeBreakdowns.Sum(item => item.AtRiskSites) > atRiskSites
+                    || siteTypeBreakdowns.Sum(item => item.TotalIntersections) > totalIntersections))
+            {
+                throw new ArgumentException("analytics.site_type_breakdowns totals cannot exceed the overall scope.");
+            }
+        }
 
         var intersections = sourceRows.EnumerateArray()
             .Select((row, index) => ReadIntersection(row, index))
@@ -108,7 +158,7 @@ public sealed record HazardWeatherBriefReportData(
             .ThenBy(row => row.Site, StringComparer.OrdinalIgnoreCase)
             .ThenBy(row => row.Hazard, StringComparer.OrdinalIgnoreCase)
             .ToArray();
-        var affectedSiteCount = intersections.Select(row => row.Site).Distinct(StringComparer.Ordinal).Count();
+        var affectedSiteCount = intersections.Select(SiteIdentity).Distinct(StringComparer.Ordinal).Count();
         if (affectedSiteCount > totalSites)
         {
             throw new ArgumentException("The supplied affected_sites cannot contain more unique sites than analytics.total_sites.");
@@ -120,6 +170,9 @@ public sealed record HazardWeatherBriefReportData(
             totalSites,
             atRiskSites,
             ReadLabel(analyticsRoot, "highest_risk", "None"),
+            selectedSiteTypes,
+            siteTypeBreakdowns,
+            siteTypeBreakdownsTruncated,
             totalIntersections,
             affectedSiteCount,
             intersections.Where(row => PriorityTier(row.Priority) == 1)
@@ -129,6 +182,95 @@ public sealed record HazardWeatherBriefReportData(
             totalIntersections > intersections.Length,
             intersections,
             forecast);
+    }
+
+    private static IReadOnlyList<HazardWeatherBriefSiteTypeBreakdown> ReadSiteTypeBreakdowns(JsonElement analytics)
+    {
+        if (analytics.ValueKind != JsonValueKind.Object
+            || !analytics.TryGetProperty("site_type_breakdowns", out var value)
+            || value.ValueKind == JsonValueKind.Null)
+        {
+            return [];
+        }
+        if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() > MaxSiteTypeBreakdowns)
+        {
+            throw new ArgumentException(
+                $"analytics.site_type_breakdowns must be an array of at most {MaxSiteTypeBreakdowns} types.");
+        }
+
+        return value.EnumerateArray().Select((row, index) =>
+        {
+            if (row.ValueKind != JsonValueKind.Object)
+            {
+                throw new ArgumentException($"analytics.site_type_breakdowns[{index}] must be an object.");
+            }
+            var siteType = ReadText(
+                row, "site_type", 120, "site type", required: true,
+                record: "analytics.site_type_breakdowns");
+            var totalSites = ReadCount(row, "total_sites");
+            var atRiskSites = ReadCount(row, "at_risk_sites");
+            var totalIntersections = ReadCount(row, "total_intersections");
+            var priorityOneSites = ReadCount(row, "p1_sites");
+            var priorityTwoSites = ReadCount(row, "p2_sites");
+            if (atRiskSites > totalSites
+                || totalIntersections < atRiskSites
+                || priorityOneSites > atRiskSites
+                || priorityTwoSites > atRiskSites)
+            {
+                throw new ArgumentException(
+                    $"analytics.site_type_breakdowns[{siteType}] counts are inconsistent.");
+            }
+
+            var topHazards = ReadHazardCounts(row, siteType, totalIntersections);
+            return new HazardWeatherBriefSiteTypeBreakdown(
+                siteType,
+                totalSites,
+                atRiskSites,
+                totalIntersections,
+                priorityOneSites,
+                priorityTwoSites,
+                topHazards);
+        }).ToArray();
+    }
+
+    private static IReadOnlyList<HazardWeatherBriefHazardCount> ReadHazardCounts(
+        JsonElement row,
+        string siteType,
+        int totalIntersections)
+    {
+        if (!row.TryGetProperty("top_hazards", out var value) || value.ValueKind == JsonValueKind.Null)
+        {
+            return [];
+        }
+        if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() > MaxHazardsPerSiteType)
+        {
+            throw new ArgumentException(
+                $"analytics.site_type_breakdowns[{siteType}].top_hazards must contain at most {MaxHazardsPerSiteType} entries.");
+        }
+        var hazards = value.EnumerateArray().Select((hazard, index) =>
+        {
+            if (hazard.ValueKind != JsonValueKind.Object)
+            {
+                throw new ArgumentException(
+                    $"analytics.site_type_breakdowns[{siteType}].top_hazards[{index}] must be an object.");
+            }
+            var label = ReadText(
+                hazard, "hazard", 200, "hazard label", required: true,
+                record: $"analytics.site_type_breakdowns[{siteType}].top_hazards");
+            var count = ReadCount(hazard, "count");
+            if (count == 0 || count > totalIntersections)
+            {
+                throw new ArgumentException(
+                    $"analytics.site_type_breakdowns[{siteType}].top_hazards[{index}].count is inconsistent.");
+            }
+            return new HazardWeatherBriefHazardCount(label, count);
+        }).ToArray();
+        if (hazards.Select(item => item.Hazard).Distinct(StringComparer.OrdinalIgnoreCase).Count() != hazards.Length)
+        {
+            throw new ArgumentException(
+                $"analytics.site_type_breakdowns[{siteType}].top_hazards cannot contain duplicate labels.");
+        }
+        return hazards;
     }
 
     private static HazardWeatherBriefForecastReport? ParseForecast(
@@ -264,6 +406,54 @@ public sealed record HazardWeatherBriefReportData(
         return count;
     }
 
+    private static IReadOnlyList<string> ReadStringArray(
+        JsonElement source,
+        string key,
+        int maxItems,
+        int maxLength,
+        string label)
+    {
+        if (source.ValueKind != JsonValueKind.Object
+            || !source.TryGetProperty(key, out var value)
+            || value.ValueKind == JsonValueKind.Null)
+        {
+            return [];
+        }
+        if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() > maxItems)
+        {
+            throw new ArgumentException($"{label} must be an array of at most {maxItems} values.");
+        }
+
+        return value.EnumerateArray().Select((item, index) =>
+        {
+            if (item.ValueKind != JsonValueKind.String)
+            {
+                throw new ArgumentException($"{label}[{index}] must be a string.");
+            }
+            var text = Normalize(item.GetString() ?? "");
+            if (string.IsNullOrWhiteSpace(text) || text.Length > maxLength)
+            {
+                throw new ArgumentException($"{label}[{index}] must contain 1 to {maxLength} characters.");
+            }
+            return text;
+        }).ToArray();
+    }
+
+    private static bool ReadOptionalBoolean(JsonElement source, string key)
+    {
+        if (source.ValueKind != JsonValueKind.Object
+            || !source.TryGetProperty(key, out var value)
+            || value.ValueKind == JsonValueKind.Null)
+        {
+            return false;
+        }
+        if (value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            throw new ArgumentException($"analytics.{key} must be a boolean.");
+        }
+        return value.GetBoolean();
+    }
+
     private static string ReadLabel(JsonElement analytics, string key, string fallback)
     {
         if (analytics.ValueKind != JsonValueKind.Object
@@ -284,6 +474,9 @@ public sealed record HazardWeatherBriefReportData(
         }
         return string.IsNullOrWhiteSpace(label) ? fallback : label;
     }
+
+    private static string SiteIdentity(HazardWeatherBriefSite site) =>
+        $"{site.Site.Trim().ToUpperInvariant()}|{site.District.Trim().ToUpperInvariant()}|{site.SiteType.Trim().ToUpperInvariant()}";
 
     private static string ReadText(
         JsonElement row,

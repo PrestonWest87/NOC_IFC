@@ -78,8 +78,13 @@ export function ForecastOutlook({
   const { ai } = useIntegrations();
   const { selectedDate, selectedSiteTypes, briefings } = state;
   const rawOutlook = data.forecastOutlook;
-  const siteTypeOptions = useMemo(() => [...new Set((rawOutlook?.forecasts ?? [])
-    .map(site => siteTypeLabel(site.site_type)))].sort((left, right) => left.localeCompare(right)), [rawOutlook?.forecasts]);
+  const siteTypeOptions = useMemo(() => [...new Set([
+    ...(rawOutlook?.forecasts ?? []).map(site => siteTypeLabel(site.site_type)),
+    ...(view === "hazard" ? data.sites.map(site => siteTypeLabel(site.loc_type)) : []),
+    ...(view === "hazard" ? data.affectedSites.map(site => siteTypeLabel(site.Type)) : []),
+  ])].sort((left, right) =>
+    left.localeCompare(right, undefined, { numeric: true, sensitivity: "base" })),
+  [data.affectedSites, data.sites, rawOutlook?.forecasts, view]);
   const selectedSiteTypeValues = useMemo(
     () => siteTypeOptions.filter(siteType => selectedSiteTypes.includes(siteType)).slice(0, MAX_SITE_TYPE_BREAKDOWNS),
     [selectedSiteTypes, siteTypeOptions],
@@ -93,11 +98,17 @@ export function ForecastOutlook({
   const spcSummaries = useMemo(() => summarizeSpc(data.geojson, outlook?.forecasts ?? []), [data.geojson, outlook?.forecasts]);
   const activeDayIndex = activeDay ? days.findIndex(day => day.date === activeDay.date) : -1;
   const activeSpcSummary = activeDayIndex >= 0 && activeDayIndex < 3 ? spcSummaries[activeDayIndex] : undefined;
+  const siteTypesToBreakDown = useMemo(
+    () => selectedSiteTypeValues.length > 0
+      ? selectedSiteTypeValues
+      : view === "hazard" ? siteTypeOptions.slice(0, MAX_SITE_TYPE_BREAKDOWNS) : [],
+    [selectedSiteTypeValues, siteTypeOptions, view],
+  );
   const activeDayMetrics = useMemo(
     () => activeDay && outlook
-      ? buildForecastDayMetrics(activeDay, outlook, activeSpcSummary, data.geojson, selectedSiteTypeValues)
+      ? buildForecastDayMetrics(activeDay, outlook, activeSpcSummary, data.geojson, siteTypesToBreakDown)
       : undefined,
-    [activeDay, activeSpcSummary, data.geojson, outlook, selectedSiteTypeValues],
+    [activeDay, activeSpcSummary, data.geojson, outlook, siteTypesToBreakDown],
   );
   const activeForecastContext = useMemo(
     () => activeDay && outlook && activeDayMetrics
@@ -161,8 +172,10 @@ export function ForecastOutlook({
     <Panel
       title="7-day weather and hazard outlook"
       description={selectedSiteTypeValues.length > 0
-        ? `Showing only selected site types: ${selectedSiteTypeValues.join(", ")}. Clear the filter to restore all authorized sites.`
-        : "National Weather Service forecasts for each authorized monitored location, with SPC outlook areas for the next three days."}
+        ? `Showing only selected site types: ${selectedSiteTypeValues.join(", ")}.`
+        : view === "hazard"
+          ? "This selected-day outlook uses the same site-type scope as current Hazard Analytics."
+          : "National Weather Service forecasts for each authorized monitored location, with SPC outlook areas for the next three days."}
       action={outlook && <Badge tone={coverageTone}>{coverageLabel(outlook)}</Badge>}
     >
       {data.forecastError && (
@@ -183,7 +196,7 @@ export function ForecastOutlook({
         </>
       ) : (
         <>
-          {siteTypeOptions.length > 0 && (
+          {view === "executive" && siteTypeOptions.length > 0 && (
             <SiteTypeBreakdownSelector
               options={siteTypeOptions}
               value={selectedSiteTypeValues}
@@ -319,27 +332,32 @@ function SupplementalOutlooks() {
   );
 }
 
-function SiteTypeBreakdownSelector({
+export function SiteTypeBreakdownSelector({
   options,
   value,
   onChange,
+  mode = "forecast",
 }: {
   options: string[];
   value: string[];
   onChange: (value: string[]) => void;
+  mode?: "forecast" | "hazard";
 }) {
   const allOptions = options.map(siteType => ({ value: siteType, label: siteType }));
   const availableOptions = value.length >= MAX_SITE_TYPE_BREAKDOWNS
     ? allOptions.filter(option => value.includes(option.value))
     : allOptions;
+  const title = mode === "hazard" ? "Filter Hazard Analytics by site type" : "Filter forecast by site type";
 
   return (
     <section className="mt-4 rounded-sm border border-line bg-card p-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h4 className="text-xs font-semibold text-fg">Filter forecast by site type</h4>
+          <h4 className="text-xs font-semibold text-fg">{title}</h4>
           <p className="mt-1 text-[10px] text-fg-muted">
-            When selected, only these types appear in the coverage summary, day cards, site details, charts, AI brief, and email.
+            {mode === "hazard"
+              ? "This one selection scopes current exposure, forecasts, type breakdowns, site callouts, recommendations, the AI brief, PDF, CSV, and SitRep."
+              : "When selected, only these types appear in the coverage summary, day cards, site details, charts, AI brief, and email."}
           </p>
         </div>
         <div className="flex gap-1">

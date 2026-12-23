@@ -45,6 +45,9 @@ public sealed class HazardSitrepEmailRequest
     [JsonPropertyName("to")]
     public string? To { get; init; }
 
+    [JsonPropertyName("site_type_scope")]
+    public IReadOnlyList<string>? SiteTypeScope { get; init; } = [];
+
     [JsonPropertyName("sites")]
     public IReadOnlyList<HazardSitrepSiteRequest?>? Sites { get; init; } = [];
 }
@@ -53,6 +56,12 @@ public sealed class HazardSitrepSiteRequest
 {
     [JsonPropertyName("site")]
     public string? Site { get; init; }
+
+    [JsonPropertyName("site_type")]
+    public string? SiteType { get; init; }
+
+    [JsonPropertyName("district")]
+    public string? District { get; init; }
 
     [JsonPropertyName("priority")]
     public string? Priority { get; init; }
