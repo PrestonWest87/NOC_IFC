@@ -215,6 +215,67 @@ public sealed class ProviderAwareLlmTokenBudgetTests
     }
 
     [Fact]
+    public async Task AdmissionQueueDoesNotConsumeInferenceTimeoutButProviderCallStillTimesOut()
+    {
+        static HttpResponseMessage Metadata() =>
+            JsonResponse("""{"data":[{"id":"model-x","max_input_tokens":32768,"max_output_tokens":8192}]}""");
+        static HttpResponseMessage Complete() =>
+            JsonResponse("""{"choices":[{"message":{"content":"Mapped evidence."},"finish_reason":"stop"}]}""");
+
+        var admissionGate = new BlockingAdmissionGate();
+        var queuedClient = Client(
+            (request, _) => Task.FromResult(request.Method == HttpMethod.Get ? Metadata() : Complete()),
+            admissionGate: admissionGate);
+        var queuedRequest = CompleteAsync(
+            queuedClient,
+            OpenAiSettings(),
+            128,
+            TimeSpan.FromMilliseconds(200));
+
+        await admissionGate.AcquireStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await Task.Delay(TimeSpan.FromMilliseconds(250));
+        admissionGate.Release();
+        var queuedResult = await queuedRequest;
+
+        Assert.True(queuedResult.Success, queuedResult.Error);
+
+        var slowClient = Client(async (request, cancellationToken) =>
+        {
+            if (request.Method == HttpMethod.Get) return Metadata();
+            await Task.Delay(TimeSpan.FromMilliseconds(300), cancellationToken);
+            return Complete();
+        });
+        var slowResult = await CompleteAsync(
+            slowClient,
+            OpenAiSettings(),
+            128,
+            TimeSpan.FromMilliseconds(100));
+
+        Assert.False(slowResult.Success);
+        Assert.Contains("provider inference time", slowResult.Error ?? "", StringComparison.Ordinal);
+
+        var continuationCalls = 0;
+        var continuationClient = Client(async (request, cancellationToken) =>
+        {
+            if (request.Method == HttpMethod.Get) return Metadata();
+            var callNumber = ++continuationCalls;
+            await Task.Delay(TimeSpan.FromMilliseconds(300), cancellationToken);
+            return callNumber == 1
+                ? JsonResponse("""{"choices":[{"message":{"content":"First segment."},"finish_reason":"length"}]}""")
+                : Complete();
+        });
+        var continuationResult = await CompleteAsync(
+            continuationClient,
+            OpenAiSettings(),
+            128,
+            TimeSpan.FromMilliseconds(500));
+
+        Assert.False(continuationResult.Success);
+        Assert.Equal(2, continuationCalls);
+        Assert.Contains("provider inference time", continuationResult.Error ?? "", StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task SendsQwenThinkingControlOnlyWhenConfiguredForVllm()
     {
         bool? enableThinking = null;
@@ -251,12 +312,36 @@ public sealed class ProviderAwareLlmTokenBudgetTests
 
     private static ProviderAwareLlmClient Client(
         Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handler,
-        ILogger<ProviderAwareLlmClient>? logger = null) =>
+        ILogger<ProviderAwareLlmClient>? logger = null,
+        ILlmRequestAdmissionGate? admissionGate = null) =>
         new(
             new HttpClient(new StubHandler(handler)),
             new LlmEndpointPolicy(AllowPrivateEndpoints: true),
-            new ImmediateLlmRequestAdmissionGate(),
+            admissionGate ?? new ImmediateLlmRequestAdmissionGate(),
             logger ?? NullLogger<ProviderAwareLlmClient>.Instance);
+
+    private sealed class BlockingAdmissionGate : ILlmRequestAdmissionGate
+    {
+        private readonly TaskCompletionSource _release =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource AcquireStarted { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async ValueTask<IAsyncDisposable> AcquireAsync(CancellationToken cancellationToken)
+        {
+            AcquireStarted.TrySetResult();
+            await _release.Task.WaitAsync(cancellationToken);
+            return new ImmediateLease();
+        }
+
+        public void Release() => _release.TrySetResult();
+
+        private sealed class ImmediateLease : IAsyncDisposable
+        {
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+    }
 
     private sealed class CapturingLogger<T> : ILogger<T>
     {
@@ -281,13 +366,14 @@ public sealed class ProviderAwareLlmTokenBudgetTests
     private static Task<LlmChatCompletionResult> CompleteAsync(
         ProviderAwareLlmClient client,
         LlmProviderSettings settings,
-        int maxTokens) =>
+        int maxTokens,
+        TimeSpan? requestTimeout = null) =>
         client.CompleteAsync(
             settings,
             [new LlmChatMessage("user", "Write a concise operational summary.")],
             0.2,
             maxTokens,
-            TimeSpan.FromMinutes(1),
+            requestTimeout ?? TimeSpan.FromMinutes(1),
             CancellationToken.None);
 
     private static HttpResponseMessage JsonResponse(string json) =>

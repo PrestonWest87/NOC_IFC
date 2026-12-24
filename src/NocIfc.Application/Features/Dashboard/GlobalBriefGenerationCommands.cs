@@ -301,10 +301,9 @@ public sealed class GlobalBriefGenerationCommands(
                     batches.Insert(index, right);
                     batches.Insert(index, left);
                     index--;
-                    var splitReason = IsRequestTimeoutFailure(response.Error) ? "timed out" : "hit provider limits";
                     reportProgress(new BriefGenerationProgress(
                         stage,
-                        $"{stageLabel} batch {splitReason}; splitting it and retrying the affected items.",
+                        $"{stageLabel} batch exceeded provider limits; splitting it and retrying the affected items.",
                         items.Count,
                         processedItems,
                         Math.Min(98, progressPercent),
@@ -668,22 +667,13 @@ public sealed class GlobalBriefGenerationCommands(
     {
         if (string.IsNullOrWhiteSpace(error)) return false;
 
-        return IsRequestTimeoutFailure(error)
-            || error.Contains("HTTP 413", StringComparison.OrdinalIgnoreCase)
+        return error.Contains("HTTP 413", StringComparison.OrdinalIgnoreCase)
             || error.Contains("input limit", StringComparison.OrdinalIgnoreCase)
             || error.Contains("context limit", StringComparison.OrdinalIgnoreCase)
             || error.Contains("prompt is estimated", StringComparison.OrdinalIgnoreCase)
             || error.Contains("no safe output-token budget", StringComparison.OrdinalIgnoreCase)
             || error.Contains("too large", StringComparison.OrdinalIgnoreCase);
     }
-
-    private static bool IsRequestTimeoutFailure(string? error) =>
-        !string.IsNullOrWhiteSpace(error)
-        && (error.Contains("timed out", StringComparison.OrdinalIgnoreCase)
-            || error.Contains("timeout", StringComparison.OrdinalIgnoreCase)
-            || error.Contains("deadline exceeded", StringComparison.OrdinalIgnoreCase)
-            || error.Contains("HTTP 408", StringComparison.OrdinalIgnoreCase)
-            || error.Contains("HTTP 504", StringComparison.OrdinalIgnoreCase));
 
     private static bool IsOutputTokenLimitFinishReason(string? reason) =>
         string.Equals(reason, "length", StringComparison.OrdinalIgnoreCase)

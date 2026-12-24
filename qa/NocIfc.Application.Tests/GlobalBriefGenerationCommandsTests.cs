@@ -649,26 +649,16 @@ public sealed class GlobalBriefGenerationCommandsTests
     }
 
     [Fact]
-    public async Task SplitsAndRetriesTimedOutMapBatchWithoutDroppingRecords()
+    public async Task DoesNotSplitAndRetryTimedOutMapBatch()
     {
         var articles = Enumerable.Range(1, 64)
             .Select(index => Article(index, $"Timed-out map record {index:D2} APT29 power-grid activity",
                 "Distinct source reporting.", "Cyber: Malware & Threats"))
             .ToArray();
-        var llm = new StubLlm((callIndex, messages, _) =>
-        {
-            var prompt = messages[0].Content;
-            if (prompt.Contains("Analyze all input items as supplied source evidence", StringComparison.Ordinal))
-            {
-                return callIndex == 0
-                    ? new LlmChatCompletionResult(false, null, "Request timed out after 300 seconds.")
-                    : new LlmChatCompletionResult(true, "Mapped complete retry batch.", null);
-            }
-            if (prompt.Contains("Consolidate only the geopolitical", StringComparison.Ordinal))
-                return new LlmChatCompletionResult(true, "Reduced complete evidence.", null);
-            return new LlmChatCompletionResult(true, ReportFixture(), null);
-        });
         var dashboard = new StubDashboardStore();
+        dashboard.SeedGlobalBrief("last successful brief");
+        var llm = new StubLlm(new LlmChatCompletionResult(
+            false, null, "Request timed out after 300 seconds."));
         var progress = new List<BriefGenerationProgress>();
         var command = CreateCommand(
             new StubExecutiveIntelStore(Inputs(articles[0]), articles),
@@ -679,19 +669,12 @@ public sealed class GlobalBriefGenerationCommandsTests
 
         var result = await command.GenerateAsync(progress.Add, CancellationToken.None);
 
-        Assert.True(result.Success);
-        var mapCalls = llm.Calls
-            .Where(call => call.Messages[0].Content.Contains("Analyze all input items as supplied source evidence", StringComparison.Ordinal))
-            .ToArray();
-        Assert.Equal(3, mapCalls.Length);
-        var retriedInputs = mapCalls.Skip(1).Select(call => call.Messages[1].Content).ToArray();
-        Assert.All(articles, article =>
-            Assert.Equal(1, retriedInputs.Count(input =>
-                input.Contains($"Title: {article.Title}", StringComparison.Ordinal))));
-        Assert.Contains(progress, item =>
-            item.Message.Contains("timed out", StringComparison.OrdinalIgnoreCase)
-            && item.Message.Contains("splitting it and retrying", StringComparison.OrdinalIgnoreCase));
-        Assert.Equal(5, llm.Calls.Count);
+        Assert.False(result.Success);
+        Assert.Contains("Request timed out after 300 seconds", result.Message ?? "", StringComparison.Ordinal);
+        Assert.Equal("last successful brief", dashboard.SavedGlobalBrief);
+        Assert.Single(llm.Calls);
+        Assert.DoesNotContain(progress, item =>
+            item.Message.Contains("splitting it and retrying", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

@@ -406,6 +406,7 @@ public sealed class ProviderAwareLlmClient(
         int maxTokens,
         LlmModelTokenLimits limits,
         int estimatedInputTokens,
+        InferenceTimeoutBudget timeoutBudget,
         CancellationToken cancellationToken)
     {
         var chatMessages = messages.Select(message => new { role = message.Role, content = message.Content }).ToArray();
@@ -450,26 +451,37 @@ public sealed class ProviderAwareLlmClient(
         }
 
         var requestTimer = Stopwatch.StartNew();
+        var gateTimer = Stopwatch.StartNew();
+        Stopwatch? inferenceTimer = null;
         var gateWaitMilliseconds = 0d;
         var succeeded = false;
         string? responseFinishReason = null;
         RequestTokenUsage? usage = null;
         try
         {
-            var gateTimer = Stopwatch.StartNew();
             await using var admission = await admissionGate.AcquireAsync(cancellationToken);
             gateTimer.Stop();
             gateWaitMilliseconds = gateTimer.Elapsed.TotalMilliseconds;
 
+            var remainingTimeout = timeoutBudget.Remaining;
+            if (remainingTimeout <= TimeSpan.Zero)
+            {
+                return new LlmChatCompletionResult(false, null,
+                    $"Request timed out after {timeoutBudget.Timeout.TotalSeconds:g} seconds of provider inference time.");
+            }
+
+            using var requestTimeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            requestTimeoutSource.CancelAfter(remainingTimeout);
+            inferenceTimer = Stopwatch.StartNew();
             using var response = await httpClient.SendAsync(
-                request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                request, HttpCompletionOption.ResponseHeadersRead, requestTimeoutSource.Token);
             if (!response.IsSuccessStatusCode)
             {
                 return new LlmChatCompletionResult(false, null,
                     $"The {settings.Provider} endpoint returned HTTP {(int)response.StatusCode}. Check the provider selection and API path.");
             }
 
-            var responseBytes = await ReadBoundedResponseAsync(response, cancellationToken);
+            var responseBytes = await ReadBoundedResponseAsync(response, requestTimeoutSource.Token);
             if (responseBytes is null)
             {
                 return new LlmChatCompletionResult(false, null, "The model endpoint response was too large.");
@@ -497,9 +509,14 @@ public sealed class ProviderAwareLlmClient(
             succeeded = true;
             return new LlmChatCompletionResult(true, content, null, finishReason);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
+        }
+        catch (OperationCanceledException)
+        {
+            return new LlmChatCompletionResult(false, null,
+                $"Request timed out after {timeoutBudget.Timeout.TotalSeconds:g} seconds of provider inference time.");
         }
         catch (HttpRequestException)
         {
@@ -517,6 +534,13 @@ public sealed class ProviderAwareLlmClient(
         }
         finally
         {
+            if (inferenceTimer is not null)
+            {
+                inferenceTimer.Stop();
+                timeoutBudget.Record(inferenceTimer.Elapsed);
+            }
+            if (gateTimer.IsRunning) gateTimer.Stop();
+            gateWaitMilliseconds = gateTimer.Elapsed.TotalMilliseconds;
             requestTimer.Stop();
             logger.LogInformation(
                 "LLM request for {Provider}/{Model} finished. Success={Success}, EstimatedPromptTokens={EstimatedPromptTokens}, PromptTokens={PromptTokens}, CompletionTokens={CompletionTokens}, CachedPromptTokens={CachedPromptTokens}, QueueWaitMs={QueueWaitMs}, DurationMs={DurationMs}, FinishReason={FinishReason}",
@@ -636,6 +660,17 @@ public sealed class ProviderAwareLlmClient(
 
     private sealed record CachedTokenLimits(LlmModelTokenLimits Limits, DateTimeOffset ExpiresAt);
 
+    private sealed class InferenceTimeoutBudget(TimeSpan timeout)
+    {
+        private TimeSpan _elapsed;
+
+        public TimeSpan Timeout => timeout;
+
+        public TimeSpan Remaining => timeout - _elapsed;
+
+        public void Record(TimeSpan elapsed) => _elapsed += elapsed;
+    }
+
     public async Task<LlmChatCompletionResult> CompleteAsync(
         LlmProviderSettings settings,
         IReadOnlyList<LlmChatMessage> messages,
@@ -662,19 +697,18 @@ public sealed class ProviderAwareLlmClient(
                 "Endpoint is not allowed. Use a valid HTTP(S) URL; local/private endpoints require an explicit local provider or ALLOW_PRIVATE_LLM_ENDPOINTS.");
         }
 
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(requestTimeout);
         var stitched = new StringBuilder();
+        var timeoutBudget = new InferenceTimeoutBudget(requestTimeout);
         string? outputLimitReason = null;
         try
         {
-            if (!await IsAllowedEndpointAsync(uri, settings.Provider, timeout.Token))
+            if (!await IsAllowedEndpointAsync(uri, settings.Provider, cancellationToken))
             {
                 return new LlmChatCompletionResult(false, null,
                     "Endpoint is not allowed. Use a valid HTTP(S) URL; local/private endpoints require an explicit local provider or ALLOW_PRIVATE_LLM_ENDPOINTS.");
             }
 
-            var limits = await ResolveModelTokenLimitsAsync(settings, endpointValidated: true, timeout.Token);
+            var limits = await ResolveModelTokenLimitsAsync(settings, endpointValidated: true, cancellationToken);
             IReadOnlyList<LlmChatMessage> requestMessages = messages;
             for (var continuation = 0; ; continuation++)
             {
@@ -696,7 +730,8 @@ public sealed class ProviderAwareLlmClient(
                     requestMaxTokens,
                     limits,
                     estimatedInputTokens,
-                    timeout.Token);
+                    timeoutBudget,
+                    cancellationToken);
 
                 var responseContent = response.Content ?? "";
                 if (continuation > 0 && responseContent.Length > 0)
