@@ -4,7 +4,8 @@ public sealed record LlmProviderSettings(
     string Provider,
     string Endpoint,
     string ApiKey,
-    string ModelName);
+    string ModelName,
+    bool? EnableThinking = null);
 
 public sealed record LlmConnectionTestResult(bool Success, string Message);
 

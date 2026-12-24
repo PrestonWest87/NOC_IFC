@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NocIfc.Application.Abstractions.Llm;
 using NocIfc.Infrastructure.Integrations.Llm;
 using Xunit;
@@ -212,9 +214,66 @@ public sealed class ProviderAwareLlmTokenBudgetTests
         Assert.True(contextTokens is > 0 and < 32_768);
     }
 
+    [Fact]
+    public async Task SendsQwenThinkingControlOnlyWhenConfiguredForVllm()
+    {
+        bool? enableThinking = null;
+        var logger = new CapturingLogger<ProviderAwareLlmClient>();
+        var client = Client(async (request, cancellationToken) =>
+        {
+            if (request.Method == HttpMethod.Get)
+            {
+                return JsonResponse("""{"data":[{"id":"Qwen3.8-27B","max_input_tokens":32768,"max_output_tokens":8192}]}""");
+            }
+
+            using var payload = JsonDocument.Parse(
+                await request.Content!.ReadAsStringAsync(cancellationToken));
+            enableThinking = payload.RootElement
+                .GetProperty("chat_template_kwargs")
+                .GetProperty("enable_thinking")
+                .GetBoolean();
+            return JsonResponse(
+                """{"choices":[{"message":{"content":"Mapped evidence."},"finish_reason":"stop"}],"usage":{"prompt_tokens":42,"completion_tokens":9,"prompt_tokens_details":{"cached_tokens":12}}}""");
+        }, logger);
+        var settings = new LlmProviderSettings(
+            "vllm", "http://127.0.0.1:8000", "", "Qwen3.8-27B", EnableThinking: false);
+
+        var result = await CompleteAsync(client, settings, 128);
+
+        Assert.True(result.Success);
+        Assert.Equal(false, enableThinking);
+        var usageLog = Assert.Single(logger.Messages);
+        Assert.Contains("PromptTokens=42", usageLog, StringComparison.Ordinal);
+        Assert.Contains("CompletionTokens=9", usageLog, StringComparison.Ordinal);
+        Assert.Contains("CachedPromptTokens=12", usageLog, StringComparison.Ordinal);
+        Assert.DoesNotContain("Mapped evidence.", usageLog, StringComparison.Ordinal);
+    }
+
     private static ProviderAwareLlmClient Client(
-        Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handler) =>
-        new(new HttpClient(new StubHandler(handler)), new LlmEndpointPolicy(AllowPrivateEndpoints: true));
+        Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handler,
+        ILogger<ProviderAwareLlmClient>? logger = null) =>
+        new(
+            new HttpClient(new StubHandler(handler)),
+            new LlmEndpointPolicy(AllowPrivateEndpoints: true),
+            new ImmediateLlmRequestAdmissionGate(),
+            logger ?? NullLogger<ProviderAwareLlmClient>.Instance);
+
+    private sealed class CapturingLogger<T> : ILogger<T>
+    {
+        public List<string> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter) =>
+            Messages.Add(formatter(state, exception));
+    }
 
     private static LlmProviderSettings OpenAiSettings() =>
         new("openai_compatible", "http://127.0.0.1:8000/v1", "", "model-x");

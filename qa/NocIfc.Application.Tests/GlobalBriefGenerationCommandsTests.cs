@@ -179,6 +179,88 @@ public sealed class GlobalBriefGenerationCommandsTests
     }
 
     [Fact]
+    public async Task CompactsLongArticleContentToRelevantExtractiveEvidenceBeforeMapping()
+    {
+        var article = Article(
+            1,
+            "Vendor advisory names CVE-2026-7777 for grid control appliances",
+            "Short stored summary.",
+            "Cyber: Vulnerability");
+        var unrelatedText = string.Join(' ',
+            Enumerable.Repeat("Routine release notes describe generic product background.", 18));
+        article = article with
+        {
+            FullContent = $"Routine vendor introduction. {unrelatedText} "
+                + "CVE-2026-7777 is actively exploited against grid control appliances. "
+                + "CISA recommends applying the vendor patch before 2026-12-30. "
+                + new string('z', 900),
+        };
+        var llm = new StubLlm(
+            new LlmChatCompletionResult(true, "Mapped source evidence.", null),
+            new LlmChatCompletionResult(true, ReportFixture(
+                executiveSummary: "The supplied advisory describes active exploitation of CVE-2026-7777 and gives a patch date."), null));
+        var command = CreateCommand(
+            new StubExecutiveIntelStore(Inputs(article), [article]),
+            new StubDashboardStore(),
+            new StubSettingsStore(ActiveSettings()),
+            llm);
+
+        var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
+        var mapCall = Assert.Single(llm.Calls, call =>
+            call.Messages[0].Content.Contains("Analyze all input items as supplied source evidence", StringComparison.Ordinal));
+        var mappedInput = mapCall.Messages[1].Content;
+
+        Assert.True(result.Success);
+        Assert.Contains("CVE-2026-7777 is actively exploited against grid control appliances.", mappedInput);
+        Assert.Contains("CISA recommends applying the vendor patch before 2026-12-30.", mappedInput);
+        Assert.Contains("[source excerpt]", mappedInput);
+        Assert.DoesNotContain("Routine release notes describe generic product background.", mappedInput);
+        Assert.DoesNotContain(new string('z', 100), mappedInput);
+    }
+
+    [Fact]
+    public async Task DisablesQwenThinkingOnlyForGlobalEvidenceMappingAndReduction()
+    {
+        var articles = Enumerable.Range(1, 65)
+            .Select(index => Article(index, $"APT29 power-grid event {index}", "Source reporting.", "Cyber: Threats"))
+            .ToArray();
+        var llm = new StubLlm((_, messages, _) =>
+        {
+            var prompt = messages[0].Content;
+            if (prompt.Contains("Analyze all input items as supplied source evidence", StringComparison.Ordinal))
+                return new LlmChatCompletionResult(true, "Mapped evidence.", null);
+            if (prompt.Contains("Consolidate only the geopolitical", StringComparison.Ordinal))
+                return new LlmChatCompletionResult(true, "Reduced evidence.", null);
+            return new LlmChatCompletionResult(true, ReportFixture(), null);
+        });
+        var command = CreateCommand(
+            new StubExecutiveIntelStore(Inputs(articles[0]), articles),
+            new StubDashboardStore(),
+            new StubSettingsStore(ActiveSettings(
+                provider: "vllm",
+                modelName: "Qwen3.8-27B")),
+            llm,
+            new StubKevStore([]));
+
+        var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
+
+        Assert.True(result.Success);
+        var evidenceCallIndices = llm.Calls
+            .Select((call, index) => (call, index))
+            .Where(item => item.call.Messages[0].Content.Contains("Analyze all input items", StringComparison.Ordinal)
+                || item.call.Messages[0].Content.Contains("Consolidate only the geopolitical", StringComparison.Ordinal))
+            .Select(item => item.index)
+            .ToArray();
+        Assert.NotEmpty(evidenceCallIndices);
+        Assert.All(evidenceCallIndices, index =>
+            Assert.Equal(false, llm.RequestSettings[index].EnableThinking));
+        var finalReportIndex = llm.Calls.FindIndex(call =>
+            call.Messages[0].Content.Contains("You are preparing the Global Threat Brief", StringComparison.Ordinal));
+        Assert.True(finalReportIndex >= 0);
+        Assert.Null(llm.RequestSettings[finalReportIndex].EnableThinking);
+    }
+
+    [Fact]
     public async Task UsesConfiguredContextWindowForMapAndReductionBudgets()
     {
         var articles = Enumerable.Range(1, 65)
@@ -1097,8 +1179,11 @@ public sealed class GlobalBriefGenerationCommandsTests
             now.AddHours(1), now.AddHours(1), "Alert", null, coverageScope, "county_geocode");
     }
 
-    private static AiSmtpSettings ActiveSettings(int contextWindow = 128_000) => new(
-        "https://llm.example.test", "openai_compatible", true, "test-model", true, contextWindow,
+    private static AiSmtpSettings ActiveSettings(
+        int contextWindow = 128_000,
+        string provider = "openai_compatible",
+        string modelName = "test-model") => new(
+        "https://llm.example.test", provider, true, modelName, true, contextWindow,
         false, null, null, null, null, null, false);
 
     private sealed class StubExecutiveIntelStore(ExecutiveIntelInputs inputs, IReadOnlyList<ThreatArticle>? scored = null) : IExecutiveIntelStore
@@ -1202,6 +1287,7 @@ public sealed class GlobalBriefGenerationCommandsTests
         }
 
         public List<(IReadOnlyList<LlmChatMessage> Messages, double Temperature, int MaxTokens)> Calls { get; } = [];
+        public List<LlmProviderSettings> RequestSettings { get; } = [];
         public LlmModelTokenLimits ModelLimits { get; init; } = LlmModelTokenLimits.Baseline;
 
         public Task<LlmModelTokenLimits> GetModelTokenLimitsAsync(
@@ -1218,6 +1304,7 @@ public sealed class GlobalBriefGenerationCommandsTests
             CancellationToken cancellationToken)
         {
             Calls.Add((messages, temperature, maxTokens));
+            RequestSettings.Add(settings);
             var response = _responseFactory is null
                 ? _responses[Calls.Count - 1]
                 : _responseFactory(Calls.Count - 1, messages, maxTokens);

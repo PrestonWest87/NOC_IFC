@@ -60,6 +60,8 @@ var integrationEnvironment = new IntegrationEnvironmentSettings(
 var arkansasFireCoverage = ArkansasFireCoverage.LoadBundled();
 
 builder.Services.AddSingleton(new SqliteConnectionFactory(databaseUrl));
+builder.Services.AddSingleton<ILlmRequestAdmissionGate>(services =>
+    new SharedFileLlmRequestAdmissionGate(services.GetRequiredService<SqliteConnectionFactory>()));
 builder.Services.AddSingleton<SqliteReadinessProbe>();
 builder.Services.AddSingleton<IRestoreMaintenanceControl, SqliteRestoreMaintenanceControl>();
 builder.Services.AddSingleton(integrationEnvironment);

@@ -103,6 +103,8 @@ builder.Services.AddSingleton(new LlmEndpointPolicy(
 var databaseUrl = builder.Configuration["DATABASE_URL"]
     ?? throw new InvalidOperationException("DATABASE_URL is required.");
 builder.Services.AddSingleton(new SqliteConnectionFactory(databaseUrl));
+builder.Services.AddSingleton<ILlmRequestAdmissionGate>(services =>
+    new SharedFileLlmRequestAdmissionGate(services.GetRequiredService<SqliteConnectionFactory>()));
 builder.Services.AddSingleton(new BackupEncryptionSettings(
     builder.Configuration["BACKUP_ENCRYPTION_KEYS"] ?? "",
     builder.Configuration["BACKUP_ENCRYPTION_ACTIVE_KEY_ID"] ?? "primary",

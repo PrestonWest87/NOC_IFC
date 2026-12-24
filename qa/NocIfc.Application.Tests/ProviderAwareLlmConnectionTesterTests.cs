@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Logging.Abstractions;
 using NocIfc.Application.Abstractions.Llm;
 using NocIfc.Infrastructure.Integrations.Llm;
 using Xunit;
@@ -197,12 +198,20 @@ public sealed class ProviderAwareLlmConnectionTesterTests
     private static ProviderAwareLlmClient Tester(
         Func<HttpRequestMessage, HttpResponseMessage> handler,
         bool allowPrivate = false) =>
-        new(new HttpClient(new StubHandler((request, _) => Task.FromResult(handler(request)))), new LlmEndpointPolicy(allowPrivate));
+        new(
+            new HttpClient(new StubHandler((request, _) => Task.FromResult(handler(request)))),
+            new LlmEndpointPolicy(allowPrivate),
+            new ImmediateLlmRequestAdmissionGate(),
+            NullLogger<ProviderAwareLlmClient>.Instance);
 
     private static ProviderAwareLlmClient Tester(
         Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handler,
         bool allowPrivate = false) =>
-        new(new HttpClient(new StubHandler(handler)), new LlmEndpointPolicy(allowPrivate));
+        new(
+            new HttpClient(new StubHandler(handler)),
+            new LlmEndpointPolicy(allowPrivate),
+            new ImmediateLlmRequestAdmissionGate(),
+            NullLogger<ProviderAwareLlmClient>.Instance);
 
     private sealed class StubHandler(
         Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handler) : HttpMessageHandler

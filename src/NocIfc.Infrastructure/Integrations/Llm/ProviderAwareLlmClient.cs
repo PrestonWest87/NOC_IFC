@@ -1,17 +1,23 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
 using NocIfc.Application.Abstractions.Llm;
 
 namespace NocIfc.Infrastructure.Integrations.Llm;
 
 public sealed record LlmEndpointPolicy(bool AllowPrivateEndpoints);
 
-public sealed class ProviderAwareLlmClient(HttpClient httpClient, LlmEndpointPolicy policy)
+public sealed class ProviderAwareLlmClient(
+    HttpClient httpClient,
+    LlmEndpointPolicy policy,
+    ILlmRequestAdmissionGate admissionGate,
+    ILogger<ProviderAwareLlmClient> logger)
     : ILlmConnectionTester, ILlmChatCompletionClient
 {
     private const int MaxResponseBytes = 1_000_000;
@@ -416,13 +422,22 @@ public sealed class ProviderAwareLlmClient(HttpClient httpClient, LlmEndpointPol
                     num_ctx = ComputeOllamaContextTokens(limits, estimatedInputTokens, maxTokens),
                 },
             }
-            : new
-            {
-                model = settings.ModelName,
-                messages = chatMessages,
-                temperature,
-                max_tokens = maxTokens,
-            };
+            : settings.Provider == "vllm" && settings.EnableThinking is { } enableThinking
+                ? new
+                {
+                    model = settings.ModelName,
+                    messages = chatMessages,
+                    temperature,
+                    max_tokens = maxTokens,
+                    chat_template_kwargs = new { enable_thinking = enableThinking },
+                }
+                : new
+                {
+                    model = settings.ModelName,
+                    messages = chatMessages,
+                    temperature,
+                    max_tokens = maxTokens,
+                };
 
         using var request = new HttpRequestMessage(HttpMethod.Post, uri)
         {
@@ -434,8 +449,18 @@ public sealed class ProviderAwareLlmClient(HttpClient httpClient, LlmEndpointPol
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.ApiKey);
         }
 
+        var requestTimer = Stopwatch.StartNew();
+        var gateWaitMilliseconds = 0d;
+        var succeeded = false;
+        string? responseFinishReason = null;
+        RequestTokenUsage? usage = null;
         try
         {
+            var gateTimer = Stopwatch.StartNew();
+            await using var admission = await admissionGate.AcquireAsync(cancellationToken);
+            gateTimer.Stop();
+            gateWaitMilliseconds = gateTimer.Elapsed.TotalMilliseconds;
+
             using var response = await httpClient.SendAsync(
                 request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             if (!response.IsSuccessStatusCode)
@@ -451,8 +476,10 @@ public sealed class ProviderAwareLlmClient(HttpClient httpClient, LlmEndpointPol
             }
 
             using var document = JsonDocument.Parse(responseBytes);
+            usage = ReadTokenUsage(document.RootElement, settings.Provider);
             var content = ReadContent(document.RootElement, settings.Provider);
             var finishReason = ReadFinishReason(document.RootElement, settings.Provider);
+            responseFinishReason = finishReason;
             if (string.IsNullOrWhiteSpace(content))
             {
                 var detail = finishReason is null ? "" : $" (finish reason: {finishReason})";
@@ -466,6 +493,8 @@ public sealed class ProviderAwareLlmClient(HttpClient httpClient, LlmEndpointPol
                     $"The {settings.Provider} endpoint stopped at its output-token limit before completing the response.",
                     finishReason);
             }
+
+            succeeded = true;
             return new LlmChatCompletionResult(true, content, null, finishReason);
         }
         catch (OperationCanceledException)
@@ -485,6 +514,22 @@ public sealed class ProviderAwareLlmClient(HttpClient httpClient, LlmEndpointPol
         catch (Exception)
         {
             return new LlmChatCompletionResult(false, null, "Connection failed unexpectedly. Check the API server logs.");
+        }
+        finally
+        {
+            requestTimer.Stop();
+            logger.LogInformation(
+                "LLM request for {Provider}/{Model} finished. Success={Success}, EstimatedPromptTokens={EstimatedPromptTokens}, PromptTokens={PromptTokens}, CompletionTokens={CompletionTokens}, CachedPromptTokens={CachedPromptTokens}, QueueWaitMs={QueueWaitMs}, DurationMs={DurationMs}, FinishReason={FinishReason}",
+                settings.Provider,
+                settings.ModelName,
+                succeeded,
+                estimatedInputTokens,
+                usage?.PromptTokens,
+                usage?.CompletionTokens,
+                usage?.CachedPromptTokens,
+                gateWaitMilliseconds,
+                requestTimer.Elapsed.TotalMilliseconds,
+                responseFinishReason);
         }
     }
 
@@ -586,6 +631,8 @@ public sealed class ProviderAwareLlmClient(HttpClient httpClient, LlmEndpointPol
             string.IsNullOrWhiteSpace(stitchedContent) ? null : stitchedContent.Trim(),
             error,
             finishReason);
+
+    private sealed record RequestTokenUsage(int? PromptTokens, int? CompletionTokens, int? CachedPromptTokens);
 
     private sealed record CachedTokenLimits(LlmModelTokenLimits Limits, DateTimeOffset ExpiresAt);
 
@@ -912,6 +959,50 @@ public sealed class ProviderAwareLlmClient(HttpClient httpClient, LlmEndpointPol
             char.IsLetterOrDigit(character) || character is '_' or '-').Take(40).ToArray());
         return sanitized.Length == 0 ? null : sanitized;
     }
+
+    private static RequestTokenUsage? ReadTokenUsage(JsonElement root, string provider)
+    {
+        if (provider == "ollama_native")
+        {
+            var nativePromptTokens = ReadTokenCount(root, "prompt_eval_count");
+            var nativeCompletionTokens = ReadTokenCount(root, "eval_count");
+            return nativePromptTokens is null && nativeCompletionTokens is null
+                ? null
+                : new RequestTokenUsage(nativePromptTokens, nativeCompletionTokens, null);
+        }
+
+        if (!root.TryGetProperty("usage", out var usage) || usage.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        var promptTokens = ReadTokenCount(usage, "prompt_tokens");
+        var completionTokens = ReadTokenCount(usage, "completion_tokens");
+        int? cachedPromptTokens = null;
+        if (usage.TryGetProperty("prompt_tokens_details", out var promptDetails)
+            && promptDetails.ValueKind == JsonValueKind.Object)
+        {
+            cachedPromptTokens = ReadTokenCount(promptDetails, "cached_tokens");
+        }
+        if (cachedPromptTokens is null
+            && usage.TryGetProperty("input_tokens_details", out var inputDetails)
+            && inputDetails.ValueKind == JsonValueKind.Object)
+        {
+            cachedPromptTokens = ReadTokenCount(inputDetails, "cached_tokens");
+        }
+
+        return promptTokens is null && completionTokens is null && cachedPromptTokens is null
+            ? null
+            : new RequestTokenUsage(promptTokens, completionTokens, cachedPromptTokens);
+    }
+
+    private static int? ReadTokenCount(JsonElement parent, string propertyName) =>
+        parent.TryGetProperty(propertyName, out var value)
+        && value.ValueKind == JsonValueKind.Number
+        && value.TryGetInt32(out var count)
+        && count >= 0
+            ? count
+            : null;
 
     private static bool IsOutputTokenLimitFinishReason(string? reason) =>
         string.Equals(reason, "length", StringComparison.OrdinalIgnoreCase)
