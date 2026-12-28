@@ -225,10 +225,11 @@ export function PersonnelDialog({ item, sites, home, onClose }: {
               {Object.entries(PERSONNEL_STATUSES).map(([key, { label }]) => <option key={key} value={key}>{label}</option>)}
             </Select>
           </Field>
-          <Field label="Working at, or heading to/from">
+          <Field label="Working at, or heading to/from" hint="Remote techs stay on the roster without a monitored-site assignment.">
             <Select value={form.site_kind} onChange={event => set("site_kind")(event.target.value)}>
               <option value="CAMPUS">Home base ({home})</option>
               <option value="SITE">Monitored site</option>
+              <option value="REMOTE">Remote</option>
             </Select>
           </Field>
         </div>

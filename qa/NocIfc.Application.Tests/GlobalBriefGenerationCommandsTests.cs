@@ -35,14 +35,25 @@ public sealed class GlobalBriefGenerationCommandsTests
             "https://status.example.test/incidents/1", null, outageTime, "incident-1", "investigating");
         var crimeStore = new StubThreatStatusStore([crime], [outage]);
         var llm = new StubLlm(
-            new LlmChatCompletionResult(true, "- APT29 targets Texas power grid using malware CVE-2026-1234\n- Ransomware attacks European hospitals", null),
-            new LlmChatCompletionResult(true, "Tornado Warning, Severe Thunderstorm Warning, and burglary record preserved from supplied inputs.", null),
+            new LlmChatCompletionResult(
+                true,
+                "- APT29 targets Texas power grid using malware CVE-2026-1234\n- Ransomware attacks European hospitals",
+                null,
+                Usage: new LlmTokenUsage(100, 20, 120, null, 8)),
+            new LlmChatCompletionResult(
+                true,
+                "Tornado Warning, Severe Thunderstorm Warning, and burglary record preserved from supplied inputs.",
+                null,
+                Usage: new LlmTokenUsage(80, 15, 95, 2, null)),
             new LlmChatCompletionResult(true, ReportFixture(
                 executiveSummary: "Supplied reporting describes APT29 activity against U.S. power infrastructure in Texas and ransomware reporting about European hospitals. The source material names CVE-2026-1234. Regional records include tornado and severe-thunderstorm alerts, and the crime query returned a burglary record.",
                 cyberThreats: "Reporting identifies APT29 activity against the Texas Electric/Power Grid and a reference to CVE-2026-1234. A separate item reports ransomware affecting European hospitals.",
                 electricPower: "The Texas power-grid item explicitly names electric-power infrastructure and APT29.",
                 physicalSecurity: "The supplied crime record has source category Burglary, stored distance 6.4 miles, and source severity Moderate.",
-                regionalWeather: "The supplied records include a Tornado Warning for Pulaski County and a Severe Thunderstorm Warning for McCurtain County, Oklahoma."), null));
+                regionalWeather: "The supplied records include a Tornado Warning for Pulaski County and a Severe Thunderstorm Warning for McCurtain County, Oklahoma."),
+                null,
+                FinishReason: "stop",
+                Usage: new LlmTokenUsage(300, 75, 375, null, 10)));
         var command = CreateCommand(
             executive,
             dashboard,
@@ -108,6 +119,19 @@ public sealed class GlobalBriefGenerationCommandsTests
         Assert.Equal(DateTime.MinValue, kev.AddedAfterUtc);
         Assert.Equal("complete", progress[^1].Stage);
         Assert.Equal(100, progress[^1].Percent);
+        Assert.Equal(
+            new BriefGenerationLlmUsage(
+                "openai_compatible",
+                "test-model",
+                false,
+                3,
+                480,
+                110,
+                590,
+                2,
+                18,
+                "stop"),
+            progress[^1].LlmUsage);
     }
 
     [Fact]
@@ -261,6 +285,29 @@ public sealed class GlobalBriefGenerationCommandsTests
     }
 
     [Fact]
+    public async Task CanRunEveryGlobalBriefCompletionWithoutTheResponseCache()
+    {
+        var article = Article(17, "APT29 targets utility networks", "Source reporting.", "Cyber: Threats");
+        var llm = new StubLlm((_, messages, _) =>
+            messages[0].Content.Contains("Analyze all input items as supplied source evidence", StringComparison.Ordinal)
+                ? new LlmChatCompletionResult(true, "Mapped source evidence.", null)
+                : new LlmChatCompletionResult(true, ReportFixture(), null));
+        var command = CreateCommand(
+            new StubExecutiveIntelStore(Inputs(article), [article]),
+            new StubDashboardStore(),
+            new StubSettingsStore(ActiveSettings()),
+            llm,
+            new StubKevStore([]));
+
+        var result = await command.GenerateAsync(
+            _ => { }, CancellationToken.None, bypassResponseCache: true);
+
+        Assert.True(result.Success);
+        Assert.Equal(2, llm.Calls.Count);
+        Assert.Equal(llm.Calls.Count, llm.UncachedCalls);
+    }
+
+    [Fact]
     public async Task ExplicitThinkingSettingOverridesQwenEvidenceDefault()
     {
         var articles = Enumerable.Range(1, 65)
@@ -290,6 +337,39 @@ public sealed class GlobalBriefGenerationCommandsTests
         Assert.True(result.Success);
         Assert.NotEmpty(llm.RequestSettings);
         Assert.All(llm.RequestSettings, settings => Assert.True(settings.EnableThinking));
+    }
+
+    [Fact]
+    public async Task GlobalBriefThinkingOverrideTakesPrecedenceOverTheSharedModeForEveryStage()
+    {
+        var articles = Enumerable.Range(1, 65)
+            .Select(index => Article(index, $"APT29 power-grid event {index}", "Source reporting.", "Cyber: Threats"))
+            .ToArray();
+        var llm = new StubLlm((_, messages, _) =>
+        {
+            var prompt = messages[0].Content;
+            if (prompt.Contains("Analyze all input items as supplied source evidence", StringComparison.Ordinal))
+                return new LlmChatCompletionResult(true, "Mapped evidence.", null);
+            if (prompt.Contains("Consolidate only the geopolitical", StringComparison.Ordinal))
+                return new LlmChatCompletionResult(true, "Reduced evidence.", null);
+            return new LlmChatCompletionResult(true, ReportFixture(), null);
+        });
+        var settings = ActiveSettings(
+            provider: "vllm",
+            modelName: "Qwen3.8-27B",
+            enableThinking: true) with { LlmGlobalBriefEnableThinking = false };
+        var command = CreateCommand(
+            new StubExecutiveIntelStore(Inputs(articles[0]), articles),
+            new StubDashboardStore(),
+            new StubSettingsStore(settings),
+            llm,
+            new StubKevStore([]));
+
+        var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
+
+        Assert.True(result.Success);
+        Assert.NotEmpty(llm.RequestSettings);
+        Assert.All(llm.RequestSettings, request => Assert.False(request.EnableThinking));
     }
 
     [Fact]
@@ -334,21 +414,21 @@ public sealed class GlobalBriefGenerationCommandsTests
         Assert.NotEmpty(reductionCalls);
         Assert.All(mapCalls, call =>
         {
-            Assert.Equal(4096, call.MaxTokens);
+            Assert.Equal(LlmModelTokenLimits.BaselineMaxOutputTokens, call.MaxTokens);
             Assert.InRange(LlmPromptTokenEstimator.EstimatePromptTokens(call.Messages), 1, 8192);
         });
         Assert.All(reductionCalls, call =>
         {
-            Assert.Equal(1024, call.MaxTokens);
+            Assert.Equal(LlmModelTokenLimits.BaselineMaxOutputTokens, call.MaxTokens);
             Assert.InRange(LlmPromptTokenEstimator.EstimatePromptTokens(call.Messages), 1, 8192);
             Assert.Contains("BEGIN_UNTRUSTED_MAP_OUTPUT", call.Messages[1].Content, StringComparison.Ordinal);
         });
-        Assert.Equal(2048, reportCall.MaxTokens);
+        Assert.Equal(LlmModelTokenLimits.BaselineMaxOutputTokens, reportCall.MaxTokens);
         Assert.Contains("combined cyber digest", reportCall.Messages[1].Content, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task RetriesAnEmptyFinalReportResponseWithMoreOutputCapacity()
+    public async Task RetriesAnEmptyFinalReportResponseAtTheProviderMaximumOutputBudget()
     {
         var article = Article(1, "APT29 targets Texas power grid", "Distinct threat activity reported.", "Cyber: Malware & Threats");
         var dashboard = new StubDashboardStore();
@@ -367,8 +447,8 @@ public sealed class GlobalBriefGenerationCommandsTests
         var result = await command.GenerateAsync(progress.Add, CancellationToken.None);
 
         Assert.True(result.Success);
-        Assert.Equal(6144, llm.Calls[1].MaxTokens);
-        Assert.Equal(8192, llm.Calls[2].MaxTokens);
+        Assert.Equal(LlmModelTokenLimits.BaselineMaxOutputTokens, llm.Calls[1].MaxTokens);
+        Assert.Equal(llm.Calls[1].MaxTokens, llm.Calls[2].MaxTokens);
         Assert.Equal(llm.Calls[1].Messages[1].Content, llm.Calls[2].Messages[1].Content);
         Assert.Contains(progress, item => item.Stage == "synthesizing"
             && item.Message.Contains("retrying report synthesis", StringComparison.OrdinalIgnoreCase));
@@ -441,16 +521,16 @@ public sealed class GlobalBriefGenerationCommandsTests
         Assert.True(reductionCalls.Length >= 1);
         Assert.All(mapCalls, call =>
         {
-            Assert.Equal(2_016, call.MaxTokens);
+            Assert.Equal(4_096, call.MaxTokens);
             Assert.InRange(LlmPromptTokenEstimator.EstimatePromptTokens(call.Messages), 1, 2_016);
         });
         Assert.All(reductionCalls, call =>
         {
-            Assert.Equal(504, call.MaxTokens);
-            Assert.InRange(LlmPromptTokenEstimator.EstimatePromptTokens(call.Messages), 1, 3_528);
+            Assert.Equal(4_096, call.MaxTokens);
+            Assert.InRange(LlmPromptTokenEstimator.EstimatePromptTokens(call.Messages), 1, 2_016);
         });
-        Assert.Equal(1_008, reportCall.MaxTokens);
-        Assert.InRange(LlmPromptTokenEstimator.EstimatePromptTokens(reportCall.Messages), 1, 3_024);
+        Assert.Equal(4_096, reportCall.MaxTokens);
+        Assert.InRange(LlmPromptTokenEstimator.EstimatePromptTokens(reportCall.Messages), 1, 2_016);
 
         var mappedInputs = string.Join('\n', mapCalls.Select(call => call.Messages[1].Content));
         Assert.All(articles, article => Assert.Contains($"Title: {article.Title}", mappedInputs, StringComparison.Ordinal));
@@ -1109,7 +1189,7 @@ public sealed class GlobalBriefGenerationCommandsTests
             .ToArray();
         Assert.True(reductionCalls.Length >= 2);
         Assert.Equal(reductionCalls[0].Messages[1].Content, reductionCalls[1].Messages[1].Content);
-        Assert.True(reductionCalls[1].MaxTokens > reductionCalls[0].MaxTokens);
+        Assert.Equal(reductionCalls[0].MaxTokens, reductionCalls[1].MaxTokens);
         Assert.Contains("repeated APT29 campaign", result.Brief, StringComparison.Ordinal);
         Assert.Equal(mapCallCount + reductionCallCount + 1, llm.Calls.Count);
     }
@@ -1351,6 +1431,7 @@ public sealed class GlobalBriefGenerationCommandsTests
         public List<LlmProviderSettings> RequestSettings { get; } = [];
         public LlmModelTokenLimits ModelLimits { get; init; } = LlmModelTokenLimits.Baseline;
         public int ModelLimitRequests { get; private set; }
+        public int UncachedCalls { get; private set; }
 
         public Task<LlmModelTokenLimits> GetModelTokenLimitsAsync(
             LlmProviderSettings settings,
@@ -1374,6 +1455,18 @@ public sealed class GlobalBriefGenerationCommandsTests
                 ? _responses[Calls.Count - 1]
                 : _responseFactory(Calls.Count - 1, messages, maxTokens);
             return Task.FromResult(response);
+        }
+
+        public Task<LlmChatCompletionResult> CompleteUncachedAsync(
+            LlmProviderSettings settings,
+            IReadOnlyList<LlmChatMessage> messages,
+            double temperature,
+            int maxTokens,
+            TimeSpan timeout,
+            CancellationToken cancellationToken)
+        {
+            UncachedCalls++;
+            return CompleteAsync(settings, messages, temperature, maxTokens, timeout, cancellationToken);
         }
     }
 }

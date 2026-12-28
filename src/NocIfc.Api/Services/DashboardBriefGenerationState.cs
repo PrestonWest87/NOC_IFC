@@ -62,7 +62,10 @@ public sealed class DashboardBriefGenerationState(
                 BriefKind.Unified => await commands.GetRequiredService<UnifiedBriefGenerationCommands>()
                     .GenerateAsync(progress => _progress[id] = progress, CancellationToken.None),
                 BriefKind.Global => await commands.GetRequiredService<GlobalBriefGenerationCommands>()
-                    .GenerateAsync(progress => _progress[id] = progress, CancellationToken.None),
+                    .GenerateAsync(
+                        progress => _progress[id] = progress,
+                        CancellationToken.None,
+                        bypassResponseCache: true),
                 BriefKind.Internal => await commands.GetRequiredService<InternalBriefGenerationCommands>()
                     .GenerateAsync(progress => _progress[id] = progress, CancellationToken.None),
                 BriefKind.Readiness => await commands.GetRequiredService<ReadinessBriefCommands>()
@@ -73,16 +76,19 @@ public sealed class DashboardBriefGenerationState(
             };
             if (!result.Success)
             {
+                var llmUsage = GetProgress(id)?.LlmUsage;
                 _progress[id] = new BriefGenerationProgress(
                     "error", result.Message ?? "Brief generation failed.", 0, 0, 0,
-                    result.Message ?? "Brief generation failed.");
+                    result.Message ?? "Brief generation failed.",
+                    llmUsage);
             }
         }
         catch (Exception exception)
         {
             logger.LogError(exception, "Dashboard brief generation {GenerationId} ({BriefKind}) failed.", id, kind);
+            var llmUsage = GetProgress(id)?.LlmUsage;
             _progress[id] = new BriefGenerationProgress(
-                "error", "Brief generation failed.", 0, 0, 0, "Brief generation failed.");
+                "error", "Brief generation failed.", 0, 0, 0, "Brief generation failed.", llmUsage);
         }
         finally
         {

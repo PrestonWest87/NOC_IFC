@@ -68,9 +68,10 @@ public sealed class LlmCompletionCacheTests : IDisposable
             await cache.GetAsync(fingerprint, now.AddHours(1), CancellationToken.None));
         Assert.Null(await cache.GetAsync(fingerprint, now.AddHours(2), CancellationToken.None));
 
-        Assert.Contains("AddLlmThinkingMode", DatabaseMigrator.LatestMigrationId, StringComparison.Ordinal);
-
         using var context = NocIfcDbContext.Create(":memory:");
+        Assert.Contains(
+            context.Database.GetMigrations(),
+            migration => migration.Contains("AddLlmThinkingMode", StringComparison.Ordinal));
         Assert.Contains(
             context.Database.GetMigrations(),
             migration => migration.Contains("AddLlmCompletionCache", StringComparison.Ordinal));
@@ -109,6 +110,43 @@ public sealed class LlmCompletionCacheTests : IDisposable
         Assert.Equal(first.Content, second.Content);
         Assert.True(requestsAfterFirst > 0);
         Assert.Equal(requestsAfterFirst, requests);
+    }
+
+    [Fact]
+    public async Task UncachedCompletionUsesProviderAndDoesNotReplaceTheCachedResponse()
+    {
+        var requests = 0;
+        var client = CreateClient((request, _) =>
+        {
+            if (request.Method == HttpMethod.Get)
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+            }
+
+            var answer = Interlocked.Increment(ref requests) == 1
+                ? "cached original"
+                : "fresh uncached answer";
+            return Task.FromResult(JsonResponse(
+                $$"""{"choices":[{"message":{"content":"{{answer}}"},"finish_reason":"stop"}]}"""));
+        });
+        var cached = new CachedLlmChatCompletionClient(
+            client,
+            CreateCache(),
+            NullLogger<CachedLlmChatCompletionClient>.Instance);
+        var settings = Settings();
+        var messages = new[] { new LlmChatMessage("user", "Unique request for an uncached completion.") };
+
+        var first = await cached.CompleteAsync(
+            settings, messages, 0.2, 128, TimeSpan.FromSeconds(30), CancellationToken.None);
+        var fresh = await cached.CompleteUncachedAsync(
+            settings, messages, 0.2, 128, TimeSpan.FromSeconds(30), CancellationToken.None);
+        var cachedAgain = await cached.CompleteAsync(
+            settings, messages, 0.2, 128, TimeSpan.FromSeconds(30), CancellationToken.None);
+
+        Assert.Equal("cached original", first.Content);
+        Assert.Equal("fresh uncached answer", fresh.Content);
+        Assert.Equal("cached original", cachedAgain.Content);
+        Assert.Equal(2, requests);
     }
 
     [Fact]

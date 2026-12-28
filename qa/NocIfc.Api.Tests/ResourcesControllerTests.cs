@@ -198,6 +198,15 @@ public sealed class ResourcesControllerTests : IDisposable
         var equipment = Assert.IsType<EquipmentResponse>(created.Value);
         Assert.Equal("With Pat Tech (LR Campus)", equipment.Location.Label);
 
+        var remote = Assert.IsType<PersonnelResponse>(Assert.IsType<OkObjectResult>(await controller.AssignPersonnel(tech.Id,
+            new PersonnelAssignmentRequest { Status = "AVAILABLE", SiteKind = "REMOTE" }, CancellationToken.None)).Value);
+        Assert.Equal(("AVAILABLE", "REMOTE", (int?)null, "Remote"),
+            (remote.Status, remote.SiteKind, remote.SiteId, remote.SiteName));
+        var withRemoteTech = Assert.Single(Assert.IsType<EquipmentResponse[]>(Assert.IsType<OkObjectResult>(
+            await controller.GetEquipment(CancellationToken.None)).Value));
+        Assert.Equal(("REMOTE", (int?)null, "Remote", "With Pat Tech (Remote)"),
+            (withRemoteTech.Location.SiteKind, withRemoteTech.Location.SiteId, withRemoteTech.Location.SiteName, withRemoteTech.Location.Label));
+
         // Allocating moves the tech (and the equipment riding with them) without touching name or contact.
         var moved = Assert.IsType<PersonnelResponse>(Assert.IsType<OkObjectResult>(await controller.AssignPersonnel(tech.Id,
             new PersonnelAssignmentRequest { Status = "EN_ROUTE", SiteKind = "SITE", SiteId = 7 }, CancellationToken.None)).Value);

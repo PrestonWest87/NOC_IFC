@@ -202,10 +202,10 @@ public sealed class HazardWeatherBriefTests
 
         Assert.Equal("Compact completed brief.", result);
         Assert.Equal(2, llm.Calls);
-        Assert.Equal(4096, llm.TokenBudgets[0]);
-        Assert.Equal(2048, llm.TokenBudgets[1]);
-        Assert.Contains("no more than 500 words", llm.Prompts[0], StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("no more than 220 words", llm.Prompts[1], StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(16_384, llm.TokenBudgets[0]);
+        Assert.Equal(16_384, llm.TokenBudgets[1]);
+        Assert.Contains("Write a complete brief in four short sections", llm.Prompts[0], StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Write a complete replacement brief", llm.Prompts[1], StringComparison.OrdinalIgnoreCase);
         Assert.Contains("North Generating Station", llm.Prompts[1]);
     }
 

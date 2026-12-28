@@ -19,8 +19,11 @@ public sealed class AiSmtpSettingsCommandsTests
             SmtpEnabled = true,
             SmtpSender = "noc@example.com",
             LlmEnableThinking = true,
+            LlmRegionalWeatherBriefEnableThinking = true,
+            LlmGlobalBriefEnableThinking = false,
             ProvidedFields = new HashSet<string>([
                 "llm_provider", "smtp_enabled", "smtp_sender", "llm_enable_thinking",
+                "llm_regional_weather_brief_enable_thinking", "llm_global_brief_enable_thinking",
             ], StringComparer.Ordinal),
         };
 
@@ -29,6 +32,8 @@ public sealed class AiSmtpSettingsCommandsTests
         Assert.NotNull(store.Saved);
         Assert.Equal("ollama_native", store.Saved.LlmProvider);
         Assert.True(store.Saved.LlmEnableThinking);
+        Assert.True(store.Saved.LlmRegionalWeatherBriefEnableThinking);
+        Assert.False(store.Saved.LlmGlobalBriefEnableThinking);
         Assert.Contains("llm_provider", store.Saved.ProvidedFields);
         Assert.DoesNotContain("smtp_server", store.Saved.ProvidedFields);
         await commands.SaveAsync(
@@ -39,6 +44,14 @@ public sealed class AiSmtpSettingsCommandsTests
             },
             CancellationToken.None);
         Assert.Null(store.Saved?.LlmEnableThinking);
+        await commands.SaveAsync(
+            EmptyUpdate() with
+            {
+                LlmRegionalWeatherBriefEnableThinking = null,
+                ProvidedFields = new HashSet<string>(["llm_regional_weather_brief_enable_thinking"], StringComparer.Ordinal),
+            },
+            CancellationToken.None);
+        Assert.Null(store.Saved?.LlmRegionalWeatherBriefEnableThinking);
         await Assert.ThrowsAsync<ArgumentException>(() => commands.SaveAsync(
             EmptyUpdate() with
             {

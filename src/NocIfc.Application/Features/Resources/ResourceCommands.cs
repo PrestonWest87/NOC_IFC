@@ -46,21 +46,22 @@ public sealed class ResourceCommands(IResourceStore store)
 {
     public const string Campus = "CAMPUS";
     public const string Site = "SITE";
+    public const string Remote = "REMOTE";
     public const string Tech = "TECH";
     public const string Offsite = "OFFSITE";
 
     public static readonly IReadOnlyList<string> EquipmentLocationKinds = [Campus, Site, Tech, Offsite];
-    public static readonly IReadOnlyList<string> PersonnelSiteKinds = [Campus, Site];
+    public static readonly IReadOnlyList<string> PersonnelSiteKinds = [Campus, Site, Remote];
 
     private const int MaxDescriptionLength = 4000;
     public const int MaxSiteNoteLength = 500;
     private const int MaxImportRows = 1000;
 
-    /// <summary>CSV columns, which match the Admin CSV export. <c>site</c> and <c>tech</c> are names; a blank or CAMPUS site is the home base.</summary>
+    /// <summary>CSV columns matching the Admin export. <c>site</c> and <c>tech</c> are names; personnel <c>site_kind</c> distinguishes REMOTE from site locations.</summary>
     public static readonly IReadOnlyList<string> EquipmentCsvColumns =
         ["id", "name", "category", "status", "status_description", "location_kind", "site", "tech", "offsite_custodian", "is_permanent"];
     public static readonly IReadOnlyList<string> PersonnelCsvColumns =
-        ["id", "name", "email", "phone", "status", "site", "off_duty_until"];
+        ["id", "name", "email", "phone", "status", "site_kind", "site", "off_duty_until"];
 
     public Task<IReadOnlyList<EquipmentEntry>> GetEquipmentAsync(CancellationToken cancellationToken) =>
         store.GetEquipmentAsync(cancellationToken);
@@ -189,12 +190,28 @@ public sealed class ResourceCommands(IResourceStore store)
         var (rows, _) = CsvRecordParser.ReadTable(csvText, "Personnel", CsvColumns(PersonnelCsvColumns), ["name", "status"],
             row =>
             {
-                var siteId = SiteId(Cell(row, "site"), sites);
+                var siteName = Cell(row, "site");
+                var requestedKind = Cell(row, "site_kind");
+                if (string.Equals(requestedKind?.Trim(), Remote, StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrWhiteSpace(siteName))
+                {
+                    throw new ArgumentException("site must be blank when site_kind is REMOTE.");
+                }
+
+                var siteId = SiteId(siteName, sites);
+                var kind = string.IsNullOrWhiteSpace(requestedKind)
+                    ? siteId is null ? Campus : Site
+                    : requestedKind;
+                if (string.Equals(kind.Trim(), Campus, StringComparison.OrdinalIgnoreCase) && siteId is not null)
+                {
+                    throw new ArgumentException("site must be blank when site_kind is CAMPUS.");
+                }
+
                 var offDutyUntil = row.ContainsKey("off_duty_until")
                     ? ParseCentralDateTime(Cell(row, "off_duty_until"))
                     : null;
                 var value = NormalizePersonnel(new PersonnelInput(Cell(row, "name"), Cell(row, "email"), Cell(row, "phone"),
-                    Cell(row, "status"), siteId is null ? Campus : Site, siteId, offDutyUntil));
+                    Cell(row, "status"), kind, siteId, offDutyUntil));
                 var id = ImportTarget(Cell(row, "id"), value.Name, existing, seen);
                 if (!row.ContainsKey("off_duty_until")
                     && id is { } existingId

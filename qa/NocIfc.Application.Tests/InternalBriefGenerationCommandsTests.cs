@@ -23,9 +23,15 @@ public sealed class InternalBriefGenerationCommandsTests
         var llm = new StubLlm(
             new LlmChatCompletionResult(true, "Correlated Firewall exposure for CVE-2026-1234.", null),
             new LlmChatCompletionResult(true, "## Executive Internal Risk Assessment\nPatch the firewall.", null));
+        var settings = ActiveSettings() with
+        {
+            LlmProvider = "vllm",
+            LlmEnableThinking = true,
+            LlmInternalBriefEnableThinking = false,
+        };
         var command = new InternalBriefGenerationCommands(
             new InternalRiskQueries(new StubInternalRiskStore(snapshot)), new StubKevStore(), store,
-            new StubSettingsStore(ActiveSettings()), llm);
+            new StubSettingsStore(settings), llm);
         var progress = new List<BriefGenerationProgress>();
 
         var result = await command.GenerateAsync(progress.Add, CancellationToken.None);
@@ -45,6 +51,8 @@ public sealed class InternalBriefGenerationCommandsTests
         Assert.DoesNotContain("C=5 L=3", result.Brief);
         Assert.DoesNotContain("S=3; N=3", result.Brief);
         Assert.Equal(2, llm.Calls.Count);
+        Assert.All(llm.RequestSettings, request => Assert.False(request.EnableThinking));
+        Assert.All(llm.TokenBudgets, budget => Assert.Equal(LlmModelTokenLimits.BaselineMaxOutputTokens, budget));
         Assert.Equal("complete", progress[^1].Stage);
         Assert.Equal(100, progress[^1].Percent);
     }
@@ -213,11 +221,15 @@ public sealed class InternalBriefGenerationCommandsTests
     private sealed class StubLlm(params LlmChatCompletionResult[] responses) : ILlmChatCompletionClient
     {
         public List<(IReadOnlyList<LlmChatMessage> Messages, double Temperature)> Calls { get; } = [];
+        public List<LlmProviderSettings> RequestSettings { get; } = [];
+        public List<int> TokenBudgets { get; } = [];
         public Task<LlmChatCompletionResult> CompleteAsync(
             LlmProviderSettings settings, IReadOnlyList<LlmChatMessage> messages, double temperature,
             int maxTokens, TimeSpan timeout, CancellationToken cancellationToken)
         {
             Calls.Add((messages, temperature));
+            RequestSettings.Add(settings);
+            TokenBudgets.Add(maxTokens);
             return Task.FromResult(responses[Calls.Count - 1]);
         }
     }

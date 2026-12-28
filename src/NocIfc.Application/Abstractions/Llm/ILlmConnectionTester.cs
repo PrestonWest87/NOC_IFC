@@ -5,7 +5,11 @@ public sealed record LlmProviderSettings(
     string Endpoint,
     string ApiKey,
     string ModelName,
-    bool? EnableThinking = null);
+    bool? EnableThinking = null)
+{
+    public LlmProviderSettings WithBriefThinkingOverride(bool? enableThinkingOverride) =>
+        this with { EnableThinking = enableThinkingOverride ?? EnableThinking };
+}
 
 public sealed record LlmConnectionTestResult(bool Success, string Message);
 

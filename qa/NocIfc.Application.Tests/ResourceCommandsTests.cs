@@ -115,6 +115,9 @@ public sealed class ResourceCommandsTests
             (campus.Name, campus.Email, campus.Phone, campus.Status, campus.SiteKind, campus.SiteId));
         Assert.Equal(5, ResourceCommands.NormalizePersonnel(new("Pat", null, "501-555-0101", "EN_ROUTE", "SITE", 5)).SiteId);
         Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizePersonnel(new("Pat", "pat@example.com", null, "EN_ROUTE", "SITE", null)));
+
+        var remote = ResourceCommands.NormalizePersonnel(new("Remote Pat", "pat@example.com", null, "AVAILABLE", "REMOTE", 5));
+        Assert.Equal(("AVAILABLE", "REMOTE", (int?)null), (remote.Status, remote.SiteKind, remote.SiteId));
     }
 
     [Fact]

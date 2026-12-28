@@ -10,8 +10,8 @@
 
 Responses take the current `HomeBase`, because `CAMPUS` means the home base.
 
-- `EquipmentResponse` carries `is_permanent` and nests `location` (`EquipmentLocationResponse`): `kind`, a display `label`, `site_kind`/`site_id`/`site_name`, `tech_id`/`tech_name`, and `offsite_custodian`. `CAMPUS` resolves to the home base name and site ID (null for LR Campus). For a `TECH` location the site fields describe the tech's current site. A permanent install's label reads `<site> (permanently installed)`.
-- `PersonnelResponse` returns the home base name and site ID for `CAMPUS`, and the monitored site for `SITE`. `off_duty_until` is null or an America/Chicago wall time without an offset; it is converted to/from the UTC instant stored in SQLite.
+- `EquipmentResponse` carries `is_permanent` and nests `location` (`EquipmentLocationResponse`): `kind`, a display `label`, `site_kind`/`site_id`/`site_name`, `tech_id`/`tech_name`, and `offsite_custodian`. `CAMPUS` resolves to the home base name and site ID (null for LR Campus). For a `TECH` location the site fields describe the tech's current location, including `REMOTE` (`site_id: null`, `site_name: "Remote"`). A permanent install's label reads `<site> (permanently installed)`.
+- `PersonnelResponse` returns the home base name and site ID for `CAMPUS`, the monitored site for `SITE`, and `site_id: null` with `site_name: "Remote"` for `REMOTE`. `REMOTE` is a logical personnel location, not a monitored facility. `off_duty_until` is null or an America/Chicago wall time without an offset; it is converted to/from the UTC instant stored in SQLite.
 - `PersonnelResponse` carries `email` and `phone` (either may be null).
 - `ResourceImportResponse` is `{imported_rows, added, updated}`.
 - `HomeBaseResponse` is `{site_id, name}`.

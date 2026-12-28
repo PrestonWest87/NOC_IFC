@@ -2920,7 +2920,7 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
 
                     b.ToTable("personnel", null, t =>
                         {
-                            t.HasCheckConstraint("ck_personnel_site_kind", "site_kind IN ('CAMPUS', 'SITE')");
+                            t.HasCheckConstraint("ck_personnel_site_kind", "site_kind IN ('CAMPUS', 'SITE', 'REMOTE')");
 
                             t.HasCheckConstraint("ck_personnel_site_target", "(site_kind = 'SITE') = (site_id IS NOT NULL)");
 
@@ -3724,6 +3724,26 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                     b.Property<bool?>("LlmEnableThinking")
                         .HasColumnType("BOOLEAN")
                         .HasColumnName("llm_enable_thinking");
+
+                    b.Property<bool?>("LlmGlobalBriefEnableThinking")
+                        .HasColumnType("BOOLEAN")
+                        .HasColumnName("llm_global_brief_enable_thinking");
+
+                    b.Property<bool?>("LlmInternalBriefEnableThinking")
+                        .HasColumnType("BOOLEAN")
+                        .HasColumnName("llm_internal_brief_enable_thinking");
+
+                    b.Property<bool?>("LlmRegionalWeatherBriefEnableThinking")
+                        .HasColumnType("BOOLEAN")
+                        .HasColumnName("llm_regional_weather_brief_enable_thinking");
+
+                    b.Property<bool?>("LlmResourceBriefEnableThinking")
+                        .HasColumnType("BOOLEAN")
+                        .HasColumnName("llm_resource_brief_enable_thinking");
+
+                    b.Property<bool?>("LlmUnifiedBriefEnableThinking")
+                        .HasColumnType("BOOLEAN")
+                        .HasColumnName("llm_unified_brief_enable_thinking");
 
                     b.Property<string>("LlmEndpoint")
                         .HasColumnType("VARCHAR")

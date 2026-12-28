@@ -10,25 +10,26 @@ namespace NocIfc.Application.Tests;
 public sealed class RegionalEmptyLengthRetryTests
 {
     [Fact]
-    public async Task ExecutiveBriefRetriesAnEmptyLengthResponseWithALargerContextBoundedBudget()
+    public async Task ExecutiveBriefUsesTheProviderMaximumAndDoesNotRetryForMoreTokens()
     {
         using var analytics = JsonDocument.Parse("""
             {"total_sites":12,"at_risk_sites":4,"highest_risk":"Warning","district_distribution":[]}
             """);
         var llm = new SequenceLlm(
-            new LlmChatCompletionResult(false, null, "The model endpoint returned an empty response.", "length"),
-            new LlmChatCompletionResult(true, "Recovered executive brief.", null, "stop"));
-        var command = new ExecutiveWeatherBriefCommands(ActiveSettings(), llm);
+            new LlmChatCompletionResult(false, null, "The model endpoint returned an empty response.", "length"));
+        var command = new ExecutiveWeatherBriefCommands(
+            ActiveSettings(globalThinking: true, regionalThinking: false), llm);
 
         var result = await command.GenerateAsync(analytics.RootElement, 2, CancellationToken.None);
 
-        Assert.Equal("Recovered executive brief.", result);
-        Assert.Equal(new[] { 2_048, 16_384 }, llm.TokenBudgets);
-        Assert.Equal(2, llm.Calls);
+        Assert.Contains("AI REQUEST ERROR", result, StringComparison.Ordinal);
+        Assert.Equal(new[] { LlmModelTokenLimits.BaselineMaxOutputTokens }, llm.TokenBudgets);
+        Assert.Single(llm.RequestSettings);
+        Assert.False(llm.RequestSettings[0].EnableThinking);
     }
 
     [Fact]
-    public async Task SelectedDayBriefRetriesAnEmptyLengthResponseWithALargerContextBoundedBudget()
+    public async Task SelectedDayBriefUsesTheProviderMaximumAndDoesNotRetryForMoreTokens()
     {
         var priorities = new[] { "P1", "P2", "P3", "P4", "P5", "Other" };
         using var forecast = JsonDocument.Parse(JsonSerializer.Serialize(new
@@ -51,20 +52,21 @@ public sealed class RegionalEmptyLengthRetryTests
             site_type_breakdowns = Array.Empty<object>(),
         }));
         var llm = new SequenceLlm(
-            new LlmChatCompletionResult(false, null, "The model endpoint returned an empty response.", "length"),
-            new LlmChatCompletionResult(true, "Recovered selected-day brief.", null, "stop"));
-        var command = new ExecutiveWeatherBriefCommands(ActiveSettings(), llm);
+            new LlmChatCompletionResult(false, null, "The model endpoint returned an empty response.", "length"));
+        var command = new ExecutiveWeatherBriefCommands(
+            ActiveSettings(globalThinking: true, regionalThinking: false), llm);
 
         var result = await command.GenerateForecastDayAsync(
             "2026-12-21", forecast.RootElement, CancellationToken.None);
 
-        Assert.Equal("Recovered selected-day brief.", result);
-        Assert.Equal(new[] { 8_192, 16_384 }, llm.TokenBudgets);
-        Assert.Equal(2, llm.Calls);
+        Assert.Contains("AI REQUEST ERROR", result, StringComparison.Ordinal);
+        Assert.Equal(new[] { LlmModelTokenLimits.BaselineMaxOutputTokens }, llm.TokenBudgets);
+        Assert.Single(llm.RequestSettings);
+        Assert.False(llm.RequestSettings[0].EnableThinking);
     }
 
     [Fact]
-    public async Task HazardBriefRetriesAnEmptyCompactLengthResponseWithALargerBudget()
+    public async Task HazardBriefUsesACompactPromptButDoesNotExceedTheProviderMaximum()
     {
         using var analytics = JsonDocument.Parse(
             """{"total_sites":1,"at_risk_sites":1,"highest_risk":"Warning"}""");
@@ -75,19 +77,26 @@ public sealed class RegionalEmptyLengthRetryTests
             new LlmChatCompletionResult(false, null, "The model endpoint returned an empty response.", "length"),
             new LlmChatCompletionResult(false, null, "The model endpoint returned an empty response.", "length"),
             new LlmChatCompletionResult(true, "Recovered hazard brief.", null, "stop"));
-        var command = new ExecutiveWeatherBriefCommands(ActiveSettings(), llm);
+        var command = new ExecutiveWeatherBriefCommands(
+            ActiveSettings(globalThinking: true, regionalThinking: false), llm);
 
         var result = await command.GenerateHazardWeatherBriefAsync(
             analytics.RootElement, intersections.RootElement, 1, CancellationToken.None);
 
-        Assert.Equal("Recovered hazard brief.", result);
-        Assert.Equal(new[] { 8_192, 2_048, 16_384 }, llm.TokenBudgets);
-        Assert.Equal(3, llm.Calls);
+        Assert.Contains("AI REQUEST ERROR", result, StringComparison.Ordinal);
+        Assert.Equal(
+            new[] { LlmModelTokenLimits.BaselineMaxOutputTokens, LlmModelTokenLimits.BaselineMaxOutputTokens },
+            llm.TokenBudgets);
+        Assert.Equal(2, llm.Calls);
+        Assert.All(llm.RequestSettings, settings => Assert.False(settings.EnableThinking));
     }
 
-    private static IAiSmtpSettingsStore ActiveSettings() => new StubSettingsStore(new AiSmtpSettings(
-        "https://llm.example.test", "openai_compatible", true, "test-model", true, 200_000,
-        false, null, null, null, null, null, false));
+    private static IAiSmtpSettingsStore ActiveSettings(bool? globalThinking, bool? regionalThinking) =>
+        new StubSettingsStore(new AiSmtpSettings(
+            "https://llm.example.test", "vllm", true, "test-model", true, 200_000,
+            false, null, null, null, null, null, false,
+            LlmEnableThinking: globalThinking,
+            LlmRegionalWeatherBriefEnableThinking: regionalThinking));
 
     private sealed class StubSettingsStore(AiSmtpSettings settings) : IAiSmtpSettingsStore
     {
@@ -105,6 +114,7 @@ public sealed class RegionalEmptyLengthRetryTests
 
         public int Calls { get; private set; }
         public List<int> TokenBudgets { get; } = [];
+        public List<LlmProviderSettings> RequestSettings { get; } = [];
 
         public Task<LlmChatCompletionResult> CompleteAsync(
             LlmProviderSettings settings,
@@ -116,6 +126,7 @@ public sealed class RegionalEmptyLengthRetryTests
         {
             Calls++;
             TokenBudgets.Add(maxTokens);
+            RequestSettings.Add(settings);
             return Task.FromResult(results.Dequeue());
         }
     }

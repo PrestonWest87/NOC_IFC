@@ -155,7 +155,7 @@ public sealed class ProviderAwareLlmTokenBudgetTests
     }
 
     [Fact]
-    public async Task CapsDiscoveredOutputLimitAt16384Tokens()
+    public async Task UsesTheFullProviderAdvertisedOutputLimitWithoutAnApplicationCeiling()
     {
         int? requestedOutput = null;
         var client = Client(async (request, cancellationToken) =>
@@ -177,10 +177,35 @@ public sealed class ProviderAwareLlmTokenBudgetTests
         var limits = await client.GetModelTokenLimitsAsync(OpenAiSettings(), CancellationToken.None);
 
         Assert.True(result.Success);
-        Assert.Equal(16_384, requestedOutput);
-        Assert.Equal(16_384, limits.MaxOutputTokens);
-        Assert.Contains("output capped at 16,384", limits.Source, StringComparison.Ordinal);
-        Assert.Equal(16_384, limits.ClampOutputBudget(32_768));
+        Assert.Equal(32_768, requestedOutput);
+        Assert.Equal(32_768, limits.MaxOutputTokens);
+        Assert.Equal(32_768, limits.ClampOutputBudget(32_768));
+    }
+
+    [Fact]
+    public async Task UsesPublishedContextAsTheOutputMaximumWhenNoSeparateOutputLimitIsReported()
+    {
+        int? requestedOutput = null;
+        var client = Client(async (request, cancellationToken) =>
+        {
+            if (request.Method == HttpMethod.Get)
+            {
+                return JsonResponse("""{"data":[{"id":"model-x","context_length":32768}]}""");
+            }
+
+            using var payload = JsonDocument.Parse(
+                await request.Content!.ReadAsStringAsync(cancellationToken));
+            requestedOutput = payload.RootElement.GetProperty("max_tokens").GetInt32();
+            return JsonResponse(
+                """{"choices":[{"message":{"content":"complete"},"finish_reason":"stop"}]}""");
+        });
+
+        var limits = await client.GetModelTokenLimitsAsync(OpenAiSettings(), CancellationToken.None);
+        var result = await CompleteAsync(client, OpenAiSettings(), 65_536);
+
+        Assert.True(result.Success);
+        Assert.Equal(32_768, limits.MaximumOutputBudget);
+        Assert.True(requestedOutput is > 16_384 and < 32_768);
     }
 
     [Fact]
@@ -196,6 +221,24 @@ public sealed class ProviderAwareLlmTokenBudgetTests
 
         Assert.Equal(
             32_768 - 4_096 - LlmModelTokenLimits.ContextSafetyReserveTokens(32_768),
+            inputBudget);
+    }
+
+    [Fact]
+    public void InputBudgetForFullOutputLeavesAUsableShareOfTheContextForPromptEvidence()
+    {
+        var limits = new LlmModelTokenLimits(
+            32_768,
+            64_000,
+            32_768,
+            "provider model metadata");
+
+        var inputBudget = limits.ClampInputBudgetForOutput(128_000);
+
+        Assert.Equal(
+            32_768
+                - (32_768 - LlmModelTokenLimits.ContextSafetyReserveTokens(32_768)) / 2
+                - LlmModelTokenLimits.ContextSafetyReserveTokens(32_768),
             inputBudget);
     }
 
@@ -223,7 +266,8 @@ public sealed class ProviderAwareLlmTokenBudgetTests
             var options = payload.RootElement.GetProperty("options");
             contextTokens = options.GetProperty("num_ctx").GetInt32();
             outputTokens = options.GetProperty("num_predict").GetInt32();
-            return JsonResponse("""{"message":{"content":"ready"},"done_reason":"stop"}""");
+            return JsonResponse(
+                """{"message":{"content":"ready"},"done_reason":"stop","prompt_eval_count":17,"eval_count":4}""");
         });
         var settings = new LlmProviderSettings(
             "ollama_native", "http://127.0.0.1:11434", "", "qwen3:8b");
@@ -241,6 +285,7 @@ public sealed class ProviderAwareLlmTokenBudgetTests
         Assert.Equal("qwen3:8b", requestedModel);
         Assert.Equal(1024, outputTokens);
         Assert.True(contextTokens is > 0 and < 32_768);
+        Assert.Equal(new LlmTokenUsage(17, 4, 21, null, null), result.Usage);
     }
 
     [Fact]
@@ -325,7 +370,7 @@ public sealed class ProviderAwareLlmTokenBudgetTests
                 .GetProperty("enable_thinking")
                 .GetBoolean();
             return JsonResponse(
-                """{"choices":[{"message":{"content":"Mapped evidence."},"finish_reason":"stop"}],"usage":{"prompt_tokens":42,"completion_tokens":9,"prompt_tokens_details":{"cached_tokens":12}}}""");
+                """{"choices":[{"message":{"content":"Mapped evidence."},"finish_reason":"stop"}],"usage":{"prompt_tokens":42,"completion_tokens":9,"total_tokens":51,"prompt_tokens_details":{"cached_tokens":12},"completion_tokens_details":{"reasoning_tokens":3}}}""");
         }, logger);
         var settings = new LlmProviderSettings(
             "vllm", "http://127.0.0.1:8000", "", "Qwen3.8-27B", EnableThinking: expectedThinking);
@@ -334,6 +379,7 @@ public sealed class ProviderAwareLlmTokenBudgetTests
 
         Assert.True(result.Success);
         Assert.Equal(expectedThinking, requestedThinking);
+        Assert.Equal(new LlmTokenUsage(42, 9, 51, 3, 12), result.Usage);
         var usageLog = Assert.Single(logger.Messages);
         Assert.Contains("PromptTokens=42", usageLog, StringComparison.Ordinal);
         Assert.Contains("CompletionTokens=9", usageLog, StringComparison.Ordinal);

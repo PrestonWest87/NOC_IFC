@@ -154,7 +154,7 @@ export function PersonnelTab({ data, canEdit }: { data: ResourceData; canEdit: b
         onAdd={canEdit ? () => setEditing(null) : undefined}
         filters={<>
           <FilterSelect label="Status" all="All statuses" value={filter.status} options={labels(PERSONNEL_STATUSES)} onChange={status => setFilter(current => ({ ...current, status }))} />
-          <FilterSelect label="Location" all="All locations" value={filter.site} options={{ CAMPUS: `Home base (${data.home})`, SITE: "Monitored site" }} onChange={site => setFilter(current => ({ ...current, site }))} />
+          <FilterSelect label="Location" all="All locations" value={filter.site} options={{ CAMPUS: `Home base (${data.home})`, SITE: "Monitored site", REMOTE: "Remote" }} onChange={site => setFilter(current => ({ ...current, site }))} />
         </>} />
       <RecordsBody data={data} loading={data.loading} icon={HardHat} empty={rows.length ? null : data.personnel.length ? "No techs match the filters" : "No techs yet"}>
         <Table minWidth={900}>

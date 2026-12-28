@@ -20,6 +20,11 @@ type Config = {
   llm_model_name?: string;
   llm_context_window?: number;
   llm_enable_thinking?: boolean | null;
+  llm_regional_weather_brief_enable_thinking?: boolean | null;
+  llm_global_brief_enable_thinking?: boolean | null;
+  llm_unified_brief_enable_thinking?: boolean | null;
+  llm_internal_brief_enable_thinking?: boolean | null;
+  llm_resource_brief_enable_thinking?: boolean | null;
   is_active?: boolean;
   smtp_server?: string;
   smtp_port?: number;
@@ -36,6 +41,11 @@ type Form = {
   llm_model_name: string;
   llm_context_window: number;
   llm_enable_thinking: boolean | null;
+  llm_regional_weather_brief_enable_thinking: boolean | null;
+  llm_global_brief_enable_thinking: boolean | null;
+  llm_unified_brief_enable_thinking: boolean | null;
+  llm_internal_brief_enable_thinking: boolean | null;
+  llm_resource_brief_enable_thinking: boolean | null;
   is_active: boolean;
   smtp_server: string;
   smtp_port: number;
@@ -54,6 +64,24 @@ const PROVIDERS: Record<Provider, { label: string; endpoint: string }> = {
   vllm: { label: "vLLM (OpenAI-compatible API)", endpoint: "http://vllm:8000/v1" },
 };
 
+type BriefThinkingField =
+  | "llm_regional_weather_brief_enable_thinking"
+  | "llm_global_brief_enable_thinking"
+  | "llm_unified_brief_enable_thinking"
+  | "llm_internal_brief_enable_thinking"
+  | "llm_resource_brief_enable_thinking";
+
+const BRIEF_THINKING_FIELDS: { field: BriefThinkingField; label: string }[] = [
+  { field: "llm_regional_weather_brief_enable_thinking", label: "Regional Grid weather briefs" },
+  { field: "llm_global_brief_enable_thinking", label: "Global Brief" },
+  { field: "llm_unified_brief_enable_thinking", label: "Unified Brief" },
+  { field: "llm_internal_brief_enable_thinking", label: "Internal Risk Brief" },
+  { field: "llm_resource_brief_enable_thinking", label: "Resource Readiness Brief" },
+];
+
+const parseThinkingOverride = (value: string): boolean | null =>
+  value === "enabled" ? true : value === "disabled" ? false : null;
+
 const formFromConfig = (config: Config): Form => ({
   llm_endpoint: config.llm_endpoint || "",
   llm_provider: config.llm_provider || "openai_compatible",
@@ -61,6 +89,11 @@ const formFromConfig = (config: Config): Form => ({
   llm_model_name: config.llm_model_name || "",
   llm_context_window: config.llm_context_window ?? 128000,
   llm_enable_thinking: config.llm_enable_thinking ?? null,
+  llm_regional_weather_brief_enable_thinking: config.llm_regional_weather_brief_enable_thinking ?? null,
+  llm_global_brief_enable_thinking: config.llm_global_brief_enable_thinking ?? null,
+  llm_unified_brief_enable_thinking: config.llm_unified_brief_enable_thinking ?? null,
+  llm_internal_brief_enable_thinking: config.llm_internal_brief_enable_thinking ?? null,
+  llm_resource_brief_enable_thinking: config.llm_resource_brief_enable_thinking ?? null,
   is_active: config.is_active ?? false,
   smtp_server: config.smtp_server || "",
   smtp_port: config.smtp_port ?? 587,
@@ -176,12 +209,38 @@ function ConfigForm({ config, readOnly }: { config: Config; readOnly: boolean })
             </Field>
           )}
         </div>
+        <div className="mt-4 border-t border-line pt-4">
+          <h3 className="text-sm font-semibold text-fg">Reasoning per large brief</h3>
+          <p className="mt-1 text-xs text-fg-muted">
+            These vLLM-only settings override the global reasoning mode for that brief. Inherit uses the global setting;
+            if reasoning is enabled, requests use the full provider-reported output allowance, subject to remaining context.
+            The Weather &amp; Hazard SITREP email is data-rendered and does not make an LLM request.
+          </p>
+          <div className="mt-3 grid gap-4 md:grid-cols-2 3xl:grid-cols-3">
+            {BRIEF_THINKING_FIELDS.map(({ field, label }) => (
+              <Field key={field} label={label}>
+                <Select
+                  disabled={readOnly}
+                  value={form[field] === true ? "enabled" : form[field] === false ? "disabled" : "inherit"}
+                  onChange={event => update(field, parseThinkingOverride(event.target.value))}
+                >
+                  <option value="inherit">Inherit global mode</option>
+                  <option value="enabled">Enable reasoning</option>
+                  <option value="disabled">Disable reasoning</option>
+                </Select>
+              </Field>
+            ))}
+          </div>
+        </div>
         <p className="mt-4 text-[11px] text-fg-muted">
           Ollama native uses <code className="font-mono">/api/chat</code>; Ollama OpenAI-compatible and vLLM use <code className="font-mono">/v1/chat/completions</code>.
         </p>
-        {form.llm_provider === "vllm" && form.llm_model_name.toLowerCase().includes("qwen3.8") && form.llm_enable_thinking === null && (
+        {form.llm_provider === "vllm"
+          && form.llm_model_name.toLowerCase().includes("qwen3.8")
+          && form.llm_enable_thinking === null
+          && form.llm_global_brief_enable_thinking === null && (
           <p className="mt-2 text-[11px] text-fg-muted">
-            Global Brief mapping and reduction default to reasoning disabled for Qwen3.8; an explicit selection above overrides that default.
+            Global Brief mapping and reduction default to reasoning disabled for Qwen3.8 when both settings inherit; an explicit global or Global Brief selection overrides that default.
           </p>
         )}
         <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4">

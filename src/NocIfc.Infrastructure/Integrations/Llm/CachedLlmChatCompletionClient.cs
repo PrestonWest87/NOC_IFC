@@ -75,6 +75,15 @@ public sealed class CachedLlmChatCompletionClient(
         return await sharedCompletion.WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    public Task<LlmChatCompletionResult> CompleteUncachedAsync(
+        LlmProviderSettings settings,
+        IReadOnlyList<LlmChatMessage> messages,
+        double temperature,
+        int maxTokens,
+        TimeSpan timeout,
+        CancellationToken cancellationToken) =>
+        inner.CompleteAsync(settings, messages, temperature, maxTokens, timeout, cancellationToken);
+
     private async Task<LlmChatCompletionResult> ExecuteAndCacheAsync(
         string fingerprint,
         LlmProviderSettings settings,

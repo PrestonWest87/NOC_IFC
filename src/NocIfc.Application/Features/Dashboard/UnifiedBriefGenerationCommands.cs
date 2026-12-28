@@ -16,7 +16,20 @@ public sealed record BriefGenerationProgress(
     [property: JsonPropertyName("total_items")] int TotalItems,
     [property: JsonPropertyName("processed_items")] int ProcessedItems,
     [property: JsonPropertyName("percent")] int Percent,
-    [property: JsonPropertyName("error")] string? Error);
+    [property: JsonPropertyName("error")] string? Error,
+    [property: JsonPropertyName("llm_usage")] BriefGenerationLlmUsage? LlmUsage = null);
+
+public sealed record BriefGenerationLlmUsage(
+    [property: JsonPropertyName("provider")] string Provider,
+    [property: JsonPropertyName("model")] string Model,
+    [property: JsonPropertyName("cache_bypassed")] bool CacheBypassed,
+    [property: JsonPropertyName("completion_calls")] int CompletionCalls,
+    [property: JsonPropertyName("prompt_tokens")] long? PromptTokens,
+    [property: JsonPropertyName("completion_tokens")] long? CompletionTokens,
+    [property: JsonPropertyName("total_tokens")] long? TotalTokens,
+    [property: JsonPropertyName("reasoning_tokens")] long? ReasoningTokens,
+    [property: JsonPropertyName("cached_prompt_tokens")] long? CachedPromptTokens,
+    [property: JsonPropertyName("last_finish_reason")] string? LastFinishReason);
 
 public sealed record BriefGenerationResult(bool Success, string? Brief, string? Message);
 
@@ -97,9 +110,8 @@ public sealed class UnifiedBriefGenerationCommands(
         var llmSettings = await GetLlmSettingsAsync(config, cancellationToken);
         var modelLimits = await llm.GetModelTokenLimitsAsync(llmSettings, cancellationToken);
         var preferredContextWindow = config.LlmContextWindow;
-        var contextWindow = modelLimits.ClampInputBudget(preferredContextWindow);
-        var maxTokens = modelLimits.ClampOutputBudget(Math.Max(1, Math.Min(contextWindow / 2, 8192)));
-        contextWindow = modelLimits.ClampInputBudget(preferredContextWindow, maxTokens);
+        var maxTokens = modelLimits.MaximumOutputBudget;
+        var contextWindow = modelLimits.ClampInputBudgetForOutput(preferredContextWindow);
         var cyberDigest = cyberPayload.Length == 0
             ? "No active cyber OSINT, KEVs, or cloud outages reported in the last 48 hours."
             : await SummarizeAsync(cyberPayload, CyberMapPrompt, CyberReducePrompt,
@@ -316,7 +328,8 @@ public sealed class UnifiedBriefGenerationCommands(
             : config.LlmProvider.Trim().ToLowerInvariant();
         var key = await aiSettings.GetSavedLlmApiKeyForProviderAsync(provider, cancellationToken);
         return new LlmProviderSettings(
-            provider, config.LlmEndpoint ?? "", key, config.LlmModelName ?? "", config.LlmEnableThinking);
+            provider, config.LlmEndpoint ?? "", key, config.LlmModelName ?? "", config.LlmEnableThinking)
+            .WithBriefThinkingOverride(config.LlmUnifiedBriefEnableThinking);
     }
 
     private async Task<string> CompleteAsync(

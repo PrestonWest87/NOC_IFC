@@ -7,8 +7,7 @@ public sealed record LlmModelTokenLimits(
     string Source)
 {
     public const int BaselineMaxInputTokens = 245_760;
-    public const int MaximumOutputTokens = 16_384;
-    public const int BaselineMaxOutputTokens = MaximumOutputTokens;
+    public const int BaselineMaxOutputTokens = 16_384;
     public const int DefaultInputBudgetTokens = 128_000;
 
     public static LlmModelTokenLimits Baseline { get; } = new(
@@ -31,17 +30,34 @@ public sealed record LlmModelTokenLimits(
             var outputReserve = Math.Clamp(
                 reservedOutputTokens,
                 0,
-                Math.Min(MaximumOutputTokens, Math.Max(0, MaxOutputTokens)));
+                MaximumOutputBudget);
             var availableInput = maxContextTokens - outputReserve - ContextSafetyReserveTokens(maxContextTokens);
             inputBudget = (int)Math.Min(inputBudget, Math.Max(1L, availableInput));
         }
         return Math.Max(1, inputBudget);
     }
 
+    public int ClampInputBudgetForOutput(int? preferredInputTokens = null)
+    {
+        var inputBudget = ClampInputBudget(preferredInputTokens);
+        if (MaxContextTokens is not > 0)
+        {
+            return inputBudget;
+        }
+
+        var contextCapacity = Math.Min(inputBudget, MaxContextTokens.Value);
+        var outputReserve = Math.Min(MaximumOutputBudget, contextCapacity / 2);
+        return ClampInputBudget(preferredInputTokens, outputReserve);
+    }
+
+    public int MaximumOutputBudget => Math.Max(
+        1,
+        MaxContextTokens is > 0
+            ? Math.Min(MaxOutputTokens, MaxContextTokens.Value)
+            : MaxOutputTokens);
+
     public int ClampOutputBudget(int requestedOutputTokens) =>
-        Math.Max(1, Math.Min(
-            requestedOutputTokens,
-            Math.Min(MaximumOutputTokens, Math.Max(1, MaxOutputTokens))));
+        Math.Max(1, Math.Min(requestedOutputTokens, MaximumOutputBudget));
 
     public static int ContextSafetyReserveTokens(int maxContextTokens) =>
         Math.Min(2_048, Math.Max(64, maxContextTokens / 100));

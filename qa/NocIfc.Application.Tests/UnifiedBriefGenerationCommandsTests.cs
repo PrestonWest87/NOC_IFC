@@ -19,7 +19,12 @@ public sealed class UnifiedBriefGenerationCommandsTests
     public async Task GeneratesMapReduceBriefAndSavesItWithProgress()
     {
         var dashboardStore = new StubDashboardStore { Hazards = [Hazard("Tornado Warning", "Central NOC")] };
-        var settings = new StubSettingsStore(ActiveSettings());
+        var settings = new StubSettingsStore(ActiveSettings() with
+        {
+            LlmProvider = "vllm",
+            LlmEnableThinking = true,
+            LlmUnifiedBriefEnableThinking = false,
+        });
         var llm = new StubLlm(
             new LlmChatCompletionResult(true, "Cyber digest", null),
             new LlmChatCompletionResult(true, "Physical digest", null),
@@ -39,6 +44,7 @@ public sealed class UnifiedBriefGenerationCommandsTests
         Assert.StartsWith("---\n**OSINT CORRELATION DISCLAIMER:**", result.Brief);
         Assert.Contains("Executive brief narrative.", result.Brief);
         Assert.Equal(3, llm.Calls.Count);
+        Assert.All(llm.RequestSettings, request => Assert.False(request.EnableThinking));
         Assert.Contains("APT29 targets Arkansas utility", llm.Calls[0].Messages[1].Content);
         Assert.Contains("CVE-2026-1234", llm.Calls[0].Messages[1].Content);
         Assert.Contains("Tornado Warning", llm.Calls[1].Messages[1].Content);
@@ -319,6 +325,7 @@ public sealed class UnifiedBriefGenerationCommandsTests
     private sealed class StubLlm(params LlmChatCompletionResult[] responses) : ILlmChatCompletionClient
     {
         public List<(IReadOnlyList<LlmChatMessage> Messages, double Temperature)> Calls { get; } = [];
+        public List<LlmProviderSettings> RequestSettings { get; } = [];
         public Task<LlmChatCompletionResult> CompleteAsync(
             LlmProviderSettings settings,
             IReadOnlyList<LlmChatMessage> messages,
@@ -328,6 +335,7 @@ public sealed class UnifiedBriefGenerationCommandsTests
             CancellationToken cancellationToken)
         {
             Calls.Add((messages, temperature));
+            RequestSettings.Add(settings);
             return Task.FromResult(responses[Calls.Count - 1]);
         }
     }

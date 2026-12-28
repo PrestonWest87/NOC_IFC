@@ -18,15 +18,44 @@ import { DEFAULT_BRANDING, useBranding } from "../../utils/branding";
 import { stripReportEmojis } from "../../utils/reportText";
 import { printReport } from "../reporting/printReport";
 
-type Progress = { stage?: string; status?: string; message?: string; percent?: number; processed_items?: number; total_items?: number };
+type LlmUsage = {
+  provider?: string;
+  model?: string;
+  cache_bypassed?: boolean;
+  completion_calls?: number;
+  prompt_tokens?: number | null;
+  completion_tokens?: number | null;
+  total_tokens?: number | null;
+  reasoning_tokens?: number | null;
+  cached_prompt_tokens?: number | null;
+  last_finish_reason?: string | null;
+};
+type Progress = {
+  stage?: string;
+  status?: string;
+  message?: string;
+  percent?: number;
+  processed_items?: number;
+  total_items?: number;
+  llm_usage?: LlmUsage | null;
+};
 type Kind = "unified" | "global" | "internal" | "readiness";
 export const READINESS_BRIEF_KEY = ["resources-readiness-brief"];
 
 /** `refresh` is the query that holds the saved brief, refetched when generation completes. */
-type Generation = { start: string; status: string; storageKey: string; label: string; mapStages: string[]; unit: string; refresh: readonly unknown[] };
+type Generation = {
+  start: string;
+  status: string;
+  storageKey: string;
+  label: string;
+  mapStages: string[];
+  unit: string;
+  refresh: readonly unknown[];
+  pollIntervalMs?: number;
+};
 const GENERATION: Record<Kind, Generation> = {
   unified: { start: "/dashboard/generate-unified-brief", status: "/dashboard/brief-generation-status", storageKey: "brief_gen_id", label: "Unified risk brief", mapStages: ["cyber_map", "phys_map"], unit: "items", refresh: BRIEFS_KEY },
-  global: { start: "/dashboard/generate-global-brief", status: "/dashboard/global-brief-generation-status", storageKey: "global_brief_gen_id", label: "Global threat brief", mapStages: ["cyber_map"], unit: "items", refresh: BRIEFS_KEY },
+  global: { start: "/dashboard/generate-global-brief", status: "/dashboard/global-brief-generation-status", storageKey: "global_brief_gen_id", label: "Global threat brief", mapStages: ["cyber_map"], unit: "items", refresh: BRIEFS_KEY, pollIntervalMs: 1000 },
   internal: { start: "/dashboard/generate-internal-brief", status: "/dashboard/internal-brief-generation-status", storageKey: "internal_brief_gen_id", label: "Internal asset risk brief", mapStages: ["map"], unit: "assets", refresh: BRIEFS_KEY },
   readiness: { start: "/resources/readiness-brief/generate", status: "/resources/readiness-brief/status", storageKey: "readiness_brief_gen_id", label: "Readiness brief", mapStages: [], unit: "items", refresh: READINESS_BRIEF_KEY },
 };
@@ -45,8 +74,17 @@ export const fiberIncidentGeneration = (incidentId: number): Generation => ({
  */
 export function useBriefGeneration(config: Generation) {
   const queryClient = useQueryClient();
+  const lastProgressKey = `${config.storageKey}_last_progress`;
   const [generationId, setGenerationId] = useState<string | null>(() => sessionStorage.getItem(config.storageKey));
   const [failure, setFailure] = useState<string | null>(null);
+  const [lastProgress, setLastProgress] = useState<Progress | null>(() => {
+    try {
+      const saved = sessionStorage.getItem(lastProgressKey);
+      return saved ? JSON.parse(saved) as Progress : null;
+    } catch {
+      return null;
+    }
+  });
 
   const finish = () => {
     sessionStorage.removeItem(config.storageKey);
@@ -56,13 +94,17 @@ export function useBriefGeneration(config: Generation) {
   const progress = useQuery({
     queryKey: ["brief-generation", config.storageKey, generationId],
     enabled: generationId !== null,
-    refetchInterval: 2000,
+    refetchInterval: config.pollIntervalMs ?? 2000,
     retry: false,
     queryFn: async () => {
       try {
         const { data } = await api.get<Progress>(config.status, { params: { generation_id: generationId } });
         if (data.status === "unknown" || FINISHED.includes(data.stage ?? "")) {
           finish();
+          if (FINISHED.includes(data.stage ?? "")) {
+            setLastProgress(data);
+            sessionStorage.setItem(lastProgressKey, JSON.stringify(data));
+          }
           if (data.stage === "complete") {
             queryClient.invalidateQueries({ queryKey: config.refresh });
             toast({ tone: "success", title: `${config.label} generated` });
@@ -84,6 +126,8 @@ export function useBriefGeneration(config: Generation) {
     onSuccess: data => {
       setFailure(null);
       if (!data.generation_id) return;
+      setLastProgress(null);
+      sessionStorage.removeItem(lastProgressKey);
       sessionStorage.setItem(config.storageKey, data.generation_id);
       setGenerationId(data.generation_id);
     },
@@ -91,7 +135,7 @@ export function useBriefGeneration(config: Generation) {
   });
 
   const running = generationId !== null || start.isPending;
-  const current = running ? progress.data : undefined;
+  const current = running ? progress.data : lastProgress;
   return { running, progress: current, failure, start: () => start.mutate(), config };
 }
 
@@ -112,6 +156,44 @@ export function BriefProgress({ generation }: { generation: ReturnType<typeof us
       </div>
       {counted && <p className="text-[11px] text-fg-muted">Processed {progress?.processed_items ?? 0} of {progress?.total_items ?? 0} {generation.config.unit}</p>}
     </div>
+  );
+}
+
+function BriefLlmUsage({ usage }: { usage: LlmUsage }) {
+  if (!usage.completion_calls) return null;
+  const formatTokens = (value: number | null | undefined) =>
+    value == null ? "Not reported" : value.toLocaleString();
+  const metrics = [
+    ["Completion calls", usage.completion_calls.toLocaleString()],
+    ["Prompt tokens", formatTokens(usage.prompt_tokens)],
+    ["Completion tokens", formatTokens(usage.completion_tokens)],
+    ["Total tokens", formatTokens(usage.total_tokens)],
+    ["Reasoning tokens", formatTokens(usage.reasoning_tokens)],
+    ["Cached prompt tokens", formatTokens(usage.cached_prompt_tokens)],
+  ];
+
+  return (
+    <section aria-label="Global brief LLM usage" className="mb-4 rounded-sm border border-line bg-canvas/50 p-3">
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="text-xs font-semibold text-fg">Last generation · LLM usage</h3>
+        <span className="break-all font-mono text-[11px] text-fg-muted">
+          {[usage.provider, usage.model].filter(Boolean).join(" / ")}
+        </span>
+      </div>
+      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        {metrics.map(([label, value]) => (
+          <div key={label} className="min-w-0">
+            <dt className="text-[10px] text-fg-muted">{label}</dt>
+            <dd className="text-xs font-medium text-fg-secondary">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-2 text-[10px] text-fg-muted">
+        {usage.cache_bypassed ? "Response cache bypassed for this run. " : ""}
+        Token counts and reasoning-token counts are shown only when reported by the provider; reasoning text is not exposed here.
+        {usage.last_finish_reason && <> Last finish reason: <span className="font-mono">{usage.last_finish_reason}</span>.</>}
+      </p>
+    </section>
   );
 }
 
@@ -149,6 +231,7 @@ export function BriefPanel({ kind, title, description, eyebrow, content, generat
         </div>}
       >
         {generation.running && <div className="mb-4"><BriefProgress generation={generation} /></div>}
+        {kind === "global" && generation.progress?.llm_usage && <BriefLlmUsage usage={generation.progress.llm_usage} />}
         {generation.failure && !generation.running && <Notice tone="danger" className="mb-4">Generation failed: {generation.failure}</Notice>}
         {cleanContent ? (
           <>

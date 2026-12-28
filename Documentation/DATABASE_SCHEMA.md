@@ -355,6 +355,11 @@ A user's effective access is the union across their `user_roles`. Written by [`S
 | `wildfire_proximity_state` | Text | YES | `"{}"` | — |
 | `llm_context_window` | Integer | YES | `128000` | — |
 | `llm_enable_thinking` | Boolean | YES | NULL | vLLM reasoning/thinking override; NULL leaves the provider default |
+| `llm_regional_weather_brief_enable_thinking` | Boolean | YES | NULL | Regional Grid executive, selected-day, and hazard briefs; NULL inherits `llm_enable_thinking` |
+| `llm_global_brief_enable_thinking` | Boolean | YES | NULL | Global Brief; NULL inherits `llm_enable_thinking` |
+| `llm_unified_brief_enable_thinking` | Boolean | YES | NULL | Unified Brief; NULL inherits `llm_enable_thinking` |
+| `llm_internal_brief_enable_thinking` | Boolean | YES | NULL | Internal Risk Brief; NULL inherits `llm_enable_thinking` |
+| `llm_resource_brief_enable_thinking` | Boolean | YES | NULL | Resource Readiness Brief; NULL inherits `llm_enable_thinking` |
 | `public_app_url` | String | YES | `"http://localhost:8503"` | — |
 | `risk_alert_recipients` | Text | YES | NULL | — | Database override; NULL uses `RISK_ALERT_RECIPIENTS` environment fallback |
 | `remedyforce_ticket_email` | Text | YES | NULL | — | Database override; NULL uses `REMEDYFORCE_TICKET_EMAIL` |
@@ -1061,8 +1066,8 @@ Resource Management technician records. Techs are not user accounts: there is no
 | `email` | String(254) | YES | NULL | Single email address; the app requires email or phone |
 | `phone` | String(64) | YES | NULL | Phone number with optional extension |
 | `status` | String(16) | NO | — | CHECK: `AVAILABLE`, `EN_ROUTE`, `COMMITTED`, `OFF_DUTY` |
-| `site_kind` | String(16) | NO | `CAMPUS` (app) | CHECK: `CAMPUS` or `SITE` — the tech's associated location, independent of status |
-| `site_id` | Integer | YES | NULL | Index; FK to `monitored_locations.id` `ON DELETE RESTRICT`; CHECK: set exactly when `site_kind = 'SITE'` |
+| `site_kind` | String(16) | NO | `CAMPUS` (app) | CHECK: `CAMPUS`, `SITE`, or `REMOTE` — the tech's associated location, independent of status |
+| `site_id` | Integer | YES | NULL | Index; FK to `monitored_locations.id` `ON DELETE RESTRICT`; CHECK: set exactly when `site_kind = 'SITE'`; null for `CAMPUS`/`REMOTE` |
 | `off_duty_until` | DateTime | YES | NULL | Scheduled OFF_DUTY end; stored as a UTC instant, null for indefinite/non-OFF_DUTY |
 | `created_at` | DateTime | NO | `utcnow` (app) | — |
 | `updated_at` | DateTime | NO | `utcnow` (app, also on update) | — |

@@ -39,7 +39,7 @@ public sealed record EquipmentValue(
     string? OffsiteCustodian,
     bool IsPermanent = false);
 
-/// <summary>One field technician (a record, not a user account) with the site name resolved.</summary>
+/// <summary>One field technician (a record, not a user account); a monitored-site name is joined when applicable.</summary>
 public sealed record PersonnelEntry(
     int Id,
     string Name,
@@ -56,7 +56,7 @@ public sealed record PersonnelEntry(
 
 /// <summary>
 /// Validated personnel fields; at least one of email and phone is set, <see cref="SiteId"/> is set only for a
-/// <c>SITE</c> kind, and <see cref="OffDutyUntilUtc"/> is set only for an expiring <c>OFF_DUTY</c> status.
+/// <c>SITE</c> kind (null for <c>CAMPUS</c> or <c>REMOTE</c>), and <see cref="OffDutyUntilUtc"/> is set only for an expiring <c>OFF_DUTY</c> status.
 /// </summary>
 public sealed record PersonnelValue(
     string Name,

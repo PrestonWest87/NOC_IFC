@@ -62,7 +62,7 @@ public sealed class ForecastDayReportPresentationTests
         Assert.Contains("SCADA", prompt);
         Assert.Contains("# Weather Outlook — 2026-07-12", prompt);
         Assert.Contains("## Site-Type Assessment", prompt);
-        Assert.Contains("350–500 words", prompt);
+        Assert.Contains("supplied metrics warrant more analysis", prompt);
         Assert.Contains("Do not discuss", prompt);
         Assert.DoesNotContain("max_high", prompt, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("min_low", prompt, StringComparison.OrdinalIgnoreCase);

@@ -234,11 +234,14 @@ public sealed record EquipmentResponse(
         }
     }
 
-    /// <summary>A CAMPUS kind resolves to the home base (its site ID and name); a SITE kind to that site.</summary>
+    /// <summary>CAMPUS resolves to the home base, SITE to that site, and REMOTE to the non-facility Remote label.</summary>
     internal static (string Kind, int? SiteId, string SiteName) ResolveSite(string? kind, int? siteId, string? siteName, HomeBase home) =>
-        kind == ResourceCommands.Site
-            ? (ResourceCommands.Site, siteId, siteName ?? $"Site {siteId}")
-            : (ResourceCommands.Campus, home.SiteId, home.Name);
+        kind switch
+        {
+            ResourceCommands.Site => (ResourceCommands.Site, siteId, siteName ?? $"Site {siteId}"),
+            ResourceCommands.Remote => (ResourceCommands.Remote, null, "Remote"),
+            _ => (ResourceCommands.Campus, home.SiteId, home.Name),
+        };
 }
 
 public sealed record PersonnelResponse(
@@ -255,7 +258,7 @@ public sealed record PersonnelResponse(
     [property: JsonPropertyName("updated_by")] string? UpdatedBy,
     [property: JsonPropertyName("off_duty_until")] DateTime? OffDutyUntil = null)
 {
-    /// <remarks>For a CAMPUS tech, <c>site_id</c> is the home-base site (null when it is LR Campus).</remarks>
+    /// <remarks>CAMPUS resolves to the home base; REMOTE resolves to the display label Remote and has no site ID.</remarks>
     public static PersonnelResponse From(PersonnelEntry entry, HomeBase home)
     {
         var (kind, siteId, siteName) = EquipmentResponse.ResolveSite(entry.SiteKind, entry.SiteId, entry.SiteName, home);

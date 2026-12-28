@@ -294,6 +294,20 @@ public sealed class SqliteResourceStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task RemotePersonnelCsvKeepsAvailableTechsOutsideMonitoredSites()
+    {
+        var result = await _resources.ImportPersonnelAsync("""
+            name,email,phone,status,site_kind,site
+            Remote Pat,remote@example.com,,available,remote,
+            """, Admin, CancellationToken.None);
+
+        Assert.Equal((1, 1, 0), (result.ImportedRows, result.Added, result.Updated));
+        var tech = Assert.Single(await _resources.GetPersonnelAsync(CancellationToken.None));
+        Assert.Equal(("AVAILABLE", "REMOTE", (int?)null, (string?)null),
+            (tech.Status, tech.SiteKind, tech.SiteId, tech.SiteName));
+    }
+
+    [Fact]
     public async Task PersonnelCsvRoundTripsOffDutyEndAndLegacyCsvPreservesIt()
     {
         var futureUtc = DateTime.UtcNow.AddDays(10);

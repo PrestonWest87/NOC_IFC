@@ -167,12 +167,12 @@ public sealed class InternalBriefGenerationCommands(
             : config.LlmProvider.Trim().ToLowerInvariant();
         var key = await aiSettings.GetSavedLlmApiKeyForProviderAsync(provider, cancellationToken);
         var settings = new LlmProviderSettings(
-            provider, config.LlmEndpoint ?? "", key, config.LlmModelName ?? "", config.LlmEnableThinking);
+            provider, config.LlmEndpoint ?? "", key, config.LlmModelName ?? "", config.LlmEnableThinking)
+            .WithBriefThinkingOverride(config.LlmInternalBriefEnableThinking);
         var modelLimits = await llm.GetModelTokenLimitsAsync(settings, cancellationToken);
         var preferredContextWindow = config.LlmContextWindow;
-        var contextWindow = modelLimits.ClampInputBudget(preferredContextWindow);
-        var maxTokens = modelLimits.ClampOutputBudget(Math.Max(1, Math.Min(contextWindow / 2, 8192)));
-        contextWindow = modelLimits.ClampInputBudget(preferredContextWindow, maxTokens);
+        var maxTokens = modelLimits.MaximumOutputBudget;
+        var contextWindow = modelLimits.ClampInputBudgetForOutput(preferredContextWindow);
         Report("correlation", $"Running OSINT correlation analysis ({payload.Length} items)...", 10, total: payload.Length);
         var chunkSize = Math.Max(1, (int)(ChunkSize * contextWindow / 128_000d));
         var chunks = payload.Chunk(chunkSize).ToArray();

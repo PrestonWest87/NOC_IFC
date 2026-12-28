@@ -3,8 +3,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Logging.Abstractions;
+using NocIfc.Application.Features.Settings;
 using NocIfc.Infrastructure.Persistence.EntityFramework;
 using NocIfc.Infrastructure.Persistence.EntityFramework.Entities;
+using NocIfc.Infrastructure.Persistence.Sqlite;
 using Xunit;
 
 namespace NocIfc.Application.Tests;
@@ -34,6 +36,86 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         Assert.Equal([DatabaseMigrator.LatestMigrationId], DatabaseMigrator.Migrate(path).TakeLast(1));
         var actual = SchemaSnapshot.Read(path);
         Assert.True(LatestSchema().SequenceEqual(actual), SchemaSnapshot.Diff(LatestSchema(), actual));
+    }
+
+    [Fact]
+    public void AddRemotePersonnelSiteKindPreservesRowsAndEquipmentReferencesAndDownMapsToCampus()
+    {
+        var path = NewPath();
+        using (var context = NocIfcDbContext.Create(path))
+        {
+            context.GetService<IMigrator>().Migrate("20261228120000_AddLlmThinkingMode");
+        }
+
+        Execute(path, """
+            INSERT INTO monitored_locations (id, name, lat, lon) VALUES (1, 'Hut', 34, -92);
+            INSERT INTO personnel (id, name, email, status, site_kind, site_id, created_at, updated_at)
+                VALUES (1, 'Pat', 'pat@example.com', 'AVAILABLE', 'SITE', 1, '2026-12-01', '2026-12-01');
+            INSERT INTO equipment (name, category, status, status_description, location_kind, tech_id, created_at, updated_at)
+                VALUES ('Radio', 'MOBILE_GENERATOR', 'DEPLOYED', 'With tech', 'TECH', 1, '2026-12-01', '2026-12-01');
+            """);
+
+        DatabaseMigrator.Migrate(path);
+
+        Assert.Equal("SITE|1", Scalar(path, "SELECT site_kind || '|' || site_id FROM personnel WHERE id = 1"));
+        Assert.Equal(1L, Scalar(path, "SELECT count(*) FROM equipment WHERE tech_id = 1"));
+        Assert.Throws<SqliteException>(() => ExecuteWithForeignKeys(path, "DELETE FROM personnel WHERE id = 1"));
+        Execute(path, "UPDATE personnel SET site_kind = 'REMOTE', site_id = NULL WHERE id = 1");
+        Assert.Throws<SqliteException>(() => Execute(path, "UPDATE personnel SET site_id = 1 WHERE id = 1"));
+
+        using (var context = NocIfcDbContext.Create(path))
+        {
+            context.GetService<IMigrator>().Migrate("20261228120000_AddLlmThinkingMode");
+        }
+
+        Assert.Equal("CAMPUS|", Scalar(path, "SELECT site_kind || '|' || coalesce(site_id, '') FROM personnel WHERE id = 1"));
+        Assert.Equal(1L, Scalar(path, "SELECT count(*) FROM equipment WHERE tech_id = 1"));
+        Assert.Throws<SqliteException>(() => ExecuteWithForeignKeys(path, "DELETE FROM personnel WHERE id = 1"));
+    }
+
+    [Fact]
+    public async Task BriefThinkingOverridesAreNullableReversibleAndPreserveTheGlobalMode()
+    {
+        var path = NewPath();
+        DatabaseMigrator.Migrate(path);
+
+        var settings = new SqliteAiSmtpSettingsStore(new SqliteConnectionFactory($"sqlite:///{path}"));
+        await settings.SaveAsync(
+            new AiSmtpSettingsUpdate(
+                null, null, null, null, null, null,
+                null, null, null, null, null, null, null,
+                new HashSet<string>(
+                    [
+                        "llm_enable_thinking",
+                        "llm_regional_weather_brief_enable_thinking",
+                        "llm_global_brief_enable_thinking",
+                    ],
+                    StringComparer.Ordinal),
+                LlmEnableThinking: true,
+                LlmRegionalWeatherBriefEnableThinking: false,
+                LlmGlobalBriefEnableThinking: true),
+            CancellationToken.None);
+
+        using (var context = NocIfcDbContext.Create(path))
+        {
+            context.GetService<IMigrator>().Migrate("20261228130000_AddRemotePersonnelSiteKind");
+        }
+
+        Assert.Equal(1L, Scalar(path, "SELECT llm_enable_thinking FROM system_config"));
+        Assert.Equal(0L, Scalar(path, """
+            SELECT count(*) FROM pragma_table_info('system_config')
+            WHERE name IN (
+                'llm_regional_weather_brief_enable_thinking',
+                'llm_global_brief_enable_thinking',
+                'llm_unified_brief_enable_thinking',
+                'llm_internal_brief_enable_thinking',
+                'llm_resource_brief_enable_thinking')
+            """));
+
+        DatabaseMigrator.Migrate(path);
+        Assert.Equal(1L, Scalar(path, "SELECT llm_enable_thinking FROM system_config"));
+        Assert.Equal(DBNull.Value, Scalar(path, "SELECT llm_regional_weather_brief_enable_thinking FROM system_config"));
+        Assert.Equal(DBNull.Value, Scalar(path, "SELECT llm_unified_brief_enable_thinking FROM system_config"));
     }
 
     [Fact]
@@ -591,6 +673,15 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "column system_config.llm_enable_thinking type=BOOLEAN notnull=0 default=null pk=0",
     ];
 
+    private static readonly string[] BriefLlmThinkingOverrideLines =
+    [
+        "column system_config.llm_global_brief_enable_thinking type=BOOLEAN notnull=0 default=null pk=0",
+        "column system_config.llm_internal_brief_enable_thinking type=BOOLEAN notnull=0 default=null pk=0",
+        "column system_config.llm_regional_weather_brief_enable_thinking type=BOOLEAN notnull=0 default=null pk=0",
+        "column system_config.llm_resource_brief_enable_thinking type=BOOLEAN notnull=0 default=null pk=0",
+        "column system_config.llm_unified_brief_enable_thinking type=BOOLEAN notnull=0 default=null pk=0",
+    ];
+
     private static IReadOnlyList<string> LatestSchema() => SchemaSnapshot.AlembicBaseline()
         .Where(line => !RemovedGmailColumns.Any(column => line.StartsWith($"column system_config.{column} ", StringComparison.Ordinal)))
         .Except(RemovedRoleLines, StringComparer.Ordinal)
@@ -617,6 +708,7 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         .Concat(FiberIncidentCrewGroupLines)
         .Concat(FiberIncidentCrewGroupContactLines)
         .Concat(LlmThinkingModeLines)
+        .Concat(BriefLlmThinkingOverrideLines)
         .Concat(LlmCompletionCacheLines)
         .Order(StringComparer.Ordinal)
         .ToArray();
@@ -1115,6 +1207,20 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
     private static void Execute(string path, string sql)
     {
         using var connection = new SqliteConnection($"Data Source={path};Pooling=False");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
+    private static void ExecuteWithForeignKeys(string path, string sql)
+    {
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = path,
+            ForeignKeys = true,
+            Pooling = false,
+        }.ToString());
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = sql;

@@ -18,7 +18,12 @@ public sealed record AiSmtpSettings(
     string? SmtpSender,
     string? SmtpRecipient,
     bool SmtpPasswordConfigured,
-    bool? LlmEnableThinking = null);
+    bool? LlmEnableThinking = null,
+    bool? LlmRegionalWeatherBriefEnableThinking = null,
+    bool? LlmGlobalBriefEnableThinking = null,
+    bool? LlmUnifiedBriefEnableThinking = null,
+    bool? LlmInternalBriefEnableThinking = null,
+    bool? LlmResourceBriefEnableThinking = null);
 
 public sealed record AiSmtpSettingsUpdate(
     string? LlmEndpoint,
@@ -35,7 +40,12 @@ public sealed record AiSmtpSettingsUpdate(
     string? SmtpSender,
     string? SmtpRecipient,
     IReadOnlySet<string> ProvidedFields,
-    bool? LlmEnableThinking = null);
+    bool? LlmEnableThinking = null,
+    bool? LlmRegionalWeatherBriefEnableThinking = null,
+    bool? LlmGlobalBriefEnableThinking = null,
+    bool? LlmUnifiedBriefEnableThinking = null,
+    bool? LlmInternalBriefEnableThinking = null,
+    bool? LlmResourceBriefEnableThinking = null);
 
 public sealed class AiSmtpSettingsCommands(IAiSmtpSettingsStore settings, IEmailSender emailSender)
 {
@@ -55,7 +65,14 @@ public sealed class AiSmtpSettingsCommands(IAiSmtpSettingsStore settings, IEmail
     ["is_active", "smtp_enabled"];
 
     private static readonly HashSet<string> NullableBooleanFields =
-    ["llm_enable_thinking"];
+    [
+        "llm_enable_thinking",
+        "llm_regional_weather_brief_enable_thinking",
+        "llm_global_brief_enable_thinking",
+        "llm_unified_brief_enable_thinking",
+        "llm_internal_brief_enable_thinking",
+        "llm_resource_brief_enable_thinking",
+    ];
 
     public Task<AiSmtpSettings?> GetAsync(CancellationToken cancellationToken) =>
         settings.GetAsync(cancellationToken);
@@ -134,6 +151,11 @@ public sealed class AiSmtpSettingsCommands(IAiSmtpSettingsStore settings, IEmail
         "is_active" => update.IsActive,
         "smtp_enabled" => update.SmtpEnabled,
         "llm_enable_thinking" => update.LlmEnableThinking,
+        "llm_regional_weather_brief_enable_thinking" => update.LlmRegionalWeatherBriefEnableThinking,
+        "llm_global_brief_enable_thinking" => update.LlmGlobalBriefEnableThinking,
+        "llm_unified_brief_enable_thinking" => update.LlmUnifiedBriefEnableThinking,
+        "llm_internal_brief_enable_thinking" => update.LlmInternalBriefEnableThinking,
+        "llm_resource_brief_enable_thinking" => update.LlmResourceBriefEnableThinking,
         _ => null,
     };
 

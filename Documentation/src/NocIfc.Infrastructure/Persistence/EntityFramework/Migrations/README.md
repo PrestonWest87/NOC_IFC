@@ -41,6 +41,8 @@ EF Core migrations are the only schema history on `dev`; Alembic and its Python 
 | `*_AddBrandingSettings.cs` | Adds nullable `system_config.branding_settings_json` (TEXT) for application-shell and printable-report branding. Bounded PNG/JPEG/WebP/SVG data URLs hold the dark-/light-background logos and favicon; the migration itself does not transform existing settings. |
 | `*_AddLlmCompletionCache.cs` | Idempotently creates the short-lived `llm_completion_cache` table and expiry index using raw SQLite DDL. It contains no seeded records; the cache warms from successful inference. |
 | `*_AddLlmThinkingMode.cs` | Adds nullable `system_config.llm_enable_thinking` (BOOLEAN), so vLLM thinking can be enabled, disabled, or left at the provider default. Existing configurations remain unset. |
+| `*_AddRemotePersonnelSiteKind.cs` | Widens `ck_personnel_site_kind` to allow `REMOTE`; SQLite rebuilds `personnel` while preserving existing rows. The site-target CHECK still requires `site_id` only for `SITE`. `Down` maps any `REMOTE` rows to `CAMPUS` before restoring the old CHECK. |
+| `*_AddBriefLlmThinkingOverrides.cs` | Adds nullable Global, Unified, Internal, Resource Readiness, and Regional Grid weather vLLM reasoning overrides to `system_config`; NULL inherits the shared override. |
 | `*.Designer.cs`, `NocIfcDbContextModelSnapshot.cs` | EF-generated model snapshots used to compute the next migration. |
 | `alembic_20261125_0025.schema` | Embedded normalized snapshot of the Alembic schema; see [`SchemaSnapshot`](../SchemaSnapshot.md). |
 

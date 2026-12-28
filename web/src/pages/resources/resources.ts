@@ -103,7 +103,7 @@ export const personnelStatus = (status: string) => PERSONNEL_STATUSES[status] ??
 export const locationKinds = (home: string): Record<string, string> =>
   ({ CAMPUS: `Home base (${home})`, SITE: "Monitored site", TECH: "With a tech", OFFSITE: "Offsite" });
 
-/** Fiber site a tech or equipment item is at (a tech's site for equipment they carry); null when at the home base or offsite. */
+/** Fiber site a tech or equipment item is at (a tech's site for equipment they carry); null at the home base or Remote. */
 export const equipmentSiteId = (item: Equipment) => item.location.site_kind === "SITE" ? item.location.site_id : null;
 export const personnelSiteId = (tech: Personnel) => tech.site_kind === "SITE" ? tech.site_id : null;
 
@@ -174,7 +174,7 @@ export const techContact = (tech: Personnel) => [tech.email, tech.phone].filter(
 
 // Column order matches ResourceCommands.EquipmentCsvColumns / PersonnelCsvColumns, so an export re-imports as updates.
 export const EQUIPMENT_CSV = ["id", "name", "category", "status", "status_description", "location_kind", "site", "tech", "offsite_custodian", "is_permanent"];
-export const PERSONNEL_CSV = ["id", "name", "email", "phone", "status", "site", "off_duty_until"];
+export const PERSONNEL_CSV = ["id", "name", "email", "phone", "status", "site_kind", "site", "off_duty_until"];
 
 export function exportEquipmentCsv(items: Equipment[]) {
   downloadCsv("equipment.csv", EQUIPMENT_CSV, items.map(item => [
@@ -185,7 +185,8 @@ export function exportEquipmentCsv(items: Equipment[]) {
 
 export function exportPersonnelCsv(techs: Personnel[]) {
   downloadCsv("personnel.csv", PERSONNEL_CSV, techs.map(tech => [
-    tech.id, tech.name, tech.email, tech.phone, tech.status, tech.site_kind === "SITE" ? tech.site_name : "CAMPUS",
+    tech.id, tech.name, tech.email, tech.phone, tech.status, tech.site_kind,
+    tech.site_kind === "SITE" ? tech.site_name : tech.site_kind === "CAMPUS" ? "CAMPUS" : "",
     tech.off_duty_until,
   ].map(value => csvSafe(String(value ?? "")))));
 }

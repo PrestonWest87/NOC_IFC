@@ -101,6 +101,16 @@ public partial class SystemConfig
 
     public bool? LlmEnableThinking { get; set; }
 
+    public bool? LlmGlobalBriefEnableThinking { get; set; }
+
+    public bool? LlmInternalBriefEnableThinking { get; set; }
+
+    public bool? LlmRegionalWeatherBriefEnableThinking { get; set; }
+
+    public bool? LlmResourceBriefEnableThinking { get; set; }
+
+    public bool? LlmUnifiedBriefEnableThinking { get; set; }
+
     public string? PublicAppUrl { get; set; }
 
     /// <summary>Resource Management home base (a monitored site); null means LR Campus.</summary>

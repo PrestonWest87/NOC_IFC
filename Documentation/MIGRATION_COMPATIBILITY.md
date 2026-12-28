@@ -55,6 +55,8 @@ If the legacy crime-dispatch column is missing, adoption adds it, marks existing
 | `AddPersonnelOffDutyExpiry` | Adds nullable `personnel.off_duty_until` (DATETIME). | Additive only; existing technicians remain without a scheduled return. New end times are stored as UTC instants; the Worker returns due OFF_DUTY technicians to AVAILABLE and audits each change. |
 | `AddLlmCompletionCache` | Idempotently creates `llm_completion_cache` and its `expires_at_utc` index. | Additive only; the disposable cache starts empty and warms as complete responses are requested. |
 | `AddLlmThinkingMode` | Adds nullable `system_config.llm_enable_thinking` (BOOLEAN). | Additive only; existing deployments retain provider-default reasoning behavior until an administrator selects Enable or Disable. |
+| `AddRemotePersonnelSiteKind` | Widens `ck_personnel_site_kind` to include `REMOTE` (SQLite rebuilds `personnel`, copying existing records). | Existing personnel and site assignments are preserved. `REMOTE` has no `site_id`; `Down` maps remote technicians to `CAMPUS` before narrowing the CHECK. |
+| `AddBriefLlmThinkingOverrides` | Adds five nullable per-brief vLLM reasoning overrides to `system_config`; existing global reasoning is unchanged. | Additive only. NULL means inherit the shared reasoning mode (which may itself use the provider default); brief-specific true/false overrides it. |
 
 A test pins the fresh schema to the Alembic baseline plus exactly the changes in this table.
 

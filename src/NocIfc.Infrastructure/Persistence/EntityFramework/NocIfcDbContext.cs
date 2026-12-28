@@ -774,7 +774,7 @@ public partial class NocIfcDbContext : DbContext
             {
                 table.HasCheckConstraint("ck_personnel_status",
                     "status IN ('AVAILABLE', 'EN_ROUTE', 'COMMITTED', 'OFF_DUTY')");
-                table.HasCheckConstraint("ck_personnel_site_kind", "site_kind IN ('CAMPUS', 'SITE')");
+                table.HasCheckConstraint("ck_personnel_site_kind", "site_kind IN ('CAMPUS', 'SITE', 'REMOTE')");
                 table.HasCheckConstraint("ck_personnel_site_target", "(site_kind = 'SITE') = (site_id IS NOT NULL)");
             });
 
@@ -2091,6 +2091,21 @@ public partial class NocIfcDbContext : DbContext
             entity.Property(e => e.LlmEnableThinking)
                 .HasColumnType("BOOLEAN")
                 .HasColumnName("llm_enable_thinking");
+            entity.Property(e => e.LlmGlobalBriefEnableThinking)
+                .HasColumnType("BOOLEAN")
+                .HasColumnName("llm_global_brief_enable_thinking");
+            entity.Property(e => e.LlmInternalBriefEnableThinking)
+                .HasColumnType("BOOLEAN")
+                .HasColumnName("llm_internal_brief_enable_thinking");
+            entity.Property(e => e.LlmRegionalWeatherBriefEnableThinking)
+                .HasColumnType("BOOLEAN")
+                .HasColumnName("llm_regional_weather_brief_enable_thinking");
+            entity.Property(e => e.LlmResourceBriefEnableThinking)
+                .HasColumnType("BOOLEAN")
+                .HasColumnName("llm_resource_brief_enable_thinking");
+            entity.Property(e => e.LlmUnifiedBriefEnableThinking)
+                .HasColumnType("BOOLEAN")
+                .HasColumnName("llm_unified_brief_enable_thinking");
             entity.Property(e => e.LlmEndpoint)
                 .HasColumnType("VARCHAR")
                 .HasColumnName("llm_endpoint");
