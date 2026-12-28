@@ -189,7 +189,7 @@
       "id": "reports.infrastructure.import",
       "key": "Action: Import Infrastructure Report",
       "group": "Reports and Email",
-      "description": "Import the SolarWinds stability report into the Global Dashboards Infrastructure tab.",
+      "description": "Import the SolarWinds stability report and the Helix change calendar into the Global Dashboards Infrastructure tab.",
       "area": "reports"
     },
     {

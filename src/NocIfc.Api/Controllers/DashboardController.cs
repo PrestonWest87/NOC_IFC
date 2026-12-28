@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using NocIfc.Api.Authentication;
 using NocIfc.Api.Authorization;
 using NocIfc.Api.Contracts;
+using NocIfc.Application.Abstractions.Reporting;
 using NocIfc.Application.Features.AIOps;
 using NocIfc.Application.Features.Dashboard;
 using NocIfc.Application.Features.Reporting;
@@ -57,7 +58,23 @@ public sealed class DashboardController(
     public async Task<IActionResult> GenerateInfrastructureBrief(
         [FromServices] InfrastructureStabilityBriefCommands briefs, CancellationToken cancellationToken)
     {
-        var result = await briefs.GenerateAsync(DateTime.UtcNow, cancellationToken);
+        var user = AuthenticatedUserContext.GetUser(HttpContext);
+        if (user is null)
+        {
+            return Unauthorized(new { detail = new { code = "unauthenticated", message = "Not authenticated" } });
+        }
+        // The brief cites only sources the requester can open themselves, and alerts only at their allowed site types.
+        var access = user.Access;
+        var scope = new InfrastructureContextScope(
+            Alerts: access.Has("page.aiops-rca") && access.Has("tab.aiops-rca.board"),
+            FiberIncidents: access.Has("page.fiber-incidents"),
+            Weather: access.Has("page.regional-grid") && access.Has("tab.regional-grid.alerts"),
+            OperationalEmails: access.Has("page.operational-email"),
+            SiteTypes: user.IsAdministrator ? null : access.SiteTypes,
+            // The window spans yesterday, which only shift-log history readers can see; others read only their own roles.
+            ShiftLogs: access.Has("page.shift-logbook") && access.Has("tab.shift-logbook.history"),
+            ShiftLogRoles: access.Has("logbook.roles.all") ? null : user.Roles.ToHashSet(StringComparer.Ordinal));
+        var result = await briefs.GenerateAsync(DateTime.UtcNow, scope, cancellationToken);
         if (result.Brief is not null) return Ok(new { brief = result.Brief });
         return result.ModelFailed
             ? StatusCode(StatusCodes.Status502BadGateway, new { detail = result.Error })
@@ -84,6 +101,54 @@ public sealed class DashboardController(
             await using var stream = file.OpenReadStream();
             var result = await infrastructure.ImportAsync(stream, cancellationToken);
             return Ok(new { samples = result.Samples, metrics = result.Metrics });
+        }
+        catch (ArgumentException exception)
+        {
+            return UnprocessableEntity(new { detail = exception.Message });
+        }
+    }
+
+    /// <summary>The imported Helix change calendar, highest risk first.</summary>
+    [HttpGet("infrastructure-changes")]
+    [RequireAction("tab.dashboards.infrastructure")]
+    public async Task<IActionResult> GetInfrastructureChanges([FromServices] ChangeRequestCommands changes, CancellationToken cancellationToken)
+    {
+        var (items, importedAt) = await changes.GetAsync(cancellationToken);
+        return Ok(new
+        {
+            imported_at = importedAt,
+            changes = items.Select(change => new
+            {
+                display_id = change.DisplayId,
+                summary = change.Summary,
+                status = change.Status,
+                risk_level = change.RiskLevel,
+                start_at = change.StartUtc,
+                end_at = change.EndUtc,
+            }),
+        });
+    }
+
+    [HttpPost("infrastructure-changes/import")]
+    [RequireAction("tab.dashboards.infrastructure")]
+    [RequireAction("reports.infrastructure.import")]
+    [RequestSizeLimit(HelixChangeCalendarCsv.MaxFileBytes + 64 * 1024)]
+    [RequestFormLimits(MultipartBodyLengthLimit = HelixChangeCalendarCsv.MaxFileBytes + 64 * 1024)]
+    public async Task<IActionResult> ImportInfrastructureChanges(
+        [FromServices] ChangeRequestCommands changes, [FromForm] IFormFile? file, CancellationToken cancellationToken)
+    {
+        if (file is null || !file.FileName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
+        {
+            return UnprocessableEntity(new { detail = "Choose the Helix change calendar exported as a CSV (.csv) file." });
+        }
+        if (file.Length <= 0 || file.Length > HelixChangeCalendarCsv.MaxFileBytes)
+        {
+            return UnprocessableEntity(new { detail = "The calendar file is empty or larger than 2 MB." });
+        }
+        try
+        {
+            await using var stream = file.OpenReadStream();
+            return Ok(new { changes = await changes.ImportAsync(stream, DateTime.UtcNow, cancellationToken) });
         }
         catch (ArgumentException exception)
         {

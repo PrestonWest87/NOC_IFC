@@ -119,20 +119,208 @@ public sealed class InfrastructureStabilityTests
         var stability = new InfrastructureStabilityCommands(store);
         var settings = new AiSmtpSettings("http://llm", "openai_compatible", false, "model", true, 8192, null, null, null, null, null, null, false);
 
+        var changes = new ChangeRequestCommands(new MemoryChangeStore([
+            new("CRQ000000000002", "Swap SWF line card", "Scheduled", 4, latest.AddHours(2), latest.AddHours(4)),
+            new("CRQ000000000001", "Patch DC hosts", "Draft", 1),
+        ], latest.AddHours(1)));
         var llm = new StubLlm("## Bottom Line\nStable.");
-        var result = await new InfrastructureStabilityBriefCommands(stability, store, new StubAiSettings(settings), llm).GenerateAsync(latest, CancellationToken.None);
+        var context = new StubContext(new InfrastructureContext(
+            3,
+            [new("Hut 12", "Fiber Hut", "P1-Critical", "COMMS_EQUIPMENT", "router", 3, 1, latest.AddHours(-6), latest.AddHours(-5), latest.AddHours(-4))],
+            [new(7, "CLOSED", latest.AddHours(-7), latest.AddHours(-3), "Conway\nHut", "Searcy", "Backhoe cut")],
+            [],
+            [],
+            [new(9, "maintenance_notice", latest.AddDays(-2), "Maintenance: Core router swap", new Dictionary<string, string>
+            {
+                ["site"] = "Little Rock core", ["start_time"] = "12/28/26 01:00 AM CST", ["disruption"] = "Disruptive",
+                ["contact"] = "555-0100", ["operational_impact"] = "hidden legacy",
+            })],
+            [new(4, "Pat Analyst", "NOC", "Morning", latest.AddHours(-5), "Searcy ring alarms\nat 9:15; carrier notified." + new string('x', 900))]));
+        var scope = new InfrastructureContextScope(true, true, false, true, null, ShiftLogs: true);
+        var result = await new InfrastructureStabilityBriefCommands(stability, changes, store, context, new StubAiSettings(settings), llm).GenerateAsync(latest, scope, CancellationToken.None);
 
         Assert.Equal("## Bottom Line\nStable.", result.Brief);
+        Assert.Equal((latest.AddHours(-24), latest), (context.From, context.To));
         var facts = llm.Facts!;
         Assert.Contains("## Statewide Fiber (SWF)", facts);
         Assert.Contains("- Dec 28 8:00 AM: 99.62% | not reported | not reported | not reported", facts);
         Assert.Contains("- Dec 28 8:00 AM: 100.00% | 44.53 ms | 0.05% | 0.00%", facts);
-        Assert.Contains("No data imported in the last 30 days for: Data Center, Network Backbone.", facts);
+        Assert.Contains("No stability data imported in the last 30 days for: Data Center, Network Backbone.", facts);
+        Assert.Contains("2 change requests: 1 High (Risk Level 4-5), 0 Medium (Risk Level 3), 1 Low (Risk Level 1-2).", facts);
+        Assert.True(facts.IndexOf("- CRQ000000000002 | High (Risk Level 4) | Scheduled | Dec 28 10:00 AM to Dec 28 12:00 PM (upcoming) | Swap SWF line card", StringComparison.Ordinal)
+            < facts.IndexOf("- CRQ000000000001 | Low (Risk Level 1) | Draft | no window | Patch DC hosts", StringComparison.Ordinal));
+        Assert.Contains("## Correlating events (Dec 27 8:00 AM to Dec 28 8:00 AM, the stability window)", facts);
+        Assert.Contains("- Hut 12 (Fiber Hut, P1-Critical) | category COMMS_EQUIPMENT | devices: router | 3 alerts, 1 unresolved | received Dec 28 2:00 AM to Dec 28 3:00 AM, last resolved Dec 28 4:00 AM", facts);
+        Assert.Contains("- Incident #7 (CLOSED) | started Dec 28 1:00 AM, closed Dec 28 5:00 AM | A: Conway Hut | Z: Searcy | closure reason: Backhoe cut", facts);
+        Assert.Contains("### Sites under maintenance now (the flag has no history, so it may not cover the whole window)\nNone.", facts);
+        Assert.Contains("Not included: the requester cannot view Regional Grid weather alerts.", facts);
+        Assert.Contains("- Log #4 | Dec 28 3:00 AM | Morning shift | Pat Analyst (NOC) | Searcy ring alarms at 9:15; carrier notified.xxx", facts);
+        Assert.DoesNotContain(new string('x', InfrastructureStabilityBriefCommands.MaxShiftLogCharacters), facts);
+        Assert.Contains("- Maintenance Notification #9 | sent Dec 26 8:00 AM | Maintenance: Core router swap | Site / service: Little Rock core | Maintenance start: 12/28/26 01:00 AM CST | Disruption: Disruptive\n", facts);
 
-        var failed = await new InfrastructureStabilityBriefCommands(stability, store, new StubAiSettings(settings), new StubLlm(null)).GenerateAsync(latest, CancellationToken.None);
+        var failed = await new InfrastructureStabilityBriefCommands(stability, changes, store, context, new StubAiSettings(settings), new StubLlm(null)).GenerateAsync(latest, scope, CancellationToken.None);
         Assert.True(failed.ModelFailed);
-        var disabled = await new InfrastructureStabilityBriefCommands(stability, store, new StubAiSettings(settings with { IsActive = false }), llm).GenerateAsync(latest, CancellationToken.None);
+        var disabled = await new InfrastructureStabilityBriefCommands(stability, changes, store, context, new StubAiSettings(settings with { IsActive = false }), llm).GenerateAsync(latest, scope, CancellationToken.None);
         Assert.Equal((null, "AI is currently disabled in settings.", false), (disabled.Brief, disabled.Error, disabled.ModelFailed));
+    }
+
+    [Fact]
+    public void HelixCalendarParsesTheRealExportAndIgnoresOtherColumns()
+    {
+        // Header and first row copied from a real Helix "Export Data" file (trailing comma, every value quoted).
+        var changes = HelixChangeCalendarCsv.Parse(
+            "\"Display ID\",\"Summary\",\"Start date\",\"End date\",\"Priority\",\"Status\",\"Risk Level\",\"Ticket Type\",\n" +
+            "\"CRQ000000001204\",\"-HS13 Jump Host Server Replacement\",\"Dec 21, 2026, 12:00 PM\",\"Dec 21, 2026, 3:00 PM\",\"Low\",\"Scheduled\",\"Risk Level 3\",\"\"\n" +
+            ",,,,,,,\n" +
+            "\"crq000000123456\",\"Upgrade core router, phase 2\",\"\",\"\",\"High\",\"Draft\",\"risk level 5\",\"\"\n" +
+            "\"CRQ000000123456\",\"Upgrade core router (day 2)\",\"\",\"\",\"High\",\"Draft\",\"Risk Level 5\",\"\"\n",
+            SchedulerScheduleClock.CentralTimeZone);
+
+        Assert.Equal([
+            new ChangeRequest("CRQ000000001204", "-HS13 Jump Host Server Replacement", "Scheduled", 3,
+                new DateTime(2026, 12, 21, 18, 0, 0, DateTimeKind.Utc), new DateTime(2026, 12, 21, 21, 0, 0, DateTimeKind.Utc)),
+            new ChangeRequest("CRQ000000123456", "Upgrade core router, phase 2", "Draft", 5),
+        ], changes);
+        Assert.Equal(["Low", "Low", "Medium", "High", "High"], Enumerable.Range(1, 5).Select(HelixChangeCalendarCsv.RiskBand));
+    }
+
+    [Theory]
+    [InlineData("Display ID,Summary,Status\nCRQ000000000001,A,Scheduled", "missing the Risk Level column")]
+    [InlineData("Display ID,Summary,Status,Risk Level\nCRQ12345,A,Scheduled,Risk Level 1", "Row 2: Display ID \"CRQ12345\" is not CRQ followed by 12 digits.")]
+    [InlineData("Display ID,Summary,Status,Risk Level\nCRQ000000000001,A,Scheduled,Risk Level 6", "Row 2: Risk Level \"Risk Level 6\"")]
+    [InlineData("Display ID,Summary,Status,Risk Level\nCRQ000000000001,,Scheduled,Risk Level 2", "Row 2: Summary is required")]
+    [InlineData("Display ID,Summary,Status,Risk Level,Start date\nCRQ000000000001,A,Scheduled,Risk Level 2,tomorrow", "Row 2: Start date \"tomorrow\" is not a date")]
+    [InlineData("Display ID,Summary,Status,Risk Level,Start date,End date\nCRQ000000000001,A,Scheduled,Risk Level 2,\"Dec 21, 2026, 3:00 PM\",\"Dec 21, 2026, 12:00 PM\"", "Row 2: End date is before Start date.")]
+    public void HelixCalendarRejectsBadRows(string csv, string message) =>
+        Assert.Contains(message, Assert.Throws<ArgumentException>(() => HelixChangeCalendarCsv.Parse(csv, SchedulerScheduleClock.CentralTimeZone)).Message);
+
+    [Fact]
+    public async Task ChangeStoreReplacesTheCalendarOnEachImport()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"noc-ifc-changes-{Guid.NewGuid():N}.db");
+        try
+        {
+            DatabaseMigrator.Migrate(path);
+            var store = new SqliteChangeRequestStore(new SqliteConnectionFactory($"sqlite:///{path}"));
+            var first = new DateTime(2026, 12, 28, 15, 0, 0, DateTimeKind.Utc);
+            await store.ReplaceAsync([new("CRQ000000000001", "A", "Scheduled", 2), new("CRQ000000000002", "B", "Draft", 4)], first, CancellationToken.None);
+            await store.ReplaceAsync([new("CRQ000000000002", "B", "Scheduled", 4, first.AddDays(2), first.AddDays(2).AddHours(3))], first.AddDays(1), CancellationToken.None);
+
+            var (changes, importedAt) = await store.GetAsync(CancellationToken.None);
+            Assert.Equal([new ChangeRequest("CRQ000000000002", "B", "Scheduled", 4, first.AddDays(2), first.AddDays(2).AddHours(3))], changes);
+            Assert.Equal(first.AddDays(1), importedAt);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task ContextStoreReturnsOnlyEventsOpenDuringTheWindowAndInScope()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"noc-ifc-context-{Guid.NewGuid():N}.db");
+        try
+        {
+            DatabaseMigrator.Migrate(path);
+            var connections = new SqliteConnectionFactory($"sqlite:///{path}");
+            await using (var connection = connections.Create())
+            {
+                await connection.OpenAsync();
+                await using var seed = connection.CreateCommand();
+                seed.CommandText = """
+                    INSERT INTO monitored_locations (name, loc_type, priority, under_maintenance, maintenance_reason) VALUES
+                        ('Hut 12', 'Fiber Hut', 'P1-Critical', 1, 'Splice work'), ('Sub 3', 'Substation', 'P2-High', 0, NULL);
+                    INSERT INTO solarwinds_alerts (node_name, mapped_location, device_type, event_category, received_at, resolved_at) VALUES
+                        ('r1', 'Hut 12', 'router', 'COMMS_EQUIPMENT', '2026-12-28 02:00:00.000000', '2026-12-28 04:00:00.000000'),
+                        ('r1', 'Hut 12', 'switch', 'COMMS_EQUIPMENT', '2026-12-28 03:00:00.000000', NULL),
+                        ('r9', 'Hut 12', 'router', 'COMMS_EQUIPMENT', '2026-12-20 03:00:00.000000', '2026-12-20 04:00:00.000000'),
+                        ('p1', 'Sub 3', 'plc', 'SCADA', '2026-12-28 05:00:00.000000', NULL),
+                        ('x1', NULL, 'server', 'COMPUTE', '2026-12-28 06:00:00.000000', NULL);
+                    INSERT INTO fiber_incidents (status, started_at_utc, a_location, z_location, start_splice_id, end_splice_id, on_site_contact_name, route_state, created_at_utc, updated_at_utc, closed_at_utc) VALUES
+                        ('CLOSED', '2026-12-27 20:00:00.000000', 'Conway', 'Searcy', 's1', 's2', 'Pat', 'READY', '2026-12-27 20:00:00.000000', '2026-12-28 01:00:00.000000', '2026-12-28 01:00:00.000000'),
+                        ('CLOSED', '2026-12-20 20:00:00.000000', 'Old', 'Old', 's1', 's2', 'Pat', 'READY', '2026-12-20 20:00:00.000000', '2026-12-21 01:00:00.000000', '2026-12-21 01:00:00.000000');
+                    INSERT INTO regional_hazards (hazard_id, hazard_type, severity, title, status, effective_at, expires_at) VALUES
+                        ('h1', 'Wind Advisory', 'Moderate', 'Wind Advisory for Pulaski', 'expired', '2026-12-28 00:00:00.000000', '2026-12-28 06:00:00.000000'),
+                        ('h2', 'Wind Advisory', 'Moderate', 'Superseded copy', 'superseded', '2026-12-28 00:00:00.000000', '2026-12-28 06:00:00.000000'),
+                        ('h3', 'Flood Watch', 'Severe', 'Old flood', 'expired', '2026-12-20 00:00:00.000000', '2026-12-21 00:00:00.000000');
+                    INSERT INTO operational_emails (id, template_key, subject, body, fields_json, status, last_sent_at, group_id, bcc_copy_only, created_at, updated_at, to_recipients, cc_recipients, bcc_recipients, schedule_type, timezone) VALUES
+                        (1, 'fiber_maintenance_notice', 'Fiber work A', 'b', '{"site":"Conway","start_time":"12/28/26 01:00 AM CST"}', 'sent', '2026-12-20 10:00:00.000000', 'g1', 0, '2026-12-20 10:00:00.000000', '2026-12-20 10:00:00.000000', '[]', '[]', '[]', 'immediate', 'America/Chicago'),
+                        (2, 'fiber_maintenance_notice', 'Fiber work B', 'b', '{}', 'sent', '2026-12-20 10:00:00.000000', 'g1', 0, '2026-12-20 10:00:00.000000', '2026-12-20 10:00:00.000000', '[]', '[]', '[]', 'immediate', 'America/Chicago'),
+                        (3, 'fiber_maintenance_notice', 'Fiber work copy', 'b', '{}', 'sent', '2026-12-20 10:00:00.000000', 'g1', 1, '2026-12-20 10:00:00.000000', '2026-12-20 10:00:00.000000', '[]', '[]', '[]', 'immediate', 'America/Chicago'),
+                        (4, 'morning_report', 'Morning', 'b', '{}', 'sent', '2026-12-28 12:00:00.000000', NULL, 0, '2026-12-28 12:00:00.000000', '2026-12-28 12:00:00.000000', '[]', '[]', '[]', 'immediate', 'America/Chicago'),
+                        (5, 'fiber_outage', 'Outage', 'b', 'not json', 'sent', '2026-12-28 03:00:00.000000', NULL, 0, '2026-12-28 03:00:00.000000', '2026-12-28 03:00:00.000000', '[]', '[]', '[]', 'immediate', 'America/Chicago'),
+                        (6, 'maintenance_notice', 'Never sent', 'b', '{}', 'scheduled', NULL, NULL, 0, '2026-12-28 03:00:00.000000', '2026-12-28 03:00:00.000000', '[]', '[]', '[]', 'immediate', 'America/Chicago'),
+                        (7, 'maintenance_notice', 'Too old', 'b', '{}', 'sent', '2026-12-01 03:00:00.000000', NULL, 0, '2026-12-01 03:00:00.000000', '2026-12-01 03:00:00.000000', '[]', '[]', '[]', 'immediate', 'America/Chicago');
+                    """;
+                await seed.ExecuteNonQueryAsync();
+            }
+            var store = new SqliteInfrastructureContextStore(connections);
+            var from = new DateTime(2026, 12, 27, 14, 0, 0, DateTimeKind.Utc);
+            var to = from.AddHours(24);
+
+            await using (var connection = connections.Create())
+            {
+                await connection.OpenAsync();
+                await using var logs = connection.CreateCommand();
+                logs.CommandText = """
+                    INSERT INTO shift_logs (id, analyst, author_role, shift_period, content, created_at, is_deleted) VALUES
+                        (1, 'Pat', 'NOC', 'Morning', 'Searcy alarms', '2026-12-27 15:30:00.000000', 0),
+                        (2, 'Lee', 'IT Network', 'Evening', 'Core quiet', '2026-12-28 01:00:00.000000', 0),
+                        (3, 'Pat', 'NOC', 'End of Day', 'Generated rollup', '2026-12-28 05:00:00.000000', 0),
+                        (4, 'Pat', 'NOC', 'Morning', 'Deleted', '2026-12-28 06:00:00.000000', 1),
+                        (5, 'Pat', 'NOC', 'Morning', 'Too old', '2026-12-20 06:00:00.000000', 0);
+                    """;
+                await logs.ExecuteNonQueryAsync();
+            }
+
+            var all = await store.GetAsync(from, to, new InfrastructureContextScope(true, true, true, true, null, ShiftLogs: true), CancellationToken.None);
+            Assert.Equal([1, 2], all.ShiftLogs.Select(log => log.Id));
+            var nocOnly = await store.GetAsync(from, to, new InfrastructureContextScope(false, false, false, false, null, true, new HashSet<string> { "NOC" }), CancellationToken.None);
+            Assert.Equal([1], nocOnly.ShiftLogs.Select(log => log.Id));
+            Assert.Equal(4, all.AlertTotal);
+            var hut = Assert.Single(all.AlertGroups, group => group.Site == "Hut 12");
+            Assert.Equal(("Fiber Hut", "P1-Critical", "COMMS_EQUIPMENT", 2, 1), (hut.SiteType, hut.SitePriority, hut.Category, hut.Alerts, hut.Unresolved));
+            Assert.Contains(all.AlertGroups, group => group.Site == "Unmapped node x1");
+            Assert.Equal("Conway", Assert.Single(all.FiberIncidents).ALocation);
+            Assert.Equal("Wind Advisory for Pulaski", Assert.Single(all.Weather).Title);
+            Assert.Equal("Splice work", Assert.Single(all.Maintenance).Reason);
+            Assert.Equal([5, 1], all.OperationalEmails.Select(email => email.Id));
+            Assert.Equal("Conway", all.OperationalEmails[1].Fields["site"]);
+            Assert.Empty(all.OperationalEmails[0].Fields);
+
+            var fiberHutsOnly = await store.GetAsync(from, to, new InfrastructureContextScope(true, false, false, false, new HashSet<string> { "Fiber Hut" }), CancellationToken.None);
+            Assert.Equal(2, fiberHutsOnly.AlertTotal);
+            Assert.Equal(["Hut 12"], fiberHutsOnly.AlertGroups.Select(group => group.Site));
+            Assert.Empty(fiberHutsOnly.FiberIncidents);
+            Assert.Empty(fiberHutsOnly.Weather);
+            Assert.Empty(fiberHutsOnly.OperationalEmails);
+            Assert.Empty(fiberHutsOnly.ShiftLogs);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            File.Delete(path);
+        }
+    }
+
+    private sealed class StubContext(InfrastructureContext context) : IInfrastructureContextStore
+    {
+        public DateTime From { get; private set; }
+        public DateTime To { get; private set; }
+
+        public Task<InfrastructureContext> GetAsync(DateTime fromUtc, DateTime toUtc, InfrastructureContextScope scope, CancellationToken cancellationToken)
+        {
+            (From, To) = (fromUtc, toUtc);
+            return Task.FromResult(context);
+        }
+    }
+
+    private sealed class MemoryChangeStore(IReadOnlyList<ChangeRequest> changes, DateTime? importedAt) : IChangeRequestStore
+    {
+        public Task ReplaceAsync(IReadOnlyList<ChangeRequest> imported, DateTime importedAtUtc, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task<(IReadOnlyList<ChangeRequest> Changes, DateTime? ImportedAtUtc)> GetAsync(CancellationToken cancellationToken) => Task.FromResult((changes, importedAt));
     }
 
     private sealed class StubAiSettings(AiSmtpSettings settings) : IAiSmtpSettingsStore

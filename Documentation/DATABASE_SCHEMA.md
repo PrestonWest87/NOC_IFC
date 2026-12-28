@@ -589,6 +589,21 @@ Hourly availability imported from the SolarWinds "Stability over last 24 Hours" 
 | `packet_loss` | Float | YES | — | — | Packet loss percentage; null when absent |
 | `percent_down` | Float | YES | — | — | Percent of the hour down; null when absent |
 
+### 2.16c `infrastructure_change_requests` — Helix Change Calendar
+
+The change requests from the last Helix change calendar imported on the Global Dashboards Infrastructure tab. Each import replaces the whole table in one transaction, so no history is kept.
+
+| Column | Type | Nullable | Default | Index | Constraints |
+|---|---|---|---|---|---|
+| `id` | Integer | NO | autoincrement | PK | PRIMARY KEY; file order |
+| `display_id` | VARCHAR(15) | NO | — | YES (unique) | `CRQ` followed by 12 digits |
+| `summary` | Text | NO | — | — | Change title, at most 1,000 characters |
+| `status` | VARCHAR(100) | NO | — | — | Helix ticket status (for example `Scheduled`) |
+| `risk_level` | Integer | NO | — | — | Helix risk level 1–5 (1–2 Low, 3 Medium, 4–5 High) |
+| `start_at` | DateTime | YES | — | — | Scheduled start, UTC (the export's Central wall time converted); null when the export has no Start date |
+| `end_at` | DateTime | YES | — | — | Scheduled end, UTC; null when the export has no End date |
+| `imported_at` | DateTime | NO | — | — | UTC time of the import; the same on every row |
+
 ### 2.17 `regional_hazards` — NWS Alert Lifecycle
 
 | Column | Type | Nullable | Default | Index | Constraints |
@@ -1500,6 +1515,7 @@ Entries may group independent indexes for brevity; a grouped row does not imply 
 | `daily_threat_scores` | `record_date` | UNIQUE | One-per-day |
 | `dashboard_metric_history` | `recorded_hour` | UNIQUE | One-per-hour |
 | `infrastructure_stability` | `metric`, `sampled_at` | UNIQUE | One sample per metric and hour |
+| `infrastructure_change_requests` | `display_id` | UNIQUE | One row per change request |
 | `feed_sources` | `url` | UNIQUE | Dedup on ingest |
 | `keywords` | `word` | UNIQUE | Keyword lookup |
 | `saved_reports` | `title` | B-tree | Title search |

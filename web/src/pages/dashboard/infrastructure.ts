@@ -1,4 +1,5 @@
 import type { Tone } from "../../components/ui/tones";
+import { formatInChicago } from "../../utils/timezone";
 
 /** Stability bands, lowest first; a value belongs to the first band whose `max` it is below. */
 export const STABILITY_BANDS = [
@@ -52,6 +53,27 @@ export const STABILITY_DETAILS = [
 ] as const satisfies readonly { key: keyof StabilityValues; label: string; unit: string }[];
 
 export type ImportResult = { samples: number; metrics: string[] };
+
+/** `start_at`/`end_at` are UTC, null when the export had no Start date/End date. */
+export type ChangeRequest = { display_id: string; summary: string; status: string; risk_level: number; start_at: string | null; end_at: string | null };
+
+const centralTime = (iso: string) => formatInChicago(iso, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" });
+
+/** The scheduled window in Central time, e.g. "Dec 21, 12:00 PM – Dec 21, 3:00 PM"; "—" when the export had no dates. */
+export const changeWindow = (change: ChangeRequest) =>
+  change.start_at || change.end_at ? `${change.start_at ? centralTime(change.start_at) : "?"} – ${change.end_at ? centralTime(change.end_at) : "?"}` : "—";
+
+/** `GET /dashboard/infrastructure-changes`: the imported Helix change calendar, highest risk first; `imported_at` is null before the first import. */
+export type ChangeRequestsResponse = { imported_at: string | null; changes: ChangeRequest[] };
+
+/** Helix risk levels 1-2 are Low, 3 Medium, 4-5 High (matches the server's `HelixChangeCalendarCsv.RiskBand`). */
+export const CHANGE_RISK_BANDS = [
+  { label: "High", tone: "danger", color: "var(--risk-red)" },
+  { label: "Medium", tone: "warning", color: "var(--risk-yellow)" },
+  { label: "Low", tone: "success", color: "var(--risk-green)" },
+] as const satisfies readonly { label: string; tone: Tone; color: string }[];
+
+export const changeRisk = (level: number) => CHANGE_RISK_BANDS[level >= 4 ? 0 : level === 3 ? 1 : 2];
 
 export type MetricMeta = (typeof INFRASTRUCTURE_METRICS)[number];
 export type MetricData = InfrastructureStabilityResponse["metrics"][number];

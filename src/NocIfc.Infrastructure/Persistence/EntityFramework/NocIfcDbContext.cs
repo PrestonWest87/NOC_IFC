@@ -32,6 +32,8 @@ public partial class NocIfcDbContext : DbContext
 
     public virtual DbSet<InfrastructureStability> InfrastructureStability { get; set; }
 
+    public virtual DbSet<InfrastructureChangeRequest> InfrastructureChangeRequests { get; set; }
+
     public virtual DbSet<ElasticEvent> ElasticEvents { get; set; }
 
     public virtual DbSet<EmailChangeRequest> EmailChangeRequests { get; set; }
@@ -478,6 +480,22 @@ public partial class NocIfcDbContext : DbContext
             entity.Property(e => e.CveCount).HasColumnName("cve_count").HasDefaultValueSql("0");
             entity.Property(e => e.HazardCount).HasColumnName("hazard_count").HasDefaultValueSql("0");
             entity.Property(e => e.CloudCount).HasColumnName("cloud_count").HasDefaultValueSql("0");
+        });
+
+        modelBuilder.Entity<InfrastructureChangeRequest>(entity =>
+        {
+            entity.ToTable("infrastructure_change_requests");
+
+            entity.HasIndex(e => e.DisplayId, "ix_infrastructure_change_requests_display_id").IsUnique();
+
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.DisplayId).HasColumnType("VARCHAR(15)").HasColumnName("display_id");
+            entity.Property(e => e.Summary).HasColumnType("TEXT").HasColumnName("summary");
+            entity.Property(e => e.Status).HasColumnType("VARCHAR(100)").HasColumnName("status");
+            entity.Property(e => e.RiskLevel).HasColumnType("INTEGER").HasColumnName("risk_level");
+            entity.Property(e => e.StartAt).HasColumnType("DATETIME").HasColumnName("start_at");
+            entity.Property(e => e.EndAt).HasColumnType("DATETIME").HasColumnName("end_at");
+            entity.Property(e => e.ImportedAt).HasColumnType("DATETIME").HasColumnName("imported_at");
         });
 
         modelBuilder.Entity<InfrastructureStability>(entity =>

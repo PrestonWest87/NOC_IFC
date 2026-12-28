@@ -250,6 +250,8 @@ builder.Services.AddScoped<IAiopsSitrepActionStore, SqliteAiopsSitrepActionStore
 builder.Services.AddScoped<AiopsSitrepActionCommands>();
 builder.Services.AddScoped<ISavedReportStore, SqliteSavedReportStore>();
 builder.Services.AddScoped<IInfrastructureStabilityStore, SqliteInfrastructureStabilityStore>();
+builder.Services.AddScoped<IChangeRequestStore, SqliteChangeRequestStore>();
+builder.Services.AddScoped<IInfrastructureContextStore, SqliteInfrastructureContextStore>();
 builder.Services.AddScoped<SavedReportCommands>();
 builder.Services.AddScoped<IDailyBriefingStore, SqliteDailyBriefingStore>();
 builder.Services.AddScoped<DailyBriefingQueries>();
@@ -257,6 +259,7 @@ builder.Services.AddScoped<DailyFusionCommands>();
 builder.Services.AddScoped<ReportingBroadcastCommands>();
 builder.Services.AddScoped<InfrastructureStabilityCommands>();
 builder.Services.AddScoped<InfrastructureStabilityBriefCommands>();
+builder.Services.AddScoped<ChangeRequestCommands>();
 builder.Services.AddScoped<CustomReportCommands>();
 builder.Services.AddScoped<RegionalSitrepEmailCommands>();
 builder.Services.AddScoped<BriefBroadcastCommands>();

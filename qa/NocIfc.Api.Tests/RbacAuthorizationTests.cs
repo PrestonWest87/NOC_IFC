@@ -190,6 +190,7 @@ public sealed class RbacAuthorizationTests
     [InlineData(nameof(ReportingController.DeleteSavedReport), "page.reporting,tab.reporting.library,reports.library.manage", "page.reporting,tab.reporting.library,reports.library.manage", "page.reporting,tab.reporting.library,reports.dispatch")]
     // Viewing infrastructure stability does not allow importing it.
     [InlineData(nameof(DashboardController.GenerateInfrastructureBrief), "page.dashboards,tab.dashboards.infrastructure,reports.generate", "page.dashboards,tab.dashboards.infrastructure,reports.generate", "page.dashboards,tab.dashboards.infrastructure")]
+    [InlineData(nameof(DashboardController.ImportInfrastructureChanges), "page.dashboards,tab.dashboards.infrastructure,reports.infrastructure.import", "page.dashboards,tab.dashboards.infrastructure,reports.infrastructure.import", "page.dashboards,tab.dashboards.infrastructure")]
     [InlineData(nameof(DashboardController.ImportInfrastructureStability), "page.dashboards,tab.dashboards.infrastructure,reports.infrastructure.import", "page.dashboards,tab.dashboards.infrastructure,reports.infrastructure.import", "page.dashboards,tab.dashboards.infrastructure")]
     // Asset reads follow the tab; imports keep the area permission.
     [InlineData(nameof(AssetInventoryController.ListHardware), "page.admin,tab.admin.assets", "page.admin,tab.admin.assets", "settings.assets.manage")]

@@ -1,6 +1,6 @@
 import { useRef, useState, type ChangeEvent } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileDown, Gauge, Sparkles, Upload } from "lucide-react";
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
+import { CalendarClock, FileDown, Gauge, Sparkles, Upload } from "lucide-react";
 import type { NumberDomain } from "recharts";
 import { Badge, Notice } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -18,12 +18,12 @@ import { InfrastructureBriefPrintDocument } from "./InfrastructureBriefPrintDocu
 import { MetricSparkline } from "./MetricSparkline";
 import { StabilityGauge } from "./StabilityGauge";
 import {
-  HISTORY_DAYS, INFRASTRUCTURE_METRICS, STABILITY_DETAILS, stabilityBand,
-  type HistoryDays, type ImportResult, type InfrastructureStabilityResponse, type MetricData, type MetricMeta, type StabilityValues,
+  CHANGE_RISK_BANDS, HISTORY_DAYS, INFRASTRUCTURE_METRICS, STABILITY_DETAILS, changeRisk, changeWindow, stabilityBand,
+  type ChangeRequestsResponse, type HistoryDays, type ImportResult, type InfrastructureStabilityResponse, type MetricData, type MetricMeta, type StabilityValues,
 } from "./infrastructure";
 
 const STABILITY_KEY = ["infrastructure-stability"];
-const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
+const CHANGES_KEY = ["infrastructure-changes"];
 
 /** One gauge tile: name and level, the gauge, and the 24-hour value colored by its band. */
 function GaugeTile({ meta, data }: { meta: MetricMeta; data?: MetricData }) {
@@ -80,19 +80,21 @@ function TrendCell({ meta, data, days, column }: { meta: MetricMeta; data: Metri
   );
 }
 
-/** "Import report" button: posts the SolarWinds stability export (.xlsx) and refreshes the tab. */
-function ImportButton() {
+/** An import button: posts the chosen file as multipart `file`, toasts the result, and refreshes `queryKey`. */
+function ImportButton<T>({ label, ariaLabel, endpoint, accept, maxMb, queryKey, describe }: {
+  label: string; ariaLabel: string; endpoint: string; accept: string; maxMb: number; queryKey: readonly string[]; describe: (result: T) => string;
+}) {
   const queryClient = useQueryClient();
   const inputRef = useRef<HTMLInputElement>(null);
   const upload = useMutation({
     mutationFn: (file: File) => {
       const form = new FormData();
       form.append("file", file);
-      return api.post<ImportResult>("/dashboard/infrastructure-stability/import", form).then(r => r.data);
+      return api.post<T>(endpoint, form).then(r => r.data);
     },
     onSuccess: result => {
-      toast({ tone: "success", title: "Report imported", message: `${result.samples} hourly samples for ${result.metrics.length} metrics.` });
-      void queryClient.invalidateQueries({ queryKey: STABILITY_KEY });
+      toast({ tone: "success", title: "Imported", message: describe(result) });
+      void queryClient.invalidateQueries({ queryKey });
     },
     onError: error => toast({ tone: "danger", title: "Import failed", message: getApiErrorMessage(error) }),
   });
@@ -100,27 +102,67 @@ function ImportButton() {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = "";
     if (!file) return;
-    if (file.size > MAX_IMPORT_BYTES) {
-      toast({ tone: "danger", title: "Import failed", message: "The report file must be no more than 5 MB." });
+    if (file.size > maxMb * 1024 * 1024) {
+      toast({ tone: "danger", title: "Import failed", message: `The file must be no more than ${maxMb} MB.` });
       return;
     }
     upload.mutate(file);
   };
   return (
     <>
-      <Button size="sm" icon={Upload} loading={upload.isPending} onClick={() => inputRef.current?.click()}>Import report</Button>
-      <input ref={inputRef} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        aria-label="Import SolarWinds stability report" onChange={choose} hidden />
+      <Button size="sm" icon={Upload} loading={upload.isPending} onClick={() => inputRef.current?.click()}>{label}</Button>
+      <input ref={inputRef} type="file" accept={accept} aria-label={ariaLabel} onChange={choose} hidden />
     </>
   );
 }
 
-/** AI brief of the stored stability data (generated on request, kept for this visit) with PDF export. */
-function StabilityBriefPanel({ data, canGenerate }: { data?: InfrastructureStabilityResponse; canGenerate: boolean }) {
+/** The imported Helix change calendar, highest risk first. */
+function ChangesPanel({ changes }: { changes: UseQueryResult<ChangeRequestsResponse> }) {
+  const data = changes.data;
+  const count = (label: string) => data?.changes.filter(change => changeRisk(change.risk_level).label === label).length ?? 0;
+  return (
+    <Panel flush title="Planned changes"
+      description={data?.imported_at
+        ? `${data.changes.length} change request${data.changes.length === 1 ? "" : "s"} from the Helix change calendar · imported ${formatInChicago(data.imported_at, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" })}`
+        : "Change requests from the Helix change calendar"}
+      action={data?.imported_at ? <div className="flex flex-wrap gap-1.5">
+        {CHANGE_RISK_BANDS.map(band => <Badge key={band.label} tone={band.tone}>{count(band.label)} {band.label}</Badge>)}
+      </div> : undefined}>
+      {changes.isError ? <Notice tone="danger" className="m-4">The change calendar could not be loaded: {getApiErrorMessage(changes.error)}</Notice>
+        : changes.isPending ? <Skeleton className="m-4 h-24" />
+          : !data?.imported_at ? <EmptyState icon={CalendarClock} title="No change calendar" description="Import the Helix change calendar (.csv) to list planned changes." className="py-8" />
+            : data.changes.length === 0 ? <EmptyState icon={CalendarClock} title="No planned changes" description="The last imported calendar had no change requests." className="py-8" />
+              : (
+                <div className="max-h-[420px] overflow-y-auto">
+                  <Table minWidth={880}>
+                    <thead><tr><Th>Display ID</Th><Th>Summary</Th><Th>Window (Central)</Th><Th>Status</Th><Th>Risk</Th></tr></thead>
+                    <tbody>
+                      {data.changes.map(change => {
+                        const band = changeRisk(change.risk_level);
+                        return (
+                          <tr key={change.display_id}>
+                            <Td className="font-mono whitespace-nowrap text-fg">{change.display_id}</Td>
+                            <Td>{change.summary}</Td>
+                            <Td className="whitespace-nowrap tabular-nums">{changeWindow(change)}</Td>
+                            <Td className="whitespace-nowrap">{change.status}</Td>
+                            <Td className="whitespace-nowrap"><Badge tone={band.tone}>{band.label} · {change.risk_level}</Badge></Td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </Table>
+                </div>
+              )}
+    </Panel>
+  );
+}
+
+/** AI brief of the stored stability data and change calendar (generated on request, kept for this visit) with PDF export. */
+function StabilityBriefPanel({ data, changes, canGenerate }: { data?: InfrastructureStabilityResponse; changes?: ChangeRequestsResponse; canGenerate: boolean }) {
   const { ai } = useIntegrations();
   const [generated, setGenerated] = useState<{ brief: string; at: string } | null>(null);
   const brief = generated?.brief;
-  const hasData = (data?.metrics.length ?? 0) > 0;
+  const hasData = (data?.metrics.length ?? 0) > 0 || (changes?.changes.length ?? 0) > 0;
   const generate = useMutation({
     mutationFn: () => api.post<{ brief: string }>("/dashboard/infrastructure-stability/brief").then(r => r.data.brief),
     onSuccess: text => setGenerated({ brief: text, at: new Date().toISOString() }),
@@ -130,7 +172,7 @@ function StabilityBriefPanel({ data, canGenerate }: { data?: InfrastructureStabi
   return (
     <Panel
       title={<span className="inline-flex items-center gap-2"><Sparkles className="size-4 text-accent-cyan" aria-hidden />AI stability brief</span>}
-      description="Written by the configured AI from the stored stability data. It is not saved; export it as a PDF to keep it."
+      description="Written by the configured AI from the stored stability data and change calendar, with likely contributors drawn from AIOps RCA alerts, fiber incidents, NWS weather, and Operational Emails you can view, compared with shift logs. It is not saved; export it as a PDF to keep it."
       action={<div className="flex flex-wrap gap-2">
         <Button size="sm" icon={FileDown} disabled={!brief} title={brief ? undefined : "Generate a brief before exporting."}
           onClick={() => printRegionalReport(`NOC IFC Infrastructure Stability Brief ${formatInChicago(new Date(), { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "America/Chicago" })}`)}>
@@ -138,7 +180,7 @@ function StabilityBriefPanel({ data, canGenerate }: { data?: InfrastructureStabi
         </Button>
         {canGenerate && (
           <Button size="sm" icon={Sparkles} loading={generate.isPending} disabled={!ai || !hasData}
-            title={!ai ? AI_OFF : !hasData ? "Import a stability report first." : undefined} onClick={() => generate.mutate()}>
+            title={!ai ? AI_OFF : !hasData ? "Import a stability report or change calendar first." : undefined} onClick={() => generate.mutate()}>
             {brief ? "Regenerate brief" : "Generate brief"}
           </Button>
         )}
@@ -148,14 +190,14 @@ function StabilityBriefPanel({ data, canGenerate }: { data?: InfrastructureStabi
         {brief
           ? <section aria-label="AI-generated infrastructure brief" className="max-w-[1000px] text-[13px] leading-6 text-fg-secondary [&_h2]:text-fg [&_h3]:text-fg [&_strong]:text-fg"><MarkdownContent content={brief} /></section>
           : !ai ? <AiOffState inline />
-            : <p className="text-xs text-fg-muted">{canGenerate ? "Generate a brief to summarize the last 24 hours and daily trends. Export PDF is enabled when it completes." : "No brief has been generated in this session."}</p>}
+            : <p className="text-xs text-fg-muted">{canGenerate ? "Generate a brief to summarize the last 24 hours, daily trends, and planned changes. Export PDF is enabled when it completes." : "No brief has been generated in this session."}</p>}
       </div>
-      {generated && data && <InfrastructureBriefPrintDocument data={data} brief={generated.brief} generatedAt={generated.at} />}
+      {generated && data && changes && <InfrastructureBriefPrintDocument data={data} changes={changes} brief={generated.brief} generatedAt={generated.at} />}
     </Panel>
   );
 }
 
-/** Infrastructure stability from the imported SolarWinds report: a 24-hour gauge per area, then daily trends. */
+/** Infrastructure stability from the imported SolarWinds report (a 24-hour gauge per area, then daily trends), the Helix change calendar, and the AI brief. */
 export function InfrastructureTab({ canImport, canGenerate }: { canImport: boolean; canGenerate: boolean }) {
   const [days, setDays] = useState<HistoryDays>("7");
   const stability = useQuery({
@@ -163,13 +205,26 @@ export function InfrastructureTab({ canImport, canGenerate }: { canImport: boole
     queryFn: () => api.get<InfrastructureStabilityResponse>("/dashboard/infrastructure-stability").then(r => r.data),
     refetchInterval: 60000,
   });
+  const changes = useQuery({
+    queryKey: CHANGES_KEY,
+    queryFn: () => api.get<ChangeRequestsResponse>("/dashboard/infrastructure-changes").then(r => r.data),
+    refetchInterval: 60000,
+  });
   const dataFor = (meta: MetricMeta) => stability.data?.metrics.find(metric => metric.id === meta.id);
 
   return (
     <div className="grid gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-[11px] text-fg-muted">Hourly availability from the SolarWinds &ldquo;Stability over last 24 Hours&rdquo; report. Re-importing an hour replaces it.</p>
-        {canImport && <ImportButton />}
+        <p className="text-[11px] text-fg-muted">Hourly availability from the SolarWinds &ldquo;Stability over last 24 Hours&rdquo; report (re-importing an hour replaces it) and planned changes from the Helix change calendar (each import replaces the calendar).</p>
+        {canImport && (
+          <div className="flex flex-wrap gap-2">
+            <ImportButton<ImportResult> label="Import stability report" ariaLabel="Import SolarWinds stability report" endpoint="/dashboard/infrastructure-stability/import"
+              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" maxMb={5} queryKey={STABILITY_KEY}
+              describe={result => `${result.samples} hourly samples for ${result.metrics.length} metrics.`} />
+            <ImportButton<{ changes: number }> label="Import Helix calendar" ariaLabel="Import Helix change calendar" endpoint="/dashboard/infrastructure-changes/import"
+              accept=".csv,text/csv" maxMb={2} queryKey={CHANGES_KEY} describe={result => `${result.changes} change request${result.changes === 1 ? "" : "s"} from the Helix calendar.`} />
+          </div>
+        )}
       </div>
       {stability.isError && <Notice tone="danger">Stability data could not be loaded: {getApiErrorMessage(stability.error)}</Notice>}
 
@@ -207,7 +262,9 @@ export function InfrastructureTab({ canImport, canGenerate }: { canImport: boole
         </Table>
       </Panel>
 
-      <StabilityBriefPanel data={stability.data} canGenerate={canGenerate} />
+      <ChangesPanel changes={changes} />
+
+      <StabilityBriefPanel data={stability.data} changes={changes.data} canGenerate={canGenerate} />
     </div>
   );
 }

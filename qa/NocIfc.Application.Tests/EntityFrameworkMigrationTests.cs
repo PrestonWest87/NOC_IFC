@@ -575,6 +575,22 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "table infrastructure_stability",
     ];
 
+    // AddInfrastructureChangeRequests: the imported Helix change calendar for the Infrastructure tab.
+    private static readonly string[] InfrastructureChangeRequestLines =
+    [
+        "autoincrement infrastructure_change_requests",
+        "column infrastructure_change_requests.display_id type=VARCHAR(15) notnull=1 default=null pk=0",
+        "column infrastructure_change_requests.end_at type=DATETIME notnull=0 default=null pk=0",
+        "column infrastructure_change_requests.id type=INTEGER notnull=1 default=null pk=1",
+        "column infrastructure_change_requests.imported_at type=DATETIME notnull=1 default=null pk=0",
+        "column infrastructure_change_requests.risk_level type=INTEGER notnull=1 default=null pk=0",
+        "column infrastructure_change_requests.start_at type=DATETIME notnull=0 default=null pk=0",
+        "column infrastructure_change_requests.status type=VARCHAR(100) notnull=1 default=null pk=0",
+        "column infrastructure_change_requests.summary type=TEXT notnull=1 default=null pk=0",
+        "index infrastructure_change_requests(display_id) unique=1 origin=c",
+        "table infrastructure_change_requests",
+    ];
+
     private static IReadOnlyList<string> LatestSchema() => SchemaSnapshot.AlembicBaseline()
         .Where(line => !RemovedGmailColumns.Any(column => line.StartsWith($"column system_config.{column} ", StringComparison.Ordinal)))
         .Except(RemovedRoleLines, StringComparer.Ordinal)
@@ -599,6 +615,7 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         .Concat(FiberIncidentCrewGroupLines)
         .Concat(FiberIncidentCrewGroupContactLines)
         .Concat(InfrastructureStabilityLines)
+        .Concat(InfrastructureChangeRequestLines)
         .Order(StringComparer.Ordinal)
         .ToArray();
 

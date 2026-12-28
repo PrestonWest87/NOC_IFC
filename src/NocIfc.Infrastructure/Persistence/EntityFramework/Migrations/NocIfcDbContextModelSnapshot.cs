@@ -1975,6 +1975,53 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                     b.ToTable("fiber_incident_timeline", (string)null);
                 });
 
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.InfrastructureChangeRequest", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("DisplayId")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(15)")
+                        .HasColumnName("display_id");
+
+                    b.Property<string>("EndAt")
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("end_at");
+
+                    b.Property<string>("ImportedAt")
+                        .IsRequired()
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("imported_at");
+
+                    b.Property<int>("RiskLevel")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("risk_level");
+
+                    b.Property<string>("StartAt")
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("start_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(100)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("summary");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "DisplayId" }, "ix_infrastructure_change_requests_display_id")
+                        .IsUnique();
+
+                    b.ToTable("infrastructure_change_requests", (string)null);
+                });
+
             modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.InfrastructureStability", b =>
                 {
                     b.Property<int>("Id")
