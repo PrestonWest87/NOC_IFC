@@ -2088,6 +2088,9 @@ public partial class NocIfcDbContext : DbContext
                 .HasColumnType("VARCHAR")
                 .HasColumnName("llm_api_key");
             entity.Property(e => e.LlmContextWindow).HasColumnName("llm_context_window");
+            entity.Property(e => e.LlmEnableThinking)
+                .HasColumnType("BOOLEAN")
+                .HasColumnName("llm_enable_thinking");
             entity.Property(e => e.LlmEndpoint)
                 .HasColumnType("VARCHAR")
                 .HasColumnName("llm_endpoint");

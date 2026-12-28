@@ -70,7 +70,8 @@ public sealed class FiberIncidentBriefCommands(
 
         var provider = string.IsNullOrWhiteSpace(config.LlmProvider) ? "openai_compatible" : config.LlmProvider.Trim().ToLowerInvariant();
         var key = await aiSettings.GetSavedLlmApiKeyForProviderAsync(provider, cancellationToken);
-        var settings = new LlmProviderSettings(provider, config.LlmEndpoint ?? "", key, config.LlmModelName ?? "");
+        var settings = new LlmProviderSettings(
+            provider, config.LlmEndpoint ?? "", key, config.LlmModelName ?? "", config.LlmEnableThinking);
         var modelLimits = await llm.GetModelTokenLimitsAsync(settings, cancellationToken);
         var contextWindow = modelLimits.ClampInputBudget(config.LlmContextWindow);
         var maxTokens = modelLimits.ClampOutputBudget(Math.Max(1, Math.Min(contextWindow / 2, 4096)));

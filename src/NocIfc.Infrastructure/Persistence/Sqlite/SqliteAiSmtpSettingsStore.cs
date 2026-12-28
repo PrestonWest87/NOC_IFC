@@ -14,7 +14,7 @@ public sealed class SqliteAiSmtpSettingsStore(SqliteConnectionFactory connection
         await using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT llm_endpoint, llm_api_key, llm_model_name, llm_provider, is_active,
-                   llm_context_window, smtp_enabled, smtp_server,
+                   llm_context_window, llm_enable_thinking, smtp_enabled, smtp_server,
                    smtp_port, smtp_username, smtp_sender, smtp_recipient, smtp_password
             FROM system_config
             ORDER BY id
@@ -32,13 +32,14 @@ public sealed class SqliteAiSmtpSettingsStore(SqliteConnectionFactory connection
             ReadString(reader, 2),
             ReadNullableBoolean(reader, 4),
             reader.IsDBNull(5) ? null : reader.GetInt32(5),
-            ReadNullableBoolean(reader, 6),
-            ReadString(reader, 7),
-            reader.IsDBNull(8) ? null : reader.GetInt32(8),
-            ReadString(reader, 9),
+            ReadNullableBoolean(reader, 7),
+            ReadString(reader, 8),
+            reader.IsDBNull(9) ? null : reader.GetInt32(9),
             ReadString(reader, 10),
             ReadString(reader, 11),
-            !string.IsNullOrEmpty(ReadString(reader, 12)));
+            ReadString(reader, 12),
+            !string.IsNullOrEmpty(ReadString(reader, 13)),
+            ReadNullableBoolean(reader, 6));
     }
 
     public async Task<string> GetSavedLlmApiKeyForProviderAsync(
@@ -125,6 +126,7 @@ public sealed class SqliteAiSmtpSettingsStore(SqliteConnectionFactory connection
         yield return ("llm_provider", update.LlmProvider);
         yield return ("is_active", update.IsActive);
         yield return ("llm_context_window", update.LlmContextWindow);
+        yield return ("llm_enable_thinking", update.LlmEnableThinking);
         yield return ("smtp_enabled", update.SmtpEnabled);
         yield return ("smtp_server", update.SmtpServer);
         yield return ("smtp_port", update.SmtpPort);

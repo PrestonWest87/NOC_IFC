@@ -3721,6 +3721,10 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("llm_context_window");
 
+                    b.Property<bool?>("LlmEnableThinking")
+                        .HasColumnType("BOOLEAN")
+                        .HasColumnName("llm_enable_thinking");
+
                     b.Property<string>("LlmEndpoint")
                         .HasColumnType("VARCHAR")
                         .HasColumnName("llm_endpoint");

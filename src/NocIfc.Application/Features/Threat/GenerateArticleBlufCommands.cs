@@ -49,7 +49,7 @@ public sealed class GenerateArticleBlufCommands(
             : config.LlmProvider.Trim().ToLowerInvariant();
         var key = await aiSettings.GetSavedLlmApiKeyForProviderAsync(provider, cancellationToken);
         var settings = new LlmProviderSettings(
-            provider, config.LlmEndpoint ?? "", key, config.LlmModelName ?? "");
+            provider, config.LlmEndpoint ?? "", key, config.LlmModelName ?? "", config.LlmEnableThinking);
         var modelLimits = await llm.GetModelTokenLimitsAsync(settings, cancellationToken);
         var contextWindow = modelLimits.ClampInputBudget(config.LlmContextWindow);
         var completion = await llm.CompleteAsync(

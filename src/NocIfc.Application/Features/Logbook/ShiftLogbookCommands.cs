@@ -242,7 +242,7 @@ public sealed class ShiftLogbookCommands(
                 : config.LlmProvider.Trim().ToLowerInvariant();
             var apiKey = await aiSettings.GetSavedLlmApiKeyForProviderAsync(provider, timeout.Token);
             var settings = new LlmProviderSettings(
-                provider, config.LlmEndpoint ?? "", apiKey, config.LlmModelName ?? "");
+                provider, config.LlmEndpoint ?? "", apiKey, config.LlmModelName ?? "", config.LlmEnableThinking);
             var modelLimits = await llm.GetModelTokenLimitsAsync(settings, timeout.Token);
             var preferredContextWindow = config.LlmContextWindow;
             var contextWindow = modelLimits.ClampInputBudget(preferredContextWindow);

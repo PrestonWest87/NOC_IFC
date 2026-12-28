@@ -37,7 +37,7 @@ Keywords and RSS feeds from `GET /settings/rss`; read-only without `settings.rss
 
 AI and SMTP configuration from `GET /settings/config` (refreshed every minute; the form is filled once so the refresh does not discard edits). Read-only without `settings.ai-smtp.manage`.
 
-- **Language model:** provider (OpenAI-compatible, Ollama OpenAI-compatible, Ollama native, vLLM), base endpoint, model, API key (write-only; a blank key keeps the saved one; **Clear saved API key** confirms), context window, and **Enable AI**. **Test connection** posts the current form to `POST /llm/test-connection` and shows the result inline.
+- **Language model:** provider (OpenAI-compatible, Ollama OpenAI-compatible, Ollama native, vLLM), base endpoint, model, API key (write-only; a blank key keeps the saved one; **Clear saved API key** confirms), context window, and **Enable AI**. For vLLM, **Reasoning / thinking mode** chooses provider default, enable, or disable (`chat_template_kwargs.enable_thinking`); the choice is stored on the shared AI profile and used by all LLM workflows. **Test connection** posts the current form to `POST /llm/test-connection` and shows the result inline. Output token budgets are capped at 16,384 tokens even if provider metadata reports more.
 - **SMTP relay:** server, port, username, password (blank keeps the saved one), sender, fallback recipient, **Enable SMTP**, and a test email to the saved settings (`POST /admin/config/test-email`).
 - **Save configuration** posts `POST /admin/config`, omitting a blank API key or SMTP password.
 

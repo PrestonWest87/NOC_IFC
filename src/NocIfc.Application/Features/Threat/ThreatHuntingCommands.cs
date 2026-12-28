@@ -93,7 +93,7 @@ public sealed class ThreatHuntingCommands(
             : config.LlmProvider.Trim().ToLowerInvariant();
         var apiKey = await aiSettings.GetSavedLlmApiKeyForProviderAsync(provider, cancellationToken);
         var settings = new LlmProviderSettings(
-            provider, config.LlmEndpoint ?? "", apiKey, config.LlmModelName ?? "");
+            provider, config.LlmEndpoint ?? "", apiKey, config.LlmModelName ?? "", config.LlmEnableThinking);
         var modelLimits = await llm.GetModelTokenLimitsAsync(settings, cancellationToken);
         var contextWindow = modelLimits.ClampInputBudget(config.LlmContextWindow);
         var maxTokens = modelLimits.ClampOutputBudget(Math.Max(1, Math.Min(contextWindow / 2, 8192)));

@@ -219,7 +219,7 @@ public sealed class GlobalBriefGenerationCommandsTests
     }
 
     [Fact]
-    public async Task DisablesQwenThinkingOnlyForGlobalEvidenceMappingAndReduction()
+    public async Task DisablesQwenThinkingOnlyForGlobalEvidenceMappingAndReductionByDefault()
     {
         var articles = Enumerable.Range(1, 65)
             .Select(index => Article(index, $"APT29 power-grid event {index}", "Source reporting.", "Cyber: Threats"))
@@ -258,6 +258,38 @@ public sealed class GlobalBriefGenerationCommandsTests
             call.Messages[0].Content.Contains("You are preparing the Global Threat Brief", StringComparison.Ordinal));
         Assert.True(finalReportIndex >= 0);
         Assert.Null(llm.RequestSettings[finalReportIndex].EnableThinking);
+    }
+
+    [Fact]
+    public async Task ExplicitThinkingSettingOverridesQwenEvidenceDefault()
+    {
+        var articles = Enumerable.Range(1, 65)
+            .Select(index => Article(index, $"APT29 power-grid event {index}", "Source reporting.", "Cyber: Threats"))
+            .ToArray();
+        var llm = new StubLlm((_, messages, _) =>
+        {
+            var prompt = messages[0].Content;
+            if (prompt.Contains("Analyze all input items as supplied source evidence", StringComparison.Ordinal))
+                return new LlmChatCompletionResult(true, "Mapped evidence.", null);
+            if (prompt.Contains("Consolidate only the geopolitical", StringComparison.Ordinal))
+                return new LlmChatCompletionResult(true, "Reduced evidence.", null);
+            return new LlmChatCompletionResult(true, ReportFixture(), null);
+        });
+        var command = CreateCommand(
+            new StubExecutiveIntelStore(Inputs(articles[0]), articles),
+            new StubDashboardStore(),
+            new StubSettingsStore(ActiveSettings(
+                provider: "vllm",
+                modelName: "Qwen3.8-27B",
+                enableThinking: true)),
+            llm,
+            new StubKevStore([]));
+
+        var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
+
+        Assert.True(result.Success);
+        Assert.NotEmpty(llm.RequestSettings);
+        Assert.All(llm.RequestSettings, settings => Assert.True(settings.EnableThinking));
     }
 
     [Fact]
@@ -1210,9 +1242,10 @@ public sealed class GlobalBriefGenerationCommandsTests
     private static AiSmtpSettings ActiveSettings(
         int contextWindow = 128_000,
         string provider = "openai_compatible",
-        string modelName = "test-model") => new(
+        string modelName = "test-model",
+        bool? enableThinking = null) => new(
         "https://llm.example.test", provider, true, modelName, true, contextWindow,
-        false, null, null, null, null, null, false);
+        false, null, null, null, null, null, false, enableThinking);
 
     private sealed class StubExecutiveIntelStore(ExecutiveIntelInputs inputs, IReadOnlyList<ThreatArticle>? scored = null) : IExecutiveIntelStore
     {

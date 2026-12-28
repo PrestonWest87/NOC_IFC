@@ -88,7 +88,7 @@ public sealed class CustomReportCommands(
             : config.LlmProvider.Trim().ToLowerInvariant();
         var key = await aiSettings.GetSavedLlmApiKeyForProviderAsync(provider, cancellationToken);
         var llmSettings = new LlmProviderSettings(
-            provider, config.LlmEndpoint ?? "", key, config.LlmModelName ?? "");
+            provider, config.LlmEndpoint ?? "", key, config.LlmModelName ?? "", config.LlmEnableThinking);
         var modelLimits = await llm.GetModelTokenLimitsAsync(llmSettings, cancellationToken);
         var preferredContextWindow = config.LlmContextWindow;
         var contextWindow = modelLimits.ClampInputBudget(preferredContextWindow);

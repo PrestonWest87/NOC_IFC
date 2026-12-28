@@ -252,17 +252,20 @@ public sealed class ProviderAwareLlmClient(
         }
 
         var maxInput = inputLimit ?? contextLimit ?? LlmModelTokenLimits.BaselineMaxInputTokens;
-        var maxOutput = outputLimit
+        var discoveredOutputLimit = outputLimit
             ?? (contextLimit is { } context
                 ? Math.Min(LlmModelTokenLimits.BaselineMaxOutputTokens, context)
                 : LlmModelTokenLimits.BaselineMaxOutputTokens);
+        var maxOutput = Math.Min(discoveredOutputLimit, LlmModelTokenLimits.MaximumOutputTokens);
         if (contextLimit is { } maxContext)
         {
             maxInput = Math.Min(maxInput, maxContext);
             maxOutput = Math.Min(maxOutput, maxContext);
         }
 
-        var source = "provider model metadata";
+        var source = outputLimit is > LlmModelTokenLimits.MaximumOutputTokens
+            ? $"provider model metadata (output capped at {LlmModelTokenLimits.MaximumOutputTokens:N0})"
+            : "provider model metadata";
         if (inputLimit is null || outputLimit is null)
         {
             source += " with baseline fallback for unpublished limits";
@@ -573,7 +576,7 @@ public sealed class ProviderAwareLlmClient(
             return false;
         }
 
-        maxTokens = Math.Min(requestedMaxTokens, Math.Max(1, limits.MaxOutputTokens));
+        maxTokens = limits.ClampOutputBudget(requestedMaxTokens);
         if (limits.MaxContextTokens is { } maxContext)
         {
             var safetyReserve = LlmModelTokenLimits.ContextSafetyReserveTokens(maxContext);
@@ -597,7 +600,10 @@ public sealed class ProviderAwareLlmClient(
         var maximumContext = limits.MaxContextTokens
             ?? (int)Math.Min(
                 1_000_000L,
-                (long)Math.Max(1, limits.MaxInputTokens) + Math.Max(1, limits.MaxOutputTokens));
+                (long)Math.Max(1, limits.MaxInputTokens)
+                + Math.Min(
+                    LlmModelTokenLimits.MaximumOutputTokens,
+                    Math.Max(1, limits.MaxOutputTokens)));
         var reserve = Math.Max(128, estimatedInputTokens / 10);
         var needed = (long)estimatedInputTokens + outputTokens + reserve;
         return (int)Math.Clamp(

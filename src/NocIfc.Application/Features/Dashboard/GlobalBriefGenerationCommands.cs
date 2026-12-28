@@ -109,6 +109,7 @@ public sealed class GlobalBriefGenerationCommands(
         var preferredContextWindow = Math.Clamp(config.LlmContextWindow ?? 128_000, 4096, 1_000_000);
         var settings = await GetLlmSettingsAsync(config, cancellationToken);
         var mapSettings = settings.Provider == "vllm"
+            && settings.EnableThinking is null
             && settings.ModelName.Contains("qwen3.8", StringComparison.OrdinalIgnoreCase)
                 ? settings with { EnableThinking = false }
                 : settings;
@@ -826,7 +827,8 @@ public sealed class GlobalBriefGenerationCommands(
             ? "openai_compatible"
             : config.LlmProvider.Trim().ToLowerInvariant();
         var key = await aiSettings.GetSavedLlmApiKeyForProviderAsync(provider, cancellationToken);
-        return new LlmProviderSettings(provider, config.LlmEndpoint ?? "", key, config.LlmModelName ?? "");
+        return new LlmProviderSettings(
+            provider, config.LlmEndpoint ?? "", key, config.LlmModelName ?? "", config.LlmEnableThinking);
     }
 
     private async Task<string> CompleteAsync(

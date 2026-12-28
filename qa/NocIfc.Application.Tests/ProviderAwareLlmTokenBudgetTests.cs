@@ -155,6 +155,35 @@ public sealed class ProviderAwareLlmTokenBudgetTests
     }
 
     [Fact]
+    public async Task CapsDiscoveredOutputLimitAt16384Tokens()
+    {
+        int? requestedOutput = null;
+        var client = Client(async (request, cancellationToken) =>
+        {
+            if (request.Method == HttpMethod.Get)
+            {
+                return JsonResponse(
+                    """{"data":[{"id":"model-x","max_input_tokens":50000,"max_output_tokens":32768}]}""");
+            }
+
+            using var payload = JsonDocument.Parse(
+                await request.Content!.ReadAsStringAsync(cancellationToken));
+            requestedOutput = payload.RootElement.GetProperty("max_tokens").GetInt32();
+            return JsonResponse(
+                """{"choices":[{"message":{"content":"complete"},"finish_reason":"stop"}]}""");
+        });
+
+        var result = await CompleteAsync(client, OpenAiSettings(), 32_768);
+        var limits = await client.GetModelTokenLimitsAsync(OpenAiSettings(), CancellationToken.None);
+
+        Assert.True(result.Success);
+        Assert.Equal(16_384, requestedOutput);
+        Assert.Equal(16_384, limits.MaxOutputTokens);
+        Assert.Contains("output capped at 16,384", limits.Source, StringComparison.Ordinal);
+        Assert.Equal(16_384, limits.ClampOutputBudget(32_768));
+    }
+
+    [Fact]
     public void InputBudgetReservesTheSelectedOutputAndContextSafetyMargin()
     {
         var limits = new LlmModelTokenLimits(
@@ -275,10 +304,12 @@ public sealed class ProviderAwareLlmTokenBudgetTests
         Assert.Contains("provider inference time", continuationResult.Error ?? "", StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task SendsQwenThinkingControlOnlyWhenConfiguredForVllm()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SendsQwenThinkingControlOnlyWhenConfiguredForVllm(bool expectedThinking)
     {
-        bool? enableThinking = null;
+        bool? requestedThinking = null;
         var logger = new CapturingLogger<ProviderAwareLlmClient>();
         var client = Client(async (request, cancellationToken) =>
         {
@@ -289,7 +320,7 @@ public sealed class ProviderAwareLlmTokenBudgetTests
 
             using var payload = JsonDocument.Parse(
                 await request.Content!.ReadAsStringAsync(cancellationToken));
-            enableThinking = payload.RootElement
+            requestedThinking = payload.RootElement
                 .GetProperty("chat_template_kwargs")
                 .GetProperty("enable_thinking")
                 .GetBoolean();
@@ -297,12 +328,12 @@ public sealed class ProviderAwareLlmTokenBudgetTests
                 """{"choices":[{"message":{"content":"Mapped evidence."},"finish_reason":"stop"}],"usage":{"prompt_tokens":42,"completion_tokens":9,"prompt_tokens_details":{"cached_tokens":12}}}""");
         }, logger);
         var settings = new LlmProviderSettings(
-            "vllm", "http://127.0.0.1:8000", "", "Qwen3.8-27B", EnableThinking: false);
+            "vllm", "http://127.0.0.1:8000", "", "Qwen3.8-27B", EnableThinking: expectedThinking);
 
         var result = await CompleteAsync(client, settings, 128);
 
         Assert.True(result.Success);
-        Assert.Equal(false, enableThinking);
+        Assert.Equal(expectedThinking, requestedThinking);
         var usageLog = Assert.Single(logger.Messages);
         Assert.Contains("PromptTokens=42", usageLog, StringComparison.Ordinal);
         Assert.Contains("CompletionTokens=9", usageLog, StringComparison.Ordinal);

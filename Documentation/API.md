@@ -473,7 +473,7 @@ Requires Report Builder tab. Body: `{target, days_back}`. Searches up to 30 arti
 ## Settings Endpoints (/settings)
 
 ### GET /settings/config
-Returns LLM and email-sender configuration. Requires the Settings page and AI & SMTP tab. It includes the SMTP relay's non-secret fields and a `smtp_password_configured` flag; the SMTP password is never returned.
+Returns LLM and email-sender configuration. Requires the Settings page and AI & SMTP tab. It includes the SMTP relay's non-secret fields and a `smtp_password_configured` flag; the SMTP password is never returned. `llm_enable_thinking` is nullable and only affects vLLM: `true` enables the model's thinking mode, `false` disables it, and `null` leaves the provider default.
 
 ### GET /settings/users
 Compatibility endpoint for the user directory; requires `tab.admin.users` and `identity.users.manage`. Unlike the newer `/user-admin/users` route it does not declare an additional router-level Settings page dependency.
@@ -537,7 +537,7 @@ Body: `{weight: N}`. Validates 1–100. The updated keyword weight affects new c
 ### DELETE /admin/feeds/{feed_id}
 
 ### POST /admin/config
-Compatibility endpoint (requires `settings.ai-smtp.manage`) for allowlisted editable `SystemConfig` fields. It saves the SMTP relay that sends all mail. The SMTP password is write-only; omit it to retain the saved value. The retired Gmail and `active_smtp_provider` fields are rejected as unsupported. It cannot write system-maintained brief/risk-state fields; the current UI uses category-specific `/application-settings/*` routes for risk scoring, application defaults, and scheduler changes.
+Compatibility endpoint (requires `settings.ai-smtp.manage`) for allowlisted editable `SystemConfig` fields. It saves the SMTP relay that sends all mail. The SMTP password is write-only; omit it to retain the saved value. `llm_enable_thinking` accepts `true`, `false`, or explicit `null` (provider default), and is used only by vLLM. The retired Gmail and `active_smtp_provider` fields are rejected as unsupported. It cannot write system-maintained brief/risk-state fields; the current UI uses category-specific `/application-settings/*` routes for risk scoring, application defaults, and scheduler changes.
 
 ### POST /admin/config/test-email
 Body: `{"recipient":"operator@example.com"}`. Sends a short test through the saved active sender profile; requires `settings.ai-smtp.manage` and returns HTTP 502 when delivery fails.
@@ -683,7 +683,7 @@ Runs database maintenance (dedup, purge old data).
 Report-generation calls use a five-minute backend model-request budget; the production Nginx and Vite development proxies allow six minutes for `/llm/*` requests.
 
 ### POST /llm/test-connection
-Body: `{llm_provider, llm_endpoint, llm_api_key?, llm_model_name}`. Tests the selected OpenAI-compatible, Ollama OpenAI-compatible, Ollama native, or vLLM provider using its corresponding request and response format. It also reports discovered input/output token limits, using 245,760 input and 16,384 output tokens when provider metadata is unavailable. Generation requests clamp their per-task ceilings and stitch output-limit continuations; unresolved truncation remains a failure (Regional Grid displays an explicit partial warning). The test requires `settings.ai-smtp.manage` and uses a 30-second timeout. A blank API key reuses the saved key only when the selected provider matches the saved provider.
+Body: `{llm_provider, llm_endpoint, llm_api_key?, llm_model_name, llm_enable_thinking?}`. Tests the selected OpenAI-compatible, Ollama OpenAI-compatible, Ollama native, or vLLM provider using its corresponding request and response format. For vLLM, the optional thinking flag is sent as `chat_template_kwargs.enable_thinking`; omit/null leaves the provider default. Discovered output limits never exceed 16,384 tokens, even if metadata advertises a larger value. The test requires `settings.ai-smtp.manage` and uses a 30-second timeout. A blank API key reuses the saved key only when the selected provider matches the saved provider.
 
 ### POST /llm/executive-weather-brief
 Body: `{analytics, p1_at_risk, forecast_date?, forecast_data?}`. The current analytics and P1 count are scoped to the Executive tab's active facility filters and selected site types. Supply the exact `YYYY-MM-DD` forecast date and validated metrics together to add the selected-day outlook; `forecast_data.site_type_breakdowns` carries the selected site-type scope, or an empty list means all authorized types. Current analytics and selected-day forecast metrics are enclosed in typed untrusted evidence blocks; the prompt separates present-time hazards from selected-date forecast conditions and does not interpolate site labels into instructions. A blank response stopped by the provider's token limit is retried once with a larger output allowance bounded by the configured context window. Invalid or incomplete metrics return 422; remaining provider errors or empty output return 502. Nonempty output stopped by the provider's token limit returns with an explicit partial-brief warning.

@@ -99,6 +99,8 @@ public partial class SystemConfig
 
     public int? LlmContextWindow { get; set; }
 
+    public bool? LlmEnableThinking { get; set; }
+
     public string? PublicAppUrl { get; set; }
 
     /// <summary>Resource Management home base (a monitored site); null means LR Campus.</summary>

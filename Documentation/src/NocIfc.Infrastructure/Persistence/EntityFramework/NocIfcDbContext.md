@@ -21,6 +21,8 @@ These were added after scaffolding and are not obvious from the entity classes:
 
 Fiber Incident Console adds forward-only tables for incident/circuit/route/span/point snapshots, name-only company and crew-type configuration, counted incident crew groups with incident-specific lead contacts, timeline rows, company-scoped communication drafts/deliveries, and the KMZ artifact. The original EF migration-owned individual-crew identity/assignment tables remain mapped for schema history but are inactive and are no longer read or written by the application. Legacy GIS settings, application branding JSON, and the current SQL Server connection/password/table mappings are nullable `system_config` columns. The SQL password is write-only at the API boundary; raw-SQL settings stores use the same names/types as this model.
 
+`system_config.llm_enable_thinking` is a nullable boolean added by `AddLlmThinkingMode`. It stores the shared vLLM reasoning override (NULL means provider default); it has no application-side default.
+
 ## Adding or changing schema
 
 1. Edit the entity class and its mapping here (or add a new entity).

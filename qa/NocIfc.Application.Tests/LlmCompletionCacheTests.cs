@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using NocIfc.Application.Abstractions.Llm;
 using NocIfc.Infrastructure.Integrations.Llm;
@@ -34,6 +35,9 @@ public sealed class LlmCompletionCacheTests : IDisposable
             LlmCompletionFingerprint.Create(settings with { ModelName = "another-model" }, messages, 0.2, 512));
         Assert.NotEqual(
             fingerprint,
+            LlmCompletionFingerprint.Create(settings with { EnableThinking = true }, messages, 0.2, 512));
+        Assert.NotEqual(
+            fingerprint,
             LlmCompletionFingerprint.Create(settings, [new LlmChatMessage("user", "Different evidence.")], 0.2, 512));
         Assert.NotEqual(fingerprint, LlmCompletionFingerprint.Create(settings, messages, 0.3, 512));
         Assert.NotEqual(fingerprint, LlmCompletionFingerprint.Create(settings, messages, 0.2, 513));
@@ -64,7 +68,12 @@ public sealed class LlmCompletionCacheTests : IDisposable
             await cache.GetAsync(fingerprint, now.AddHours(1), CancellationToken.None));
         Assert.Null(await cache.GetAsync(fingerprint, now.AddHours(2), CancellationToken.None));
 
-        Assert.Contains("AddLlmCompletionCache", DatabaseMigrator.LatestMigrationId, StringComparison.Ordinal);
+        Assert.Contains("AddLlmThinkingMode", DatabaseMigrator.LatestMigrationId, StringComparison.Ordinal);
+
+        using var context = NocIfcDbContext.Create(":memory:");
+        Assert.Contains(
+            context.Database.GetMigrations(),
+            migration => migration.Contains("AddLlmCompletionCache", StringComparison.Ordinal));
     }
 
     [Fact]

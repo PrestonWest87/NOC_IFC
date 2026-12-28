@@ -22,13 +22,13 @@ public sealed class SqliteAiSmtpSettingsStoreTests
                     CREATE TABLE system_config (
                         id INTEGER PRIMARY KEY, llm_endpoint TEXT, llm_api_key TEXT,
                         llm_model_name TEXT, llm_provider TEXT, is_active INTEGER,
-                        llm_context_window INTEGER,
+                        llm_context_window INTEGER, llm_enable_thinking INTEGER,
                         smtp_enabled INTEGER, smtp_server TEXT, smtp_port INTEGER,
                         smtp_username TEXT, smtp_password TEXT, smtp_sender TEXT, smtp_recipient TEXT
                     );
                     INSERT INTO system_config VALUES (
                         1, 'https://api.example/v1', 'llm-secret', 'model-a', 'openai_compatible',
-                        1, 128000, 1, 'smtp.example', 587, 'user', 'smtp-secret',
+                        1, 128000, 1, 1, 'smtp.example', 587, 'user', 'smtp-secret',
                         'noc@example.com', 'ops@example.com'
                     );
                     """;
@@ -41,11 +41,15 @@ public sealed class SqliteAiSmtpSettingsStoreTests
             Assert.True(initial.SmtpPasswordConfigured);
             Assert.NotNull(initial.LlmContextWindow);
             Assert.Equal(128_000, initial.LlmContextWindow.Value);
+            Assert.True(initial.LlmEnableThinking);
 
             var update = new AiSmtpSettingsUpdate(
                 null, null, null, "ollama_native", null, 64_000,
                 null, "smtp-updated.example", null, null, null, null, null,
-                new HashSet<string>(["llm_provider", "smtp_server", "llm_context_window"], StringComparer.Ordinal));
+                new HashSet<string>(
+                    ["llm_provider", "smtp_server", "llm_context_window", "llm_enable_thinking"],
+                    StringComparer.Ordinal),
+                LlmEnableThinking: false);
             await store.SaveAsync(update, CancellationToken.None);
 
             var after = Assert.IsType<AiSmtpSettings>(await store.GetAsync(CancellationToken.None));
@@ -55,6 +59,11 @@ public sealed class SqliteAiSmtpSettingsStoreTests
             Assert.True(after.SmtpPasswordConfigured);
             Assert.NotNull(after.LlmContextWindow);
             Assert.Equal(64_000, after.LlmContextWindow.Value);
+            Assert.False(after.LlmEnableThinking);
+
+            await store.SaveAsync(update with { LlmEnableThinking = null }, CancellationToken.None);
+            var reset = Assert.IsType<AiSmtpSettings>(await store.GetAsync(CancellationToken.None));
+            Assert.Null(reset.LlmEnableThinking);
         }
         finally
         {

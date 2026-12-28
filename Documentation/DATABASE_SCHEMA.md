@@ -354,6 +354,7 @@ A user's effective access is the union across their `user_roles`. Written by [`S
 | `alerted_wildfire_ids` | Text | YES | `"[]"` | — |
 | `wildfire_proximity_state` | Text | YES | `"{}"` | — |
 | `llm_context_window` | Integer | YES | `128000` | — |
+| `llm_enable_thinking` | Boolean | YES | NULL | vLLM reasoning/thinking override; NULL leaves the provider default |
 | `public_app_url` | String | YES | `"http://localhost:8503"` | — |
 | `risk_alert_recipients` | Text | YES | NULL | — | Database override; NULL uses `RISK_ALERT_RECIPIENTS` environment fallback |
 | `remedyforce_ticket_email` | Text | YES | NULL | — | Database override; NULL uses `REMEDYFORCE_TICKET_EMAIL` |

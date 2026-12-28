@@ -586,6 +586,11 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "table llm_completion_cache",
     ];
 
+    private static readonly string[] LlmThinkingModeLines =
+    [
+        "column system_config.llm_enable_thinking type=BOOLEAN notnull=0 default=null pk=0",
+    ];
+
     private static IReadOnlyList<string> LatestSchema() => SchemaSnapshot.AlembicBaseline()
         .Where(line => !RemovedGmailColumns.Any(column => line.StartsWith($"column system_config.{column} ", StringComparison.Ordinal)))
         .Except(RemovedRoleLines, StringComparer.Ordinal)
@@ -611,6 +616,7 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         .Concat(FiberIncidentSectionSpanLabelLines)
         .Concat(FiberIncidentCrewGroupLines)
         .Concat(FiberIncidentCrewGroupContactLines)
+        .Concat(LlmThinkingModeLines)
         .Concat(LlmCompletionCacheLines)
         .Order(StringComparer.Ordinal)
         .ToArray();

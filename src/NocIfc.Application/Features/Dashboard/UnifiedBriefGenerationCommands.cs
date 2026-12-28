@@ -315,7 +315,8 @@ public sealed class UnifiedBriefGenerationCommands(
             ? "openai_compatible"
             : config.LlmProvider.Trim().ToLowerInvariant();
         var key = await aiSettings.GetSavedLlmApiKeyForProviderAsync(provider, cancellationToken);
-        return new LlmProviderSettings(provider, config.LlmEndpoint ?? "", key, config.LlmModelName ?? "");
+        return new LlmProviderSettings(
+            provider, config.LlmEndpoint ?? "", key, config.LlmModelName ?? "", config.LlmEnableThinking);
     }
 
     private async Task<string> CompleteAsync(

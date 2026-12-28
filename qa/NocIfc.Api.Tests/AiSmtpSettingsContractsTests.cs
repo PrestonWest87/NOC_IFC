@@ -12,7 +12,7 @@ public sealed class AiSmtpSettingsContractsTests
     public void ConfigPatchTracksExplicitClearAndLeavesOmittedSecretsUntouched()
     {
         var request = JsonSerializer.Deserialize<AiSmtpSettingsUpdateRequest>(
-            """{"llm_provider":"ollama_native","smtp_server":"smtp.example","smtp_password":null}""",
+            """{"llm_provider":"ollama_native","smtp_server":"smtp.example","smtp_password":null,"llm_enable_thinking":false}""",
             WebJson)!;
 
         var update = request.ToUpdate();
@@ -21,6 +21,14 @@ public sealed class AiSmtpSettingsContractsTests
         Assert.Contains("smtp_password", update.ProvidedFields);
         Assert.DoesNotContain("llm_api_key", update.ProvidedFields);
         Assert.Null(update.SmtpPassword);
+        Assert.Contains("llm_enable_thinking", update.ProvidedFields);
+        Assert.False(update.LlmEnableThinking);
+
+        var clearThinking = JsonSerializer.Deserialize<AiSmtpSettingsUpdateRequest>(
+            """{"llm_enable_thinking":null}""",
+            WebJson)!.ToUpdate();
+        Assert.Contains("llm_enable_thinking", clearThinking.ProvidedFields);
+        Assert.Null(clearThinking.LlmEnableThinking);
     }
 
     [Fact]
@@ -35,5 +43,20 @@ public sealed class AiSmtpSettingsContractsTests
             """{"smtp_enabled":"yes"}""",
             WebJson)!;
         Assert.Throws<ArgumentException>(() => wrongType.ToUpdate());
+
+        var invalidThinking = JsonSerializer.Deserialize<AiSmtpSettingsUpdateRequest>(
+            """{"llm_enable_thinking":"yes"}""",
+            WebJson)!;
+        Assert.Throws<ArgumentException>(() => invalidThinking.ToUpdate());
+    }
+
+    [Fact]
+    public void LlmConnectionTestCarriesTheOptionalThinkingOverride()
+    {
+        var request = JsonSerializer.Deserialize<LlmConnectionTestRequest>(
+            """{"llm_provider":"vllm","llm_enable_thinking":true}""",
+            WebJson)!;
+
+        Assert.True(request.ToInput().EnableThinking);
     }
 }

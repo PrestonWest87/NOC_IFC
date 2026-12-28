@@ -7,7 +7,8 @@ public sealed record LlmConnectionTestInput(
     string? Provider,
     string? Endpoint,
     string? ApiKey,
-    string? ModelName);
+    string? ModelName,
+    bool? EnableThinking = null);
 
 public sealed class LlmConnectionTestCommands(
     IAiSmtpSettingsStore settings,
@@ -47,7 +48,7 @@ public sealed class LlmConnectionTestCommands(
             apiKey = await settings.GetSavedLlmApiKeyForProviderAsync(provider, cancellationToken);
         }
         return await tester.TestAsync(
-            new LlmProviderSettings(provider, endpoint, apiKey, modelName),
+            new LlmProviderSettings(provider, endpoint, apiKey, modelName, input.EnableThinking),
             cancellationToken);
     }
 }

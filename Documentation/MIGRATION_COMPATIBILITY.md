@@ -54,6 +54,7 @@ If the legacy crime-dispatch column is missing, adoption adds it, marks existing
 | `AddResourceSiteStatusNote` | Adds nullable `resource_site_statuses.note` (VARCHAR(500)) and deletes rows with no `updated_by`, which the old equipment recompute wrote. | Operator statuses are kept. The deleted rows held only derived values that the previous release also ignored on read, so nothing is lost. `Down` drops the column only. |
 | `AddPersonnelOffDutyExpiry` | Adds nullable `personnel.off_duty_until` (DATETIME). | Additive only; existing technicians remain without a scheduled return. New end times are stored as UTC instants; the Worker returns due OFF_DUTY technicians to AVAILABLE and audits each change. |
 | `AddLlmCompletionCache` | Idempotently creates `llm_completion_cache` and its `expires_at_utc` index. | Additive only; the disposable cache starts empty and warms as complete responses are requested. |
+| `AddLlmThinkingMode` | Adds nullable `system_config.llm_enable_thinking` (BOOLEAN). | Additive only; existing deployments retain provider-default reasoning behavior until an administrator selects Enable or Disable. |
 
 A test pins the fresh schema to the Alembic baseline plus exactly the changes in this table.
 

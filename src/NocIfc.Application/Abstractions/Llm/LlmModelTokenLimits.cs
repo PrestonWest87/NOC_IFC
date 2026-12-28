@@ -7,7 +7,8 @@ public sealed record LlmModelTokenLimits(
     string Source)
 {
     public const int BaselineMaxInputTokens = 245_760;
-    public const int BaselineMaxOutputTokens = 16_384;
+    public const int MaximumOutputTokens = 16_384;
+    public const int BaselineMaxOutputTokens = MaximumOutputTokens;
     public const int DefaultInputBudgetTokens = 128_000;
 
     public static LlmModelTokenLimits Baseline { get; } = new(
@@ -27,7 +28,10 @@ public sealed record LlmModelTokenLimits(
         var inputBudget = Math.Min(preferred, maxInput);
         if (MaxContextTokens is int maxContextTokens && maxContextTokens > 0)
         {
-            var outputReserve = Math.Clamp(reservedOutputTokens, 0, Math.Max(0, MaxOutputTokens));
+            var outputReserve = Math.Clamp(
+                reservedOutputTokens,
+                0,
+                Math.Min(MaximumOutputTokens, Math.Max(0, MaxOutputTokens)));
             var availableInput = maxContextTokens - outputReserve - ContextSafetyReserveTokens(maxContextTokens);
             inputBudget = (int)Math.Min(inputBudget, Math.Max(1L, availableInput));
         }
@@ -35,7 +39,9 @@ public sealed record LlmModelTokenLimits(
     }
 
     public int ClampOutputBudget(int requestedOutputTokens) =>
-        Math.Max(1, Math.Min(requestedOutputTokens, Math.Max(1, MaxOutputTokens)));
+        Math.Max(1, Math.Min(
+            requestedOutputTokens,
+            Math.Min(MaximumOutputTokens, Math.Max(1, MaxOutputTokens))));
 
     public static int ContextSafetyReserveTokens(int maxContextTokens) =>
         Math.Min(2_048, Math.Max(64, maxContextTokens / 100));

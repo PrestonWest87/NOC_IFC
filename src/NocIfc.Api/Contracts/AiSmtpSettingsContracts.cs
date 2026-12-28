@@ -14,7 +14,7 @@ public sealed class AiSmtpSettingsUpdateRequest
         var allowed = new HashSet<string>(
             [
                 "llm_endpoint", "llm_api_key", "llm_model_name", "llm_provider", "is_active",
-                "llm_context_window", "smtp_enabled", "smtp_server",
+                "llm_context_window", "llm_enable_thinking", "smtp_enabled", "smtp_server",
                 "smtp_port", "smtp_username", "smtp_password", "smtp_sender", "smtp_recipient",
             ],
             StringComparer.Ordinal);
@@ -38,7 +38,8 @@ public sealed class AiSmtpSettingsUpdateRequest
             ReadString("smtp_password"),
             ReadString("smtp_sender"),
             ReadString("smtp_recipient"),
-            Values.Keys.ToHashSet(StringComparer.Ordinal));
+            Values.Keys.ToHashSet(StringComparer.Ordinal),
+            ReadBoolean("llm_enable_thinking"));
     }
 
     private string? ReadString(string field)
@@ -88,6 +89,7 @@ public sealed record AiSmtpSettingsResponse(
     [property: JsonPropertyName("llm_model_name")] string? LlmModelName,
     [property: JsonPropertyName("is_active")] bool? IsActive,
     [property: JsonPropertyName("llm_context_window")] int? LlmContextWindow,
+    [property: JsonPropertyName("llm_enable_thinking")] bool? LlmEnableThinking,
     [property: JsonPropertyName("smtp_enabled")] bool? SmtpEnabled,
     [property: JsonPropertyName("smtp_server")] string? SmtpServer,
     [property: JsonPropertyName("smtp_port")] int? SmtpPort,
@@ -103,6 +105,7 @@ public sealed record AiSmtpSettingsResponse(
         settings.LlmModelName,
         settings.IsActive,
         settings.LlmContextWindow,
+        settings.LlmEnableThinking,
         settings.SmtpEnabled,
         settings.SmtpServer,
         settings.SmtpPort,
@@ -134,5 +137,9 @@ public sealed class LlmConnectionTestRequest
     [JsonPropertyName("llm_model_name")]
     public string? ModelName { get; init; } = "gpt-4o-mini";
 
-    public LlmConnectionTestInput ToInput() => new(Provider, Endpoint, ApiKey, ModelName);
+    [JsonPropertyName("llm_enable_thinking")]
+    public bool? EnableThinking { get; init; }
+
+    public LlmConnectionTestInput ToInput() =>
+        new(Provider, Endpoint, ApiKey, ModelName, EnableThinking);
 }
