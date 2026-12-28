@@ -575,6 +575,20 @@ The Global Dashboards Operational trendlines. The `dashboard_metric_history` Wor
 | `hazard_count` | Integer | NO | `0` | — | Highest active regional hazard count (updated in the prior 24 hours) |
 | `cloud_count` | Integer | NO | `0` | — | Highest unresolved cloud outage count (updated in the prior 24 hours) |
 
+### 2.16b `infrastructure_stability` — SolarWinds Stability Imports
+
+Hourly availability imported from the SolarWinds "Stability over last 24 Hours" report on the Global Dashboards Infrastructure tab. Each import upserts on (`metric`, `sampled_at`), so overlapping reports do not duplicate hours. Rows are kept indefinitely (about 35,000 a year); the tab reads the last 30 days.
+
+| Column | Type | Nullable | Default | Index | Constraints |
+|---|---|---|---|---|---|
+| `id` | Integer | NO | autoincrement | PK | PRIMARY KEY |
+| `metric` | VARCHAR(32) | NO | — | YES (unique with `sampled_at`) | `swf`, `gt`, `datacenter`, or `backbone` |
+| `sampled_at` | DateTime | NO | — | YES (unique with `metric`) | UTC start of the report row's hour (the report's Central wall time converted) |
+| `availability` | Float | NO | — | — | Percentage, 0–100 |
+| `response_time_ms` | Float | YES | — | — | Average response time (ms); null when the report table has no such column |
+| `packet_loss` | Float | YES | — | — | Packet loss percentage; null when absent |
+| `percent_down` | Float | YES | — | — | Percent of the hour down; null when absent |
+
 ### 2.17 `regional_hazards` — NWS Alert Lifecycle
 
 | Column | Type | Nullable | Default | Index | Constraints |
@@ -1485,6 +1499,7 @@ Entries may group independent indexes for brevity; a grouped row does not imply 
 | `daily_briefings` | `report_date` | UNIQUE | One-per-day |
 | `daily_threat_scores` | `record_date` | UNIQUE | One-per-day |
 | `dashboard_metric_history` | `recorded_hour` | UNIQUE | One-per-hour |
+| `infrastructure_stability` | `metric`, `sampled_at` | UNIQUE | One sample per metric and hour |
 | `feed_sources` | `url` | UNIQUE | Dedup on ingest |
 | `keywords` | `word` | UNIQUE | Keyword lookup |
 | `saved_reports` | `title` | B-tree | Title search |

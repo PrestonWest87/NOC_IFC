@@ -1,0 +1,54 @@
+import type { Tone } from "../../components/ui/tones";
+
+/** Stability bands, lowest first; a value belongs to the first band whose `max` it is below. */
+export const STABILITY_BANDS = [
+  { max: 80, label: "Unstable", color: "var(--risk-red)", tone: "danger" },
+  { max: 95, label: "Degraded", color: "var(--risk-yellow)", tone: "warning" },
+  { max: 100, label: "Stable", color: "var(--risk-green)", tone: "success" },
+] as const satisfies readonly { max: number; label: string; color: string; tone: Tone }[];
+
+export type StabilityBand = (typeof STABILITY_BANDS)[number];
+
+export const stabilityBand = (percent: number): StabilityBand =>
+  STABILITY_BANDS.find(band => percent < band.max) ?? STABILITY_BANDS[STABILITY_BANDS.length - 1];
+
+export const HISTORY_DAYS = [
+  { id: "7", label: "7 days" },
+  { id: "14", label: "14 days" },
+  { id: "30", label: "30 days" },
+] as const;
+
+export type HistoryDays = (typeof HISTORY_DAYS)[number]["id"];
+
+/** The report's tables, in display order; ids match the server's `InfrastructureStabilityWorkbook.Metrics`. */
+export const INFRASTRUCTURE_METRICS = [
+  { id: "swf", name: "Statewide Fiber (SWF)", description: "Statewide fiber route availability" },
+  { id: "gt", name: "Generation & Transmission (G&T)", description: "G&T site and SCADA link availability" },
+  { id: "datacenter", name: "Data Center", description: "Data center power, cooling, and compute availability" },
+  { id: "backbone", name: "Network Backbone", description: "Core routing and transport availability" },
+] as const;
+
+/** Averages of a set of hourly samples; a detail is null when the report table lacks that column. */
+export type StabilityValues = { availability: number; response_time_ms: number | null; packet_loss: number | null; percent_down: number | null };
+
+/** `GET /dashboard/infrastructure-stability`: metrics with samples in the last `history_days` Central days. */
+export type InfrastructureStabilityResponse = {
+  history_days: number;
+  metrics: {
+    id: string;
+    /** Averages over the 24 hours ending at `latest_at`. */
+    current: StabilityValues;
+    latest_at: string;
+    /** Averages per Central calendar day (`YYYY-MM-DD`), oldest first. */
+    daily: { day: string; values: StabilityValues }[];
+  }[];
+};
+
+/** The report's extra columns, shown under the gauge when a table has them (G&T and Data Center). */
+export const STABILITY_DETAILS = [
+  { key: "response_time_ms", label: "Avg response time", unit: " ms" },
+  { key: "packet_loss", label: "Packet loss", unit: "%" },
+  { key: "percent_down", label: "Percent down", unit: "%" },
+] as const satisfies readonly { key: keyof StabilityValues; label: string; unit: string }[];
+
+export type ImportResult = { samples: number; metrics: string[] };

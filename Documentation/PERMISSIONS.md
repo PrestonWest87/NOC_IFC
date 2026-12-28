@@ -39,6 +39,7 @@ The Administration page appears in navigation only with at least one `tab.admin.
 | Workspace | ID | Label | UI tab value |
 |---|---|---|---|
 | Dashboards | `tab.dashboards.operational` | Tab: Dashboards -> Operational | `0` |
+| Dashboards | `tab.dashboards.infrastructure` | Tab: Dashboards -> Infrastructure | `4` |
 | Dashboards | `tab.dashboards.global-risk` | Tab: Dashboards -> Global Risk | `1` |
 | Dashboards | `tab.dashboards.internal-risk` | Tab: Dashboards -> Internal Risk | `2` |
 | Dashboards | `tab.dashboards.unified-brief` | Tab: Dashboards -> Unified Brief | `3` |
@@ -94,6 +95,7 @@ Operational Email's Template defaults and Signatures tabs and the Administration
 | `aiops.data.clear` | Action: Clear AIOps Data | AIOps RCA | Delete timeline events or active alert data. |
 | `reports.dispatch` | Action: Dispatch Exec Report | Reports and Email | Send or broadcast executive and generated reports. |
 | `reports.library.manage` | Action: Manage Report Library | Reports and Email | Save reports to the shared library and delete library reports. |
+| `reports.infrastructure.import` | Action: Import Infrastructure Report | Reports and Email | Import the SolarWinds stability report into the Global Dashboards Infrastructure tab. |
 | `email.send` | Action: Send Email | Reports and Email | Send an arbitrary operational email. |
 | `logbook.entries.submit` | Action: Submit Shift Log | Shift Logbook | Create, edit, or delete shift-log entries. |
 | `logbook.entries.manage` | Action: Manage Shift Logs | Shift Logbook | Edit or delete entries created by other users. |

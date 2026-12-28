@@ -11,6 +11,7 @@ Global Dashboards page at `#/` (page permission `Global Dashboards`).
 | Tab id | Label | Component | Grant |
 |---|---|---|---|
 | `operational` | Operational | `dashboard/OperationalTab.tsx` | `tab.dashboards.operational` |
+| `infrastructure` | Infrastructure | `dashboard/InfrastructureTab.tsx` | `tab.dashboards.infrastructure` |
 | `global` | Global risk | `dashboard/GlobalRiskTab.tsx` | `tab.dashboards.global-risk` |
 | `internal` | Internal risk | `dashboard/InternalRiskTab.tsx` | `tab.dashboards.internal-risk` |
 | `brief` | Unified brief | `dashboard/BriefPanel.tsx` (`kind="unified"`) | `tab.dashboards.unified-brief` |
@@ -19,7 +20,7 @@ Global Dashboards page at `#/` (page permission `Global Dashboards`).
 
 ## Operational
 
-- 24-hour counts from `/dashboard/metrics` (30 s): high-threat RSS, active KEVs, regional hazards, cloud outages. Under each count, a trendline (`MetricSparkline`) from `/dashboard/metric-history?hours=168` (5 min) shows each hour's highest value over the last 7 days: the line in the muted ink with the latest hour in the accent, on a real time axis (unsampled hours stay gaps) with a zero baseline, a crosshair and hour/value tooltip on hover, and an accessible name summarizing the low, high, and latest values. Until two hours are recorded it reads "Collecting trend data…".
+- 24-hour counts from `/dashboard/metrics` (30 s): high-threat RSS, active KEVs, regional hazards, cloud outages. Under each count, a trendline (`MetricSparkline`) from `/dashboard/metric-history?hours=168` (5 min) shows each hour's highest value over the last 7 days: the line in the muted ink with the latest hour in the accent, on a real time axis (unsampled hours stay gaps) with a zero baseline, a crosshair and hour/value tooltip on hover, and an accessible name summarizing the low, high, and latest values. Until two hours are recorded it reads "Collecting trend data…". Optional props (`period`, `formatTime`, `yDomain`) let other pages reuse it for non-hourly series; their defaults keep this behavior.
 - **NOC IFS brief**: the rolling shift-handoff summary (Markdown). **Refresh brief** posts `/dashboard/generate-rolling-summary` (`reports.generate`) and refreshes the briefs query. **Audit stack vs 30-day KEVs** posts `/rca/sitrep` `{action: "security_audit"}` (`aiops.rca.run` plus the `AIOps RCA` page and `tab.aiops-rca.correlation`, which that route checks; all-site-type access) and shows the returned report in a dialog.
 - **Live feed** (`/dashboard/live-articles`, 15 s) and **Pinned intel** (`/dashboard/pinned-articles`, 30 s). Pin/unpin needs `threat.articles.pin`; **Boost score +15** needs `threat.articles.boost`. Both refresh the two article lists.
 - **CISA KEVs** (`/threat/cves?limit=15`, 300 s) and **Cloud outages** (`/threat/cloud-outages?active_only=true`, 120 s) appear only with `Threat Telemetry` page access plus `tab.threat-telemetry.cisa-kev` / `-> Cloud Services`. **Regional hazards** (`/dashboard/hazards?limit=15`, 120 s) always shows.
@@ -51,3 +52,12 @@ Shared by the global, internal, and unified briefs.
 - The broadcast form (comma-separated recipients) appears only with `reports.dispatch` and posts `/email/broadcast-global-brief`, `/email/broadcast-internal-brief`, or `/email/broadcast-brief`.
 
 All results and failures are reported with toasts.
+
+## Infrastructure
+
+Stability for Statewide Fiber (SWF), Generation & Transmission (G&T), Data Center, and Network Backbone from the imported SolarWinds "Stability over last 24 Hours" report. Metric names, the bands, and the detail columns are in `dashboard/infrastructure.ts`.
+
+- `GET /dashboard/infrastructure-stability` (60 s).
+- **Gauge strip**: one tile per metric, like the Operational stat strip. Each has a semicircle gauge (red below 80%, yellow 80–95%, green 95% and above). The band holding the value is drawn at full strength and the others dimmed, so a stable metric does not read as mostly red. A needle points at the average availability for the 24 hours ending at the metric's newest imported hour. Below the gauge are the value in its band's color (two decimals; the API values are unrounded), the level badge, and that hour in Central time. A metric with nothing imported in 30 days shows "No data".
+- **Daily trends** panel: one table row per metric with Stability, Avg response time (ms), Packet loss, and Percent down. Each cell shows the 24-hour value over a daily `MetricSparkline` for the last 7, 14, or 30 days (panel selector), or a dash when the report table has no such column (only G&T and Data Center have the three details). Sparklines use a day tooltip (two decimals) and a y-axis fitted to the plotted range with 15% padding (a flat series sits mid-height), so small changes are visible. Each day is plotted at noon UTC so the Central date is right.
+- **Import report** (`reports.infrastructure.import`): picks an `.xlsx` (at most 5 MB, checked before upload) and posts it as multipart `file` to `POST /dashboard/infrastructure-stability/import`. Success toasts the sample and metric counts and refreshes the tab; the server's 422 `detail` is shown on failure.

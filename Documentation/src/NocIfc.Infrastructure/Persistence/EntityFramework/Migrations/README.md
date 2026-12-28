@@ -38,6 +38,7 @@ EF Core migrations are the only schema history on `dev`; Alembic and its Python 
 | `*_FiberIncidentCrewGroups.cs` | Creates separate company and crew-type configuration plus counted incident crew groups with company/type snapshots, lead-name JSON, server-recorded milestones, and Released state. It does not convert or drop the prior individual-crew tables. |
 | `*_AddCrewTypeLeadContacts.cs` | Historical migration that added nullable `lead_name`, `phone`, and `email` columns to crew-type configuration. The subsequent migration moves any saved values onto matching incident groups. |
 | `*_MoveCrewTypeContactsToIncidentGroups.cs` | Adds nullable contact columns to incident groups, copies the crew type's saved contact to every existing group referencing it, then drops the old type columns using native `ALTER TABLE … DROP COLUMN`. Contacts on unused crew types have no matching group and are discarded. Forward-only because groups can diverge after the copy; restore a pre-migration backup to roll back. |
+| `*_AddInfrastructureStability.cs` | Creates `infrastructure_stability` (metric, UTC `sampled_at`, `availability` FLOAT, and nullable `response_time_ms`, `packet_loss`, `percent_down` FLOAT) and its unique (`metric`, `sampled_at`) index. Generated unedited; additive. `Down` drops it. |
 | `*.Designer.cs`, `NocIfcDbContextModelSnapshot.cs` | EF-generated model snapshots used to compute the next migration. |
 | `alembic_20261125_0025.schema` | Embedded normalized snapshot of the Alembic schema; see [`SchemaSnapshot`](../SchemaSnapshot.md). |
 

@@ -10,11 +10,12 @@ import { useBriefs } from "./dashboard/briefs";
 import { OperationalTab } from "./dashboard/OperationalTab";
 import { GlobalRiskTab } from "./dashboard/GlobalRiskTab";
 import { InternalRiskTab } from "./dashboard/InternalRiskTab";
+import { InfrastructureTab } from "./dashboard/InfrastructureTab";
 
 type TabId = TabIdOf<typeof DASHBOARD_TABS>;
 
 /**
- * Global Dashboards: the operational picture, global and internal CIS risk, and the unified executive brief.
+ * Global Dashboards: the operational picture, global and internal CIS risk, the unified executive brief, and infrastructure stability.
  * Each tab needs its `Tab: Dashboards -> ...` grant; generation, broadcast, and article actions need their own action grants.
  */
 export function DashboardPage() {
@@ -77,6 +78,7 @@ function Dashboards({ tabs }: { tabs: PageTab<TabId>[] }) {
           />
         </div>
       )}
+      {tab === "infrastructure" && <InfrastructureTab canImport={hasActionPermission(user, "reports.infrastructure.import")} />}
     </PageShell>
   );
 }

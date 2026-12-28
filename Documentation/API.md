@@ -127,6 +127,12 @@ A denied request returns `403 {detail:{code:"permission_denied", scope, permissi
 
 ## Dashboard Endpoints (/dashboard)
 
+### GET /dashboard/infrastructure-stability
+Requires `tab.dashboards.infrastructure`. Returns `{history_days: 30, metrics: [{id, current, latest_at, daily: [{day, values}]}]}` for the metrics (`swf`, `gt`, `datacenter`, `backbone`, in that order) that have imported samples in the last 30 Central calendar days. `current` and each `values` are `{availability, response_time_ms, packet_loss, percent_down}`: averages over the 24 hours ending at the metric's newest sample (`latest_at`, UTC), or over one Central day (`day`, `YYYY-MM-DD`, oldest first). Availability, packet loss, and percent down are percentages; response time is milliseconds. A detail is `null` when its report table has no such column (only G&T and Data Center have them). Values are unrounded.
+
+### POST /dashboard/infrastructure-stability/import
+Requires the Infrastructure tab and `reports.infrastructure.import`. Multipart `file`: the SolarWinds "Stability over last 24 Hours" report exported as `.xlsx`, at most 5 MB. Each worksheet is one metric, recognized by its title (SWF, G&T, Data Center, Network Backbone); the header row must contain `Timestamp` and `Availability`, and `Average Response Time`, `% Packet Loss`, and `Percent Down` are stored when present. Timestamps are read as Central wall time. Every row is validated before anything is written; one transaction then inserts the hourly samples, replacing any already stored for the same metric and hour. Returns `{samples, metrics}`. An unrecognized table, unreadable timestamp, percentage outside 0–100, negative response time, or a file that is not a workbook returns 422 with `detail`.
+
 ### GET /dashboard/metrics
 Returns counts: scored HIGH/CRITICAL articles (24h), active CISA KEVs (remediation due date today or later), active hazards, unresolved cloud outages.
 

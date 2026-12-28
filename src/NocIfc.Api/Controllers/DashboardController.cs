@@ -4,6 +4,7 @@ using NocIfc.Api.Authorization;
 using NocIfc.Api.Contracts;
 using NocIfc.Application.Features.AIOps;
 using NocIfc.Application.Features.Dashboard;
+using NocIfc.Application.Features.Reporting;
 using NocIfc.Application.Features.Threat;
 using NocIfc.Api.Services;
 
@@ -19,8 +20,63 @@ public sealed class DashboardController(
     InternalRiskScoringCommands internalRiskScoring,
     ThreatArticleQueries articles,
     AiopsSitrepActionCommands sitrepActions,
-    DashboardBriefGenerationState briefGeneration) : ControllerBase
+    DashboardBriefGenerationState briefGeneration,
+    InfrastructureStabilityCommands infrastructure) : ControllerBase
 {
+    [HttpGet("infrastructure-stability")]
+    [RequireAction("tab.dashboards.infrastructure")]
+    public async Task<IActionResult> GetInfrastructureStability(CancellationToken cancellationToken) =>
+        Ok(new
+        {
+            history_days = InfrastructureStabilityCommands.HistoryDays,
+            metrics = (await infrastructure.GetAsync(DateTime.UtcNow, cancellationToken)).Select(metric => new
+            {
+                id = metric.Id,
+                current = StabilityValues(metric.Current),
+                latest_at = metric.LatestUtc,
+                daily = metric.Daily.Select(day => new
+                {
+                    day = day.Day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                    values = StabilityValues(day.Values),
+                }),
+            }),
+        });
+
+    private static object StabilityValues(InfrastructureStabilityValues values) => new
+    {
+        availability = values.Availability,
+        response_time_ms = values.ResponseTimeMs,
+        packet_loss = values.PacketLoss,
+        percent_down = values.PercentDown,
+    };
+
+    [HttpPost("infrastructure-stability/import")]
+    [RequireAction("tab.dashboards.infrastructure")]
+    [RequireAction("reports.infrastructure.import")]
+    [RequestSizeLimit(InfrastructureStabilityWorkbook.MaxFileBytes + 64 * 1024)]
+    [RequestFormLimits(MultipartBodyLengthLimit = InfrastructureStabilityWorkbook.MaxFileBytes + 64 * 1024)]
+    public async Task<IActionResult> ImportInfrastructureStability([FromForm] IFormFile? file, CancellationToken cancellationToken)
+    {
+        if (file is null || !file.FileName.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
+        {
+            return UnprocessableEntity(new { detail = "Choose the SolarWinds stability report exported as an Excel (.xlsx) file." });
+        }
+        if (file.Length <= 0 || file.Length > InfrastructureStabilityWorkbook.MaxFileBytes)
+        {
+            return UnprocessableEntity(new { detail = "The report file is empty or larger than 5 MB." });
+        }
+        try
+        {
+            await using var stream = file.OpenReadStream();
+            var result = await infrastructure.ImportAsync(stream, cancellationToken);
+            return Ok(new { samples = result.Samples, metrics = result.Metrics });
+        }
+        catch (ArgumentException exception)
+        {
+            return UnprocessableEntity(new { detail = exception.Message });
+        }
+    }
+
     [HttpGet("metrics")]
     [RequireAction("tab.dashboards.operational")]
     public async Task<IActionResult> GetMetrics(CancellationToken cancellationToken) =>

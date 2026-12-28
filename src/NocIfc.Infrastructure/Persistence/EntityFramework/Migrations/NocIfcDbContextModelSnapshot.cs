@@ -1975,6 +1975,47 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                     b.ToTable("fiber_incident_timeline", (string)null);
                 });
 
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.InfrastructureStability", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<double>("Availability")
+                        .HasColumnType("FLOAT")
+                        .HasColumnName("availability");
+
+                    b.Property<string>("Metric")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(32)")
+                        .HasColumnName("metric");
+
+                    b.Property<double?>("PacketLoss")
+                        .HasColumnType("FLOAT")
+                        .HasColumnName("packet_loss");
+
+                    b.Property<double?>("PercentDown")
+                        .HasColumnType("FLOAT")
+                        .HasColumnName("percent_down");
+
+                    b.Property<double?>("ResponseTimeMs")
+                        .HasColumnType("FLOAT")
+                        .HasColumnName("response_time_ms");
+
+                    b.Property<string>("SampledAt")
+                        .IsRequired()
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("sampled_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "Metric", "SampledAt" }, "ix_infrastructure_stability_metric_sampled_at")
+                        .IsUnique();
+
+                    b.ToTable("infrastructure_stability", (string)null);
+                });
+
             modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.InternalRiskSnapshot", b =>
                 {
                     b.Property<int>("Id")

@@ -560,6 +560,21 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "table fiber_incident_crew_types",
     ];
 
+    // AddInfrastructureStability: hourly SolarWinds stability imports for the Global Dashboards Infrastructure tab.
+    private static readonly string[] InfrastructureStabilityLines =
+    [
+        "autoincrement infrastructure_stability",
+        "column infrastructure_stability.availability type=FLOAT notnull=1 default=null pk=0",
+        "column infrastructure_stability.id type=INTEGER notnull=1 default=null pk=1",
+        "column infrastructure_stability.metric type=VARCHAR(32) notnull=1 default=null pk=0",
+        "column infrastructure_stability.packet_loss type=FLOAT notnull=0 default=null pk=0",
+        "column infrastructure_stability.percent_down type=FLOAT notnull=0 default=null pk=0",
+        "column infrastructure_stability.response_time_ms type=FLOAT notnull=0 default=null pk=0",
+        "column infrastructure_stability.sampled_at type=DATETIME notnull=1 default=null pk=0",
+        "index infrastructure_stability(metric,sampled_at) unique=1 origin=c",
+        "table infrastructure_stability",
+    ];
+
     private static IReadOnlyList<string> LatestSchema() => SchemaSnapshot.AlembicBaseline()
         .Where(line => !RemovedGmailColumns.Any(column => line.StartsWith($"column system_config.{column} ", StringComparison.Ordinal)))
         .Except(RemovedRoleLines, StringComparer.Ordinal)
@@ -583,6 +598,7 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         .Concat(FiberIncidentSectionSpanLabelLines)
         .Concat(FiberIncidentCrewGroupLines)
         .Concat(FiberIncidentCrewGroupContactLines)
+        .Concat(InfrastructureStabilityLines)
         .Order(StringComparer.Ordinal)
         .ToArray();
 
