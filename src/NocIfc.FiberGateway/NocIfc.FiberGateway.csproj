@@ -2,6 +2,7 @@
   <ItemGroup>
     <ProjectReference Include="../NocIfc.Application/NocIfc.Application.csproj" />
     <InternalsVisibleTo Include="NocIfc.Application.Tests" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="Microsoft.Data.SqlClient" />
   </ItemGroup>
 </Project>

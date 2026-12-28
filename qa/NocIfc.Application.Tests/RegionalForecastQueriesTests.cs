@@ -50,6 +50,7 @@ public sealed class RegionalForecastQueriesTests
         var sites = Assert.IsType<JsonArray>(outlook["forecasts"]);
         var campus = Assert.IsType<JsonObject>(sites[0]);
         Assert.Equal("Campus", campus["site"]!.GetValue<string>());
+        Assert.Equal("SCADA", campus["site_type"]!.GetValue<string>());
         Assert.Equal("ok", campus["status"]!.GetValue<string>());
         var periods = Assert.IsType<JsonArray>(campus["forecast_periods"]);
         var period = Assert.IsType<JsonObject>(periods[0]);

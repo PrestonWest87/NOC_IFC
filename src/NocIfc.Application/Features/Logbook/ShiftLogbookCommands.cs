@@ -260,7 +260,11 @@ public sealed class ShiftLogbookCommands(
             for (var offset = 0; offset < entries.Count; offset += effectiveChunkSize)
             {
                 var chunk = entries.Skip(offset).Take(effectiveChunkSize);
-                var context = string.Join('\n', chunk.Select(entry => FormatSummaryLog(entry, maxLogCharacters)));
+                var context = string.Join(
+                    '\n',
+                    chunk.Select(entry => UntrustedPromptData.Wrap(
+                        "SHIFT_LOG",
+                        FormatSummaryLog(entry, maxLogCharacters))));
                 var map = await CompleteSummaryCallAsync(settings, mapPrompt, context, 0.1, maxTokens, timeout.Token);
                 if (!map.Success || string.IsNullOrWhiteSpace(map.Content) || map.Content.Contains("[WARN]", StringComparison.OrdinalIgnoreCase))
                 {
@@ -273,7 +277,13 @@ public sealed class ShiftLogbookCommands(
             if (batchSummaries.Count > 1)
             {
                 var reduced = await CompleteSummaryCallAsync(
-                    settings, reducePrompt, string.Join("\n\n", batchSummaries), 0.2, maxTokens, timeout.Token);
+                    settings,
+                    reducePrompt,
+                    string.Join("\n\n", batchSummaries.Select(summary =>
+                        UntrustedPromptData.Wrap("MAP_OUTPUT", summary))),
+                    0.2,
+                    maxTokens,
+                    timeout.Token);
                 if (!reduced.Success || string.IsNullOrWhiteSpace(reduced.Content)
                     || reduced.Content.Contains("[WARN]", StringComparison.OrdinalIgnoreCase))
                 {
@@ -330,7 +340,7 @@ public sealed class ShiftLogbookCommands(
                     prepared_by = generatedBy,
                     prepared_for_role = generatedByRole,
                 },
-                untrusted_log_digest = digest,
+                untrusted_log_digest = UntrustedPromptData.Wrap("SHIFT_LOG_DIGEST", digest),
             });
             var final = await CompleteSummaryCallAsync(settings, masterPrompt,
                 finalUserContent, 0.6, maxTokens, timeout.Token);

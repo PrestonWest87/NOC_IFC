@@ -90,8 +90,18 @@ public sealed class AiopsSitrepActionCommandsTests
     public async Task SecurityAuditUsesConfiguredTechStackAndCveMatches()
     {
         var llm = new StubLlmClient(
-            new LlmChatCompletionResult(true, "MATCH: CVE-2026-1234 affects Vendor Alpha.", null),
-            new LlmChatCompletionResult(true, "Patch Vendor Alpha immediately.", null));
+            new LlmChatCompletionResult(
+                true,
+                """
+                {"decisions":[{"record_id":1,"cve_id":"CVE-2026-1234","matches_internal_stack":true,"rationale":"Vendor Alpha is explicitly present in the configured stack.","citation":"CISA-KEV:1"}]}
+                """,
+                null),
+            new LlmChatCompletionResult(
+                true,
+                """
+                {"summary":"CVE-2026-1234 affects Vendor Alpha; patch the affected router immediately. [CISA-KEV:1]","record_ids":[1],"cve_ids":["CVE-2026-1234"],"citations":["CISA-KEV:1"]}
+                """,
+                null));
         var commands = Commands(
             new StubActionStore
             {
@@ -103,10 +113,65 @@ public sealed class AiopsSitrepActionCommandsTests
 
         var report = await commands.GenerateSecurityAuditAsync(CancellationToken.None);
 
-        Assert.StartsWith("MATCH DETECTED:\n\nPatch Vendor Alpha", report);
-        Assert.Contains("Vendor Alpha / SCADA", llm.Calls[0].Messages[0].Content);
+        Assert.StartsWith("MATCH DETECTED:\n\nCVE-2026-1234 affects Vendor Alpha", report);
+        Assert.Contains("Vendor Alpha / SCADA", llm.Calls[0].Messages[1].Content);
         Assert.Contains("CVE-2026-1234", llm.Calls[0].Messages[1].Content);
         Assert.Equal(2, llm.Calls.Count);
+    }
+
+    [Fact]
+    public async Task SecurityAuditRejectsIncompleteStructuredRecordCoverage()
+    {
+        var llm = new StubLlmClient(
+            new LlmChatCompletionResult(
+                true,
+                """{"decisions":[]}""",
+                null));
+        var commands = Commands(
+            new StubActionStore
+            {
+                Cves =
+                [
+                    new CisaKevEntry(1, "CVE-2026-1234", "Vendor Alpha", "Router", "Remote code execution", null, null, null, null),
+                    new CisaKevEntry(2, "CVE-2026-5678", "Vendor Beta", "Switch", "Privilege escalation", null, null, null, null),
+                ],
+            },
+            llm,
+            ActiveAiSettings(),
+            new GlobalApplicationSettings("", "Vendor Alpha / SCADA", "", false, "", 5, 5));
+
+        var report = await commands.GenerateSecurityAuditAsync(CancellationToken.None);
+
+        Assert.StartsWith("[WARN] Security audit incomplete", report, StringComparison.Ordinal);
+        Assert.DoesNotContain("CLEAR:", report, StringComparison.OrdinalIgnoreCase);
+        Assert.Single(llm.Calls);
+    }
+
+    [Fact]
+    public async Task SecurityAuditRejectsReducerOutputWithMissingOrAdditionalCitations()
+    {
+        var llm = new StubLlmClient(
+            new LlmChatCompletionResult(
+                true,
+                """{"decisions":[{"record_id":1,"cve_id":"CVE-2026-1234","matches_internal_stack":true,"rationale":"Vendor Alpha matches.","citation":"CISA-KEV:1"}]}""",
+                null),
+            new LlmChatCompletionResult(
+                true,
+                """{"summary":"CVE-2026-9999 affects a router. [CISA-KEV:99]","record_ids":[1],"cve_ids":["CVE-2026-1234"],"citations":["CISA-KEV:1"]}""",
+                null));
+        var commands = Commands(
+            new StubActionStore
+            {
+                Cves = [new CisaKevEntry(1, "CVE-2026-1234", "Vendor Alpha", "Router", "Remote code execution", null, null, null, null)],
+            },
+            llm,
+            ActiveAiSettings(),
+            new GlobalApplicationSettings("", "Vendor Alpha / SCADA", "", false, "", 5, 5));
+
+        var report = await commands.GenerateSecurityAuditAsync(CancellationToken.None);
+
+        Assert.StartsWith("[WARN] Security audit match reduction failed", report, StringComparison.Ordinal);
+        Assert.DoesNotContain("MATCH DETECTED:", report, StringComparison.Ordinal);
     }
 
     [Fact]

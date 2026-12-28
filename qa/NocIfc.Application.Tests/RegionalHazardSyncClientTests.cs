@@ -142,7 +142,7 @@ public sealed class RegionalHazardSyncClientTests
             var result = await client.SyncRegionalFeedsAsync(CancellationToken.None);
 
             Assert.Equal("ok", result["status"]!.GetValue<string>());
-            Assert.Equal(3, handler.SpcRequests);
+            Assert.Equal(17, handler.SpcRequests);
             Assert.Equal(2, handler.UsgsRequests);
             Assert.Equal(2, sender.Messages.Count);
             Assert.Equal("risk@example.test", sender.Messages[0].Recipient);

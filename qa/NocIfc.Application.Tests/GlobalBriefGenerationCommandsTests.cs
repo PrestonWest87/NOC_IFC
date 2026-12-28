@@ -263,19 +263,23 @@ public sealed class GlobalBriefGenerationCommandsTests
     [Fact]
     public async Task UsesConfiguredContextWindowForMapAndReductionBudgets()
     {
-        var articles = Enumerable.Range(1, 65)
+        var articles = Enumerable.Range(1, 257)
             .Select(index => Article(index, $"APT29 targets Texas power grid event {index}",
                 "Distinct threat activity reported.", "Cyber: Malware & Threats"))
             .ToArray();
         var dashboard = new StubDashboardStore();
-        var llm = new StubLlm(
-            new LlmChatCompletionResult(true, "first map findings", null),
-            new LlmChatCompletionResult(true, "second map findings", null),
-            new LlmChatCompletionResult(true, "combined cyber digest", null),
-            new LlmChatCompletionResult(true, ReportFixture(
+        var llm = new StubLlm((_, messages, _) =>
+        {
+            var prompt = messages[0].Content;
+            if (prompt.Contains("Analyze all input items as supplied source evidence", StringComparison.Ordinal))
+                return new LlmChatCompletionResult(true, new string('x', 18_000), null);
+            if (prompt.Contains("Consolidate only the geopolitical", StringComparison.Ordinal))
+                return new LlmChatCompletionResult(true, "combined cyber digest", null);
+            return new LlmChatCompletionResult(true, ReportFixture(
                 executiveSummary: "The supplied items describe APT29 reports involving a Texas power-grid target. They do not establish internal asset exposure.",
                 cyberThreats: "Multiple supplied items describe APT29 activity and explicitly name a Texas power-grid target.",
-                electricPower: "The reports explicitly concern electric-grid infrastructure."), null));
+                electricPower: "The reports explicitly concern electric-grid infrastructure."), null);
+        });
         var command = CreateCommand(
             new StubExecutiveIntelStore(Inputs(articles[0]), articles),
             dashboard,
@@ -285,15 +289,30 @@ public sealed class GlobalBriefGenerationCommandsTests
         var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
 
         Assert.True(result.Success);
-        Assert.Equal(4, llm.Calls.Count);
-        Assert.All(llm.Calls.Take(2), call => Assert.Equal(4096, call.MaxTokens));
-        Assert.Equal(1024, llm.Calls[2].MaxTokens);
-        Assert.Contains("first map findings", llm.Calls[2].Messages[1].Content, StringComparison.Ordinal);
-        Assert.Contains("second map findings", llm.Calls[2].Messages[1].Content, StringComparison.Ordinal);
-        Assert.Equal(2048, llm.Calls[3].MaxTokens);
-        Assert.Contains("combined cyber digest", llm.Calls[^1].Messages[1].Content, StringComparison.Ordinal);
-        Assert.All(llm.Calls, call =>
-            Assert.True(LlmPromptTokenEstimator.EstimatePromptTokens(call.Messages) <= 8192));
+        var mapCalls = llm.Calls
+            .Where(call => call.Messages[0].Content.Contains("Analyze all input items as supplied source evidence", StringComparison.Ordinal))
+            .ToArray();
+        var reductionCalls = llm.Calls
+            .Where(call => call.Messages[0].Content.Contains("Consolidate only the geopolitical", StringComparison.Ordinal))
+            .ToArray();
+        var reportCall = Assert.Single(llm.Calls, call =>
+            call.Messages[0].Content.Contains("You are preparing the Global Threat Brief", StringComparison.Ordinal));
+
+        Assert.True(mapCalls.Length >= 3);
+        Assert.NotEmpty(reductionCalls);
+        Assert.All(mapCalls, call =>
+        {
+            Assert.Equal(4096, call.MaxTokens);
+            Assert.InRange(LlmPromptTokenEstimator.EstimatePromptTokens(call.Messages), 1, 8192);
+        });
+        Assert.All(reductionCalls, call =>
+        {
+            Assert.Equal(1024, call.MaxTokens);
+            Assert.InRange(LlmPromptTokenEstimator.EstimatePromptTokens(call.Messages), 1, 8192);
+            Assert.Contains("BEGIN_UNTRUSTED_MAP_OUTPUT", call.Messages[1].Content, StringComparison.Ordinal);
+        });
+        Assert.Equal(2048, reportCall.MaxTokens);
+        Assert.Contains("combined cyber digest", reportCall.Messages[1].Content, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -350,7 +369,7 @@ public sealed class GlobalBriefGenerationCommandsTests
     [Fact]
     public async Task TokenAwareBatchesRespectDiscoveredModelInputAndContextBudgets()
     {
-        var articles = Enumerable.Range(1, 129)
+        var articles = Enumerable.Range(1, 257)
             .Select(index => Article(index, $"Token-budget record {index:D3} APT29 power-grid activity",
                 "Distinct source reporting.", "Cyber: Malware & Threats"))
             .ToArray();
@@ -387,7 +406,7 @@ public sealed class GlobalBriefGenerationCommandsTests
             call.Messages[0].Content.Contains("You are preparing the Global Threat Brief", StringComparison.Ordinal));
 
         Assert.True(mapCalls.Length >= 3);
-        Assert.True(reductionCalls.Length >= 3);
+        Assert.True(reductionCalls.Length >= 1);
         Assert.All(mapCalls, call =>
         {
             Assert.Equal(2_016, call.MaxTokens);
@@ -429,7 +448,7 @@ public sealed class GlobalBriefGenerationCommandsTests
         {
             var prompt = messages[0].Content;
             if (prompt.Contains("Analyze all input items as supplied source evidence", StringComparison.Ordinal))
-                return new LlmChatCompletionResult(true, new string('x', 18_000) + $" MAP_OUTPUT_{callIndex}_END", null);
+                return new LlmChatCompletionResult(true, new string('x', 24_000) + $" MAP_OUTPUT_{callIndex}_END", null);
             if (prompt.Contains("Consolidate only the geopolitical", StringComparison.Ordinal))
             {
                 if (emptyResponsesRemaining > 0)
@@ -483,7 +502,7 @@ public sealed class GlobalBriefGenerationCommandsTests
     }
 
     [Fact]
-    public async Task ReducesMapSummaryEstimatedAt35658TokensWithoutDiscardingIt()
+    public async Task SkipsReductionWhenTheCompleteMapSummaryFitsTheReductionPrompt()
     {
         var articles = Enumerable.Range(1, 129)
             .Select(index => Article(index, $"Large-reduction record {index:D3} APT29 power-grid activity",
@@ -520,12 +539,10 @@ public sealed class GlobalBriefGenerationCommandsTests
         var reductionCalls = llm.Calls
             .Where(call => call.Messages[0].Content.Contains("Consolidate only the geopolitical", StringComparison.Ordinal))
             .ToArray();
-        var largeSummaryCall = Assert.Single(reductionCalls, call => call.Messages[1].Content.Contains(marker, StringComparison.Ordinal));
-        var estimate = LlmPromptTokenEstimator.EstimatePromptTokens(largeSummaryCall.Messages);
-        Assert.Equal(35_658, estimate);
-        Assert.Contains(marker, largeSummaryCall.Messages[1].Content, StringComparison.Ordinal);
-        Assert.All(reductionCalls, call =>
-            Assert.InRange(LlmPromptTokenEstimator.EstimatePromptTokens(call.Messages), 1, 40_960));
+        Assert.Empty(reductionCalls);
+        var reportCall = Assert.Single(llm.Calls, call =>
+            call.Messages[0].Content.Contains("You are preparing the Global Threat Brief", StringComparison.Ordinal));
+        Assert.Contains(marker, reportCall.Messages[1].Content, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -546,7 +563,7 @@ public sealed class GlobalBriefGenerationCommandsTests
                 mapBatch++;
                 return new LlmChatCompletionResult(
                     true,
-                    mapBatch == 1 ? new string('x', 100_000) : $"Mapped source evidence batch {mapBatch}.",
+                    mapBatch == 1 ? new string('x', 400_000) : $"Mapped source evidence batch {mapBatch}.",
                     null);
             }
             if (prompt.Contains("Consolidate only the geopolitical", StringComparison.Ordinal))
@@ -563,7 +580,8 @@ public sealed class GlobalBriefGenerationCommandsTests
         var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
 
         Assert.False(result.Success);
-        Assert.Contains("above the 40,960-token input budget", result.Message ?? "", StringComparison.Ordinal);
+        Assert.Contains("Input record 1", result.Message ?? "", StringComparison.Ordinal);
+        Assert.Contains("above the", result.Message ?? "", StringComparison.Ordinal);
         Assert.Equal("last successful brief", dashboard.SavedGlobalBrief);
         Assert.DoesNotContain(llm.Calls, call =>
             call.Messages[0].Content.Contains("You are preparing the Global Threat Brief", StringComparison.Ordinal));
@@ -572,7 +590,7 @@ public sealed class GlobalBriefGenerationCommandsTests
     [Fact]
     public async Task FailsClosedWhenASingleReductionSummaryStaysIncomplete()
     {
-        var articles = Enumerable.Range(1, 65)
+        var articles = Enumerable.Range(1, 257)
             .Select(index => Article(index, $"Reduction-failure record {index:D2} APT29 activity",
                 "Distinct source reporting.", "Cyber: Malware & Threats"))
             .ToArray();
@@ -582,7 +600,7 @@ public sealed class GlobalBriefGenerationCommandsTests
         {
             var prompt = messages[0].Content;
             if (prompt.Contains("Analyze all input items as supplied source evidence", StringComparison.Ordinal))
-                return new LlmChatCompletionResult(true, "Mapped source evidence.", null);
+                return new LlmChatCompletionResult(true, new string('x', 70_000), null);
             if (prompt.Contains("Consolidate only the geopolitical", StringComparison.Ordinal))
                 return new LlmChatCompletionResult(
                     false, null, "The model endpoint returned an empty response.", "length");
@@ -645,7 +663,9 @@ public sealed class GlobalBriefGenerationCommandsTests
             Assert.Contains($"Title: {article.Title}", retriedInputs, StringComparison.Ordinal));
         Assert.Contains(progress, item =>
             item.Message.Contains("splitting it and retrying", StringComparison.OrdinalIgnoreCase));
-        Assert.Equal(5, llm.Calls.Count);
+        Assert.Equal(4, llm.Calls.Count);
+        Assert.DoesNotContain(llm.Calls, call =>
+            call.Messages[0].Content.Contains("Consolidate only the geopolitical", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -798,7 +818,7 @@ public sealed class GlobalBriefGenerationCommandsTests
     }
 
     [Fact]
-    public async Task FailsExplicitlyWhenAnIndividualRecordExceedsTheDiscoveredInputBudget()
+    public async Task FailsExplicitlyWhenTheSystemPromptExceedsTheDiscoveredInputBudget()
     {
         var article = Article(1, "Oversized source record", "A source summary.", "Cyber: Malware & Threats");
         var dashboard = new StubDashboardStore();
@@ -817,8 +837,7 @@ public sealed class GlobalBriefGenerationCommandsTests
         var result = await command.GenerateAsync(progress.Add, CancellationToken.None);
 
         Assert.False(result.Success);
-        Assert.Contains("Input record 1", result.Message ?? "", StringComparison.Ordinal);
-        Assert.Contains("above the 100-token input budget", result.Message ?? "", StringComparison.Ordinal);
+        Assert.Contains("system prompt and wrapper exceed", result.Message ?? "", StringComparison.Ordinal);
         Assert.Empty(llm.Calls);
         Assert.Equal("last successful brief", dashboard.SavedGlobalBrief);
         Assert.Equal(result.Message, progress[^1].Error);
@@ -865,7 +884,9 @@ public sealed class GlobalBriefGenerationCommandsTests
             Assert.Contains($"Title: {article.Title}", retriedInputs, StringComparison.Ordinal));
         Assert.Contains(progress, item =>
             item.Message.Contains("splitting it and retrying", StringComparison.OrdinalIgnoreCase));
-        Assert.Equal(5, llm.Calls.Count);
+        Assert.Equal(4, llm.Calls.Count);
+        Assert.DoesNotContain(llm.Calls, call =>
+            call.Messages[0].Content.Contains("Consolidate only the geopolitical", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -922,6 +943,7 @@ public sealed class GlobalBriefGenerationCommandsTests
         Assert.Contains("## Electric Power", result.Brief, StringComparison.Ordinal);
         Assert.DoesNotContain("Global CIS Assessment", result.Brief, StringComparison.Ordinal);
         Assert.DoesNotContain("Applied scoring settings", result.Brief, StringComparison.Ordinal);
+        Assert.Equal(0, llm.ModelLimitRequests);
         Assert.Empty(llm.Calls);
     }
 
@@ -976,7 +998,7 @@ public sealed class GlobalBriefGenerationCommandsTests
     [Fact]
     public async Task ReportsReducerProviderFailureAndPreservesLastSuccessfulBrief()
     {
-        var articles = Enumerable.Range(1, 65)
+        var articles = Enumerable.Range(1, 257)
             .Select(index => Article(index, $"APT29 targets power grid {index}", "Distinct threat activity.", "Cyber: Malware & Threats"))
             .ToArray();
         var dashboard = new StubDashboardStore();
@@ -986,8 +1008,7 @@ public sealed class GlobalBriefGenerationCommandsTests
             var prompt = messages[0].Content;
             if (prompt.Contains("Analyze all input items as supplied source evidence", StringComparison.Ordinal))
             {
-                return new LlmChatCompletionResult(
-                    true, callIndex == 0 ? "first mapped batch" : "second mapped batch", null);
+                return new LlmChatCompletionResult(true, new string('x', 70_000), null);
             }
             if (prompt.Contains("Consolidate only the geopolitical", StringComparison.Ordinal))
                 return new LlmChatCompletionResult(false, null, "The openai_compatible endpoint returned HTTP 413.");
@@ -999,31 +1020,51 @@ public sealed class GlobalBriefGenerationCommandsTests
 
         var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
 
-        Assert.False(result.Success);
+        var reducerCalls = llm.Calls.Count(call =>
+            call.Messages[0].Content.Contains("Consolidate only the geopolitical", StringComparison.Ordinal));
+        var mapCallCount = llm.Calls.Count(call =>
+            call.Messages[0].Content.Contains("Analyze all input items as supplied source evidence", StringComparison.Ordinal));
+        Assert.False(result.Success,
+            $"Expected the reducer failure to fail closed. Map calls: {mapCallCount}; reducer calls: {reducerCalls}; total: {llm.Calls.Count}.");
         Assert.Contains("Cyber intelligence synthesis failed", result.Message ?? "", StringComparison.Ordinal);
         Assert.Contains("HTTP 413", result.Message ?? "", StringComparison.Ordinal);
-        Assert.Contains("round 1, batch 1/2", result.Message ?? "", StringComparison.Ordinal);
+        Assert.True(
+            (result.Message ?? "").Contains("round 1, batch 1/", StringComparison.Ordinal),
+            result.Message);
         Assert.Equal("last successful brief", dashboard.SavedGlobalBrief);
-        Assert.Equal(4, llm.Calls.Count);
+        Assert.True(llm.Calls.Count > 3);
     }
 
     [Fact]
     public async Task RetriesAnEmptyReducerResponseBeforeFailingGeneration()
     {
-        var articles = Enumerable.Range(1, 65)
+        var articles = Enumerable.Range(1, 257)
             .Select(index => Article(index, $"APT29 targets power grid {index}", "Distinct threat activity.", "Cyber: Malware & Threats"))
             .ToArray();
         var dashboard = new StubDashboardStore();
+        var mapCallCount = 0;
+        var reductionCallCount = 0;
         var llm = new StubLlm(
-            new LlmChatCompletionResult(true, "first mapped batch", null),
-            new LlmChatCompletionResult(true, "second mapped batch", null),
-            new LlmChatCompletionResult(false, null, "The model endpoint returned an empty response."),
-            new LlmChatCompletionResult(true,
-                "The evidence describes repeated APT29 activity targeting power-grid infrastructure.", null),
-            new LlmChatCompletionResult(true, ReportFixture(
-                executiveSummary: "Supplied items describe a repeated APT29 campaign involving power-grid infrastructure. The reporting does not establish local compromise.",
-                cyberThreats: "The mapped items describe repeated APT29 activity targeting power-grid infrastructure.",
-                electricPower: "The supplied items explicitly identify electric-power infrastructure."), null));
+            (_, messages, _) =>
+            {
+                var prompt = messages[0].Content;
+                if (prompt.Contains("Analyze all input items as supplied source evidence", StringComparison.Ordinal))
+                {
+                    mapCallCount++;
+                    return new LlmChatCompletionResult(true, new string('x', 70_000), null);
+                }
+                if (prompt.Contains("Consolidate only the geopolitical", StringComparison.Ordinal))
+                {
+                    reductionCallCount++;
+                    return reductionCallCount == 1
+                        ? new LlmChatCompletionResult(false, null, "The model endpoint returned an empty response.")
+                        : new LlmChatCompletionResult(true, "The evidence describes repeated APT29 activity targeting power-grid infrastructure.", null);
+                }
+                return new LlmChatCompletionResult(true, ReportFixture(
+                    executiveSummary: "Supplied items describe a repeated APT29 campaign involving power-grid infrastructure. The reporting does not establish local compromise.",
+                    cyberThreats: "The mapped items describe repeated APT29 activity targeting power-grid infrastructure.",
+                    electricPower: "The supplied items explicitly identify electric-power infrastructure."), null);
+            });
         var command = CreateCommand(
             new StubExecutiveIntelStore(Inputs(articles[0]), articles), dashboard,
             new StubSettingsStore(ActiveSettings(contextWindow: 64_000)), llm);
@@ -1031,10 +1072,14 @@ public sealed class GlobalBriefGenerationCommandsTests
         var result = await command.GenerateAsync(_ => { }, CancellationToken.None);
 
         Assert.True(result.Success);
-        Assert.Equal(llm.Calls[2].Messages[1].Content, llm.Calls[3].Messages[1].Content);
-        Assert.True(llm.Calls[3].MaxTokens > llm.Calls[2].MaxTokens);
+        var reductionCalls = llm.Calls
+            .Where(call => call.Messages[0].Content.Contains("Consolidate only the geopolitical", StringComparison.Ordinal))
+            .ToArray();
+        Assert.True(reductionCalls.Length >= 2);
+        Assert.Equal(reductionCalls[0].Messages[1].Content, reductionCalls[1].Messages[1].Content);
+        Assert.True(reductionCalls[1].MaxTokens > reductionCalls[0].MaxTokens);
         Assert.Contains("repeated APT29 campaign", result.Brief, StringComparison.Ordinal);
-        Assert.Equal(5, llm.Calls.Count);
+        Assert.Equal(mapCallCount + reductionCallCount + 1, llm.Calls.Count);
     }
 
     [Fact]
@@ -1272,11 +1317,15 @@ public sealed class GlobalBriefGenerationCommandsTests
         public List<(IReadOnlyList<LlmChatMessage> Messages, double Temperature, int MaxTokens)> Calls { get; } = [];
         public List<LlmProviderSettings> RequestSettings { get; } = [];
         public LlmModelTokenLimits ModelLimits { get; init; } = LlmModelTokenLimits.Baseline;
+        public int ModelLimitRequests { get; private set; }
 
         public Task<LlmModelTokenLimits> GetModelTokenLimitsAsync(
             LlmProviderSettings settings,
-            CancellationToken cancellationToken) =>
-            Task.FromResult(ModelLimits);
+            CancellationToken cancellationToken)
+        {
+            ModelLimitRequests++;
+            return Task.FromResult(ModelLimits);
+        }
 
         public Task<LlmChatCompletionResult> CompleteAsync(
             LlmProviderSettings settings,

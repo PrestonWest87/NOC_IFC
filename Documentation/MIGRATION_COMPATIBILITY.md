@@ -53,6 +53,7 @@ If the legacy crime-dispatch column is missing, adoption adds it, marks existing
 | `MoveCrewTypeContactsToIncidentGroups` | Adds nullable `lead_name`, `phone`, and `email` to `fiber_incident_crew_groups`, copies each crew type's saved contact to every existing incident group that references it, then drops the three crew-type columns with native `ALTER TABLE … DROP COLUMN`. | Existing group contacts become incident-owned snapshots; a type with no matching group has no destination, so its contact is discarded when the type columns are removed. Forward-only; restore a pre-migration backup to roll back. |
 | `AddResourceSiteStatusNote` | Adds nullable `resource_site_statuses.note` (VARCHAR(500)) and deletes rows with no `updated_by`, which the old equipment recompute wrote. | Operator statuses are kept. The deleted rows held only derived values that the previous release also ignored on read, so nothing is lost. `Down` drops the column only. |
 | `AddPersonnelOffDutyExpiry` | Adds nullable `personnel.off_duty_until` (DATETIME). | Additive only; existing technicians remain without a scheduled return. New end times are stored as UTC instants; the Worker returns due OFF_DUTY technicians to AVAILABLE and audits each change. |
+| `AddLlmCompletionCache` | Idempotently creates `llm_completion_cache` and its `expires_at_utc` index. | Additive only; the disposable cache starts empty and warms as complete responses are requested. |
 
 A test pins the fresh schema to the Alembic baseline plus exactly the changes in this table.
 

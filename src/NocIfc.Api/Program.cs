@@ -35,6 +35,7 @@ using NocIfc.Application.Features.Resources;
 using NocIfc.Application.Features.AIOps;
 using NocIfc.Application.Features.Logbook;
 using NocIfc.Application.Features.OperationalEmail;
+using NocIfc.Application.Intelligence.Preprocessing;
 using NocIfc.Domain.BackupRestore;
 using NocIfc.Infrastructure.BackupRestore;
 using NocIfc.Infrastructure.Email;
@@ -262,6 +263,7 @@ builder.Services.AddScoped<CustomReportCommands>();
 builder.Services.AddScoped<RegionalSitrepEmailCommands>();
 builder.Services.AddScoped<BriefBroadcastCommands>();
 builder.Services.AddScoped<ExecutiveWeatherBriefCommands>();
+builder.Services.AddSingleton<IIntelPreprocessor, IntelPreprocessor>();
 builder.Services.AddSingleton<CustomReportGenerationState>();
 builder.Services.AddSingleton(new NwsForecastConfiguration(
     builder.Configuration["nws_api_user_agent"] ?? "NOC-IFC/2.0 (https://test.weasts.net)",
@@ -289,12 +291,15 @@ builder.Services.AddSingleton(SmtpTlsOptions.Parse(builder.Configuration["SMTP_T
 builder.Services.AddScoped<SqliteEmailSender>();
 builder.Services.AddScoped<IEmailSender>(services => services.GetRequiredService<SqliteEmailSender>());
 builder.Services.AddScoped<IOperationalEmailSender>(services => services.GetRequiredService<SqliteEmailSender>());
+builder.Services.AddSingleton<ILlmTokenCounter>(TiktokenLlmTokenCounter.Shared);
+builder.Services.AddScoped<ILlmCompletionCache, SqliteLlmCompletionCache>();
 builder.Services.AddHttpClient<ProviderAwareLlmClient>(client => client.Timeout = TimeSpan.FromMinutes(5))
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<ILlmConnectionTester>(services =>
     services.GetRequiredService<ProviderAwareLlmClient>());
+builder.Services.AddScoped<CachedLlmChatCompletionClient>();
 builder.Services.AddScoped<ILlmChatCompletionClient>(services =>
-    services.GetRequiredService<ProviderAwareLlmClient>());
+    services.GetRequiredService<CachedLlmChatCompletionClient>());
 builder.Services.AddScoped<IRoleDirectory, SqliteRoleDirectory>();
 builder.Services.AddScoped<IRoleWriter, SqliteRoleDirectory>();
 builder.Services.AddScoped<RoleQueries>();

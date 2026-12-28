@@ -70,3 +70,18 @@ Updated the operator/API/schema and per-file references for separate company/typ
 | Whitespace | `git diff --check` passed. |
 
 Browser-based and two-client quickstart scenarios were not run.
+
+## Follow-up — LLM Pipeline Modernization (2026-12-28)
+
+Added model-aware offline tokenization and input budgeting, deterministic intelligence preprocessing and batch planning, untrusted-evidence boundaries across LLM workflows, fail-closed structured KEV audit validation, and a bounded SQLite completion cache. Updated the cross-cutting guide, workflow/schema/migration/operations references, and per-file source pages.
+
+| Check | Result |
+|---|---|
+| .NET tests | 890 passed: 723 application and 167 API tests, including the fresh/upgrade migration and cache tests. |
+| NuGet restore | Succeeded without the earlier `NU1903` warning after the Fiber Gateway explicitly references the centrally pinned `Microsoft.Bcl.Cryptography` version. |
+| Markdown links | 1,202 local Documentation targets checked; all exist. |
+| Source references | All 43 changed C# source files have a matching per-file or migration-folder reference. |
+| Frontend | A clean Node 22 Dockerfile builder passed; Vite reported the existing >500 kB chunk warning. The clean install reported five high-severity npm audit findings, which were not investigated or changed here. The host `npm run build` cannot use the installed Node 18 runtime (`node:util.styleText` is unavailable there). |
+| Whitespace | `git diff --check` passed; added untracked files were also checked for trailing whitespace. |
+
+No live LLM providers or production databases were used. Browser-based workflows were not run.

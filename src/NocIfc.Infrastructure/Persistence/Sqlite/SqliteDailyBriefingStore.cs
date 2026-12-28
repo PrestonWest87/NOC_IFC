@@ -43,10 +43,13 @@ public sealed class SqliteDailyBriefingStore(SqliteConnectionFactory connections
                 SELECT {SqliteThreatArticleStore.ArticleColumns}
                 FROM articles
                 WHERE published_date >= $start AND published_date < $end AND {SqliteArticleScoreSql.ScoredCritical}
+                  AND published_date <= $now
+                ORDER BY score DESC, published_date DESC, id DESC
                 LIMIT 15
                 """;
             command.Parameters.AddWithValue("$start", FormatDate(startUtc));
             command.Parameters.AddWithValue("$end", FormatDate(endUtc));
+            command.Parameters.AddWithValue("$now", FormatDate(nowUtc));
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
             {
@@ -62,10 +65,13 @@ public sealed class SqliteDailyBriefingStore(SqliteConnectionFactory connections
                        description, required_action, due_date
                 FROM cve_items
                 WHERE date_added >= $start AND date_added < $end
+                  AND date_added <= $now
+                ORDER BY date_added DESC, cve_id ASC
                 LIMIT 20
                 """;
             command.Parameters.AddWithValue("$start", FormatDate(startUtc));
             command.Parameters.AddWithValue("$end", FormatDate(endUtc));
+            command.Parameters.AddWithValue("$now", FormatDate(nowUtc));
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
             {
@@ -83,8 +89,18 @@ public sealed class SqliteDailyBriefingStore(SqliteConnectionFactory connections
                 SELECT severity, title, location
                 FROM regional_hazards
                 WHERE updated_at >= $start AND updated_at < $end AND status = 'active'
+                  AND updated_at <= $now
                   AND (expires_at IS NULL OR julianday(expires_at) > julianday($now))
                   AND (effective_at IS NULL OR julianday(effective_at) <= julianday($now))
+                ORDER BY CASE upper(coalesce(severity, ''))
+                           WHEN 'EXTREME' THEN 5
+                           WHEN 'SEVERE' THEN 4
+                           WHEN 'MODERATE' THEN 3
+                           WHEN 'MINOR' THEN 2
+                           ELSE 0
+                         END DESC,
+                         updated_at DESC,
+                         id ASC
                 LIMIT 15
                 """;
             command.Parameters.AddWithValue("$start", FormatDate(startUtc));
@@ -103,11 +119,14 @@ public sealed class SqliteDailyBriefingStore(SqliteConnectionFactory connections
             command.CommandText = """
                 SELECT provider, service, title
                 FROM cloud_outages
-                WHERE updated_at >= $start AND updated_at < $end AND is_maintenance = 0
+                WHERE updated_at >= $start AND updated_at < $end
+                  AND updated_at <= $now AND is_maintenance = 0
+                ORDER BY updated_at DESC, id ASC
                 LIMIT 15
                 """;
             command.Parameters.AddWithValue("$start", FormatDate(startUtc));
             command.Parameters.AddWithValue("$end", FormatDate(endUtc));
+            command.Parameters.AddWithValue("$now", FormatDate(nowUtc));
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
             {

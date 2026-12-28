@@ -39,6 +39,7 @@ EF Core migrations are the only schema history on `dev`; Alembic and its Python 
 | `*_AddCrewTypeLeadContacts.cs` | Historical migration that added nullable `lead_name`, `phone`, and `email` columns to crew-type configuration. The subsequent migration moves any saved values onto matching incident groups. |
 | `*_MoveCrewTypeContactsToIncidentGroups.cs` | Adds nullable contact columns to incident groups, copies the crew type's saved contact to every existing group referencing it, then drops the old type columns using native `ALTER TABLE … DROP COLUMN`. Contacts on unused crew types have no matching group and are discarded. Forward-only because groups can diverge after the copy; restore a pre-migration backup to roll back. |
 | `*_AddBrandingSettings.cs` | Adds nullable `system_config.branding_settings_json` (TEXT) for application-shell and printable-report branding. Bounded PNG/JPEG/WebP/SVG data URLs hold the dark-/light-background logos and favicon; the migration itself does not transform existing settings. |
+| `*_AddLlmCompletionCache.cs` | Idempotently creates the short-lived `llm_completion_cache` table and expiry index using raw SQLite DDL. It contains no seeded records; the cache warms from successful inference. |
 | `*.Designer.cs`, `NocIfcDbContextModelSnapshot.cs` | EF-generated model snapshots used to compute the next migration. |
 | `alembic_20261125_0025.schema` | Embedded normalized snapshot of the Alembic schema; see [`SchemaSnapshot`](../SchemaSnapshot.md). |
 

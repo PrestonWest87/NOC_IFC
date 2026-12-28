@@ -164,6 +164,34 @@ public sealed class RbacAuthorizationTests
     }
 
     [Fact]
+    public async Task SelectedForecastBriefRequiresExecutiveTabAndReportGeneration()
+    {
+        var route = Routes().Single(route =>
+            route.Method.DeclaringType == typeof(LlmController)
+            && route.Method.Name == nameof(LlmController.ForecastDayBrief));
+
+        Assert.Equal("tab.regional-grid.executive", Permission(await AuthorizeAsync(
+            User(["page.regional-grid", "reports.generate"]), route.Filters)));
+        Assert.Equal("reports.generate", Permission(await AuthorizeAsync(
+            User(["page.regional-grid", "tab.regional-grid.executive"]), route.Filters)));
+        Assert.Null(await AuthorizeAsync(
+            User(["page.regional-grid", "tab.regional-grid.executive", "reports.generate"]), route.Filters));
+    }
+
+    [Fact]
+    public async Task SelectedForecastSitrepUsesRegionalGridEmailPermission()
+    {
+        var route = Routes().Single(route =>
+            route.Method.DeclaringType == typeof(EmailController)
+            && route.Method.Name == nameof(EmailController.SendForecastSitrep));
+
+        Assert.Equal("email.send", Permission(await AuthorizeAsync(
+            User(["page.regional-grid"]), route.Filters)));
+        Assert.Null(await AuthorizeAsync(
+            User(["page.regional-grid", "email.send"]), route.Filters));
+    }
+
+    [Fact]
     public async Task DispatchDecisionIsTheSameOverHttpAndTheLiveBoardConnection()
     {
         var command = AiopsWebSocketHub.RequiredCommandAction("RCA_UPDATE")!;

@@ -13,6 +13,7 @@ This documentation describes the C# runtime on `dev`. The active application is 
 | Understand tables and SQLite upgrades | [Database Schema](DATABASE_SCHEMA.md), [Migration Compatibility](MIGRATION_COMPATIBILITY.md) |
 | Follow data and action flows | [Data Flows](DATA_FLOWS.md), [Trigger and Action Flows](TRIGGER_ACTION_FLOWS.md) |
 | Review scheduled work and escalation | [Scheduler](SCHEDULER.md), [Escalation](ESCALATION.md) |
+| Understand model budgeting, preprocessing, untrusted evidence, and cache behavior | [LLM Pipeline](LLM_PIPELINE.md) |
 | Operate the SolarWinds gateway | [Webhook](WEBHOOK.md) |
 | Back up, restore, and troubleshoot | [Maintenance](MAINTENANCE.md), [Troubleshooting](TROUBLESHOOTING.md) |
 | Find per-file source documentation | [Code Reference](CODE_REFERENCE.md), [`src/`](src/README.md), [`web/src/`](web/README.md) |

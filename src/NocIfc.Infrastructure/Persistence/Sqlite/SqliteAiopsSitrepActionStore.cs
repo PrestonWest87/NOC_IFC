@@ -22,11 +22,13 @@ public sealed class SqliteAiopsSitrepActionStore(SqliteConnectionFactory connect
             command.CommandText = $"""
                 SELECT title
                 FROM articles
-                WHERE published_date >= $since AND {SqliteArticleScoreSql.ScoredHighOrCritical}
-                ORDER BY score DESC
+                WHERE published_date >= $since AND published_date <= $now
+                  AND {SqliteArticleScoreSql.ScoredHighOrCritical}
+                ORDER BY score DESC, published_date DESC, id DESC
                 LIMIT 15
                 """;
             command.Parameters.AddWithValue("$since", FormatDate(sinceUtc));
+            command.Parameters.AddWithValue("$now", FormatDate(nowUtc));
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
             {
@@ -40,7 +42,7 @@ public sealed class SqliteAiopsSitrepActionStore(SqliteConnectionFactory connect
             command.CommandText = """
                 SELECT severity, title, location, description
                 FROM regional_hazards
-                WHERE updated_at >= $since AND status = 'active'
+                WHERE updated_at >= $since AND updated_at <= $now AND status = 'active'
                   AND (expires_at IS NULL OR julianday(expires_at) > julianday($now))
                   AND (effective_at IS NULL OR julianday(effective_at) <= julianday($now))
                 ORDER BY id
@@ -62,11 +64,12 @@ public sealed class SqliteAiopsSitrepActionStore(SqliteConnectionFactory connect
             command.CommandText = """
                 SELECT provider, service, title
                 FROM cloud_outages
-                WHERE updated_at >= $since AND is_maintenance = 0
+                WHERE updated_at >= $since AND updated_at <= $now AND is_maintenance = 0
                 ORDER BY id
                 LIMIT 15
                 """;
             command.Parameters.AddWithValue("$since", FormatDate(sinceUtc));
+            command.Parameters.AddWithValue("$now", FormatDate(nowUtc));
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
             {

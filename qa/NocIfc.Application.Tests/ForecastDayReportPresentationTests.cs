@@ -58,7 +58,7 @@ public sealed class ForecastDayReportPresentationTests
         await command.GenerateForecastDayAsync("2026-07-12", report.RootElement, CancellationToken.None);
 
         var prompt = Assert.IsType<string>(llm.Messages![1].Content);
-        Assert.Contains("entire reporting scope", prompt);
+        Assert.Contains("Aggregate metrics are filtered to these types.", prompt);
         Assert.Contains("SCADA", prompt);
         Assert.Contains("# Weather Outlook — 2026-07-12", prompt);
         Assert.Contains("## Site-Type Assessment", prompt);

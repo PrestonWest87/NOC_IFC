@@ -9,6 +9,7 @@ using NocIfc.Application.Abstractions.Elastic;
 using NocIfc.Application.Abstractions.Email;
 using NocIfc.Application.Abstractions.Identity;
 using NocIfc.Application.Abstractions.Llm;
+using NocIfc.Application.Intelligence.Preprocessing;
 using NocIfc.Application.Abstractions.OperationalEmail;
 using NocIfc.Application.Abstractions.Regional;
 using NocIfc.Application.Abstractions.Reporting;
@@ -167,14 +168,19 @@ builder.Services.AddScoped<GlobalBriefGenerationCommands>();
 builder.Services.AddScoped<InternalBriefGenerationCommands>();
 builder.Services.AddScoped<IDailyBriefingStore, SqliteDailyBriefingStore>();
 builder.Services.AddScoped<DailyFusionCommands>();
+builder.Services.AddSingleton<IIntelPreprocessor, IntelPreprocessor>();
 builder.Services.AddScoped<ReportingBroadcastCommands>();
 builder.Services.AddScoped<BriefBroadcastCommands>();
 
 builder.Services.AddSingleton(new LlmEndpointPolicy(
     ReadBoolean(builder.Configuration["allow_private_llm_endpoints"], false, "ALLOW_PRIVATE_LLM_ENDPOINTS")));
+builder.Services.AddSingleton<ILlmTokenCounter>(TiktokenLlmTokenCounter.Shared);
+builder.Services.AddScoped<ILlmCompletionCache, SqliteLlmCompletionCache>();
 builder.Services.AddHttpClient<ProviderAwareLlmClient>(client => client.Timeout = TimeSpan.FromMinutes(5))
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
-builder.Services.AddScoped<ILlmChatCompletionClient>(services => services.GetRequiredService<ProviderAwareLlmClient>());
+builder.Services.AddScoped<CachedLlmChatCompletionClient>();
+builder.Services.AddScoped<ILlmChatCompletionClient>(services =>
+    services.GetRequiredService<CachedLlmChatCompletionClient>());
 
 builder.Services.AddHostedService<SchedulerWorker>();
 

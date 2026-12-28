@@ -4,6 +4,6 @@
 
 ## Purpose and behavior
 
-Provides the shared deterministic prompt-token estimate used by both application batch planning and provider request enforcement. It includes per-message overhead, estimates ASCII word fragments and punctuation, counts non-ASCII letters conservatively, and applies an additional 25% margin. This is a safe planning estimate, not a provider tokenizer or a guarantee of exact token use.
+Provides the shared deterministic prompt-token estimate used by provider request enforcement and callers that need a whole-message estimate. It delegates text/chat counting to [`ILlmTokenCounter`](ILlmTokenCounter.md), normally [`TiktokenLlmTokenCounter`](TiktokenLlmTokenCounter.md), and includes message framing. The offline BPE path applies an 8% margin; its legacy fallback applies 25%. This remains a safe estimate, not provider-reported usage or a guarantee of exact token use.
 
-Keep batching and final request checks on this same implementation so they do not plan against different estimates. The Global Brief uses it to pack map and reduction inputs within discovered stage budgets and fails explicitly when an individual input cannot fit; `ProviderAwareLlmClient` uses it before sending requests and when sizing output/context.
+Keep final request checks and caller-side estimates on the same token counter/model name so they do not plan against different encodings. `ProviderAwareLlmClient` uses this estimator before sending requests and when sizing output/context; the shared [`LlmBatchPlanner`](LlmBatchPlanner.md) also counts complete prompt wrappers and evidence units.

@@ -101,7 +101,7 @@ public sealed class ThreatHuntingCommands(
             settings,
             [
                 new LlmChatMessage("system", SiemSystemPrompt),
-                new LlmChatMessage("user", $"BEGIN_UNTRUSTED_SIEM_DATA\n{serialized}\nEND_UNTRUSTED_SIEM_DATA"),
+                new LlmChatMessage("user", UntrustedPromptData.Wrap("SIEM_DATA", serialized)),
             ],
             0.2,
             maxTokens,

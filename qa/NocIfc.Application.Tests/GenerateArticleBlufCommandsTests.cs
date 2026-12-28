@@ -25,8 +25,12 @@ public sealed class GenerateArticleBlufCommandsTests
         Assert.Equal("- **Core Event:** New activity.", result.Bluf);
         Assert.Equal(result.Bluf, store.SavedBluf);
         Assert.Equal("ollama_native", settings.RequestedProvider);
-        Assert.Contains("Title: Article 7\nContent: ", llm.Messages![1].Content);
-        Assert.Equal(3000, llm.Messages[1].Content.Length - "Title: Article 7\nContent: ".Length);
+        var articleEvidence = Assert.IsType<string>(llm.Messages![1].Content);
+        Assert.StartsWith("BEGIN_UNTRUSTED_ARTICLE\n", articleEvidence, StringComparison.Ordinal);
+        Assert.EndsWith("\nEND_UNTRUSTED_ARTICLE", articleEvidence, StringComparison.Ordinal);
+        var boundedArticle = articleEvidence["BEGIN_UNTRUSTED_ARTICLE\n".Length..^"\nEND_UNTRUSTED_ARTICLE".Length];
+        Assert.Contains("Title: Article 7\nContent: ", boundedArticle, StringComparison.Ordinal);
+        Assert.Equal(3000, boundedArticle.Length - "Title: Article 7\nContent: ".Length);
         Assert.Equal(0.1, llm.Temperature);
         Assert.Equal(TimeSpan.FromSeconds(300), llm.Timeout);
     }

@@ -17,7 +17,8 @@ public sealed class ProviderAwareLlmClient(
     HttpClient httpClient,
     LlmEndpointPolicy policy,
     ILlmRequestAdmissionGate admissionGate,
-    ILogger<ProviderAwareLlmClient> logger)
+    ILogger<ProviderAwareLlmClient> logger,
+    ILlmTokenCounter? tokenCounter = null)
     : ILlmConnectionTester, ILlmChatCompletionClient
 {
     private const int MaxResponseBytes = 1_000_000;
@@ -712,7 +713,8 @@ public sealed class ProviderAwareLlmClient(
             IReadOnlyList<LlmChatMessage> requestMessages = messages;
             for (var continuation = 0; ; continuation++)
             {
-                var estimatedInputTokens = LlmPromptTokenEstimator.EstimatePromptTokens(requestMessages);
+                var estimatedInputTokens = LlmPromptTokenEstimator.EstimatePromptTokens(
+                    requestMessages, tokenCounter, settings.ModelName);
                 if (!TryResolveOutputBudget(
                         estimatedInputTokens, maxTokens, limits, out var requestMaxTokens, out var budgetError))
                 {

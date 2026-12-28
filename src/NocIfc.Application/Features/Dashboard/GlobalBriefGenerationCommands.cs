@@ -8,6 +8,7 @@ using NocIfc.Application.Abstractions.Threat;
 using NocIfc.Application.Features.Settings;
 using NocIfc.Application.Features.Reporting;
 using NocIfc.Application.Features.Threat;
+using NocIfc.Application.Intelligence.Preprocessing;
 using NocIfc.Domain.Dashboard;
 using NocIfc.Domain.Threat;
 
@@ -20,11 +21,14 @@ public sealed class GlobalBriefGenerationCommands(
     ThreatStatusQueries threatStatus,
     IOperationalDashboardStore dashboardStore,
     IAiSmtpSettingsStore aiSettings,
-    ILlmChatCompletionClient llm)
+    ILlmChatCompletionClient llm,
+    ILlmTokenCounter? tokenCounter = null,
+    IIntelPreprocessor? intelPreprocessor = null)
 {
     private const int CrimeLookbackHours = 24;
     private const double CrimeRadiusMiles = 10.0;
     private const int MaxCrimeRecords = 50;
+    private const int MaxPreprocessingTokens = 256_000;
     private const int MaxArticleExcerptCharacters = 700;
     private static readonly Regex GlobalEvidenceSignal = new(
         @"\b(CVE-\d{4}-\d+|zero[- ]day|vulnerab\w*|exploit\w*|ransomware|malware|phish\w*|breach\w*|attack\w*|campaign\w*|threat actor|APT\d+|power|grid|pipeline|electric|utility|oil|gas|ICS|SCADA|OT\b|cloud|outage|geopolitic\w*|sanction\w*|military|government|election|terror\w*|fire|flood|tornado|storm|earthquake|warning|advisory|patch\w*|guidance|mitigat\w*|remediat\w*|response|disruption|service status)\b",
@@ -32,6 +36,9 @@ public sealed class GlobalBriefGenerationCommands(
     private const int MaxTokenBatchItems = 64;
     private const int MaxReductionBatchInputTokens = 40_960;
     private const int MaxTokenBatchSplitDepth = 8;
+    private readonly ILlmTokenCounter _tokenCounter = tokenCounter ?? TiktokenLlmTokenCounter.Shared;
+    private readonly LlmBatchPlanner _batchPlanner = new(tokenCounter);
+    private readonly IIntelPreprocessor _intelPreprocessor = intelPreprocessor ?? new IntelPreprocessor();
     private static readonly string[] RequiredReportSections =
     [
         "# Global Threat Brief",
@@ -91,6 +98,14 @@ public sealed class GlobalBriefGenerationCommands(
 
         Report("filtering", "Preparing bounded source records for evidence-only processing...", 1);
 
+        var crimeRecordLabel = returnedCrimes.Count == 1 ? "record" : "records";
+
+        if (articles.Count == 0 && cves.Count == 0 && outages.Length == 0
+            && hazards.Length == 0 && crimes.Length == 0)
+        {
+            return await SaveBriefAsync(NoDataBrief(), reportProgress, cancellationToken);
+        }
+
         var preferredContextWindow = Math.Clamp(config.LlmContextWindow ?? 128_000, 4096, 1_000_000);
         var settings = await GetLlmSettingsAsync(config, cancellationToken);
         var mapSettings = settings.Provider == "vllm"
@@ -107,23 +122,56 @@ public sealed class GlobalBriefGenerationCommands(
             MaxReductionBatchInputTokens);
         var maxReportTokens = modelLimits.ClampOutputBudget(Math.Max(1, Math.Min(maxInputBudget / 4, 6144)));
         var reportInputBudget = modelLimits.ClampInputBudget(preferredContextWindow, maxReportTokens);
-        var cyberPayload = articles.Select(article => FormatArticle(article, mapInputBudget))
-            .Concat(cves.Select(FormatKev))
-            .Concat(outages.Select(FormatCloudOutage))
-            .ToArray();
 
-        var crimeRecordLabel = returnedCrimes.Count == 1 ? "record" : "records";
-        var crimePayload = crimes.Select(FormatCrime).ToList();
-        if (crimePayload.Count > 0)
+        var sourceItems = BuildPreprocessingItems(articles, cves, outages, hazards, crimes);
+        var preprocessing = _intelPreprocessor.Preprocess(
+            sourceItems,
+            new IntelPreprocessorOptions
+            {
+                Query = "global geopolitical cyber threat actor vulnerability exploited CISA KEV CVE cloud outage IT OT ICS SCADA critical infrastructure energy electric power grid utility oil gas Arkansas weather hazard perimeter crime",
+                MaxOutputTokens = (int)Math.Min(MaxPreprocessingTokens, (long)mapInputBudget * 8),
+                MaxItemTokens = Math.Clamp(mapInputBudget / 32, 96, 256),
+                MaxSelectedItems = sourceItems.Count,
+                TokenCounter = text => _tokenCounter.CountTextTokens(text, mapSettings.ModelName),
+            });
+        if (preprocessing.Items.Count == 0)
         {
-            crimePayload.Insert(0,
-                $"CRIME QUERY: {returnedCrimes.Count} {crimeRecordLabel} returned for the last {CrimeLookbackHours} hours within {CrimeRadiusMiles:0.#} stored miles; the {crimes.Length} most recent records follow.");
+            return Fail("Intelligence preprocessing selected no evidence within the available model budget.");
         }
-        var physicalPayload = hazards.Select(FormatHazard)
-            .Concat(crimePayload)
-            .ToArray();
 
-        var cyberCoverageNote = $"QUERY SCOPE (loaded-record counts, not real-world totals): up to 500 latest RSS/OSINT article records from the preceding 24 hours, regardless of app-assigned score/status ({articles.Count} loaded); up to 300 stored CISA KEV entries ({cves.Count} loaded); non-maintenance cloud-status items updated in the preceding day, capped at 30 ({outages.Length} loaded).";
+        var cyberPayload = preprocessing.Items
+            .Where(item => HasAnyDomain(item, "cyber", "kev", "cloud"))
+            .Select(FormatPreprocessedIntel)
+            .ToArray();
+        var physicalPayload = preprocessing.Items
+            .Where(item => HasAnyDomain(item, "physical", "hazard", "crime"))
+            .Select(FormatPreprocessedIntel)
+            .ToArray();
+        if (crimes.Length > 0)
+        {
+            physicalPayload =
+            [
+                UntrustedPromptData.Wrap(
+                    "QUERY_SCOPE",
+                    $"CRIME QUERY: {returnedCrimes.Count} {crimeRecordLabel} returned for the last {CrimeLookbackHours} hours within {CrimeRadiusMiles:0.#} stored miles; the {crimes.Length} most recent records follow."),
+                .. physicalPayload,
+            ];
+        }
+        var preprocessingScope = $"DETERMINISTIC PREPROCESSING SCOPE: {preprocessing.InputCount} source records; "
+            + $"{preprocessing.DeduplicatedCount} after cross-domain deduplication; {preprocessing.SelectedCount} selected; "
+            + $"{preprocessing.DroppedCount} lower-ranked records omitted. Omitted records are unknown, not clear.";
+        var cyberInputCount = sourceItems.Count(item => HasAnyDomain(item, "cyber", "kev", "cloud"));
+        var physicalInputCount = sourceItems.Count(item => HasAnyDomain(item, "physical", "hazard", "crime"));
+        if (cyberInputCount > 0 && cyberPayload.Length == 0)
+        {
+            return Fail("Intelligence preprocessing omitted all available cyber-domain evidence; no clear determination was made.");
+        }
+        if (physicalInputCount > 0 && physicalPayload.Length == 0)
+        {
+            return Fail("Intelligence preprocessing omitted all available physical-domain evidence; no clear determination was made.");
+        }
+
+        var cyberCoverageNote = $"QUERY SCOPE (loaded-record counts, not real-world totals): up to 500 latest RSS/OSINT article records from the preceding 24 hours, regardless of app-assigned score/status ({articles.Count} loaded); up to 300 stored CISA KEV entries ({cves.Count} loaded); non-maintenance cloud-status items updated in the preceding day, capped at 30 ({outages.Length} loaded).\n{preprocessingScope}";
         var cyberDigest = $"{cyberCoverageNote}\nNo matching cyber, geopolitical, IT/cloud, or critical-infrastructure records were supplied in the loaded inputs; this does not establish that no activity occurred.";
         if (cyberPayload.Length > 0)
         {
@@ -148,7 +196,7 @@ public sealed class GlobalBriefGenerationCommands(
             Report("cyber_map", "No matching cyber, geopolitical, IT/cloud, or sector inputs were available.", 60);
         }
 
-        var physicalCoverageNote = $"QUERY SCOPE (loaded-record counts, not real-world totals): crime query matched {returnedCrimes.Count} {crimeRecordLabel} in the last {CrimeLookbackHours} hours within {CrimeRadiusMiles:0.#} stored miles; up to {MaxCrimeRecords} newest records are included. The active-hazard query loaded {loadedHazards.Count} rows (maximum 100), of which {hazards.Length} matched Arkansas/border coverage.";
+        var physicalCoverageNote = $"QUERY SCOPE (loaded-record counts, not real-world totals): crime query matched {returnedCrimes.Count} {crimeRecordLabel} in the last {CrimeLookbackHours} hours within {CrimeRadiusMiles:0.#} stored miles; up to {MaxCrimeRecords} newest records are included. The active-hazard query loaded {loadedHazards.Count} rows (maximum 100), of which {hazards.Length} matched Arkansas/border coverage.\n{preprocessingScope}";
         var physicalDigest = $"{physicalCoverageNote}\nNo matching crime or regional hazard record was supplied for the brief; this does not establish that no event occurred.";
         if (physicalPayload.Length > 0)
         {
@@ -171,11 +219,6 @@ public sealed class GlobalBriefGenerationCommands(
         else
         {
             Report("phys_map", "No matching physical-crime or regional-weather records were available.", 96);
-        }
-
-        if (cyberPayload.Length == 0 && physicalPayload.Length == 0)
-        {
-            return await SaveBriefAsync(NoDataBrief(), reportProgress, cancellationToken);
         }
 
         Report("synthesizing", "Writing the executive global threat report...", 98);
@@ -238,7 +281,7 @@ public sealed class GlobalBriefGenerationCommands(
         Action<BriefGenerationProgress> reportProgress,
         CancellationToken cancellationToken)
     {
-        var plan = BuildTokenBatches(items, mapPrompt, maxInputTokens);
+        var plan = BuildTokenBatches(items, mapPrompt, maxInputTokens, modelName: settings.ModelName);
         if (plan.Error is not null)
         {
             return new MapResult([], plan.Error);
@@ -255,13 +298,12 @@ public sealed class GlobalBriefGenerationCommands(
         {
             var batch = batches[index];
             var batchNumber = index + 1;
-            var batchEnd = batch.StartIndex + batch.Items.Count;
             var progressPercent = progressStart
                 + (int)(processedItems / (double)Math.Max(1, items.Count) * progressSpan);
             var stageLabel = stage == "cyber_map" ? "Intelligence" : "Physical intelligence";
             reportProgress(new BriefGenerationProgress(
                 stage,
-                $"{stageLabel} map batch {batchNumber}/{batches.Count} (items {batch.StartIndex + 1}-{batchEnd}/{items.Count}; estimated prompt {batch.EstimatedInputTokens:N0}/{maxInputTokens:N0} tokens)",
+                $"{stageLabel} map batch {batchNumber}/{batches.Count} ({batch.Items.Count} records; estimated prompt {batch.EstimatedInputTokens:N0}/{maxInputTokens:N0} tokens)",
                 items.Count,
                 processedItems,
                 Math.Min(98, progressPercent),
@@ -291,12 +333,14 @@ public sealed class GlobalBriefGenerationCommands(
                         batch.Items.Take(splitIndex).ToArray(),
                         batch.StartIndex,
                         batch.SplitDepth + 1,
-                        mapPrompt);
+                        mapPrompt,
+                        modelName: settings.ModelName);
                     var right = CreateTokenBatch(
                         batch.Items.Skip(splitIndex).ToArray(),
                         batch.StartIndex + splitIndex,
                         batch.SplitDepth + 1,
-                        mapPrompt);
+                        mapPrompt,
+                        modelName: settings.ModelName);
                     batches.RemoveAt(index);
                     batches.Insert(index, right);
                     batches.Insert(index, left);
@@ -326,7 +370,7 @@ public sealed class GlobalBriefGenerationCommands(
 
                 return new MapResult(
                     [],
-                    $"Batch {batchNumber}/{batches.Count} (items {batch.StartIndex + 1}-{batchEnd}/{items.Count}; estimated prompt {batch.EstimatedInputTokens:N0}/{maxInputTokens:N0} tokens) failed after {timer.Elapsed.TotalSeconds:0.0}s: {detail}");
+                    $"Batch {batchNumber}/{batches.Count} ({batch.Items.Count} records; estimated prompt {batch.EstimatedInputTokens:N0}/{maxInputTokens:N0} tokens) failed after {timer.Elapsed.TotalSeconds:0.0}s: {detail}");
             }
 
             outputs.Add(response.Content.Trim());
@@ -384,13 +428,32 @@ public sealed class GlobalBriefGenerationCommands(
     {
         if (mapOutputs.Count == 0) return "[WARN] No mapped evidence was available to consolidate.";
 
-        var current = mapOutputs.ToArray();
+        var current = mapOutputs
+            .Select(output => UntrustedPromptData.Wrap("MAP_OUTPUT", output))
+            .ToArray();
         var round = 0;
         var stageTimer = Stopwatch.StartNew();
         while (current.Length > 1)
         {
             round++;
-            var plan = BuildTokenBatches(current, systemPrompt, maxInputTokens, "\n\n");
+            if (current.Length > 1
+                && _batchPlanner.ShouldSkipReduce(
+                    current,
+                    systemPrompt,
+                    "",
+                    new LlmBudgetProfile(
+                        maxInputTokens,
+                        maxInputTokens,
+                        ReservedOutputTokens: 0,
+                        ContextRotSoftCapTokens: maxInputTokens,
+                        ContextSafetyReserveTokens: 0),
+                    settings.ModelName))
+            {
+                return string.Join("\n\n", current);
+            }
+
+            var plan = BuildTokenBatches(
+                current, systemPrompt, maxInputTokens, "\n\n", settings.ModelName);
             if (plan.Error is not null)
             {
                 return $"[WARN] Global threat evidence reduction failed before round {round}: {plan.Error}";
@@ -409,7 +472,6 @@ public sealed class GlobalBriefGenerationCommands(
             {
                 var batch = batches[index];
                 var batchNumber = index + 1;
-                var batchEnd = batch.StartIndex + batch.Items.Count;
                 var userContent = string.Join("\n\n", batch.Items);
                 var timer = Stopwatch.StartNew();
                 var response = await CompleteReductionAsync(
@@ -427,13 +489,15 @@ public sealed class GlobalBriefGenerationCommands(
                             batch.StartIndex,
                             batch.SplitDepth + 1,
                             systemPrompt,
-                            "\n\n");
+                            "\n\n",
+                            settings.ModelName);
                         var right = CreateTokenBatch(
                             batch.Items.Skip(splitIndex).ToArray(),
                             batch.StartIndex + splitIndex,
                             batch.SplitDepth + 1,
                             systemPrompt,
-                            "\n\n");
+                            "\n\n",
+                            settings.ModelName);
                         batches.RemoveAt(index);
                         batches.Insert(index, right);
                         batches.Insert(index, left);
@@ -450,7 +514,7 @@ public sealed class GlobalBriefGenerationCommands(
 
                     var detail = response?.Trim() ?? "";
                     if (detail.StartsWith("[WARN]", StringComparison.Ordinal)) detail = detail[6..].Trim();
-                    return $"[WARN] Global threat evidence reduction failed in round {round}, batch {batchNumber}/{batches.Count} (map summaries {batch.StartIndex + 1}-{batchEnd}/{current.Length}; estimated prompt {batch.EstimatedInputTokens:N0}/{maxInputTokens:N0} tokens) after {timer.Elapsed.TotalSeconds:0.0}s: {Truncate(detail, 400)}";
+                    return $"[WARN] Global threat evidence reduction failed in round {round}, batch {batchNumber}/{batches.Count} ({batch.Items.Count} map summaries; estimated prompt {batch.EstimatedInputTokens:N0}/{maxInputTokens:N0} tokens) after {timer.Elapsed.TotalSeconds:0.0}s: {Truncate(detail, 400)}";
                 }
 
                 reduced.Add(response.Trim());
@@ -491,14 +555,15 @@ public sealed class GlobalBriefGenerationCommands(
     {
         var evidenceContext = $"""
             ## Geopolitical, cyber, IT/cloud, and critical-infrastructure sector evidence digest
-            {cyberDigest}
+            {UntrustedPromptData.Wrap("CYBER_DIGEST", cyberDigest)}
 
             ## Physical crime and regional weather evidence digest
-            {physicalDigest}
+            {UntrustedPromptData.Wrap("PHYSICAL_DIGEST", physicalDigest)}
             """;
         IReadOnlyList<LlmChatMessage> messages =
         [new LlmChatMessage("system", GlobalReportPrompt), new LlmChatMessage("user", evidenceContext)];
-        var estimatedInputTokens = LlmPromptTokenEstimator.EstimatePromptTokens(messages);
+        var estimatedInputTokens = LlmPromptTokenEstimator.EstimatePromptTokens(
+            messages, _tokenCounter, settings.ModelName);
         if (estimatedInputTokens > maxInputTokens)
         {
             return $"[WARN] The complete evidence digest is estimated at {estimatedInputTokens:N0} tokens, above the {maxInputTokens:N0}-token synthesis input budget. Evidence was not truncated; no report was generated.";
@@ -563,94 +628,111 @@ public sealed class GlobalBriefGenerationCommands(
 
     private sealed record MapResult(IReadOnlyList<string> Outputs, string? Error);
 
-    private static TokenBatchPlan BuildTokenBatches(
+    private TokenBatchPlan BuildTokenBatches(
         IReadOnlyList<string> items,
         string systemPrompt,
         int maxInputTokens,
-        string itemSeparator = "\n")
+        string itemSeparator = "\n",
+        string? modelName = null)
     {
         if (maxInputTokens < 1)
         {
             return new TokenBatchPlan([], "The model has no available input-token budget.");
         }
 
-        var batches = new List<TokenBatch>();
-        var currentItems = new List<string>();
-        var currentText = "";
-        var currentStart = 0;
-        var currentEstimate = 0;
-
-        for (var itemIndex = 0; itemIndex < items.Count; itemIndex++)
+        var units = items
+            .Select((item, index) => new PlannableUnit<int>(
+                index.ToString("D8", CultureInfo.InvariantCulture),
+                index,
+                item,
+                _tokenCounter.CountTextTokens($"{itemSeparator}{item}", modelName),
+                CalculateEvidenceSalience(item),
+                "global-intel"))
+            .ToArray();
+        try
         {
-            if (currentItems.Count >= MaxTokenBatchItems)
-            {
-                batches.Add(new TokenBatch(currentItems.ToArray(), currentStart, currentEstimate));
-                currentItems.Clear();
-                currentText = "";
-                currentStart = itemIndex;
-                currentEstimate = 0;
-            }
-
-            var candidateText = currentItems.Count == 0
-                ? items[itemIndex]
-                : $"{currentText}{itemSeparator}{items[itemIndex]}";
-            var candidateEstimate = EstimateBatchPromptTokens(systemPrompt, candidateText);
-            if (candidateEstimate <= maxInputTokens)
-            {
-                if (currentItems.Count == 0) currentStart = itemIndex;
-                currentItems.Add(items[itemIndex]);
-                currentText = candidateText;
-                currentEstimate = candidateEstimate;
-                continue;
-            }
-
-            if (currentItems.Count > 0)
-            {
-                batches.Add(new TokenBatch(currentItems.ToArray(), currentStart, currentEstimate));
-                currentItems.Clear();
-                currentText = "";
-                currentStart = itemIndex;
-            }
-
-            var singleItemEstimate = EstimateBatchPromptTokens(systemPrompt, items[itemIndex]);
-            if (singleItemEstimate > maxInputTokens)
-            {
-                return new TokenBatchPlan(
-                    [],
-                    $"Input record {itemIndex + 1} is estimated at {singleItemEstimate:N0} tokens, above the {maxInputTokens:N0}-token input budget.");
-            }
-
-            currentItems.Add(items[itemIndex]);
-            currentText = items[itemIndex];
-            currentEstimate = singleItemEstimate;
+            var plan = _batchPlanner.Plan(
+                units,
+                systemPrompt,
+                wrapperText: null,
+                new LlmBudgetProfile(
+                    maxInputTokens,
+                    maxInputTokens,
+                    ReservedOutputTokens: 0,
+                    ContextRotSoftCapTokens: 32_000,
+                    ContextSafetyReserveTokens: 0),
+                modelName,
+                MaxTokenBatchItems);
+            var batches = plan.Batches
+                .Select(batch =>
+                {
+                    var indexes = batch.Select(unit => unit.Payload).ToArray();
+                    var batchItems = indexes.Select(index => items[index]).ToArray();
+                    var estimatedTokens = EstimateBatchPromptTokens(
+                        systemPrompt,
+                        string.Join(itemSeparator, batchItems),
+                        modelName);
+                    return new TokenBatch(
+                        batchItems,
+                        indexes.Min(),
+                        estimatedTokens);
+                })
+                .ToArray();
+            return new TokenBatchPlan(batches, null);
         }
-
-        if (currentItems.Count > 0)
+        catch (LlmUnitTooLargeException exception)
         {
-            batches.Add(new TokenBatch(currentItems.ToArray(), currentStart, currentEstimate));
+            var recordNumber = int.TryParse(
+                exception.UnitId,
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out var parsedIndex)
+                ? parsedIndex + 1
+                : 0;
+            return new TokenBatchPlan(
+                [],
+                $"Input record {recordNumber} is estimated at {exception.TokenCount:N0} tokens, above the {exception.MaximumTokens:N0}-token input budget.");
         }
-
-        return new TokenBatchPlan(batches, null);
+        catch (InvalidOperationException exception)
+        {
+            return new TokenBatchPlan([], exception.Message);
+        }
     }
 
-    private static TokenBatch CreateTokenBatch(
+    private TokenBatch CreateTokenBatch(
         IReadOnlyList<string> items,
         int startIndex,
         int splitDepth,
         string systemPrompt,
-        string itemSeparator = "\n") =>
+        string itemSeparator = "\n",
+        string? modelName = null) =>
         new(
             items,
             startIndex,
-            EstimateBatchPromptTokens(systemPrompt, string.Join(itemSeparator, items)),
+            EstimateBatchPromptTokens(systemPrompt, string.Join(itemSeparator, items), modelName),
             splitDepth);
 
-    private static int EstimateBatchPromptTokens(string systemPrompt, string userContent) =>
+    private int EstimateBatchPromptTokens(string systemPrompt, string userContent, string? modelName) =>
         LlmPromptTokenEstimator.EstimatePromptTokens(
         [
             new LlmChatMessage("system", systemPrompt),
             new LlmChatMessage("user", userContent),
-        ]);
+        ],
+        _tokenCounter,
+        modelName);
+
+    private static double CalculateEvidenceSalience(string item)
+    {
+        var signalCount = GlobalEvidenceSignal.Matches(item).Count;
+        var distinctSignals = item.Contains("CVE-", StringComparison.OrdinalIgnoreCase) ? 2 : 0;
+        var operationalSignal = Regex.IsMatch(
+            item,
+            @"\b(critical|extreme|severe|active|exploited|ransomware|outage|warning)\b",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+            ? 1
+            : 0;
+        return signalCount + distinctSignals + operationalSignal;
+    }
 
     private static bool ShouldSplitFailedMapBatch(LlmChatCompletionResult response) =>
         IsOutputTokenLimitFinishReason(response.FinishReason)
@@ -784,14 +866,318 @@ public sealed class GlobalBriefGenerationCommands(
     private static bool HasRequiredReportSections(string report) =>
         RequiredReportSections.All(section => report.Contains(section, StringComparison.OrdinalIgnoreCase));
 
+    private static IReadOnlyCollection<RawIntelItem> BuildPreprocessingItems(
+        IReadOnlyList<ThreatArticle> articles,
+        IReadOnlyList<CisaKevEntry> cves,
+        IReadOnlyList<CloudOutageEntry> outages,
+        IReadOnlyList<DashboardRegionalHazard> hazards,
+        IReadOnlyList<CrimeIncidentEntry> crimes)
+    {
+        var items = new List<RawIntelItem>(
+            articles.Count + cves.Count + outages.Count + hazards.Count + crimes.Count);
+
+        foreach (var article in articles)
+        {
+            var category = article.Category ?? "";
+            var isPhysical = category.Contains("Physical Security", StringComparison.OrdinalIgnoreCase)
+                || category.Contains("Severe Weather", StringComparison.OrdinalIgnoreCase);
+            var isHazard = category.Contains("Severe Weather", StringComparison.OrdinalIgnoreCase)
+                || category.Contains("Hazard", StringComparison.OrdinalIgnoreCase);
+            items.Add(new RawIntelItem
+            {
+                Id = $"article:{article.Id.ToString(CultureInfo.InvariantCulture)}",
+                SourceId = article.Source ?? "RSS/OSINT",
+                SourceName = article.Source ?? "RSS/OSINT",
+                Domain = isPhysical ? "physical" : "cyber",
+                Title = article.Title ?? "",
+                Summary = article.Summary ?? "",
+                Content = article.FullContent ?? article.Summary ?? "",
+                Url = article.Link,
+                PublishedAt = ToUtcOffset(article.PublishedDate),
+                Tags = (article.KeywordsFound ?? [])
+                    .Append(category)
+                    .Where(tag => !string.IsNullOrWhiteSpace(tag))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray(),
+                Metadata = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["category"] = category,
+                    ["publisher"] = article.Source ?? "",
+                },
+                IsHazard = isHazard,
+                RelevanceScore = article.Score is { } score ? Math.Clamp(score / 100d, 0d, 1d) : null,
+            });
+        }
+
+        foreach (var cve in cves)
+        {
+            items.Add(new RawIntelItem
+            {
+                Id = $"kev:{cve.Id.ToString(CultureInfo.InvariantCulture)}",
+                SourceId = $"cisa-kev:{cve.Id.ToString(CultureInfo.InvariantCulture)}",
+                SourceName = "CISA KEV",
+                Domain = "kev",
+                Title = cve.CveId ?? cve.VulnerabilityName ?? "Known exploited vulnerability",
+                Summary = $"{cve.CveId} {cve.Vendor} {cve.Product} {cve.VulnerabilityName}",
+                Content = $"{cve.Description}\nRequired action: {cve.RequiredAction}",
+                PublishedAt = ToUtcOffset(cve.DateAdded),
+                Tags = ["CISA KEV", "Known Exploited Vulnerability"],
+                CveIds = string.IsNullOrWhiteSpace(cve.CveId) ? [] : [cve.CveId],
+                EntityTags = string.IsNullOrWhiteSpace(cve.CveId) ? [] : [$"CVE:{cve.CveId}"],
+                IsKnownExploitedVulnerability = true,
+                RelevanceScore = 1,
+                Metadata = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["vendor"] = cve.Vendor ?? "",
+                    ["product"] = cve.Product ?? "",
+                    ["vulnerability_name"] = cve.VulnerabilityName ?? "",
+                    ["date_added"] = SourceTime(cve.DateAdded),
+                    ["description"] = cve.Description ?? "",
+                    ["required_action"] = cve.RequiredAction ?? "",
+                    ["due_date"] = cve.DueDate ?? "",
+                },
+            });
+        }
+
+        foreach (var outage in outages)
+        {
+            var status = outage.IsResolved switch
+            {
+                true => "resolved",
+                false => "active",
+                null => "not stated",
+            };
+            items.Add(new RawIntelItem
+            {
+                Id = $"cloud:{outage.Id.ToString(CultureInfo.InvariantCulture)}",
+                SourceId = outage.ExternalId ?? $"cloud-status:{outage.Id.ToString(CultureInfo.InvariantCulture)}",
+                SourceName = outage.Provider ?? "Cloud status",
+                Domain = "cloud",
+                Title = outage.Title ?? $"{outage.Provider} {outage.Service}",
+                Summary = $"{outage.Provider} {outage.Service}; stored status: {status}; status code: {outage.StatusCode}",
+                Content = outage.Description ?? "",
+                Url = outage.Link,
+                PublishedAt = ToUtcOffset(outage.UpdatedAt),
+                Tags = ["cloud", outage.Provider ?? "", outage.Service ?? ""],
+                EntityTags = new[]
+                {
+                    string.IsNullOrWhiteSpace(outage.Provider) ? null : $"CLOUD:{outage.Provider}",
+                    string.IsNullOrWhiteSpace(outage.ExternalId) ? null : $"CLOUD-INCIDENT:{outage.ExternalId}",
+                }.OfType<string>().ToArray(),
+                Metadata = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["provider"] = outage.Provider ?? "",
+                    ["service"] = outage.Service ?? "",
+                    ["resolution_state"] = status,
+                    ["status_code"] = outage.StatusCode ?? "",
+                    ["updated_at"] = SourceTime(outage.UpdatedAt),
+                    ["title"] = outage.Title ?? "",
+                    ["description"] = outage.Description ?? "",
+                    ["external_id"] = outage.ExternalId ?? "",
+                },
+                IsCloudService = true,
+            });
+        }
+
+        foreach (var hazard in hazards)
+        {
+            var arkansasRegion = string.Equals(
+                hazard.CoverageScope, "arkansas", StringComparison.OrdinalIgnoreCase)
+                    ? "Arkansas"
+                    : hazard.CoverageScope ?? "";
+            items.Add(new RawIntelItem
+            {
+                Id = $"hazard:{hazard.Id.ToString(CultureInfo.InvariantCulture)}",
+                SourceId = hazard.HazardId ?? $"regional-hazard:{hazard.Id.ToString(CultureInfo.InvariantCulture)}",
+                SourceName = "Regional hazard feed",
+                Domain = "hazard",
+                Title = hazard.Title ?? hazard.HazardType ?? "Regional hazard",
+                Summary = $"{hazard.HazardType} {hazard.Severity} {hazard.Location}",
+                Content = hazard.Description ?? "",
+                Location = hazard.Location,
+                Region = arkansasRegion,
+                PublishedAt = ToUtcOffset(hazard.EffectiveAt ?? hazard.UpdatedAt),
+                Tags = [hazard.HazardType ?? "", hazard.Severity ?? "", hazard.CoverageScope ?? ""],
+                EntityTags = string.IsNullOrWhiteSpace(hazard.HazardId) ? [] : [$"HAZARD-ID:{hazard.HazardId}"],
+                IsHazard = true,
+                Metadata = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["event_type"] = hazard.HazardType ?? "",
+                    ["severity"] = hazard.Severity ?? "",
+                    ["headline"] = hazard.Title ?? "",
+                    ["area"] = hazard.Location ?? "",
+                    ["status"] = hazard.Status,
+                    ["record_updated"] = SourceTime(hazard.UpdatedAt),
+                    ["last_seen"] = SourceTime(hazard.LastSeenAt),
+                    ["sent"] = SourceTime(hazard.SentAt),
+                    ["effective"] = SourceTime(hazard.EffectiveAt),
+                    ["onset"] = SourceTime(hazard.OnsetAt),
+                    ["event_ending"] = SourceTime(hazard.EventEndingAt),
+                    ["expires"] = SourceTime(hazard.ExpiresAt),
+                    ["message_type"] = hazard.MessageType ?? "",
+                    ["references"] = hazard.ReferencesJson?.ToString() ?? "",
+                    ["description"] = hazard.Description ?? "",
+                    ["coverage_scope"] = hazard.CoverageScope ?? "",
+                    ["coverage_precision"] = hazard.CoveragePrecision ?? "",
+                },
+            });
+        }
+
+        foreach (var crime in crimes)
+        {
+            var distance = crime.DistanceMiles?.ToString("R", CultureInfo.InvariantCulture) ?? "not provided";
+            items.Add(new RawIntelItem
+            {
+                Id = $"crime:{crime.Id}",
+                SourceId = "perimeter-crime",
+                SourceName = "Perimeter crime records",
+                Domain = "crime",
+                Title = crime.RawTitle ?? crime.Category ?? "Crime incident",
+                Summary = $"{crime.Category}; distance from HQ: {distance} miles",
+                Content = $"Reported severity: {crime.Severity ?? "not provided"}",
+                PublishedAt = ToUtcOffset(crime.Timestamp),
+                Tags = ["perimeter crime", crime.Category ?? ""],
+                EntityTags = [$"CRIME-ID:{crime.Id}"],
+                Metadata = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["source_title"] = crime.RawTitle ?? "",
+                    ["source_category"] = crime.Category ?? "",
+                    ["reported_time"] = SourceTime(crime.Timestamp),
+                    ["distance_miles"] = distance,
+                    ["source_severity"] = crime.Severity ?? "",
+                },
+            });
+        }
+
+        return items;
+    }
+
+    private static DateTimeOffset? ToUtcOffset(DateTime? value) =>
+        value is { } timestamp
+            ? new DateTimeOffset(DateTime.SpecifyKind(timestamp, DateTimeKind.Utc))
+            : null;
+
+    private static bool HasAnyDomain(PreprocessedIntelItem item, params string[] domains) =>
+        item.Domains
+            .Append(item.Domain)
+            .Any(domain => domains.Contains(domain, StringComparer.OrdinalIgnoreCase));
+
+    private static bool HasAnyDomain(RawIntelItem item, params string[] domains) =>
+        domains.Contains(item.Domain, StringComparer.OrdinalIgnoreCase);
+
+    private static string FormatPreprocessedIntel(PreprocessedIntelItem item)
+    {
+        var recordIds = item.ContributingItemIds
+            .Concat(item.SourceIds)
+            .Append(item.SourceId)
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Distinct(StringComparer.Ordinal)
+            .Take(12);
+        var urls = item.SourceUrls
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Distinct(StringComparer.Ordinal)
+            .Take(6);
+        var cveIds = item.CveIds.Distinct(StringComparer.OrdinalIgnoreCase).Take(20);
+        var recordTypes = item.Domains
+            .Append(item.Domain)
+            .Select(RecordTypeLabel)
+            .Where(value => value is not null)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(value => value, StringComparer.Ordinal)
+            .ToArray();
+        var metadata = item.MetadataContributions
+            .SelectMany(contribution => contribution)
+            .Where(pair => !string.IsNullOrWhiteSpace(pair.Value))
+            .GroupBy(pair => pair.Key, StringComparer.Ordinal)
+            .OrderBy(group => group.Key, StringComparer.Ordinal)
+            .Select(group => $"{MetadataLabel(group.Key)}: {Truncate(string.Join(" | ", group.Select(pair => pair.Value).Distinct(StringComparer.Ordinal)), 600)}")
+            .ToArray();
+        var excerptMarker = item.OriginalContent.Length > item.Content.Length ? " [source excerpt]" : "";
+        var content = $"""
+            Evidence domains: {string.Join(", ", item.Domains.Append(item.Domain).Where(value => !string.IsNullOrWhiteSpace(value)).Distinct(StringComparer.OrdinalIgnoreCase))}
+            Record types: {string.Join(", ", recordTypes)}
+            Source names: {Truncate(item.SourceName, 160)}
+            Source record identifiers: {Truncate(string.Join(", ", recordIds), 800)}
+            Title: {Truncate(item.Title, 300)}
+            Published: {item.PublishedAt?.ToString("O", CultureInfo.InvariantCulture) ?? "[not provided]"}
+            Source URLs: {(urls.Any() ? Truncate(string.Join(", ", urls), 1200) : "[not provided]")}
+            CVE: {(cveIds.Any() ? string.Join(", ", cveIds) : "[not provided]")}
+            CVE identifiers: {(cveIds.Any() ? string.Join(", ", cveIds) : "[not provided]")}
+            Deduplicated source count: {item.DuplicateCount + 1}
+            Source metadata:
+            {string.Join("\n", metadata)}
+            Extracted evidence: {item.Content}{excerptMarker}
+            """;
+        return UntrustedPromptData.Wrap("FACT_CARD", content);
+    }
+
+    private static string? RecordTypeLabel(string domain) =>
+        domain.Trim().ToLowerInvariant() switch
+        {
+            "cyber" => "RSS/OSINT RECORD",
+            "kev" => "CISA KEV RECORD",
+            "cloud" => "CLOUD STATUS RECORD",
+            "hazard" or "weather" => "WEATHER RECORD",
+            "crime" => "CRIME RECORD",
+            "physical" => "PHYSICAL INTELLIGENCE RECORD",
+            _ => null,
+        };
+
+    private static string MetadataLabel(string key) =>
+        key switch
+        {
+            "category" => "Category",
+            "publisher" => "Publisher",
+            "vendor" => "Vendor",
+            "product" => "Product",
+            "vulnerability_name" => "Vulnerability",
+            "date_added" => "Date added",
+            "description" => "Description",
+            "required_action" => "CISA required action",
+            "due_date" => "Due date",
+            "provider" => "Provider",
+            "service" => "Service",
+            "resolution_state" => "Stored resolution state",
+            "status_code" => "Source status code",
+            "updated_at" => "Updated",
+            "title" => "Status title",
+            "external_id" => "External incident ID",
+            "event_type" => "Event type",
+            "severity" => "Severity",
+            "headline" => "Headline",
+            "area" => "Area",
+            "status" => "Status",
+            "record_updated" => "Record updated",
+            "last_seen" => "Last seen",
+            "sent" => "Sent",
+            "effective" => "Effective",
+            "onset" => "Onset",
+            "event_ending" => "Event ending",
+            "expires" => "Expires",
+            "message_type" => "Message type",
+            "references" => "References",
+            "coverage_scope" => "Coverage scope",
+            "coverage_precision" => "Coverage precision",
+            "source_title" => "Source title",
+            "source_category" => "Source category",
+            "reported_time" => "Reported time",
+            "distance_miles" => "distance_miles",
+            "source_severity" => "Source severity",
+            _ => key,
+        };
+
     private static string FormatArticle(ThreatArticle article, int contextWindow)
     {
         var published = article.PublishedDate?.ToString("O", CultureInfo.InvariantCulture) ?? "[not provided]";
-        return $"RSS/OSINT RECORD | Published: {published} | Category: {SourceField(article.Category, 120)} | Title: {SourceField(article.Title, 300)} | Publisher: {SourceField(article.Source, 160)} | Content excerpt: {ArticleContent(article, contextWindow)}";
+        return UntrustedPromptData.Wrap(
+            "ARTICLE",
+            $"RSS/OSINT RECORD | Published: {published} | Category: {SourceField(article.Category, 120)} | Title: {SourceField(article.Title, 300)} | Publisher: {SourceField(article.Source, 160)} | Content excerpt: {ArticleContent(article, contextWindow)}");
     }
 
     private static string FormatKev(CisaKevEntry entry) =>
-        $"CISA KEV RECORD | CVE: {SourceField(entry.CveId, 80)} | Vendor: {SourceField(entry.Vendor, 160)} | Product: {SourceField(entry.Product, 160)} | Vulnerability: {SourceField(entry.VulnerabilityName, 220)} | Date added: {SourceTime(entry.DateAdded)} | Description: {SourceField(entry.Description, 350)} | CISA required action: {SourceField(entry.RequiredAction, 300)} | Due date: {SourceField(entry.DueDate, 80)}";
+        UntrustedPromptData.Wrap(
+            "KEV",
+            $"CISA KEV RECORD | CVE: {SourceField(entry.CveId, 80)} | Vendor: {SourceField(entry.Vendor, 160)} | Product: {SourceField(entry.Product, 160)} | Vulnerability: {SourceField(entry.VulnerabilityName, 220)} | Date added: {SourceTime(entry.DateAdded)} | Description: {SourceField(entry.Description, 350)} | CISA required action: {SourceField(entry.RequiredAction, 300)} | Due date: {SourceField(entry.DueDate, 80)}");
 
     private static string FormatCloudOutage(CloudOutageEntry outage)
     {
@@ -801,7 +1187,9 @@ public sealed class GlobalBriefGenerationCommands(
             false => "active",
             null => "not stated",
         };
-        return $"CLOUD STATUS RECORD | Provider: {SourceField(outage.Provider, 160)} | Service: {SourceField(outage.Service, 160)} | Stored resolution state: {resolution} | Source status code: {SourceField(outage.StatusCode, 120)} | Updated: {SourceTime(outage.UpdatedAt)} | Title: {SourceField(outage.Title, 300)} | Description: {SourceField(outage.Description, 450)}";
+        return UntrustedPromptData.Wrap(
+            "CLOUD_STATUS",
+            $"CLOUD STATUS RECORD | Provider: {SourceField(outage.Provider, 160)} | Service: {SourceField(outage.Service, 160)} | Stored resolution state: {resolution} | Source status code: {SourceField(outage.StatusCode, 120)} | Updated: {SourceTime(outage.UpdatedAt)} | Title: {SourceField(outage.Title, 300)} | Description: {SourceField(outage.Description, 450)}");
     }
 
     private static string ArticleContent(ThreatArticle article, int contextWindow)
@@ -903,16 +1291,22 @@ public sealed class GlobalBriefGenerationCommands(
     }
 
     private static string FormatHazard(DashboardRegionalHazard hazard) =>
-        $"WEATHER RECORD | Event type: {SourceField(hazard.HazardType)} | Severity: {SourceField(hazard.Severity)} | Headline: {SourceField(hazard.Title)} | Area: {SourceField(hazard.Location)} | Status: {SourceField(hazard.Status)} | Record updated: {SourceTime(hazard.UpdatedAt)} | Last seen: {SourceTime(hazard.LastSeenAt)} | Sent: {SourceTime(hazard.SentAt)} | Effective: {SourceTime(hazard.EffectiveAt)} | Onset: {SourceTime(hazard.OnsetAt)} | Event ending: {SourceTime(hazard.EventEndingAt)} | Expires: {SourceTime(hazard.ExpiresAt)} | Message type: {SourceField(hazard.MessageType)} | References: {SourceField(hazard.ReferencesJson?.ToString(), 500)} | Description: {SourceField(hazard.Description, 500)} | Coverage: {SourceField(hazard.CoverageScope)}/{SourceField(hazard.CoveragePrecision)}";
+        UntrustedPromptData.Wrap(
+            "WEATHER",
+            $"WEATHER RECORD | Event type: {SourceField(hazard.HazardType)} | Severity: {SourceField(hazard.Severity)} | Headline: {SourceField(hazard.Title)} | Area: {SourceField(hazard.Location)} | Status: {SourceField(hazard.Status)} | Record updated: {SourceTime(hazard.UpdatedAt)} | Last seen: {SourceTime(hazard.LastSeenAt)} | Sent: {SourceTime(hazard.SentAt)} | Effective: {SourceTime(hazard.EffectiveAt)} | Onset: {SourceTime(hazard.OnsetAt)} | Event ending: {SourceTime(hazard.EventEndingAt)} | Expires: {SourceTime(hazard.ExpiresAt)} | Message type: {SourceField(hazard.MessageType)} | References: {SourceField(hazard.ReferencesJson?.ToString(), 500)} | Description: {SourceField(hazard.Description, 500)} | Coverage: {SourceField(hazard.CoverageScope)}/{SourceField(hazard.CoveragePrecision)}");
 
     private static string FormatCrime(CrimeIncidentEntry crime)
     {
         var distance = crime.DistanceMiles?.ToString("R", CultureInfo.InvariantCulture) ?? "[not provided]";
-        return $"CRIME RECORD | Source title: {SourceField(crime.RawTitle)} | Source category: {SourceField(crime.Category)} | Reported time: {SourceTime(crime.Timestamp)} | Stored distance_miles: {distance} | Source severity: {SourceField(crime.Severity)}";
+        return UntrustedPromptData.Wrap(
+            "CRIME",
+            $"CRIME RECORD | Source title: {SourceField(crime.RawTitle)} | Source category: {SourceField(crime.Category)} | Reported time: {SourceTime(crime.Timestamp)} | Stored distance_miles: {distance} | Source severity: {SourceField(crime.Severity)}");
     }
 
     private static string SourceField(string? value, int maximumLength = 500) =>
-        string.IsNullOrWhiteSpace(value) ? "[not provided]" : Truncate(value.Trim(), maximumLength);
+        string.IsNullOrWhiteSpace(value)
+            ? "[not provided]"
+            : UntrustedPromptData.EscapeMarkers(Truncate(value.Trim(), maximumLength));
 
     private static string SourceTime(DateTime? value) =>
         value?.ToString("O", CultureInfo.InvariantCulture) ?? "[not provided]";

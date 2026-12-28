@@ -32,6 +32,8 @@ Hosts bind HTTP, Worker jobs, and Webhook input to application use cases. Applic
 | Fiber Incidents | `Features/FiberIncidents/` | Incident/crew/route commands, active-board metrics, company-scoped update drafts, closure brief, and artifact preparation |
 | Resource Management | `Features/Resources/` | Equipment/personnel validation and status-location rules; `IResourceStore` writes with same-transaction audit events |
 
+Cross-cutting model work uses offline model-aware token counting and planning, deterministic intelligence preprocessing, typed untrusted-evidence delimiters, and the provider-neutral chat port. The API and Worker register the same SQLite-backed completion cache around `ProviderAwareLlmClient`; see [LLM Pipeline](LLM_PIPELINE.md) for the execution and failure boundaries.
+
 ## Host composition roots
 
 - `src/NocIfc.Api/Program.cs` registers request-facing feature use cases, middleware, controllers, WebSocket hub, and shared SQLite/provider adapters.

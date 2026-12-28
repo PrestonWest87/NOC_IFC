@@ -572,6 +572,20 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "table fiber_incident_crew_types",
     ];
 
+    private static readonly string[] LlmCompletionCacheLines =
+    [
+        "column llm_completion_cache.completion_text type=TEXT notnull=1 default=null pk=0",
+        "column llm_completion_cache.created_at_utc type=TEXT notnull=1 default=null pk=0",
+        "column llm_completion_cache.expires_at_utc type=TEXT notnull=1 default=null pk=0",
+        "column llm_completion_cache.fingerprint type=TEXT notnull=1 default=null pk=1",
+        "column llm_completion_cache.finish_reason type=TEXT notnull=0 default=null pk=0",
+        "column llm_completion_cache.model type=TEXT notnull=1 default=null pk=0",
+        "column llm_completion_cache.provider type=TEXT notnull=1 default=null pk=0",
+        "index llm_completion_cache(expires_at_utc) unique=0 origin=c",
+        "index llm_completion_cache(fingerprint) unique=1 origin=pk",
+        "table llm_completion_cache",
+    ];
+
     private static IReadOnlyList<string> LatestSchema() => SchemaSnapshot.AlembicBaseline()
         .Where(line => !RemovedGmailColumns.Any(column => line.StartsWith($"column system_config.{column} ", StringComparison.Ordinal)))
         .Except(RemovedRoleLines, StringComparer.Ordinal)
@@ -597,6 +611,7 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         .Concat(FiberIncidentSectionSpanLabelLines)
         .Concat(FiberIncidentCrewGroupLines)
         .Concat(FiberIncidentCrewGroupContactLines)
+        .Concat(LlmCompletionCacheLines)
         .Order(StringComparer.Ordinal)
         .ToArray();
 

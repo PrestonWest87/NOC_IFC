@@ -38,6 +38,7 @@ This guide maps the `dev` source tree to its documentation and sets the rules fo
 | `src/NocIfc.Application/Features/FiberIncidents/`, `src/NocIfc.Infrastructure/Integrations/FiberIncidents/`, `src/NocIfc.FiberGateway/`, `src/NocIfc.Application/Features/Settings/FiberNetworkDatabaseSettingsCommands.cs` | [Fiber Incident Console API](API.md#fiber-incident-console-fiber-incidents), [Data Flows](DATA_FLOWS.md#fiber-incident-console), and [Database Schema](DATABASE_SCHEMA.md) |
 | `src/NocIfc.Worker/`, `SchedulerSettingsCommands.Registry` | [Scheduler](SCHEDULER.md) |
 | `src/NocIfc.Webhook/` | [Webhook](WEBHOOK.md) |
+| `src/NocIfc.Application/Abstractions/Llm/`, `src/NocIfc.Application/Intelligence/Preprocessing/`, `src/NocIfc.Infrastructure/Integrations/Llm/` | [LLM Pipeline](LLM_PIPELINE.md) |
 | EF model, migrations, `contracts/column_defaults.json` | [Database Schema](DATABASE_SCHEMA.md), [Migration Compatibility](MIGRATION_COMPATIBILITY.md) |
 | `src/NocIfc.Migrator/`, backup/restore | [Maintenance](MAINTENANCE.md) |
 | `compose.yaml`, `compose.dev-c.yaml`, `deploy/Dockerfile.backend`, `web/Dockerfile` | [Deployment](DEPLOYMENT.md), [config/](config/) |

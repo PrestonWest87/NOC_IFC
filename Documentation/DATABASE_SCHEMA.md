@@ -2,9 +2,9 @@
 
 > **Schema authority:** EF Core migrations under `src/NocIfc.Infrastructure/Persistence/EntityFramework/Migrations/`, applied by the `migrate` service; baseline `Baseline_Alembic_20261125_0025` reproduces the retired Alembic head `20261125_0025`
 > **Active runtime:** C# API/Worker/Webhook over SQLite through raw-SQL stores in `NocIfc.Infrastructure.Persistence.Sqlite` and the EF Core model `NocIfcDbContext`
-> **Last aligned with dev after moving Fiber Incident lead contacts onto incident groups:** 2026-12-18
+> **Last aligned with dev after adding the LLM completion cache:** 2026-12-28
 
-The table inventory and column names reflect the shared SQLite schema used by the C# runtime, including RBAC role-assignment and Fiber Incident state. EF migrations define the persisted schema. The EF entity model mirrors it, and the raw-SQL stores issue explicit SQL against the same tables.
+The table inventory and column names reflect the shared SQLite schema used by the C# runtime, including RBAC role-assignment and Fiber Incident state. EF migrations define the persisted schema. The EF entity model mirrors application tables; infrastructure-only tables such as `llm_completion_cache` are migration-owned and accessed through bounded raw-SQL adapters.
 
 ---
 
@@ -1345,6 +1345,20 @@ Incident-owned counted group with company/type label snapshots, an incident-spec
 
 An incident has at most one group per crew type. The primary lead name may be blank; contact validation requires a phone number or single email. The `lead_names_json` roster is retained independently. Released is terminal, does not require work completion, and stops the group count from being included in deployed or incomplete metrics.
 
+### 2.65 `llm_completion_cache` — Short-Lived Complete LLM Responses
+
+Stores only successful, non-empty, complete model responses for identical provider/request fingerprints. The cache is disposable: reads ignore expired rows, writes prune expired rows, and the newest 512 entries are retained. The fingerprint binds request messages and generation settings without storing prompt text or raw API keys. Completion content itself is stored as ordinary SQLite text; protect the database file and backups accordingly.
+
+| Column | Type | Nullable | Default | Index / constraint |
+|---|---|---|---|---|
+| `fingerprint` | String(64) | NO | — | Primary key; lowercase SHA-256 request fingerprint |
+| `provider` | String(64) | NO | — | Provider identifier |
+| `model` | String(256) | NO | — | Model name |
+| `completion_text` | Text | NO | — | Successful complete response (up to 1,000,000 characters) |
+| `finish_reason` | String | YES | NULL | Provider finish reason |
+| `created_at_utc` | DateTime text | NO | — | Creation instant using the shared SQLite timestamp format |
+| `expires_at_utc` | DateTime text | NO | — | Six-hour expiry; indexed |
+
 ---
 
 ## 3. Schema Evolution Strategy
@@ -1503,6 +1517,7 @@ Entries may group independent indexes for brevity; a grouped row does not imply 
 | `equipment` | `site_id` | B-tree | Site reference guard / join |
 | `equipment` | `tech_id` | B-tree | Tech reference guard / join |
 | `personnel` | `site_id` | B-tree | Site reference guard / join |
+| `llm_completion_cache` | `expires_at_utc` | B-tree | Expired-entry pruning |
 
 ### SQLite WAL and connection settings
 

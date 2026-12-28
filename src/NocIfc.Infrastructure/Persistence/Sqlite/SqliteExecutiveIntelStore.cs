@@ -27,16 +27,17 @@ public sealed class SqliteExecutiveIntelStore(SqliteConnectionFactory connection
         await using var connection = connections.Create();
         await connection.OpenAsync(cancellationToken);
         var riskSettings = await ReadRiskSettingsAsync(connection, cancellationToken);
-        var history = await ReadHistoryAsync(connection, nowUtc.AddDays(-14), cancellationToken);
+        var history = await ReadHistoryAsync(connection, nowUtc.AddDays(-14), nowUtc, cancellationToken);
         var cyberArticles = await ReadArticlesAsync(
             connection,
-            $"published_date >= $since AND {SqliteArticleScoreSql.PrioritizedHighOrCritical} AND category IN ($c0, $c1, $c2, $c3)",
-            "score DESC",
+            $"published_date >= $since AND published_date <= $now AND {SqliteArticleScoreSql.PrioritizedHighOrCritical} AND category IN ($c0, $c1, $c2, $c3)",
+            "score DESC, published_date DESC, id DESC",
             200,
             cancellationToken,
             command =>
             {
                 AddDate(command, "$since", sinceUtc);
+                AddDate(command, "$now", nowUtc);
                 for (var index = 0; index < CyberCategories.Length; index++)
                 {
                     command.Parameters.AddWithValue($"$c{index}", CyberCategories[index]);
@@ -44,28 +45,33 @@ public sealed class SqliteExecutiveIntelStore(SqliteConnectionFactory connection
             });
         var recentArticles = await ReadArticlesAsync(
             connection,
-            "published_date >= $since AND score_status IN ('scored', 'uncertain')",
-            "published_date DESC",
+            "published_date >= $since AND published_date <= $now AND score_status IN ('scored', 'uncertain')",
+            "published_date DESC, id DESC",
             150,
             cancellationToken,
-            command => AddDate(command, "$since", sinceUtc));
+            command =>
+            {
+                AddDate(command, "$since", sinceUtc);
+                AddDate(command, "$now", nowUtc);
+            });
         var physicalArticles = await ReadArticlesAsync(
             connection,
-            $"published_date >= $since AND {SqliteArticleScoreSql.PrioritizedHighOrCritical} AND category IN ($c0, $c1, $c2)",
-            "score DESC",
+            $"published_date >= $since AND published_date <= $now AND {SqliteArticleScoreSql.PrioritizedHighOrCritical} AND category IN ($c0, $c1, $c2)",
+            "score DESC, published_date DESC, id DESC",
             100,
             cancellationToken,
             command =>
             {
                 AddDate(command, "$since", sinceUtc);
+                AddDate(command, "$now", nowUtc);
                 for (var index = 0; index < PhysicalCategories.Length; index++)
                 {
                     command.Parameters.AddWithValue($"$c{index}", PhysicalCategories[index]);
                 }
             });
-        var cves = await ReadRecentCvesAsync(connection, sinceUtc, cancellationToken);
-        var activeKevs = await ReadActiveKevsAsync(connection, cancellationToken);
-        var crimes = await ReadGridCrimesAsync(connection, sinceUtc, cancellationToken);
+        var cves = await ReadRecentCvesAsync(connection, sinceUtc, nowUtc, cancellationToken);
+        var activeKevs = await ReadActiveKevsAsync(connection, nowUtc, cancellationToken);
+        var crimes = await ReadGridCrimesAsync(connection, sinceUtc, nowUtc, cancellationToken);
         var activeWarnings = await CountActiveWarningsAsync(connection, nowUtc, cancellationToken);
         var feedSources = await ReadFeedSourcesAsync(connection, cancellationToken);
         var sourceSyncStates = await ReadThreatSourceSyncStatesAsync(connection, cancellationToken);
@@ -92,11 +98,15 @@ public sealed class SqliteExecutiveIntelStore(SqliteConnectionFactory connection
         await connection.OpenAsync(cancellationToken);
         return await ReadArticlesAsync(
             connection,
-            $"published_date >= $since AND {SqliteArticleScoreSql.ScoredHighOrCritical}",
-            "score DESC",
+            $"published_date >= $since AND published_date <= $now AND {SqliteArticleScoreSql.ScoredHighOrCritical}",
+            "score DESC, published_date DESC, id DESC",
             limit,
             cancellationToken,
-            command => AddDate(command, "$since", sinceUtc));
+            command =>
+            {
+                AddDate(command, "$since", sinceUtc);
+                AddDate(command, "$now", DateTime.UtcNow);
+            });
     }
 
     public async Task<IReadOnlyList<ThreatArticle>> GetRecentIntelArticlesAsync(
@@ -108,11 +118,15 @@ public sealed class SqliteExecutiveIntelStore(SqliteConnectionFactory connection
         await connection.OpenAsync(cancellationToken);
         return await ReadArticlesAsync(
             connection,
-            "published_date >= $since",
+            "published_date >= $since AND published_date <= $now",
             "published_date DESC, id DESC",
             limit,
             cancellationToken,
-            command => AddDate(command, "$since", sinceUtc));
+            command =>
+            {
+                AddDate(command, "$since", sinceUtc);
+                AddDate(command, "$now", DateTime.UtcNow);
+            });
     }
 
     public async Task SaveDailyThreatScoreAsync(
@@ -183,16 +197,18 @@ public sealed class SqliteExecutiveIntelStore(SqliteConnectionFactory connection
     private static async Task<IReadOnlyList<DailyThreatScoreEntry>> ReadHistoryAsync(
         SqliteConnection connection,
         DateTime sinceUtc,
+        DateTime nowUtc,
         CancellationToken cancellationToken)
     {
         await using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT id, record_date, cyber_points, physical_points, cyber_baseline, physical_baseline
             FROM daily_threat_scores
-            WHERE record_date >= $since
+            WHERE record_date >= $since AND record_date <= $now
             ORDER BY record_date ASC
             """;
         AddDate(command, "$since", sinceUtc);
+        AddDate(command, "$now", nowUtc);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         var rows = new List<DailyThreatScoreEntry>();
         while (await reader.ReadAsync(cancellationToken))
@@ -232,17 +248,20 @@ public sealed class SqliteExecutiveIntelStore(SqliteConnectionFactory connection
     private static async Task<IReadOnlyList<CisaKevEntry>> ReadRecentCvesAsync(
         SqliteConnection connection,
         DateTime sinceUtc,
+        DateTime nowUtc,
         CancellationToken cancellationToken) =>
-        await ReadCvesAsync(connection, sinceUtc, cancellationToken);
+        await ReadCvesAsync(connection, sinceUtc, nowUtc, cancellationToken);
 
     private static Task<IReadOnlyList<CisaKevEntry>> ReadActiveKevsAsync(
         SqliteConnection connection,
+        DateTime nowUtc,
         CancellationToken cancellationToken) =>
-        ReadCvesAsync(connection, null, cancellationToken);
+        ReadCvesAsync(connection, null, nowUtc, cancellationToken);
 
     private static async Task<IReadOnlyList<CisaKevEntry>> ReadCvesAsync(
         SqliteConnection connection,
         DateTime? sinceUtc,
+        DateTime nowUtc,
         CancellationToken cancellationToken)
     {
         await using var command = connection.CreateCommand();
@@ -250,10 +269,12 @@ public sealed class SqliteExecutiveIntelStore(SqliteConnectionFactory connection
             SELECT id, cve_id, vendor, product, vulnerability_name, date_added,
                    description, required_action, due_date
             FROM cve_items
-            {(sinceUtc is null ? "" : "WHERE date_added >= $since")}
-            ORDER BY date_added DESC
+            WHERE date_added <= $now
+              {(sinceUtc is null ? "" : "AND date_added >= $since")}
+            ORDER BY date_added DESC, cve_id ASC, id ASC
             LIMIT 5000
             """;
+        AddDate(command, "$now", nowUtc);
         if (sinceUtc is { } since) AddDate(command, "$since", since);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         var cves = new List<CisaKevEntry>();
@@ -270,17 +291,19 @@ public sealed class SqliteExecutiveIntelStore(SqliteConnectionFactory connection
     private static async Task<IReadOnlyList<CrimeIncidentEntry>> ReadGridCrimesAsync(
         SqliteConnection connection,
         DateTime sinceUtc,
+        DateTime nowUtc,
         CancellationToken cancellationToken)
     {
         await using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT id, category, raw_title, timestamp, distance_miles, severity, lat, lon
             FROM crime_incidents
-            WHERE timestamp >= $since AND distance_miles <= 1.0
+            WHERE timestamp >= $since AND timestamp <= $now AND distance_miles <= 1.0
               AND category IN ($c0, $c1, $c2, $c3, $c4)
-            ORDER BY timestamp DESC
+            ORDER BY timestamp DESC, id DESC
             """;
         AddDate(command, "$since", sinceUtc);
+        AddDate(command, "$now", nowUtc);
         for (var index = 0; index < GridCrimeCategories.Length; index++)
         {
             command.Parameters.AddWithValue($"$c{index}", GridCrimeCategories[index]);
@@ -306,6 +329,7 @@ public sealed class SqliteExecutiveIntelStore(SqliteConnectionFactory connection
         command.CommandText = """
             SELECT COUNT(*) FROM regional_hazards
             WHERE status = 'active'
+              AND updated_at <= $now
               AND (expires_at IS NULL OR expires_at > $now)
               AND (effective_at IS NULL OR effective_at <= $now)
             """;
