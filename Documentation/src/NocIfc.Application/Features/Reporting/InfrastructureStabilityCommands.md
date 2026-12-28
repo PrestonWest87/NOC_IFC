@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Imports the SolarWinds stability workbook and summarizes stored samples for the Global Dashboards Infrastructure tab.
+Imports the SolarWinds stability workbook and summarizes stored samples for the Global Dashboards Infrastructure tab. [`InfrastructureStabilityBriefCommands`](InfrastructureStabilityBriefCommands.md) uses `GetAsync` for the AI brief.
 
 ## Contract
 

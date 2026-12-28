@@ -1,56 +1,29 @@
 import { useRef, useState, type ChangeEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Gauge, Upload } from "lucide-react";
+import { FileDown, Gauge, Sparkles, Upload } from "lucide-react";
 import type { NumberDomain } from "recharts";
 import { Badge, Notice } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { EmptyState, SegmentedControl, Skeleton, Table, Td, Th } from "../../components/ui/Data";
 import { Panel } from "../../components/ui/PageShell";
+import { AiOffState } from "../../components/AiOffState";
+import { MarkdownContent } from "../../components/MarkdownContent";
+import { AI_OFF, useIntegrations } from "../../hooks/useSystemStatus";
 import { TONE_TEXT } from "../../components/ui/tones";
 import api, { getApiErrorMessage } from "../../utils/api";
 import { formatInChicago } from "../../utils/timezone";
 import { toast } from "../../utils/toast";
+import { printRegionalReport } from "../regional-grid/printRegionalReport";
+import { InfrastructureBriefPrintDocument } from "./InfrastructureBriefPrintDocument";
 import { MetricSparkline } from "./MetricSparkline";
+import { StabilityGauge } from "./StabilityGauge";
 import {
-  HISTORY_DAYS, INFRASTRUCTURE_METRICS, STABILITY_BANDS, STABILITY_DETAILS, stabilityBand,
-  type HistoryDays, type ImportResult, type InfrastructureStabilityResponse, type StabilityValues,
+  HISTORY_DAYS, INFRASTRUCTURE_METRICS, STABILITY_DETAILS, stabilityBand,
+  type HistoryDays, type ImportResult, type InfrastructureStabilityResponse, type MetricData, type MetricMeta, type StabilityValues,
 } from "./infrastructure";
 
 const STABILITY_KEY = ["infrastructure-stability"];
 const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
-
-const CX = 100;
-const CY = 100;
-const R = 80;
-
-type MetricMeta = (typeof INFRASTRUCTURE_METRICS)[number];
-type MetricData = InfrastructureStabilityResponse["metrics"][number];
-
-/** Point on the gauge arc: 0% at the left end, 100% at the right. */
-function arcPoint(percent: number) {
-  const angle = Math.PI * (1 - percent / 100);
-  return `${CX + R * Math.cos(angle)} ${CY - R * Math.sin(angle)}`;
-}
-
-/** Semicircle gauge with red/yellow/green bands (the value's band at full strength) and a needle at `percent`. */
-function StabilityGauge({ percent, name }: { percent: number; name: string }) {
-  const band = stabilityBand(percent);
-  return (
-    <svg viewBox="0 0 200 112" className="mx-auto w-full max-w-56" role="img" aria-label={`${name}: ${percent.toFixed(2)}% over the last 24 hours, ${band.label}`}>
-      {STABILITY_BANDS.map((item, index) => (
-        <path key={item.label} d={`M ${arcPoint(index ? STABILITY_BANDS[index - 1].max : 0)} A ${R} ${R} 0 0 1 ${arcPoint(item.max)}`}
-          fill="none" stroke={item.color} strokeWidth={14} opacity={item === band ? 1 : 0.28} />
-      ))}
-      {/* Tapered needle drawn pointing up, rotated to the value; its tip touches the band's inner edge. */}
-      <polygon transform={`rotate(${percent * 1.8 - 90} ${CX} ${CY})`}
-        points={`${CX},${CY - R + 7} ${CX + 5},${CY} ${CX},${CY + 10} ${CX - 5},${CY}`} fill="var(--text-primary)" />
-      <circle cx={CX} cy={CY} r={7} fill="var(--text-primary)" />
-      <circle cx={CX} cy={CY} r={3} fill="var(--bg-card)" />
-      <text x={CX - R} y={CY + 12} textAnchor="middle" fontSize={9} fill="var(--text-muted)">0</text>
-      <text x={CX + R} y={CY + 12} textAnchor="middle" fontSize={9} fill="var(--text-muted)">100</text>
-    </svg>
-  );
-}
 
 /** One gauge tile: name and level, the gauge, and the 24-hour value colored by its band. */
 function GaugeTile({ meta, data }: { meta: MetricMeta; data?: MetricData }) {
@@ -142,8 +115,48 @@ function ImportButton() {
   );
 }
 
+/** AI brief of the stored stability data (generated on request, kept for this visit) with PDF export. */
+function StabilityBriefPanel({ data, canGenerate }: { data?: InfrastructureStabilityResponse; canGenerate: boolean }) {
+  const { ai } = useIntegrations();
+  const [generated, setGenerated] = useState<{ brief: string; at: string } | null>(null);
+  const brief = generated?.brief;
+  const hasData = (data?.metrics.length ?? 0) > 0;
+  const generate = useMutation({
+    mutationFn: () => api.post<{ brief: string }>("/dashboard/infrastructure-stability/brief").then(r => r.data.brief),
+    onSuccess: text => setGenerated({ brief: text, at: new Date().toISOString() }),
+    onError: error => toast({ tone: "danger", title: "Infrastructure brief not generated", message: getApiErrorMessage(error, "Check the AI configuration.") }),
+  });
+
+  return (
+    <Panel
+      title={<span className="inline-flex items-center gap-2"><Sparkles className="size-4 text-accent-cyan" aria-hidden />AI stability brief</span>}
+      description="Written by the configured AI from the stored stability data. It is not saved; export it as a PDF to keep it."
+      action={<div className="flex flex-wrap gap-2">
+        <Button size="sm" icon={FileDown} disabled={!brief} title={brief ? undefined : "Generate a brief before exporting."}
+          onClick={() => printRegionalReport(`NOC IFC Infrastructure Stability Brief ${formatInChicago(new Date(), { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "America/Chicago" })}`)}>
+          Export PDF
+        </Button>
+        {canGenerate && (
+          <Button size="sm" icon={Sparkles} loading={generate.isPending} disabled={!ai || !hasData}
+            title={!ai ? AI_OFF : !hasData ? "Import a stability report first." : undefined} onClick={() => generate.mutate()}>
+            {brief ? "Regenerate brief" : "Generate brief"}
+          </Button>
+        )}
+      </div>}>
+      <div aria-busy={generate.isPending}>
+        <p role="status" aria-live="polite" className="mb-2 text-[11px] text-fg-muted">{generate.isPending ? "Generating the infrastructure brief…" : ""}</p>
+        {brief
+          ? <section aria-label="AI-generated infrastructure brief" className="max-w-[1000px] text-[13px] leading-6 text-fg-secondary [&_h2]:text-fg [&_h3]:text-fg [&_strong]:text-fg"><MarkdownContent content={brief} /></section>
+          : !ai ? <AiOffState inline />
+            : <p className="text-xs text-fg-muted">{canGenerate ? "Generate a brief to summarize the last 24 hours and daily trends. Export PDF is enabled when it completes." : "No brief has been generated in this session."}</p>}
+      </div>
+      {generated && data && <InfrastructureBriefPrintDocument data={data} brief={generated.brief} generatedAt={generated.at} />}
+    </Panel>
+  );
+}
+
 /** Infrastructure stability from the imported SolarWinds report: a 24-hour gauge per area, then daily trends. */
-export function InfrastructureTab({ canImport }: { canImport: boolean }) {
+export function InfrastructureTab({ canImport, canGenerate }: { canImport: boolean; canGenerate: boolean }) {
   const [days, setDays] = useState<HistoryDays>("7");
   const stability = useQuery({
     queryKey: STABILITY_KEY,
@@ -193,6 +206,8 @@ export function InfrastructureTab({ canImport }: { canImport: boolean }) {
           </tbody>
         </Table>
       </Panel>
+
+      <StabilityBriefPanel data={stability.data} canGenerate={canGenerate} />
     </div>
   );
 }

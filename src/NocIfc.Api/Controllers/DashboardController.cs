@@ -50,6 +50,20 @@ public sealed class DashboardController(
         percent_down = values.PercentDown,
     };
 
+    /// <summary>AI brief of the stored stability data (not saved); 422 when AI is off or nothing is imported, 502 when the model fails.</summary>
+    [HttpPost("infrastructure-stability/brief")]
+    [RequireAction("tab.dashboards.infrastructure")]
+    [RequireAction("reports.generate")]
+    public async Task<IActionResult> GenerateInfrastructureBrief(
+        [FromServices] InfrastructureStabilityBriefCommands briefs, CancellationToken cancellationToken)
+    {
+        var result = await briefs.GenerateAsync(DateTime.UtcNow, cancellationToken);
+        if (result.Brief is not null) return Ok(new { brief = result.Brief });
+        return result.ModelFailed
+            ? StatusCode(StatusCodes.Status502BadGateway, new { detail = result.Error })
+            : UnprocessableEntity(new { detail = result.Error });
+    }
+
     [HttpPost("infrastructure-stability/import")]
     [RequireAction("tab.dashboards.infrastructure")]
     [RequireAction("reports.infrastructure.import")]

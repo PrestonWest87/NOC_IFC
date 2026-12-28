@@ -52,3 +52,6 @@ export const STABILITY_DETAILS = [
 ] as const satisfies readonly { key: keyof StabilityValues; label: string; unit: string }[];
 
 export type ImportResult = { samples: number; metrics: string[] };
+
+export type MetricMeta = (typeof INFRASTRUCTURE_METRICS)[number];
+export type MetricData = InfrastructureStabilityResponse["metrics"][number];

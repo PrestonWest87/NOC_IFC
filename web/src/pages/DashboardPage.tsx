@@ -78,7 +78,7 @@ function Dashboards({ tabs }: { tabs: PageTab<TabId>[] }) {
           />
         </div>
       )}
-      {tab === "infrastructure" && <InfrastructureTab canImport={hasActionPermission(user, "reports.infrastructure.import")} />}
+      {tab === "infrastructure" && <InfrastructureTab canImport={hasActionPermission(user, "reports.infrastructure.import")} canGenerate={canGenerateReports} />}
     </PageShell>
   );
 }

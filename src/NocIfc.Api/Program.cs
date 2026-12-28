@@ -256,6 +256,7 @@ builder.Services.AddScoped<DailyBriefingQueries>();
 builder.Services.AddScoped<DailyFusionCommands>();
 builder.Services.AddScoped<ReportingBroadcastCommands>();
 builder.Services.AddScoped<InfrastructureStabilityCommands>();
+builder.Services.AddScoped<InfrastructureStabilityBriefCommands>();
 builder.Services.AddScoped<CustomReportCommands>();
 builder.Services.AddScoped<RegionalSitrepEmailCommands>();
 builder.Services.AddScoped<BriefBroadcastCommands>();

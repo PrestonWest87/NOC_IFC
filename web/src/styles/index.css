@@ -232,6 +232,8 @@
 
 @page regional-report { size: letter landscape; margin: 0.42in 0.48in 0.5in; }
 @media print {
+  /* The dark theme's color-scheme makes Chrome fill the page margins dark; print reports on a light, white canvas. */
+  html:has(body.regional-brief-printing) { color-scheme: light; background: #ffffff !important; }
   body.regional-brief-printing { width: auto !important; height: auto !important; overflow: visible !important; background: #ffffff !important; color: #14283f !important; }
   body.regional-brief-printing #root { display: none !important; }
   body.regional-brief-printing * { visibility: hidden !important; }

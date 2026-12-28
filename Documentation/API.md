@@ -133,6 +133,9 @@ Requires `tab.dashboards.infrastructure`. Returns `{history_days: 30, metrics: [
 ### POST /dashboard/infrastructure-stability/import
 Requires the Infrastructure tab and `reports.infrastructure.import`. Multipart `file`: the SolarWinds "Stability over last 24 Hours" report exported as `.xlsx`, at most 5 MB. Each worksheet is one metric, recognized by its title (SWF, G&T, Data Center, Network Backbone); the header row must contain `Timestamp` and `Availability`, and `Average Response Time`, `% Packet Loss`, and `Percent Down` are stored when present. Timestamps are read as Central wall time. Every row is validated before anything is written; one transaction then inserts the hourly samples, replacing any already stored for the same metric and hour. Returns `{samples, metrics}`. An unrecognized table, unreadable timestamp, percentage outside 0–100, negative response time, or a file that is not a workbook returns 422 with `detail`.
 
+### POST /dashboard/infrastructure-stability/brief
+Requires the Infrastructure tab and `reports.generate`. No body. The configured LLM writes a Markdown brief from the stored stability data (the 24-hour averages and hourly samples, and the daily averages, in Central time) and returns `{brief}`; it is not saved. AI disabled or no data in the last 30 days returns 422 with `detail`; a failed or empty model response returns 502 with `detail`.
+
 ### GET /dashboard/metrics
 Returns counts: scored HIGH/CRITICAL articles (24h), active CISA KEVs (remediation due date today or later), active hazards, unresolved cloud outages.
 

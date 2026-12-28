@@ -1,7 +1,9 @@
 using System.IO.Compression;
 using System.Security;
 using System.Text;
+using NocIfc.Application.Abstractions.Llm;
 using NocIfc.Application.Abstractions.Reporting;
+using NocIfc.Application.Abstractions.Settings;
 using NocIfc.Application.Features.Reporting;
 using NocIfc.Application.Features.Settings;
 using NocIfc.Domain.Reporting;
@@ -102,6 +104,52 @@ public sealed class InfrastructureStabilityTests
         {
             Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
             File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task BriefSendsCentralTimeHourlyFactsAndReportsModelFailures()
+    {
+        var latest = new DateTime(2026, 12, 28, 14, 0, 0, DateTimeKind.Utc);
+        var store = new MemoryStore([
+            new("swf", latest.AddHours(-1), 100),
+            new("swf", latest, 99.6236),
+            new("gt", latest, 100, 44.5312, 0.05, 0),
+        ]);
+        var stability = new InfrastructureStabilityCommands(store);
+        var settings = new AiSmtpSettings("http://llm", "openai_compatible", false, "model", true, 8192, null, null, null, null, null, null, false);
+
+        var llm = new StubLlm("## Bottom Line\nStable.");
+        var result = await new InfrastructureStabilityBriefCommands(stability, store, new StubAiSettings(settings), llm).GenerateAsync(latest, CancellationToken.None);
+
+        Assert.Equal("## Bottom Line\nStable.", result.Brief);
+        var facts = llm.Facts!;
+        Assert.Contains("## Statewide Fiber (SWF)", facts);
+        Assert.Contains("- Dec 28 8:00 AM: 99.62% | not reported | not reported | not reported", facts);
+        Assert.Contains("- Dec 28 8:00 AM: 100.00% | 44.53 ms | 0.05% | 0.00%", facts);
+        Assert.Contains("No data imported in the last 30 days for: Data Center, Network Backbone.", facts);
+
+        var failed = await new InfrastructureStabilityBriefCommands(stability, store, new StubAiSettings(settings), new StubLlm(null)).GenerateAsync(latest, CancellationToken.None);
+        Assert.True(failed.ModelFailed);
+        var disabled = await new InfrastructureStabilityBriefCommands(stability, store, new StubAiSettings(settings with { IsActive = false }), llm).GenerateAsync(latest, CancellationToken.None);
+        Assert.Equal((null, "AI is currently disabled in settings.", false), (disabled.Brief, disabled.Error, disabled.ModelFailed));
+    }
+
+    private sealed class StubAiSettings(AiSmtpSettings settings) : IAiSmtpSettingsStore
+    {
+        public Task<AiSmtpSettings?> GetAsync(CancellationToken cancellationToken) => Task.FromResult<AiSmtpSettings?>(settings);
+        public Task<string> GetSavedLlmApiKeyForProviderAsync(string provider, CancellationToken cancellationToken) => Task.FromResult("");
+        public Task SaveAsync(AiSmtpSettingsUpdate update, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    private sealed class StubLlm(string? response) : ILlmChatCompletionClient
+    {
+        public string? Facts { get; private set; }
+
+        public Task<LlmChatCompletionResult> CompleteAsync(LlmProviderSettings settings, IReadOnlyList<LlmChatMessage> messages, double temperature, int maxTokens, TimeSpan timeout, CancellationToken cancellationToken)
+        {
+            Facts = messages[^1].Content;
+            return Task.FromResult(response is null ? new LlmChatCompletionResult(false, null, "offline") : new LlmChatCompletionResult(true, response, null));
         }
     }
 
