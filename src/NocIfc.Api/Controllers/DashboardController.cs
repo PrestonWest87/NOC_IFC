@@ -7,6 +7,7 @@ using NocIfc.Application.Features.AIOps;
 using NocIfc.Application.Features.Dashboard;
 using NocIfc.Application.Features.Reporting;
 using NocIfc.Application.Features.Threat;
+using NocIfc.Domain.Identity;
 using NocIfc.Domain.Reporting;
 using NocIfc.Api.Services;
 
@@ -67,21 +68,10 @@ public sealed class DashboardController(
         percent_down = values.PercentDown,
     };
 
-    /// <summary>AI brief of the stored stability data (not saved); 422 when AI is off or nothing is imported, 502 when the model fails.</summary>
-    [HttpPost("infrastructure-stability/brief")]
-    [RequireAction("tab.dashboards.infrastructure")]
-    [RequireAction("reports.generate")]
-    public async Task<IActionResult> GenerateInfrastructureBrief(
-        [FromServices] InfrastructureStabilityBriefCommands briefs, CancellationToken cancellationToken)
+    private static InfrastructureContextScope InfrastructureScope(AuthenticatedUser user)
     {
-        var user = AuthenticatedUserContext.GetUser(HttpContext);
-        if (user is null)
-        {
-            return Unauthorized(new { detail = new { code = "unauthenticated", message = "Not authenticated" } });
-        }
-        // The brief cites only sources the requester can open themselves, and alerts only at their allowed site types.
         var access = user.Access;
-        var scope = new InfrastructureContextScope(
+        return new InfrastructureContextScope(
             Alerts: access.Has("page.aiops-rca") && access.Has("tab.aiops-rca.board"),
             FiberIncidents: access.Has("page.fiber-incidents"),
             Weather: access.Has("page.regional-grid") && access.Has("tab.regional-grid.alerts"),
@@ -90,11 +80,59 @@ public sealed class DashboardController(
             // The window spans yesterday, which only shift-log history readers can see; others read only their own roles.
             ShiftLogs: access.Has("page.shift-logbook") && access.Has("tab.shift-logbook.history"),
             ShiftLogRoles: access.Has("logbook.roles.all") ? null : user.Roles.ToHashSet(StringComparer.Ordinal));
-        var result = await briefs.GenerateAsync(DateTime.UtcNow, scope, cancellationToken);
-        if (result.Brief is not null) return Ok(new { brief = result.Brief });
-        return result.ModelFailed
-            ? StatusCode(StatusCodes.Status502BadGateway, new { detail = result.Error })
-            : UnprocessableEntity(new { detail = result.Error });
+    }
+
+    /// <summary>Starts a scoped background Infrastructure Stability Brief generation; poll the process-local status route for progress, token usage, and the final unsaved brief.</summary>
+    [HttpPost("infrastructure-stability/brief")]
+    [RequireAction("tab.dashboards.infrastructure")]
+    [RequireAction("reports.generate")]
+    public IActionResult GenerateInfrastructureBrief()
+    {
+        var user = AuthenticatedUserContext.GetUser(HttpContext);
+        if (user is null)
+        {
+            return Unauthorized(new { detail = new { code = "unauthenticated", message = "Not authenticated" } });
+        }
+
+        var id = briefGeneration.StartInfrastructureStability(user.Id, InfrastructureScope(user));
+        return Ok(new { status = "started", generation_id = id.ToString() });
+    }
+
+    [HttpGet("infrastructure-stability/brief-status")]
+    [RequireAction("tab.dashboards.infrastructure")]
+    public IActionResult GetInfrastructureBriefGenerationStatus(
+        [FromQuery(Name = "generation_id")] string? generationId)
+    {
+        if (string.IsNullOrWhiteSpace(generationId))
+        {
+            return UnprocessableEntity(new { detail = "generation_id is required." });
+        }
+        if (!Guid.TryParse(generationId, out var id))
+        {
+            return Ok(new { status = "unknown" });
+        }
+
+        var user = AuthenticatedUserContext.GetUser(HttpContext);
+        if (user is null)
+        {
+            return Unauthorized(new { detail = new { code = "unauthenticated", message = "Not authenticated" } });
+        }
+
+        var snapshot = briefGeneration.GetInfrastructureProgress(id, user.Id, InfrastructureScope(user));
+        return snapshot is null
+            ? Ok(new { status = "unknown" })
+            : Ok(new
+            {
+                stage = snapshot.Progress.Stage,
+                message = snapshot.Progress.Message,
+                total_items = snapshot.Progress.TotalItems,
+                processed_items = snapshot.Progress.ProcessedItems,
+                percent = snapshot.Progress.Percent,
+                error = snapshot.Progress.Error,
+                llm_usage = snapshot.Progress.LlmUsage,
+                brief = snapshot.Brief,
+                generated_at = snapshot.GeneratedAtUtc,
+            });
     }
 
     [HttpPost("infrastructure-stability/import")]

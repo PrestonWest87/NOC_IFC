@@ -17,6 +17,7 @@ import { printRegionalReport } from "../regional-grid/printRegionalReport";
 import { InfrastructureBriefPrintDocument } from "./InfrastructureBriefPrintDocument";
 import { MetricSparkline } from "./MetricSparkline";
 import { MopsPanel } from "./MopsPanel";
+import { BriefLlmUsage, BriefProgress, useBriefGeneration } from "./BriefPanel";
 import { StabilityGauge } from "./StabilityGauge";
 import {
   CHANGE_RISK_BANDS, HISTORY_DAYS, INFRASTRUCTURE_METRICS, MOPS_QUERY, STABILITY_DETAILS, changeRisk, changeWindow, openChanges, stabilityBand,
@@ -198,40 +199,58 @@ function ChangesPanel({ changes }: { changes: UseQueryResult<ChangeRequestsRespo
 /** AI brief of the stored stability data and change calendar (generated on request, kept for this visit) with PDF export. */
 function StabilityBriefPanel({ data, changes, hasMops, canGenerate }: { data?: InfrastructureStabilityResponse; changes?: ChangeRequestsResponse; hasMops: boolean; canGenerate: boolean }) {
   const { ai } = useIntegrations();
-  const [generated, setGenerated] = useState<{ brief: string; at: string } | null>(null);
-  const brief = generated?.brief;
+  const generation = useBriefGeneration({
+    start: "/dashboard/infrastructure-stability/brief",
+    status: "/dashboard/infrastructure-stability/brief-status",
+    storageKey: "infrastructure_stability_brief_gen_id",
+    label: "Infrastructure stability brief",
+    mapStages: ["map"],
+    unit: "evidence records",
+    refresh: STABILITY_KEY,
+    pollIntervalMs: 1000,
+    persistLastProgress: false,
+  });
+  const brief = generation.progress?.brief ?? null;
+  const generatedAt = generation.progress?.generated_at ?? null;
   // MOPs alone can also produce a brief; the server checks, so the button stays enabled whenever it might succeed.
   const hasData = (data?.metrics.length ?? 0) > 0 || (changes?.changes.length ?? 0) > 0 || hasMops;
-  const generate = useMutation({
-    mutationFn: () => api.post<{ brief: string }>("/dashboard/infrastructure-stability/brief").then(r => r.data.brief),
-    onSuccess: text => setGenerated({ brief: text, at: new Date().toISOString() }),
-    onError: error => toast({ tone: "danger", title: "Infrastructure brief not generated", message: getApiErrorMessage(error, "Check the AI configuration.") }),
-  });
 
   return (
     <Panel
       title={<span className="inline-flex items-center gap-2"><Sparkles className="size-4 text-accent-cyan" aria-hidden />AI stability brief</span>}
-      description="Written by the configured AI from the stored stability data, change calendar, and Intrusive MOPs, with likely contributors drawn from AIOps RCA alerts, fiber incidents, NWS weather, and Operational Emails you can view; shift logs you can view only corroborate those records and are not shown. It is not saved; export it as a PDF to keep it."
+      description="Written by the configured AI from stored stability data, the change calendar, and Intrusive MOPs, with likely contributors drawn from AIOps RCA alerts, fiber incidents, NWS weather, and Operational Emails you can view; shift logs you can view only corroborate those records and are not shown. It is not saved to the database or browser session storage; it remains in this panel while the view is open. Export it as a PDF to keep it."
       action={<div className="flex flex-wrap gap-2">
         <Button size="sm" icon={FileDown} disabled={!brief} title={brief ? undefined : "Generate a brief before exporting."}
-          onClick={() => printRegionalReport(`NOC IFC Infrastructure Stability Brief ${formatInChicago(new Date(), { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "America/Chicago" })}`)}>
+          onClick={() => printRegionalReport("NOC IFC Infrastructure Stability Brief " + formatInChicago(new Date(), { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "America/Chicago" }))}>
           Export PDF
         </Button>
         {canGenerate && (
-          <Button size="sm" icon={Sparkles} loading={generate.isPending} disabled={!ai || !hasData}
-            title={!ai ? AI_OFF : !hasData ? "Import a stability report or change calendar first." : undefined} onClick={() => generate.mutate()}>
-            {brief ? "Regenerate brief" : "Generate brief"}
+          <Button size="sm" icon={Sparkles} loading={generation.running} disabled={!ai || !hasData}
+            title={!ai ? AI_OFF : !hasData ? "Import a stability report or change calendar first." : undefined} onClick={generation.start}>
+            {generation.running ? "Generating" : brief ? "Regenerate brief" : "Generate brief"}
           </Button>
         )}
       </div>}>
-      <div aria-busy={generate.isPending}>
-        <p role="status" aria-live="polite" className="mb-2 text-[11px] text-fg-muted">{generate.isPending ? "Generating the infrastructure brief…" : ""}</p>
+      <div aria-busy={generation.running}>
+        {generation.running && <div className="mb-3"><BriefProgress generation={generation} /></div>}
+        {generation.progress?.llm_usage && (
+          <BriefLlmUsage usage={generation.progress.llm_usage} label="Infrastructure stability brief" />
+        )}
+        {generation.failure && !generation.running && (
+          <Notice tone="danger" className="mb-4">Generation failed: {generation.failure}</Notice>
+        )}
+        <p role="status" aria-live="polite" className="mb-2 text-[11px] text-fg-muted">
+          {generation.running ? "Generating the infrastructure brief…" : ""}
+        </p>
         {brief
           ? <section aria-label="AI-generated infrastructure brief" className="max-w-[1000px] text-[13px] leading-6 text-fg-secondary [&_h2]:text-fg [&_h3]:text-fg [&_strong]:text-fg"><MarkdownContent content={brief} /></section>
-          : !ai ? <AiOffState inline />
-            : <p className="text-xs text-fg-muted">{canGenerate ? "Generate a brief to summarize the last 24 hours, daily trends, and planned changes. Export PDF is enabled when it completes." : "No brief has been generated in this session."}</p>}
+          : !generation.running && (!ai
+            ? <AiOffState inline />
+            : <p className="text-xs text-fg-muted">{canGenerate ? "Generate a brief to summarize the last 24 hours, daily trends, and planned changes. Export PDF is enabled when it completes." : "No brief has been generated in this session."}</p>)}
       </div>
-      {generated && data && changes && <InfrastructureBriefPrintDocument data={data} changes={changes} brief={generated.brief} generatedAt={generated.at} />}
+      {brief && generatedAt && data && changes && (
+        <InfrastructureBriefPrintDocument data={data} changes={changes} brief={brief} generatedAt={generatedAt} />
+      )}
     </Panel>
   );
 }

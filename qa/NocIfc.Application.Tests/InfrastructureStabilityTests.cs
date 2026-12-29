@@ -4,6 +4,7 @@ using System.Text;
 using NocIfc.Application.Abstractions.Llm;
 using NocIfc.Application.Abstractions.Reporting;
 using NocIfc.Application.Abstractions.Settings;
+using NocIfc.Application.Features.Dashboard;
 using NocIfc.Application.Features.Reporting;
 using NocIfc.Application.Features.Settings;
 using NocIfc.Domain.Reporting;
@@ -205,7 +206,7 @@ public sealed class InfrastructureStabilityTests
         Assert.Equal(20_480, llm.MaxTokens);
         Assert.False(llm.Settings?.EnableThinking);
         Assert.Equal((latest.AddHours(-24), latest), (context.From, context.To));
-        var facts = llm.Facts!;
+        var facts = string.Join("\n", llm.Requests.Select(request => request.User));
         Assert.Contains("## Statewide Fiber (SWF)", facts);
         Assert.Contains("- Dec 28 8:00 AM: 99.62% | not reported | not reported | not reported", facts);
         Assert.Contains("- Dec 28 8:00 AM: 100.00% | 44.53 ms | 0.05% | 0.00%", facts);
@@ -251,6 +252,55 @@ public sealed class InfrastructureStabilityTests
         Assert.True(failed.ModelFailed);
         var disabled = await new InfrastructureStabilityBriefCommands(stability, changes, mops, store, context, new StubAiSettings(settings with { IsActive = false }), llm).GenerateAsync(latest, scope, CancellationToken.None);
         Assert.Equal((null, "AI is currently disabled in settings.", false), (disabled.Brief, disabled.Error, disabled.ModelFailed));
+    }
+
+
+    [Fact]
+    public async Task InfrastructureBriefPublishesMapProgressAndAggregatedProviderUsage()
+    {
+        var latest = new DateTime(2026, 12, 28, 14, 0, 0, DateTimeKind.Utc);
+        var store = new MemoryStore([new("swf", latest, 99.5)]);
+        var stability = new InfrastructureStabilityCommands(store);
+        var changes = new ChangeRequestCommands(new MemoryChangeStore([], null));
+        var mops = new IntrusiveMopCommands(new MemoryMopStore([]));
+        var context = new StubContext(new InfrastructureContext(0, [], [], [], [], [], []));
+        var settings = new AiSmtpSettings(
+            "http://llm", "openai_compatible", false, "model", true, 8192,
+            null, null, null, null, null, null, false);
+        var llm = new StubLlm(
+            "## Bottom Line\nStable.",
+            tokenUsage: new LlmTokenUsage(13, 5, 18, 2, 1));
+        var progress = new List<BriefGenerationProgress>();
+
+        var result = await new InfrastructureStabilityBriefCommands(
+                stability,
+                changes,
+                mops,
+                store,
+                context,
+                new StubAiSettings(settings),
+                llm)
+            .GenerateForDashboardAsync(
+                latest,
+                new InfrastructureContextScope(false, false, false, false, null),
+                progress.Add,
+                CancellationToken.None,
+                bypassResponseCache: true);
+
+        Assert.True(result.Success);
+        Assert.Contains(progress, item => item.Stage == "map" && item.TotalItems > 0);
+        Assert.Contains(progress, item => item.Stage == "synthesizing");
+        var usage = Assert.IsType<BriefGenerationLlmUsage>(progress[^1].LlmUsage);
+        Assert.True(usage.CacheBypassed);
+        Assert.Equal("openai_compatible", usage.Provider);
+        Assert.Equal("model", usage.Model);
+        Assert.Equal(2, usage.CompletionCalls);
+        Assert.Equal(26, usage.PromptTokens);
+        Assert.Equal(10, usage.CompletionTokens);
+        Assert.Equal(36, usage.TotalTokens);
+        Assert.Equal(4, usage.ReasoningTokens);
+        Assert.Equal(2, usage.CachedPromptTokens);
+        Assert.Equal("stop", usage.LastFinishReason);
     }
 
     [Fact]
@@ -520,12 +570,16 @@ public sealed class InfrastructureStabilityTests
         public Task SaveAsync(AiSmtpSettingsUpdate update, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
-    private sealed class StubLlm(string? response, LlmModelTokenLimits? limits = null) : ILlmChatCompletionClient
+    private sealed class StubLlm(
+        string? response,
+        LlmModelTokenLimits? limits = null,
+        LlmTokenUsage? tokenUsage = null) : ILlmChatCompletionClient
     {
         public string? Facts { get; private set; }
         public string? System { get; private set; }
         public LlmProviderSettings? Settings { get; private set; }
         public int MaxTokens { get; private set; }
+        public List<(string System, string User)> Requests { get; } = [];
 
         public Task<LlmModelTokenLimits> GetModelTokenLimitsAsync(LlmProviderSettings settings, CancellationToken cancellationToken) =>
             Task.FromResult(limits ?? LlmModelTokenLimits.Baseline);
@@ -536,7 +590,11 @@ public sealed class InfrastructureStabilityTests
             MaxTokens = maxTokens;
             Facts = messages[^1].Content;
             System = messages[0].Content;
-            return Task.FromResult(response is null ? new LlmChatCompletionResult(false, null, "offline") : new LlmChatCompletionResult(true, response, null));
+            Requests.Add((System, Facts));
+            var usage = tokenUsage ?? new LlmTokenUsage(100, 50, 150, 20, 10);
+            return Task.FromResult(response is null
+                ? new LlmChatCompletionResult(false, null, "offline", Usage: usage)
+                : new LlmChatCompletionResult(true, response, null, "stop", usage));
         }
     }
 
