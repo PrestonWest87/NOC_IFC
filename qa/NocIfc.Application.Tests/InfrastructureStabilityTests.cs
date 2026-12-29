@@ -214,11 +214,12 @@ public sealed class InfrastructureStabilityTests
         Assert.Equal((latest.AddHours(-24), latest), (context.From, context.To));
         var facts = string.Join("\n", llm.Requests.Select(request => request.User));
         Assert.Contains("## Statewide Fiber (SWF)", facts);
-        Assert.Contains("- Dec 28 8:00 AM: 99.62% | not reported | not reported | not reported", facts);
-        Assert.Contains("- Dec 28 8:00 AM: 100.00% | 44.53 ms | 0.05% | 0.00%", facts);
+        Assert.Contains("- Dec 28 8:00 AM: availability 99.62%", facts);
+        Assert.Contains("- Dec 28 8:00 AM: availability 100.00%; response time 44.53 ms; packet loss 0.05%; percent down 0.00%", facts);
+        Assert.DoesNotContain("not reported", facts);
         Assert.Contains("No stability data imported in the last 30 days for: Data Center, Network Backbone.", facts);
         Assert.Contains("Devices reporting in the window: 1\n", facts);
-        Assert.Contains("- RT-1 Gi0/0 (SWF-HWY-A) | unmapped | 97.50% | 40.00% at Dec 28 5:00 AM | 0.25% | not reported\n", facts);
+        Assert.Contains("- RT-1 Gi0/0 (SWF-HWY-A) | site unmapped | 24-hour availability 97.50%; lowest availability 40.00% at Dec 28 5:00 AM; 24-hour packet loss 0.25%\n", facts);
         Assert.DoesNotContain("CRQ000000000003", facts);
         Assert.Contains("2 change requests: 1 High (Risk Level 4-5), 0 Medium (Risk Level 3), 1 Low (Risk Level 1-2).", facts);
         Assert.True(facts.IndexOf("- CRQ000000000002 | High (Risk Level 4) | Scheduled | Dec 28 10:00 AM to Dec 28 12:00 PM (upcoming) | Swap SWF line card", StringComparison.Ordinal)
@@ -267,9 +268,9 @@ public sealed class InfrastructureStabilityTests
         var latest = new DateTime(2026, 12, 28, 14, 0, 0, DateTimeKind.Utc);
         var store = new MemoryStore([
             new("swf", latest, 91),
-            new("gt", latest, 92),
-            new("datacenter", latest, 93),
-            new("backbone", latest, 94),
+            new("gt", latest, 92, 40, 0.15, 2),
+            new("datacenter", latest, 93, null, 0.25, null),
+            new("backbone", latest, 94, 30, null, null),
         ]);
         var settings = new AiSmtpSettings(
             "http://llm", "openai_compatible", false, "model", true, 8192,
@@ -304,9 +305,10 @@ public sealed class InfrastructureStabilityTests
         Assert.Contains("### Data Center", result.Brief);
         Assert.Contains("### Network Backbone", result.Brief);
         Assert.Contains("24-hour averages: availability 91.00%", result.Brief);
-        Assert.Contains("24-hour averages: availability 92.00%", result.Brief);
-        Assert.Contains("24-hour averages: availability 93.00%", result.Brief);
-        Assert.Contains("24-hour averages: availability 94.00%", result.Brief);
+        Assert.Contains("24-hour averages: availability 92.00%; response time 40.00 ms; packet loss 0.15%; percent down 2.00%", result.Brief);
+        Assert.Contains("24-hour averages: availability 93.00%; packet loss 0.25%", result.Brief);
+        Assert.Contains("24-hour averages: availability 94.00%; response time 30.00 ms", result.Brief);
+        Assert.DoesNotContain("not reported", result.Brief);
 
         var finalPrompt = llm.Requests[^1].User;
         Assert.Contains("INFRASTRUCTURE_STABILITY_SOURCE_DATA", finalPrompt);
