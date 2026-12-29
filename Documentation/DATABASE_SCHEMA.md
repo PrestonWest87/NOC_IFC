@@ -612,6 +612,22 @@ The change requests from the last Helix change calendar imported on the Global D
 | `end_at` | DateTime | YES | — | — | Scheduled end, UTC; null when the export has no End date |
 | `imported_at` | DateTime | NO | — | — | UTC time of the import; the same on every row |
 
+### 2.16d `infrastructure_mops` — Intrusive MOPs
+
+Intrusive Methods of Procedure that operators add on the Global Dashboards Infrastructure tab; the AI stability brief summarizes them. Rows are added and deleted individually (no edits); there is no retention.
+
+| Column | Type | Nullable | Default | Index | Constraints |
+|---|---|---|---|---|---|
+| `id` | Integer | NO | autoincrement | PK | PRIMARY KEY |
+| `work_orders` | VARCHAR(500) | NO | — | — | One or more work orders, as typed |
+| `summary` | VARCHAR(1000) | NO | — | — | One-line summary of the work |
+| `level` | VARCHAR(10) | NO | — | — | `Low`, `Medium`, or `High` |
+| `mop_date` | Date | NO | — | YES | Central calendar date of the work, `yyyy-MM-dd` |
+| `description` | Text | NO | — | — | At most 4,000 characters |
+| `created_by` | VARCHAR(150) | NO | — | — | Username that added it |
+| `created_at` | DateTime | NO | — | — | UTC time it was added |
+| `source_email_id` | Integer | YES | — | UNIQUE | `operational_emails.id` of the Fiber Maintenance Notification it was added from (no foreign key); a notice is suggested and added once |
+
 ### 2.17 `regional_hazards` — NWS Alert Lifecycle
 
 | Column | Type | Nullable | Default | Index | Constraints |
@@ -1539,6 +1555,8 @@ Entries may group independent indexes for brevity; a grouped row does not imply 
 | `dashboard_metric_history` | `recorded_hour` | UNIQUE | One-per-hour |
 | `infrastructure_stability` | `metric`, `sampled_at` | UNIQUE | One sample per metric and hour |
 | `infrastructure_change_requests` | `display_id` | UNIQUE | One row per change request |
+| `infrastructure_mops` | `mop_date` | — | List and brief by date |
+| `infrastructure_mops` | `source_email_id` | UNIQUE | One MOP per suggested Fiber Maintenance Notification |
 | `feed_sources` | `url` | UNIQUE | Dedup on ingest |
 | `keywords` | `word` | UNIQUE | Keyword lookup |
 | `saved_reports` | `title` | B-tree | Title search |

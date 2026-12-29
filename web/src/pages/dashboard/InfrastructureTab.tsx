@@ -16,9 +16,10 @@ import { toast } from "../../utils/toast";
 import { printRegionalReport } from "../regional-grid/printRegionalReport";
 import { InfrastructureBriefPrintDocument } from "./InfrastructureBriefPrintDocument";
 import { MetricSparkline } from "./MetricSparkline";
+import { MopsPanel } from "./MopsPanel";
 import { StabilityGauge } from "./StabilityGauge";
 import {
-  CHANGE_RISK_BANDS, HISTORY_DAYS, INFRASTRUCTURE_METRICS, STABILITY_DETAILS, changeRisk, changeWindow, stabilityBand,
+  CHANGE_RISK_BANDS, HISTORY_DAYS, INFRASTRUCTURE_METRICS, MOPS_QUERY, STABILITY_DETAILS, changeRisk, changeWindow, stabilityBand,
   type ChangeRequestsResponse, type HistoryDays, type ImportResult, type InfrastructureStabilityResponse, type MetricData, type MetricMeta, type StabilityValues,
 } from "./infrastructure";
 
@@ -158,11 +159,12 @@ function ChangesPanel({ changes }: { changes: UseQueryResult<ChangeRequestsRespo
 }
 
 /** AI brief of the stored stability data and change calendar (generated on request, kept for this visit) with PDF export. */
-function StabilityBriefPanel({ data, changes, canGenerate }: { data?: InfrastructureStabilityResponse; changes?: ChangeRequestsResponse; canGenerate: boolean }) {
+function StabilityBriefPanel({ data, changes, hasMops, canGenerate }: { data?: InfrastructureStabilityResponse; changes?: ChangeRequestsResponse; hasMops: boolean; canGenerate: boolean }) {
   const { ai } = useIntegrations();
   const [generated, setGenerated] = useState<{ brief: string; at: string } | null>(null);
   const brief = generated?.brief;
-  const hasData = (data?.metrics.length ?? 0) > 0 || (changes?.changes.length ?? 0) > 0;
+  // MOPs alone can also produce a brief; the server checks, so the button stays enabled whenever it might succeed.
+  const hasData = (data?.metrics.length ?? 0) > 0 || (changes?.changes.length ?? 0) > 0 || hasMops;
   const generate = useMutation({
     mutationFn: () => api.post<{ brief: string }>("/dashboard/infrastructure-stability/brief").then(r => r.data.brief),
     onSuccess: text => setGenerated({ brief: text, at: new Date().toISOString() }),
@@ -172,7 +174,7 @@ function StabilityBriefPanel({ data, changes, canGenerate }: { data?: Infrastruc
   return (
     <Panel
       title={<span className="inline-flex items-center gap-2"><Sparkles className="size-4 text-accent-cyan" aria-hidden />AI stability brief</span>}
-      description="Written by the configured AI from the stored stability data and change calendar, with likely contributors drawn from AIOps RCA alerts, fiber incidents, NWS weather, and Operational Emails you can view, compared with shift logs. It is not saved; export it as a PDF to keep it."
+      description="Written by the configured AI from the stored stability data, change calendar, and Intrusive MOPs, with likely contributors drawn from AIOps RCA alerts, fiber incidents, NWS weather, and Operational Emails you can view, compared with shift logs. It is not saved; export it as a PDF to keep it."
       action={<div className="flex flex-wrap gap-2">
         <Button size="sm" icon={FileDown} disabled={!brief} title={brief ? undefined : "Generate a brief before exporting."}
           onClick={() => printRegionalReport(`NOC IFC Infrastructure Stability Brief ${formatInChicago(new Date(), { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "America/Chicago" })}`)}>
@@ -198,7 +200,7 @@ function StabilityBriefPanel({ data, changes, canGenerate }: { data?: Infrastruc
 }
 
 /** Infrastructure stability from the imported SolarWinds report (a 24-hour gauge per area, then daily trends), the Helix change calendar, and the AI brief. */
-export function InfrastructureTab({ canImport, canGenerate }: { canImport: boolean; canGenerate: boolean }) {
+export function InfrastructureTab({ canImport, canGenerate, canReadEmail }: { canImport: boolean; canGenerate: boolean; canReadEmail: boolean }) {
   const [days, setDays] = useState<HistoryDays>("7");
   const stability = useQuery({
     queryKey: STABILITY_KEY,
@@ -210,6 +212,7 @@ export function InfrastructureTab({ canImport, canGenerate }: { canImport: boole
     queryFn: () => api.get<ChangeRequestsResponse>("/dashboard/infrastructure-changes").then(r => r.data),
     refetchInterval: 60000,
   });
+  const mops = useQuery(MOPS_QUERY);
   const dataFor = (meta: MetricMeta) => stability.data?.metrics.find(metric => metric.id === meta.id);
 
   return (
@@ -264,7 +267,9 @@ export function InfrastructureTab({ canImport, canGenerate }: { canImport: boole
 
       <ChangesPanel changes={changes} />
 
-      <StabilityBriefPanel data={stability.data} changes={changes.data} canGenerate={canGenerate} />
+      <MopsPanel canManage={canImport} canSuggest={canImport && canReadEmail} />
+
+      <StabilityBriefPanel data={stability.data} changes={changes.data} hasMops={(mops.data?.length ?? 0) > 0} canGenerate={canGenerate} />
     </div>
   );
 }

@@ -34,6 +34,8 @@ public partial class NocIfcDbContext : DbContext
 
     public virtual DbSet<InfrastructureChangeRequest> InfrastructureChangeRequests { get; set; }
 
+    public virtual DbSet<InfrastructureMop> InfrastructureMops { get; set; }
+
     public virtual DbSet<ElasticEvent> ElasticEvents { get; set; }
 
     public virtual DbSet<EmailChangeRequest> EmailChangeRequests { get; set; }
@@ -496,6 +498,24 @@ public partial class NocIfcDbContext : DbContext
             entity.Property(e => e.StartAt).HasColumnType("DATETIME").HasColumnName("start_at");
             entity.Property(e => e.EndAt).HasColumnType("DATETIME").HasColumnName("end_at");
             entity.Property(e => e.ImportedAt).HasColumnType("DATETIME").HasColumnName("imported_at");
+        });
+
+        modelBuilder.Entity<InfrastructureMop>(entity =>
+        {
+            entity.ToTable("infrastructure_mops");
+
+            entity.HasIndex(e => e.MopDate, "ix_infrastructure_mops_mop_date");
+            entity.HasIndex(e => e.SourceEmailId, "ix_infrastructure_mops_source_email_id").IsUnique();
+
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.WorkOrders).HasColumnType("VARCHAR(500)").HasColumnName("work_orders");
+            entity.Property(e => e.Summary).HasColumnType("VARCHAR(1000)").HasColumnName("summary");
+            entity.Property(e => e.Level).HasColumnType("VARCHAR(10)").HasColumnName("level");
+            entity.Property(e => e.MopDate).HasColumnType("DATE").HasColumnName("mop_date");
+            entity.Property(e => e.Description).HasColumnType("TEXT").HasColumnName("description");
+            entity.Property(e => e.CreatedBy).HasColumnType("VARCHAR(150)").HasColumnName("created_by");
+            entity.Property(e => e.CreatedAt).HasColumnType("DATETIME").HasColumnName("created_at");
+            entity.Property(e => e.SourceEmailId).HasColumnType("INTEGER").HasColumnName("source_email_id");
         });
 
         modelBuilder.Entity<InfrastructureStability>(entity =>

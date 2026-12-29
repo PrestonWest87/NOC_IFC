@@ -1,3 +1,4 @@
+import api from "../../utils/api";
 import type { Tone } from "../../components/ui/tones";
 import { formatInChicago } from "../../utils/timezone";
 
@@ -72,6 +73,26 @@ export const CHANGE_RISK_BANDS = [
   { label: "Medium", tone: "warning", color: "var(--risk-yellow)" },
   { label: "Low", tone: "success", color: "var(--risk-green)" },
 ] as const satisfies readonly { label: string; tone: Tone; color: string }[];
+
+export type IntrusiveMop = { id: number; work_orders: string; summary: string; level: MopLevel; date: string; description: string; created_by: string; created_at: string; source_email_id: number | null };
+/** A MOP drafted from a Fiber Maintenance Notification; empty or null fields were not found in the email. */
+export type MopSuggestion = {
+  email_id: number; status: string; subject: string; sent_at: string | null; scheduled_at: string | null;
+  work_orders: string; summary: string; level: MopLevel | null; date: string | null; description: string;
+};
+export type IntrusiveMopsResponse = { mops: IntrusiveMop[] };
+/** Shared by the MOP panel and the brief panel; one request per refresh. */
+export const MOPS_QUERY = {
+  queryKey: ["infrastructure-mops"],
+  queryFn: () => api.get<IntrusiveMopsResponse>("/dashboard/infrastructure-mops").then(r => r.data.mops),
+  refetchInterval: 60000,
+};
+export const MOP_LEVELS = ["Low", "Medium", "High"] as const;
+export type MopLevel = (typeof MOP_LEVELS)[number];
+export const MOP_LEVEL_TONE: Record<MopLevel, Tone> = { High: "danger", Medium: "warning", Low: "success" };
+/** "Mon, Dec 28, 2026" for a YYYY-MM-DD calendar date (read as a date, not converted between time zones). */
+export const mopDate = (date: string) =>
+  new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 export const changeRisk = (level: number) => CHANGE_RISK_BANDS[level >= 4 ? 0 : level === 3 ? 1 : 2];
 

@@ -2022,6 +2022,62 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                     b.ToTable("infrastructure_change_requests", (string)null);
                 });
 
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.InfrastructureMop", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(150)")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("description");
+
+                    b.Property<string>("Level")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(10)")
+                        .HasColumnName("level");
+
+                    b.Property<string>("MopDate")
+                        .IsRequired()
+                        .HasColumnType("DATE")
+                        .HasColumnName("mop_date");
+
+                    b.Property<int?>("SourceEmailId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("source_email_id");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(1000)")
+                        .HasColumnName("summary");
+
+                    b.Property<string>("WorkOrders")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(500)")
+                        .HasColumnName("work_orders");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "MopDate" }, "ix_infrastructure_mops_mop_date");
+
+                    b.HasIndex(new[] { "SourceEmailId" }, "ix_infrastructure_mops_source_email_id")
+                        .IsUnique();
+
+                    b.ToTable("infrastructure_mops", (string)null);
+                });
+
             modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.InfrastructureStability", b =>
                 {
                     b.Property<int>("Id")

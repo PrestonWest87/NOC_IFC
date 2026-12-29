@@ -143,7 +143,12 @@ public sealed class InfrastructureStabilityTests
             LlmEnableThinking = true,
             LlmInfrastructureStabilityBriefEnableThinking = false,
         };
-        var result = await new InfrastructureStabilityBriefCommands(stability, changes, store, context, new StubAiSettings(overrideSettings), llm).GenerateAsync(latest, scope, CancellationToken.None);
+        var mops = new IntrusiveMopCommands(new MemoryMopStore([
+            new(3, "WO-77", "Swap DC UPS batteries", "Low", new DateOnly(2026, 12, 20), "Old work", "admin", latest),
+            new(2, "WO-12, WO-13", "Reroute SWF east ring", "High", new DateOnly(2026, 12, 30), "Move traffic\nto protect path", "admin", latest),
+            new(1, "WO-9", "Backbone core reload", "Medium", new DateOnly(2026, 12, 28), "Reload core 2", "admin", latest),
+        ]));
+        var result = await new InfrastructureStabilityBriefCommands(stability, changes, mops, store, context, new StubAiSettings(overrideSettings), llm).GenerateAsync(latest, scope, CancellationToken.None);
 
         Assert.Equal("## Bottom Line\nStable.", result.Brief);
         Assert.Equal(20_480, llm.MaxTokens);
@@ -157,6 +162,10 @@ public sealed class InfrastructureStabilityTests
         Assert.Contains("2 change requests: 1 High (Risk Level 4-5), 0 Medium (Risk Level 3), 1 Low (Risk Level 1-2).", facts);
         Assert.True(facts.IndexOf("- CRQ000000000002 | High (Risk Level 4) | Scheduled | Dec 28 10:00 AM to Dec 28 12:00 PM (upcoming) | Swap SWF line card", StringComparison.Ordinal)
             < facts.IndexOf("- CRQ000000000001 | Low (Risk Level 1) | Draft | no window | Patch DC hosts", StringComparison.Ordinal));
+        Assert.Contains("## Intrusive MOPs (dated Dec 20 onward; today is Dec 28)\n3 MOPs: 1 High, 1 Medium, 1 Low.", facts);
+        Assert.True(facts.IndexOf("- MOP #2 | High | Wed Dec 30 (upcoming) | WO-12, WO-13 | Reroute SWF east ring | Move traffic to protect path", StringComparison.Ordinal)
+            < facts.IndexOf("- MOP #1 | Medium | Mon Dec 28 (today) | WO-9 | Backbone core reload | Reload core 2", StringComparison.Ordinal));
+        Assert.Contains("- MOP #3 | Low | Sun Dec 20 (before the window) | WO-77", facts);
         Assert.Contains("## Correlating events (Dec 27 8:00 AM to Dec 28 8:00 AM, the stability window)", facts);
         Assert.Contains("- Hut 12 (Fiber Hut, P1-Critical) | category COMMS_EQUIPMENT | devices: router | 3 alerts, 1 unresolved | received Dec 28 2:00 AM to Dec 28 3:00 AM, last resolved Dec 28 4:00 AM", facts);
         Assert.Contains("- Incident #7 (CLOSED) | started Dec 28 1:00 AM, closed Dec 28 5:00 AM | A: Conway Hut | Z: Searcy | closure reason: Backhoe cut", facts);
@@ -170,15 +179,16 @@ public sealed class InfrastructureStabilityTests
         await new InfrastructureStabilityBriefCommands(
             stability,
             changes,
+            mops,
             store,
             context,
             new StubAiSettings(settings with { LlmEnableThinking = true }),
             inheritedLlm).GenerateAsync(latest, scope, CancellationToken.None);
         Assert.True(inheritedLlm.Settings?.EnableThinking);
 
-        var failed = await new InfrastructureStabilityBriefCommands(stability, changes, store, context, new StubAiSettings(settings), new StubLlm(null)).GenerateAsync(latest, scope, CancellationToken.None);
+        var failed = await new InfrastructureStabilityBriefCommands(stability, changes, mops, store, context, new StubAiSettings(settings), new StubLlm(null)).GenerateAsync(latest, scope, CancellationToken.None);
         Assert.True(failed.ModelFailed);
-        var disabled = await new InfrastructureStabilityBriefCommands(stability, changes, store, context, new StubAiSettings(settings with { IsActive = false }), llm).GenerateAsync(latest, scope, CancellationToken.None);
+        var disabled = await new InfrastructureStabilityBriefCommands(stability, changes, mops, store, context, new StubAiSettings(settings with { IsActive = false }), llm).GenerateAsync(latest, scope, CancellationToken.None);
         Assert.Equal((null, "AI is currently disabled in settings.", false), (disabled.Brief, disabled.Error, disabled.ModelFailed));
     }
 
@@ -321,6 +331,107 @@ public sealed class InfrastructureStabilityTests
             Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
             File.Delete(path);
         }
+    }
+
+    [Theory]
+    [InlineData("", "Detail", "High", "2026-12-28", "Desc", "Work orders is required.")]
+    [InlineData("WO-1", "Detail", "Severe", "2026-12-28", "Desc", "Level must be Low, Medium, or High.")]
+    [InlineData("WO-1", "Detail", "High", "12/28/2026", "Desc", "Date must be a calendar date (YYYY-MM-DD).")]
+    [InlineData("WO-1", " ", "High", "2026-12-28", "Desc", "Summary is required.")]
+    [InlineData("WO-1", "Detail", "High", "2026-12-28", null, "Description is required.")]
+    public async Task MopCommandsRejectInvalidFields(string workOrders, string details, string level, string date, string? description, string message)
+    {
+        var commands = new IntrusiveMopCommands(new MemoryMopStore([]));
+        var error = await Assert.ThrowsAsync<ArgumentException>(() => commands.AddAsync(workOrders, details, level, date, description, "admin", DateTime.UtcNow, CancellationToken.None));
+        Assert.Equal(message, error.Message);
+    }
+
+    [Fact]
+    public async Task MopStoreAddsListsByDateAndDeletes()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"noc-ifc-mops-{Guid.NewGuid():N}.db");
+        try
+        {
+            DatabaseMigrator.Migrate(path);
+            var commands = new IntrusiveMopCommands(new SqliteIntrusiveMopStore(new SqliteConnectionFactory($"sqlite:///{path}")));
+            var now = new DateTime(2026, 12, 28, 15, 0, 0, DateTimeKind.Utc);
+            var first = await commands.AddAsync(" WO-1 ", "Splice", "high", "2026-12-20", "Old", "admin", now, CancellationToken.None);
+            var second = await commands.AddAsync("WO-2", "Reload", "Medium", "2026-12-29", "New", "admin", now, CancellationToken.None);
+
+            Assert.Equal(new IntrusiveMop(first.Id, "WO-1", "Splice", "High", new DateOnly(2026, 12, 20), "Old", "admin", now), first);
+            Assert.Equal([second.Id, first.Id], (await commands.ListAsync(null, CancellationToken.None)).Select(mop => mop.Id));
+            Assert.Equal([second], await commands.ListAsync(new DateOnly(2026, 12, 21), CancellationToken.None));
+            Assert.True(await commands.DeleteAsync(first.Id, CancellationToken.None));
+            Assert.False(await commands.DeleteAsync(first.Id, CancellationToken.None));
+
+            // Suggestion sources: Fiber Maintenance Notifications that are sent or scheduled, one per fan-out group, not BCC copies, not yet added.
+            await using (var connection = new SqliteConnectionFactory($"sqlite:///{path}").Create())
+            {
+                await connection.OpenAsync();
+                await using var seed = connection.CreateCommand();
+                seed.CommandText = """
+                    INSERT INTO operational_emails (id, template_key, subject, body, fields_json, status, last_sent_at, scheduled_at, group_id, bcc_copy_only, created_at, updated_at, to_recipients, cc_recipients, bcc_recipients, schedule_type, timezone) VALUES
+                        (11, 'fiber_maintenance_notice', 'Group A', 'b', '{"ticket_title":"Splice"}', 'sent', '2026-12-27 10:00:00.000000', NULL, 'g1', 0, '2026-12-27 10:00:00.000000', '2026-12-27 10:00:00.000000', '[]', '[]', '[]', 'immediate', 'America/Chicago'),
+                        (12, 'fiber_maintenance_notice', 'Group B', 'b', '{}', 'sent', '2026-12-27 10:00:00.000000', NULL, 'g1', 0, '2026-12-27 10:00:00.000000', '2026-12-27 10:00:00.000000', '[]', '[]', '[]', 'immediate', 'America/Chicago'),
+                        (13, 'fiber_maintenance_notice', 'Copy', 'b', '{}', 'sent', '2026-12-27 10:00:00.000000', NULL, NULL, 1, '2026-12-27 10:00:00.000000', '2026-12-27 10:00:00.000000', '[]', '[]', '[]', 'immediate', 'America/Chicago'),
+                        (14, 'fiber_maintenance_notice', 'Scheduled', 'b', 'bad json', 'scheduled', NULL, '2027-01-04 15:00:00.000000', NULL, 0, '2026-12-28 10:00:00.000000', '2026-12-28 10:00:00.000000', '[]', '[]', '[]', 'once', 'America/Chicago'),
+                        (15, 'fiber_maintenance_notice', 'Failed', 'b', '{}', 'failed', NULL, NULL, NULL, 0, '2026-12-28 10:00:00.000000', '2026-12-28 10:00:00.000000', '[]', '[]', '[]', 'immediate', 'America/Chicago'),
+                        (16, 'maintenance_notice', 'Not fiber', 'b', '{}', 'sent', '2026-12-28 10:00:00.000000', NULL, NULL, 0, '2026-12-28 10:00:00.000000', '2026-12-28 10:00:00.000000', '[]', '[]', '[]', 'immediate', 'America/Chicago'),
+                        (17, 'fiber_maintenance_notice', 'Already added', 'b', '{}', 'sent', '2026-12-28 10:00:00.000000', NULL, NULL, 0, '2026-12-28 10:00:00.000000', '2026-12-28 10:00:00.000000', '[]', '[]', '[]', 'immediate', 'America/Chicago'),
+                        (18, 'fiber_maintenance_notice', 'Too old', 'b', '{}', 'sent', '2026-09-01 10:00:00.000000', NULL, NULL, 0, '2026-09-01 10:00:00.000000', '2026-09-01 10:00:00.000000', '[]', '[]', '[]', 'immediate', 'America/Chicago');
+                    """;
+                await seed.ExecuteNonQueryAsync();
+            }
+            await commands.AddAsync("WO-17", "From 17", "Low", "2026-12-30", "x", "admin", now, CancellationToken.None, sourceEmailId: 17);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => commands.AddAsync("WO-17", "Again", "Low", "2026-12-30", "x", "admin", now, CancellationToken.None, sourceEmailId: 17));
+            var store = new SqliteIntrusiveMopStore(new SqliteConnectionFactory($"sqlite:///{path}"));
+            var sources = await store.GetFiberMaintenanceSourcesAsync(now.AddDays(-60), 20, CancellationToken.None);
+            Assert.Equal([14, 11], sources.Select(source => source.EmailId));
+            Assert.Empty(sources[0].Fields);
+            Assert.Equal("Splice", sources[1].Fields["ticket_title"]);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task FiberMaintenanceNoticesBecomeMopSuggestions()
+    {
+        var now = new DateTime(2026, 12, 28, 18, 0, 0, DateTimeKind.Utc);
+        var commands = new IntrusiveMopCommands(new MemoryMopStore([], [
+            new(21, "sent", "Fiber Maintenance: Conway", new Dictionary<string, string>
+            {
+                ["ticket_title"] = "Conway Hut splice enclosure replacement", ["reference"] = "CRQ000000001311", ["impact"] = "Medium",
+                ["start_time"] = "12/29/26 10:00 PM CST", ["end_time"] = "12/30/26 04:00 AM CST", ["work_scope"] = "Replace damaged splice enclosure",
+                ["disruption"] = "Potentially Disruptive", ["mop_type"] = "Standard", ["expected_impact"] = "Brief hits on the SWF west ring",
+                ["contact"] = "555-0100",
+            }, now.AddDays(-5), null),
+            new(22, "scheduled", "Fiber Maintenance: Searcy", new Dictionary<string, string> { ["impact"] = "None", ["work_scope"] = "Re-terminate pigtails" }, null, new DateTime(2027, 1, 4, 15, 0, 0, DateTimeKind.Utc)),
+            new(23, "sent", "Fiber Maintenance: Old", new Dictionary<string, string> { ["start_time"] = "12/01/26 09:00 AM" }, now.AddDays(-30), null),
+            new(24, "sent", "Subject only", new Dictionary<string, string> { ["impact"] = "Unknown" }, now, null),
+        ]));
+
+        var suggestions = await commands.SuggestFromFiberMaintenanceAsync(now, CancellationToken.None);
+
+        Assert.Equal([21, 22, 24], suggestions.Select(suggestion => suggestion.EmailId));
+        var conway = suggestions[0];
+        Assert.Equal(("CRQ000000001311", "Conway Hut splice enclosure replacement", "Medium", new DateOnly(2026, 12, 29)), (conway.WorkOrders, conway.Summary, conway.Level, conway.Date));
+        Assert.Equal("Replace damaged splice enclosure\nWindow: 12/29/26 10:00 PM CST to 12/30/26 04:00 AM CST\nDisruption: Potentially Disruptive\nMOP type: Standard\nExpected impact: Brief hits on the SWF west ring", conway.Description);
+        Assert.Equal(("", "Re-terminate pigtails", "Low", new DateOnly(2027, 1, 4)), (suggestions[1].WorkOrders, suggestions[1].Summary, suggestions[1].Level, suggestions[1].Date));
+        Assert.Equal(("Subject only", (string?)null, (DateOnly?)null), (suggestions[2].Summary, suggestions[2].Level, suggestions[2].Date));
+    }
+
+    private sealed class MemoryMopStore(IReadOnlyList<IntrusiveMop> mops, IReadOnlyList<MopSuggestionSource>? suggestionSources = null) : IIntrusiveMopStore
+    {
+        public Task<IntrusiveMop> AddAsync(IntrusiveMop mop, CancellationToken cancellationToken) => Task.FromResult(mop);
+        public Task<bool> DeleteAsync(int id, CancellationToken cancellationToken) => Task.FromResult(false);
+        public Task<IReadOnlyList<IntrusiveMop>> ListAsync(DateOnly? fromDate, int limit, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<IntrusiveMop>>(mops.Where(mop => fromDate is null || mop.Date >= fromDate).ToArray());
+        public Task<IReadOnlyList<MopSuggestionSource>> GetFiberMaintenanceSourcesAsync(DateTime sinceUtc, int limit, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<MopSuggestionSource>>(suggestionSources ?? []);
     }
 
     private sealed class StubContext(InfrastructureContext context) : IInfrastructureContextStore

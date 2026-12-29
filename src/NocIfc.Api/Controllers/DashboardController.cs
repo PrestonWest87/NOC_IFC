@@ -7,6 +7,7 @@ using NocIfc.Application.Features.AIOps;
 using NocIfc.Application.Features.Dashboard;
 using NocIfc.Application.Features.Reporting;
 using NocIfc.Application.Features.Threat;
+using NocIfc.Domain.Reporting;
 using NocIfc.Api.Services;
 
 namespace NocIfc.Api.Controllers;
@@ -155,6 +156,81 @@ public sealed class DashboardController(
             return UnprocessableEntity(new { detail = exception.Message });
         }
     }
+
+    /// <summary>The Intrusive MOPs, newest date first.</summary>
+    [HttpGet("infrastructure-mops")]
+    [RequireAction("tab.dashboards.infrastructure")]
+    public async Task<IActionResult> GetInfrastructureMops([FromServices] IntrusiveMopCommands mops, CancellationToken cancellationToken) =>
+        Ok(new { mops = (await mops.ListAsync(null, cancellationToken)).Select(MopResponse) });
+
+    [HttpPost("infrastructure-mops")]
+    [RequireAction("tab.dashboards.infrastructure")]
+    [RequireAction("reports.infrastructure.import")]
+    public async Task<IActionResult> AddInfrastructureMop(
+        [FromServices] IntrusiveMopCommands mops, [FromBody] InfrastructureMopRequest request, CancellationToken cancellationToken)
+    {
+        var user = AuthenticatedUserContext.GetUser(HttpContext);
+        if (user is null)
+        {
+            return Unauthorized(new { detail = new { code = "unauthenticated", message = "Not authenticated" } });
+        }
+        try
+        {
+            var mop = await mops.AddAsync(request.WorkOrders, request.Summary, request.Level, request.Date, request.Description, user.Username,
+                DateTime.UtcNow, cancellationToken, request.SourceEmailId);
+            return StatusCode(StatusCodes.Status201Created, MopResponse(mop));
+        }
+        catch (ArgumentException exception)
+        {
+            return UnprocessableEntity(new { detail = exception.Message });
+        }
+        catch (InvalidOperationException exception)
+        {
+            return Conflict(new { detail = exception.Message });
+        }
+    }
+
+    /// <summary>MOP drafts from recent sent or scheduled Fiber Maintenance Notifications that no MOP was added from yet.</summary>
+    [HttpGet("infrastructure-mops/suggestions")]
+    [RequireAction("tab.dashboards.infrastructure")]
+    [RequireAction("reports.infrastructure.import")]
+    [RequirePage("page.operational-email")]
+    public async Task<IActionResult> GetInfrastructureMopSuggestions([FromServices] IntrusiveMopCommands mops, CancellationToken cancellationToken) =>
+        Ok(new
+        {
+            suggestions = (await mops.SuggestFromFiberMaintenanceAsync(DateTime.UtcNow, cancellationToken)).Select(suggestion => new
+            {
+                email_id = suggestion.EmailId,
+                status = suggestion.Status,
+                subject = suggestion.Subject,
+                sent_at = suggestion.SentUtc,
+                scheduled_at = suggestion.ScheduledUtc,
+                work_orders = suggestion.WorkOrders,
+                summary = suggestion.Summary,
+                level = suggestion.Level,
+                date = suggestion.Date?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                description = suggestion.Description,
+            }),
+        });
+
+    [HttpDelete("infrastructure-mops/{id:int}")]
+    [RequireAction("tab.dashboards.infrastructure")]
+    [RequireAction("reports.infrastructure.import")]
+    public async Task<IActionResult> DeleteInfrastructureMop([FromServices] IntrusiveMopCommands mops, int id, CancellationToken cancellationToken) =>
+        await mops.DeleteAsync(id, cancellationToken) ? NoContent() : NotFound(new { detail = "The MOP was not found." });
+
+    private static object MopResponse(IntrusiveMop mop) => new
+    {
+        id = mop.Id,
+        work_orders = mop.WorkOrders,
+        summary = mop.Summary,
+        level = mop.Level,
+        date = mop.Date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+        description = mop.Description,
+        created_by = mop.CreatedBy,
+        created_at = mop.CreatedAtUtc,
+        source_email_id = mop.SourceEmailId,
+    };
 
     [HttpGet("metrics")]
     [RequireAction("tab.dashboards.operational")]

@@ -95,7 +95,7 @@ Operational Email's Template defaults and Signatures tabs and the Administration
 | `aiops.data.clear` | Action: Clear AIOps Data | AIOps RCA | Delete timeline events or active alert data. |
 | `reports.dispatch` | Action: Dispatch Exec Report | Reports and Email | Send or broadcast executive and generated reports. |
 | `reports.library.manage` | Action: Manage Report Library | Reports and Email | Save reports to the shared library and delete library reports. |
-| `reports.infrastructure.import` | Action: Import Infrastructure Report | Reports and Email | Import the SolarWinds stability report and the Helix change calendar into the Global Dashboards Infrastructure tab. |
+| `reports.infrastructure.import` | Action: Manage Infrastructure Data | Reports and Email | Import the SolarWinds stability report and the Helix change calendar, and add or delete Intrusive MOPs, on the Global Dashboards Infrastructure tab. |
 | `email.send` | Action: Send Email | Reports and Email | Send an arbitrary operational email. |
 | `logbook.entries.submit` | Action: Submit Shift Log | Shift Logbook | Create, edit, or delete shift-log entries. |
 | `logbook.entries.manage` | Action: Manage Shift Logs | Shift Logbook | Edit or delete entries created by other users. |

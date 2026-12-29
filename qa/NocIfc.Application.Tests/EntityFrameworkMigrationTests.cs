@@ -720,6 +720,23 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "table infrastructure_change_requests",
     ];
 
+    private static readonly string[] InfrastructureMopLines =
+    [
+        "autoincrement infrastructure_mops",
+        "column infrastructure_mops.created_at type=DATETIME notnull=1 default=null pk=0",
+        "column infrastructure_mops.created_by type=VARCHAR(150) notnull=1 default=null pk=0",
+        "column infrastructure_mops.description type=TEXT notnull=1 default=null pk=0",
+        "column infrastructure_mops.id type=INTEGER notnull=1 default=null pk=1",
+        "column infrastructure_mops.level type=VARCHAR(10) notnull=1 default=null pk=0",
+        "column infrastructure_mops.mop_date type=DATE notnull=1 default=null pk=0",
+        "column infrastructure_mops.source_email_id type=INTEGER notnull=0 default=null pk=0",
+        "column infrastructure_mops.summary type=VARCHAR(1000) notnull=1 default=null pk=0",
+        "column infrastructure_mops.work_orders type=VARCHAR(500) notnull=1 default=null pk=0",
+        "index infrastructure_mops(mop_date) unique=0 origin=c",
+        "index infrastructure_mops(source_email_id) unique=1 origin=c",
+        "table infrastructure_mops",
+    ];
+
     private static IReadOnlyList<string> LatestSchema() => SchemaSnapshot.AlembicBaseline()
         .Where(line => !RemovedGmailColumns.Any(column => line.StartsWith($"column system_config.{column} ", StringComparison.Ordinal)))
         .Except(RemovedRoleLines, StringComparer.Ordinal)
@@ -751,6 +768,7 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         .Concat(LlmCompletionCacheLines)
         .Concat(InfrastructureStabilityLines)
         .Concat(InfrastructureChangeRequestLines)
+        .Concat(InfrastructureMopLines)
         .Order(StringComparer.Ordinal)
         .ToArray();
 
