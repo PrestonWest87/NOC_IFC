@@ -469,7 +469,12 @@ function RosterPanel({ data, canAllocate, assignEquipment, unassignEquipment, pe
             tech.status === "OFF_DUTY" && tech.off_duty_until ? `Back ${formatOffDutyUntil(tech.off_duty_until)}` : "",
           ].filter(Boolean).join(" · ");
           return <RosterRow key={tech.id} icon={HardHat} name={tech.name} detail={detail} title={techContact(tech)} muted={tech.status === "OFF_DUTY"}
-            badge={canAllocate ? <TechStatusMenu tech={tech} /> : <Badge tone={status.tone}>{status.label}</Badge>} />;
+            badge={canAllocate
+              ? <div className="flex shrink-0 items-center gap-1">
+                <TechLocationMenu tech={tech} sites={data.sites} home={data.home} />
+                <TechStatusMenu tech={tech} />
+              </div>
+              : <Badge tone={status.tone}>{status.label}</Badge>} />;
         })}
       </RosterSection>
       <RosterSection title="Ready equipment" summary={String(ready.length)} empty="No equipment ready">
@@ -568,6 +573,65 @@ function EquipmentAssignRow({ item, detail, canAssign, techs, pending, home, onA
         </MenuItems>
       </Menu>
     </li>
+  );
+}
+
+/** Changes the tech's location from the roster without changing status; equipment they carry follows them. */
+function TechLocationMenu({ tech, sites, home }: { tech: Personnel; sites: ResourceSite[]; home: string }) {
+  const assign = useAssign();
+  const locations = [
+    { siteKind: "CAMPUS", siteId: null as number | null, label: `Home base (${home})` },
+    { siteKind: "REMOTE", siteId: null as number | null, label: "Remote" },
+    ...[...sites].sort((a, b) => a.name.localeCompare(b.name)).map(site => ({
+      siteKind: "SITE",
+      siteId: site.id,
+      label: site.name,
+    })),
+  ];
+  const isCurrent = (location: typeof locations[number]) =>
+    tech.site_kind === location.siteKind && (location.siteKind !== "SITE" || tech.site_id === location.siteId);
+
+  return (
+    <Menu>
+      <MenuButton disabled={assign.isPending} title={`Change ${tech.name}'s location`}
+        aria-label={`${tech.name}: current location ${tech.site_name}. Change location`}
+        className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-line px-1.5 py-1 text-[10px] text-fg-secondary outline-offset-2 hover:bg-surface-raised disabled:cursor-wait disabled:opacity-60">
+        <MapPin className="size-3" aria-hidden />
+        <span>Move</span>
+        <ChevronDown className="size-3 text-fg-muted" aria-hidden />
+      </MenuButton>
+      <MenuItems anchor={{ to: "bottom end", gap: 4 }} transition
+        className="z-[1200] grid max-h-72 min-w-56 overflow-y-auto border border-line bg-card p-1 shadow-lg transition duration-100 ease-out focus:outline-none data-closed:opacity-0">
+        <p className="px-2.5 py-1.5 text-[10px] text-fg-muted">Set location · carried equipment follows</p>
+        {locations.map(location => {
+          const current = isCurrent(location);
+          return (
+            <MenuItem key={`${location.siteKind}:${location.siteId ?? ""}`}>
+              <button type="button" disabled={assign.isPending || current} aria-pressed={current}
+                onClick={() => assign.mutate(
+                  [{
+                    type: "personnel",
+                    id: tech.id,
+                    body: {
+                      status: tech.status,
+                      site_kind: location.siteKind,
+                      site_id: location.siteKind === "SITE" ? location.siteId : null,
+                    },
+                  }],
+                  {
+                    onSuccess: () => toast({ tone: "success", title: `${tech.name} moved to ${location.label}` }),
+                    onError: error => toast({ tone: "danger", title: "Location not saved", message: getApiErrorMessage(error, "The tech's location could not be changed.") }),
+                  },
+                )}
+                className="flex w-full items-center justify-between gap-3 rounded-sm px-2.5 py-1.5 text-left text-xs text-fg data-focus:bg-surface-raised disabled:cursor-default disabled:opacity-60">
+                <span className="truncate">{location.label}</span>
+                {current && <Check className="size-3.5 shrink-0 text-accent-cyan" aria-hidden />}
+              </button>
+            </MenuItem>
+          );
+        })}
+      </MenuItems>
+    </Menu>
   );
 }
 
