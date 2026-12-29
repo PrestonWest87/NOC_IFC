@@ -32,7 +32,11 @@ public partial class NocIfcDbContext : DbContext
 
     public virtual DbSet<InfrastructureStability> InfrastructureStability { get; set; }
 
+    public virtual DbSet<InfrastructureStabilityDevice> InfrastructureStabilityDevices { get; set; }
+
     public virtual DbSet<InfrastructureChangeRequest> InfrastructureChangeRequests { get; set; }
+
+    public virtual DbSet<InfrastructureMop> InfrastructureMops { get; set; }
 
     public virtual DbSet<ElasticEvent> ElasticEvents { get; set; }
 
@@ -498,19 +502,57 @@ public partial class NocIfcDbContext : DbContext
             entity.Property(e => e.ImportedAt).HasColumnType("DATETIME").HasColumnName("imported_at");
         });
 
+        modelBuilder.Entity<InfrastructureMop>(entity =>
+        {
+            entity.ToTable("infrastructure_mops");
+
+            entity.HasIndex(e => e.MopDate, "ix_infrastructure_mops_mop_date");
+            entity.HasIndex(e => e.SourceEmailId, "ix_infrastructure_mops_source_email_id").IsUnique();
+
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.WorkOrders).HasColumnType("VARCHAR(500)").HasColumnName("work_orders");
+            entity.Property(e => e.Summary).HasColumnType("VARCHAR(1000)").HasColumnName("summary");
+            entity.Property(e => e.Level).HasColumnType("VARCHAR(10)").HasColumnName("level");
+            entity.Property(e => e.MopDate).HasColumnType("DATE").HasColumnName("mop_date");
+            entity.Property(e => e.Description).HasColumnType("TEXT").HasColumnName("description");
+            entity.Property(e => e.CreatedBy).HasColumnType("VARCHAR(150)").HasColumnName("created_by");
+            entity.Property(e => e.CreatedAt).HasColumnType("DATETIME").HasColumnName("created_at");
+            entity.Property(e => e.SourceEmailId).HasColumnType("INTEGER").HasColumnName("source_email_id");
+        });
+
         modelBuilder.Entity<InfrastructureStability>(entity =>
         {
             entity.ToTable("infrastructure_stability");
 
-            entity.HasIndex(e => new { e.Metric, e.SampledAt }, "ix_infrastructure_stability_metric_sampled_at").IsUnique();
+            entity.HasIndex(e => new { e.DeviceId, e.SampledAt }, "ix_infrastructure_stability_device_id_sampled_at").IsUnique();
+
+            entity.HasIndex(e => e.SampledAt, "ix_infrastructure_stability_sampled_at");
 
             entity.Property(e => e.Id).HasColumnName("id");
             entity.Property(e => e.Metric).HasColumnType("VARCHAR(32)").HasColumnName("metric");
+            entity.Property(e => e.DeviceId).HasColumnName("device_id");
             entity.Property(e => e.SampledAt).HasColumnType("DATETIME").HasColumnName("sampled_at");
             entity.Property(e => e.Availability).HasColumnType("FLOAT").HasColumnName("availability");
             entity.Property(e => e.ResponseTimeMs).HasColumnType("FLOAT").HasColumnName("response_time_ms");
             entity.Property(e => e.PacketLoss).HasColumnType("FLOAT").HasColumnName("packet_loss");
             entity.Property(e => e.PercentDown).HasColumnType("FLOAT").HasColumnName("percent_down");
+
+            entity.HasOne(d => d.Device).WithMany(p => p.Samples).HasForeignKey(d => d.DeviceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<InfrastructureStabilityDevice>(entity =>
+        {
+            entity.ToTable("infrastructure_stability_devices");
+
+            entity.HasIndex(e => new { e.Metric, e.Node, e.Interface }, "ix_infrastructure_stability_devices_metric_node_interface").IsUnique();
+
+            entity.HasIndex(e => e.Node, "ix_infrastructure_stability_devices_node");
+
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.Metric).HasColumnType("VARCHAR(32)").HasColumnName("metric");
+            entity.Property(e => e.Node).HasColumnType("VARCHAR(255)").HasColumnName("node");
+            entity.Property(e => e.Interface).HasColumnType("VARCHAR(255)").HasColumnName("interface");
+            entity.Property(e => e.Description).HasColumnType("VARCHAR(255)").HasColumnName("description");
         });
 
         modelBuilder.Entity<DailyThreatScore>(entity =>

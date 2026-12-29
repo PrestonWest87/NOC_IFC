@@ -16,14 +16,17 @@ import { toast } from "../../utils/toast";
 import { printRegionalReport } from "../regional-grid/printRegionalReport";
 import { InfrastructureBriefPrintDocument } from "./InfrastructureBriefPrintDocument";
 import { MetricSparkline } from "./MetricSparkline";
+import { MopsPanel } from "./MopsPanel";
+import { BriefLlmUsage, BriefProgress, useBriefGeneration } from "./BriefPanel";
 import { StabilityGauge } from "./StabilityGauge";
 import {
-  CHANGE_RISK_BANDS, HISTORY_DAYS, INFRASTRUCTURE_METRICS, STABILITY_DETAILS, changeRisk, changeWindow, stabilityBand,
+  CHANGE_RISK_BANDS, HISTORY_DAYS, INFRASTRUCTURE_METRICS, MOPS_QUERY, STABILITY_DETAILS, changeRisk, changeWindow, openChanges, stabilityBand,
   type ChangeRequestsResponse, type HistoryDays, type ImportResult, type InfrastructureStabilityResponse, type MetricData, type MetricMeta, type StabilityValues,
 } from "./infrastructure";
 
 const STABILITY_KEY = ["infrastructure-stability"];
 const CHANGES_KEY = ["infrastructure-changes"];
+const centralTime = (iso: string) => formatInChicago(iso, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" });
 
 /** One gauge tile: name and level, the gauge, and the 24-hour value colored by its band. */
 function GaugeTile({ meta, data }: { meta: MetricMeta; data?: MetricData }) {
@@ -40,7 +43,7 @@ function GaugeTile({ meta, data }: { meta: MetricMeta; data?: MetricData }) {
           <div className="-mt-2 text-center">
             <strong className={`block font-mono text-3xl font-semibold tabular-nums ${TONE_TEXT[band.tone]}`}>{data.current.availability.toFixed(2)}%</strong>
             <span className="text-[11px] text-fg-muted">
-              24 hours through {formatInChicago(data.latest_at, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" })}
+              24 hours through {centralTime(data.latest_at)} · {data.devices} device{data.devices === 1 ? "" : "s"}
             </span>
           </div>
         </>
@@ -48,6 +51,42 @@ function GaugeTile({ meta, data }: { meta: MetricMeta; data?: MetricData }) {
         <EmptyState icon={Gauge} title="No data" description="Nothing imported in the last 30 days." className="py-8" />
       )}
     </div>
+  );
+}
+
+/** Devices below 100% over each area's 24-hour window, lowest first, with the AIOps site their SolarWinds alerts map to. */
+function LowestDevicesPanel({ data }: { data?: InfrastructureStabilityResponse }) {
+  const rows = INFRASTRUCTURE_METRICS.flatMap(meta => (data?.metrics.find(metric => metric.id === meta.id)?.lowest ?? []).map(device => ({ meta, device })));
+  return (
+    <Panel flush title="Lowest-availability devices" description="Devices and interfaces below 100% in each area's last 24 hours, up to 10 per area">
+      {rows.length === 0
+        ? <p className="px-5 py-4 text-xs text-fg-muted">{data ? "Every reporting device was at 100% in its last 24 hours." : "Loading…"}</p>
+        : (
+          <Table minWidth={880}>
+            <thead>
+              <tr><Th>Area</Th><Th>Device</Th><Th>Site</Th><Th>24-hour availability</Th><Th>Lowest hour</Th><Th>Packet loss</Th></tr>
+            </thead>
+            <tbody>
+              {rows.map(({ meta, device }) => {
+                const band = stabilityBand(device.availability);
+                return (
+                  <tr key={`${meta.id}|${device.node}|${device.interface}`}>
+                    <Td className="text-fg-muted">{meta.name}</Td>
+                    <Td>
+                      <span className="block font-semibold text-fg">{device.node}</span>
+                      {device.interface && <span className="text-[11px] text-fg-muted">{device.interface}{device.description && ` · ${device.description}`}</span>}
+                    </Td>
+                    <Td className={device.site ? "" : "text-fg-muted"}>{device.site ?? "Unmapped"}</Td>
+                    <Td><span className={`font-mono tabular-nums ${TONE_TEXT[band.tone]}`}>{device.availability.toFixed(2)}%</span> <span className="text-[11px] text-fg-muted">({device.hours} h)</span></Td>
+                    <Td className="font-mono tabular-nums">{device.lowest_availability.toFixed(2)}% <span className="font-sans text-[11px] text-fg-muted">{centralTime(device.lowest_at)}</span></Td>
+                    <Td className="font-mono tabular-nums">{device.packet_loss === null ? "—" : `${device.packet_loss.toFixed(2)}%`}</Td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </Table>
+        )}
+    </Panel>
   );
 }
 
@@ -131,7 +170,7 @@ function ChangesPanel({ changes }: { changes: UseQueryResult<ChangeRequestsRespo
       {changes.isError ? <Notice tone="danger" className="m-4">The change calendar could not be loaded: {getApiErrorMessage(changes.error)}</Notice>
         : changes.isPending ? <Skeleton className="m-4 h-24" />
           : !data?.imported_at ? <EmptyState icon={CalendarClock} title="No change calendar" description="Import the Helix change calendar (.csv) to list planned changes." className="py-8" />
-            : data.changes.length === 0 ? <EmptyState icon={CalendarClock} title="No planned changes" description="The last imported calendar had no change requests." className="py-8" />
+            : data.changes.length === 0 ? <EmptyState icon={CalendarClock} title="No planned changes" description="The last imported calendar has no open change requests (Closed and Cancelled are hidden)." className="py-8" />
               : (
                 <div className="max-h-[420px] overflow-y-auto">
                   <Table minWidth={880}>
@@ -158,47 +197,66 @@ function ChangesPanel({ changes }: { changes: UseQueryResult<ChangeRequestsRespo
 }
 
 /** AI brief of the stored stability data and change calendar (generated on request, kept for this visit) with PDF export. */
-function StabilityBriefPanel({ data, changes, canGenerate }: { data?: InfrastructureStabilityResponse; changes?: ChangeRequestsResponse; canGenerate: boolean }) {
+function StabilityBriefPanel({ data, changes, hasMops, canGenerate }: { data?: InfrastructureStabilityResponse; changes?: ChangeRequestsResponse; hasMops: boolean; canGenerate: boolean }) {
   const { ai } = useIntegrations();
-  const [generated, setGenerated] = useState<{ brief: string; at: string } | null>(null);
-  const brief = generated?.brief;
-  const hasData = (data?.metrics.length ?? 0) > 0 || (changes?.changes.length ?? 0) > 0;
-  const generate = useMutation({
-    mutationFn: () => api.post<{ brief: string }>("/dashboard/infrastructure-stability/brief").then(r => r.data.brief),
-    onSuccess: text => setGenerated({ brief: text, at: new Date().toISOString() }),
-    onError: error => toast({ tone: "danger", title: "Infrastructure brief not generated", message: getApiErrorMessage(error, "Check the AI configuration.") }),
+  const generation = useBriefGeneration({
+    start: "/dashboard/infrastructure-stability/brief",
+    status: "/dashboard/infrastructure-stability/brief-status",
+    storageKey: "infrastructure_stability_brief_gen_id",
+    label: "Infrastructure stability brief",
+    mapStages: ["map"],
+    unit: "evidence records",
+    refresh: STABILITY_KEY,
+    pollIntervalMs: 1000,
+    persistLastProgress: false,
   });
+  const brief = generation.progress?.brief ?? null;
+  const generatedAt = generation.progress?.generated_at ?? null;
+  // MOPs alone can also produce a brief; the server checks, so the button stays enabled whenever it might succeed.
+  const hasData = (data?.metrics.length ?? 0) > 0 || (changes?.changes.length ?? 0) > 0 || hasMops;
 
   return (
     <Panel
       title={<span className="inline-flex items-center gap-2"><Sparkles className="size-4 text-accent-cyan" aria-hidden />AI stability brief</span>}
-      description="Written by the configured AI from the stored stability data and change calendar, with likely contributors drawn from AIOps RCA alerts, fiber incidents, NWS weather, and Operational Emails you can view, compared with shift logs. It is not saved; export it as a PDF to keep it."
+      description="Written by the configured AI from stored stability data, the change calendar, and Intrusive MOPs, with likely contributors drawn from AIOps RCA alerts, fiber incidents, NWS weather, and Operational Emails you can view; shift logs you can view only corroborate those records and are not shown. It is not saved to the database or browser session storage; it remains in this panel while the view is open. Export it as a PDF to keep it."
       action={<div className="flex flex-wrap gap-2">
         <Button size="sm" icon={FileDown} disabled={!brief} title={brief ? undefined : "Generate a brief before exporting."}
-          onClick={() => printRegionalReport(`NOC IFC Infrastructure Stability Brief ${formatInChicago(new Date(), { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "America/Chicago" })}`)}>
+          onClick={() => printRegionalReport("NOC IFC Infrastructure Stability Brief " + formatInChicago(new Date(), { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "America/Chicago" }))}>
           Export PDF
         </Button>
         {canGenerate && (
-          <Button size="sm" icon={Sparkles} loading={generate.isPending} disabled={!ai || !hasData}
-            title={!ai ? AI_OFF : !hasData ? "Import a stability report or change calendar first." : undefined} onClick={() => generate.mutate()}>
-            {brief ? "Regenerate brief" : "Generate brief"}
+          <Button size="sm" icon={Sparkles} loading={generation.running} disabled={!ai || !hasData}
+            title={!ai ? AI_OFF : !hasData ? "Import a stability report or change calendar first." : undefined} onClick={generation.start}>
+            {generation.running ? "Generating" : brief ? "Regenerate brief" : "Generate brief"}
           </Button>
         )}
       </div>}>
-      <div aria-busy={generate.isPending}>
-        <p role="status" aria-live="polite" className="mb-2 text-[11px] text-fg-muted">{generate.isPending ? "Generating the infrastructure brief…" : ""}</p>
+      <div aria-busy={generation.running}>
+        {generation.running && <div className="mb-3"><BriefProgress generation={generation} /></div>}
+        {generation.progress?.llm_usage && (
+          <BriefLlmUsage usage={generation.progress.llm_usage} label="Infrastructure stability brief" />
+        )}
+        {generation.failure && !generation.running && (
+          <Notice tone="danger" className="mb-4">Generation failed: {generation.failure}</Notice>
+        )}
+        <p role="status" aria-live="polite" className="mb-2 text-[11px] text-fg-muted">
+          {generation.running ? "Generating the infrastructure brief…" : ""}
+        </p>
         {brief
           ? <section aria-label="AI-generated infrastructure brief" className="max-w-[1000px] text-[13px] leading-6 text-fg-secondary [&_h2]:text-fg [&_h3]:text-fg [&_strong]:text-fg"><MarkdownContent content={brief} /></section>
-          : !ai ? <AiOffState inline />
-            : <p className="text-xs text-fg-muted">{canGenerate ? "Generate a brief to summarize the last 24 hours, daily trends, and planned changes. Export PDF is enabled when it completes." : "No brief has been generated in this session."}</p>}
+          : !generation.running && (!ai
+            ? <AiOffState inline />
+            : <p className="text-xs text-fg-muted">{canGenerate ? "Generate a brief to summarize the last 24 hours, daily trends, and planned changes. Export PDF is enabled when it completes." : "No brief has been generated in this session."}</p>)}
       </div>
-      {generated && data && changes && <InfrastructureBriefPrintDocument data={data} changes={changes} brief={generated.brief} generatedAt={generated.at} />}
+      {brief && generatedAt && data && changes && (
+        <InfrastructureBriefPrintDocument data={data} changes={changes} brief={brief} generatedAt={generatedAt} />
+      )}
     </Panel>
   );
 }
 
 /** Infrastructure stability from the imported SolarWinds report (a 24-hour gauge per area, then daily trends), the Helix change calendar, and the AI brief. */
-export function InfrastructureTab({ canImport, canGenerate }: { canImport: boolean; canGenerate: boolean }) {
+export function InfrastructureTab({ canImport, canGenerate, canReadEmail }: { canImport: boolean; canGenerate: boolean; canReadEmail: boolean }) {
   const [days, setDays] = useState<HistoryDays>("7");
   const stability = useQuery({
     queryKey: STABILITY_KEY,
@@ -208,19 +266,21 @@ export function InfrastructureTab({ canImport, canGenerate }: { canImport: boole
   const changes = useQuery({
     queryKey: CHANGES_KEY,
     queryFn: () => api.get<ChangeRequestsResponse>("/dashboard/infrastructure-changes").then(r => r.data),
+    select: openChanges,
     refetchInterval: 60000,
   });
+  const mops = useQuery(MOPS_QUERY);
   const dataFor = (meta: MetricMeta) => stability.data?.metrics.find(metric => metric.id === meta.id);
 
   return (
     <div className="grid gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-[11px] text-fg-muted">Hourly availability from the SolarWinds &ldquo;Stability over last 24 Hours&rdquo; report (re-importing an hour replaces it) and planned changes from the Helix change calendar (each import replaces the calendar).</p>
+        <p className="text-[11px] text-fg-muted">Hourly per-device availability from the SolarWinds &ldquo;Stability over last 24 Hours&rdquo; report (re-importing a device&rsquo;s hour replaces it; 90 days are kept) and planned changes from the Helix change calendar (each import replaces the calendar).</p>
         {canImport && (
           <div className="flex flex-wrap gap-2">
             <ImportButton<ImportResult> label="Import stability report" ariaLabel="Import SolarWinds stability report" endpoint="/dashboard/infrastructure-stability/import"
-              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" maxMb={5} queryKey={STABILITY_KEY}
-              describe={result => `${result.samples} hourly samples for ${result.metrics.length} metrics.`} />
+              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" maxMb={20} queryKey={STABILITY_KEY}
+              describe={result => `${result.samples} hourly samples from ${result.devices} devices for ${result.metrics.length} metrics.`} />
             <ImportButton<{ changes: number }> label="Import Helix calendar" ariaLabel="Import Helix change calendar" endpoint="/dashboard/infrastructure-changes/import"
               accept=".csv,text/csv" maxMb={2} queryKey={CHANGES_KEY} describe={result => `${result.changes} change request${result.changes === 1 ? "" : "s"} from the Helix calendar.`} />
           </div>
@@ -262,9 +322,13 @@ export function InfrastructureTab({ canImport, canGenerate }: { canImport: boole
         </Table>
       </Panel>
 
+      <LowestDevicesPanel data={stability.data} />
+
       <ChangesPanel changes={changes} />
 
-      <StabilityBriefPanel data={stability.data} changes={changes.data} canGenerate={canGenerate} />
+      <MopsPanel canManage={canImport} canSuggest={canImport && canReadEmail} />
+
+      <StabilityBriefPanel data={stability.data} changes={changes.data} hasMops={(mops.data?.length ?? 0) > 0} canGenerate={canGenerate} />
     </div>
   );
 }

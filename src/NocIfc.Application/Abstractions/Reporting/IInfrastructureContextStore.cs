@@ -20,7 +20,7 @@ public sealed record InfrastructureWeatherAlert(string Type, string Severity, st
 /// <summary>A sent Operational Email; <paramref name="Fields"/> are the composer's text values by field key.</summary>
 public sealed record InfrastructureOperationalEmail(int Id, string TemplateKey, DateTime SentUtc, string Subject, IReadOnlyDictionary<string, string> Fields);
 
-/// <summary>An analyst's shift log entry, for comparison with the system records.</summary>
+/// <summary>An analyst's shift log entry, used only to corroborate the system records.</summary>
 public sealed record InfrastructureShiftLog(int Id, string Analyst, string Role, string Period, DateTime CreatedUtc, string Content);
 
 /// <summary>A site flagged under maintenance now (the flag has no history).</summary>

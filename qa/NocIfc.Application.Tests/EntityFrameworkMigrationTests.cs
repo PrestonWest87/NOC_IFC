@@ -694,14 +694,27 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
     [
         "autoincrement infrastructure_stability",
         "column infrastructure_stability.availability type=FLOAT notnull=1 default=null pk=0",
+        "column infrastructure_stability.device_id type=INTEGER notnull=0 default=null pk=0",
         "column infrastructure_stability.id type=INTEGER notnull=1 default=null pk=1",
         "column infrastructure_stability.metric type=VARCHAR(32) notnull=1 default=null pk=0",
         "column infrastructure_stability.packet_loss type=FLOAT notnull=0 default=null pk=0",
         "column infrastructure_stability.percent_down type=FLOAT notnull=0 default=null pk=0",
         "column infrastructure_stability.response_time_ms type=FLOAT notnull=0 default=null pk=0",
         "column infrastructure_stability.sampled_at type=DATETIME notnull=1 default=null pk=0",
-        "index infrastructure_stability(metric,sampled_at) unique=1 origin=c",
+        "fk infrastructure_stability(device_id) -> infrastructure_stability_devices(id) on_update=NO ACTION on_delete=CASCADE",
+        "index infrastructure_stability(device_id,sampled_at) unique=1 origin=c",
+        "index infrastructure_stability(sampled_at) unique=0 origin=c",
         "table infrastructure_stability",
+        // AddInfrastructureStabilityDevices: each reported node or interface once, referenced by its hourly samples.
+        "autoincrement infrastructure_stability_devices",
+        "column infrastructure_stability_devices.description type=VARCHAR(255) notnull=1 default=null pk=0",
+        "column infrastructure_stability_devices.id type=INTEGER notnull=1 default=null pk=1",
+        "column infrastructure_stability_devices.interface type=VARCHAR(255) notnull=1 default=null pk=0",
+        "column infrastructure_stability_devices.metric type=VARCHAR(32) notnull=1 default=null pk=0",
+        "column infrastructure_stability_devices.node type=VARCHAR(255) notnull=1 default=null pk=0",
+        "index infrastructure_stability_devices(metric,node,interface) unique=1 origin=c",
+        "index infrastructure_stability_devices(node) unique=0 origin=c",
+        "table infrastructure_stability_devices",
     ];
 
     // AddInfrastructureChangeRequests: the imported Helix change calendar for the Infrastructure tab.
@@ -718,6 +731,23 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "column infrastructure_change_requests.summary type=TEXT notnull=1 default=null pk=0",
         "index infrastructure_change_requests(display_id) unique=1 origin=c",
         "table infrastructure_change_requests",
+    ];
+
+    private static readonly string[] InfrastructureMopLines =
+    [
+        "autoincrement infrastructure_mops",
+        "column infrastructure_mops.created_at type=DATETIME notnull=1 default=null pk=0",
+        "column infrastructure_mops.created_by type=VARCHAR(150) notnull=1 default=null pk=0",
+        "column infrastructure_mops.description type=TEXT notnull=1 default=null pk=0",
+        "column infrastructure_mops.id type=INTEGER notnull=1 default=null pk=1",
+        "column infrastructure_mops.level type=VARCHAR(10) notnull=1 default=null pk=0",
+        "column infrastructure_mops.mop_date type=DATE notnull=1 default=null pk=0",
+        "column infrastructure_mops.source_email_id type=INTEGER notnull=0 default=null pk=0",
+        "column infrastructure_mops.summary type=VARCHAR(1000) notnull=1 default=null pk=0",
+        "column infrastructure_mops.work_orders type=VARCHAR(500) notnull=1 default=null pk=0",
+        "index infrastructure_mops(mop_date) unique=0 origin=c",
+        "index infrastructure_mops(source_email_id) unique=1 origin=c",
+        "table infrastructure_mops",
     ];
 
     private static IReadOnlyList<string> LatestSchema() => SchemaSnapshot.AlembicBaseline()
@@ -751,6 +781,7 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         .Concat(LlmCompletionCacheLines)
         .Concat(InfrastructureStabilityLines)
         .Concat(InfrastructureChangeRequestLines)
+        .Concat(InfrastructureMopLines)
         .Order(StringComparer.Ordinal)
         .ToArray();
 

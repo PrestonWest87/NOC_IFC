@@ -8,14 +8,18 @@ namespace NocIfc.Application.Features.Reporting;
 
 /// <summary>
 /// Reads the SolarWinds "Stability over last 24 Hours" Excel export: one worksheet per metric, its title in the first row
-/// (for example "Custom Table for SWF Stability from Last 24 Hours"), a header row with Timestamp and Availability (and,
-/// on some tables, Average Response Time, % Packet Loss, and Percent Down), then one row per hour. Uses the .xlsx zip/XML format directly, so plain tables only (no formulas or merged cells).
+/// (for example "Custom Table for SWF Stability from Last 24 Hours"), a header row with Timestamp, Availability, and the
+/// device name (Caption on G&T and Data Center; Full Name, "Node - Interface · Description", on SWF and Network Backbone),
+/// plus Average Response Time, % Packet Loss, and Percent Down on some tables, then one row per device and hour. Uses the
+/// .xlsx zip/XML format directly, so plain tables only (no formulas or merged cells).
 /// </summary>
 public static class InfrastructureStabilityWorkbook
 {
-    public const long MaxFileBytes = 5L * 1024 * 1024;
-    private const long MaxPartBytes = 20L * 1024 * 1024;
-    private const int MaxRowsPerSheet = 10_000;
+    public const long MaxFileBytes = 20L * 1024 * 1024;
+    // shortcut: each worksheet is loaded whole as XML; stream it with XmlReader if exports outgrow these bounds.
+    private const long MaxPartBytes = 64L * 1024 * 1024;
+    private const int MaxRowsPerSheet = 100_000;
+    public const int MaxNameLength = 255;
 
     /// <summary>Metric ids and the title keyword that identifies each table.</summary>
     public static readonly IReadOnlyList<(string Id, string TitleKeyword)> Metrics =
@@ -64,6 +68,9 @@ public static class InfrastructureStabilityWorkbook
             ?? throw new ArgumentException($"Unrecognized report table \"{Bound(title)}\". Expected SWF, G&T, Data Center, or Network Backbone stability.");
         var headerIndex = rows.FindIndex(row => ColumnOf(row.Cells, "Timestamp") >= 0 && ColumnOf(row.Cells, "Availability") >= 0);
         if (headerIndex < 0) throw new ArgumentException($"\"{Bound(title)}\" has no Timestamp and Availability header row.");
+        var captionColumn = ColumnOf(rows[headerIndex].Cells, "Caption");
+        var fullNameColumn = ColumnOf(rows[headerIndex].Cells, "Full Name");
+        if (captionColumn < 0 && fullNameColumn < 0) throw new ArgumentException($"\"{Bound(title)}\" has no Caption or Full Name column.");
         var timestampColumn = ColumnOf(rows[headerIndex].Cells, "Timestamp");
         var availabilityColumn = ColumnOf(rows[headerIndex].Cells, "Availability");
         var responseTimeColumn = ColumnOf(rows[headerIndex].Cells, "Average Response Time");
@@ -76,15 +83,34 @@ public static class InfrastructureStabilityWorkbook
             var timestamp = cells.GetValueOrDefault(timestampColumn, "");
             var availability = cells.GetValueOrDefault(availabilityColumn, "");
             if (timestamp.Length == 0 && availability.Length == 0) continue;
+            var (node, @interface, description) = captionColumn >= 0
+                ? (cells.GetValueOrDefault(captionColumn, ""), "", "")
+                : SplitFullName(cells.GetValueOrDefault(fullNameColumn, ""));
+            if (node.Length == 0) throw new ArgumentException($"\"{Bound(title)}\" row {number} has no device name.");
+            if (node.Length > MaxNameLength || @interface.Length > MaxNameLength || description.Length > MaxNameLength)
+                throw new ArgumentException($"\"{Bound(title)}\" row {number} has a device name longer than {MaxNameLength} characters.");
             samples.Add(new InfrastructureStabilitySample(
                 metric,
                 ParseTimestamp(timestamp, reportZone) ?? throw new ArgumentException($"\"{Bound(title)}\" row {number} has an unreadable timestamp \"{Bound(timestamp)}\"."),
                 ParsePercent(availability) ?? throw Invalid(title, number, "Availability", availability),
                 Optional(cells, responseTimeColumn, title, number, "Average Response Time", ParseMilliseconds),
                 Optional(cells, packetLossColumn, title, number, "% Packet Loss", ParsePercent),
-                Optional(cells, percentDownColumn, title, number, "Percent Down", ParsePercent)));
+                Optional(cells, percentDownColumn, title, number, "Percent Down", ParsePercent),
+                node, @interface, description));
         }
         return samples;
+    }
+
+    /// <summary>Splits "XX-Site-RT - GigabitEthernet0/0/0 · SWF-HWY-A" at the first " - " and the first " · "; missing parts are empty.</summary>
+    public static (string Node, string Interface, string Description) SplitFullName(string fullName)
+    {
+        var dash = fullName.IndexOf(" - ", StringComparison.Ordinal);
+        if (dash < 0) return (fullName, "", "");
+        var rest = fullName[(dash + 3)..];
+        var dot = rest.IndexOf(" \u00B7 ", StringComparison.Ordinal);
+        return dot < 0
+            ? (fullName[..dash].Trim(), rest.Trim(), "")
+            : (fullName[..dash].Trim(), rest[..dot].Trim(), rest[(dot + 3)..].Trim());
     }
 
     private static DateTime? ParseTimestamp(string text, TimeZoneInfo zone)
