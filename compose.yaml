@@ -1,5 +1,5 @@
-# Isolated Compose project for the dev checkout; main retains its separate production layout.
-name: noc-ifc-dev
+# Production Compose project for the main checkout. The development branch uses its own project name.
+name: noc_ifc
 
 include:
   - compose.dev-c.yaml
