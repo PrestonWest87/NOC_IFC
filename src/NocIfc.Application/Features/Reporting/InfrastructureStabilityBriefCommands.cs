@@ -65,8 +65,9 @@ public sealed class InfrastructureStabilityBriefCommands(
         ## Bottom Line
         2-3 sentences: overall posture and the single most important item to act on.
         ## Area Assessment
-        One short subsection (### heading) per reported area: 24-hour availability and band, notable hours (step changes,
-        the lowest values, and when they occurred in Central time), and for areas that report them, response time,
+        One short subsection (### heading) per reported area: 24-hour availability and band, how many devices reported,
+        notable hours (step changes, the lowest values, and when they occurred in Central time), the lowest-availability
+        devices or interfaces by name with their AIOps site when given, and for areas that report them, response time,
         packet loss, and percent down with their ranges.
         ## Likely Contributors
         For each area below 100% availability, and each notable response-time or packet-loss peak, make an educated statement
@@ -82,7 +83,8 @@ public sealed class InfrastructureStabilityBriefCommands(
         Maintenance, Fiber Outage, and Fiber ONPAGE notices point to SWF; a Maintenance Complete or Fiber Outage Resolution
         gives when service returned. Email timestamps are as the operator typed them, in the time zone they show.
         Say "likely" only when time and place or type both line up, and "possible" when only one does; cite the evidence
-        (site, incident number, alert, or change ID, and its hours). A reduction that holds the same value for many hours
+        (site, incident number, alert, or change ID, and its hours). Match a listed device to events at its AIOps site
+        first; an unmapped device can still match by its name. A reduction that holds the same value for many hours
         points to a persistent condition, such as one element staying down, rather than a passing event: say so. If nothing
         lines up, say no corroborating event was found. A source marked not included was withheld by the requester's access:
         do not speculate about it. Never state a cause as established.
@@ -127,7 +129,7 @@ public sealed class InfrastructureStabilityBriefCommands(
         var mops = await intrusiveMops.ListAsync(CentralDate(windowStart).AddDays(-MopLookbackDays), cancellationToken);
         if (metrics.Count == 0 && changes.Count == 0 && mops.Count == 0)
             return new(null, "Import a SolarWinds stability report or a Helix change calendar, or add an Intrusive MOP, first.");
-        var samples = metrics.Count == 0 ? [] : await store.GetSinceAsync(metrics.Min(metric => metric.LatestUtc).AddHours(-24), cancellationToken);
+        var samples = metrics.Count == 0 ? [] : await store.GetHourlyAveragesSinceAsync(metrics.Min(metric => metric.LatestUtc).AddHours(-24), cancellationToken);
         var facts = BuildFacts(metrics, samples, changes, changesImportedAt, nowUtc)
             + BuildMopFacts(mops, windowStart, windowEnd, nowUtc)
             + BuildContextFacts(await context.GetAsync(windowStart, windowEnd, scope, cancellationToken), scope, windowStart, windowEnd);
@@ -158,7 +160,8 @@ public sealed class InfrastructureStabilityBriefCommands(
     }
 
     /// <summary>
-    /// The prompt facts: per metric, the 24-hour averages, each hour in that window (Central time), and the daily averages;
+    /// The prompt facts: per metric, the 24-hour averages, each hour's average across devices in that window (Central time),
+    /// the devices below 100% (from <see cref="InfrastructureStabilityMetric.Lowest"/>), and the daily averages;
     /// then the change calendar (<paramref name="changes"/> highest risk first, as <see cref="ChangeRequestCommands.GetAsync"/> returns them),
     /// each window labeled upcoming, in progress, or ended relative to <paramref name="nowUtc"/>.
     /// </summary>
@@ -186,13 +189,24 @@ public sealed class InfrastructureStabilityBriefCommands(
                 ## {MetricNames.GetValueOrDefault(metric.Id, metric.Id)}
                 24-hour window: {hours.Length} hourly samples, {(hours.Length > 0 ? Local(hours[0].SampledAtUtc) : "none")} to {Local(metric.LatestUtc)}
                 24-hour averages: availability {Value(current.Availability, "%")}; response time {Value(current.ResponseTimeMs, " ms")}; packet loss {Value(current.PacketLoss, "%")}; percent down {Value(current.PercentDown, "%")}
-                Hourly samples (time: availability | response time | packet loss | percent down):
+                Devices reporting in the window: {metric.Devices}
+                Hourly averages across devices (time: availability | response time | packet loss | percent down):
 
                 """);
             foreach (var hour in hours)
             {
                 facts.Append(CultureInfo.InvariantCulture,
                     $"- {Local(hour.SampledAtUtc)}: {Value(hour.Availability, "%")} | {Value(hour.ResponseTimeMs, " ms")} | {Value(hour.PacketLoss, "%")} | {Value(hour.PercentDown, "%")}\n");
+            }
+            var lowest = metric.Lowest ?? [];
+            facts.Append(lowest.Count == 0
+                ? "Devices below 100% availability in the window: none\n"
+                : $"Lowest-availability devices in the window, up to {InfrastructureStabilityCommands.MaxLowestDevices} (device | AIOps site | 24-hour availability | lowest hour | packet loss | percent down):\n");
+            foreach (var device in lowest)
+            {
+                var name = device.Interface.Length == 0 ? device.Node : $"{device.Node} {device.Interface}{(device.Description.Length > 0 ? $" ({device.Description})" : "")}";
+                facts.Append(CultureInfo.InvariantCulture,
+                    $"- {name} | {device.Site ?? "unmapped"} | {Value(device.Availability, "%")} | {Value(device.LowestAvailability, "%")} at {Local(device.LowestAtUtc)} | {Value(device.PacketLoss, "%")} | {Value(device.PercentDown, "%")}\n");
             }
             facts.Append("Daily averages (Central day: availability | response time | packet loss | percent down):\n");
             foreach (var day in metric.Daily)

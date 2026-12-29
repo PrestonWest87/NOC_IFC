@@ -32,6 +32,8 @@ public partial class NocIfcDbContext : DbContext
 
     public virtual DbSet<InfrastructureStability> InfrastructureStability { get; set; }
 
+    public virtual DbSet<InfrastructureStabilityDevice> InfrastructureStabilityDevices { get; set; }
+
     public virtual DbSet<InfrastructureChangeRequest> InfrastructureChangeRequests { get; set; }
 
     public virtual DbSet<InfrastructureMop> InfrastructureMops { get; set; }
@@ -522,15 +524,35 @@ public partial class NocIfcDbContext : DbContext
         {
             entity.ToTable("infrastructure_stability");
 
-            entity.HasIndex(e => new { e.Metric, e.SampledAt }, "ix_infrastructure_stability_metric_sampled_at").IsUnique();
+            entity.HasIndex(e => new { e.DeviceId, e.SampledAt }, "ix_infrastructure_stability_device_id_sampled_at").IsUnique();
+
+            entity.HasIndex(e => e.SampledAt, "ix_infrastructure_stability_sampled_at");
 
             entity.Property(e => e.Id).HasColumnName("id");
             entity.Property(e => e.Metric).HasColumnType("VARCHAR(32)").HasColumnName("metric");
+            entity.Property(e => e.DeviceId).HasColumnName("device_id");
             entity.Property(e => e.SampledAt).HasColumnType("DATETIME").HasColumnName("sampled_at");
             entity.Property(e => e.Availability).HasColumnType("FLOAT").HasColumnName("availability");
             entity.Property(e => e.ResponseTimeMs).HasColumnType("FLOAT").HasColumnName("response_time_ms");
             entity.Property(e => e.PacketLoss).HasColumnType("FLOAT").HasColumnName("packet_loss");
             entity.Property(e => e.PercentDown).HasColumnType("FLOAT").HasColumnName("percent_down");
+
+            entity.HasOne(d => d.Device).WithMany(p => p.Samples).HasForeignKey(d => d.DeviceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<InfrastructureStabilityDevice>(entity =>
+        {
+            entity.ToTable("infrastructure_stability_devices");
+
+            entity.HasIndex(e => new { e.Metric, e.Node, e.Interface }, "ix_infrastructure_stability_devices_metric_node_interface").IsUnique();
+
+            entity.HasIndex(e => e.Node, "ix_infrastructure_stability_devices_node");
+
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.Metric).HasColumnType("VARCHAR(32)").HasColumnName("metric");
+            entity.Property(e => e.Node).HasColumnType("VARCHAR(255)").HasColumnName("node");
+            entity.Property(e => e.Interface).HasColumnType("VARCHAR(255)").HasColumnName("interface");
+            entity.Property(e => e.Description).HasColumnType("VARCHAR(255)").HasColumnName("description");
         });
 
         modelBuilder.Entity<DailyThreatScore>(entity =>

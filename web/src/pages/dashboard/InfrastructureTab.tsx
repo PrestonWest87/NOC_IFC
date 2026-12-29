@@ -25,6 +25,7 @@ import {
 
 const STABILITY_KEY = ["infrastructure-stability"];
 const CHANGES_KEY = ["infrastructure-changes"];
+const centralTime = (iso: string) => formatInChicago(iso, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" });
 
 /** One gauge tile: name and level, the gauge, and the 24-hour value colored by its band. */
 function GaugeTile({ meta, data }: { meta: MetricMeta; data?: MetricData }) {
@@ -41,7 +42,7 @@ function GaugeTile({ meta, data }: { meta: MetricMeta; data?: MetricData }) {
           <div className="-mt-2 text-center">
             <strong className={`block font-mono text-3xl font-semibold tabular-nums ${TONE_TEXT[band.tone]}`}>{data.current.availability.toFixed(2)}%</strong>
             <span className="text-[11px] text-fg-muted">
-              24 hours through {formatInChicago(data.latest_at, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" })}
+              24 hours through {centralTime(data.latest_at)} · {data.devices} device{data.devices === 1 ? "" : "s"}
             </span>
           </div>
         </>
@@ -49,6 +50,42 @@ function GaugeTile({ meta, data }: { meta: MetricMeta; data?: MetricData }) {
         <EmptyState icon={Gauge} title="No data" description="Nothing imported in the last 30 days." className="py-8" />
       )}
     </div>
+  );
+}
+
+/** Devices below 100% over each area's 24-hour window, lowest first, with the AIOps site their SolarWinds alerts map to. */
+function LowestDevicesPanel({ data }: { data?: InfrastructureStabilityResponse }) {
+  const rows = INFRASTRUCTURE_METRICS.flatMap(meta => (data?.metrics.find(metric => metric.id === meta.id)?.lowest ?? []).map(device => ({ meta, device })));
+  return (
+    <Panel flush title="Lowest-availability devices" description="Devices and interfaces below 100% in each area's last 24 hours, up to 10 per area">
+      {rows.length === 0
+        ? <p className="px-5 py-4 text-xs text-fg-muted">{data ? "Every reporting device was at 100% in its last 24 hours." : "Loading…"}</p>
+        : (
+          <Table minWidth={880}>
+            <thead>
+              <tr><Th>Area</Th><Th>Device</Th><Th>Site</Th><Th>24-hour availability</Th><Th>Lowest hour</Th><Th>Packet loss</Th></tr>
+            </thead>
+            <tbody>
+              {rows.map(({ meta, device }) => {
+                const band = stabilityBand(device.availability);
+                return (
+                  <tr key={`${meta.id}|${device.node}|${device.interface}`}>
+                    <Td className="text-fg-muted">{meta.name}</Td>
+                    <Td>
+                      <span className="block font-semibold text-fg">{device.node}</span>
+                      {device.interface && <span className="text-[11px] text-fg-muted">{device.interface}{device.description && ` · ${device.description}`}</span>}
+                    </Td>
+                    <Td className={device.site ? "" : "text-fg-muted"}>{device.site ?? "Unmapped"}</Td>
+                    <Td><span className={`font-mono tabular-nums ${TONE_TEXT[band.tone]}`}>{device.availability.toFixed(2)}%</span> <span className="text-[11px] text-fg-muted">({device.hours} h)</span></Td>
+                    <Td className="font-mono tabular-nums">{device.lowest_availability.toFixed(2)}% <span className="font-sans text-[11px] text-fg-muted">{centralTime(device.lowest_at)}</span></Td>
+                    <Td className="font-mono tabular-nums">{device.packet_loss === null ? "—" : `${device.packet_loss.toFixed(2)}%`}</Td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </Table>
+        )}
+    </Panel>
   );
 }
 
@@ -218,12 +255,12 @@ export function InfrastructureTab({ canImport, canGenerate, canReadEmail }: { ca
   return (
     <div className="grid gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-[11px] text-fg-muted">Hourly availability from the SolarWinds &ldquo;Stability over last 24 Hours&rdquo; report (re-importing an hour replaces it) and planned changes from the Helix change calendar (each import replaces the calendar).</p>
+        <p className="text-[11px] text-fg-muted">Hourly per-device availability from the SolarWinds &ldquo;Stability over last 24 Hours&rdquo; report (re-importing a device&rsquo;s hour replaces it; 90 days are kept) and planned changes from the Helix change calendar (each import replaces the calendar).</p>
         {canImport && (
           <div className="flex flex-wrap gap-2">
             <ImportButton<ImportResult> label="Import stability report" ariaLabel="Import SolarWinds stability report" endpoint="/dashboard/infrastructure-stability/import"
-              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" maxMb={5} queryKey={STABILITY_KEY}
-              describe={result => `${result.samples} hourly samples for ${result.metrics.length} metrics.`} />
+              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" maxMb={20} queryKey={STABILITY_KEY}
+              describe={result => `${result.samples} hourly samples from ${result.devices} devices for ${result.metrics.length} metrics.`} />
             <ImportButton<{ changes: number }> label="Import Helix calendar" ariaLabel="Import Helix change calendar" endpoint="/dashboard/infrastructure-changes/import"
               accept=".csv,text/csv" maxMb={2} queryKey={CHANGES_KEY} describe={result => `${result.changes} change request${result.changes === 1 ? "" : "s"} from the Helix calendar.`} />
           </div>
@@ -264,6 +301,8 @@ export function InfrastructureTab({ canImport, canGenerate, canReadEmail }: { ca
           </tbody>
         </Table>
       </Panel>
+
+      <LowestDevicesPanel data={stability.data} />
 
       <ChangesPanel changes={changes} />
 

@@ -2089,6 +2089,10 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                         .HasColumnType("FLOAT")
                         .HasColumnName("availability");
 
+                    b.Property<int?>("DeviceId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("device_id");
+
                     b.Property<string>("Metric")
                         .IsRequired()
                         .HasColumnType("VARCHAR(32)")
@@ -2113,10 +2117,49 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex(new[] { "Metric", "SampledAt" }, "ix_infrastructure_stability_metric_sampled_at")
+                    b.HasIndex(new[] { "DeviceId", "SampledAt" }, "ix_infrastructure_stability_device_id_sampled_at")
                         .IsUnique();
 
+                    b.HasIndex(new[] { "SampledAt" }, "ix_infrastructure_stability_sampled_at");
+
                     b.ToTable("infrastructure_stability", (string)null);
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.InfrastructureStabilityDevice", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(255)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("Interface")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(255)")
+                        .HasColumnName("interface");
+
+                    b.Property<string>("Metric")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(32)")
+                        .HasColumnName("metric");
+
+                    b.Property<string>("Node")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(255)")
+                        .HasColumnName("node");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "Metric", "Node", "Interface" }, "ix_infrastructure_stability_devices_metric_node_interface")
+                        .IsUnique();
+
+                    b.HasIndex(new[] { "Node" }, "ix_infrastructure_stability_devices_node");
+
+                    b.ToTable("infrastructure_stability_devices", (string)null);
                 });
 
             modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.InternalRiskSnapshot", b =>
@@ -4518,6 +4561,16 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.InfrastructureStability", b =>
+                {
+                    b.HasOne("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.InfrastructureStabilityDevice", "Device")
+                        .WithMany("Samples")
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("Device");
+                });
+
             modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.MonitoredLocationContact", b =>
                 {
                     b.HasOne("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.MonitoredLocation", "MonitoredLocation")
@@ -4696,6 +4749,11 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.InfrastructureStabilityDevice", b =>
+                {
+                    b.Navigation("Samples");
                 });
 
             modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.MonitoredLocation", b =>

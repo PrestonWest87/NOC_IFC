@@ -33,16 +33,26 @@ export const INFRASTRUCTURE_METRICS = [
 /** Averages of a set of hourly samples; a detail is null when the report table lacks that column. */
 export type StabilityValues = { availability: number; response_time_ms: number | null; packet_loss: number | null; percent_down: number | null };
 
+/** A device or interface over the 24-hour window; `interface`/`description` are empty for G&T and Data Center nodes, `site` is null when no SolarWinds alert mapped the node. */
+export type StabilityDevice = {
+  node: string; interface: string; description: string; site: string | null; hours: number;
+  lowest_availability: number; lowest_at: string;
+} & StabilityValues;
+
 /** `GET /dashboard/infrastructure-stability`: metrics with samples in the last `history_days` Central days. */
 export type InfrastructureStabilityResponse = {
   history_days: number;
   metrics: {
     id: string;
-    /** Averages over the 24 hours ending at `latest_at`. */
+    /** Averages over the 24 hours ending at `latest_at`; each hour is the average of its devices. */
     current: StabilityValues;
     latest_at: string;
     /** Averages per Central calendar day (`YYYY-MM-DD`), oldest first. */
     daily: { day: string; values: StabilityValues }[];
+    /** Devices that reported in the 24-hour window. */
+    devices: number;
+    /** Up to 10 devices below 100% in the 24-hour window, lowest first. */
+    lowest: StabilityDevice[];
   }[];
 };
 
@@ -53,7 +63,7 @@ export const STABILITY_DETAILS = [
   { key: "percent_down", label: "Percent down", unit: "%" },
 ] as const satisfies readonly { key: keyof StabilityValues; label: string; unit: string }[];
 
-export type ImportResult = { samples: number; metrics: string[] };
+export type ImportResult = { samples: number; devices: number; metrics: string[] };
 
 /** `start_at`/`end_at` are UTC, null when the export had no Start date/End date. */
 export type ChangeRequest = { display_id: string; summary: string; status: string; risk_level: number; start_at: string | null; end_at: string | null };

@@ -21,18 +21,19 @@ public sealed class InfrastructureStabilityTests
     public void ParsesEachMetricSheetFromTheSolarWindsExport()
     {
         using var workbook = Workbook(
-            ["Custom Table for SWF Stability from Last 24 Hours", null, "Timestamp|Availability", "12/27/2026 4:00 PM|99.64 %", "12/27/2026 8:00 AM|100.00 %"],
-            ["Custom Table for G&T Stability from Last 24 Hours", null, "Timestamp|Availability|Average Response Time|% Packet Loss|Percent Down",
-                "12/28/2026 8:00 AM|98.5 %|43.5|0.04 %|1.5 %", "12/28/2026 9:00 AM|99 %||0.00 %|0.00 %"]);
+            ["Custom Table for SWF Stability from Last 24 Hours", null, "Timestamp|Availability|Full Name",
+                "12/27/2026 4:00 PM|99.64 %|XX-Site-RT - GigabitEthernet0/0/0 \u00B7 SWF-HWY-A", "12/27/2026 8:00 AM|100.00 %|XX-Site-RT - Tunnel10"],
+            ["Custom Table for G&T Stability from Last 24 Hours", null, "Caption|Timestamp|Availability|Average Response Time|% Packet Loss|Percent Down",
+                "GT-SUB-01|12/28/2026 8:00 AM|98.5 %|43.5|0.04 %|1.5 %", "GT-SUB-01|12/28/2026 9:00 AM|99 %||0.00 %|0.00 %"]);
 
         var samples = InfrastructureStabilityWorkbook.Parse(workbook, Central);
 
         Assert.Equal(
             [
-                new InfrastructureStabilitySample("swf", new DateTime(2026, 12, 27, 22, 0, 0, DateTimeKind.Utc), 99.64),
-                new InfrastructureStabilitySample("swf", new DateTime(2026, 12, 27, 14, 0, 0, DateTimeKind.Utc), 100),
-                new InfrastructureStabilitySample("gt", new DateTime(2026, 12, 28, 14, 0, 0, DateTimeKind.Utc), 98.5, 43.5, 0.04, 1.5),
-                new InfrastructureStabilitySample("gt", new DateTime(2026, 12, 28, 15, 0, 0, DateTimeKind.Utc), 99, null, 0, 0),
+                new InfrastructureStabilitySample("swf", new DateTime(2026, 12, 27, 22, 0, 0, DateTimeKind.Utc), 99.64, Node: "XX-Site-RT", Interface: "GigabitEthernet0/0/0", Description: "SWF-HWY-A"),
+                new InfrastructureStabilitySample("swf", new DateTime(2026, 12, 27, 14, 0, 0, DateTimeKind.Utc), 100, Node: "XX-Site-RT", Interface: "Tunnel10"),
+                new InfrastructureStabilitySample("gt", new DateTime(2026, 12, 28, 14, 0, 0, DateTimeKind.Utc), 98.5, 43.5, 0.04, 1.5, "GT-SUB-01"),
+                new InfrastructureStabilitySample("gt", new DateTime(2026, 12, 28, 15, 0, 0, DateTimeKind.Utc), 99, null, 0, 0, "GT-SUB-01"),
             ],
             samples);
     }
@@ -44,12 +45,30 @@ public sealed class InfrastructureStabilityTests
     [InlineData("Custom Table for SWF Stability", "12/27/2026 4:00 PM", "99 %|-3", "Average Response Time value \"-3\"")]
     public void RejectsUnknownTablesAndBadValues(string title, string timestamp, string availability, string message)
     {
-        using var workbook = Workbook([title, "Timestamp|Availability|Average Response Time", $"{timestamp}|{availability}"]);
+        using var workbook = Workbook([title, "Caption|Timestamp|Availability|Average Response Time", $"Node|{timestamp}|{availability}"]);
 
         var error = Assert.Throws<ArgumentException>(() => InfrastructureStabilityWorkbook.Parse(workbook, Central));
 
         Assert.Contains(message, error.Message);
     }
+
+    [Fact]
+    public void RejectsMissingDeviceNames()
+    {
+        using var noColumn = Workbook(["Custom Table for SWF Stability", "Timestamp|Availability", "12/27/2026 4:00 PM|99 %"]);
+        using var blank = Workbook(["Custom Table for SWF Stability", "Full Name|Timestamp|Availability", "|12/27/2026 4:00 PM|99 %"]);
+
+        Assert.Contains("no Caption or Full Name column", Assert.Throws<ArgumentException>(() => InfrastructureStabilityWorkbook.Parse(noColumn, Central)).Message);
+        Assert.Contains("row 3 has no device name", Assert.Throws<ArgumentException>(() => InfrastructureStabilityWorkbook.Parse(blank, Central)).Message);
+    }
+
+    [Theory]
+    [InlineData("XX-Site-RT - GigabitEthernet0/0/0 \u00B7 SWF-HWY-A", "XX-Site-RT", "GigabitEthernet0/0/0", "SWF-HWY-A")]
+    [InlineData("XX-Site-RT - Gi0/1 \u00B7 To - Hut \u00B7 2", "XX-Site-RT", "Gi0/1", "To - Hut \u00B7 2")]
+    [InlineData("XX-Site-RT - Tunnel10", "XX-Site-RT", "Tunnel10", "")]
+    [InlineData("XX-Site-RT", "XX-Site-RT", "", "")]
+    public void SplitsFullNameIntoNodeInterfaceAndDescription(string fullName, string node, string @interface, string description) =>
+        Assert.Equal((node, @interface, description), InfrastructureStabilityWorkbook.SplitFullName(fullName));
 
     [Fact]
     public void RejectsFilesThatAreNotWorkbooks()
@@ -71,9 +90,13 @@ public sealed class InfrastructureStabilityTests
             new("swf", latest.AddDays(-40), 10), // outside the 30-day history
         ]);
 
+        var lowest = new InfrastructureStabilityDeviceSummary("XX-Site-RT", "Gi0/0", "", "Hut 12", 24, 96, null, null, null, 50, latest);
+        store.Devices = [lowest, lowest with { Interface = "Gi0/1", Availability = 100 }];
+
         var metrics = await new InfrastructureStabilityCommands(store).GetAsync(latest.AddHours(1), CancellationToken.None);
 
         var swf = Assert.Single(metrics);
+        Assert.Equal((2, lowest), (swf.Devices, Assert.Single(swf.Lowest!)));
         Assert.Equal(("swf", new InfrastructureStabilityValues(99, 30, 0.5, null), latest), (swf.Id, swf.Current, swf.LatestUtc));
         Assert.Equal(
             [
@@ -84,21 +107,48 @@ public sealed class InfrastructureStabilityTests
     }
 
     [Fact]
-    public async Task StoreReplacesAReimportedHourAndKeepsOthers()
+    public async Task StoreKeepsDevicesOnceAveragesHoursAndReplacesReimports()
     {
         var path = Path.Combine(Path.GetTempPath(), $"noc-ifc-stability-{Guid.NewGuid():N}.db");
         try
         {
             DatabaseMigrator.Migrate(path);
-            var store = new SqliteInfrastructureStabilityStore(new SqliteConnectionFactory($"sqlite:///{path}"));
+            var connections = new SqliteConnectionFactory($"sqlite:///{path}");
+            var store = new SqliteInfrastructureStabilityStore(connections);
             var hour = new DateTime(2026, 12, 28, 14, 0, 0, DateTimeKind.Utc);
+            await using (var connection = connections.Create())
+            {
+                await connection.OpenAsync();
+                await using var seed = connection.CreateCommand();
+                // A metric-level row from the pre-device report, an older one past retention, and an alert that maps the node to a site.
+                seed.CommandText = """
+                    INSERT INTO infrastructure_stability (metric, sampled_at, availability) VALUES ('swf', '2026-12-28 14:00:00.000000', 10), ('gt', '2026-09-01 00:00:00.000000', 10);
+                    INSERT INTO solarwinds_alerts (node_name, mapped_location, received_at) VALUES ('RT-1', 'Hut 12', '2026-12-28 13:00:00.000000');
+                    """;
+                await seed.ExecuteNonQueryAsync();
+            }
 
-            await store.UpsertAsync([new("swf", hour, 90, 12), new("gt", hour, 100, 43.5, 0.04, 0)], CancellationToken.None);
-            await store.UpsertAsync([new("swf", hour, 95), new("swf", hour.AddHours(1), 99)], CancellationToken.None);
+            await store.UpsertAsync([new("swf", hour, 90, Node: "RT-1", Interface: "Gi0/0", Description: "old"), new("gt", hour, 100, 43.5, 0.04, 0, "GT-1")], hour.AddDays(-90), CancellationToken.None);
+            await store.UpsertAsync(
+                [new("swf", hour, 80, Node: "RT-1", Interface: "Gi0/0", Description: "SWF-HWY-A"), new("swf", hour, 100, Node: "RT-1", Interface: "Gi0/1"), new("swf", hour.AddHours(1), 99, Node: "RT-1", Interface: "Gi0/0")],
+                hour.AddDays(-90), CancellationToken.None);
 
             Assert.Equal(
-                [new InfrastructureStabilitySample("swf", hour, 95), new InfrastructureStabilitySample("gt", hour, 100, 43.5, 0.04, 0), new InfrastructureStabilitySample("swf", hour.AddHours(1), 99)],
-                (await store.GetSinceAsync(hour.AddDays(-1), CancellationToken.None)).OrderBy(sample => sample.SampledAtUtc).ThenByDescending(sample => sample.Metric));
+                [new InfrastructureStabilitySample("swf", hour, 90), new InfrastructureStabilitySample("gt", hour, 100, 43.5, 0.04, 0), new InfrastructureStabilitySample("swf", hour.AddHours(1), 99)],
+                (await store.GetHourlyAveragesSinceAsync(hour.AddDays(-200), CancellationToken.None)).OrderBy(sample => sample.SampledAtUtc).ThenByDescending(sample => sample.Metric));
+            Assert.Equal(
+                [
+                    new InfrastructureStabilityDeviceSummary("RT-1", "Gi0/0", "SWF-HWY-A", "Hut 12", 2, 89.5, null, null, null, 80, hour),
+                    new InfrastructureStabilityDeviceSummary("RT-1", "Gi0/1", "", "Hut 12", 1, 100, null, null, null, 100, hour),
+                ],
+                await store.GetDevicesAsync("swf", hour.AddHours(-1), hour.AddHours(1), CancellationToken.None));
+            await using (var connection = connections.Create())
+            {
+                await connection.OpenAsync();
+                await using var count = connection.CreateCommand();
+                count.CommandText = "SELECT (SELECT count(*) FROM infrastructure_stability_devices) || '/' || (SELECT count(*) FROM infrastructure_stability)";
+                Assert.Equal("3/4", await count.ExecuteScalarAsync());
+            }
         }
         finally
         {
@@ -115,7 +165,7 @@ public sealed class InfrastructureStabilityTests
             new("swf", latest.AddHours(-1), 100),
             new("swf", latest, 99.6236),
             new("gt", latest, 100, 44.5312, 0.05, 0),
-        ]);
+        ]) { Devices = [new("RT-1", "Gi0/0", "SWF-HWY-A", null, 24, 97.5, null, 0.25, null, 40, latest.AddHours(-3))] };
         var stability = new InfrastructureStabilityCommands(store);
         var settings = new AiSmtpSettings("http://llm", "openai_compatible", false, "model", true, 8192, null, null, null, null, null, null, false);
 
@@ -159,6 +209,8 @@ public sealed class InfrastructureStabilityTests
         Assert.Contains("- Dec 28 8:00 AM: 99.62% | not reported | not reported | not reported", facts);
         Assert.Contains("- Dec 28 8:00 AM: 100.00% | 44.53 ms | 0.05% | 0.00%", facts);
         Assert.Contains("No stability data imported in the last 30 days for: Data Center, Network Backbone.", facts);
+        Assert.Contains("Devices reporting in the window: 1\n", facts);
+        Assert.Contains("- RT-1 Gi0/0 (SWF-HWY-A) | unmapped | 97.50% | 40.00% at Dec 28 5:00 AM | 0.25% | not reported\n", facts);
         Assert.Contains("2 change requests: 1 High (Risk Level 4-5), 0 Medium (Risk Level 3), 1 Low (Risk Level 1-2).", facts);
         Assert.True(facts.IndexOf("- CRQ000000000002 | High (Risk Level 4) | Scheduled | Dec 28 10:00 AM to Dec 28 12:00 PM (upcoming) | Swap SWF line card", StringComparison.Ordinal)
             < facts.IndexOf("- CRQ000000000001 | Low (Risk Level 1) | Draft | no window | Patch DC hosts", StringComparison.Ordinal));
@@ -507,9 +559,14 @@ public sealed class InfrastructureStabilityTests
 
     private sealed class MemoryStore(IReadOnlyList<InfrastructureStabilitySample> samples) : IInfrastructureStabilityStore
     {
-        public Task UpsertAsync(IReadOnlyList<InfrastructureStabilitySample> imported, CancellationToken cancellationToken) => Task.CompletedTask;
+        public IReadOnlyList<InfrastructureStabilityDeviceSummary> Devices { get; set; } = [];
 
-        public Task<IReadOnlyList<InfrastructureStabilitySample>> GetSinceAsync(DateTime sinceUtc, CancellationToken cancellationToken) =>
+        public Task UpsertAsync(IReadOnlyList<InfrastructureStabilitySample> imported, DateTime deleteBeforeUtc, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task<IReadOnlyList<InfrastructureStabilitySample>> GetHourlyAveragesSinceAsync(DateTime sinceUtc, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<InfrastructureStabilitySample>>(samples.Where(sample => sample.SampledAtUtc >= sinceUtc).ToArray());
+
+        public Task<IReadOnlyList<InfrastructureStabilityDeviceSummary>> GetDevicesAsync(string metric, DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken) =>
+            Task.FromResult(Devices);
     }
 }

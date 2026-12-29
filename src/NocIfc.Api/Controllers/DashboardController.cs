@@ -41,6 +41,21 @@ public sealed class DashboardController(
                     day = day.Day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
                     values = StabilityValues(day.Values),
                 }),
+                devices = metric.Devices,
+                lowest = (metric.Lowest ?? []).Select(device => new
+                {
+                    node = device.Node,
+                    @interface = device.Interface,
+                    description = device.Description,
+                    site = device.Site,
+                    hours = device.Hours,
+                    availability = device.Availability,
+                    response_time_ms = device.ResponseTimeMs,
+                    packet_loss = device.PacketLoss,
+                    percent_down = device.PercentDown,
+                    lowest_availability = device.LowestAvailability,
+                    lowest_at = device.LowestAtUtc,
+                }),
             }),
         });
 
@@ -95,13 +110,13 @@ public sealed class DashboardController(
         }
         if (file.Length <= 0 || file.Length > InfrastructureStabilityWorkbook.MaxFileBytes)
         {
-            return UnprocessableEntity(new { detail = "The report file is empty or larger than 5 MB." });
+            return UnprocessableEntity(new { detail = $"The report file is empty or larger than {InfrastructureStabilityWorkbook.MaxFileBytes / (1024 * 1024)} MB." });
         }
         try
         {
             await using var stream = file.OpenReadStream();
-            var result = await infrastructure.ImportAsync(stream, cancellationToken);
-            return Ok(new { samples = result.Samples, metrics = result.Metrics });
+            var result = await infrastructure.ImportAsync(stream, DateTime.UtcNow, cancellationToken);
+            return Ok(new { samples = result.Samples, devices = result.Devices, metrics = result.Metrics });
         }
         catch (ArgumentException exception)
         {

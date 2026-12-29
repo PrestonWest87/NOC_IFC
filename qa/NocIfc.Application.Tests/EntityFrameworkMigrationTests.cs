@@ -694,14 +694,27 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
     [
         "autoincrement infrastructure_stability",
         "column infrastructure_stability.availability type=FLOAT notnull=1 default=null pk=0",
+        "column infrastructure_stability.device_id type=INTEGER notnull=0 default=null pk=0",
         "column infrastructure_stability.id type=INTEGER notnull=1 default=null pk=1",
         "column infrastructure_stability.metric type=VARCHAR(32) notnull=1 default=null pk=0",
         "column infrastructure_stability.packet_loss type=FLOAT notnull=0 default=null pk=0",
         "column infrastructure_stability.percent_down type=FLOAT notnull=0 default=null pk=0",
         "column infrastructure_stability.response_time_ms type=FLOAT notnull=0 default=null pk=0",
         "column infrastructure_stability.sampled_at type=DATETIME notnull=1 default=null pk=0",
-        "index infrastructure_stability(metric,sampled_at) unique=1 origin=c",
+        "fk infrastructure_stability(device_id) -> infrastructure_stability_devices(id) on_update=NO ACTION on_delete=CASCADE",
+        "index infrastructure_stability(device_id,sampled_at) unique=1 origin=c",
+        "index infrastructure_stability(sampled_at) unique=0 origin=c",
         "table infrastructure_stability",
+        // AddInfrastructureStabilityDevices: each reported node or interface once, referenced by its hourly samples.
+        "autoincrement infrastructure_stability_devices",
+        "column infrastructure_stability_devices.description type=VARCHAR(255) notnull=1 default=null pk=0",
+        "column infrastructure_stability_devices.id type=INTEGER notnull=1 default=null pk=1",
+        "column infrastructure_stability_devices.interface type=VARCHAR(255) notnull=1 default=null pk=0",
+        "column infrastructure_stability_devices.metric type=VARCHAR(32) notnull=1 default=null pk=0",
+        "column infrastructure_stability_devices.node type=VARCHAR(255) notnull=1 default=null pk=0",
+        "index infrastructure_stability_devices(metric,node,interface) unique=1 origin=c",
+        "index infrastructure_stability_devices(node) unique=0 origin=c",
+        "table infrastructure_stability_devices",
     ];
 
     // AddInfrastructureChangeRequests: the imported Helix change calendar for the Infrastructure tab.
