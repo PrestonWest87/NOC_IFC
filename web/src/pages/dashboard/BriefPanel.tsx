@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Clock, FileDown, RefreshCw, Send } from "lucide-react";
 import { Panel } from "../../components/ui/PageShell";
@@ -38,6 +38,9 @@ type Progress = {
   processed_items?: number;
   total_items?: number;
   llm_usage?: LlmUsage | null;
+  brief?: string | null;
+  generated_at?: string | null;
+  error?: string | null;
 };
 type Kind = "unified" | "global" | "internal" | "readiness";
 export const READINESS_BRIEF_KEY = ["resources-readiness-brief"];
@@ -52,6 +55,7 @@ type Generation = {
   unit: string;
   refresh: readonly unknown[];
   pollIntervalMs?: number;
+  persistLastProgress?: boolean;
 };
 const GENERATION: Record<Kind, Generation> = {
   unified: { start: "/dashboard/generate-unified-brief", status: "/dashboard/brief-generation-status", storageKey: "brief_gen_id", label: "Unified risk brief", mapStages: ["cyber_map", "phys_map"], unit: "items", refresh: BRIEFS_KEY },
@@ -75,9 +79,11 @@ export const fiberIncidentGeneration = (incidentId: number): Generation => ({
 export function useBriefGeneration(config: Generation) {
   const queryClient = useQueryClient();
   const lastProgressKey = `${config.storageKey}_last_progress`;
+  const persistLastProgress = config.persistLastProgress !== false;
   const [generationId, setGenerationId] = useState<string | null>(() => sessionStorage.getItem(config.storageKey));
   const [failure, setFailure] = useState<string | null>(null);
   const [lastProgress, setLastProgress] = useState<Progress | null>(() => {
+    if (!persistLastProgress) return null;
     try {
       const saved = sessionStorage.getItem(lastProgressKey);
       return saved ? JSON.parse(saved) as Progress : null;
@@ -85,6 +91,9 @@ export function useBriefGeneration(config: Generation) {
       return null;
     }
   });
+  useEffect(() => {
+    if (!persistLastProgress) sessionStorage.removeItem(lastProgressKey);
+  }, [lastProgressKey, persistLastProgress]);
 
   const finish = () => {
     sessionStorage.removeItem(config.storageKey);
@@ -103,7 +112,8 @@ export function useBriefGeneration(config: Generation) {
           finish();
           if (FINISHED.includes(data.stage ?? "")) {
             setLastProgress(data);
-            sessionStorage.setItem(lastProgressKey, JSON.stringify(data));
+            if (persistLastProgress) sessionStorage.setItem(lastProgressKey, JSON.stringify(data));
+            else sessionStorage.removeItem(lastProgressKey);
           }
           if (data.stage === "complete") {
             queryClient.invalidateQueries({ queryKey: config.refresh });
@@ -159,7 +169,7 @@ export function BriefProgress({ generation }: { generation: ReturnType<typeof us
   );
 }
 
-function BriefLlmUsage({ usage }: { usage: LlmUsage }) {
+export function BriefLlmUsage({ usage, label = "Global brief" }: { usage: LlmUsage; label?: string }) {
   if (!usage.completion_calls) return null;
   const formatTokens = (value: number | null | undefined) =>
     value == null ? "Not reported" : value.toLocaleString();
@@ -173,9 +183,9 @@ function BriefLlmUsage({ usage }: { usage: LlmUsage }) {
   ];
 
   return (
-    <section aria-label="Global brief LLM usage" className="mb-4 rounded-sm border border-line bg-canvas/50 p-3">
+    <section aria-label={`${label} LLM usage`} className="mb-4 rounded-sm border border-line bg-canvas/50 p-3">
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-xs font-semibold text-fg">Last generation · LLM usage</h3>
+        <h3 className="text-xs font-semibold text-fg">{label} · LLM usage</h3>
         <span className="break-all font-mono text-[11px] text-fg-muted">
           {[usage.provider, usage.model].filter(Boolean).join(" / ")}
         </span>
@@ -231,7 +241,7 @@ export function BriefPanel({ kind, title, description, eyebrow, content, generat
         </div>}
       >
         {generation.running && <div className="mb-4"><BriefProgress generation={generation} /></div>}
-        {kind === "global" && generation.progress?.llm_usage && <BriefLlmUsage usage={generation.progress.llm_usage} />}
+        {kind === "global" && generation.progress?.llm_usage && <BriefLlmUsage usage={generation.progress.llm_usage} label="Global threat brief" />}
         {generation.failure && !generation.running && <Notice tone="danger" className="mb-4">Generation failed: {generation.failure}</Notice>}
         {cleanContent ? (
           <>

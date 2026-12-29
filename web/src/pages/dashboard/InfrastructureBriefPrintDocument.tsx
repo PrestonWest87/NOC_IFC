@@ -83,7 +83,7 @@ export function InfrastructureBriefPrintDocument({ data, changes, brief, generat
       <section className="hazard-print-section">
         <div className="hazard-print-section-heading"><span>03</span><h2>Planned changes</h2></div>
         {!changes.imported_at ? <p className="hazard-print-empty">No Helix change calendar has been imported.</p>
-          : changes.changes.length === 0 ? <p className="hazard-print-empty">The imported Helix change calendar has no change requests.</p> : <>
+          : changes.changes.length === 0 ? <p className="hazard-print-empty">The imported Helix change calendar has no open change requests (Closed and Cancelled are left out).</p> : <>
             <p className="hazard-print-caption" style={{ marginTop: 0, marginBottom: 7 }}>
               {CHANGE_RISK_BANDS.map(band => `${changes.changes.filter(change => changeRisk(change.risk_level).label === band.label).length} ${band.label}`).join(" · ")} · highest risk first. Windows are in Central time.
             </p>
@@ -122,7 +122,7 @@ export function InfrastructureBriefPrintDocument({ data, changes, brief, generat
 
       <footer className="hazard-print-footer">
         <strong>Interpretation &amp; limitations</strong>
-        <p>Sources: the SolarWinds “Stability over last 24 Hours” report and the Helix change calendar export; likely contributors are drawn from AIOps RCA alerts, Fiber Incident Console incidents, NWS weather alerts, and sent Operational Emails that overlapped the reporting window, with shift logs used only for comparison, limited to what the requester can view. Figures are hourly averages from imported SolarWinds reports, so outages shorter than an hour may be averaged out. Stability bands: below 80% Unstable, 80–95% Degraded, 95% and above Stable. The executive assessment is AI-generated from these figures and does not establish causes; verify before acting. Areas or columns without data must not be read as healthy.</p>
+        <p>Sources: the SolarWinds “Stability over last 24 Hours” report and the Helix change calendar export; likely contributors are drawn from AIOps RCA alerts, Fiber Incident Console incidents, NWS weather alerts, and sent Operational Emails that overlapped the reporting window, with shift logs used only to corroborate those records and not reproduced, limited to what the requester can view. Figures are hourly averages from imported SolarWinds reports, so outages shorter than an hour may be averaged out. Stability bands: below 80% Unstable, 80–95% Degraded, 95% and above Stable. The executive assessment is AI-generated from these figures and does not establish causes; verify before acting. Areas or columns without data must not be read as healthy.</p>
         <span>Prepared from Global Dashboards infrastructure data · {prepared} · NOC Intelligence Fusion Center</span>
       </footer>
     </article>,

@@ -585,17 +585,30 @@ The Global Dashboards Operational trendlines. The `dashboard_metric_history` Wor
 
 ### 2.16b `infrastructure_stability` — SolarWinds Stability Imports
 
-Hourly availability imported from the SolarWinds "Stability over last 24 Hours" report on the Global Dashboards Infrastructure tab. Each import upserts on (`metric`, `sampled_at`), so overlapping reports do not duplicate hours. Rows are kept indefinitely (about 35,000 a year); the tab reads the last 30 days.
+Hourly per-device availability imported from the SolarWinds "Stability over last 24 Hours" report on the Global Dashboards Infrastructure tab. Each row points at its device in `infrastructure_stability_devices`, so a node or interface name is stored once rather than on every hour. Each import upserts on (`device_id`, `sampled_at`), so overlapping reports do not duplicate hours, deletes metric-level rows (null `device_id`, from the report before it named devices) for hours that now have device rows, and deletes rows older than 90 days. The tab reads the last 30 days.
 
 | Column | Type | Nullable | Default | Index | Constraints |
 |---|---|---|---|---|---|
 | `id` | Integer | NO | autoincrement | PK | PRIMARY KEY |
-| `metric` | VARCHAR(32) | NO | — | YES (unique with `sampled_at`) | `swf`, `gt`, `datacenter`, or `backbone` |
-| `sampled_at` | DateTime | NO | — | YES (unique with `metric`) | UTC start of the report row's hour (the report's Central wall time converted) |
+| `metric` | VARCHAR(32) | NO | — | — | `swf`, `gt`, `datacenter`, or `backbone` (also on the device; kept so hourly averages need no join and metric-level rows keep their metric) |
+| `device_id` | Integer | YES | — | YES (unique with `sampled_at`) | FK `infrastructure_stability_devices.id`, ON DELETE CASCADE; null on metric-level rows imported before per-device reports |
+| `sampled_at` | DateTime | NO | — | YES (unique with `device_id`; and alone) | UTC start of the report row's hour (the report's Central wall time converted) |
 | `availability` | Float | NO | — | — | Percentage, 0–100 |
 | `response_time_ms` | Float | YES | — | — | Average response time (ms); null when the report table has no such column |
 | `packet_loss` | Float | YES | — | — | Packet loss percentage; null when absent |
 | `percent_down` | Float | YES | — | — | Percent of the hour down; null when absent |
+
+### 2.16b-1 `infrastructure_stability_devices` — Stability Report Devices
+
+Each node or interface named in the stability report, once per metric. G&T and Data Center rows name a node (`Caption`); SWF and Network Backbone rows name an interface (`Full Name`, "Node - Interface · Description"), split into the three columns. `node` is the SolarWinds node caption, the same name `solarwinds_alerts.node_name` carries, so the lowest-availability devices take their AIOps site from the node's most recent mapped alert. Devices left without samples are deleted on import.
+
+| Column | Type | Nullable | Default | Index | Constraints |
+|---|---|---|---|---|---|
+| `id` | Integer | NO | autoincrement | PK | PRIMARY KEY |
+| `metric` | VARCHAR(32) | NO | — | YES (unique with `node`, `interface`) | Metric id |
+| `node` | VARCHAR(255) | NO | — | YES (alone; unique with `metric`, `interface`) | SolarWinds node caption |
+| `interface` | VARCHAR(255) | NO | — | YES (unique with `metric`, `node`) | Empty for node-level tables |
+| `description` | VARCHAR(255) | NO | — | — | Interface description from the latest import; empty when none |
 
 ### 2.16c `infrastructure_change_requests` — Helix Change Calendar
 
@@ -611,6 +624,22 @@ The change requests from the last Helix change calendar imported on the Global D
 | `start_at` | DateTime | YES | — | — | Scheduled start, UTC (the export's Central wall time converted); null when the export has no Start date |
 | `end_at` | DateTime | YES | — | — | Scheduled end, UTC; null when the export has no End date |
 | `imported_at` | DateTime | NO | — | — | UTC time of the import; the same on every row |
+
+### 2.16d `infrastructure_mops` — Intrusive MOPs
+
+Intrusive Methods of Procedure that operators add on the Global Dashboards Infrastructure tab; the AI stability brief summarizes them. Rows are added and deleted individually (no edits); there is no retention.
+
+| Column | Type | Nullable | Default | Index | Constraints |
+|---|---|---|---|---|---|
+| `id` | Integer | NO | autoincrement | PK | PRIMARY KEY |
+| `work_orders` | VARCHAR(500) | NO | — | — | One or more work orders, as typed |
+| `summary` | VARCHAR(1000) | NO | — | — | One-line summary of the work |
+| `level` | VARCHAR(10) | NO | — | — | `Low`, `Medium`, or `High` |
+| `mop_date` | Date | NO | — | YES | Central calendar date of the work, `yyyy-MM-dd` |
+| `description` | Text | NO | — | — | At most 4,000 characters |
+| `created_by` | VARCHAR(150) | NO | — | — | Username that added it |
+| `created_at` | DateTime | NO | — | — | UTC time it was added |
+| `source_email_id` | Integer | YES | — | UNIQUE | `operational_emails.id` of the Fiber Maintenance Notification it was added from (no foreign key); a notice is suggested and added once |
 
 ### 2.17 `regional_hazards` — NWS Alert Lifecycle
 
@@ -1537,8 +1566,13 @@ Entries may group independent indexes for brevity; a grouped row does not imply 
 | `daily_briefings` | `report_date` | UNIQUE | One-per-day |
 | `daily_threat_scores` | `record_date` | UNIQUE | One-per-day |
 | `dashboard_metric_history` | `recorded_hour` | UNIQUE | One-per-hour |
-| `infrastructure_stability` | `metric`, `sampled_at` | UNIQUE | One sample per metric and hour |
+| `infrastructure_stability` | `device_id`, `sampled_at` | UNIQUE | One sample per device and hour |
+| `infrastructure_stability` | `sampled_at` | INDEX | Window reads and retention |
+| `infrastructure_stability_devices` | `metric`, `node`, `interface` | UNIQUE | One row per reported device |
+| `infrastructure_stability_devices` | `node` | INDEX | Matching SolarWinds node names |
 | `infrastructure_change_requests` | `display_id` | UNIQUE | One row per change request |
+| `infrastructure_mops` | `mop_date` | — | List and brief by date |
+| `infrastructure_mops` | `source_email_id` | UNIQUE | One MOP per suggested Fiber Maintenance Notification |
 | `feed_sources` | `url` | UNIQUE | Dedup on ingest |
 | `keywords` | `word` | UNIQUE | Keyword lookup |
 | `saved_reports` | `title` | B-tree | Title search |
