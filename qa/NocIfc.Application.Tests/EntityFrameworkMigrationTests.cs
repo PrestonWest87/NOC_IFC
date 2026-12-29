@@ -109,13 +109,15 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
                 'llm_global_brief_enable_thinking',
                 'llm_unified_brief_enable_thinking',
                 'llm_internal_brief_enable_thinking',
-                'llm_resource_brief_enable_thinking')
+                'llm_resource_brief_enable_thinking',
+                'llm_infrastructure_stability_brief_enable_thinking')
             """));
 
         DatabaseMigrator.Migrate(path);
         Assert.Equal(1L, Scalar(path, "SELECT llm_enable_thinking FROM system_config"));
         Assert.Equal(DBNull.Value, Scalar(path, "SELECT llm_regional_weather_brief_enable_thinking FROM system_config"));
         Assert.Equal(DBNull.Value, Scalar(path, "SELECT llm_unified_brief_enable_thinking FROM system_config"));
+        Assert.Equal(DBNull.Value, Scalar(path, "SELECT llm_infrastructure_stability_brief_enable_thinking FROM system_config"));
     }
 
     [Fact]
@@ -682,6 +684,42 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "column system_config.llm_unified_brief_enable_thinking type=BOOLEAN notnull=0 default=null pk=0",
     ];
 
+    private static readonly string[] InfrastructureStabilityBriefThinkingOverrideLines =
+    [
+        "column system_config.llm_infrastructure_stability_brief_enable_thinking type=BOOLEAN notnull=0 default=null pk=0",
+    ];
+
+    // AddInfrastructureStability: hourly SolarWinds stability imports for the Global Dashboards Infrastructure tab.
+    private static readonly string[] InfrastructureStabilityLines =
+    [
+        "autoincrement infrastructure_stability",
+        "column infrastructure_stability.availability type=FLOAT notnull=1 default=null pk=0",
+        "column infrastructure_stability.id type=INTEGER notnull=1 default=null pk=1",
+        "column infrastructure_stability.metric type=VARCHAR(32) notnull=1 default=null pk=0",
+        "column infrastructure_stability.packet_loss type=FLOAT notnull=0 default=null pk=0",
+        "column infrastructure_stability.percent_down type=FLOAT notnull=0 default=null pk=0",
+        "column infrastructure_stability.response_time_ms type=FLOAT notnull=0 default=null pk=0",
+        "column infrastructure_stability.sampled_at type=DATETIME notnull=1 default=null pk=0",
+        "index infrastructure_stability(metric,sampled_at) unique=1 origin=c",
+        "table infrastructure_stability",
+    ];
+
+    // AddInfrastructureChangeRequests: the imported Helix change calendar for the Infrastructure tab.
+    private static readonly string[] InfrastructureChangeRequestLines =
+    [
+        "autoincrement infrastructure_change_requests",
+        "column infrastructure_change_requests.display_id type=VARCHAR(15) notnull=1 default=null pk=0",
+        "column infrastructure_change_requests.end_at type=DATETIME notnull=0 default=null pk=0",
+        "column infrastructure_change_requests.id type=INTEGER notnull=1 default=null pk=1",
+        "column infrastructure_change_requests.imported_at type=DATETIME notnull=1 default=null pk=0",
+        "column infrastructure_change_requests.risk_level type=INTEGER notnull=1 default=null pk=0",
+        "column infrastructure_change_requests.start_at type=DATETIME notnull=0 default=null pk=0",
+        "column infrastructure_change_requests.status type=VARCHAR(100) notnull=1 default=null pk=0",
+        "column infrastructure_change_requests.summary type=TEXT notnull=1 default=null pk=0",
+        "index infrastructure_change_requests(display_id) unique=1 origin=c",
+        "table infrastructure_change_requests",
+    ];
+
     private static IReadOnlyList<string> LatestSchema() => SchemaSnapshot.AlembicBaseline()
         .Where(line => !RemovedGmailColumns.Any(column => line.StartsWith($"column system_config.{column} ", StringComparison.Ordinal)))
         .Except(RemovedRoleLines, StringComparer.Ordinal)
@@ -709,7 +747,10 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         .Concat(FiberIncidentCrewGroupContactLines)
         .Concat(LlmThinkingModeLines)
         .Concat(BriefLlmThinkingOverrideLines)
+        .Concat(InfrastructureStabilityBriefThinkingOverrideLines)
         .Concat(LlmCompletionCacheLines)
+        .Concat(InfrastructureStabilityLines)
+        .Concat(InfrastructureChangeRequestLines)
         .Order(StringComparer.Ordinal)
         .ToArray();
 

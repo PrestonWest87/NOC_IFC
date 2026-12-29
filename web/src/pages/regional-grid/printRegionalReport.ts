@@ -1,6 +1,6 @@
 const PRINT_MODE_CLASS = "regional-brief-printing";
 
-/** Open the native print dialog for the single print-only report mounted in the Regional Grid. */
+/** Open the native print dialog for the single mounted print-only report (`.regional-brief-print`); Regional Grid and Infrastructure briefs use it. */
 export function printRegionalReport(title: string) {
   const previousTitle = document.title;
   let restored = false;

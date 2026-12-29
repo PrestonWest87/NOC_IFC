@@ -25,6 +25,7 @@ type Config = {
   llm_unified_brief_enable_thinking?: boolean | null;
   llm_internal_brief_enable_thinking?: boolean | null;
   llm_resource_brief_enable_thinking?: boolean | null;
+  llm_infrastructure_stability_brief_enable_thinking?: boolean | null;
   is_active?: boolean;
   smtp_server?: string;
   smtp_port?: number;
@@ -46,6 +47,7 @@ type Form = {
   llm_unified_brief_enable_thinking: boolean | null;
   llm_internal_brief_enable_thinking: boolean | null;
   llm_resource_brief_enable_thinking: boolean | null;
+  llm_infrastructure_stability_brief_enable_thinking: boolean | null;
   is_active: boolean;
   smtp_server: string;
   smtp_port: number;
@@ -69,7 +71,8 @@ type BriefThinkingField =
   | "llm_global_brief_enable_thinking"
   | "llm_unified_brief_enable_thinking"
   | "llm_internal_brief_enable_thinking"
-  | "llm_resource_brief_enable_thinking";
+  | "llm_resource_brief_enable_thinking"
+  | "llm_infrastructure_stability_brief_enable_thinking";
 
 const BRIEF_THINKING_FIELDS: { field: BriefThinkingField; label: string }[] = [
   { field: "llm_regional_weather_brief_enable_thinking", label: "Regional Grid weather briefs" },
@@ -77,6 +80,7 @@ const BRIEF_THINKING_FIELDS: { field: BriefThinkingField; label: string }[] = [
   { field: "llm_unified_brief_enable_thinking", label: "Unified Brief" },
   { field: "llm_internal_brief_enable_thinking", label: "Internal Risk Brief" },
   { field: "llm_resource_brief_enable_thinking", label: "Resource Readiness Brief" },
+  { field: "llm_infrastructure_stability_brief_enable_thinking", label: "Infrastructure Stability Brief" },
 ];
 
 const parseThinkingOverride = (value: string): boolean | null =>
@@ -94,6 +98,7 @@ const formFromConfig = (config: Config): Form => ({
   llm_unified_brief_enable_thinking: config.llm_unified_brief_enable_thinking ?? null,
   llm_internal_brief_enable_thinking: config.llm_internal_brief_enable_thinking ?? null,
   llm_resource_brief_enable_thinking: config.llm_resource_brief_enable_thinking ?? null,
+  llm_infrastructure_stability_brief_enable_thinking: config.llm_infrastructure_stability_brief_enable_thinking ?? null,
   is_active: config.is_active ?? false,
   smtp_server: config.smtp_server || "",
   smtp_port: config.smtp_port ?? 587,

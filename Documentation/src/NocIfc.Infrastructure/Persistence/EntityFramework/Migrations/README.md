@@ -43,6 +43,9 @@ EF Core migrations are the only schema history on `dev`; Alembic and its Python 
 | `*_AddLlmThinkingMode.cs` | Adds nullable `system_config.llm_enable_thinking` (BOOLEAN), so vLLM thinking can be enabled, disabled, or left at the provider default. Existing configurations remain unset. |
 | `*_AddRemotePersonnelSiteKind.cs` | Widens `ck_personnel_site_kind` to allow `REMOTE`; SQLite rebuilds `personnel` while preserving existing rows. The site-target CHECK still requires `site_id` only for `SITE`. `Down` maps any `REMOTE` rows to `CAMPUS` before restoring the old CHECK. |
 | `*_AddBriefLlmThinkingOverrides.cs` | Adds nullable Global, Unified, Internal, Resource Readiness, and Regional Grid weather vLLM reasoning overrides to `system_config`; NULL inherits the shared override. |
+| `*_AddInfrastructureStability.cs` | Creates `infrastructure_stability` (metric, UTC `sampled_at`, `availability` FLOAT, and nullable `response_time_ms`, `packet_loss`, `percent_down` FLOAT) and its unique (`metric`, `sampled_at`) index. Generated unedited; additive. `Down` drops it. |
+| `*_AddInfrastructureChangeRequests.cs` | Creates `infrastructure_change_requests` (`display_id` VARCHAR(15), `summary` TEXT, `status` VARCHAR(100), `risk_level` INTEGER, nullable UTC `start_at` and `end_at`, UTC `imported_at`) and its unique `display_id` index. Generated unedited; additive. `Down` drops it. |
+| `*_AddInfrastructureStabilityBriefThinkingOverride.cs` | Adds nullable `system_config.llm_infrastructure_stability_brief_enable_thinking` (BOOLEAN); NULL inherits the shared vLLM reasoning mode. `Down` uses native SQLite `DROP COLUMN` so the rest of `system_config` is not rebuilt. |
 | `*.Designer.cs`, `NocIfcDbContextModelSnapshot.cs` | EF-generated model snapshots used to compute the next migration. |
 | `alembic_20261125_0025.schema` | Embedded normalized snapshot of the Alembic schema; see [`SchemaSnapshot`](../SchemaSnapshot.md). |
 

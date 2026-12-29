@@ -5,6 +5,7 @@ export const TAB_PERMISSION_MAP: Record<string, Record<string, string>> = {
     "tab.dashboards.global-risk": "1",
     "tab.dashboards.internal-risk": "2",
     "tab.dashboards.unified-brief": "3",
+    "tab.dashboards.infrastructure": "4",
   },
   threatTelemetry: {
     "tab.threat-telemetry.rss": "0",

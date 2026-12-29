@@ -289,6 +289,8 @@
   body.report-printing .report-print-content,
   body.report-printing .report-print-footer { break-inside: auto; }
   .report-print-content h1, .report-print-content h2, .report-print-content h3, .report-print-content h4 { break-after: avoid-page; }
+  /* The dark theme's color-scheme makes Chrome fill the page margins dark; print reports on a light, white canvas. */
+  html:has(body.regional-brief-printing) { color-scheme: light; background: #ffffff !important; }
   body.regional-brief-printing { width: auto !important; height: auto !important; overflow: visible !important; background: #ffffff !important; color: #14283f !important; }
   body.regional-brief-printing #root { display: none !important; }
   body.regional-brief-printing * { visibility: hidden !important; }

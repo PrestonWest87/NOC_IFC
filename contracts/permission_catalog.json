@@ -186,6 +186,13 @@
       "area": "reports"
     },
     {
+      "id": "reports.infrastructure.import",
+      "key": "Action: Import Infrastructure Report",
+      "group": "Reports and Email",
+      "description": "Import the SolarWinds stability report and the Helix change calendar into the Global Dashboards Infrastructure tab.",
+      "area": "reports"
+    },
+    {
       "id": "email.send",
       "key": "Action: Send Email",
       "group": "Reports and Email",
@@ -500,6 +507,12 @@
         "key": "Tab: Dashboards -> Operational",
         "tab": "0",
         "label": "Operational"
+      },
+      {
+        "id": "tab.dashboards.infrastructure",
+        "key": "Tab: Dashboards -> Infrastructure",
+        "tab": "4",
+        "label": "Infrastructure"
       },
       {
         "id": "tab.dashboards.global-risk",

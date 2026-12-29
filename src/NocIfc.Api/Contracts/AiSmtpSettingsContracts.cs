@@ -19,6 +19,7 @@ public sealed class AiSmtpSettingsUpdateRequest
                 "llm_regional_weather_brief_enable_thinking", "llm_global_brief_enable_thinking",
                 "llm_unified_brief_enable_thinking", "llm_internal_brief_enable_thinking",
                 "llm_resource_brief_enable_thinking",
+                "llm_infrastructure_stability_brief_enable_thinking",
             ],
             StringComparer.Ordinal);
         var unknown = Values.Keys.FirstOrDefault(field => !allowed.Contains(field));
@@ -47,7 +48,8 @@ public sealed class AiSmtpSettingsUpdateRequest
             ReadBoolean("llm_global_brief_enable_thinking"),
             ReadBoolean("llm_unified_brief_enable_thinking"),
             ReadBoolean("llm_internal_brief_enable_thinking"),
-            ReadBoolean("llm_resource_brief_enable_thinking"));
+            ReadBoolean("llm_resource_brief_enable_thinking"),
+            ReadBoolean("llm_infrastructure_stability_brief_enable_thinking"));
     }
 
     private string? ReadString(string field)
@@ -109,7 +111,8 @@ public sealed record AiSmtpSettingsResponse(
     [property: JsonPropertyName("llm_global_brief_enable_thinking")] bool? LlmGlobalBriefEnableThinking = null,
     [property: JsonPropertyName("llm_unified_brief_enable_thinking")] bool? LlmUnifiedBriefEnableThinking = null,
     [property: JsonPropertyName("llm_internal_brief_enable_thinking")] bool? LlmInternalBriefEnableThinking = null,
-    [property: JsonPropertyName("llm_resource_brief_enable_thinking")] bool? LlmResourceBriefEnableThinking = null)
+    [property: JsonPropertyName("llm_resource_brief_enable_thinking")] bool? LlmResourceBriefEnableThinking = null,
+    [property: JsonPropertyName("llm_infrastructure_stability_brief_enable_thinking")] bool? LlmInfrastructureStabilityBriefEnableThinking = null)
 {
     public static AiSmtpSettingsResponse From(AiSmtpSettings settings) => new(
         settings.LlmEndpoint,
@@ -130,7 +133,8 @@ public sealed record AiSmtpSettingsResponse(
         settings.LlmGlobalBriefEnableThinking,
         settings.LlmUnifiedBriefEnableThinking,
         settings.LlmInternalBriefEnableThinking,
-        settings.LlmResourceBriefEnableThinking);
+        settings.LlmResourceBriefEnableThinking,
+        settings.LlmInfrastructureStabilityBriefEnableThinking);
 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

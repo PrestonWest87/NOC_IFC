@@ -1975,6 +1975,94 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                     b.ToTable("fiber_incident_timeline", (string)null);
                 });
 
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.InfrastructureChangeRequest", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("DisplayId")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(15)")
+                        .HasColumnName("display_id");
+
+                    b.Property<string>("EndAt")
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("end_at");
+
+                    b.Property<string>("ImportedAt")
+                        .IsRequired()
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("imported_at");
+
+                    b.Property<int>("RiskLevel")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("risk_level");
+
+                    b.Property<string>("StartAt")
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("start_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(100)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("summary");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "DisplayId" }, "ix_infrastructure_change_requests_display_id")
+                        .IsUnique();
+
+                    b.ToTable("infrastructure_change_requests", (string)null);
+                });
+
+            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.InfrastructureStability", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<double>("Availability")
+                        .HasColumnType("FLOAT")
+                        .HasColumnName("availability");
+
+                    b.Property<string>("Metric")
+                        .IsRequired()
+                        .HasColumnType("VARCHAR(32)")
+                        .HasColumnName("metric");
+
+                    b.Property<double?>("PacketLoss")
+                        .HasColumnType("FLOAT")
+                        .HasColumnName("packet_loss");
+
+                    b.Property<double?>("PercentDown")
+                        .HasColumnType("FLOAT")
+                        .HasColumnName("percent_down");
+
+                    b.Property<double?>("ResponseTimeMs")
+                        .HasColumnType("FLOAT")
+                        .HasColumnName("response_time_ms");
+
+                    b.Property<string>("SampledAt")
+                        .IsRequired()
+                        .HasColumnType("DATETIME")
+                        .HasColumnName("sampled_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "Metric", "SampledAt" }, "ix_infrastructure_stability_metric_sampled_at")
+                        .IsUnique();
+
+                    b.ToTable("infrastructure_stability", (string)null);
+                });
+
             modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.InternalRiskSnapshot", b =>
                 {
                     b.Property<int>("Id")
@@ -3725,13 +3813,32 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                         .HasColumnType("BOOLEAN")
                         .HasColumnName("llm_enable_thinking");
 
+                    b.Property<string>("LlmEndpoint")
+                        .HasColumnType("VARCHAR")
+                        .HasColumnName("llm_endpoint");
+
                     b.Property<bool?>("LlmGlobalBriefEnableThinking")
                         .HasColumnType("BOOLEAN")
                         .HasColumnName("llm_global_brief_enable_thinking");
 
+                    b.Property<bool?>("LlmInfrastructureStabilityBriefEnableThinking")
+                        .HasColumnType("BOOLEAN")
+                        .HasColumnName("llm_infrastructure_stability_brief_enable_thinking");
+
                     b.Property<bool?>("LlmInternalBriefEnableThinking")
                         .HasColumnType("BOOLEAN")
                         .HasColumnName("llm_internal_brief_enable_thinking");
+
+                    b.Property<string>("LlmModelName")
+                        .HasColumnType("VARCHAR")
+                        .HasColumnName("llm_model_name");
+
+                    b.Property<string>("LlmProvider")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("VARCHAR(32)")
+                        .HasDefaultValue("openai_compatible")
+                        .HasColumnName("llm_provider");
 
                     b.Property<bool?>("LlmRegionalWeatherBriefEnableThinking")
                         .HasColumnType("BOOLEAN")
@@ -3744,21 +3851,6 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                     b.Property<bool?>("LlmUnifiedBriefEnableThinking")
                         .HasColumnType("BOOLEAN")
                         .HasColumnName("llm_unified_brief_enable_thinking");
-
-                    b.Property<string>("LlmEndpoint")
-                        .HasColumnType("VARCHAR")
-                        .HasColumnName("llm_endpoint");
-
-                    b.Property<string>("LlmModelName")
-                        .HasColumnType("VARCHAR")
-                        .HasColumnName("llm_model_name");
-
-                    b.Property<string>("LlmProvider")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("VARCHAR(32)")
-                        .HasDefaultValue("openai_compatible")
-                        .HasColumnName("llm_provider");
 
                     b.Property<string>("MonitoredAsns")
                         .HasColumnType("VARCHAR")

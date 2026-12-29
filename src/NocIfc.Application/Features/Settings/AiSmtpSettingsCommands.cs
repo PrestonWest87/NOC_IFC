@@ -23,7 +23,8 @@ public sealed record AiSmtpSettings(
     bool? LlmGlobalBriefEnableThinking = null,
     bool? LlmUnifiedBriefEnableThinking = null,
     bool? LlmInternalBriefEnableThinking = null,
-    bool? LlmResourceBriefEnableThinking = null);
+    bool? LlmResourceBriefEnableThinking = null,
+    bool? LlmInfrastructureStabilityBriefEnableThinking = null);
 
 public sealed record AiSmtpSettingsUpdate(
     string? LlmEndpoint,
@@ -45,7 +46,8 @@ public sealed record AiSmtpSettingsUpdate(
     bool? LlmGlobalBriefEnableThinking = null,
     bool? LlmUnifiedBriefEnableThinking = null,
     bool? LlmInternalBriefEnableThinking = null,
-    bool? LlmResourceBriefEnableThinking = null);
+    bool? LlmResourceBriefEnableThinking = null,
+    bool? LlmInfrastructureStabilityBriefEnableThinking = null);
 
 public sealed class AiSmtpSettingsCommands(IAiSmtpSettingsStore settings, IEmailSender emailSender)
 {
@@ -72,6 +74,7 @@ public sealed class AiSmtpSettingsCommands(IAiSmtpSettingsStore settings, IEmail
         "llm_unified_brief_enable_thinking",
         "llm_internal_brief_enable_thinking",
         "llm_resource_brief_enable_thinking",
+        "llm_infrastructure_stability_brief_enable_thinking",
     ];
 
     public Task<AiSmtpSettings?> GetAsync(CancellationToken cancellationToken) =>
@@ -156,6 +159,7 @@ public sealed class AiSmtpSettingsCommands(IAiSmtpSettingsStore settings, IEmail
         "llm_unified_brief_enable_thinking" => update.LlmUnifiedBriefEnableThinking,
         "llm_internal_brief_enable_thinking" => update.LlmInternalBriefEnableThinking,
         "llm_resource_brief_enable_thinking" => update.LlmResourceBriefEnableThinking,
+        "llm_infrastructure_stability_brief_enable_thinking" => update.LlmInfrastructureStabilityBriefEnableThinking,
         _ => null,
     };
 

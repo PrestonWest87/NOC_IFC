@@ -12,7 +12,7 @@ public sealed class AiSmtpSettingsContractsTests
     public void ConfigPatchTracksExplicitClearAndLeavesOmittedSecretsUntouched()
     {
         var request = JsonSerializer.Deserialize<AiSmtpSettingsUpdateRequest>(
-            """{"llm_provider":"ollama_native","smtp_server":"smtp.example","smtp_password":null,"llm_enable_thinking":false,"llm_regional_weather_brief_enable_thinking":true,"llm_global_brief_enable_thinking":null,"llm_unified_brief_enable_thinking":false,"llm_internal_brief_enable_thinking":true,"llm_resource_brief_enable_thinking":null}""",
+            """{"llm_provider":"ollama_native","smtp_server":"smtp.example","smtp_password":null,"llm_enable_thinking":false,"llm_regional_weather_brief_enable_thinking":true,"llm_global_brief_enable_thinking":null,"llm_unified_brief_enable_thinking":false,"llm_internal_brief_enable_thinking":true,"llm_resource_brief_enable_thinking":null,"llm_infrastructure_stability_brief_enable_thinking":false}""",
             WebJson)!;
 
         var update = request.ToUpdate();
@@ -29,6 +29,8 @@ public sealed class AiSmtpSettingsContractsTests
         Assert.False(update.LlmUnifiedBriefEnableThinking);
         Assert.True(update.LlmInternalBriefEnableThinking);
         Assert.Null(update.LlmResourceBriefEnableThinking);
+        Assert.Contains("llm_infrastructure_stability_brief_enable_thinking", update.ProvidedFields);
+        Assert.False(update.LlmInfrastructureStabilityBriefEnableThinking);
 
         var clearThinking = JsonSerializer.Deserialize<AiSmtpSettingsUpdateRequest>(
             """{"llm_enable_thinking":null}""",

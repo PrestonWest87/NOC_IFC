@@ -30,6 +30,10 @@ public partial class NocIfcDbContext : DbContext
 
     public virtual DbSet<DashboardMetricHistory> DashboardMetricHistory { get; set; }
 
+    public virtual DbSet<InfrastructureStability> InfrastructureStability { get; set; }
+
+    public virtual DbSet<InfrastructureChangeRequest> InfrastructureChangeRequests { get; set; }
+
     public virtual DbSet<ElasticEvent> ElasticEvents { get; set; }
 
     public virtual DbSet<EmailChangeRequest> EmailChangeRequests { get; set; }
@@ -476,6 +480,37 @@ public partial class NocIfcDbContext : DbContext
             entity.Property(e => e.CveCount).HasColumnName("cve_count").HasDefaultValueSql("0");
             entity.Property(e => e.HazardCount).HasColumnName("hazard_count").HasDefaultValueSql("0");
             entity.Property(e => e.CloudCount).HasColumnName("cloud_count").HasDefaultValueSql("0");
+        });
+
+        modelBuilder.Entity<InfrastructureChangeRequest>(entity =>
+        {
+            entity.ToTable("infrastructure_change_requests");
+
+            entity.HasIndex(e => e.DisplayId, "ix_infrastructure_change_requests_display_id").IsUnique();
+
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.DisplayId).HasColumnType("VARCHAR(15)").HasColumnName("display_id");
+            entity.Property(e => e.Summary).HasColumnType("TEXT").HasColumnName("summary");
+            entity.Property(e => e.Status).HasColumnType("VARCHAR(100)").HasColumnName("status");
+            entity.Property(e => e.RiskLevel).HasColumnType("INTEGER").HasColumnName("risk_level");
+            entity.Property(e => e.StartAt).HasColumnType("DATETIME").HasColumnName("start_at");
+            entity.Property(e => e.EndAt).HasColumnType("DATETIME").HasColumnName("end_at");
+            entity.Property(e => e.ImportedAt).HasColumnType("DATETIME").HasColumnName("imported_at");
+        });
+
+        modelBuilder.Entity<InfrastructureStability>(entity =>
+        {
+            entity.ToTable("infrastructure_stability");
+
+            entity.HasIndex(e => new { e.Metric, e.SampledAt }, "ix_infrastructure_stability_metric_sampled_at").IsUnique();
+
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.Metric).HasColumnType("VARCHAR(32)").HasColumnName("metric");
+            entity.Property(e => e.SampledAt).HasColumnType("DATETIME").HasColumnName("sampled_at");
+            entity.Property(e => e.Availability).HasColumnType("FLOAT").HasColumnName("availability");
+            entity.Property(e => e.ResponseTimeMs).HasColumnType("FLOAT").HasColumnName("response_time_ms");
+            entity.Property(e => e.PacketLoss).HasColumnType("FLOAT").HasColumnName("packet_loss");
+            entity.Property(e => e.PercentDown).HasColumnType("FLOAT").HasColumnName("percent_down");
         });
 
         modelBuilder.Entity<DailyThreatScore>(entity =>
@@ -2094,6 +2129,9 @@ public partial class NocIfcDbContext : DbContext
             entity.Property(e => e.LlmGlobalBriefEnableThinking)
                 .HasColumnType("BOOLEAN")
                 .HasColumnName("llm_global_brief_enable_thinking");
+            entity.Property(e => e.LlmInfrastructureStabilityBriefEnableThinking)
+                .HasColumnType("BOOLEAN")
+                .HasColumnName("llm_infrastructure_stability_brief_enable_thinking");
             entity.Property(e => e.LlmInternalBriefEnableThinking)
                 .HasColumnType("BOOLEAN")
                 .HasColumnName("llm_internal_brief_enable_thinking");

@@ -28,12 +28,13 @@ public sealed class SqliteAiSmtpSettingsStoreTests
                         llm_unified_brief_enable_thinking INTEGER,
                         llm_internal_brief_enable_thinking INTEGER,
                         llm_resource_brief_enable_thinking INTEGER,
+                        llm_infrastructure_stability_brief_enable_thinking INTEGER,
                         smtp_enabled INTEGER, smtp_server TEXT, smtp_port INTEGER,
                         smtp_username TEXT, smtp_password TEXT, smtp_sender TEXT, smtp_recipient TEXT
                     );
                     INSERT INTO system_config VALUES (
                         1, 'https://api.example/v1', 'llm-secret', 'model-a', 'openai_compatible',
-                        1, 128000, 1, 1, 0, NULL, 1, NULL, 1,
+                        1, 128000, 1, 1, 0, NULL, 1, NULL, 0, 1,
                         'smtp.example', 587, 'user', 'smtp-secret', 'noc@example.com', 'ops@example.com'
                     );
                     """;
@@ -52,6 +53,7 @@ public sealed class SqliteAiSmtpSettingsStoreTests
             Assert.Null(initial.LlmUnifiedBriefEnableThinking);
             Assert.True(initial.LlmInternalBriefEnableThinking);
             Assert.Null(initial.LlmResourceBriefEnableThinking);
+            Assert.False(initial.LlmInfrastructureStabilityBriefEnableThinking);
 
             var update = new AiSmtpSettingsUpdate(
                 null, null, null, "ollama_native", null, 64_000,
@@ -60,8 +62,8 @@ public sealed class SqliteAiSmtpSettingsStoreTests
                     [
                         "llm_provider", "smtp_server", "llm_context_window", "llm_enable_thinking",
                         "llm_regional_weather_brief_enable_thinking", "llm_global_brief_enable_thinking",
-                        "llm_unified_brief_enable_thinking", "llm_internal_brief_enable_thinking",
-                        "llm_resource_brief_enable_thinking",
+                         "llm_unified_brief_enable_thinking", "llm_internal_brief_enable_thinking",
+                         "llm_resource_brief_enable_thinking", "llm_infrastructure_stability_brief_enable_thinking",
                     ],
                     StringComparer.Ordinal),
                 LlmEnableThinking: false,
@@ -69,7 +71,8 @@ public sealed class SqliteAiSmtpSettingsStoreTests
                 LlmGlobalBriefEnableThinking: true,
                 LlmUnifiedBriefEnableThinking: false,
                 LlmInternalBriefEnableThinking: true,
-                LlmResourceBriefEnableThinking: false);
+                LlmResourceBriefEnableThinking: false,
+                LlmInfrastructureStabilityBriefEnableThinking: true);
             await store.SaveAsync(update, CancellationToken.None);
 
             var after = Assert.IsType<AiSmtpSettings>(await store.GetAsync(CancellationToken.None));
@@ -85,6 +88,7 @@ public sealed class SqliteAiSmtpSettingsStoreTests
             Assert.False(after.LlmUnifiedBriefEnableThinking);
             Assert.True(after.LlmInternalBriefEnableThinking);
             Assert.False(after.LlmResourceBriefEnableThinking);
+            Assert.True(after.LlmInfrastructureStabilityBriefEnableThinking);
 
             await store.SaveAsync(update with
             {

@@ -4,7 +4,7 @@
 
 ## Read behavior and secret masking
 
-Implements `IAiSmtpSettingsStore` for LLM and outbound-email settings in `system_config`. `GetAsync` returns the selected LLM provider/model/endpoint, the shared nullable thinking override, five nullable per-brief overrides, and SMTP relay metadata; it returns only booleans for whether the API key and SMTP password exist. It never includes secret values in `AiSmtpSettings`.
+Implements `IAiSmtpSettingsStore` for LLM and outbound-email settings in `system_config`. `GetAsync` returns the selected LLM provider/model/endpoint, the shared nullable thinking override, six nullable per-brief overrides (including Infrastructure Stability), and SMTP relay metadata; it returns only booleans for whether the API key and SMTP password exist. It never includes secret values in `AiSmtpSettings`.
 
 `GetSavedLlmApiKeyForProviderAsync` is a narrow internal read used by the command to reuse a stored key only for its saved provider. It does not expose a key to the UI.
 

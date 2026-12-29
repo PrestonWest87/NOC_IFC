@@ -109,6 +109,8 @@ public partial class SystemConfig
 
     public bool? LlmResourceBriefEnableThinking { get; set; }
 
+    public bool? LlmInfrastructureStabilityBriefEnableThinking { get; set; }
+
     public bool? LlmUnifiedBriefEnableThinking { get; set; }
 
     public string? PublicAppUrl { get; set; }

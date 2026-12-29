@@ -51,6 +51,7 @@ export const DASHBOARD_TABS = source({
   grants: "dashboard",
   tabs: [
     { id: "operational", label: "Operational", grant: "0" },
+    { id: "infrastructure", label: "Infrastructure", grant: "4" },
     { id: "global", label: "Global risk", grant: "1" },
     { id: "internal", label: "Internal risk", grant: "2" },
     { id: "brief", label: "Unified brief", grant: "3" },
