@@ -263,13 +263,13 @@ public sealed class InfrastructureStabilityTests
 
 
     [Fact]
-    public async Task BriefSendsAllStabilityAreasToSynthesisAndReplacesAnIncompleteAreaAssessment()
+    public async Task BriefSendsAllAreasToSynthesisAndReplacesIncompleteOrDataDumpAssessments()
     {
         var latest = new DateTime(2026, 12, 28, 14, 0, 0, DateTimeKind.Utc);
         var store = new MemoryStore([
-            new("swf", latest, 91),
+            new("swf", latest, 99),
             new("gt", latest, 92, 40, 0.15, 2),
-            new("datacenter", latest, 93, null, 0.25, null),
+            new("datacenter", latest, 79, null, 0.25, null),
             new("backbone", latest, 94, 30, null, null),
         ]);
         var settings = new AiSmtpSettings(
@@ -277,9 +277,10 @@ public sealed class InfrastructureStabilityTests
             null, null, null, null, null, null, false);
         var llm = new StubLlm("""
             ## Bottom Line
-            Network Backbone is the only area with data.
+            Overall stability requires operational review.
             ## Area Assessment
             ### Network Backbone
+            Dec 28 2:00 PM: 94.00% | 30.00 ms | 0.02% | 0.00%
             Only backbone data was assessed.
             ## Likely Contributors
             No correlating events were returned.
@@ -304,18 +305,27 @@ public sealed class InfrastructureStabilityTests
         Assert.Contains("### Generation & Transmission (G&T)", result.Brief);
         Assert.Contains("### Data Center", result.Brief);
         Assert.Contains("### Network Backbone", result.Brief);
-        Assert.Contains("24-hour averages: availability 91.00%", result.Brief);
-        Assert.Contains("24-hour averages: availability 92.00%; response time 40.00 ms; packet loss 0.15%; percent down 2.00%", result.Brief);
-        Assert.Contains("24-hour averages: availability 93.00%; packet loss 0.25%", result.Brief);
-        Assert.Contains("24-hour averages: availability 94.00%; response time 30.00 ms", result.Brief);
+        Assert.Contains("Overall availability assessment: Stable.", result.Brief);
+        Assert.Contains("Overall availability assessment: Degraded.", result.Brief);
+        Assert.Contains("Overall availability assessment: Unstable.", result.Brief);
+        Assert.DoesNotContain("Dec 28 2:00 PM", result.Brief);
+        Assert.DoesNotContain("94.00%", result.Brief);
+        Assert.DoesNotContain("30.00 ms", result.Brief);
+        Assert.DoesNotContain("24-hour averages:", result.Brief);
         Assert.DoesNotContain("not reported", result.Brief);
 
         var finalPrompt = llm.Requests[^1].User;
+        Assert.Contains("do not expose exact metric", llm.System);
         Assert.Contains("INFRASTRUCTURE_STABILITY_SOURCE_DATA", finalPrompt);
         Assert.Contains("## Statewide Fiber (SWF)", finalPrompt);
         Assert.Contains("## Generation & Transmission (G&T)", finalPrompt);
         Assert.Contains("## Data Center", finalPrompt);
         Assert.Contains("## Network Backbone", finalPrompt);
+        Assert.Contains("24-hour averages: availability 99.00%", finalPrompt);
+        Assert.Contains("24-hour averages: availability 92.00%; response time 40.00 ms; packet loss 0.15%; percent down 2.00%", finalPrompt);
+        Assert.Contains("24-hour averages: availability 79.00%; packet loss 0.25%", finalPrompt);
+        Assert.Contains("24-hour averages: availability 94.00%; response time 30.00 ms", finalPrompt);
+        Assert.DoesNotContain("not reported", finalPrompt);
     }
 
     [Fact]
