@@ -78,6 +78,8 @@ public sealed class InfrastructureStabilityBriefCommands(
         causes, outages, or events. If a metric or column is absent, say it was not
         reported rather than implying it is healthy. Stability bands: below 80% Unstable, 80-95% Degraded, 95% and above Stable.
 
+        The final user message contains an authoritative, complete INFRASTRUCTURE_STABILITY_SOURCE_DATA block. Use it for every area, and never reduce the assessment to Network Backbone or only the last area in the data. The application preserves a complete source-data Area Assessment in the final report.
+
         REQUIRED STRUCTURE (Markdown):
         ## Bottom Line
         2-3 sentences: overall posture and the single most important item to act on.
@@ -198,14 +200,12 @@ public sealed class InfrastructureStabilityBriefCommands(
         var samples = metrics.Count == 0
             ? []
             : await store.GetHourlyAveragesSinceAsync(metrics.Min(metric => metric.LatestUtc).AddHours(-24), cancellationToken);
-        var facts = BuildFacts(metrics, samples, changes, changesImportedAt, nowUtc)
+        var stabilityFacts = BuildStabilityFacts(metrics, samples);
+        var correlatingFacts = BuildChangeFacts(changes, changesImportedAt, nowUtc)
             + BuildMopFacts(mops, windowStart, windowEnd, nowUtc)
             + BuildContextFacts(await context.GetAsync(windowStart, windowEnd, scope, cancellationToken), scope, windowStart, windowEnd);
-        var evidenceItems = BuildEvidenceItems(facts);
-        if (evidenceItems.Count == 0)
-        {
-            return Fail("Infrastructure stability evidence could not be prepared.");
-        }
+        var facts = stabilityFacts + correlatingFacts;
+        var evidenceItems = BuildEvidenceItems(correlatingFacts);
 
         var provider = string.IsNullOrWhiteSpace(config.LlmProvider)
             ? "openai_compatible"
@@ -245,57 +245,67 @@ public sealed class InfrastructureStabilityBriefCommands(
         var estimatedFactsTokens = _tokenCounter.CountTextTokens(facts, settings.ModelName);
         Report(
             "preparing",
-            $"Prepared {evidenceItems.Count:N0} evidence records in {mapPlan.Batches.Count:N0} token-bounded map batch(es); source facts are approximately {estimatedFactsTokens:N0} tokens.",
+            $"Prepared {metrics.Count:N0} stability area(s) and {evidenceItems.Count:N0} correlating evidence record(s) in {mapPlan.Batches.Count:N0} token-bounded map batch(es); source facts are approximately {estimatedFactsTokens:N0} tokens.",
             16,
             total: evidenceItems.Count);
 
-        var mapped = await MapEvidenceAsync(
-            evidenceItems.Count,
-            mapPlan.Batches,
-            settings,
-            maxTokens,
-            mapInputBudget,
-            PublishProgress,
-            llmUsage,
-            bypassResponseCache,
-            cancellationToken);
+        var mapped = evidenceItems.Count == 0
+            ? new MapResult([], null)
+            : await MapEvidenceAsync(
+                evidenceItems.Count,
+                mapPlan.Batches,
+                settings,
+                maxTokens,
+                mapInputBudget,
+                PublishProgress,
+                llmUsage,
+                bypassResponseCache,
+                cancellationToken);
         if (mapped.Error is not null)
         {
             return Fail($"Infrastructure evidence mapping failed. {mapped.Error}", modelFailed: true);
         }
-        if (mapped.Outputs.Count == 0)
+        if (mapped.Outputs.Count == 0 && evidenceItems.Count > 0)
         {
             return Fail("Infrastructure evidence mapping produced no complete output.", modelFailed: true);
         }
 
-        var reduced = await ReduceEvidenceAsync(
-            mapped.Outputs,
-            settings,
-            reductionInputBudget,
-            inputBudget,
-            maxTokens,
-            PublishProgress,
-            llmUsage,
-            bypassResponseCache,
-            cancellationToken);
+        var reduced = mapped.Outputs.Count == 0
+            ? new ReductionResult("", null)
+            : await ReduceEvidenceAsync(
+                mapped.Outputs,
+                stabilityFacts,
+                settings,
+                reductionInputBudget,
+                inputBudget,
+                maxTokens,
+                PublishProgress,
+                llmUsage,
+                bypassResponseCache,
+                cancellationToken);
         if (reduced.Error is not null)
         {
             return Fail($"Infrastructure evidence synthesis failed. {reduced.Error}", modelFailed: true);
         }
 
+        var finalUserData = new StringBuilder(
+            UntrustedPromptData.Wrap("INFRASTRUCTURE_STABILITY_SOURCE_DATA", stabilityFacts));
+        if (!string.IsNullOrWhiteSpace(reduced.Digest))
+        {
+            finalUserData.Append("\n\n")
+                .Append(UntrustedPromptData.Wrap("INFRASTRUCTURE_CORRELATING_EVIDENCE", reduced.Digest));
+        }
         IReadOnlyList<LlmChatMessage> finalMessages =
         [
             new LlmChatMessage("system", SystemPrompt),
-            new LlmChatMessage(
-                "user",
-                UntrustedPromptData.Wrap("INFRASTRUCTURE_STABILITY_FACTS", reduced.Digest)),
+            new LlmChatMessage("user", finalUserData.ToString()),
         ];
         var estimatedFinalTokens = LlmPromptTokenEstimator.EstimatePromptTokens(
             finalMessages, _tokenCounter, settings.ModelName);
         if (estimatedFinalTokens > inputBudget)
         {
             return Fail(
-                $"The complete infrastructure evidence digest is estimated at {estimatedFinalTokens:N0} tokens, above the {inputBudget:N0}-token synthesis input budget. Evidence was not truncated; no report was generated.");
+                $"The complete infrastructure stability source data and correlating evidence are estimated at {estimatedFinalTokens:N0} tokens, above the {inputBudget:N0}-token synthesis input budget. No data was truncated; no report was generated.");
         }
 
         Report(
@@ -344,6 +354,7 @@ public sealed class InfrastructureStabilityBriefCommands(
         {
             return Fail("Infrastructure brief generation failed. The model returned an empty response.", modelFailed: true);
         }
+        brief = EnsureCompleteAreaAssessment(brief, BuildAreaAssessment(metrics, samples));
 
         Report(
             "synthesizing",
@@ -561,6 +572,7 @@ public sealed class InfrastructureStabilityBriefCommands(
 
     private async Task<ReductionResult> ReduceEvidenceAsync(
         IReadOnlyList<string> mapOutputs,
+        string stabilityFacts,
         LlmProviderSettings settings,
         int reductionInputBudget,
         int finalInputBudget,
@@ -579,10 +591,14 @@ public sealed class InfrastructureStabilityBriefCommands(
         while (current.Length > 1)
         {
             round++;
-            var finalUserPrompt = UntrustedPromptData.Wrap(
-                "INFRASTRUCTURE_STABILITY_FACTS",
-                string.Join("\n\n", current));
-            if (EstimatePromptTokens(SystemPrompt, finalUserPrompt, settings.ModelName) <= finalInputBudget)
+            var finalUserPrompt = new StringBuilder(
+                UntrustedPromptData.Wrap("INFRASTRUCTURE_STABILITY_SOURCE_DATA", stabilityFacts));
+            if (current.Length > 0)
+            {
+                finalUserPrompt.Append("\n\n").Append(
+                    UntrustedPromptData.Wrap("INFRASTRUCTURE_CORRELATING_EVIDENCE", string.Join("\n\n", current)));
+            }
+            if (EstimatePromptTokens(SystemPrompt, finalUserPrompt.ToString(), settings.ModelName) <= finalInputBudget)
             {
                 publishProgress(new BriefGenerationProgress(
                     "reduce",
@@ -846,7 +862,13 @@ public sealed class InfrastructureStabilityBriefCommands(
         IReadOnlyList<InfrastructureStabilitySample> samples,
         IReadOnlyList<ChangeRequest> changes,
         DateTime? changesImportedAtUtc,
-        DateTime nowUtc)
+        DateTime nowUtc) =>
+        BuildStabilityFacts(metrics, samples) + BuildChangeFacts(changes, changesImportedAtUtc, nowUtc);
+
+    private static string BuildStabilityFacts(
+        IReadOnlyList<InfrastructureStabilityMetric> metrics,
+        IReadOnlyList<InfrastructureStabilitySample> samples,
+        string metricHeading = "##")
     {
         var zone = SchedulerScheduleClock.CentralTimeZone;
         string Local(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(utc, zone).ToString("MMM d h:mm tt", CultureInfo.InvariantCulture);
@@ -862,7 +884,7 @@ public sealed class InfrastructureStabilityBriefCommands(
             var current = metric.Current;
             facts.Append(CultureInfo.InvariantCulture, $"""
 
-                ## {MetricNames.GetValueOrDefault(metric.Id, metric.Id)}
+                {metricHeading} {MetricNames.GetValueOrDefault(metric.Id, metric.Id)}
                 24-hour window: {hours.Length} hourly samples, {(hours.Length > 0 ? Local(hours[0].SampledAtUtc) : "none")} to {Local(metric.LatestUtc)}
                 24-hour averages: availability {Value(current.Availability, "%")}; response time {Value(current.ResponseTimeMs, " ms")}; packet loss {Value(current.PacketLoss, "%")}; percent down {Value(current.PercentDown, "%")}
                 Devices reporting in the window: {metric.Devices}
@@ -893,8 +915,17 @@ public sealed class InfrastructureStabilityBriefCommands(
         }
         var missing = InfrastructureStabilityWorkbook.Metrics.Where(item => metrics.All(metric => metric.Id != item.Id)).Select(item => MetricNames[item.Id]).ToArray();
         if (missing.Length > 0) facts.Append(CultureInfo.InvariantCulture, $"\nNo stability data imported in the last 30 days for: {string.Join(", ", missing)}.\n");
+        return facts.ToString();
+    }
 
-        facts.Append("\n## Planned changes (Helix change calendar)\n");
+    private static string BuildChangeFacts(
+        IReadOnlyList<ChangeRequest> changes,
+        DateTime? changesImportedAtUtc,
+        DateTime nowUtc)
+    {
+        var zone = SchedulerScheduleClock.CentralTimeZone;
+        string Local(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(utc, zone).ToString("MMM d h:mm tt", CultureInfo.InvariantCulture);
+        var facts = new StringBuilder("\n## Planned changes (Helix change calendar)\n");
         if (changesImportedAtUtc is not { } importedAt)
         {
             facts.Append("No change calendar has been imported.\n");
@@ -924,6 +955,45 @@ public sealed class InfrastructureStabilityBriefCommands(
             var timing = change.StartUtc > nowUtc ? "upcoming" : change.EndUtc < nowUtc ? "ended" : change.StartUtc is null || change.EndUtc is null ? "timing unknown" : "in progress";
             return $"{span} ({timing})";
         }
+    }
+
+    private static string BuildAreaAssessment(
+        IReadOnlyList<InfrastructureStabilityMetric> metrics,
+        IReadOnlyList<InfrastructureStabilitySample> samples) =>
+        "## Area Assessment\n" + BuildStabilityFacts(metrics, samples, "###");
+
+    private static string EnsureCompleteAreaAssessment(string brief, string areaAssessment)
+    {
+        var lines = brief.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n').ToList();
+        var replacement = areaAssessment.TrimEnd('\n').Split('\n');
+        var start = lines.FindIndex(line => line.Trim().StartsWith("## Area Assessment", StringComparison.OrdinalIgnoreCase));
+        if (start >= 0)
+        {
+            var end = lines.FindIndex(start + 1, IsTopLevelHeading);
+            if (end < 0) end = lines.Count;
+            lines.RemoveRange(start, end - start);
+            lines.InsertRange(start, replacement);
+        }
+        else
+        {
+            var insertion = lines.FindIndex(line => line.Trim().StartsWith("## Likely Contributors", StringComparison.OrdinalIgnoreCase));
+            var section = new List<string> { "" };
+            section.AddRange(replacement);
+            section.Add("");
+            if (insertion >= 0)
+            {
+                lines.InsertRange(insertion, section);
+            }
+            else
+            {
+                if (lines.Count > 0 && !string.IsNullOrWhiteSpace(lines[^1])) lines.Add("");
+                lines.AddRange(replacement);
+            }
+        }
+        return string.Join('\n', lines).Trim();
+
+        static bool IsTopLevelHeading(string line) =>
+            line.TrimStart().StartsWith("## ", StringComparison.Ordinal);
     }
 
     /// <summary>The correlating events that overlap the stability window, in Central time; sources outside <paramref name="scope"/> are marked not included.</summary>

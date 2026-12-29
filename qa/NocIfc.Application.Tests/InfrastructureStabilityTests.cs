@@ -25,7 +25,11 @@ public sealed class InfrastructureStabilityTests
             ["Custom Table for SWF Stability from Last 24 Hours", null, "Timestamp|Availability|Full Name",
                 "12/27/2026 4:00 PM|99.64 %|XX-Site-RT - GigabitEthernet0/0/0 \u00B7 SWF-HWY-A", "12/27/2026 8:00 AM|100.00 %|XX-Site-RT - Tunnel10"],
             ["Custom Table for G&T Stability from Last 24 Hours", null, "Caption|Timestamp|Availability|Average Response Time|% Packet Loss|Percent Down",
-                "GT-SUB-01|12/28/2026 8:00 AM|98.5 %|43.5|0.04 %|1.5 %", "GT-SUB-01|12/28/2026 9:00 AM|99 %||0.00 %|0.00 %"]);
+                "GT-SUB-01|12/28/2026 8:00 AM|98.5 %|43.5|0.04 %|1.5 %", "GT-SUB-01|12/28/2026 9:00 AM|99 %||0.00 %|0.00 %"],
+            ["Custom Table for Data Center Stability from Last 24 Hours", null, "Caption|Timestamp|Availability|Average Response Time|% Packet Loss|Percent Down",
+                "DC-1|12/28/2026 8:00 AM|97.25 %|31.5|0.20 %|2.75 %"],
+            ["Custom Table for Network Backbone Stability from Last 24 Hours", null, "Timestamp|Availability|Full Name",
+                "12/28/2026 8:00 AM|96.75 %|CORE-1 - TenGigabitEthernet1/1 · Backbone uplink"]);
 
         var samples = InfrastructureStabilityWorkbook.Parse(workbook, Central);
 
@@ -35,6 +39,8 @@ public sealed class InfrastructureStabilityTests
                 new InfrastructureStabilitySample("swf", new DateTime(2026, 12, 27, 14, 0, 0, DateTimeKind.Utc), 100, Node: "XX-Site-RT", Interface: "Tunnel10"),
                 new InfrastructureStabilitySample("gt", new DateTime(2026, 12, 28, 14, 0, 0, DateTimeKind.Utc), 98.5, 43.5, 0.04, 1.5, "GT-SUB-01"),
                 new InfrastructureStabilitySample("gt", new DateTime(2026, 12, 28, 15, 0, 0, DateTimeKind.Utc), 99, null, 0, 0, "GT-SUB-01"),
+                new InfrastructureStabilitySample("datacenter", new DateTime(2026, 12, 28, 14, 0, 0, DateTimeKind.Utc), 97.25, 31.5, 0.20, 2.75, "DC-1"),
+                new InfrastructureStabilitySample("backbone", new DateTime(2026, 12, 28, 14, 0, 0, DateTimeKind.Utc), 96.75, Node: "CORE-1", Interface: "TenGigabitEthernet1/1", Description: "Backbone uplink"),
             ],
             samples);
     }
@@ -202,7 +208,7 @@ public sealed class InfrastructureStabilityTests
         ]));
         var result = await new InfrastructureStabilityBriefCommands(stability, changes, mops, store, context, new StubAiSettings(overrideSettings), llm).GenerateAsync(latest, scope, CancellationToken.None);
 
-        Assert.Equal("## Bottom Line\nStable.", result.Brief);
+        Assert.StartsWith("## Bottom Line\nStable.", result.Brief);
         Assert.Equal(20_480, llm.MaxTokens);
         Assert.False(llm.Settings?.EnableThinking);
         Assert.Equal((latest.AddHours(-24), latest), (context.From, context.To));
@@ -254,6 +260,61 @@ public sealed class InfrastructureStabilityTests
         Assert.Equal((null, "AI is currently disabled in settings.", false), (disabled.Brief, disabled.Error, disabled.ModelFailed));
     }
 
+
+    [Fact]
+    public async Task BriefSendsAllStabilityAreasToSynthesisAndReplacesAnIncompleteAreaAssessment()
+    {
+        var latest = new DateTime(2026, 12, 28, 14, 0, 0, DateTimeKind.Utc);
+        var store = new MemoryStore([
+            new("swf", latest, 91),
+            new("gt", latest, 92),
+            new("datacenter", latest, 93),
+            new("backbone", latest, 94),
+        ]);
+        var settings = new AiSmtpSettings(
+            "http://llm", "openai_compatible", false, "model", true, 8192,
+            null, null, null, null, null, null, false);
+        var llm = new StubLlm("""
+            ## Bottom Line
+            Network Backbone is the only area with data.
+            ## Area Assessment
+            ### Network Backbone
+            Only backbone data was assessed.
+            ## Likely Contributors
+            No correlating events were returned.
+            """);
+        var commands = new InfrastructureStabilityBriefCommands(
+            new InfrastructureStabilityCommands(store),
+            new ChangeRequestCommands(new MemoryChangeStore([], null)),
+            new IntrusiveMopCommands(new MemoryMopStore([])),
+            store,
+            new StubContext(new InfrastructureContext(0, [], [], [], [], [], [])),
+            new StubAiSettings(settings),
+            llm);
+
+        var result = await commands.GenerateAsync(
+            latest,
+            new InfrastructureContextScope(false, false, false, false, null),
+            CancellationToken.None);
+
+        Assert.True(result.Brief is not null, result.Error);
+        Assert.DoesNotContain("Only backbone data was assessed.", result.Brief);
+        Assert.Contains("### Statewide Fiber (SWF)", result.Brief);
+        Assert.Contains("### Generation & Transmission (G&T)", result.Brief);
+        Assert.Contains("### Data Center", result.Brief);
+        Assert.Contains("### Network Backbone", result.Brief);
+        Assert.Contains("24-hour averages: availability 91.00%", result.Brief);
+        Assert.Contains("24-hour averages: availability 92.00%", result.Brief);
+        Assert.Contains("24-hour averages: availability 93.00%", result.Brief);
+        Assert.Contains("24-hour averages: availability 94.00%", result.Brief);
+
+        var finalPrompt = llm.Requests[^1].User;
+        Assert.Contains("INFRASTRUCTURE_STABILITY_SOURCE_DATA", finalPrompt);
+        Assert.Contains("## Statewide Fiber (SWF)", finalPrompt);
+        Assert.Contains("## Generation & Transmission (G&T)", finalPrompt);
+        Assert.Contains("## Data Center", finalPrompt);
+        Assert.Contains("## Network Backbone", finalPrompt);
+    }
 
     [Fact]
     public async Task InfrastructureBriefPublishesMapProgressAndAggregatedProviderUsage()
