@@ -174,7 +174,7 @@ function StabilityBriefPanel({ data, changes, hasMops, canGenerate }: { data?: I
   return (
     <Panel
       title={<span className="inline-flex items-center gap-2"><Sparkles className="size-4 text-accent-cyan" aria-hidden />AI stability brief</span>}
-      description="Written by the configured AI from the stored stability data, change calendar, and Intrusive MOPs, with likely contributors drawn from AIOps RCA alerts, fiber incidents, NWS weather, and Operational Emails you can view, compared with shift logs. It is not saved; export it as a PDF to keep it."
+      description="Written by the configured AI from the stored stability data, change calendar, and Intrusive MOPs, with likely contributors drawn from AIOps RCA alerts, fiber incidents, NWS weather, and Operational Emails you can view; shift logs you can view only corroborate those records and are not shown. It is not saved; export it as a PDF to keep it."
       action={<div className="flex flex-wrap gap-2">
         <Button size="sm" icon={FileDown} disabled={!brief} title={brief ? undefined : "Generate a brief before exporting."}
           onClick={() => printRegionalReport(`NOC IFC Infrastructure Stability Brief ${formatInChicago(new Date(), { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "America/Chicago" })}`)}>

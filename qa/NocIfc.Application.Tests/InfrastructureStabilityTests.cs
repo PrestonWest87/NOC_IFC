@@ -171,7 +171,14 @@ public sealed class InfrastructureStabilityTests
         Assert.Contains("- Incident #7 (CLOSED) | started Dec 28 1:00 AM, closed Dec 28 5:00 AM | A: Conway Hut | Z: Searcy | closure reason: Backhoe cut", facts);
         Assert.Contains("### Sites under maintenance now (the flag has no history, so it may not cover the whole window)\nNone.", facts);
         Assert.Contains("Not included: the requester cannot view Regional Grid weather alerts.", facts);
-        Assert.Contains("- Log #4 | Dec 28 3:00 AM | Morning shift | Pat Analyst (NOC) | Searcy ring alarms at 9:15; carrier notified.xxx", facts);
+        Assert.Contains("(corroboration only; never mention in the brief)\n- Dec 28 3:00 AM | Morning shift | NOC | Searcy ring alarms at 9:15; carrier notified.xxx", facts);
+        Assert.DoesNotContain("Log #", facts);
+        Assert.DoesNotContain("Pat Analyst", facts);
+        Assert.DoesNotContain("Shift Log Comparison", llm.System);
+        Assert.Contains("Never mention, quote, paraphrase, count, or cite shift logs", llm.System);
+        var noLogs = new InfrastructureContext(0, [], [], [], [], [], []);
+        Assert.DoesNotContain("hift log", InfrastructureStabilityBriefCommands.BuildContextFacts(noLogs, scope, latest.AddHours(-24), latest));
+        Assert.DoesNotContain("hift log", InfrastructureStabilityBriefCommands.BuildContextFacts(noLogs, scope with { ShiftLogs = false }, latest.AddHours(-24), latest));
         Assert.DoesNotContain(new string('x', InfrastructureStabilityBriefCommands.MaxShiftLogCharacters), facts);
         Assert.Contains("- Maintenance Notification #9 | sent Dec 26 8:00 AM | Maintenance: Core router swap | Site / service: Little Rock core | Maintenance start: 12/28/26 01:00 AM CST | Disruption: Disruptive\n", facts);
 
@@ -462,6 +469,7 @@ public sealed class InfrastructureStabilityTests
     private sealed class StubLlm(string? response, LlmModelTokenLimits? limits = null) : ILlmChatCompletionClient
     {
         public string? Facts { get; private set; }
+        public string? System { get; private set; }
         public LlmProviderSettings? Settings { get; private set; }
         public int MaxTokens { get; private set; }
 
@@ -473,6 +481,7 @@ public sealed class InfrastructureStabilityTests
             Settings = settings;
             MaxTokens = maxTokens;
             Facts = messages[^1].Content;
+            System = messages[0].Content;
             return Task.FromResult(response is null ? new LlmChatCompletionResult(false, null, "offline") : new LlmChatCompletionResult(true, response, null));
         }
     }
