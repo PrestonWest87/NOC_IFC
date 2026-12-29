@@ -7,6 +7,7 @@ import { MarkdownContent } from "../../components/MarkdownContent";
 import api, { getApiErrorMessage } from "../../utils/api";
 import { toast } from "../../utils/toast";
 import { EMAIL_OFF, useIntegrations } from "../../hooks/useSystemStatus";
+import { stripReportEmojis } from "../../utils/reportText";
 
 /** `{ status, message }` replies from the reporting broadcast and generation endpoints. */
 export type StatusReply = { status?: string; message?: string };
@@ -15,7 +16,7 @@ export type StatusReply = { status?: string; message?: string };
 export function ReportBody({ content }: { content: string }) {
   return (
     <div className="max-w-[900px] text-[13px] leading-6 text-fg-secondary [&_h1]:text-fg [&_h2]:text-fg [&_h3]:text-fg [&_h4]:text-fg [&_strong]:text-fg">
-      <MarkdownContent content={content} />
+      <MarkdownContent content={stripReportEmojis(content)} />
     </div>
   );
 }
@@ -28,7 +29,11 @@ export function EmailForm({ endpoint, payload, label }: { endpoint: string; payl
   const { email } = useIntegrations();
   const [recipients, setRecipients] = useState("");
   const send = useMutation({
-    mutationFn: () => api.post<StatusReply>(endpoint, { ...payload, recipients: recipients.trim() }).then(r => r.data),
+    mutationFn: () => api.post<StatusReply>(endpoint, {
+      ...payload,
+      ...(typeof payload.content === "string" ? { content: stripReportEmojis(payload.content) } : {}),
+      recipients: recipients.trim(),
+    }).then(r => r.data),
     onSuccess: data => data.status === "ok"
       ? toast({ tone: "success", title: `${label} sent`, message: `Sent to ${recipients.trim()}` })
       : toast({ tone: "danger", title: "Email not sent", message: data.message || "The report could not be emailed." }),

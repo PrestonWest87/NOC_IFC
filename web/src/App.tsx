@@ -16,6 +16,7 @@ import { useAIOpsWebSocket } from "./hooks/useAIOpsWebSocket";
 import { useRestoreNotice } from "./hooks/useRestoreNotice";
 import { ThemeSync } from "./components/ThemeSync";
 import { canOpenAdmin, hasPagePermission } from "./utils/permissions";
+import { useBranding } from "./utils/branding";
 
 /** Protected pages with their lazy components, created once at module load. */
 const LAZY_PAGES = PAGE_ROUTES.map(route => ({ ...route, Component: lazy(route.load) }));
@@ -162,10 +163,46 @@ function RealtimeBridge() {
   return null;
 }
 
+/** Apply administrator-configured branding to the browser's tab icon while retaining static defaults. */
+function BrandingFavicon() {
+  const favicon = useBranding().data?.favicon_data_url;
+
+  useEffect(() => {
+    const links = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]'));
+    for (const link of links) {
+      if (link.dataset.defaultHref === undefined) {
+        link.dataset.defaultHref = link.getAttribute("href") ?? "";
+        link.dataset.defaultType = link.getAttribute("type") ?? "";
+        link.dataset.defaultSizes = link.getAttribute("sizes") ?? "";
+      }
+
+      if (!favicon) {
+        link.setAttribute("href", link.dataset.defaultHref ?? "");
+        if (link.dataset.defaultType) link.setAttribute("type", link.dataset.defaultType);
+        else link.removeAttribute("type");
+        if (link.dataset.defaultSizes) link.setAttribute("sizes", link.dataset.defaultSizes);
+        else link.removeAttribute("sizes");
+        continue;
+      }
+
+      const mime = /^data:([^;,]+);base64,/i.exec(favicon)?.[1];
+      link.setAttribute("href", favicon);
+      if (mime) link.setAttribute("type", mime);
+      else link.removeAttribute("type");
+      if (mime === "image/svg+xml") link.setAttribute("sizes", "any");
+      else if (link.dataset.defaultSizes) link.setAttribute("sizes", link.dataset.defaultSizes);
+      else link.removeAttribute("sizes");
+    }
+  }, [favicon]);
+
+  return null;
+}
+
 /** Compose the router, auth, query, theme, realtime, and error-boundary providers. */
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
+      <BrandingFavicon />
       <Toaster />
       <HashRouter>
         <AuthProvider>

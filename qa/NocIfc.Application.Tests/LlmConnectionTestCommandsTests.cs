@@ -15,15 +15,17 @@ public sealed class LlmConnectionTestCommandsTests
         var commands = new LlmConnectionTestCommands(store, tester);
 
         var result = await commands.TestAsync(
-            new LlmConnectionTestInput(" OPENAI_COMPATIBLE ", " https://8.8.8.8/v1/ ", " ", " model-x "),
+            new LlmConnectionTestInput(
+                " VLLM ", " http://127.0.0.1:8000/v1/ ", " ", " model-x ", true),
             CancellationToken.None);
 
         Assert.True(result.Success);
-        Assert.Equal("openai_compatible", tester.Settings?.Provider);
-        Assert.Equal("https://8.8.8.8/v1", tester.Settings?.Endpoint);
+        Assert.Equal("vllm", tester.Settings?.Provider);
+        Assert.Equal("http://127.0.0.1:8000/v1", tester.Settings?.Endpoint);
         Assert.Equal("model-x", tester.Settings?.ModelName);
-        Assert.Equal("saved-openai-key", tester.Settings?.ApiKey);
-        Assert.Equal("openai_compatible", store.RequestedProvider);
+        Assert.True(tester.Settings?.EnableThinking);
+        Assert.Equal("", tester.Settings?.ApiKey);
+        Assert.Equal("vllm", store.RequestedProvider);
     }
 
     [Fact]

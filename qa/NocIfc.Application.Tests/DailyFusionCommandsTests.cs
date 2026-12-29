@@ -59,6 +59,31 @@ public sealed class DailyFusionCommandsTests
     }
 
     [Fact]
+    public async Task DoesNotSaveDailyFusionWhenAnEvidenceBatchFails()
+    {
+        var store = new StubStore
+        {
+            Inputs = new DailyFusionInputs(
+                [Article("Router outage"), Article("Power grid intrusion")],
+                [],
+                [],
+                []),
+        };
+        var llm = new StubLlmChatCompletionClient(
+            "first article summary",
+            (string?)null);
+        var command = new DailyFusionCommands(store, new StubAiSmtpSettingsStore(ActiveAiSettings()), llm);
+
+        var result = await command.GenerateAsync(CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Contains("evidence processing was incomplete", result.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("no report was saved", result.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(store.SavedContent);
+        Assert.Equal(2, llm.Calls.Count);
+    }
+
+    [Fact]
     public async Task ReturnsDisabledAiErrorWithoutReadingOrSavingReport()
     {
         var store = new StubStore();

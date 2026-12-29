@@ -68,6 +68,29 @@ public sealed class RegionalDataQueriesTests
     }
 
     [Fact]
+    public async Task AcceptsSpcHazardProbabilityAndSignificantHatchLayers()
+    {
+        var source = new StubRegionalDataStore();
+        var layers = string.Join(",", new[]
+        {
+            "spc_day1_tornado", "spc_day1_hail", "spc_day1_wind",
+            "spc_day1_tornado_hatch", "spc_day1_hail_hatch", "spc_day1_wind_hatch",
+            "spc_day2_tornado", "spc_day2_hail", "spc_day2_wind",
+            "spc_day2_tornado_hatch", "spc_day2_hail_hatch", "spc_day2_wind_hatch",
+            "spc_day3_probability", "spc_day3_significant_hatch",
+        });
+
+        await new RegionalDataQueries(source).GetGeoJsonAsync(layers, null, CancellationToken.None);
+
+        Assert.Equal(new[]
+        {
+            "spc_day1_hail", "spc_day1_hail_hatch", "spc_day1_tornado", "spc_day1_tornado_hatch", "spc_day1_wind", "spc_day1_wind_hatch",
+            "spc_day2_hail", "spc_day2_hail_hatch", "spc_day2_tornado", "spc_day2_tornado_hatch", "spc_day2_wind", "spc_day2_wind_hatch",
+            "spc_day3_probability", "spc_day3_significant_hatch",
+        }, source.RequestedLayers);
+    }
+
+    [Fact]
     public async Task BuildsWeatherAlertLogFromCurrentNwsAlertsAndSignificantEarthquakes()
     {
         var now = DateTime.UtcNow;

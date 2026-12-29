@@ -17,7 +17,15 @@ public sealed record EquipmentInput(
     string? OffsiteCustodian,
     bool? IsPermanent = null);
 
-public sealed record PersonnelInput(string? Name, string? Email, string? Phone, string? Status, string? SiteKind, int? SiteId);
+/// <param name="OffDutyUntil">Central wall time supplied without an offset; normalized to UTC for storage.</param>
+public sealed record PersonnelInput(
+    string? Name,
+    string? Email,
+    string? Phone,
+    string? Status,
+    string? SiteKind,
+    int? SiteId,
+    DateTime? OffDutyUntil = null);
 
 /// <summary>Rows read from an import CSV, and how many of them created or updated a record.</summary>
 public sealed record ResourceImportResult(int ImportedRows, int Added, int Updated);
@@ -26,7 +34,7 @@ public sealed record ResourceImportResult(int ImportedRows, int Added, int Updat
 public sealed record EquipmentAssignment(
     string? Status, string? StatusDescription, string? LocationKind, int? SiteId, int? TechId, string? OffsiteCustodian);
 
-public sealed record PersonnelAssignment(string? Status, string? SiteKind, int? SiteId);
+public sealed record PersonnelAssignment(string? Status, string? SiteKind, int? SiteId, DateTime? OffDutyUntil = null);
 
 /// <summary>
 /// Resource Management use cases. Validation and the status/location rules live here (READY is
@@ -38,20 +46,22 @@ public sealed class ResourceCommands(IResourceStore store)
 {
     public const string Campus = "CAMPUS";
     public const string Site = "SITE";
+    public const string Remote = "REMOTE";
     public const string Tech = "TECH";
     public const string Offsite = "OFFSITE";
 
     public static readonly IReadOnlyList<string> EquipmentLocationKinds = [Campus, Site, Tech, Offsite];
-    public static readonly IReadOnlyList<string> PersonnelSiteKinds = [Campus, Site];
+    public static readonly IReadOnlyList<string> PersonnelSiteKinds = [Campus, Site, Remote];
 
     private const int MaxDescriptionLength = 4000;
     public const int MaxSiteNoteLength = 500;
     private const int MaxImportRows = 1000;
 
-    /// <summary>CSV columns, which match the Admin CSV export. <c>site</c> and <c>tech</c> are names; a blank or CAMPUS site is the home base.</summary>
+    /// <summary>CSV columns matching the Admin export. <c>site</c> and <c>tech</c> are names; personnel <c>site_kind</c> distinguishes REMOTE from site locations.</summary>
     public static readonly IReadOnlyList<string> EquipmentCsvColumns =
         ["id", "name", "category", "status", "status_description", "location_kind", "site", "tech", "offsite_custodian", "is_permanent"];
-    public static readonly IReadOnlyList<string> PersonnelCsvColumns = ["id", "name", "email", "phone", "status", "site"];
+    public static readonly IReadOnlyList<string> PersonnelCsvColumns =
+        ["id", "name", "email", "phone", "status", "site_kind", "site", "off_duty_until"];
 
     public Task<IReadOnlyList<EquipmentEntry>> GetEquipmentAsync(CancellationToken cancellationToken) =>
         store.GetEquipmentAsync(cancellationToken);
@@ -91,6 +101,16 @@ public sealed class ResourceCommands(IResourceStore store)
         }
     }
 
+    /// <summary>Returns due OFF_DUTY techs to AVAILABLE. <paramref name="nowUtc"/> is an exact UTC instant.</summary>
+    public Task<int> ExpireOffDutyPersonnelAsync(DateTime nowUtc, CancellationToken cancellationToken)
+    {
+        if (nowUtc.Kind != DateTimeKind.Utc)
+        {
+            throw new ArgumentException("nowUtc must be a UTC timestamp.", nameof(nowUtc));
+        }
+        return store.ExpireOffDutyPersonnelAsync(nowUtc, cancellationToken);
+    }
+
     /// <summary>
     /// Changes where equipment is and its status. Permanent installation survives only while the item
     /// stays at the same site; moving it anywhere else clears the flag.
@@ -111,8 +131,14 @@ public sealed class ResourceCommands(IResourceStore store)
     {
         var current = (await store.GetPersonnelAsync(cancellationToken)).FirstOrDefault(entry => entry.Id == id)
             ?? throw new KeyNotFoundException("Personnel record not found.");
-        return await UpdatePersonnelAsync(id, new PersonnelInput(current.Name, current.Email, current.Phone, input.Status, input.SiteKind, input.SiteId),
-            actor, cancellationToken);
+        var value = NormalizePersonnel(new PersonnelInput(
+            current.Name, current.Email, current.Phone, input.Status, input.SiteKind, input.SiteId, input.OffDutyUntil));
+        if (input.OffDutyUntil is null && value.Status == "OFF_DUTY" && current.Status == "OFF_DUTY")
+        {
+            value = value with { OffDutyUntilUtc = current.OffDutyUntilUtc };
+        }
+        return await store.UpdatePersonnelAsync(id, value, actor, cancellationToken)
+            ?? throw new KeyNotFoundException("Personnel record not found.");
     }
 
     /// <summary>
@@ -157,15 +183,46 @@ public sealed class ResourceCommands(IResourceStore store)
     public async Task<ResourceImportResult> ImportPersonnelAsync(string csvText, AuthenticatedUser actor, CancellationToken cancellationToken)
     {
         var sites = await store.GetSiteIdsByNameAsync(cancellationToken);
-        var existing = (await store.GetPersonnelAsync(cancellationToken)).Select(tech => (tech.Id, tech.Name)).ToArray();
+        var existingPersonnel = await store.GetPersonnelAsync(cancellationToken);
+        var existing = existingPersonnel.Select(tech => (tech.Id, tech.Name)).ToArray();
+        var existingById = existingPersonnel.ToDictionary(tech => tech.Id);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var (rows, _) = CsvRecordParser.ReadTable(csvText, "Personnel", CsvColumns(PersonnelCsvColumns), ["name", "status"],
             row =>
             {
-                var siteId = SiteId(Cell(row, "site"), sites);
+                var siteName = Cell(row, "site");
+                var requestedKind = Cell(row, "site_kind");
+                if (string.Equals(requestedKind?.Trim(), Remote, StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrWhiteSpace(siteName))
+                {
+                    throw new ArgumentException("site must be blank when site_kind is REMOTE.");
+                }
+
+                var siteId = SiteId(siteName, sites);
+                var kind = string.IsNullOrWhiteSpace(requestedKind)
+                    ? siteId is null ? Campus : Site
+                    : requestedKind;
+                if (string.Equals(kind.Trim(), Campus, StringComparison.OrdinalIgnoreCase) && siteId is not null)
+                {
+                    throw new ArgumentException("site must be blank when site_kind is CAMPUS.");
+                }
+
+                var offDutyUntil = row.ContainsKey("off_duty_until")
+                    ? ParseCentralDateTime(Cell(row, "off_duty_until"))
+                    : null;
                 var value = NormalizePersonnel(new PersonnelInput(Cell(row, "name"), Cell(row, "email"), Cell(row, "phone"),
-                    Cell(row, "status"), siteId is null ? Campus : Site, siteId));
-                return (Id: ImportTarget(Cell(row, "id"), value.Name, existing, seen), Value: value);
+                    Cell(row, "status"), kind, siteId, offDutyUntil));
+                var id = ImportTarget(Cell(row, "id"), value.Name, existing, seen);
+                if (!row.ContainsKey("off_duty_until")
+                    && id is { } existingId
+                    && value.Status == "OFF_DUTY"
+                    && existingById.TryGetValue(existingId, out var previous)
+                    && previous.Status == "OFF_DUTY")
+                {
+                    // Older CSV exports did not carry this field; do not silently erase a saved expiry on re-import.
+                    value = value with { OffDutyUntilUtc = previous.OffDutyUntilUtc };
+                }
+                return (Id: id, Value: value);
             },
             MaxImportRows);
         foreach (var (id, value) in rows)
@@ -300,7 +357,59 @@ public sealed class ResourceCommands(IResourceStore store)
             ? Campus
             : OneOf("site_kind", input.SiteKind, PersonnelSiteKinds);
         int? siteId = kind == Site ? PositiveId("site_id", input.SiteId, "a SITE location") : null;
-        return new PersonnelValue(name, email, phone, status, kind, siteId);
+        var offDutyUntilUtc = NormalizeOffDutyUntil(status, input.OffDutyUntil);
+        return new PersonnelValue(name, email, phone, status, kind, siteId, offDutyUntilUtc);
+    }
+
+    private static DateTime? NormalizeOffDutyUntil(string status, DateTime? centralLocal)
+    {
+        if (centralLocal is null) return null;
+        if (status != "OFF_DUTY")
+        {
+            throw new ArgumentException("off_duty_until is only allowed when status is OFF_DUTY.");
+        }
+
+        var local = centralLocal.Value;
+        if (local.Kind != DateTimeKind.Unspecified)
+        {
+            throw new ArgumentException("off_duty_until must be a Central local date and time without a timezone offset.");
+        }
+        if (local.Ticks % TimeSpan.TicksPerMinute != 0)
+        {
+            throw new ArgumentException("off_duty_until must have minute precision.");
+        }
+
+        var central = SchedulerScheduleClock.CentralTimeZone;
+        if (central.IsInvalidTime(local))
+        {
+            throw new ArgumentException("off_duty_until is not a valid America/Chicago time because of the daylight-saving transition.");
+        }
+        // Match SchedulerScheduleClock: an overlapping fall-back wall time uses its first (daylight) occurrence.
+        var offset = central.IsAmbiguousTime(local)
+            ? central.GetAmbiguousTimeOffsets(local).Max()
+            : central.GetUtcOffset(local);
+        var utc = new DateTimeOffset(local, offset).UtcDateTime;
+        if (utc <= DateTime.UtcNow)
+        {
+            throw new ArgumentException("off_duty_until must be in the future.");
+        }
+        return utc;
+    }
+
+    private static DateTime? ParseCentralDateTime(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var formats = new[]
+        {
+            "yyyy-MM-dd'T'HH:mm",
+            "yyyy-MM-dd'T'HH:mm:ss",
+            "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF",
+        };
+        if (!DateTime.TryParseExact(value.Trim(), formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+        {
+            throw new ArgumentException("off_duty_until must use an ISO date/time in America/Chicago.");
+        }
+        return DateTime.SpecifyKind(parsed, DateTimeKind.Unspecified);
     }
 
     private static Dictionary<string, string> CsvColumns(IReadOnlyList<string> columns) =>

@@ -73,6 +73,8 @@ public sealed record CloudStatusSyncOutcome(
     int AddedCount,
     int ResolvedCount,
     int FilteredCount,
+    int OutOfScopeRowsRemovedCount,
+    int DuplicatesRemovedCount,
     IReadOnlyList<string> FailedProviders);
 
 public sealed record CrimeDataSyncOutcome(

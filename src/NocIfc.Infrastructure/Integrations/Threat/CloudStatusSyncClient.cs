@@ -40,22 +40,27 @@ public sealed class CloudStatusSyncClient(
         new("CrowdStrike", "https://status.crowdstrike.com/history.rss"),
         new("Mimecast", "https://status.meraki.net/history.rss"),
     ];
-    private static readonly string[] ForeignIdentifiers =
-    [
-        "eu-", "ap-", "sa-", "af-", "me-", "ca-", "europe", "asia", "africa", "south america",
-        "canada", "australia", "tokyo", "seoul", "mumbai", "singapore", "sydney", "london",
-        "frankfurt", "paris", "ireland", "sao paulo", "bahrain", "cape town", "hong kong", "dublin",
-    ];
     private static readonly (string Key, string Display)[] UsRegions =
     [
         ("us-east-1", "US-East (N. Virginia)"), ("us-east-2", "US-East (Ohio)"),
         ("us-west-1", "US-West (N. California)"), ("us-west-2", "US-West (Oregon)"),
+        ("us-gov-east-1", "US GovCloud (East)"), ("us-gov-west-1", "US GovCloud (West)"),
+        ("us-iso-east-1", "US ISO (East)"), ("us-iso-west-1", "US ISO (West)"),
+        ("us-isob-east-1", "US ISOB (East)"), ("us-isof-east-1", "US ISOF (East)"),
+        ("us-isof-west-1", "US ISOF (West)"),
         ("eastus", "US-East (Virginia)"), ("eastus2", "US-East (Virginia)"),
         ("westus", "US-West (California)"), ("westus2", "US-West (Washington)"),
-        ("centralus", "US-Central (Iowa)"), ("southcentralus", "US-South Central (Texas)"),
+        ("westus3", "US-West (Phoenix)"), ("centralus", "US-Central (Iowa)"),
+        ("northcentralus", "US-Central (Illinois)"), ("southcentralus", "US-South Central (Texas)"),
+        ("westcentralus", "US-West Central (Wyoming)"),
+        ("usgovvirginia", "US Gov (Virginia)"), ("usgovarizona", "US Gov (Arizona)"),
+        ("usgovtexas", "US Gov (Texas)"), ("usgoviowa", "US Gov (Iowa)"),
+        ("usdodeast", "US DoD (East)"), ("usdodcentral", "US DoD (Central)"),
         ("us-central1", "US-Central (Iowa)"), ("us-east1", "US-East (S. Carolina)"),
-        ("us-east4", "US-East (N. Virginia)"), ("us-west1", "US-West (Oregon)"),
-        ("us-west2", "US-West (Los Angeles)"), ("us-south1", "US-South (Texas)"),
+        ("us-east4", "US-East (N. Virginia)"), ("us-east5", "US-East (Columbus)"),
+        ("us-west1", "US-West (Oregon)"), ("us-west2", "US-West (Los Angeles)"),
+        ("us-west3", "US-West (Salt Lake City)"), ("us-west4", "US-West (Las Vegas)"),
+        ("us-south1", "US-South (Texas)"),
     ];
     private static readonly string[] ResolvedKeywords = ["[RESOLVED]", "RESOLVED", "OPERATIONAL", "COMPLETED", "MITIGATED"];
     private static readonly HashSet<string> MicrosoftResolvedStatuses = new(
@@ -69,6 +74,10 @@ public sealed class CloudStatusSyncClient(
         @"(?i)<br\s*/?>|</(?:div|p|li|ul|ol)>|</h[1-6]>", RegexOptions.CultureInvariant | RegexOptions.Compiled);
     private static readonly Regex HtmlTags = new("<[^>]*>", RegexOptions.CultureInvariant | RegexOptions.Compiled);
     private static readonly Regex HorizontalWhitespace = new("[ \\t]+", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex AwsDateZone = new(
+        @"\s+(?<zone>PST|PDT)$",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     public async Task<CloudStatusSyncOutcome> SyncAsync(CancellationToken cancellationToken)
     {
@@ -141,6 +150,21 @@ public sealed class CloudStatusSyncClient(
             }
             foreach (var entry in entries.Take(15))
             {
+                if (entry.UpdatedAt == DateTime.MinValue)
+                {
+                    if (!failedProviders.Contains(result.Feed.Provider, StringComparer.Ordinal))
+                    {
+                        failedProviders.Add(result.Feed.Provider);
+                    }
+                    if (result.Feed.Provider == "Microsoft 365")
+                    {
+                        microsoftState = new Microsoft365FeedState(
+                            startedAt, null, ElapsedMilliseconds(startedAt), result.HttpStatus,
+                            "Microsoft 365 status feed returned an entry with an invalid timestamp.");
+                    }
+                    continue;
+                }
+
                 var title = entry.Title ?? "Unknown Alert";
                 var description = entry.Description ?? "";
                 var maintenance = (IsMaintenance: false, StartUtc: (DateTime?)null, EndUtc: (DateTime?)null);
@@ -154,8 +178,8 @@ public sealed class CloudStatusSyncClient(
                 }
                 // Planned maintenance is often posted weeks ahead; keep it while its window is still to come.
                 if (entry.UpdatedAt < recentCutoff && !(maintenance.EndUtc >= startedAt)) continue;
-                // A tenant feed (SAP) is already scoped to the tenant's own region.
-                if (result.Feed.Provider is not ("Microsoft 365" or "SAP") && IsForeignRegion(title + " " + description))
+                var regionText = $"{title} {description} {entry.Id} {entry.Link}";
+                if (!CloudStatusRegionScope.HasUnitedStatesLocation(regionText))
                 {
                     filteredCount++;
                     continue;
@@ -164,13 +188,13 @@ public sealed class CloudStatusSyncClient(
                 var (isResolved, statusCode) = ResolveStatus(result.Feed.Provider, entry, title, description);
                 if (maintenance.EndUtc < startedAt) isResolved = true;
                 var service = ExtractServiceName(result.Feed.Provider, title);
-                var regions = ExtractUsRegions(title + " " + description);
+                var regions = ExtractUsRegions(regionText);
                 if (regions.Count > 0 && result.Feed.Provider != "Microsoft 365")
                 {
                     service += $" [{string.Join(", ", regions)}]";
                 }
                 var externalIdValue = entry.Id;
-                var externalId = result.Feed.Provider == "Microsoft 365" && !string.IsNullOrEmpty(externalIdValue)
+                var externalId = (result.Feed.Provider is "Microsoft 365" or "AWS") && !string.IsNullOrEmpty(externalIdValue)
                     ? externalIdValue[..Math.Min(255, externalIdValue.Length)]
                     : null;
                 candidates.Add(new CloudOutageEntry(
@@ -193,7 +217,13 @@ public sealed class CloudStatusSyncClient(
 
         var saved = await store.ReconcileAsync(
             candidates, microsoftState, startedAt.AddDays(-3), cancellationToken);
-        return new CloudStatusSyncOutcome(saved.AddedCount, saved.ResolvedCount, filteredCount, failedProviders);
+        return new CloudStatusSyncOutcome(
+            saved.AddedCount,
+            saved.ResolvedCount,
+            filteredCount,
+            saved.OutOfScopeRowsRemovedCount,
+            saved.DuplicatesRemovedCount,
+            failedProviders);
     }
 
     private async Task<FetchResult> FetchAsync(ProviderFeed feed, CancellationToken cancellationToken)
@@ -276,19 +306,37 @@ public sealed class CloudStatusSyncClient(
         (string?)element.Attributes().FirstOrDefault(attribute =>
             attribute.Name.LocalName.Equals(name, StringComparison.OrdinalIgnoreCase));
 
-    private static DateTime ParseDate(string? value) =>
-        DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture,
-            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsed)
-            ? DateTime.SpecifyKind(parsed.UtcDateTime, DateTimeKind.Unspecified)
-            : DateTime.UtcNow;
-
-    private static bool IsForeignRegion(string text)
+    private static DateTime ParseDate(string? value)
     {
-        var lower = text.ToLowerInvariant();
-        var hasUsScope = new[] { "us-", "united states", "north america", "global", "all regions" }
-            .Any(lower.Contains);
-        return !hasUsScope && ForeignIdentifiers.Any(identifier =>
-            Regex.IsMatch(lower, $@"\b{Regex.Escape(identifier)}", RegexOptions.CultureInvariant));
+        if (DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsed))
+        {
+            return DateTime.SpecifyKind(parsed.UtcDateTime, DateTimeKind.Unspecified);
+        }
+
+        // AWS RSS uses RFC-style PST/PDT abbreviations, which DateTimeOffset.TryParse does not accept.
+        var zone = AwsDateZone.Match(value ?? "");
+        if (zone.Success)
+        {
+            var offset = zone.Groups["zone"].Value.ToUpperInvariant() switch
+            {
+                "PST" => "-08:00",
+                "PDT" => "-07:00",
+                _ => null,
+            };
+            if (offset is not null &&
+                DateTimeOffset.TryParse(
+                    AwsDateZone.Replace(value!, $" {offset}", 1),
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+                    out parsed))
+            {
+                return DateTime.SpecifyKind(parsed.UtcDateTime, DateTimeKind.Unspecified);
+            }
+        }
+
+        // Never substitute poll time: malformed or absent source dates must not make old entries look fresh.
+        return DateTime.MinValue;
     }
 
     private static List<string> ExtractUsRegions(string text)
@@ -296,9 +344,9 @@ public sealed class CloudStatusSyncClient(
         var lower = text.ToLowerInvariant();
         var regions = UsRegions.Where(region => lower.Contains(region.Key, StringComparison.OrdinalIgnoreCase))
             .Select(region => region.Display).Distinct(StringComparer.Ordinal).ToList();
-        if (regions.Count == 0 && new[] { "us-", "united states", "north america" }.Any(lower.Contains))
+        if (regions.Count == 0 && CloudStatusRegionScope.HasUnitedStatesLocation(lower))
         {
-            regions.Add("US-General / Multi-Region");
+            regions.Add("US Region");
         }
         return regions;
     }

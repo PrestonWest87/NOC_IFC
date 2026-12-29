@@ -59,11 +59,13 @@ public sealed class SqliteThreatHuntingStore(SqliteConnectionFactory connections
         command.CommandText = $"""
             SELECT {SqliteThreatArticleStore.ArticleColumns}
             FROM articles
-            WHERE published_date >= $published_after AND ({string.Join(" OR ", termFilters)})
+            WHERE published_date >= $published_after AND published_date <= $published_before
+              AND ({string.Join(" OR ", termFilters)})
             ORDER BY published_date DESC, id DESC
             LIMIT $limit
             """;
         command.Parameters.AddWithValue("$published_after", FormatDate(publishedAfterUtc));
+        command.Parameters.AddWithValue("$published_before", FormatDate(DateTime.UtcNow));
         command.Parameters.AddWithValue("$limit", limit);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         var articles = new List<ThreatArticle>();

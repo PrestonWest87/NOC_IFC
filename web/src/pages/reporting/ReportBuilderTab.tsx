@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FilePlus2, FileSearch, RotateCcw, Save, Search, Sparkles } from "lucide-react";
+import { FileDown, FilePlus2, FileSearch, RotateCcw, Save, Search, Sparkles } from "lucide-react";
 import { Panel } from "../../components/ui/PageShell";
 import { Button } from "../../components/ui/Button";
 import { Badge, Notice } from "../../components/ui/Badge";
 import { EmptyState, SegmentedControl } from "../../components/ui/Data";
-import { Field, Input, Textarea } from "../../components/ui/Form";
+import { Field, Input, Select, Textarea } from "../../components/ui/Form";
 import api, { getApiErrorMessage } from "../../utils/api";
 import { useAuth } from "../../utils/AuthContext";
 import { scoreTone } from "../../utils/score";
@@ -14,6 +14,10 @@ import { toast } from "../../utils/toast";
 import { EmailForm, ReportBody, type StatusReply } from "./shared";
 import { AI_OFF, useIntegrations } from "../../hooks/useSystemStatus";
 import { AiOffState } from "../../components/AiOffState";
+import { ReportPrintDocument } from "../../components/ReportPrintDocument";
+import { BRANDING_DEPARTMENTS, DEFAULT_BRANDING, useBranding } from "../../utils/branding";
+import { stripReportEmojis } from "../../utils/reportText";
+import { printReport } from "./printReport";
 
 /** One `/reporting/search-articles` match (the server returns the top 30, summaries cut to 300 characters). */
 type Article = { id: number; title: string; source: string; score: number; published_date: string | null; summary: string; category: string };
@@ -30,10 +34,17 @@ const defaultTitle = () => `Custom Report - ${formatInChicago(new Date())}`;
 
 /** Search articles, pick sources, and generate an AI report; save it to the Shared Library or email it. */
 export function ReportBuilderTab({ canGenerate, canDispatch, canSave }: { canGenerate: boolean; canDispatch: boolean; canSave: boolean }) {
-  const [content, setContent] = useState(() => sessionStorage.getItem(CONTENT_KEY));
+  const [content, setContent] = useState(() => {
+    const saved = sessionStorage.getItem(CONTENT_KEY);
+    if (!saved) return null;
+    const cleaned = stripReportEmojis(saved);
+    sessionStorage.setItem(CONTENT_KEY, cleaned);
+    return cleaned;
+  });
   const finish = (report: string) => {
-    sessionStorage.setItem(CONTENT_KEY, report);
-    setContent(report);
+    const cleaned = stripReportEmojis(report);
+    sessionStorage.setItem(CONTENT_KEY, cleaned);
+    setContent(cleaned);
   };
   const reset = () => {
     sessionStorage.removeItem(CONTENT_KEY);
@@ -202,10 +213,15 @@ function Builder({ canGenerate, onFinished }: { canGenerate: boolean; onFinished
 
 function ReportResult({ content, canDispatch, canSave, onReset }: { content: string; canDispatch: boolean; canSave: boolean; onReset: () => void }) {
   const { user } = useAuth();
+  const branding = useBranding().data ?? DEFAULT_BRANDING;
   const queryClient = useQueryClient();
   const [title, setTitle] = useState(defaultTitle);
+  const [department, setDepartment] = useState("");
+  const cleanContent = stripReportEmojis(content);
+  const cleanTitle = stripReportEmojis(title.trim());
+  const reportDepartment = department || branding.department_names.analysis_administration;
   const save = useMutation({
-    mutationFn: () => api.post("/reporting/save-report", { title: title.trim(), author: user?.full_name || user?.username || "Unknown", content }),
+    mutationFn: () => api.post("/reporting/save-report", { title: cleanTitle, author: user?.full_name || user?.username || "Unknown", content: cleanContent }),
     onSuccess: () => {
       toast({ tone: "success", title: "Saved to the Shared Library" });
       queryClient.invalidateQueries({ queryKey: ["saved-reports"] });
@@ -216,8 +232,26 @@ function ReportResult({ content, canDispatch, canSave, onReset }: { content: str
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(340px,.6fr)]">
       <Panel title="Generated report" description="Kept for this browser session until you start a new report."
-        action={<Button size="sm" variant="ghost" icon={RotateCcw} onClick={onReset}>New report</Button>}>
-        {content ? <ReportBody content={content} /> : <EmptyState icon={FilePlus2} title="The generated report is empty" />}
+        action={<div className="flex flex-wrap gap-2">
+          <Button size="sm" icon={FileDown} disabled={!cleanContent.trim()}
+            onClick={() => printReport(`${branding.application_name} · ${cleanTitle || "Custom report"}`)}>Export PDF</Button>
+          <Button size="sm" variant="ghost" icon={RotateCcw} onClick={onReset}>New report</Button>
+        </div>}>
+        <div className="mb-4 grid gap-3 md:grid-cols-2">
+          <Field label="Report title">
+            <Input value={title} onChange={event => { setTitle(stripReportEmojis(event.target.value)); save.reset(); }} maxLength={200} required />
+          </Field>
+          <Field label="Report department">
+            <Select value={department} onChange={event => setDepartment(event.target.value)}>
+              <option value="">{reportDepartment}</option>
+              {BRANDING_DEPARTMENTS.map(item => (
+                <option key={item.key} value={branding.department_names[item.key]}>{branding.department_names[item.key]}</option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+        {cleanContent ? <ReportBody content={cleanContent} /> : <EmptyState icon={FilePlus2} title="The generated report is empty" />}
+        {cleanContent && <ReportPrintDocument title={cleanTitle || "Custom report"} department={reportDepartment} content={cleanContent} />}
       </Panel>
 
       {canDispatch || canSave
@@ -225,14 +259,11 @@ function ReportResult({ content, canDispatch, canSave, onReset }: { content: str
           <div className="grid gap-5">
             {canSave && <Panel title="Save to library">
               <form className="grid gap-3" onSubmit={event => { event.preventDefault(); if (title.trim() && !save.isSuccess) save.mutate(); }}>
-                <Field label="Title">
-                  <Input value={title} onChange={e => { setTitle(e.target.value); save.reset(); }} maxLength={200} required />
-                </Field>
                 <Button type="submit" variant="primary" icon={Save} loading={save.isPending} disabled={!title.trim() || save.isSuccess}>{save.isSuccess ? "Saved" : "Save"}</Button>
               </form>
             </Panel>}
             {canDispatch && <Panel title="Email">
-              <EmailForm endpoint="/reporting/broadcast-custom" label="Custom report" payload={{ title: title.trim() || "NOC Custom Intel Report", content }} />
+              <EmailForm endpoint="/reporting/broadcast-custom" label="Custom report" payload={{ title: cleanTitle || "NOC Custom Intel Report", content: cleanContent }} />
             </Panel>}
           </div>
         )

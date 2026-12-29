@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Logging.Abstractions;
 using NocIfc.Application.Abstractions.Llm;
 using NocIfc.Infrastructure.Integrations.Llm;
 using Xunit;
@@ -119,15 +120,98 @@ public sealed class ProviderAwareLlmConnectionTesterTests
         Assert.Equal("untrusted event", payload.RootElement.GetProperty("messages")[0].GetProperty("content").GetString());
     }
 
+    [Fact]
+    public async Task RetainsPartialOpenAiCompletionWhenStoppedAtOutputTokenLimit()
+    {
+        var client = Tester(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                """{"choices":[{"message":{"content":"Concentration. 14 of 16 matches fall within Fiber Hut ("},"finish_reason":"length"}]}""",
+                Encoding.UTF8,
+                "application/json"),
+        }, allowPrivate: true);
+
+        var result = await client.CompleteAsync(
+            new LlmProviderSettings("openai_compatible", "http://127.0.0.1:8000/v1", "", "model-x"),
+            [new LlmChatMessage("user", "Generate a brief.")],
+            0.2,
+            2048,
+            TimeSpan.FromMinutes(5),
+            CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Equal("Concentration. 14 of 16 matches fall within Fiber Hut (", result.Content);
+        Assert.Equal("length", result.FinishReason);
+        Assert.Contains("output-token limit", result.Error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task RejectsEmptyOpenAiCompletion()
+    {
+        var client = Tester(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                """{"choices":[{"message":{"content":" "},"finish_reason":"stop"}]}""",
+                Encoding.UTF8,
+                "application/json"),
+        }, allowPrivate: true);
+
+        var result = await client.CompleteAsync(
+            new LlmProviderSettings("openai_compatible", "http://127.0.0.1:8000/v1", "", "model-x"),
+            [new LlmChatMessage("user", "Generate a brief.")],
+            0.2,
+            2048,
+            TimeSpan.FromMinutes(5),
+            CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Null(result.Content);
+        Assert.Equal("stop", result.FinishReason);
+        Assert.Contains("empty response", result.Error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task RetainsPartialOllamaNativeCompletionWhenStoppedAtOutputTokenLimit()
+    {
+        var client = Tester(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                """{"message":{"content":"partial brief"},"done_reason":"length"}""",
+                Encoding.UTF8,
+                "application/json"),
+        });
+
+        var result = await client.CompleteAsync(
+            new LlmProviderSettings("ollama_native", "http://127.0.0.1:11434", "", "qwen3:8b"),
+            [new LlmChatMessage("user", "Generate a brief.")],
+            0.2,
+            2048,
+            TimeSpan.FromMinutes(5),
+            CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Equal("partial brief", result.Content);
+        Assert.Equal("length", result.FinishReason);
+        Assert.Contains("output-token limit", result.Error, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static ProviderAwareLlmClient Tester(
         Func<HttpRequestMessage, HttpResponseMessage> handler,
         bool allowPrivate = false) =>
-        new(new HttpClient(new StubHandler((request, _) => Task.FromResult(handler(request)))), new LlmEndpointPolicy(allowPrivate));
+        new(
+            new HttpClient(new StubHandler((request, _) => Task.FromResult(handler(request)))),
+            new LlmEndpointPolicy(allowPrivate),
+            new ImmediateLlmRequestAdmissionGate(),
+            NullLogger<ProviderAwareLlmClient>.Instance);
 
     private static ProviderAwareLlmClient Tester(
         Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handler,
         bool allowPrivate = false) =>
-        new(new HttpClient(new StubHandler(handler)), new LlmEndpointPolicy(allowPrivate));
+        new(
+            new HttpClient(new StubHandler(handler)),
+            new LlmEndpointPolicy(allowPrivate),
+            new ImmediateLlmRequestAdmissionGate(),
+            NullLogger<ProviderAwareLlmClient>.Instance);
 
     private sealed class StubHandler(
         Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handler) : HttpMessageHandler

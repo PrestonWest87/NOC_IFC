@@ -39,7 +39,8 @@ public sealed class BriefBroadcastCommands(
         var globalRisk = NormalizeRisk(briefs.LastGlobalRisk);
         var internalLevel = NormalizeRisk(latestInternal?.RiskLevel ?? briefs.LastInternalRisk);
         var reportTime = FormatReportTime();
-        var html = FormatUnifiedBriefEmail(reportTime, briefs.UnifiedBrief, globalRisk, internalLevel);
+        var html = FormatUnifiedBriefEmail(
+            reportTime, ReportTextSanitizer.StripEmoji(briefs.UnifiedBrief), globalRisk, internalLevel);
         return await emailSender.SendHtmlAsync(email, "Executive Unified Risk Brief", html, cancellationToken);
     }
 
@@ -57,7 +58,7 @@ public sealed class BriefBroadcastCommands(
         var globalRisk = NormalizeRisk(briefs.LastGlobalRisk);
         var internalLevel = NormalizeRisk(latestInternal?.RiskLevel ?? briefs.LastInternalRisk);
         var globalDisplay = Display(globalRisk);
-        var (markdown, disclaimer) = ExtractDisclaimer(briefs.GlobalBrief);
+        var (markdown, disclaimer) = ExtractDisclaimer(ReportTextSanitizer.StripEmoji(briefs.GlobalBrief));
         var html = FormatOtherBriefEmail(
             "Global Threat Brief — US CI & International", "#dc2626", FormatReportTime(),
             $"The current Global Threat Posture of {globalDisplay} is assessed and determined by the AECC/CI Cyber Security Director.",
@@ -82,7 +83,7 @@ public sealed class BriefBroadcastCommands(
         var globalRisk = NormalizeRisk(briefs.LastGlobalRisk);
         var internalLevel = NormalizeRisk(latestInternal?.RiskLevel ?? briefs.LastInternalRisk);
         var internalDisplay = Display(internalLevel);
-        var (markdown, disclaimer) = ExtractDisclaimer(briefs.InternalBrief);
+        var (markdown, disclaimer) = ExtractDisclaimer(ReportTextSanitizer.StripEmoji(briefs.InternalBrief));
         var html = FormatOtherBriefEmail(
             "Internal Asset Risk Brief", "#7c3aed", FormatReportTime(),
             $"The current Internal Threat Posture of {internalDisplay} is assessed and determined by the AECC/CI Cyber Security Director.",

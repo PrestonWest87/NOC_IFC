@@ -36,6 +36,36 @@ public sealed class RegionalSitrepEmailCommandsTests
     }
 
     [Fact]
+    public async Task ForecastSitrepIncludesSelectedDayPriorityChartsAndSignificantHatchMetrics()
+    {
+        var sender = new StubEmailSender();
+        var report = ForecastMetrics();
+
+        var result = await new RegionalSitrepEmailCommands(sender).SendForecastDaySitrepAsync(
+            "ops@example.test", "2026-07-12", report, "**Storm-focused brief**", "<script>unsafe</script>", CancellationToken.None);
+
+        Assert.True(result.Success);
+        Assert.Equal("ops@example.test", sender.Recipient);
+        Assert.Equal("Selected-Day Weather Outlook — 2026-07-12", sender.Subject);
+        Assert.Contains("Forecast coverage by priority", sender.Body);
+        Assert.Contains("Average peak precipitation chance by priority", sender.Body);
+        Assert.Contains("Forecast-text condition mentions by priority", sender.Body);
+        Assert.Contains("SPC significant-event hatch matches by priority", sender.Body);
+        Assert.Contains("Selected site-type breakdowns", sender.Body);
+        Assert.Contains("Forecast coverage by selected site type", sender.Body);
+        Assert.Contains("Sites with nonzero precipitation chance by selected site type", sender.Body);
+        Assert.Contains("SPC site matches by selected type · Day 1", sender.Body);
+        Assert.Contains("SPC highest published probability by selected site type", sender.Body);
+        Assert.Contains("SCADA", sender.Body);
+        Assert.Contains("Tornado", sender.Body);
+        Assert.Contains("5%", sender.Body);
+        Assert.Contains("within 25 miles", sender.Body);
+        Assert.DoesNotContain("Highest daytime forecast", sender.Body);
+        Assert.DoesNotContain("Lowest overnight forecast", sender.Body);
+        Assert.DoesNotContain("<script>", sender.Body);
+    }
+
+    [Fact]
     public async Task RejectsTooManyRecipientsOrHazardRowsBeforeSending()
     {
         var sender = new StubEmailSender();
@@ -52,9 +82,149 @@ public sealed class RegionalSitrepEmailCommandsTests
         Assert.Contains("&lt;i&gt;North&lt;/i&gt;", sender.Body);
     }
 
+    [Fact]
+    public async Task HazardSitrepShowsItsSiteTypeScopeAndAvoidsClaimingConfirmedImpact()
+    {
+        var sender = new StubEmailSender();
+        var commands = new RegionalSitrepEmailCommands(sender);
+        var sites = new[]
+        {
+            new HazardSitrepSite("<North>", "P1", "[AR] Tornado Warning", "Warning", "Generation Station", "North"),
+        };
+
+        var result = await commands.SendHazardSitrepAsync(
+            "ops@example.test", sites, ["Generation Station"], CancellationToken.None);
+
+        Assert.True(result.Success);
+        Assert.Equal("Regional Grid Weather & Hazard Situation Report", sender.Subject);
+        Assert.Contains("Site-type scope:</b> Generation Station", sender.Body);
+        Assert.Contains("&lt;North&gt;", sender.Body);
+        Assert.Contains("Generation Station", sender.Body);
+        Assert.Contains("North", sender.Body);
+        Assert.Contains("does not confirm facility damage, outage, or operational impact", sender.Body);
+        Assert.DoesNotContain("URGENT", sender.Body, StringComparison.OrdinalIgnoreCase);
+        await Assert.ThrowsAsync<ArgumentException>(() => commands.SendHazardSitrepAsync(
+            "ops@example.test", sites, ["SCADA"], CancellationToken.None));
+    }
+
+    private static JsonElement ForecastMetrics()
+    {
+        var priorities = new[] { "P1", "P2", "P3", "P4", "P5", "Other" };
+        var tornadoCounts = priorities.Select((priority, index) => new
+        {
+            priority,
+            probability_site_count = index == 0 ? 1 : 0,
+            maximum_probability = index == 0 ? (double?)5 : null,
+            significant_hatch_site_count = index == 0 ? 1 : 0,
+        }).ToArray();
+        var emptyHazardCounts = priorities.Select(priority => new
+        {
+            priority,
+            probability_site_count = 0,
+            maximum_probability = (double?)null,
+            significant_hatch_site_count = 0,
+        }).ToArray();
+        using var report = JsonDocument.Parse(JsonSerializer.Serialize(new
+        {
+            site_count = 6,
+            forecasted_site_count = 6,
+            precipitation_site_count = 1,
+            average_peak_precipitation = 30,
+            priority_breakdown = priorities.Select((priority, index) => new
+            {
+                priority,
+                site_count = 1,
+                coordinate_site_count = 1,
+                forecasted_site_count = 1,
+                precipitation_site_count = index == 0 ? 1 : 0,
+                average_peak_precipitation = index == 0 ? (double?)30 : null,
+            }).ToArray(),
+            condition_mentions = new[]
+            {
+                new
+                {
+                    label = "Storm mentions",
+                    count = 1,
+                    by_priority = priorities.Select((priority, index) => new { priority, count = index == 0 ? 1 : 0 }).ToArray(),
+                },
+            },
+            spc = new
+            {
+                day_index = 1,
+                status = "current",
+                categorical_status = "current",
+                coordinate_site_count = 6,
+                categorical = new[]
+                {
+                    new { category = "ENH", site_count = 1, by_priority = priorities.Select((priority, index) => new { priority, count = index == 0 ? 1 : 0 }).ToArray() },
+                    new { category = "None", site_count = 5, by_priority = priorities.Select((priority, index) => new { priority, count = index == 0 ? 0 : 1 }).ToArray() },
+                },
+                hazards = new[]
+                {
+                    new
+                    {
+                        name = "Tornado", status = "current", probability_site_count = 1,
+                        maximum_probability = (double?)5, significant_hatch_site_count = 1, by_priority = tornadoCounts,
+                    },
+                    new
+                    {
+                        name = "Hail", status = "empty", probability_site_count = 0,
+                        maximum_probability = (double?)null, significant_hatch_site_count = 0, by_priority = emptyHazardCounts,
+                    },
+                    new
+                    {
+                        name = "Wind", status = "empty", probability_site_count = 0,
+                        maximum_probability = (double?)null, significant_hatch_site_count = 0, by_priority = emptyHazardCounts,
+                    },
+                },
+            },
+            site_type_breakdowns = new[]
+            {
+                new
+                {
+                    site_type = "SCADA",
+                    site_count = 1,
+                    coordinate_site_count = 1,
+                    forecasted_site_count = 1,
+                    precipitation_site_count = 1,
+                    average_peak_precipitation = (double?)30,
+                    condition_mentions = new[] { new { label = "Storm mentions", count = 1 } },
+                    spc = new
+                    {
+                        day_index = 1,
+                        status = "current",
+                        categorical_status = "current",
+                        coordinate_site_count = 1,
+                        categorical = new[] { new { category = "ENH", site_count = 1 } },
+                        hazards = new[]
+                        {
+                            new
+                            {
+                                name = "Tornado", status = "current", probability_site_count = 1,
+                                maximum_probability = (double?)5, significant_hatch_site_count = 1,
+                            },
+                            new
+                            {
+                                name = "Hail", status = "empty", probability_site_count = 0,
+                                maximum_probability = (double?)null, significant_hatch_site_count = 0,
+                            },
+                            new
+                            {
+                                name = "Wind", status = "empty", probability_site_count = 0,
+                                maximum_probability = (double?)null, significant_hatch_site_count = 0,
+                            },
+                        },
+                    },
+                },
+            },
+        }));
+        return report.RootElement.Clone();
+    }
+
     private sealed class StubEmailSender : IEmailSender
     {
         public string? Recipient { get; private set; }
+        public string? Subject { get; private set; }
         public string Body { get; private set; } = "";
         public IReadOnlyList<EmailAttachment> Attachments { get; private set; } = [];
 
@@ -69,6 +239,7 @@ public sealed class RegionalSitrepEmailCommandsTests
             CancellationToken cancellationToken)
         {
             Recipient = recipientOverride;
+            Subject = subject;
             Body = body;
             Attachments = attachments;
             return Task.FromResult(new EmailSendResult(true, "sent"));

@@ -79,13 +79,16 @@ public sealed class SqliteCisaKevStore(SqliteConnectionFactory connections) : IC
             SELECT id, cve_id, vendor, product, vulnerability_name, date_added,
                    description, required_action, due_date
             FROM cve_items
-            WHERE date_added >= $added_after
-            ORDER BY date_added DESC
+            WHERE date_added >= $added_after AND date_added <= $now
+            ORDER BY date_added DESC, cve_id ASC, id ASC
             LIMIT $limit
             """;
         command.Parameters.AddWithValue(
             "$added_after",
             addedAfterUtc.ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue(
+            "$now",
+            DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("$limit", limit);
 
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);

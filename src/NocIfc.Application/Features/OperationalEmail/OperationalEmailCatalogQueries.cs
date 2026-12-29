@@ -3,6 +3,7 @@ using NocIfc.Application.Abstractions.Dashboard;
 using NocIfc.Application.Abstractions.OperationalEmail;
 using NocIfc.Application.Abstractions.Settings;
 using NocIfc.Application.Features.Settings;
+using NocIfc.Application.Features.Reporting;
 using NocIfc.Domain.OperationalEmail;
 using NocIfc.Domain.Settings;
 
@@ -111,7 +112,7 @@ public sealed class OperationalEmailCatalogQueries(
             smtpEnabled,
             EmailTimezone,
             timezoneAbbreviation,
-            dashboard?.RollingSummary ?? "",
+            ReportTextSanitizer.StripEmoji(dashboard?.RollingSummary),
             dashboard?.RollingSummaryTime,
             new OperationalEmailAttachmentLimits(5, 5 * 1024 * 1024, 20 * 1024 * 1024));
     }

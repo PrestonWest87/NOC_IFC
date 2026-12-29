@@ -11,4 +11,4 @@ Groups provider-status, crime, and synchronization result contracts used by Thre
 - `CloudOutageEntry` is a provider/service notice with resolution and update metadata, plus `IsMaintenance` and the optional `WindowStart`/`WindowEnd` of a planned maintenance notice (defaults: not maintenance, no window).
 - `CrimeIncidentEntry` contains the normalized CAD incident, timestamp, proximity, severity, and coordinates.
 - `Microsoft365FeedState`, `Microsoft365StatusSnapshot`, `Microsoft365ActiveIncident`, `Microsoft365ServiceStatus`, and `Microsoft365StatusReport` carry source freshness and service/incident projections.
-- `CloudStatusSyncOutcome` and `CrimeDataSyncOutcome` report added/resolved/filtered records, failed providers, and dispatched alerts; they do not contain raw provider response bodies.
+- `CloudStatusSyncOutcome` reports added/resolved/filtered records, removed out-of-scope cloud rows, removed exact duplicates, and failed providers. `CrimeDataSyncOutcome` reports added records and dispatched alerts. Neither contains raw provider response bodies.

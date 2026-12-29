@@ -15,6 +15,8 @@ Each create, update, and delete runs in one transaction:
 3. Write the row with `updated_at` = now (`yyyy-MM-dd HH:mm:ss.ffffff` UTC, the shared storage format; `created_at` on insert) and `updated_by` = the actor's username.
 4. Insert an `account_audit_events` row: `actor_user_id` = the actor, event type `resource_equipment_created|updated|deleted|returned`, `resource_personnel_created|updated|deleted|returned`, or `resource_home_base_updated`. `event_detail` is `{resource, id, reason, before, after}` with the resolved entries in snake_case (`before` is null on create, `after` is null on delete, and `reason` is set only for automatic returns). Personnel email and phone values are included, as the proposal requires before/after values.
 
+`personnel.off_duty_until` is stored in the shared UTC SQLAlchemy date-text format. `ExpireOffDutyPersonnelAsync` selects rows whose status is `OFF_DUTY` and whose end is at or before `nowUtc`; in one transaction it sets them to `AVAILABLE`, clears the end, stamps `updated_by` as `System (Off-duty End Reached)`, and writes `resource_personnel_off_duty_expired` with a null `actor_user_id` and before/after snapshots. Repeated runs are idempotent.
+
 ## Returning to the home base
 
 Deletes never fail because of references; whatever pointed at the deleted record moves to the home base (`CAMPUS`):

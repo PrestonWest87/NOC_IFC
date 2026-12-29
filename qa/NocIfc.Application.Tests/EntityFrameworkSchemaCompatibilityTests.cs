@@ -84,7 +84,19 @@ public sealed class EntityFrameworkSchemaCompatibilityTests(ITestOutputHelper ou
 
         using var connection = new SqliteConnection(connectionString);
         connection.Open();
-        var dbTables = Strings(connection, "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('alembic_version', '__EFMigrationsHistory', '__EFMigrationsLock', 'jms_crime_incidents')");
+        // The external JMS table and infrastructure-only LLM cache are intentionally not EF entity sets.
+        var dbTables = Strings(connection, """
+            SELECT name
+            FROM sqlite_master
+            WHERE type = 'table'
+              AND name NOT LIKE 'sqlite_%'
+              AND name NOT IN (
+                  'alembic_version',
+                  '__EFMigrationsHistory',
+                  '__EFMigrationsLock',
+                  'jms_crime_incidents',
+                  'llm_completion_cache')
+            """);
         var entityTypes = context.Model.GetEntityTypes().ToList();
 
         Assert.Equal(dbTables.Order(), entityTypes.Select(e => e.GetTableName()!).Order());

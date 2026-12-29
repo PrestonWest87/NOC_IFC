@@ -44,6 +44,25 @@ public sealed class FiberIncidentCommands(
         return await incidents.GetAsync(incidentId, cancellationToken);
     }
 
+    public async Task<FiberIncidentDetail> AddCircuitsAsync(
+        int incidentId,
+        IReadOnlyList<int>? circuitIds,
+        AuthenticatedUser actor,
+        CancellationToken cancellationToken)
+    {
+        if (incidentId <= 0)
+        {
+            throw new ArgumentException("incidentId must be a positive integer.");
+        }
+        if (circuitIds is null || circuitIds.Count == 0)
+        {
+            throw new ArgumentException("Select at least one Network Order/Circuit.");
+        }
+
+        var circuits = await ResolveCircuitSnapshotsAsync(circuitIds, cancellationToken);
+        return await incidents.AddCircuitsAsync(incidentId, circuits, actor, cancellationToken);
+    }
+
     public async Task<FiberIncidentDetail> CreateAsync(
         CreateFiberIncidentInput input,
         AuthenticatedUser actor,

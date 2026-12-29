@@ -126,15 +126,14 @@ public sealed class EntityFrameworkWriteCompatibilityTests
 
     private static Dictionary<string, Dictionary<string, JsonElement>> Contract()
     {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        using var stream = typeof(DatabaseMigrator).Assembly.GetManifestResourceStream(
+            "NocIfc.Infrastructure.column_defaults.json");
+        if (stream is null)
         {
-            var path = Path.Combine(dir.FullName, "contracts", "column_defaults.json");
-            if (File.Exists(path))
-            {
-                return JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, JsonElement>>>(File.ReadAllText(path))!;
-            }
+            throw new FileNotFoundException("Embedded contract NocIfc.Infrastructure.column_defaults.json was not found.");
         }
-        throw new FileNotFoundException("contracts/column_defaults.json");
+
+        return JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, JsonElement>>>(stream)!;
     }
 
     private static object[] Row(string database, string sql)

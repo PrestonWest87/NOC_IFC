@@ -2,8 +2,10 @@ using Microsoft.AspNetCore.Mvc;
 using NocIfc.Api.Authentication;
 using NocIfc.Api.Authorization;
 using NocIfc.Api.Contracts;
+using NocIfc.Application.Abstractions.Reporting;
 using NocIfc.Application.Features.AIOps;
 using NocIfc.Application.Features.Dashboard;
+using NocIfc.Application.Features.Reporting;
 using NocIfc.Application.Features.Threat;
 using NocIfc.Api.Services;
 
@@ -19,8 +21,141 @@ public sealed class DashboardController(
     InternalRiskScoringCommands internalRiskScoring,
     ThreatArticleQueries articles,
     AiopsSitrepActionCommands sitrepActions,
-    DashboardBriefGenerationState briefGeneration) : ControllerBase
+    DashboardBriefGenerationState briefGeneration,
+    InfrastructureStabilityCommands infrastructure) : ControllerBase
 {
+    [HttpGet("infrastructure-stability")]
+    [RequireAction("tab.dashboards.infrastructure")]
+    public async Task<IActionResult> GetInfrastructureStability(CancellationToken cancellationToken) =>
+        Ok(new
+        {
+            history_days = InfrastructureStabilityCommands.HistoryDays,
+            metrics = (await infrastructure.GetAsync(DateTime.UtcNow, cancellationToken)).Select(metric => new
+            {
+                id = metric.Id,
+                current = StabilityValues(metric.Current),
+                latest_at = metric.LatestUtc,
+                daily = metric.Daily.Select(day => new
+                {
+                    day = day.Day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                    values = StabilityValues(day.Values),
+                }),
+            }),
+        });
+
+    private static object StabilityValues(InfrastructureStabilityValues values) => new
+    {
+        availability = values.Availability,
+        response_time_ms = values.ResponseTimeMs,
+        packet_loss = values.PacketLoss,
+        percent_down = values.PercentDown,
+    };
+
+    /// <summary>AI brief of the stored stability data (not saved); 422 when AI is off or nothing is imported, 502 when the model fails.</summary>
+    [HttpPost("infrastructure-stability/brief")]
+    [RequireAction("tab.dashboards.infrastructure")]
+    [RequireAction("reports.generate")]
+    public async Task<IActionResult> GenerateInfrastructureBrief(
+        [FromServices] InfrastructureStabilityBriefCommands briefs, CancellationToken cancellationToken)
+    {
+        var user = AuthenticatedUserContext.GetUser(HttpContext);
+        if (user is null)
+        {
+            return Unauthorized(new { detail = new { code = "unauthenticated", message = "Not authenticated" } });
+        }
+        // The brief cites only sources the requester can open themselves, and alerts only at their allowed site types.
+        var access = user.Access;
+        var scope = new InfrastructureContextScope(
+            Alerts: access.Has("page.aiops-rca") && access.Has("tab.aiops-rca.board"),
+            FiberIncidents: access.Has("page.fiber-incidents"),
+            Weather: access.Has("page.regional-grid") && access.Has("tab.regional-grid.alerts"),
+            OperationalEmails: access.Has("page.operational-email"),
+            SiteTypes: user.IsAdministrator ? null : access.SiteTypes,
+            // The window spans yesterday, which only shift-log history readers can see; others read only their own roles.
+            ShiftLogs: access.Has("page.shift-logbook") && access.Has("tab.shift-logbook.history"),
+            ShiftLogRoles: access.Has("logbook.roles.all") ? null : user.Roles.ToHashSet(StringComparer.Ordinal));
+        var result = await briefs.GenerateAsync(DateTime.UtcNow, scope, cancellationToken);
+        if (result.Brief is not null) return Ok(new { brief = result.Brief });
+        return result.ModelFailed
+            ? StatusCode(StatusCodes.Status502BadGateway, new { detail = result.Error })
+            : UnprocessableEntity(new { detail = result.Error });
+    }
+
+    [HttpPost("infrastructure-stability/import")]
+    [RequireAction("tab.dashboards.infrastructure")]
+    [RequireAction("reports.infrastructure.import")]
+    [RequestSizeLimit(InfrastructureStabilityWorkbook.MaxFileBytes + 64 * 1024)]
+    [RequestFormLimits(MultipartBodyLengthLimit = InfrastructureStabilityWorkbook.MaxFileBytes + 64 * 1024)]
+    public async Task<IActionResult> ImportInfrastructureStability([FromForm] IFormFile? file, CancellationToken cancellationToken)
+    {
+        if (file is null || !file.FileName.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
+        {
+            return UnprocessableEntity(new { detail = "Choose the SolarWinds stability report exported as an Excel (.xlsx) file." });
+        }
+        if (file.Length <= 0 || file.Length > InfrastructureStabilityWorkbook.MaxFileBytes)
+        {
+            return UnprocessableEntity(new { detail = "The report file is empty or larger than 5 MB." });
+        }
+        try
+        {
+            await using var stream = file.OpenReadStream();
+            var result = await infrastructure.ImportAsync(stream, cancellationToken);
+            return Ok(new { samples = result.Samples, metrics = result.Metrics });
+        }
+        catch (ArgumentException exception)
+        {
+            return UnprocessableEntity(new { detail = exception.Message });
+        }
+    }
+
+    /// <summary>The imported Helix change calendar, highest risk first.</summary>
+    [HttpGet("infrastructure-changes")]
+    [RequireAction("tab.dashboards.infrastructure")]
+    public async Task<IActionResult> GetInfrastructureChanges([FromServices] ChangeRequestCommands changes, CancellationToken cancellationToken)
+    {
+        var (items, importedAt) = await changes.GetAsync(cancellationToken);
+        return Ok(new
+        {
+            imported_at = importedAt,
+            changes = items.Select(change => new
+            {
+                display_id = change.DisplayId,
+                summary = change.Summary,
+                status = change.Status,
+                risk_level = change.RiskLevel,
+                start_at = change.StartUtc,
+                end_at = change.EndUtc,
+            }),
+        });
+    }
+
+    [HttpPost("infrastructure-changes/import")]
+    [RequireAction("tab.dashboards.infrastructure")]
+    [RequireAction("reports.infrastructure.import")]
+    [RequestSizeLimit(HelixChangeCalendarCsv.MaxFileBytes + 64 * 1024)]
+    [RequestFormLimits(MultipartBodyLengthLimit = HelixChangeCalendarCsv.MaxFileBytes + 64 * 1024)]
+    public async Task<IActionResult> ImportInfrastructureChanges(
+        [FromServices] ChangeRequestCommands changes, [FromForm] IFormFile? file, CancellationToken cancellationToken)
+    {
+        if (file is null || !file.FileName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
+        {
+            return UnprocessableEntity(new { detail = "Choose the Helix change calendar exported as a CSV (.csv) file." });
+        }
+        if (file.Length <= 0 || file.Length > HelixChangeCalendarCsv.MaxFileBytes)
+        {
+            return UnprocessableEntity(new { detail = "The calendar file is empty or larger than 2 MB." });
+        }
+        try
+        {
+            await using var stream = file.OpenReadStream();
+            return Ok(new { changes = await changes.ImportAsync(stream, DateTime.UtcNow, cancellationToken) });
+        }
+        catch (ArgumentException exception)
+        {
+            return UnprocessableEntity(new { detail = exception.Message });
+        }
+    }
+
     [HttpGet("metrics")]
     [RequireAction("tab.dashboards.operational")]
     public async Task<IActionResult> GetMetrics(CancellationToken cancellationToken) =>

@@ -12,7 +12,7 @@
 - `GET /home-base` opens with the page and any Resource Allocation tab, or `resources.settings.manage`.
 - `POST /equipment`, `PUT /equipment/{id}`, `DELETE /equipment/{id}`, and the same three under `/personnel` need `page.resources` and `resources.manage`. Creates return 201.
 - `POST /equipment/import` and `POST /personnel/import` need `page.resources` and `resources.manage`; they take `ResourceCsvImportRequest` and return `ResourceImportResponse`.
-- `PUT /equipment/{id}/assignment` and `PUT /personnel/{id}/assignment` need `page.resources` and `resources.allocate` or `resources.manage`.
+- `PUT /equipment/{id}/assignment` and `PUT /personnel/{id}/assignment` need `page.resources` and `resources.allocate` or `resources.manage`; a personnel assignment may carry the optional Central-time `off_duty_until`.
 - `PUT /sites/{id}/status` needs `page.resources` and `resources.allocate` or `resources.manage`; it takes `ResourceSiteStatusRequest` (status and optional comment) and returns the site.
 - `GET /equipment-categories` needs the page with the board or equipment tab, or `resources.settings.manage`; `POST /equipment-categories`, `PUT /equipment-categories/{key}`, and `DELETE /equipment-categories/{key}` need `resources.settings.manage` and take `EquipmentCategoryRequest`.
 - `GET /readiness-brief` and `GET /readiness-brief/status` need `page.resources` and `tab.resources.brief`; `POST /readiness-brief/generate` also needs `reports.generate`. Generation runs on the shared `DashboardBriefGenerationState` (process-local progress, restore-aware) with [`ReadinessBriefCommands`](../../NocIfc.Application/Features/Resources/ReadinessBriefCommands.md).

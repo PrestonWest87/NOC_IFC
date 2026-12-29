@@ -87,6 +87,43 @@ public sealed class SessionAuthenticationMiddlewareTests
     }
 
     [Fact]
+    public async Task PublicBrandingReadBypassesSessionResolution()
+    {
+        var context = CreateContext("/api/v1/system/branding");
+        context.Request.Method = HttpMethods.Get;
+        var resolver = new StubSessionResolver(null);
+        var nextCalled = false;
+        var middleware = new SessionAuthenticationMiddleware(
+            _ => { nextCalled = true; return Task.CompletedTask; },
+            NullLogger<SessionAuthenticationMiddleware>.Instance);
+
+        await middleware.InvokeAsync(context, resolver);
+
+        Assert.True(nextCalled);
+        Assert.Null(resolver.LastToken);
+    }
+
+    [Fact]
+    public async Task BrandingUpdateStillResolvesBearerSession()
+    {
+        var user = TestIdentity.User(7, "operator", "analyst", [], [], []);
+        var context = CreateContext("/api/v1/system/branding");
+        context.Request.Method = HttpMethods.Put;
+        context.Request.Headers["Authorization"] = "Bearer session-token";
+        var resolver = new StubSessionResolver(user);
+        var nextCalled = false;
+        var middleware = new SessionAuthenticationMiddleware(
+            _ => { nextCalled = true; return Task.CompletedTask; },
+            NullLogger<SessionAuthenticationMiddleware>.Instance);
+
+        await middleware.InvokeAsync(context, resolver);
+
+        Assert.True(nextCalled);
+        Assert.Equal("session-token", resolver.LastToken);
+        Assert.Same(user, AuthenticatedUserContext.GetUser(context));
+    }
+
+    [Fact]
     public async Task RestoreMaintenanceBlocksApiRequestsButAllowsRestoreStatusAndStartRoute()
     {
         var workspace = Directory.CreateTempSubdirectory("nocifc-restore-middleware-");

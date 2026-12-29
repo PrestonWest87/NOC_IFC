@@ -33,7 +33,7 @@ operational messages.
 The active runtime on `main` is .NET 10/C# with a React/Vite web client and SQLite.
 The backend follows Domain → Application → Infrastructure dependency direction; API, Worker,
 Webhook, and Migrator are host/composition roots. The API exposes REST and authenticated
-WebSocket operations, the Worker runs 22 registry-managed jobs, and the Webhook receives
+WebSocket operations, the Worker runs 23 registry-managed jobs, and the Webhook receives
 SolarWinds alerts.
 
 | Branch | Runtime at snapshot | Compose project and database |

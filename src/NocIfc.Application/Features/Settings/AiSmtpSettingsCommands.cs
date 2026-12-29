@@ -17,7 +17,14 @@ public sealed record AiSmtpSettings(
     string? SmtpUsername,
     string? SmtpSender,
     string? SmtpRecipient,
-    bool SmtpPasswordConfigured);
+    bool SmtpPasswordConfigured,
+    bool? LlmEnableThinking = null,
+    bool? LlmRegionalWeatherBriefEnableThinking = null,
+    bool? LlmGlobalBriefEnableThinking = null,
+    bool? LlmUnifiedBriefEnableThinking = null,
+    bool? LlmInternalBriefEnableThinking = null,
+    bool? LlmResourceBriefEnableThinking = null,
+    bool? LlmInfrastructureStabilityBriefEnableThinking = null);
 
 public sealed record AiSmtpSettingsUpdate(
     string? LlmEndpoint,
@@ -33,7 +40,14 @@ public sealed record AiSmtpSettingsUpdate(
     string? SmtpPassword,
     string? SmtpSender,
     string? SmtpRecipient,
-    IReadOnlySet<string> ProvidedFields);
+    IReadOnlySet<string> ProvidedFields,
+    bool? LlmEnableThinking = null,
+    bool? LlmRegionalWeatherBriefEnableThinking = null,
+    bool? LlmGlobalBriefEnableThinking = null,
+    bool? LlmUnifiedBriefEnableThinking = null,
+    bool? LlmInternalBriefEnableThinking = null,
+    bool? LlmResourceBriefEnableThinking = null,
+    bool? LlmInfrastructureStabilityBriefEnableThinking = null);
 
 public sealed class AiSmtpSettingsCommands(IAiSmtpSettingsStore settings, IEmailSender emailSender)
 {
@@ -49,15 +63,26 @@ public sealed class AiSmtpSettingsCommands(IAiSmtpSettingsStore settings, IEmail
         ["smtp_recipient"] = 2000,
     };
 
-    private static readonly HashSet<string> BooleanFields =
+    private static readonly HashSet<string> RequiredBooleanFields =
     ["is_active", "smtp_enabled"];
+
+    private static readonly HashSet<string> NullableBooleanFields =
+    [
+        "llm_enable_thinking",
+        "llm_regional_weather_brief_enable_thinking",
+        "llm_global_brief_enable_thinking",
+        "llm_unified_brief_enable_thinking",
+        "llm_internal_brief_enable_thinking",
+        "llm_resource_brief_enable_thinking",
+        "llm_infrastructure_stability_brief_enable_thinking",
+    ];
 
     public Task<AiSmtpSettings?> GetAsync(CancellationToken cancellationToken) =>
         settings.GetAsync(cancellationToken);
 
     public async Task SaveAsync(AiSmtpSettingsUpdate update, CancellationToken cancellationToken)
     {
-        var allowed = TextLimits.Keys.Concat(BooleanFields)
+        var allowed = TextLimits.Keys.Concat(RequiredBooleanFields).Concat(NullableBooleanFields)
             .Concat(["llm_context_window", "smtp_port", "llm_provider"])
             .ToHashSet(StringComparer.Ordinal);
         if (update.ProvidedFields.Count == 0)
@@ -99,7 +124,7 @@ public sealed class AiSmtpSettingsCommands(IAiSmtpSettingsStore settings, IEmail
         {
             throw new ArgumentException("llm_context_window must be between 4096 and 1000000.");
         }
-        foreach (var field in BooleanFields)
+        foreach (var field in RequiredBooleanFields)
         {
             if (update.ProvidedFields.Contains(field) && GetBoolean(update, field) is null)
             {
@@ -128,6 +153,13 @@ public sealed class AiSmtpSettingsCommands(IAiSmtpSettingsStore settings, IEmail
     {
         "is_active" => update.IsActive,
         "smtp_enabled" => update.SmtpEnabled,
+        "llm_enable_thinking" => update.LlmEnableThinking,
+        "llm_regional_weather_brief_enable_thinking" => update.LlmRegionalWeatherBriefEnableThinking,
+        "llm_global_brief_enable_thinking" => update.LlmGlobalBriefEnableThinking,
+        "llm_unified_brief_enable_thinking" => update.LlmUnifiedBriefEnableThinking,
+        "llm_internal_brief_enable_thinking" => update.LlmInternalBriefEnableThinking,
+        "llm_resource_brief_enable_thinking" => update.LlmResourceBriefEnableThinking,
+        "llm_infrastructure_stability_brief_enable_thinking" => update.LlmInfrastructureStabilityBriefEnableThinking,
         _ => null,
     };
 

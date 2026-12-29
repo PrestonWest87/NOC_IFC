@@ -8,4 +8,4 @@ Tests connectivity and model configuration for a selected LLM provider without c
 
 ## Contract
 
-`LlmProviderSettings` contains provider, endpoint, API key, and model name; callers keep the key write-only. `TestAsync` returns a user-safe success/message result and receives cancellation. Private-endpoint policy and provider-specific request construction are implementation responsibilities.
+`LlmProviderSettings` contains provider, endpoint, API key, model name, and an optional vLLM thinking-mode override; saved AI settings pass the override to every workflow, while the connection-test API can use the current form value. The setting is fingerprinted for completion caching. Callers keep the key write-only. `TestAsync` returns a user-safe success/message result and receives cancellation. Private-endpoint policy and provider-specific request construction are implementation responsibilities.

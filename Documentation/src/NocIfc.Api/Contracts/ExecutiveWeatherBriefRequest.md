@@ -4,4 +4,4 @@
 
 ## Request contract
 
-`ExecutiveWeatherBriefRequest` accepts `analytics` as raw optional `JsonElement` and integer `p1_at_risk`. The controller passes both to `ExecutiveWeatherBriefCommands`; this type performs no shape/range validation. The feature command parses/normalizes the analytics payload and bounds it before building the prompt. The route requires Regional Grid Executive Dash tab plus Generate Reports action.
+`ExecutiveWeatherBriefRequest` accepts raw optional `analytics`, integer `p1_at_risk`, and an optional selected-day `forecast_date`/`forecast_data` pair. This DTO does not validate shapes or ranges; `ExecutiveWeatherBriefCommands` validates analytics and delegates the date/metric pair to `ForecastDayReportData`. The Executive UI sends current exposure metrics scoped to the active site-type filters together with the selected forecast date and type-scoped metrics. The route requires Regional Grid Executive Dash tab plus Generate Reports action.

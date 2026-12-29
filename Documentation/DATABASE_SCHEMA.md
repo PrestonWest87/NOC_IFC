@@ -2,9 +2,9 @@
 
 > **Schema authority:** EF Core migrations under `src/NocIfc.Infrastructure/Persistence/EntityFramework/Migrations/`, applied by the `migrate` service; baseline `Baseline_Alembic_20261125_0025` reproduces the retired Alembic head `20261125_0025`
 > **Active runtime:** C# API/Worker/Webhook over SQLite through raw-SQL stores in `NocIfc.Infrastructure.Persistence.Sqlite` and the EF Core model `NocIfcDbContext`
-> **Last aligned with dev after moving Fiber Incident lead contacts onto incident groups:** 2026-12-18
+> **Last aligned with dev after adding the LLM completion cache:** 2026-12-28
 
-The table inventory and column names reflect the shared SQLite schema used by the C# runtime, including RBAC role-assignment and Fiber Incident state. EF migrations define the persisted schema. The EF entity model mirrors it, and the raw-SQL stores issue explicit SQL against the same tables.
+The table inventory and column names reflect the shared SQLite schema used by the C# runtime, including RBAC role-assignment and Fiber Incident state. EF migrations define the persisted schema. The EF entity model mirrors application tables; infrastructure-only tables such as `llm_completion_cache` are migration-owned and accessed through bounded raw-SQL adapters.
 
 ---
 
@@ -354,6 +354,13 @@ A user's effective access is the union across their `user_roles`. Written by [`S
 | `alerted_wildfire_ids` | Text | YES | `"[]"` | — |
 | `wildfire_proximity_state` | Text | YES | `"{}"` | — |
 | `llm_context_window` | Integer | YES | `128000` | — |
+| `llm_enable_thinking` | Boolean | YES | NULL | vLLM reasoning/thinking override; NULL leaves the provider default |
+| `llm_regional_weather_brief_enable_thinking` | Boolean | YES | NULL | Regional Grid executive, selected-day, and hazard briefs; NULL inherits `llm_enable_thinking` |
+| `llm_global_brief_enable_thinking` | Boolean | YES | NULL | Global Brief; NULL inherits `llm_enable_thinking` |
+| `llm_unified_brief_enable_thinking` | Boolean | YES | NULL | Unified Brief; NULL inherits `llm_enable_thinking` |
+| `llm_internal_brief_enable_thinking` | Boolean | YES | NULL | Internal Risk Brief; NULL inherits `llm_enable_thinking` |
+| `llm_resource_brief_enable_thinking` | Boolean | YES | NULL | Resource Readiness Brief; NULL inherits `llm_enable_thinking` |
+| `llm_infrastructure_stability_brief_enable_thinking` | Boolean | YES | NULL | Infrastructure Stability Brief; NULL inherits `llm_enable_thinking` |
 | `public_app_url` | String | YES | `"http://localhost:8503"` | — |
 | `risk_alert_recipients` | Text | YES | NULL | — | Database override; NULL uses `RISK_ALERT_RECIPIENTS` environment fallback |
 | `remedyforce_ticket_email` | Text | YES | NULL | — | Database override; NULL uses `REMEDYFORCE_TICKET_EMAIL` |
@@ -385,8 +392,9 @@ A user's effective access is the union across their `user_roles`. Written by [`S
 | `fiber_network_database_config_json` | Text | YES | NULL | — | SQL Server hostname/IP/instance/optional catalog and SQL username; never includes the password |
 | `fiber_network_database_password` | Text | YES | NULL | — | Write-only SQL password for the configured read-only login; stored like existing API keys (not field-encrypted), never returned or logged |
 | `fiber_network_database_tables_json` | Text | YES | NULL | — | Point/cable schema/table names, mapped ICM columns, geometry/topology roles, and optional selected fields |
-| `updated_at_utc` | DateTime | YES | NULL | — | Last Fiber Network Database or legacy GIS settings update time |
-| `updated_by` | String | YES | NULL | — | Username that last changed Fiber Network Database or legacy GIS settings |
+| `updated_at_utc` | DateTime | YES | NULL | — | Last Fiber Network Database, legacy GIS, or application-branding settings update time |
+| `updated_by` | String | YES | NULL | — | Username that last changed Fiber Network Database, legacy GIS, or application-branding settings |
+| `branding_settings_json` | Text | YES | NULL | — | JSON for organization/application branding, curated icons/labels/colors, dark-/light-background logos, favicon, and PDF cover/footer; each optional PNG/JPEG/WebP/SVG data URL is limited to 512 KiB decoded bytes |
 
 > **Application convention:** Bootstrap inserts one `SystemConfig` row when the table is empty and application code normally reads the first row. The schema does not enforce singleton cardinality.
 
@@ -574,6 +582,35 @@ The Global Dashboards Operational trendlines. The `dashboard_metric_history` Wor
 | `cve_count` | Integer | NO | `0` | — | Highest count of KEVs with an open remediation due date |
 | `hazard_count` | Integer | NO | `0` | — | Highest active regional hazard count (updated in the prior 24 hours) |
 | `cloud_count` | Integer | NO | `0` | — | Highest unresolved cloud outage count (updated in the prior 24 hours) |
+
+### 2.16b `infrastructure_stability` — SolarWinds Stability Imports
+
+Hourly availability imported from the SolarWinds "Stability over last 24 Hours" report on the Global Dashboards Infrastructure tab. Each import upserts on (`metric`, `sampled_at`), so overlapping reports do not duplicate hours. Rows are kept indefinitely (about 35,000 a year); the tab reads the last 30 days.
+
+| Column | Type | Nullable | Default | Index | Constraints |
+|---|---|---|---|---|---|
+| `id` | Integer | NO | autoincrement | PK | PRIMARY KEY |
+| `metric` | VARCHAR(32) | NO | — | YES (unique with `sampled_at`) | `swf`, `gt`, `datacenter`, or `backbone` |
+| `sampled_at` | DateTime | NO | — | YES (unique with `metric`) | UTC start of the report row's hour (the report's Central wall time converted) |
+| `availability` | Float | NO | — | — | Percentage, 0–100 |
+| `response_time_ms` | Float | YES | — | — | Average response time (ms); null when the report table has no such column |
+| `packet_loss` | Float | YES | — | — | Packet loss percentage; null when absent |
+| `percent_down` | Float | YES | — | — | Percent of the hour down; null when absent |
+
+### 2.16c `infrastructure_change_requests` — Helix Change Calendar
+
+The change requests from the last Helix change calendar imported on the Global Dashboards Infrastructure tab. Each import replaces the whole table in one transaction, so no history is kept.
+
+| Column | Type | Nullable | Default | Index | Constraints |
+|---|---|---|---|---|---|
+| `id` | Integer | NO | autoincrement | PK | PRIMARY KEY; file order |
+| `display_id` | VARCHAR(15) | NO | — | YES (unique) | `CRQ` followed by 12 digits |
+| `summary` | Text | NO | — | — | Change title, at most 1,000 characters |
+| `status` | VARCHAR(100) | NO | — | — | Helix ticket status (for example `Scheduled`) |
+| `risk_level` | Integer | NO | — | — | Helix risk level 1–5 (1–2 Low, 3 Medium, 4–5 High) |
+| `start_at` | DateTime | YES | — | — | Scheduled start, UTC (the export's Central wall time converted); null when the export has no Start date |
+| `end_at` | DateTime | YES | — | — | Scheduled end, UTC; null when the export has no End date |
+| `imported_at` | DateTime | NO | — | — | UTC time of the import; the same on every row |
 
 ### 2.17 `regional_hazards` — NWS Alert Lifecycle
 
@@ -1048,9 +1085,9 @@ Stores the latest poll outcome for Microsoft's public service-health feed. Last-
 | `last_http_status` | Integer | YES | NULL | Most recent HTTP status |
 | `last_error` | String(500) | YES | NULL | Sanitized fetch/parse error |
 
-### 2.46 `personnel` — Field Technicians (10 columns)
+### 2.46 `personnel` — Field Technicians (11 columns)
 
-Resource Management technician records. Techs are not user accounts: there is no login and no link to `users`. Written by [`SqliteResourceStore`](src/NocIfc.Infrastructure/Persistence/Sqlite/SqliteResourceStore.md); every create/update/delete also writes an `account_audit_events` row (`resource_personnel_*`) with before/after values.
+Resource Management technician records. Techs are not user accounts: there is no login and no link to `users`. `off_duty_until` stores the optional scheduled return instant in UTC; a Worker job returns a due OFF_DUTY tech to AVAILABLE and writes a system `resource_personnel_off_duty_expired` audit event. Written by [`SqliteResourceStore`](src/NocIfc.Infrastructure/Persistence/Sqlite/SqliteResourceStore.md); every create/update/delete also writes an `account_audit_events` row (`resource_personnel_*`) with before/after values.
 
 | Column | Type | Nullable | Default | Index / constraint |
 |---|---|---|---|---|
@@ -1059,8 +1096,9 @@ Resource Management technician records. Techs are not user accounts: there is no
 | `email` | String(254) | YES | NULL | Single email address; the app requires email or phone |
 | `phone` | String(64) | YES | NULL | Phone number with optional extension |
 | `status` | String(16) | NO | — | CHECK: `AVAILABLE`, `EN_ROUTE`, `COMMITTED`, `OFF_DUTY` |
-| `site_kind` | String(16) | NO | `CAMPUS` (app) | CHECK: `CAMPUS` or `SITE` — the tech's associated location, independent of status |
-| `site_id` | Integer | YES | NULL | Index; FK to `monitored_locations.id` `ON DELETE RESTRICT`; CHECK: set exactly when `site_kind = 'SITE'` |
+| `site_kind` | String(16) | NO | `CAMPUS` (app) | CHECK: `CAMPUS`, `SITE`, or `REMOTE` — the tech's associated location, independent of status |
+| `site_id` | Integer | YES | NULL | Index; FK to `monitored_locations.id` `ON DELETE RESTRICT`; CHECK: set exactly when `site_kind = 'SITE'`; null for `CAMPUS`/`REMOTE` |
+| `off_duty_until` | DateTime | YES | NULL | Scheduled OFF_DUTY end; stored as a UTC instant, null for indefinite/non-OFF_DUTY |
 | `created_at` | DateTime | NO | `utcnow` (app) | — |
 | `updated_at` | DateTime | NO | `utcnow` (app, also on update) | — |
 | `updated_by` | String | YES | NULL | Username of the administrator who made the last change |
@@ -1343,6 +1381,20 @@ Incident-owned counted group with company/type label snapshots, an incident-spec
 
 An incident has at most one group per crew type. The primary lead name may be blank; contact validation requires a phone number or single email. The `lead_names_json` roster is retained independently. Released is terminal, does not require work completion, and stops the group count from being included in deployed or incomplete metrics.
 
+### 2.65 `llm_completion_cache` — Short-Lived Complete LLM Responses
+
+Stores only successful, non-empty, complete model responses for identical provider/request fingerprints. The cache is disposable: reads ignore expired rows, writes prune expired rows, and the newest 512 entries are retained. The fingerprint binds request messages and generation settings without storing prompt text or raw API keys. Completion content itself is stored as ordinary SQLite text; protect the database file and backups accordingly.
+
+| Column | Type | Nullable | Default | Index / constraint |
+|---|---|---|---|---|
+| `fingerprint` | String(64) | NO | — | Primary key; lowercase SHA-256 request fingerprint |
+| `provider` | String(64) | NO | — | Provider identifier |
+| `model` | String(256) | NO | — | Model name |
+| `completion_text` | Text | NO | — | Successful complete response (up to 1,000,000 characters) |
+| `finish_reason` | String | YES | NULL | Provider finish reason |
+| `created_at_utc` | DateTime text | NO | — | Creation instant using the shared SQLite timestamp format |
+| `expires_at_utc` | DateTime text | NO | — | Six-hour expiry; indexed |
+
 ---
 
 ## 3. Schema Evolution Strategy
@@ -1485,6 +1537,8 @@ Entries may group independent indexes for brevity; a grouped row does not imply 
 | `daily_briefings` | `report_date` | UNIQUE | One-per-day |
 | `daily_threat_scores` | `record_date` | UNIQUE | One-per-day |
 | `dashboard_metric_history` | `recorded_hour` | UNIQUE | One-per-hour |
+| `infrastructure_stability` | `metric`, `sampled_at` | UNIQUE | One sample per metric and hour |
+| `infrastructure_change_requests` | `display_id` | UNIQUE | One row per change request |
 | `feed_sources` | `url` | UNIQUE | Dedup on ingest |
 | `keywords` | `word` | UNIQUE | Keyword lookup |
 | `saved_reports` | `title` | B-tree | Title search |
@@ -1501,6 +1555,7 @@ Entries may group independent indexes for brevity; a grouped row does not imply 
 | `equipment` | `site_id` | B-tree | Site reference guard / join |
 | `equipment` | `tech_id` | B-tree | Tech reference guard / join |
 | `personnel` | `site_id` | B-tree | Site reference guard / join |
+| `llm_completion_cache` | `expires_at_utc` | B-tree | Expired-entry pruning |
 
 ### SQLite WAL and connection settings
 

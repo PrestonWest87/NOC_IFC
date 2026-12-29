@@ -1,6 +1,6 @@
 # Module: `web/src/utils/routeConfig.ts`
 
-Defines the protected pages: route, backend page-permission key, navigation icon, navigation group, and lazy module loader.
+Defines the protected pages: route, backend page-permission key, stable branding module/group keys, fallback navigation icon, and lazy module loader. Branding values can relabel/re-icon the shell without changing permission IDs or route identity.
 
 ## `NAV_GROUPS` / `PAGE_ROUTES`
 
@@ -22,6 +22,8 @@ Defines the protected pages: route, backend page-permission key, navigation icon
 | | `/admin` | `Settings & Admin` (label **Administration**; shown only when `canOpenAdmin`) | `Settings` |
 
 A route may set `label` (navigation and header text, when it differs from the permission key) and `visible(user)` (an extra navigation condition beyond the page grant).
+
+`homePath(user)` selects the first page with a grant that also passes its optional visibility check; if none is available, it returns `/account`. The top-left favicon home link uses this helper.
 
 ## `ACCOUNT_PATH` / `ROUTE_TITLES`
 

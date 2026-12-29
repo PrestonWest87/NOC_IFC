@@ -153,6 +153,9 @@ public sealed class ShiftLogbookCommandsTests
         Assert.Equal("final operational handoff", result.Summary);
         Assert.Equal(4, llm.Calls.Count);
         Assert.All(llm.Calls, call => Assert.Equal(TimeSpan.FromMinutes(5), call.Timeout));
+        Assert.Contains("BEGIN_UNTRUSTED_SHIFT_LOG", llm.Calls[0].UserPrompt, StringComparison.Ordinal);
+        Assert.Contains("BEGIN_UNTRUSTED_MAP_OUTPUT", llm.Calls[2].UserPrompt, StringComparison.Ordinal);
+        Assert.Contains("BEGIN_UNTRUSTED_SHIFT_LOG_DIGEST", llm.Calls[3].UserPrompt, StringComparison.Ordinal);
         Assert.Contains("Prepared by", llm.Calls[^1].SystemPrompt, StringComparison.Ordinal);
     }
 
@@ -297,12 +300,17 @@ public sealed class ShiftLogbookCommandsTests
             TimeSpan timeout,
             CancellationToken cancellationToken)
         {
-            Calls.Add(new LlmCall(messages[0].Content, temperature, maxTokens, timeout));
+            Calls.Add(new LlmCall(messages[0].Content, messages[1].Content, temperature, maxTokens, timeout));
             return Task.FromResult(_responses.Count > 0
                 ? _responses.Dequeue()
                 : new LlmChatCompletionResult(false, null, "No test completion configured."));
         }
     }
 
-    private sealed record LlmCall(string SystemPrompt, double Temperature, int MaxTokens, TimeSpan Timeout);
+    private sealed record LlmCall(
+        string SystemPrompt,
+        string UserPrompt,
+        double Temperature,
+        int MaxTokens,
+        TimeSpan Timeout);
 }

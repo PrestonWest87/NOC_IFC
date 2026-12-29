@@ -73,6 +73,22 @@ public sealed class ReadinessBriefCommandsTests : IDisposable
     }
 
     [Fact]
+    public void ReadinessFactsLabelRemoteTechsAndEquipmentWithoutTreatingThemAsAtHomeBase()
+    {
+        var now = DateTime.UtcNow;
+        var tech = new PersonnelEntry(1, "Remote Pat", "pat@example.com", null, "AVAILABLE", "REMOTE", null, null, now, now, null);
+        var item = new EquipmentEntry(1, "Remote generator", "MOBILE_GENERATOR", "FAILED", "Needs attention",
+            "TECH", null, null, tech.Id, tech.Name, "REMOTE", null, null, null, false, now, now, null);
+
+        var readiness = ResourceReadiness.Build([item], [tech], [], new HomeBase(null, null), []);
+
+        Assert.Equal((int?)100, readiness.Personnel.Percent);
+        Assert.Contains("- Remote Pat [AVAILABLE] at Remote", readiness.Facts);
+        Assert.Contains("[FAILED] at with Remote Pat (Remote): Needs attention", readiness.Facts);
+        Assert.DoesNotContain("- Remote Pat [AVAILABLE] at LR Campus", readiness.Facts);
+    }
+
+    [Fact]
     public void SiteShowsTheWorseOfTheOperatorsAndItsEquipmentsStatus()
     {
         var now = DateTime.UtcNow;
@@ -112,13 +128,20 @@ public sealed class ReadinessBriefCommandsTests : IDisposable
         var resources = new ResourceCommands(store);
         var trailer = await resources.CreateEquipmentCategoryAsync("Fuel trailer", admin, CancellationToken.None);
         await resources.CreateEquipmentAsync(new EquipmentInput("Trailer 1", trailer.Key, "READY", "Full", "CAMPUS", null, null, null), admin, CancellationToken.None);
-        var llm = new StubLlm(new LlmChatCompletionResult(true, "## Readiness Summary (BLUF)\nAll good.", null), new LlmChatCompletionResult(false, null, "timeout"));
-        var commands = new ReadinessBriefCommands(store, new StubSettings(), llm);
+        var llm = new StubLlm(new LlmChatCompletionResult(true, "## Readiness Summary (BLUF)\nAll good🚨.", null), new LlmChatCompletionResult(false, null, "timeout"));
+        var aiSettings = new AiSmtpSettings(
+            "https://llm.example.test", "vllm", true, "test-model", true, 128_000,
+            false, null, null, null, null, null, false,
+            LlmEnableThinking: true,
+            LlmResourceBriefEnableThinking: false);
+        var commands = new ReadinessBriefCommands(store, new StubSettings(aiSettings), llm);
         var stages = new List<string>();
 
         var first = await commands.GenerateAsync(progress => stages.Add(progress.Stage), CancellationToken.None);
         Assert.True(first.Success);
         Assert.Equal("complete", stages[^1]);
+        Assert.False(llm.RequestSettings[0].EnableThinking);
+        Assert.Equal(LlmModelTokenLimits.BaselineMaxOutputTokens, llm.TokenBudgets[0]);
         Assert.Contains("Pine Bluff Fiber Hut [DOWN]", llm.Facts[0]);
         Assert.Contains("  Fuel trailer: 1 of 1 Ready", llm.Facts[0]);
         var saved = await commands.GetLatestAsync(CancellationToken.None);
@@ -129,12 +152,14 @@ public sealed class ReadinessBriefCommandsTests : IDisposable
         Assert.False(second.Success);
         Assert.Contains("timeout", second.Message);
         Assert.Equal(saved, await commands.GetLatestAsync(CancellationToken.None));
+
+        await store.SaveReadinessBriefAsync("Old🚨 report", DateTime.UtcNow, CancellationToken.None);
+        Assert.Equal("Old report", (await commands.GetLatestAsync(CancellationToken.None)).Content);
     }
 
-    private sealed class StubSettings : IAiSmtpSettingsStore
+    private sealed class StubSettings(AiSmtpSettings settings) : IAiSmtpSettingsStore
     {
-        public Task<AiSmtpSettings?> GetAsync(CancellationToken cancellationToken) => Task.FromResult<AiSmtpSettings?>(new(
-            "https://llm.example.test", "openai_compatible", true, "test-model", true, 128_000, false, null, null, null, null, null, false));
+        public Task<AiSmtpSettings?> GetAsync(CancellationToken cancellationToken) => Task.FromResult<AiSmtpSettings?>(settings);
         public Task<string> GetSavedLlmApiKeyForProviderAsync(string provider, CancellationToken cancellationToken) => Task.FromResult("key");
         public Task SaveAsync(AiSmtpSettingsUpdate update, CancellationToken cancellationToken) => Task.CompletedTask;
     }
@@ -142,10 +167,14 @@ public sealed class ReadinessBriefCommandsTests : IDisposable
     private sealed class StubLlm(params LlmChatCompletionResult[] results) : ILlmChatCompletionClient
     {
         public List<string> Facts { get; } = [];
+        public List<LlmProviderSettings> RequestSettings { get; } = [];
+        public List<int> TokenBudgets { get; } = [];
         public Task<LlmChatCompletionResult> CompleteAsync(LlmProviderSettings settings, IReadOnlyList<LlmChatMessage> messages, double temperature,
             int maxTokens, TimeSpan timeout, CancellationToken cancellationToken)
         {
             Facts.Add(messages[^1].Content);
+            RequestSettings.Add(settings);
+            TokenBudgets.Add(maxTokens);
             return Task.FromResult(results[Facts.Count - 1]);
         }
     }

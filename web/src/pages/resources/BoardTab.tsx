@@ -16,10 +16,10 @@ import { Field, Input, Select, Textarea } from "../../components/ui/Form";
 import type { Tone } from "../../components/ui/tones";
 import { getApiErrorMessage } from "../../utils/api";
 import { cx } from "../../utils/cx";
-import { formatInChicago } from "../../utils/timezone";
+import { chicagoDateTimeInputs, formatInChicago } from "../../utils/timezone";
 import { toast } from "../../utils/toast";
 import {
-  EQUIPMENT_STATUSES, PERSONNEL_STATUSES, SITE_STATUS, byUrgency, readinessTone, equipmentSiteId, equipmentStatus, personnelSiteId, personnelStatus,
+  EQUIPMENT_STATUSES, PERSONNEL_STATUSES, SITE_STATUS, byUrgency, formatOffDutyUntil, readinessTone, equipmentSiteId, equipmentStatus, personnelSiteId, personnelStatus,
   scoreLabel, statusAllowed, techContact, useAssign, useReadiness, useResourceRules, useSetSiteStatus,
   type Assignment, type Equipment, type Personnel, type ReadinessScore, type ResourceData, type ResourceRules, type ResourceSite, type SiteStatus,
 } from "./resources";
@@ -122,7 +122,10 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
         ];
         const status = personnelStatus(tech.status);
         return <AssignmentRow key={`t${tech.id}`} icon={HardHat} name={tech.name} title={techContact(tech)} status={status.label} tone={status.tone}
-          note={carrying.length ? `Carrying ${carrying.map(item => item.name).join(", ")}` : ""} actions={canAllocate ? actions : []} disabled={assign.isPending} />;
+          note={[
+            carrying.length ? `Carrying ${carrying.map(item => item.name).join(", ")}` : "",
+            tech.status === "OFF_DUTY" && tech.off_duty_until ? `Back ${formatOffDutyUntil(tech.off_duty_until)}` : "",
+          ].filter(Boolean).join(" · ")} actions={canAllocate ? actions : []} disabled={assign.isPending} />;
       }),
       ...items.map(item => {
         const actions: Action[] = [
@@ -171,7 +174,7 @@ export function BoardTab({ data, canAllocate }: { data: ResourceData; canAllocat
     const installed = equipment.filter(item => item.is_permanent && equipmentSiteId(item) === site.id);
     setHover({ x: info.x, y: info.y, lines: [
       site.name, SITE_STATUS[site.status].label, site.status_note ? `Comment: ${site.status_note}` : "",
-      here.techs.length ? `Techs: ${here.techs.map(tech => `${tech.name} (${personnelStatus(tech.status).label})`).join(", ")}` : "",
+      here.techs.length ? `Techs: ${here.techs.map(tech => `${tech.name} (${personnelStatus(tech.status).label}${tech.off_duty_until ? ` until ${formatOffDutyUntil(tech.off_duty_until)}` : ""})`).join(", ")}` : "",
       installed.length ? `Permanent installs: ${installed.map(item => `${item.name} (${equipmentStatus(item.status).label})`).join(", ")}` : "",
       here.items.length ? `Equipment: ${here.items.map(item => `${item.name} (${equipmentStatus(item.status).label})`).join(", ")}` : "",
       "Click to manage this site",
@@ -461,8 +464,17 @@ function RosterPanel({ data, canAllocate, assignEquipment, unassignEquipment, pe
       <RosterSection title="Techs" summary={`${available} available · ${onDuty} on duty`} empty="No techs recorded">
         {techs.map(tech => {
           const status = personnelStatus(tech.status);
-          return <RosterRow key={tech.id} icon={HardHat} name={tech.name} detail={tech.site_name} title={techContact(tech)} muted={tech.status === "OFF_DUTY"}
-            badge={canAllocate ? <TechStatusMenu tech={tech} /> : <Badge tone={status.tone}>{status.label}</Badge>} />;
+          const detail = [
+            tech.site_name,
+            tech.status === "OFF_DUTY" && tech.off_duty_until ? `Back ${formatOffDutyUntil(tech.off_duty_until)}` : "",
+          ].filter(Boolean).join(" · ");
+          return <RosterRow key={tech.id} icon={HardHat} name={tech.name} detail={detail} title={techContact(tech)} muted={tech.status === "OFF_DUTY"}
+            badge={canAllocate
+              ? <div className="flex shrink-0 items-center gap-1">
+                <TechLocationMenu tech={tech} sites={data.sites} home={data.home} />
+                <TechStatusMenu tech={tech} />
+              </div>
+              : <Badge tone={status.tone}>{status.label}</Badge>} />;
         })}
       </RosterSection>
       <RosterSection title="Ready equipment" summary={String(ready.length)} empty="No equipment ready">
@@ -564,39 +576,167 @@ function EquipmentAssignRow({ item, detail, canAssign, techs, pending, home, onA
   );
 }
 
+/** Changes the tech's location from the roster without changing status; equipment they carry follows them. */
+function TechLocationMenu({ tech, sites, home }: { tech: Personnel; sites: ResourceSite[]; home: string }) {
+  const assign = useAssign();
+  const locations = [
+    { siteKind: "CAMPUS", siteId: null as number | null, label: `Home base (${home})` },
+    { siteKind: "REMOTE", siteId: null as number | null, label: "Remote" },
+    ...[...sites].sort((a, b) => a.name.localeCompare(b.name)).map(site => ({
+      siteKind: "SITE",
+      siteId: site.id,
+      label: site.name,
+    })),
+  ];
+  const isCurrent = (location: typeof locations[number]) =>
+    tech.site_kind === location.siteKind && (location.siteKind !== "SITE" || tech.site_id === location.siteId);
+
+  return (
+    <Menu>
+      <MenuButton disabled={assign.isPending} title={`Change ${tech.name}'s location`}
+        aria-label={`${tech.name}: current location ${tech.site_name}. Change location`}
+        className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-line px-1.5 py-1 text-[10px] text-fg-secondary outline-offset-2 hover:bg-surface-raised disabled:cursor-wait disabled:opacity-60">
+        <MapPin className="size-3" aria-hidden />
+        <span>Move</span>
+        <ChevronDown className="size-3 text-fg-muted" aria-hidden />
+      </MenuButton>
+      <MenuItems anchor={{ to: "bottom end", gap: 4 }} transition
+        className="z-[1200] grid max-h-72 min-w-56 overflow-y-auto border border-line bg-card p-1 shadow-lg transition duration-100 ease-out focus:outline-none data-closed:opacity-0">
+        <p className="px-2.5 py-1.5 text-[10px] text-fg-muted">Set location · carried equipment follows</p>
+        {locations.map(location => {
+          const current = isCurrent(location);
+          return (
+            <MenuItem key={`${location.siteKind}:${location.siteId ?? ""}`}>
+              <button type="button" disabled={assign.isPending || current} aria-pressed={current}
+                onClick={() => assign.mutate(
+                  [{
+                    type: "personnel",
+                    id: tech.id,
+                    body: {
+                      status: tech.status,
+                      site_kind: location.siteKind,
+                      site_id: location.siteKind === "SITE" ? location.siteId : null,
+                    },
+                  }],
+                  {
+                    onSuccess: () => toast({ tone: "success", title: `${tech.name} moved to ${location.label}` }),
+                    onError: error => toast({ tone: "danger", title: "Location not saved", message: getApiErrorMessage(error, "The tech's location could not be changed.") }),
+                  },
+                )}
+                className="flex w-full items-center justify-between gap-3 rounded-sm px-2.5 py-1.5 text-left text-xs text-fg data-focus:bg-surface-raised disabled:cursor-default disabled:opacity-60">
+                <span className="truncate">{location.label}</span>
+                {current && <Check className="size-3.5 shrink-0 text-accent-cyan" aria-hidden />}
+              </button>
+            </MenuItem>
+          );
+        })}
+      </MenuItems>
+    </Menu>
+  );
+}
+
 /**
  * A tech's status badge that opens a status menu. Only the status changes; the tech stays where they are
  * (moving between sites and the home base, and carried equipment, stay with the site actions).
  */
 function TechStatusMenu({ tech }: { tech: Personnel }) {
   const assign = useAssign();
+  const [offDutyDialog, setOffDutyDialog] = useState(false);
+  const [offDutyDate, setOffDutyDate] = useState("");
+  const [offDutyTime, setOffDutyTime] = useState("");
+  const [offDutyError, setOffDutyError] = useState("");
   const current = personnelStatus(tech.status);
-  const setStatus = (status: string) => assign.mutate(
-    [{ type: "personnel", id: tech.id, body: { status, site_kind: tech.site_kind, site_id: tech.site_id } }],
+  const minimumCentral = chicagoDateTimeInputs(new Date(Date.now() + 60_000));
+  const setStatus = (status: string, offDutyUntil?: string | null) => assign.mutate(
+    [{
+      type: "personnel",
+      id: tech.id,
+      body: {
+        status,
+        site_kind: tech.site_kind,
+        site_id: tech.site_id,
+        ...(offDutyUntil !== undefined ? { off_duty_until: offDutyUntil } : {}),
+      },
+    }],
     {
-      onSuccess: () => toast({ tone: "success", title: `${tech.name} is ${personnelStatus(status).label.toLowerCase()}` }),
+      onSuccess: () => {
+        setOffDutyDialog(false);
+        toast({ tone: "success", title: `${tech.name} is ${personnelStatus(status).label.toLowerCase()}` });
+      },
       onError: error => toast({ tone: "danger", title: "Status not saved", message: getApiErrorMessage(error, "The tech's status could not be saved.") }),
     });
+  const chooseStatus = (status: string) => {
+    if (status === "OFF_DUTY") {
+      setOffDutyDate("");
+      setOffDutyTime("");
+      setOffDutyError("");
+      setOffDutyDialog(true);
+    } else {
+      setStatus(status);
+    }
+  };
+  const submitOffDuty = (event: FormEvent) => {
+    event.preventDefault();
+    const hasDate = Boolean(offDutyDate);
+    const hasTime = Boolean(offDutyTime);
+    if (hasDate !== hasTime) {
+      setOffDutyError("Choose both an end date and a return time.");
+      return;
+    }
+    if (hasDate && `${offDutyDate}T${offDutyTime}` < `${minimumCentral.date}T${minimumCentral.time}`) {
+      setOffDutyError("Choose a future America/Chicago time.");
+      return;
+    }
+    setOffDutyError("");
+    setStatus("OFF_DUTY", hasDate ? `${offDutyDate}T${offDutyTime}:00` : null);
+  };
   return (
-    <Menu>
-      <MenuButton disabled={assign.isPending} aria-label={`${tech.name}: ${current.label}. Change status`}
-        className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 rounded-sm outline-offset-2 disabled:cursor-wait disabled:opacity-60">
-        <Badge tone={current.tone}>{current.label}</Badge>
-        <ChevronDown className="size-3 text-fg-muted" aria-hidden />
-      </MenuButton>
-      <MenuItems anchor={{ to: "bottom end", gap: 4 }} transition
-        className="z-[1200] grid min-w-40 border border-line bg-card p-1 shadow-lg transition duration-100 ease-out focus:outline-none data-closed:opacity-0">
-        {TECH_ORDER.map(status => (
-          <MenuItem key={status}>
-            <button type="button" onClick={() => status !== tech.status && setStatus(status)}
-              className="flex items-center justify-between gap-3 rounded-sm px-2.5 py-1.5 text-left text-xs text-fg data-focus:bg-surface-raised">
-              <Badge tone={personnelStatus(status).tone}>{personnelStatus(status).label}</Badge>
-              {status === tech.status && <Check className="size-3.5 text-accent-cyan" aria-hidden />}
-            </button>
-          </MenuItem>
-        ))}
-      </MenuItems>
-    </Menu>
+    <>
+      <Menu>
+        <MenuButton disabled={assign.isPending} aria-label={`${tech.name}: ${current.label}. Change status`}
+          className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 rounded-sm outline-offset-2 disabled:cursor-wait disabled:opacity-60">
+          <Badge tone={current.tone}>{current.label}</Badge>
+          <ChevronDown className="size-3 text-fg-muted" aria-hidden />
+        </MenuButton>
+        <MenuItems anchor={{ to: "bottom end", gap: 4 }} transition
+          className="z-[1200] grid min-w-40 border border-line bg-card p-1 shadow-lg transition duration-100 ease-out focus:outline-none data-closed:opacity-0">
+          {TECH_ORDER.map(status => (
+            <MenuItem key={status}>
+              <button type="button" onClick={() => status !== tech.status && chooseStatus(status)}
+                className="flex items-center justify-between gap-3 rounded-sm px-2.5 py-1.5 text-left text-xs text-fg data-focus:bg-surface-raised">
+                <Badge tone={personnelStatus(status).tone}>{personnelStatus(status).label}</Badge>
+                {status === tech.status && <Check className="size-3.5 text-accent-cyan" aria-hidden />}
+              </button>
+            </MenuItem>
+          ))}
+        </MenuItems>
+      </Menu>
+      {offDutyDialog && (
+        <Dialog open onClose={() => setOffDutyDialog(false)} title={`Set ${tech.name} off duty`} size="sm">
+          <form onSubmit={submitOffDuty} className="grid gap-4">
+            <p className="text-xs text-fg-secondary">
+              Choose a scheduled return time in America/Chicago. Leave both fields blank for an indefinite OFF_DUTY status.
+              Scheduled returns are processed within one minute.
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Off-duty end date">
+                <Input type="date" min={minimumCentral.date} value={offDutyDate} onChange={event => setOffDutyDate(event.target.value)} />
+              </Field>
+              <Field label="Return time (America/Chicago)">
+                <Input type="time" step={60}
+                  min={offDutyDate === minimumCentral.date ? minimumCentral.time : undefined}
+                  value={offDutyTime} onChange={event => setOffDutyTime(event.target.value)} />
+              </Field>
+            </div>
+            {offDutyError && <Notice tone="danger">{offDutyError}</Notice>}
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="secondary" onClick={() => setOffDutyDialog(false)}>Cancel</Button>
+              <Button type="submit" disabled={assign.isPending}>Set off duty</Button>
+            </div>
+          </form>
+        </Dialog>
+      )}
+    </>
   );
 }
 

@@ -16,6 +16,8 @@ public partial class Personnel
 
     public int? SiteId { get; set; }
 
+    public DateTime? OffDutyUntilUtc { get; set; }
+
     public DateTime CreatedAt { get; set; }
 
     public DateTime UpdatedAt { get; set; }

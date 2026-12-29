@@ -77,6 +77,20 @@ export function chicagoDateString(d?: string | Date): string {
   return `${get("year")}-${get("month")}-${get("day")}`;
 }
 
+/** Return America/Chicago wall-clock fields suitable for date/time inputs. */
+export function chicagoDateTimeInputs(d: Date): { date: string; time: string } {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: CHICAGO,
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(d);
+  const get = (type: string) => parts.find(part => part.type === type)?.value ?? "00";
+  return {
+    date: `${get("year")}-${get("month")}-${get("day")}`,
+    time: `${get("hour")}:${get("minute")}`,
+  };
+}
+
 /** Construct a `Date` from the current America/Chicago wall-clock components. */
 export function chicagoNow(): Date {
   const parts = new Intl.DateTimeFormat("en-US", {

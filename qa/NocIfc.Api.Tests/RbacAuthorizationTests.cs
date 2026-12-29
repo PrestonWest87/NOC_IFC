@@ -111,6 +111,22 @@ public sealed class RbacAuthorizationTests
     }
 
     [Fact]
+    public async Task RegionalOutlookRequiresEitherExecutiveOrHazardTab()
+    {
+        var route = Routes().Single(route =>
+            route.Method.DeclaringType?.FullName == "NocIfc.Api.Controllers.Regional.RegionalController"
+            && route.Method.Name == "GetOutlook");
+        var executive = User(["page.regional-grid", "tab.regional-grid.executive"]);
+        var hazard = User(["page.regional-grid", "tab.regional-grid.hazard"]);
+        var geospatialOnly = User(["page.regional-grid", "tab.regional-grid.geospatial"]);
+
+        Assert.Null(await AuthorizeAsync(executive, route.Filters));
+        Assert.Null(await AuthorizeAsync(hazard, route.Filters));
+        Assert.Equal(StatusCodes.Status403Forbidden,
+            Assert.IsType<ObjectResult>(await AuthorizeAsync(geospatialOnly, route.Filters)).StatusCode);
+    }
+
+    [Fact]
     public async Task UserWithNoRolesIsDeniedEveryPermissionGuardedRoute()
     {
         var nobody = new AuthenticatedUser(6, "nobody", [], EffectiveAccess.None);
@@ -148,6 +164,34 @@ public sealed class RbacAuthorizationTests
     }
 
     [Fact]
+    public async Task SelectedForecastBriefRequiresExecutiveTabAndReportGeneration()
+    {
+        var route = Routes().Single(route =>
+            route.Method.DeclaringType == typeof(LlmController)
+            && route.Method.Name == nameof(LlmController.ForecastDayBrief));
+
+        Assert.Equal("tab.regional-grid.executive", Permission(await AuthorizeAsync(
+            User(["page.regional-grid", "reports.generate"]), route.Filters)));
+        Assert.Equal("reports.generate", Permission(await AuthorizeAsync(
+            User(["page.regional-grid", "tab.regional-grid.executive"]), route.Filters)));
+        Assert.Null(await AuthorizeAsync(
+            User(["page.regional-grid", "tab.regional-grid.executive", "reports.generate"]), route.Filters));
+    }
+
+    [Fact]
+    public async Task SelectedForecastSitrepUsesRegionalGridEmailPermission()
+    {
+        var route = Routes().Single(route =>
+            route.Method.DeclaringType == typeof(EmailController)
+            && route.Method.Name == nameof(EmailController.SendForecastSitrep));
+
+        Assert.Equal("email.send", Permission(await AuthorizeAsync(
+            User(["page.regional-grid"]), route.Filters)));
+        Assert.Null(await AuthorizeAsync(
+            User(["page.regional-grid", "email.send"]), route.Filters));
+    }
+
+    [Fact]
     public async Task DispatchDecisionIsTheSameOverHttpAndTheLiveBoardConnection()
     {
         var command = AiopsWebSocketHub.RequiredCommandAction("RCA_UPDATE")!;
@@ -172,6 +216,10 @@ public sealed class RbacAuthorizationTests
     // The library has its own permission; broadcasting does not save or delete.
     [InlineData(nameof(ReportingController.SaveReport), "page.reporting,tab.reporting.builder,reports.library.manage", "page.reporting,tab.reporting.builder,reports.library.manage", "page.reporting,tab.reporting.builder,reports.dispatch")]
     [InlineData(nameof(ReportingController.DeleteSavedReport), "page.reporting,tab.reporting.library,reports.library.manage", "page.reporting,tab.reporting.library,reports.library.manage", "page.reporting,tab.reporting.library,reports.dispatch")]
+    // Viewing infrastructure stability does not allow importing it.
+    [InlineData(nameof(DashboardController.GenerateInfrastructureBrief), "page.dashboards,tab.dashboards.infrastructure,reports.generate", "page.dashboards,tab.dashboards.infrastructure,reports.generate", "page.dashboards,tab.dashboards.infrastructure")]
+    [InlineData(nameof(DashboardController.ImportInfrastructureChanges), "page.dashboards,tab.dashboards.infrastructure,reports.infrastructure.import", "page.dashboards,tab.dashboards.infrastructure,reports.infrastructure.import", "page.dashboards,tab.dashboards.infrastructure")]
+    [InlineData(nameof(DashboardController.ImportInfrastructureStability), "page.dashboards,tab.dashboards.infrastructure,reports.infrastructure.import", "page.dashboards,tab.dashboards.infrastructure,reports.infrastructure.import", "page.dashboards,tab.dashboards.infrastructure")]
     // Asset reads follow the tab; imports keep the area permission.
     [InlineData(nameof(AssetInventoryController.ListHardware), "page.admin,tab.admin.assets", "page.admin,tab.admin.assets", "settings.assets.manage")]
     [InlineData(nameof(BackupRestoreController.GetBackups), "page.admin,tab.admin.backup,backup.manage", "page.admin,tab.admin.backup,backup.manage", "page.admin,backup.manage")]

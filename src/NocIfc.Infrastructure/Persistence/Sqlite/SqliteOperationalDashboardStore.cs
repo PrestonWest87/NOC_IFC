@@ -97,9 +97,10 @@ public sealed class SqliteOperationalDashboardStore(SqliteConnectionFactory conn
                    coverage_scope, coverage_precision
             FROM regional_hazards
             WHERE status = 'active'
+              AND updated_at <= $now
               AND (expires_at IS NULL OR expires_at > $now)
               AND (effective_at IS NULL OR effective_at <= $now)
-            ORDER BY updated_at DESC
+            ORDER BY updated_at DESC, id ASC
             LIMIT $limit
             """;
         command.Parameters.AddWithValue("$now", FormatDate(nowUtc));

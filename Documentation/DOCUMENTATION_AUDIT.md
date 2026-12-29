@@ -9,7 +9,7 @@
 - Active backend: .NET 10 Domain, Application, Infrastructure, API, Worker, Webhook, and Migrator projects; React/Vite/Nginx frontend.
 - Database: SQLite schema owned by EF Core migrations (baseline reproduces Alembic `20261125_0025`; Alembic databases are adopted). The one-shot `migrate` service applies migrations and seeds; the other hosts require the latest migration and never migrate.
 - API: the OpenAPI schema is generated from current MVC controllers; CIS/RBAC, crime-feed, and Fiber Incident Console routes are listed in [API](API.md).
-- Worker: 22 registry-managed jobs with handlers validated at startup.
+- Worker: 23 registry-managed jobs with handlers validated at startup.
 - Permissions: stable permission IDs and labels are sourced from `contracts/permission_catalog.json`; Fiber Incident grants remain explicit and are not seeded to analyst/custom roles.
 - Shared schema: full application table inventory is documented in [Database Schema](DATABASE_SCHEMA.md).
 - Python: none. The former `src/core/`, `src/models/`, `migrations/`, `tools/offline-python/`, and `alembic.ini` were removed.
@@ -46,7 +46,7 @@
 |---|---|
 | C# per-file coverage | RBAC, CIS/source-scoring, and Fiber Incident references are mapped; exact post-merge source/page totals were not recalculated. |
 | Frontend coverage | Route and component references include the new incident console and RBAC UI; exact post-merge totals were not recalculated. |
-| API/scheduler/schema inventory | [API](API.md), [Scheduler](SCHEDULER.md), and [Database Schema](DATABASE_SCHEMA.md) describe the merged routes, 22 jobs, and schema. |
+| API/scheduler/schema inventory | [API](API.md), [Scheduler](SCHEDULER.md), and [Database Schema](DATABASE_SCHEMA.md) describe the merged routes, 23 jobs, and schema. |
 | Local Markdown paths/headings | Passed: checked 577 tracked Markdown files; no missing local targets or heading anchors. |
 | Whitespace | Passed: `git diff --cached --check`. |
 | Runtime/build tests | Passed: 702 .NET tests (550 application, 152 API); frontend production build passed under Node 22. `npm run lint` still reports existing React lint errors outside the SQL database panel. |
@@ -70,3 +70,18 @@ Updated the operator/API/schema and per-file references for separate company/typ
 | Whitespace | `git diff --check` passed. |
 
 Browser-based and two-client quickstart scenarios were not run.
+
+## Follow-up — LLM Pipeline Modernization (2026-12-28)
+
+Added model-aware offline tokenization and input budgeting, deterministic intelligence preprocessing and batch planning, untrusted-evidence boundaries across LLM workflows, fail-closed structured KEV audit validation, and a bounded SQLite completion cache. Updated the cross-cutting guide, workflow/schema/migration/operations references, and per-file source pages.
+
+| Check | Result |
+|---|---|
+| .NET tests | 890 passed: 723 application and 167 API tests, including the fresh/upgrade migration and cache tests. |
+| NuGet restore | Succeeded without the earlier `NU1903` warning after the Fiber Gateway explicitly references the centrally pinned `Microsoft.Bcl.Cryptography` version. |
+| Markdown links | 1,202 local Documentation targets checked; all exist. |
+| Source references | All 43 changed C# source files have a matching per-file or migration-folder reference. |
+| Frontend | A clean Node 22 Dockerfile builder passed; Vite reported the existing >500 kB chunk warning. The clean install reported five high-severity npm audit findings, which were not investigated or changed here. The host `npm run build` cannot use the installed Node 18 runtime (`node:util.styleText` is unavailable there). |
+| Whitespace | `git diff --check` passed; added untracked files were also checked for trailing whitespace. |
+
+No live LLM providers or production databases were used. Browser-based workflows were not run.

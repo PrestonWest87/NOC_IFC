@@ -1,12 +1,13 @@
 using System.Globalization;
 using Microsoft.Data.Sqlite;
 using NocIfc.Domain.Threat;
+using NocIfc.Infrastructure.Integrations.Threat;
 
 namespace NocIfc.Infrastructure.Persistence.Sqlite;
 
 public sealed class SqliteCloudStatusSyncStore(SqliteConnectionFactory connections)
 {
-    public async Task<(int AddedCount, int ResolvedCount)> ReconcileAsync(
+    public async Task<(int AddedCount, int ResolvedCount, int OutOfScopeRowsRemovedCount, int DuplicatesRemovedCount)> ReconcileAsync(
         IReadOnlyList<CloudOutageEntry> incoming,
         Microsoft365FeedState microsoft365State,
         DateTime purgeBeforeUtc,
@@ -40,11 +41,12 @@ public sealed class SqliteCloudStatusSyncStore(SqliteConnectionFactory connectio
                     continue;
                 }
 
-                if (providerItems.Key == "Microsoft 365")
+                if (providerItems.Key == "Microsoft 365" ||
+                    (providerItems.Key == "AWS" && !string.IsNullOrEmpty(item.ExternalId)))
                 {
                     if (existing.UpdatedAt is null || item.UpdatedAt >= existing.UpdatedAt)
                     {
-                        await UpdateMicrosoft365Async(connection, transaction, existing.Id, item, cancellationToken);
+                        await UpdateByExternalIdAsync(connection, transaction, existing.Id, item, cancellationToken);
                         if (existing.IsResolved != true && item.IsResolved == true) resolved++;
                         var updated = ToExisting(existing.Id, item);
                         byKey[key] = updated;
@@ -56,7 +58,9 @@ public sealed class SqliteCloudStatusSyncStore(SqliteConnectionFactory connectio
                     // Rows stored before maintenance was classified, or whose notice now states its window.
                     await UpdateMaintenanceAsync(connection, transaction, existing.Id, item, cancellationToken);
                 }
-                if (providerItems.Key != "Microsoft 365" && item.IsResolved == true && existing.IsResolved != true)
+                if (providerItems.Key != "Microsoft 365" &&
+                    string.IsNullOrEmpty(item.ExternalId) &&
+                    item.IsResolved == true && existing.IsResolved != true)
                 {
                     await MarkResolvedAsync(connection, transaction, existing.Id, item.UpdatedAt ?? DateTime.UtcNow, cancellationToken);
                     resolved++;
@@ -66,6 +70,9 @@ public sealed class SqliteCloudStatusSyncStore(SqliteConnectionFactory connectio
                 }
             }
         }
+
+        var outOfScopeRowsRemoved = await RemoveOutOfScopeRowsAsync(connection, transaction, cancellationToken);
+        var duplicatesRemoved = await RemoveDuplicateRowsAsync(connection, transaction, cancellationToken);
 
         await using (var purge = connection.CreateCommand())
         {
@@ -80,7 +87,96 @@ public sealed class SqliteCloudStatusSyncStore(SqliteConnectionFactory connectio
             await purge.ExecuteNonQueryAsync(cancellationToken);
         }
         transaction.Commit();
-        return (added, resolved);
+        return (added, resolved, outOfScopeRowsRemoved, duplicatesRemoved);
+    }
+
+    private static async Task<int> RemoveOutOfScopeRowsAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        var ids = new List<int>();
+        await using (var command = connection.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText = """
+                SELECT id, service, title, description, link, external_id
+                FROM cloud_outages
+                """;
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                if (!CloudStatusRegionScope.HasUnitedStatesLocation(
+                        ReadString(reader, 1),
+                        ReadString(reader, 2),
+                        ReadString(reader, 3),
+                        ReadString(reader, 4),
+                        ReadString(reader, 5)))
+                {
+                    ids.Add(reader.GetInt32(0));
+                }
+            }
+        }
+
+        var removed = 0;
+        foreach (var batch in ids.Chunk(500))
+        {
+            await using var delete = connection.CreateCommand();
+            delete.Transaction = transaction;
+            var parameters = batch.Select((_, index) => $"$id{index}").ToArray();
+            delete.CommandText = $"DELETE FROM cloud_outages WHERE id IN ({string.Join(", ", parameters)})";
+            for (var index = 0; index < batch.Length; index++)
+            {
+                delete.Parameters.AddWithValue(parameters[index], batch[index]);
+            }
+            removed += await delete.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        return removed;
+    }
+
+    private static async Task<int> RemoveDuplicateRowsAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            DELETE FROM cloud_outages
+            WHERE COALESCE(external_id, '') = ''
+              AND (
+                    EXISTS (
+                        SELECT 1
+                        FROM cloud_outages AS identified
+                        WHERE COALESCE(identified.external_id, '') <> ''
+                          AND identified.provider IS cloud_outages.provider
+                          AND identified.title IS cloud_outages.title
+                          AND identified.description IS cloud_outages.description
+                          AND identified.link IS cloud_outages.link
+                          AND identified.is_resolved IS cloud_outages.is_resolved
+                          AND identified.status_code IS cloud_outages.status_code
+                          AND identified.is_maintenance IS cloud_outages.is_maintenance
+                          AND identified.window_start IS cloud_outages.window_start
+                          AND identified.window_end IS cloud_outages.window_end
+                    )
+                    OR id IN (
+                        SELECT id
+                        FROM (
+                            SELECT id,
+                                   ROW_NUMBER() OVER (
+                                       PARTITION BY provider, title, description, link, is_resolved,
+                                                    status_code, is_maintenance, window_start, window_end
+                                       ORDER BY updated_at DESC, id DESC
+                                   ) AS duplicate_number
+                            FROM cloud_outages
+                            WHERE COALESCE(external_id, '') = ''
+                        )
+                        WHERE duplicate_number > 1
+                    )
+              )
+            """;
+        return await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     private static async Task SaveMicrosoft365StateAsync(
@@ -209,7 +305,7 @@ public sealed class SqliteCloudStatusSyncStore(SqliteConnectionFactory connectio
         return ToExisting(id, item);
     }
 
-    private static async Task UpdateMicrosoft365Async(
+    private static async Task UpdateByExternalIdAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
         int id,
@@ -221,7 +317,8 @@ public sealed class SqliteCloudStatusSyncStore(SqliteConnectionFactory connectio
         command.CommandText = """
             UPDATE cloud_outages
             SET service = $service, title = $title, description = $description, link = $link,
-                is_resolved = $is_resolved, updated_at = $updated_at, status_code = $status_code
+                is_resolved = $is_resolved, updated_at = $updated_at, status_code = $status_code,
+                is_maintenance = $is_maintenance, window_start = $window_start, window_end = $window_end
             WHERE id = $id
             """;
         AddOutageParameters(command, item);

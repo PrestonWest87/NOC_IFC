@@ -39,11 +39,27 @@ public sealed class RegionalHazardSyncClient(
     };
     private static readonly Dictionary<string, string> StateCodeByFips =
         StateFipsByCode.ToDictionary(pair => pair.Value, pair => pair.Key, StringComparer.Ordinal);
+    // SPC categorical, per-hazard probability, and significant-event (hatched) GeoJSON products.
+    // Day 3 publishes combined severe probabilities; separate tornado/hail/wind probabilities are not issued.
     private static readonly (string Name, string Url)[] SpcFeeds =
     [
         ("spc_day1", "https://www.spc.noaa.gov/products/outlook/day1otlk_cat.nolyr.geojson"),
         ("spc_day2", "https://www.spc.noaa.gov/products/outlook/day2otlk_cat.nolyr.geojson"),
         ("spc_day3", "https://www.spc.noaa.gov/products/outlook/day3otlk_cat.nolyr.geojson"),
+        ("spc_day1_tornado", "https://www.spc.noaa.gov/products/outlook/day1otlk_torn.nolyr.geojson"),
+        ("spc_day1_hail", "https://www.spc.noaa.gov/products/outlook/day1otlk_hail.nolyr.geojson"),
+        ("spc_day1_wind", "https://www.spc.noaa.gov/products/outlook/day1otlk_wind.nolyr.geojson"),
+        ("spc_day1_tornado_hatch", "https://www.spc.noaa.gov/products/outlook/day1otlk_cigtorn.nolyr.geojson"),
+        ("spc_day1_hail_hatch", "https://www.spc.noaa.gov/products/outlook/day1otlk_cighail.nolyr.geojson"),
+        ("spc_day1_wind_hatch", "https://www.spc.noaa.gov/products/outlook/day1otlk_cigwind.nolyr.geojson"),
+        ("spc_day2_tornado", "https://www.spc.noaa.gov/products/outlook/day2otlk_torn.nolyr.geojson"),
+        ("spc_day2_hail", "https://www.spc.noaa.gov/products/outlook/day2otlk_hail.nolyr.geojson"),
+        ("spc_day2_wind", "https://www.spc.noaa.gov/products/outlook/day2otlk_wind.nolyr.geojson"),
+        ("spc_day2_tornado_hatch", "https://www.spc.noaa.gov/products/outlook/day2otlk_cigtorn.nolyr.geojson"),
+        ("spc_day2_hail_hatch", "https://www.spc.noaa.gov/products/outlook/day2otlk_cighail.nolyr.geojson"),
+        ("spc_day2_wind_hatch", "https://www.spc.noaa.gov/products/outlook/day2otlk_cigwind.nolyr.geojson"),
+        ("spc_day3_probability", "https://www.spc.noaa.gov/products/outlook/day3otlk_prob.nolyr.geojson"),
+        ("spc_day3_significant_hatch", "https://www.spc.noaa.gov/products/outlook/day3otlk_cigprob.nolyr.geojson"),
     ];
     private const string NwsActiveUrl = "https://api.weather.gov/alerts/active?area=AR,LA,TX,MS,MO,OK,TN";
 
@@ -657,8 +673,20 @@ public sealed class RegionalHazardSyncClient(
 
     private async Task<JsonObject> SyncSpcOutlooksAsync(CancellationToken cancellationToken)
     {
-        var results = await Task.WhenAll(SpcFeeds.Select(feed => FetchAndSaveFeedAsync(
-            feed.Name, new Uri(feed.Url), "Mozilla/5.0 (NOC_Fusion_Center)", null, null, cancellationToken)));
+        using var concurrency = new SemaphoreSlim(4);
+        var results = await Task.WhenAll(SpcFeeds.Select(async feed =>
+        {
+            await concurrency.WaitAsync(cancellationToken);
+            try
+            {
+                return await FetchAndSaveFeedAsync(
+                    feed.Name, new Uri(feed.Url), "Mozilla/5.0 (NOC_Fusion_Center)", null, null, cancellationToken);
+            }
+            finally
+            {
+                concurrency.Release();
+            }
+        }));
         var feeds = new JsonObject();
         foreach (var result in results)
         {

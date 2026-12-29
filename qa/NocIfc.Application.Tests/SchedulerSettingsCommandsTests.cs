@@ -13,10 +13,14 @@ public sealed class SchedulerSettingsCommandsTests
         var commands = new SchedulerSettingsCommands(store);
         var snapshot = await commands.GetAsync(CancellationToken.None);
 
-        Assert.Equal(22, snapshot.Jobs.Count);
+        Assert.Equal(23, snapshot.Jobs.Count);
         Assert.Equal(4, snapshot.Revision);
         Assert.Equal(3, snapshot.AppliedRevision);
         Assert.Equal(1, snapshot.Jobs.Single(job => job.Key == "tiered_alert_escalation").Schedule.EveryValue);
+        var offDutyExpiry = snapshot.Jobs.Single(job => job.Key == "resource_off_duty_expiry");
+        Assert.Equal(1, offDutyExpiry.Schedule.EveryValue);
+        Assert.False(offDutyExpiry.CanDisable);
+        Assert.True(offDutyExpiry.StartupRun);
 
         var result = await commands.SaveAsync(
             "rss_fetch",

@@ -7,6 +7,7 @@ using NocIfc.Application.Abstractions.Email;
 using NocIfc.Application.Abstractions.OperationalEmail;
 using NocIfc.Application.Abstractions.Settings;
 using NocIfc.Application.Features.Identity;
+using NocIfc.Application.Features.Reporting;
 using NocIfc.Application.Features.Settings;
 using NocIfc.Domain.OperationalEmail;
 using NocIfc.Domain.Settings;
@@ -244,7 +245,7 @@ public sealed class OperationalEmailSendCommands(
             needsFiberDirectories ? await directories.GetNetworkOrdersAsync(cancellationToken) : Array.Empty<NetworkOrderCircuitEntry>(),
             await emailStore.GetSignaturesAsync(false, cancellationToken),
             definition.LiveSource == "global_shift_analysis"
-                ? (await dashboard.GetBriefsAsync(cancellationToken))?.RollingSummary ?? ""
+                ? ReportTextSanitizer.StripEmoji((await dashboard.GetBriefsAsync(cancellationToken))?.RollingSummary)
                 : "");
 
         var signature = SelectSignature(input, context.Signatures);

@@ -307,7 +307,7 @@ On `dev`, canonical C# runtime documentation is in [`Documentation/`](Documentat
 | [Data Flows](Documentation/DATA_FLOWS.md) | C# ingestion, AIOps, reporting, email, regional, and restore paths |
 | [Trigger and Action Flows](Documentation/TRIGGER_ACTION_FLOWS.md) | Webhook, scheduler, HTTP, and WebSocket caller-to-effect paths |
 | [Services](Documentation/SERVICES.md) | Modular C# application features, ports, adapters, and composition roots |
-| [Scheduler](Documentation/SCHEDULER.md) | All 22 C# Worker jobs, timing, startup, reload, and restore behavior |
+| [Scheduler](Documentation/SCHEDULER.md) | All 23 C# Worker jobs, timing, startup, reload, and restore behavior |
 | [Escalation](Documentation/ESCALATION.md) | AIOps ticket/page policy and persistence boundaries |
 | [Webhook](Documentation/WEBHOOK.md) | C# SolarWinds signatures, bounds, queue, persistence, and readiness |
 | [Frontend](Documentation/FRONTEND.md) | React routes, state, permissions, WebSocket, and feature pages |
@@ -421,7 +421,7 @@ On `dev`, the active backend source is the C# modular monolith; the Python paths
 | `src/NocIfc.Migrator/Program.cs` | One-shot migrate/seed host and offline `restore` command (Compose `migrate` service) |
 | `src/NocIfc.Infrastructure/Integrations/` | LLM, email, Elastic, RSS/CISA/cloud/crime, regional weather and telemetry providers |
 | `src/NocIfc.Worker/SchedulerWorker.cs` | Persisted scheduler reload, startup groups, non-overlap, restore coordination |
-| `src/NocIfc.Worker/ScheduledJobExecutor.cs` | Mapping of 22 registry job keys to application operations |
+| `src/NocIfc.Worker/ScheduledJobExecutor.cs` | Mapping of 23 registry job keys to application operations |
 | `src/NocIfc.Webhook/Program.cs` | HMAC/body-bounded SolarWinds ingress and queue host |
 | `src/NocIfc.FiberGateway/FiberGatewayApp.cs` | Token-protected ArcGIS fiber SQL Server gateway; the API's `FiberGatewayClient` calls it |
 | `web/src/` | Retained React/Vite user interface |
@@ -482,7 +482,7 @@ On `dev`, the active backend source is the C# modular monolith; the Python paths
 
 ## Scheduler Jobs
 
-`dev` uses the C# registry documented in [`Documentation/SCHEDULER.md`](Documentation/SCHEDULER.md). It contains 22 jobs, and the registry/executor mapping is verified at Worker startup. The former Python scheduler is not present on this branch; do not use the historical `src/scheduler.py` list above to change C# timing.
+`dev` uses the C# registry documented in [`Documentation/SCHEDULER.md`](Documentation/SCHEDULER.md). It contains 23 jobs, and the registry/executor mapping is verified at Worker startup. The former Python scheduler is not present on this branch; do not use the historical `src/scheduler.py` list above to change C# timing.
 
 ## Critical Context
 

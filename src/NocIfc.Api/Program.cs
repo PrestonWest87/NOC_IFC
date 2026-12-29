@@ -35,6 +35,7 @@ using NocIfc.Application.Features.Resources;
 using NocIfc.Application.Features.AIOps;
 using NocIfc.Application.Features.Logbook;
 using NocIfc.Application.Features.OperationalEmail;
+using NocIfc.Application.Intelligence.Preprocessing;
 using NocIfc.Domain.BackupRestore;
 using NocIfc.Infrastructure.BackupRestore;
 using NocIfc.Infrastructure.Email;
@@ -103,6 +104,8 @@ builder.Services.AddSingleton(new LlmEndpointPolicy(
 var databaseUrl = builder.Configuration["DATABASE_URL"]
     ?? throw new InvalidOperationException("DATABASE_URL is required.");
 builder.Services.AddSingleton(new SqliteConnectionFactory(databaseUrl));
+builder.Services.AddSingleton<ILlmRequestAdmissionGate>(services =>
+    new SharedFileLlmRequestAdmissionGate(services.GetRequiredService<SqliteConnectionFactory>()));
 builder.Services.AddSingleton(new BackupEncryptionSettings(
     builder.Configuration["BACKUP_ENCRYPTION_KEYS"] ?? "",
     builder.Configuration["BACKUP_ENCRYPTION_ACTIVE_KEY_ID"] ?? "primary",
@@ -128,6 +131,8 @@ builder.Services.AddScoped<AccountRecoveryCommands>();
 builder.Services.AddScoped<RecoveryEmailCommands>();
 builder.Services.AddScoped<IApplicationSettingsStore, SqliteApplicationSettingsStore>();
 builder.Services.AddScoped<ApplicationSettingsCommands>();
+builder.Services.AddScoped<IApplicationBrandingStore, SqliteApplicationBrandingStore>();
+builder.Services.AddScoped<BrandingSettingsCommands>();
 builder.Services.AddScoped<IAssetInventoryStore, SqliteAssetInventoryStore>();
 builder.Services.AddScoped<AssetInventoryCommands>();
 builder.Services.AddScoped<IAiSmtpSettingsStore, SqliteAiSmtpSettingsStore>();
@@ -249,15 +254,22 @@ builder.Services.AddScoped<AiopsSitrepQueries>();
 builder.Services.AddScoped<IAiopsSitrepActionStore, SqliteAiopsSitrepActionStore>();
 builder.Services.AddScoped<AiopsSitrepActionCommands>();
 builder.Services.AddScoped<ISavedReportStore, SqliteSavedReportStore>();
+builder.Services.AddScoped<IInfrastructureStabilityStore, SqliteInfrastructureStabilityStore>();
+builder.Services.AddScoped<IChangeRequestStore, SqliteChangeRequestStore>();
+builder.Services.AddScoped<IInfrastructureContextStore, SqliteInfrastructureContextStore>();
 builder.Services.AddScoped<SavedReportCommands>();
 builder.Services.AddScoped<IDailyBriefingStore, SqliteDailyBriefingStore>();
 builder.Services.AddScoped<DailyBriefingQueries>();
 builder.Services.AddScoped<DailyFusionCommands>();
 builder.Services.AddScoped<ReportingBroadcastCommands>();
+builder.Services.AddScoped<InfrastructureStabilityCommands>();
+builder.Services.AddScoped<InfrastructureStabilityBriefCommands>();
+builder.Services.AddScoped<ChangeRequestCommands>();
 builder.Services.AddScoped<CustomReportCommands>();
 builder.Services.AddScoped<RegionalSitrepEmailCommands>();
 builder.Services.AddScoped<BriefBroadcastCommands>();
 builder.Services.AddScoped<ExecutiveWeatherBriefCommands>();
+builder.Services.AddSingleton<IIntelPreprocessor, IntelPreprocessor>();
 builder.Services.AddSingleton<CustomReportGenerationState>();
 builder.Services.AddSingleton(new NwsForecastConfiguration(
     builder.Configuration["nws_api_user_agent"] ?? "NOC-IFC/2.0 (https://test.weasts.net)",
@@ -285,12 +297,15 @@ builder.Services.AddSingleton(SmtpTlsOptions.Parse(builder.Configuration["SMTP_T
 builder.Services.AddScoped<SqliteEmailSender>();
 builder.Services.AddScoped<IEmailSender>(services => services.GetRequiredService<SqliteEmailSender>());
 builder.Services.AddScoped<IOperationalEmailSender>(services => services.GetRequiredService<SqliteEmailSender>());
+builder.Services.AddSingleton<ILlmTokenCounter>(TiktokenLlmTokenCounter.Shared);
+builder.Services.AddScoped<ILlmCompletionCache, SqliteLlmCompletionCache>();
 builder.Services.AddHttpClient<ProviderAwareLlmClient>(client => client.Timeout = TimeSpan.FromMinutes(5))
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<ILlmConnectionTester>(services =>
     services.GetRequiredService<ProviderAwareLlmClient>());
+builder.Services.AddScoped<CachedLlmChatCompletionClient>();
 builder.Services.AddScoped<ILlmChatCompletionClient>(services =>
-    services.GetRequiredService<ProviderAwareLlmClient>());
+    services.GetRequiredService<CachedLlmChatCompletionClient>());
 builder.Services.AddScoped<IRoleDirectory, SqliteRoleDirectory>();
 builder.Services.AddScoped<IRoleWriter, SqliteRoleDirectory>();
 builder.Services.AddScoped<RoleQueries>();

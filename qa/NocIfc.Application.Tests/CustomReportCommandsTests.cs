@@ -18,7 +18,7 @@ public sealed class CustomReportCommandsTests
         var articleStore = new StubArticleStore { Articles = [article] };
         var huntingStore = new StubHuntingStore();
         var settingsStore = new StubSettingsStore(ActiveSettings() with { LlmProvider = "ollama_native" });
-        var llm = new StubLlm("Evidence digest", "## Executive Assessment\nOperational risk is elevated.");
+        var llm = new StubLlm("Evidence digest", "## Executive Assessment\nOperational risk is elevated🚨.");
         var command = new CustomReportCommands(
             new ThreatArticleQueries(articleStore),
             new ThreatHuntingQueries(huntingStore),
@@ -32,7 +32,9 @@ public sealed class CustomReportCommandsTests
             CancellationToken.None);
 
         Assert.True(result.Success);
-        Assert.Contains("# 📋 NOC Custom Intel Report", result.Content);
+        Assert.Contains("# NOC Custom Intel Report", result.Content);
+        Assert.DoesNotContain("📋", result.Content);
+        Assert.DoesNotContain("🚨", result.Content);
         Assert.Contains("**Target:** APT29", result.Content);
         Assert.Contains("**Analyst:** Analyst One", result.Content);
         Assert.Matches(@"\*\*Date:\*\* .* (CST|CDT)", result.Content);
@@ -41,8 +43,11 @@ public sealed class CustomReportCommandsTests
         Assert.Equal("ollama_native", settingsStore.RequestedProvider);
         Assert.Equal(2, llm.Calls.Count);
         Assert.Contains("User objective: Assess operational significance.", llm.Calls[0].Messages[0].Content);
-        Assert.Contains("SOURCE: Test Source | TITLE: Source title 7", llm.Calls[0].Messages[1].Content);
-        Assert.Contains(new string('x', 2000) + "...", llm.Calls[0].Messages[1].Content);
+        Assert.Contains("BEGIN_UNTRUSTED_ARTICLE", llm.Calls[0].Messages[1].Content);
+        Assert.Contains("END_UNTRUSTED_ARTICLE", llm.Calls[0].Messages[1].Content);
+        Assert.Contains("Source identifiers: Test Source", llm.Calls[0].Messages[1].Content);
+        Assert.Contains("Source titles: Source title 7", llm.Calls[0].Messages[1].Content);
+        Assert.DoesNotContain(new string('x', 2001), llm.Calls[0].Messages[1].Content);
         Assert.Contains("Evidence digest", llm.Calls[1].Messages[1].Content);
         Assert.Equal(0.1, llm.Calls[0].Temperature);
         Assert.Equal(0.2, llm.Calls[1].Temperature);
@@ -117,6 +122,55 @@ public sealed class CustomReportCommandsTests
         Assert.Equal("Report generation failed or AI is disabled.", result.Message);
         Assert.Single(llm.Calls);
         Assert.Equal("error", progress[^1].Stage);
+    }
+
+    [Fact]
+    public async Task ReturnsNoDataBeforeResolvingModelLimitsOrRequestingCompletion()
+    {
+        var llm = new StubLlm();
+        var command = new CustomReportCommands(
+            new ThreatArticleQueries(new StubArticleStore()),
+            new ThreatHuntingQueries(new StubHuntingStore()),
+            new StubSettingsStore(ActiveSettings()),
+            llm);
+
+        var result = await command.GenerateAsync(
+            new CustomReportGenerationInput("ransomware", 7, [], "", "Unknown"),
+            _ => { },
+            CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Equal("No articles found for the given target.", result.Message);
+        Assert.Equal(0, llm.ModelLimitRequests);
+        Assert.Empty(llm.Calls);
+    }
+
+    [Fact]
+    public async Task RejectsAReportWhenALaterEvidenceBatchFails()
+    {
+        var llm = new StubLlm("first evidence digest", null);
+        var articleIds = Enumerable.Range(9, 65).ToArray();
+        var command = new CustomReportCommands(
+            new ThreatArticleQueries(new StubArticleStore
+            {
+                Articles = articleIds.Select(id => Article(id, $"Distinct evidence {id}")).ToArray(),
+            }),
+            new ThreatHuntingQueries(new StubHuntingStore()),
+            new StubSettingsStore(ActiveSettings()),
+            llm);
+        var progress = new List<CustomReportProgress>();
+
+        var result = await command.GenerateAsync(
+            new CustomReportGenerationInput("", 7, articleIds, "", "Unknown"),
+            progress.Add,
+            CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Null(result.Content);
+        Assert.Equal("Report generation failed or AI is disabled.", result.Message);
+        Assert.Equal(2, llm.Calls.Count);
+        Assert.Equal("error", progress[^1].Stage);
+        Assert.Contains("no complete report was produced", progress[^1].Message, StringComparison.OrdinalIgnoreCase);
     }
 
     private static ThreatArticle Article(int id, string content) => new(
@@ -194,6 +248,16 @@ public sealed class CustomReportCommandsTests
     private sealed class StubLlm(params string?[] responses) : ILlmChatCompletionClient
     {
         public List<(IReadOnlyList<LlmChatMessage> Messages, double Temperature, TimeSpan Timeout)> Calls { get; } = [];
+        public int ModelLimitRequests { get; private set; }
+
+        public Task<LlmModelTokenLimits> GetModelTokenLimitsAsync(
+            LlmProviderSettings settings,
+            CancellationToken cancellationToken)
+        {
+            ModelLimitRequests++;
+            return Task.FromResult(LlmModelTokenLimits.Baseline);
+        }
+
         public Task<LlmChatCompletionResult> CompleteAsync(
             LlmProviderSettings settings,
             IReadOnlyList<LlmChatMessage> messages,

@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Download, RotateCw } from "lucide-react";
+import { ChevronDown, Download, Plus, RotateCw } from "lucide-react";
 import { Button } from "../../components/ui/Button";
 import { Dialog } from "../../components/ui/Dialog";
 import { EmptyState } from "../../components/ui/Data";
+import { Field } from "../../components/ui/Form";
+import { SearchableMultiSelect } from "../../components/SearchableMultiSelect";
 import { getApiErrorMessage } from "../../utils/api";
 import api from "../../utils/api";
 import { formatInChicago } from "../../utils/timezone";
@@ -11,7 +13,7 @@ import { hasActionPermission } from "../../utils/permissions";
 import { useAuth } from "../../utils/AuthContext";
 import { IncidentManagementPanel } from "./IncidentManagementPanel";
 import { IncidentEmailPanel } from "./IncidentEmailPanel";
-import { fiberLength, formatAge, formatFiberLength, type FiberIncidentDetailResponse, type IncidentArtifact } from "./fiberIncidents";
+import { fiberLength, formatAge, formatFiberLength, type FiberIncidentDetailResponse, type IncidentArtifact, type NetworkOrderCircuit } from "./fiberIncidents";
 import { Badge } from "../../components/ui/Badge";
 import { Stat } from "../../components/ui/Data";
 
@@ -87,11 +89,8 @@ export function IncidentDetailDialog({ incidentId, onClose }: { incidentId: numb
               <AffectedSpans key={incident.id} incidentId={incident.id} sections={detail.data.sections} />
 
               <div className="grid gap-5 sm:grid-cols-2">
-                <section className="grid content-start gap-2">
-                  <h3 className="text-xs font-semibold text-fg">Circuits ({detail.data.circuits.length})</h3>
-                  {detail.data.circuits.length === 0 ? <p className="text-[11px] text-fg-muted">No circuits linked.</p>
-                    : detail.data.circuits.map(circuit => <p key={circuit.id} className="text-[11px] text-fg-secondary">{circuit.circuitNetworkOrderId} · {circuit.company} · {circuit.aLocation} → {circuit.zLocation}</p>)}
-                </section>
+                <IncidentCircuitsSection incidentId={incident.id} circuits={detail.data.circuits}
+                  canManage={canManage && incident.status === "ACTIVE"} />
                 <section className="grid content-start gap-2">
                   <h3 className="text-xs font-semibold text-fg">Staffing ({detail.data.crewGroups.reduce((total, group) => total + group.crewCount, 0)} crews)</h3>
                   {detail.data.crewGroups.length === 0 ? <p className="text-[11px] text-fg-muted">No staffing groups assigned.</p>
@@ -131,6 +130,86 @@ export function IncidentDetailDialog({ incidentId, onClose }: { incidentId: numb
             </div>
           ) : <p className="py-6 text-xs text-fg-muted">Incident not found.</p>}
     </Dialog>
+  );
+}
+
+type CircuitReference = Pick<NetworkOrderCircuit, "circuitNetworkOrderId" | "company" | "aLocation" | "zLocation">;
+
+const circuitIdentity = (circuit: CircuitReference) => JSON.stringify([
+  circuit.circuitNetworkOrderId.trim().toLowerCase(),
+  circuit.company.trim().toLowerCase(),
+  circuit.aLocation.trim().toLowerCase(),
+  circuit.zLocation.trim().toLowerCase(),
+]);
+
+function IncidentCircuitsSection({ incidentId, circuits, canManage }: {
+  incidentId: number;
+  circuits: FiberIncidentDetailResponse["circuits"];
+  canManage: boolean;
+}) {
+  const queryClient = useQueryClient();
+  const detailKey = ["fiber-incidents", "detail", incidentId] as const;
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const orders = useQuery({
+    queryKey: ["fiber-incidents", "network-orders"],
+    queryFn: () => api.get<NetworkOrderCircuit[]>("/fiber-incidents/reference-data/network-orders").then(response => response.data),
+    enabled: canManage,
+    staleTime: 60_000,
+  });
+  const linked = new Set(circuits.map(circuitIdentity));
+  const available = (orders.data ?? []).filter(order => !linked.has(circuitIdentity(order)));
+  const add = useMutation({
+    mutationFn: (circuitIds: number[]) =>
+      api.post<FiberIncidentDetailResponse>(`/fiber-incidents/${incidentId}/circuits`, { circuitIds }).then(response => response.data),
+    onMutate: async () => {
+      await queryClient.cancelQueries({ queryKey: detailKey, exact: true });
+    },
+    onSuccess: async updated => {
+      setSelectedIds([]);
+      setError(null);
+      queryClient.setQueryData(detailKey, updated);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["fiber-incidents", "active-board"] }),
+        queryClient.invalidateQueries({ queryKey: detailKey, exact: true, refetchType: "active" }),
+      ]);
+    },
+    onError: reason => setError(getApiErrorMessage(reason, "The circuits could not be added to this incident.")),
+  });
+
+  return (
+    <section className="grid content-start gap-2">
+      <h3 className="text-xs font-semibold text-fg">Circuits ({circuits.length})</h3>
+      {circuits.length === 0 ? <p className="text-[11px] text-fg-muted">No circuits linked.</p>
+        : circuits.map(circuit => <p key={circuit.id} className="text-[11px] text-fg-secondary">{circuit.circuitNetworkOrderId} · {circuit.company} · {circuit.aLocation} → {circuit.zLocation}</p>)}
+      {canManage && (
+        <div className="grid gap-2 border-t border-line pt-3">
+          {orders.isLoading && <p className="text-[11px] text-fg-muted" role="status">Loading Network Orders/Circuits…</p>}
+          {orders.error && <p role="alert" className="text-[11px] text-accent-red">{getApiErrorMessage(orders.error, "Circuit references could not be loaded.")}</p>}
+          {orders.isSuccess && orders.data.length === 0
+            && <p className="text-[11px] text-fg-muted">No Network Orders/Circuits are configured yet.</p>}
+          {orders.isSuccess && orders.data.length > 0 && available.length === 0
+            && <p className="text-[11px] text-fg-muted">All configured Network Orders/Circuits are already linked.</p>}
+          {orders.isSuccess && available.length > 0 && <>
+            <Field label="Network Orders / Circuits" hint="Added entries are snapshotted for this incident.">
+              <SearchableMultiSelect label="Network Orders / Circuits" value={selectedIds}
+                onChange={setSelectedIds} placeholder="Search circuits"
+                disabled={add.isPending}
+                options={available.map(order => ({
+                  value: String(order.id),
+                  label: `${order.circuitNetworkOrderId} · ${order.company} · ${order.aLocation} → ${order.zLocation}`,
+                }))} />
+            </Field>
+            <div>
+              <Button size="sm" icon={Plus} loading={add.isPending}
+                disabled={selectedIds.length === 0 || add.isPending}
+                onClick={() => add.mutate(selectedIds.map(Number))}>Add selected circuits</Button>
+            </div>
+          </>}
+          {error && <p role="alert" className="text-[11px] text-accent-red">{error}</p>}
+        </div>
+      )}
+    </section>
   );
 }
 

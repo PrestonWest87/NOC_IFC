@@ -18,8 +18,14 @@ public sealed class AiSmtpSettingsCommandsTests
             LlmProvider = " OLLAMA_NATIVE ",
             SmtpEnabled = true,
             SmtpSender = "noc@example.com",
+            LlmEnableThinking = true,
+            LlmRegionalWeatherBriefEnableThinking = true,
+            LlmGlobalBriefEnableThinking = false,
+            LlmInfrastructureStabilityBriefEnableThinking = true,
             ProvidedFields = new HashSet<string>([
-                "llm_provider", "smtp_enabled", "smtp_sender",
+                "llm_provider", "smtp_enabled", "smtp_sender", "llm_enable_thinking",
+                "llm_regional_weather_brief_enable_thinking", "llm_global_brief_enable_thinking",
+                "llm_infrastructure_stability_brief_enable_thinking",
             ], StringComparer.Ordinal),
         };
 
@@ -27,8 +33,36 @@ public sealed class AiSmtpSettingsCommandsTests
 
         Assert.NotNull(store.Saved);
         Assert.Equal("ollama_native", store.Saved.LlmProvider);
+        Assert.True(store.Saved.LlmEnableThinking);
+        Assert.True(store.Saved.LlmRegionalWeatherBriefEnableThinking);
+        Assert.False(store.Saved.LlmGlobalBriefEnableThinking);
+        Assert.True(store.Saved.LlmInfrastructureStabilityBriefEnableThinking);
         Assert.Contains("llm_provider", store.Saved.ProvidedFields);
         Assert.DoesNotContain("smtp_server", store.Saved.ProvidedFields);
+        await commands.SaveAsync(
+            EmptyUpdate() with
+            {
+                LlmEnableThinking = null,
+                ProvidedFields = new HashSet<string>(["llm_enable_thinking"], StringComparer.Ordinal),
+            },
+            CancellationToken.None);
+        Assert.Null(store.Saved?.LlmEnableThinking);
+        await commands.SaveAsync(
+            EmptyUpdate() with
+            {
+                LlmRegionalWeatherBriefEnableThinking = null,
+                ProvidedFields = new HashSet<string>(["llm_regional_weather_brief_enable_thinking"], StringComparer.Ordinal),
+            },
+            CancellationToken.None);
+        Assert.Null(store.Saved?.LlmRegionalWeatherBriefEnableThinking);
+        await commands.SaveAsync(
+            EmptyUpdate() with
+            {
+                LlmInfrastructureStabilityBriefEnableThinking = null,
+                ProvidedFields = new HashSet<string>(["llm_infrastructure_stability_brief_enable_thinking"], StringComparer.Ordinal),
+            },
+            CancellationToken.None);
+        Assert.Null(store.Saved?.LlmInfrastructureStabilityBriefEnableThinking);
         await Assert.ThrowsAsync<ArgumentException>(() => commands.SaveAsync(
             EmptyUpdate() with
             {

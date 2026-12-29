@@ -14,8 +14,12 @@ public sealed class AiSmtpSettingsUpdateRequest
         var allowed = new HashSet<string>(
             [
                 "llm_endpoint", "llm_api_key", "llm_model_name", "llm_provider", "is_active",
-                "llm_context_window", "smtp_enabled", "smtp_server",
+                "llm_context_window", "llm_enable_thinking", "smtp_enabled", "smtp_server",
                 "smtp_port", "smtp_username", "smtp_password", "smtp_sender", "smtp_recipient",
+                "llm_regional_weather_brief_enable_thinking", "llm_global_brief_enable_thinking",
+                "llm_unified_brief_enable_thinking", "llm_internal_brief_enable_thinking",
+                "llm_resource_brief_enable_thinking",
+                "llm_infrastructure_stability_brief_enable_thinking",
             ],
             StringComparer.Ordinal);
         var unknown = Values.Keys.FirstOrDefault(field => !allowed.Contains(field));
@@ -38,7 +42,14 @@ public sealed class AiSmtpSettingsUpdateRequest
             ReadString("smtp_password"),
             ReadString("smtp_sender"),
             ReadString("smtp_recipient"),
-            Values.Keys.ToHashSet(StringComparer.Ordinal));
+            Values.Keys.ToHashSet(StringComparer.Ordinal),
+            ReadBoolean("llm_enable_thinking"),
+            ReadBoolean("llm_regional_weather_brief_enable_thinking"),
+            ReadBoolean("llm_global_brief_enable_thinking"),
+            ReadBoolean("llm_unified_brief_enable_thinking"),
+            ReadBoolean("llm_internal_brief_enable_thinking"),
+            ReadBoolean("llm_resource_brief_enable_thinking"),
+            ReadBoolean("llm_infrastructure_stability_brief_enable_thinking"));
     }
 
     private string? ReadString(string field)
@@ -88,13 +99,20 @@ public sealed record AiSmtpSettingsResponse(
     [property: JsonPropertyName("llm_model_name")] string? LlmModelName,
     [property: JsonPropertyName("is_active")] bool? IsActive,
     [property: JsonPropertyName("llm_context_window")] int? LlmContextWindow,
+    [property: JsonPropertyName("llm_enable_thinking")] bool? LlmEnableThinking,
     [property: JsonPropertyName("smtp_enabled")] bool? SmtpEnabled,
     [property: JsonPropertyName("smtp_server")] string? SmtpServer,
     [property: JsonPropertyName("smtp_port")] int? SmtpPort,
     [property: JsonPropertyName("smtp_username")] string? SmtpUsername,
     [property: JsonPropertyName("smtp_sender")] string? SmtpSender,
     [property: JsonPropertyName("smtp_recipient")] string? SmtpRecipient,
-    [property: JsonPropertyName("smtp_password_configured")] bool SmtpPasswordConfigured)
+    [property: JsonPropertyName("smtp_password_configured")] bool SmtpPasswordConfigured,
+    [property: JsonPropertyName("llm_regional_weather_brief_enable_thinking")] bool? LlmRegionalWeatherBriefEnableThinking = null,
+    [property: JsonPropertyName("llm_global_brief_enable_thinking")] bool? LlmGlobalBriefEnableThinking = null,
+    [property: JsonPropertyName("llm_unified_brief_enable_thinking")] bool? LlmUnifiedBriefEnableThinking = null,
+    [property: JsonPropertyName("llm_internal_brief_enable_thinking")] bool? LlmInternalBriefEnableThinking = null,
+    [property: JsonPropertyName("llm_resource_brief_enable_thinking")] bool? LlmResourceBriefEnableThinking = null,
+    [property: JsonPropertyName("llm_infrastructure_stability_brief_enable_thinking")] bool? LlmInfrastructureStabilityBriefEnableThinking = null)
 {
     public static AiSmtpSettingsResponse From(AiSmtpSettings settings) => new(
         settings.LlmEndpoint,
@@ -103,13 +121,20 @@ public sealed record AiSmtpSettingsResponse(
         settings.LlmModelName,
         settings.IsActive,
         settings.LlmContextWindow,
+        settings.LlmEnableThinking,
         settings.SmtpEnabled,
         settings.SmtpServer,
         settings.SmtpPort,
         settings.SmtpUsername,
         settings.SmtpSender,
         settings.SmtpRecipient,
-        settings.SmtpPasswordConfigured);
+        settings.SmtpPasswordConfigured,
+        settings.LlmRegionalWeatherBriefEnableThinking,
+        settings.LlmGlobalBriefEnableThinking,
+        settings.LlmUnifiedBriefEnableThinking,
+        settings.LlmInternalBriefEnableThinking,
+        settings.LlmResourceBriefEnableThinking,
+        settings.LlmInfrastructureStabilityBriefEnableThinking);
 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -134,5 +159,9 @@ public sealed class LlmConnectionTestRequest
     [JsonPropertyName("llm_model_name")]
     public string? ModelName { get; init; } = "gpt-4o-mini";
 
-    public LlmConnectionTestInput ToInput() => new(Provider, Endpoint, ApiKey, ModelName);
+    [JsonPropertyName("llm_enable_thinking")]
+    public bool? EnableThinking { get; init; }
+
+    public LlmConnectionTestInput ToInput() =>
+        new(Provider, Endpoint, ApiKey, ModelName, EnableThinking);
 }

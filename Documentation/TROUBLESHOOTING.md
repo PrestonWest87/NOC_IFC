@@ -119,6 +119,8 @@ The escalation job skips when the effective Remedyforce destination is missing. 
 
 Check the selected provider, model, endpoint reachability from the API container, API key, context window, and worker logs. Ollama native requires `/api/chat`; Ollama OpenAI-compatible and vLLM use `/v1/chat/completions`. In Docker, use a reachable service name or host gateway rather than container-local `localhost`. The map/reduce pipeline chunks content and stores generation progress; inspect the corresponding status endpoint and generation ID in browser session storage. Reduce input volume or context size through application settings before increasing job frequency. A fallback response may be generated when the LLM exceeds the request budget.
 
+Identical successful, complete requests can return the six-hour SQLite completion-cache result. If evidence or provider settings changed, confirm the rendered request inputs differ; cache keys bind provider/request settings and message content. Failed, empty, or incomplete outputs are not cached. Cache failures are logged and fall through to provider inference. See [LLM Pipeline](LLM_PIPELINE.md).
+
 ## Regional Map Has No Hazards or Wrong Affected Sites
 
 Check Worker logs and cached GeoJSON timestamps. Confirm external NWS/SPC/USGS access and site latitude/longitude. The compile-map response is positional; a frontend/backend mismatch can render valid data incorrectly. Verify the six response positions in [Architecture](ARCHITECTURE.md) and inspect the browser network response.

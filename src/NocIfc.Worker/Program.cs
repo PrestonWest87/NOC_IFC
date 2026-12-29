@@ -9,9 +9,11 @@ using NocIfc.Application.Abstractions.Elastic;
 using NocIfc.Application.Abstractions.Email;
 using NocIfc.Application.Abstractions.Identity;
 using NocIfc.Application.Abstractions.Llm;
+using NocIfc.Application.Intelligence.Preprocessing;
 using NocIfc.Application.Abstractions.OperationalEmail;
 using NocIfc.Application.Abstractions.Regional;
 using NocIfc.Application.Abstractions.Reporting;
+using NocIfc.Application.Abstractions.Resources;
 using NocIfc.Application.Abstractions.Settings;
 using NocIfc.Application.Abstractions.Threat;
 using NocIfc.Application.Features.AIOps;
@@ -21,6 +23,7 @@ using NocIfc.Application.Features.Identity;
 using NocIfc.Application.Features.OperationalEmail;
 using NocIfc.Application.Features.Regional;
 using NocIfc.Application.Features.Reporting;
+using NocIfc.Application.Features.Resources;
 using NocIfc.Application.Features.Settings;
 using NocIfc.Application.Features.Threat;
 using NocIfc.Domain.BackupRestore;
@@ -58,6 +61,8 @@ var integrationEnvironment = new IntegrationEnvironmentSettings(
 var arkansasFireCoverage = ArkansasFireCoverage.LoadBundled();
 
 builder.Services.AddSingleton(new SqliteConnectionFactory(databaseUrl));
+builder.Services.AddSingleton<ILlmRequestAdmissionGate>(services =>
+    new SharedFileLlmRequestAdmissionGate(services.GetRequiredService<SqliteConnectionFactory>()));
 builder.Services.AddSingleton<SqliteReadinessProbe>();
 builder.Services.AddSingleton<IRestoreMaintenanceControl, SqliteRestoreMaintenanceControl>();
 builder.Services.AddSingleton(integrationEnvironment);
@@ -85,6 +90,8 @@ builder.Services.AddScoped<IFacilityDirectoryStore, SqliteFacilityDirectoryStore
 builder.Services.AddScoped<FacilityDirectoryCommands>();
 builder.Services.AddScoped<IMaintenanceExpiryStore, SqliteMaintenanceExpiryStore>();
 builder.Services.AddScoped<MaintenanceExpiryCommands>();
+builder.Services.AddScoped<IResourceStore, SqliteResourceStore>();
+builder.Services.AddScoped<ResourceCommands>();
 builder.Services.AddScoped<IRssIngestionStore, SqliteRssIngestionStore>();
 builder.Services.AddScoped<IRssSettingsStore, SqliteRssSettingsStore>();
 builder.Services.AddScoped<IArticleEnrichmentStore, SqliteArticleEnrichmentStore>();
@@ -161,14 +168,19 @@ builder.Services.AddScoped<GlobalBriefGenerationCommands>();
 builder.Services.AddScoped<InternalBriefGenerationCommands>();
 builder.Services.AddScoped<IDailyBriefingStore, SqliteDailyBriefingStore>();
 builder.Services.AddScoped<DailyFusionCommands>();
+builder.Services.AddSingleton<IIntelPreprocessor, IntelPreprocessor>();
 builder.Services.AddScoped<ReportingBroadcastCommands>();
 builder.Services.AddScoped<BriefBroadcastCommands>();
 
 builder.Services.AddSingleton(new LlmEndpointPolicy(
     ReadBoolean(builder.Configuration["allow_private_llm_endpoints"], false, "ALLOW_PRIVATE_LLM_ENDPOINTS")));
+builder.Services.AddSingleton<ILlmTokenCounter>(TiktokenLlmTokenCounter.Shared);
+builder.Services.AddScoped<ILlmCompletionCache, SqliteLlmCompletionCache>();
 builder.Services.AddHttpClient<ProviderAwareLlmClient>(client => client.Timeout = TimeSpan.FromMinutes(5))
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
-builder.Services.AddScoped<ILlmChatCompletionClient>(services => services.GetRequiredService<ProviderAwareLlmClient>());
+builder.Services.AddScoped<CachedLlmChatCompletionClient>();
+builder.Services.AddScoped<ILlmChatCompletionClient>(services =>
+    services.GetRequiredService<CachedLlmChatCompletionClient>());
 
 builder.Services.AddHostedService<SchedulerWorker>();
 

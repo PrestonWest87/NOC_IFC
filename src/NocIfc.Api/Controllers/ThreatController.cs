@@ -152,8 +152,13 @@ public sealed class ThreatController(
         {
             var result = await cloudStatusSync.ExecuteAsync(cancellationToken);
             logger.LogInformation(
-                "Cloud status sync added {Added}, resolved {Resolved}, filtered {Filtered}; failed providers: {FailedProviders}.",
-                result.AddedCount, result.ResolvedCount, result.FilteredCount, string.Join(", ", result.FailedProviders));
+                "Cloud status sync added {Added}, resolved {Resolved}, filtered {Filtered}, removed {OutOfScopeRowsRemoved} out-of-scope rows and {DuplicatesRemoved} duplicates; failed providers: {FailedProviders}.",
+                result.AddedCount,
+                result.ResolvedCount,
+                result.FilteredCount,
+                result.OutOfScopeRowsRemovedCount,
+                result.DuplicatesRemovedCount,
+                string.Join(", ", result.FailedProviders));
             return Ok(new { status = "ok", message = "Cloud status synced." });
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

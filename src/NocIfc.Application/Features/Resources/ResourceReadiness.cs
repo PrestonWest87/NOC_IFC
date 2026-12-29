@@ -39,7 +39,7 @@ public sealed record ResourceReadiness(
         var deployable = new ReadinessScore(equipmentScore.Points + personnelScore.Points, equipmentScore.Total + personnelScore.Total);
         var siteReadiness = new ReadinessScore(siteScore.Points + installedScore.Points, siteScore.Total + installedScore.Total);
 
-        // Equipment carried by a tech counts at the tech's site; permanent installs appear in degraded-site facts, not as allocations.
+        // Equipment carried by a tech counts at a monitored site only; Remote techs remain in personnel readiness, not site allocations.
         var techsAt = personnel.Where(tech => tech.SiteKind == "SITE" && tech.SiteId is not null).ToLookup(tech => tech.SiteId!.Value);
         var allItemsAt = equipment.Select(item => (item, site: ResourceRules.EquipmentSiteId(item)))
             .Where(pair => pair.site is not null).ToLookup(pair => pair.site!.Value, pair => pair.item);
@@ -112,7 +112,7 @@ public sealed record ResourceReadiness(
         if (personnel.Count == 0) text.AppendLine("- none");
         foreach (var tech in personnel)
         {
-            text.AppendLine(CultureInfo.InvariantCulture, $"- {tech.Name} [{tech.Status}] at {(tech.SiteKind == "SITE" ? tech.SiteName : home.Name)}");
+            text.AppendLine(CultureInfo.InvariantCulture, $"- {tech.Name} [{tech.Status}] at {CurrentLocation(tech.SiteKind, tech.SiteName, home)}");
         }
         return new ResourceReadiness(deployable, siteReadiness, equipmentScore, personnelScore, siteScore, installedScore, text.ToString());
     }
@@ -142,8 +142,15 @@ public sealed record ResourceReadiness(
     private static string Location(EquipmentEntry item, HomeBase home) => item.LocationKind switch
     {
         "SITE" => item.SiteName ?? "a site",
-        "TECH" => $"with {item.TechName} ({(item.TechSiteKind == "SITE" ? item.TechSiteName : home.Name)})",
+        "TECH" => $"with {item.TechName} ({CurrentLocation(item.TechSiteKind, item.TechSiteName, home)})",
         "OFFSITE" => $"offsite with {item.OffsiteCustodian}",
+        _ => home.Name,
+    };
+
+    private static string CurrentLocation(string? siteKind, string? siteName, HomeBase home) => siteKind switch
+    {
+        "SITE" => siteName ?? "a site",
+        "REMOTE" => "Remote",
         _ => home.Name,
     };
 }

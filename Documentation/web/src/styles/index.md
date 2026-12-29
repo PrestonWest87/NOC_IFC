@@ -38,3 +38,7 @@ A second `@theme` block defines motion tokens: `ease-snappy`, `animate-page-in` 
 ## Map popups
 
 MapLibre popups use the theme's card colors (`--bg-card`, `--text-primary`, `--border-primary`) with a muted close button and a tip in the border color. The selectors carry an extra `.maplibregl-popup` class so they outrank `maplibre-gl.css`, which loads after this stylesheet.
+
+## Browser print documents
+
+The `.report-print-document` and `.regional-brief-print` roots stay off-screen and hidden in normal page view. `printReport` adds `body.report-printing`; Regional Grid print actions use `body.regional-brief-printing`. The corresponding `@media print` rules hide the application shell, expose only the selected report portal, and apply print color adjustment. Letter-page rules and content break behavior keep Markdown, weather charts, and tables printable. Report cover colors are supplied through `--report-primary`/`--report-accent` and remain separate from theme, risk, and status palettes. Browsers create the PDF through their native print dialog.

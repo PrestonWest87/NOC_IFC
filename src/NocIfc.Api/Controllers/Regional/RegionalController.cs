@@ -86,6 +86,19 @@ public sealed class RegionalController(
         }
     }
 
+    [HttpGet("outlook")]
+    [RequireAnyAction("tab.regional-grid.executive", "tab.regional-grid.hazard")]
+    public async Task<IActionResult> GetOutlook(CancellationToken cancellationToken)
+    {
+        var user = AuthenticatedUserContext.GetUser(HttpContext);
+        if (user is null)
+        {
+            return Unauthorized(new { detail = new { code = "unauthenticated", message = "Not authenticated" } });
+        }
+        var authorizedLocations = await facilities.GetLocationsAsync(user, cancellationToken);
+        return Ok(await forecasts.GetOutlookAsync(authorizedLocations, cancellationToken));
+    }
+
     [HttpGet("wildfires")]
     [RequireAction("tab.regional-grid.geospatial")]
     public async Task<IActionResult> GetWildfires(

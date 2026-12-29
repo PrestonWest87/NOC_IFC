@@ -99,6 +99,20 @@ public partial class SystemConfig
 
     public int? LlmContextWindow { get; set; }
 
+    public bool? LlmEnableThinking { get; set; }
+
+    public bool? LlmGlobalBriefEnableThinking { get; set; }
+
+    public bool? LlmInternalBriefEnableThinking { get; set; }
+
+    public bool? LlmRegionalWeatherBriefEnableThinking { get; set; }
+
+    public bool? LlmResourceBriefEnableThinking { get; set; }
+
+    public bool? LlmInfrastructureStabilityBriefEnableThinking { get; set; }
+
+    public bool? LlmUnifiedBriefEnableThinking { get; set; }
+
     public string? PublicAppUrl { get; set; }
 
     /// <summary>Resource Management home base (a monitored site); null means LR Campus.</summary>
@@ -153,6 +167,8 @@ public partial class SystemConfig
     public string? FiberNetworkDatabasePassword { get; set; }
 
     public string? FiberNetworkDatabaseTablesJson { get; set; }
+
+    public string? BrandingSettingsJson { get; set; }
 
     public DateTime? UpdatedAtUtc { get; set; }
 

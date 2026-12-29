@@ -27,7 +27,7 @@ The original Python source and checked-in documentation established these compat
 
 - 18 API routers and a documented inventory of 203 paths / 219 HTTP operations.
 - 45 SQLAlchemy models and SQLite migration head `20261123_0023`.
-- 22 scheduler-managed jobs, including Central-time/DST schedules, dynamic reload, non-overlap, and jobs that cannot be disabled.
+- 23 scheduler-managed jobs, including Central-time/DST schedules, dynamic reload, non-overlap, and jobs that cannot be disabled.
 - REST authorization, structured 401/403 behavior, user sessions, site scoping, WebSocket authorization/revalidation, and WebSocket message shapes.
 - `POST /regional/compile-map` returns a six-position response consumed positionally by the frontend.
 - SolarWinds webhook signing, validation, payload normalization, and accepted-response behavior.

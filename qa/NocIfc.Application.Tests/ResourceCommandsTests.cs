@@ -115,6 +115,33 @@ public sealed class ResourceCommandsTests
             (campus.Name, campus.Email, campus.Phone, campus.Status, campus.SiteKind, campus.SiteId));
         Assert.Equal(5, ResourceCommands.NormalizePersonnel(new("Pat", null, "501-555-0101", "EN_ROUTE", "SITE", 5)).SiteId);
         Assert.Throws<ArgumentException>(() => ResourceCommands.NormalizePersonnel(new("Pat", "pat@example.com", null, "EN_ROUTE", "SITE", null)));
+
+        var remote = ResourceCommands.NormalizePersonnel(new("Remote Pat", "pat@example.com", null, "AVAILABLE", "REMOTE", 5));
+        Assert.Equal(("AVAILABLE", "REMOTE", (int?)null), (remote.Status, remote.SiteKind, remote.SiteId));
+    }
+
+    [Fact]
+    public void OffDutyEndUsesAmericaChicagoAndIsOnlyAllowedForOffDutyTechs()
+    {
+        var year = DateTime.UtcNow.Year + 1;
+        var winterLocal = new DateTime(year, 1, 15, 12, 30, 0, DateTimeKind.Unspecified);
+        var value = ResourceCommands.NormalizePersonnel(new("Pat", null, "501-555-0101", "OFF_DUTY", null, null, winterLocal));
+
+        Assert.Equal(new DateTime(year, 1, 15, 18, 30, 0, DateTimeKind.Utc), value.OffDutyUntilUtc);
+        Assert.Contains("only allowed when status is OFF_DUTY", Assert.Throws<ArgumentException>(() =>
+            ResourceCommands.NormalizePersonnel(new("Pat", null, "501-555-0101", "AVAILABLE", null, null, winterLocal))).Message);
+
+        var firstMarchSunday = new DateTime(year, 3, 1);
+        firstMarchSunday = firstMarchSunday.AddDays((7 - (int)firstMarchSunday.DayOfWeek) % 7);
+        var daylightSavingGap = firstMarchSunday.AddDays(7).AddHours(2).AddMinutes(30);
+        Assert.Contains("not a valid America/Chicago time", Assert.Throws<ArgumentException>(() =>
+            ResourceCommands.NormalizePersonnel(new("Pat", null, "501-555-0101", "OFF_DUTY", null, null, daylightSavingGap))).Message);
+
+        var firstNovemberSunday = new DateTime(year, 11, 1);
+        firstNovemberSunday = firstNovemberSunday.AddDays((7 - (int)firstNovemberSunday.DayOfWeek) % 7);
+        var daylightSavingOverlap = firstNovemberSunday.AddHours(1).AddMinutes(30);
+        var overlap = ResourceCommands.NormalizePersonnel(new("Pat", null, "501-555-0101", "OFF_DUTY", null, null, daylightSavingOverlap));
+        Assert.Equal(new DateTime(year, 11, firstNovemberSunday.Day, 6, 30, 0, DateTimeKind.Utc), overlap.OffDutyUntilUtc);
     }
 
     [Fact]

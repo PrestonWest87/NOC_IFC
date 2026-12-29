@@ -3,8 +3,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Logging.Abstractions;
+using NocIfc.Application.Features.Settings;
 using NocIfc.Infrastructure.Persistence.EntityFramework;
 using NocIfc.Infrastructure.Persistence.EntityFramework.Entities;
+using NocIfc.Infrastructure.Persistence.Sqlite;
 using Xunit;
 
 namespace NocIfc.Application.Tests;
@@ -34,6 +36,88 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         Assert.Equal([DatabaseMigrator.LatestMigrationId], DatabaseMigrator.Migrate(path).TakeLast(1));
         var actual = SchemaSnapshot.Read(path);
         Assert.True(LatestSchema().SequenceEqual(actual), SchemaSnapshot.Diff(LatestSchema(), actual));
+    }
+
+    [Fact]
+    public void AddRemotePersonnelSiteKindPreservesRowsAndEquipmentReferencesAndDownMapsToCampus()
+    {
+        var path = NewPath();
+        using (var context = NocIfcDbContext.Create(path))
+        {
+            context.GetService<IMigrator>().Migrate("20261228120000_AddLlmThinkingMode");
+        }
+
+        Execute(path, """
+            INSERT INTO monitored_locations (id, name, lat, lon) VALUES (1, 'Hut', 34, -92);
+            INSERT INTO personnel (id, name, email, status, site_kind, site_id, created_at, updated_at)
+                VALUES (1, 'Pat', 'pat@example.com', 'AVAILABLE', 'SITE', 1, '2026-12-01', '2026-12-01');
+            INSERT INTO equipment (name, category, status, status_description, location_kind, tech_id, created_at, updated_at)
+                VALUES ('Radio', 'MOBILE_GENERATOR', 'DEPLOYED', 'With tech', 'TECH', 1, '2026-12-01', '2026-12-01');
+            """);
+
+        DatabaseMigrator.Migrate(path);
+
+        Assert.Equal("SITE|1", Scalar(path, "SELECT site_kind || '|' || site_id FROM personnel WHERE id = 1"));
+        Assert.Equal(1L, Scalar(path, "SELECT count(*) FROM equipment WHERE tech_id = 1"));
+        Assert.Throws<SqliteException>(() => ExecuteWithForeignKeys(path, "DELETE FROM personnel WHERE id = 1"));
+        Execute(path, "UPDATE personnel SET site_kind = 'REMOTE', site_id = NULL WHERE id = 1");
+        Assert.Throws<SqliteException>(() => Execute(path, "UPDATE personnel SET site_id = 1 WHERE id = 1"));
+
+        using (var context = NocIfcDbContext.Create(path))
+        {
+            context.GetService<IMigrator>().Migrate("20261228120000_AddLlmThinkingMode");
+        }
+
+        Assert.Equal("CAMPUS|", Scalar(path, "SELECT site_kind || '|' || coalesce(site_id, '') FROM personnel WHERE id = 1"));
+        Assert.Equal(1L, Scalar(path, "SELECT count(*) FROM equipment WHERE tech_id = 1"));
+        Assert.Throws<SqliteException>(() => ExecuteWithForeignKeys(path, "DELETE FROM personnel WHERE id = 1"));
+    }
+
+    [Fact]
+    public async Task BriefThinkingOverridesAreNullableReversibleAndPreserveTheGlobalMode()
+    {
+        var path = NewPath();
+        DatabaseMigrator.Migrate(path);
+
+        var settings = new SqliteAiSmtpSettingsStore(new SqliteConnectionFactory($"sqlite:///{path}"));
+        await settings.SaveAsync(
+            new AiSmtpSettingsUpdate(
+                null, null, null, null, null, null,
+                null, null, null, null, null, null, null,
+                new HashSet<string>(
+                    [
+                        "llm_enable_thinking",
+                        "llm_regional_weather_brief_enable_thinking",
+                        "llm_global_brief_enable_thinking",
+                    ],
+                    StringComparer.Ordinal),
+                LlmEnableThinking: true,
+                LlmRegionalWeatherBriefEnableThinking: false,
+                LlmGlobalBriefEnableThinking: true),
+            CancellationToken.None);
+
+        using (var context = NocIfcDbContext.Create(path))
+        {
+            context.GetService<IMigrator>().Migrate("20261228130000_AddRemotePersonnelSiteKind");
+        }
+
+        Assert.Equal(1L, Scalar(path, "SELECT llm_enable_thinking FROM system_config"));
+        Assert.Equal(0L, Scalar(path, """
+            SELECT count(*) FROM pragma_table_info('system_config')
+            WHERE name IN (
+                'llm_regional_weather_brief_enable_thinking',
+                'llm_global_brief_enable_thinking',
+                'llm_unified_brief_enable_thinking',
+                'llm_internal_brief_enable_thinking',
+                'llm_resource_brief_enable_thinking',
+                'llm_infrastructure_stability_brief_enable_thinking')
+            """));
+
+        DatabaseMigrator.Migrate(path);
+        Assert.Equal(1L, Scalar(path, "SELECT llm_enable_thinking FROM system_config"));
+        Assert.Equal(DBNull.Value, Scalar(path, "SELECT llm_regional_weather_brief_enable_thinking FROM system_config"));
+        Assert.Equal(DBNull.Value, Scalar(path, "SELECT llm_unified_brief_enable_thinking FROM system_config"));
+        Assert.Equal(DBNull.Value, Scalar(path, "SELECT llm_infrastructure_stability_brief_enable_thinking FROM system_config"));
     }
 
     [Fact]
@@ -146,6 +230,12 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "column system_config.resource_home_base_site_id type=INTEGER notnull=0 default=null pk=0",
     ];
 
+    // AddPersonnelOffDutyExpiry: Central-time end instant for automatic OFF_DUTY return.
+    private static readonly string[] PersonnelOffDutyExpiryLines =
+    [
+        "column personnel.off_duty_until type=DATETIME notnull=0 default=null pk=0",
+    ];
+
     // AddDashboardMetricHistory: hourly peaks of the Operational dashboard metrics.
     private static readonly string[] DashboardMetricHistoryLines =
     [
@@ -206,6 +296,12 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
     private static readonly string[] UserFavoritesLines =
     [
         "column users.favorites type=TEXT notnull=0 default=null pk=0",
+    ];
+
+    // AddBrandingSettings: administrator-configured app/report names, icons, colors, and PDF marks.
+    private static readonly string[] BrandingSettingsLines =
+    [
+        "column system_config.branding_settings_json type=TEXT notnull=0 default=null pk=0",
     ];
 
     // AddArticleScoringAndSourceSync: explicit article assessment, neutral feed tier, and source poll state.
@@ -560,11 +656,76 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "table fiber_incident_crew_types",
     ];
 
+    private static readonly string[] LlmCompletionCacheLines =
+    [
+        "column llm_completion_cache.completion_text type=TEXT notnull=1 default=null pk=0",
+        "column llm_completion_cache.created_at_utc type=TEXT notnull=1 default=null pk=0",
+        "column llm_completion_cache.expires_at_utc type=TEXT notnull=1 default=null pk=0",
+        "column llm_completion_cache.fingerprint type=TEXT notnull=1 default=null pk=1",
+        "column llm_completion_cache.finish_reason type=TEXT notnull=0 default=null pk=0",
+        "column llm_completion_cache.model type=TEXT notnull=1 default=null pk=0",
+        "column llm_completion_cache.provider type=TEXT notnull=1 default=null pk=0",
+        "index llm_completion_cache(expires_at_utc) unique=0 origin=c",
+        "index llm_completion_cache(fingerprint) unique=1 origin=pk",
+        "table llm_completion_cache",
+    ];
+
+    private static readonly string[] LlmThinkingModeLines =
+    [
+        "column system_config.llm_enable_thinking type=BOOLEAN notnull=0 default=null pk=0",
+    ];
+
+    private static readonly string[] BriefLlmThinkingOverrideLines =
+    [
+        "column system_config.llm_global_brief_enable_thinking type=BOOLEAN notnull=0 default=null pk=0",
+        "column system_config.llm_internal_brief_enable_thinking type=BOOLEAN notnull=0 default=null pk=0",
+        "column system_config.llm_regional_weather_brief_enable_thinking type=BOOLEAN notnull=0 default=null pk=0",
+        "column system_config.llm_resource_brief_enable_thinking type=BOOLEAN notnull=0 default=null pk=0",
+        "column system_config.llm_unified_brief_enable_thinking type=BOOLEAN notnull=0 default=null pk=0",
+    ];
+
+    private static readonly string[] InfrastructureStabilityBriefThinkingOverrideLines =
+    [
+        "column system_config.llm_infrastructure_stability_brief_enable_thinking type=BOOLEAN notnull=0 default=null pk=0",
+    ];
+
+    // AddInfrastructureStability: hourly SolarWinds stability imports for the Global Dashboards Infrastructure tab.
+    private static readonly string[] InfrastructureStabilityLines =
+    [
+        "autoincrement infrastructure_stability",
+        "column infrastructure_stability.availability type=FLOAT notnull=1 default=null pk=0",
+        "column infrastructure_stability.id type=INTEGER notnull=1 default=null pk=1",
+        "column infrastructure_stability.metric type=VARCHAR(32) notnull=1 default=null pk=0",
+        "column infrastructure_stability.packet_loss type=FLOAT notnull=0 default=null pk=0",
+        "column infrastructure_stability.percent_down type=FLOAT notnull=0 default=null pk=0",
+        "column infrastructure_stability.response_time_ms type=FLOAT notnull=0 default=null pk=0",
+        "column infrastructure_stability.sampled_at type=DATETIME notnull=1 default=null pk=0",
+        "index infrastructure_stability(metric,sampled_at) unique=1 origin=c",
+        "table infrastructure_stability",
+    ];
+
+    // AddInfrastructureChangeRequests: the imported Helix change calendar for the Infrastructure tab.
+    private static readonly string[] InfrastructureChangeRequestLines =
+    [
+        "autoincrement infrastructure_change_requests",
+        "column infrastructure_change_requests.display_id type=VARCHAR(15) notnull=1 default=null pk=0",
+        "column infrastructure_change_requests.end_at type=DATETIME notnull=0 default=null pk=0",
+        "column infrastructure_change_requests.id type=INTEGER notnull=1 default=null pk=1",
+        "column infrastructure_change_requests.imported_at type=DATETIME notnull=1 default=null pk=0",
+        "column infrastructure_change_requests.risk_level type=INTEGER notnull=1 default=null pk=0",
+        "column infrastructure_change_requests.start_at type=DATETIME notnull=0 default=null pk=0",
+        "column infrastructure_change_requests.status type=VARCHAR(100) notnull=1 default=null pk=0",
+        "column infrastructure_change_requests.summary type=TEXT notnull=1 default=null pk=0",
+        "index infrastructure_change_requests(display_id) unique=1 origin=c",
+        "table infrastructure_change_requests",
+    ];
+
     private static IReadOnlyList<string> LatestSchema() => SchemaSnapshot.AlembicBaseline()
         .Where(line => !RemovedGmailColumns.Any(column => line.StartsWith($"column system_config.{column} ", StringComparison.Ordinal)))
         .Except(RemovedRoleLines, StringComparer.Ordinal)
         .Concat(RoleBasedAccessLines)
         .Concat(ResourceManagementLines)
+        .Concat(PersonnelOffDutyExpiryLines)
         .Concat(DashboardMetricHistoryLines)
         .Concat(ResourceSiteStatusLines)
         .Concat(ReadinessBriefLines)
@@ -575,6 +736,7 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         .Concat(ArticleScoringLines)
         .Concat(CloudMaintenanceLines)
         .Concat(GisLinkSettingsLines)
+        .Concat(BrandingSettingsLines)
         .Concat(FiberIncidentCoreLines)
         .Concat(FiberIncidentCommunicationLines)
         .Concat(FiberIncidentArtifactLines)
@@ -583,6 +745,12 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         .Concat(FiberIncidentSectionSpanLabelLines)
         .Concat(FiberIncidentCrewGroupLines)
         .Concat(FiberIncidentCrewGroupContactLines)
+        .Concat(LlmThinkingModeLines)
+        .Concat(BriefLlmThinkingOverrideLines)
+        .Concat(InfrastructureStabilityBriefThinkingOverrideLines)
+        .Concat(LlmCompletionCacheLines)
+        .Concat(InfrastructureStabilityLines)
+        .Concat(InfrastructureChangeRequestLines)
         .Order(StringComparer.Ordinal)
         .ToArray();
 
@@ -1080,6 +1248,20 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
     private static void Execute(string path, string sql)
     {
         using var connection = new SqliteConnection($"Data Source={path};Pooling=False");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
+    private static void ExecuteWithForeignKeys(string path, string sql)
+    {
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = path,
+            ForeignKeys = true,
+            Pooling = false,
+        }.ToString());
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = sql;

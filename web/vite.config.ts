@@ -134,6 +134,8 @@ export default defineConfig({
       "/api": {
         target: apiUrl,
         changeOrigin: true,
+        timeout: 360_000,
+        proxyTimeout: 360_000,
       },
       "/ws": {
         target: apiUrl.replace(/^http/, "ws"),
