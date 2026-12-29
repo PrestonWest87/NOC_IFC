@@ -172,6 +172,7 @@ public sealed class InfrastructureStabilityTests
         var changes = new ChangeRequestCommands(new MemoryChangeStore([
             new("CRQ000000000002", "Swap SWF line card", "Scheduled", 4, latest.AddHours(2), latest.AddHours(4)),
             new("CRQ000000000001", "Patch DC hosts", "Draft", 1),
+            new("CRQ000000000003", "Abandoned backbone work", "Cancelled", 5),
         ], latest.AddHours(1)));
         var limits = new LlmModelTokenLimits(50_000, 32_768, 20_480, "test provider limits");
         var llm = new StubLlm("## Bottom Line\nStable.", limits);
@@ -211,6 +212,7 @@ public sealed class InfrastructureStabilityTests
         Assert.Contains("No stability data imported in the last 30 days for: Data Center, Network Backbone.", facts);
         Assert.Contains("Devices reporting in the window: 1\n", facts);
         Assert.Contains("- RT-1 Gi0/0 (SWF-HWY-A) | unmapped | 97.50% | 40.00% at Dec 28 5:00 AM | 0.25% | not reported\n", facts);
+        Assert.DoesNotContain("CRQ000000000003", facts);
         Assert.Contains("2 change requests: 1 High (Risk Level 4-5), 0 Medium (Risk Level 3), 1 Low (Risk Level 1-2).", facts);
         Assert.True(facts.IndexOf("- CRQ000000000002 | High (Risk Level 4) | Scheduled | Dec 28 10:00 AM to Dec 28 12:00 PM (upcoming) | Swap SWF line card", StringComparison.Ordinal)
             < facts.IndexOf("- CRQ000000000001 | Low (Risk Level 1) | Draft | no window | Patch DC hosts", StringComparison.Ordinal));

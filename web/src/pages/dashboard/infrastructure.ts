@@ -77,6 +77,11 @@ export const changeWindow = (change: ChangeRequest) =>
 /** `GET /dashboard/infrastructure-changes`: the imported Helix change calendar, highest risk first; `imported_at` is null before the first import. */
 export type ChangeRequestsResponse = { imported_at: string | null; changes: ChangeRequest[] };
 
+const DONE_STATUSES = new Set(["closed", "cancelled", "canceled"]);
+/** Drops Closed and Cancelled changes from the panel and the PDF; the AI brief drops only Cancelled ones. */
+export const openChanges = (data: ChangeRequestsResponse): ChangeRequestsResponse =>
+  ({ ...data, changes: data.changes.filter(change => !DONE_STATUSES.has(change.status.trim().toLowerCase())) });
+
 /** Helix risk levels 1-2 are Low, 3 Medium, 4-5 High (matches the server's `HelixChangeCalendarCsv.RiskBand`). */
 export const CHANGE_RISK_BANDS = [
   { label: "High", tone: "danger", color: "var(--risk-red)" },

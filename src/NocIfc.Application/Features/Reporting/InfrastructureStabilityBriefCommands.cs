@@ -162,7 +162,7 @@ public sealed class InfrastructureStabilityBriefCommands(
     /// <summary>
     /// The prompt facts: per metric, the 24-hour averages, each hour's average across devices in that window (Central time),
     /// the devices below 100% (from <see cref="InfrastructureStabilityMetric.Lowest"/>), and the daily averages;
-    /// then the change calendar (<paramref name="changes"/> highest risk first, as <see cref="ChangeRequestCommands.GetAsync"/> returns them),
+    /// then the change calendar without Cancelled changes (<paramref name="changes"/> highest risk first, as <see cref="ChangeRequestCommands.GetAsync"/> returns them),
     /// each window labeled upcoming, in progress, or ended relative to <paramref name="nowUtc"/>.
     /// </summary>
     public static string BuildFacts(
@@ -224,6 +224,8 @@ public sealed class InfrastructureStabilityBriefCommands(
             facts.Append("No change calendar has been imported.\n");
             return facts.ToString();
         }
+        // Cancelled work never ran, so it cannot explain a dip; Closed changes stay because a completed change can.
+        changes = changes.Where(change => change.Status.Trim().ToUpperInvariant() is not ("CANCELLED" or "CANCELED")).ToArray();
         int Count(string band) => changes.Count(change => HelixChangeCalendarCsv.RiskBand(change.RiskLevel) == band);
         facts.Append(CultureInfo.InvariantCulture,
             $"Imported {Local(importedAt)}; now {Local(nowUtc)}. {changes.Count} change requests: {Count("High")} High (Risk Level 4-5), {Count("Medium")} Medium (Risk Level 3), {Count("Low")} Low (Risk Level 1-2).\n");

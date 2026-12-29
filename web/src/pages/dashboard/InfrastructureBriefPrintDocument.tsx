@@ -83,7 +83,7 @@ export function InfrastructureBriefPrintDocument({ data, changes, brief, generat
       <section className="hazard-print-section">
         <div className="hazard-print-section-heading"><span>03</span><h2>Planned changes</h2></div>
         {!changes.imported_at ? <p className="hazard-print-empty">No Helix change calendar has been imported.</p>
-          : changes.changes.length === 0 ? <p className="hazard-print-empty">The imported Helix change calendar has no change requests.</p> : <>
+          : changes.changes.length === 0 ? <p className="hazard-print-empty">The imported Helix change calendar has no open change requests (Closed and Cancelled are left out).</p> : <>
             <p className="hazard-print-caption" style={{ marginTop: 0, marginBottom: 7 }}>
               {CHANGE_RISK_BANDS.map(band => `${changes.changes.filter(change => changeRisk(change.risk_level).label === band.label).length} ${band.label}`).join(" · ")} · highest risk first. Windows are in Central time.
             </p>

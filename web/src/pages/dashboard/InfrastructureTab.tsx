@@ -19,7 +19,7 @@ import { MetricSparkline } from "./MetricSparkline";
 import { MopsPanel } from "./MopsPanel";
 import { StabilityGauge } from "./StabilityGauge";
 import {
-  CHANGE_RISK_BANDS, HISTORY_DAYS, INFRASTRUCTURE_METRICS, MOPS_QUERY, STABILITY_DETAILS, changeRisk, changeWindow, stabilityBand,
+  CHANGE_RISK_BANDS, HISTORY_DAYS, INFRASTRUCTURE_METRICS, MOPS_QUERY, STABILITY_DETAILS, changeRisk, changeWindow, openChanges, stabilityBand,
   type ChangeRequestsResponse, type HistoryDays, type ImportResult, type InfrastructureStabilityResponse, type MetricData, type MetricMeta, type StabilityValues,
 } from "./infrastructure";
 
@@ -169,7 +169,7 @@ function ChangesPanel({ changes }: { changes: UseQueryResult<ChangeRequestsRespo
       {changes.isError ? <Notice tone="danger" className="m-4">The change calendar could not be loaded: {getApiErrorMessage(changes.error)}</Notice>
         : changes.isPending ? <Skeleton className="m-4 h-24" />
           : !data?.imported_at ? <EmptyState icon={CalendarClock} title="No change calendar" description="Import the Helix change calendar (.csv) to list planned changes." className="py-8" />
-            : data.changes.length === 0 ? <EmptyState icon={CalendarClock} title="No planned changes" description="The last imported calendar had no change requests." className="py-8" />
+            : data.changes.length === 0 ? <EmptyState icon={CalendarClock} title="No planned changes" description="The last imported calendar has no open change requests (Closed and Cancelled are hidden)." className="py-8" />
               : (
                 <div className="max-h-[420px] overflow-y-auto">
                   <Table minWidth={880}>
@@ -247,6 +247,7 @@ export function InfrastructureTab({ canImport, canGenerate, canReadEmail }: { ca
   const changes = useQuery({
     queryKey: CHANGES_KEY,
     queryFn: () => api.get<ChangeRequestsResponse>("/dashboard/infrastructure-changes").then(r => r.data),
+    select: openChanges,
     refetchInterval: 60000,
   });
   const mops = useQuery(MOPS_QUERY);
