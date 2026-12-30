@@ -909,7 +909,7 @@ public sealed class OperationalEmailSendCommands(
             result[field.Key] = value;
         }
 
-        if (definition.Key is "maintenance_notice" or OperationalEmailTemplateCatalog.MaintenanceStartKey or "maintenance_complete")
+        if (definition.Key is "maintenance_notice" or OperationalEmailTemplateCatalog.MaintenanceStartKey or "maintenance_complete" or OperationalEmailTemplateCatalog.MaintenanceCancelledKey)
         {
             if (result["expected_impact"].Length == 0 && !input.ContainsKey("expected_impact"))
             {
@@ -1338,7 +1338,7 @@ public sealed class OperationalEmailSendCommands(
             fields.TryAdd("network_orders", fields.GetValueOrDefault("circuit", ""));
             fields.TryAdd("company", fields.GetValueOrDefault("provider", ""));
         }
-        if ((templateKey is "maintenance_complete" or OperationalEmailTemplateCatalog.MaintenanceStartKey)
+        if ((templateKey is "maintenance_complete" or OperationalEmailTemplateCatalog.MaintenanceStartKey or OperationalEmailTemplateCatalog.MaintenanceCancelledKey)
             && parent.TemplateKey == OperationalEmailTemplateCatalog.FiberMaintenanceKey)
         {
             fields["network_orders"] = LegacyFiberNetworkOrderDetails(fields);
