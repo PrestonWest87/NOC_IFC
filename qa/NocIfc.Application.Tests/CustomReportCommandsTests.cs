@@ -49,6 +49,8 @@ public sealed class CustomReportCommandsTests
         Assert.Contains("Source titles: Source title 7", llm.Calls[0].Messages[1].Content);
         Assert.DoesNotContain(new string('x', 2001), llm.Calls[0].Messages[1].Content);
         Assert.Contains("Evidence digest", llm.Calls[1].Messages[1].Content);
+        PlainLanguagePromptAssertions.AssertApplied(llm.Calls[1].Messages[0].Content);
+        PlainLanguagePromptAssertions.AssertNotApplied(llm.Calls[0].Messages[0].Content);
         Assert.Equal(0.1, llm.Calls[0].Temperature);
         Assert.Equal(0.2, llm.Calls[1].Temperature);
         Assert.All(llm.Calls, call => Assert.Equal(TimeSpan.FromSeconds(300), call.Timeout));

@@ -40,6 +40,7 @@ public sealed class AiopsSitrepActionCommandsTests
         Assert.Equal("Two paragraph summary.", store.SavedSummary);
         Assert.Equal(2, llm.Calls.Count);
         Assert.Equal(0.2, llm.Calls[0].Temperature);
+        PlainLanguagePromptAssertions.AssertApplied(llm.Calls[0].Messages[0].Content);
         Assert.Equal(4096, llm.Calls[0].MaxTokens);
         Assert.Contains("router outage", llm.Calls[0].Messages[1].Content);
     }
@@ -64,6 +65,8 @@ public sealed class AiopsSitrepActionCommandsTests
         Assert.Equal(2, llm.Calls.Count);
         Assert.Contains("Extract the core threats", llm.Calls[0].Messages[0].Content);
         Assert.Contains("current system threat level is **ORANGE**", llm.Calls[1].Messages[0].Content);
+        PlainLanguagePromptAssertions.AssertApplied(llm.Calls[1].Messages[0].Content);
+        PlainLanguagePromptAssertions.AssertNotApplied(llm.Calls[0].Messages[0].Content);
         Assert.Contains("CISA", llm.Calls[1].Messages[1].Content);
     }
 

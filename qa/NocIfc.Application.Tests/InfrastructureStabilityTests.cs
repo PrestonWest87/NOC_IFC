@@ -238,6 +238,7 @@ public sealed class InfrastructureStabilityTests
         Assert.DoesNotContain("Pat Analyst", facts);
         Assert.DoesNotContain("Shift Log Comparison", llm.System);
         Assert.Contains("Never mention, quote, paraphrase, count, or cite shift logs", llm.System);
+        PlainLanguagePromptAssertions.AssertApplied(llm.System!);
         var noLogs = new InfrastructureContext(0, [], [], [], [], [], []);
         Assert.DoesNotContain("hift log", InfrastructureStabilityBriefCommands.BuildContextFacts(noLogs, scope, latest.AddHours(-24), latest));
         Assert.DoesNotContain("hift log", InfrastructureStabilityBriefCommands.BuildContextFacts(noLogs, scope with { ShiftLogs = false }, latest.AddHours(-24), latest));

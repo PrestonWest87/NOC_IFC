@@ -51,6 +51,8 @@ public sealed class UnifiedBriefGenerationCommandsTests
         Assert.Contains("router-1 (NX-OS): 2 Matches", llm.Calls[2].Messages[1].Content);
         Assert.Contains("Unified risk posture: Elevated", llm.Calls[2].Messages[1].Content);
         Assert.Contains("Global OSINT Risk Level: Elevated", llm.Calls[2].Messages[1].Content);
+        PlainLanguagePromptAssertions.AssertApplied(llm.Calls[2].Messages[0].Content);
+        PlainLanguagePromptAssertions.AssertNotApplied(llm.Calls[0].Messages[0].Content);
         Assert.DoesNotContain("Unified CIS Assessment", llm.Calls[2].Messages[1].Content);
         Assert.DoesNotContain("Applied scoring settings", llm.Calls[2].Messages[1].Content);
         Assert.DoesNotContain("Source status and evidence", llm.Calls[2].Messages[1].Content);

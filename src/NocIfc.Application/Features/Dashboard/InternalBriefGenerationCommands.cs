@@ -221,14 +221,14 @@ public sealed class InternalBriefGenerationCommands(
         }
 
         Report("synthesizing", "Synthesizing internal risk brief...", 92);
-        var prompt = string.Format(
+        var prompt = PlainLanguageBriefPromptGuidance.Apply(string.Format(
             System.Globalization.CultureInfo.InvariantCulture,
             MasterPrompt,
             snapshot.TotalAssets ?? 0,
             CountMatches(hardware, "OSINT Threat Matches") + CountMatches(software, "Active OSINT Matches"),
             snapshot.CriticalOsintHits ?? 0,
             snapshot.TotalOsintHits ?? 0,
-            QualitativeRiskPosture(assessment.Level));
+            QualitativeRiskPosture(assessment.Level)));
         var final = await CompleteAsync(
             settings,
             [

@@ -51,6 +51,7 @@ public sealed class ThreatHuntingCommandsTests
         var summary = await commands.GenerateSiemTriageAsync(events, CancellationToken.None);
         Assert.Equal("summary", summary);
         Assert.Equal(1, llm.Calls);
+        PlainLanguagePromptAssertions.AssertApplied(llm.Messages[0].Content);
         Assert.Equal("ollama_native", llm.Settings?.Provider);
         Assert.Equal("saved-provider-key", llm.Settings?.ApiKey);
         Assert.Equal(4096, llm.MaxTokens);

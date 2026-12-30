@@ -171,6 +171,7 @@ public sealed class ExecutiveWeatherBriefCommandsTests
         var brief = await command.GenerateForecastDayAsync("2026-07-12", forecast.RootElement, CancellationToken.None);
 
         Assert.Equal("Selected-day briefing.", brief);
+        PlainLanguagePromptAssertions.AssertApplied(llm.Messages![0].Content);
         Assert.Contains("selected forecast date 2026-07-12", llm.Messages![1].Content, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("significant-event hatching", llm.Messages[1].Content, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("\"significant_hatch_site_count\":1", llm.Messages[1].Content);

@@ -143,6 +143,7 @@ public sealed class ReadinessBriefCommandsTests : IDisposable
         Assert.False(llm.RequestSettings[0].EnableThinking);
         Assert.Equal(LlmModelTokenLimits.BaselineMaxOutputTokens, llm.TokenBudgets[0]);
         Assert.Contains("Pine Bluff Fiber Hut [DOWN]", llm.Facts[0]);
+        PlainLanguagePromptAssertions.AssertApplied(llm.Prompts[0]);
         Assert.Contains("  Fuel trailer: 1 of 1 Ready", llm.Facts[0]);
         var saved = await commands.GetLatestAsync(CancellationToken.None);
         Assert.Equal("## Readiness Summary (BLUF)\nAll good.", saved.Content);
@@ -167,12 +168,14 @@ public sealed class ReadinessBriefCommandsTests : IDisposable
     private sealed class StubLlm(params LlmChatCompletionResult[] results) : ILlmChatCompletionClient
     {
         public List<string> Facts { get; } = [];
+        public List<string> Prompts { get; } = [];
         public List<LlmProviderSettings> RequestSettings { get; } = [];
         public List<int> TokenBudgets { get; } = [];
         public Task<LlmChatCompletionResult> CompleteAsync(LlmProviderSettings settings, IReadOnlyList<LlmChatMessage> messages, double temperature,
             int maxTokens, TimeSpan timeout, CancellationToken cancellationToken)
         {
             Facts.Add(messages[^1].Content);
+            Prompts.Add(messages[0].Content);
             RequestSettings.Add(settings);
             TokenBudgets.Add(maxTokens);
             return Task.FromResult(results[Facts.Count - 1]);

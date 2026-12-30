@@ -86,6 +86,8 @@ public sealed class GlobalBriefGenerationCommandsTests
         Assert.Contains("not use prior model knowledge", llm.Calls[^1].Messages[0].Content, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Do not generate recommendations", llm.Calls[^1].Messages[0].Content, StringComparison.Ordinal);
         Assert.Contains("not an internal asset assessment", llm.Calls[^1].Messages[0].Content, StringComparison.OrdinalIgnoreCase);
+        PlainLanguagePromptAssertions.AssertApplied(llm.Calls[^1].Messages[0].Content);
+        PlainLanguagePromptAssertions.AssertNotApplied(llm.Calls[0].Messages[0].Content);
         Assert.Contains("Do not infer a crime type", llm.Calls[1].Messages[0].Content, StringComparison.Ordinal);
         Assert.Contains("McCurtain County, Oklahoma", llm.Calls[1].Messages[1].Content, StringComparison.Ordinal);
         Assert.Contains("Pulaski County", llm.Calls[1].Messages[1].Content, StringComparison.Ordinal);
