@@ -16,7 +16,7 @@ public sealed class ReportingController(
     DailyBriefingQueries briefings,
     DailyFusionCommands dailyFusion,
     ReportingBroadcastCommands broadcasts,
-    ThreatHuntingQueries threatHunting,
+    ThreatArticleQueries articles,
     CustomReportGenerationState reportGeneration,
     ExecutiveIntelQueries executiveIntel) : ControllerBase
 {
@@ -111,13 +111,13 @@ public sealed class ReportingController(
         }
         try
         {
-            var terms = ThreatHuntingQueries.ParseSearchTerms(request.Target);
-            var articles = await threatHunting.SearchArticlesAsync(request.Target.Trim(), request.DaysBack, cancellationToken);
+            var terms = ThreatArticleQueries.ParseSearchTerms(request.Target);
+            var matches = await articles.SearchArticlesAsync(request.Target.Trim(), request.DaysBack, cancellationToken);
             return Ok(new
             {
                 status = "ok",
                 terms,
-                articles = articles.Select(ReportingArticleSearchItem.From).ToArray(),
+                articles = matches.Select(ReportingArticleSearchItem.From).ToArray(),
             });
         }
         catch (ArgumentException exception)
@@ -161,7 +161,7 @@ public sealed class ReportingController(
         {
             try
             {
-                if (ThreatHuntingQueries.ParseSearchTerms(target).Count == 0)
+                if (ThreatArticleQueries.ParseSearchTerms(target).Count == 0)
                 {
                     return Ok(new { status = "error", message = "Please enter at least one valid search term." });
                 }

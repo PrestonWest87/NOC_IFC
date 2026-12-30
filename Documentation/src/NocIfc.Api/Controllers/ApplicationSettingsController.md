@@ -12,7 +12,7 @@ Controller base `/api/v1/application-settings`; all actions require the Settings
 | `PUT /` | `settings.application.manage` | Validated global settings update. |
 | `GET /risk-scoring` | None beyond tab | Read risk scoring controls. |
 | `PUT /risk-scoring` | `risk.scoring.manage` | Update risk mode/baselines/overrides. |
-| `GET /integrations` | `settings.application.manage` | Read notification/Elastic integration values and source metadata. |
+| `GET /integrations` | `settings.application.manage` | Read notification destinations, crime alert contacts, SAP status feed, and source metadata. |
 | `PUT /integrations` | `settings.application.manage` | Persist integration overrides and audit changed field names. |
 | `GET /fiber-network-database` | None beyond page/tab | Read SQL Server connection, configured point/cable tables, and password-configured flag; never returns the password. |
 | `PUT /fiber-network-database/connection` | `settings.application.manage` | Save SQL Server target and optional write-only SQL password. |

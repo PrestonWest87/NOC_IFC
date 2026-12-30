@@ -212,6 +212,9 @@ public sealed class InternalRiskScoringCommandsTests
         public Task<ThreatArticlePage> GetPageAsync(string category, string categoryFilter, int page, int pageSize, string? searchTerm, int minimumScore, CancellationToken cancellationToken) =>
             Task.FromResult(new ThreatArticlePage([], 0, 1, 1));
         public Task<ThreatArticleDetail?> GetDetailAsync(int articleId, CancellationToken cancellationToken) => Task.FromResult<ThreatArticleDetail?>(null);
+        public Task<IReadOnlyList<ThreatArticle>> SearchArticlesAsync(
+            DateTime publishedAfterUtc, IReadOnlyList<string> terms, int limit, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ThreatArticle>>([]);
         public Task<IReadOnlyList<ThreatArticle>> GetByIdsAsync(IReadOnlyList<int> articleIds, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<ThreatArticle>>([]);
         public Task<bool> SaveAiBlufAsync(int articleId, string bluf, CancellationToken cancellationToken) => Task.FromResult(true);
         public Task TogglePinAsync(int articleId, CancellationToken cancellationToken) => Task.CompletedTask;

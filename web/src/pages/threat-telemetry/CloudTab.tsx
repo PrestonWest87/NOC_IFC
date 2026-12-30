@@ -9,7 +9,7 @@ import type { Tone } from "../../components/ui/tones";
 import api, { getApiErrorMessage } from "../../utils/api";
 import { formatInChicago } from "../../utils/timezone";
 import { activeIncidents, openMaintenance, useActiveCloudOutages, type Outage } from "./cloud";
-import { safeUrl } from "../threat-hunting/iocs";
+import { safeUrl } from "../../utils/safeUrl";
 import { useSourceSync } from "./sync";
 
 type M365Service = { id: string; name: string; status: "operational" | "incident" | "unknown" | string; status_label?: string; active_incidents?: { id: string; title?: string; link?: string }[] };

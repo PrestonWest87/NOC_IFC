@@ -22,7 +22,7 @@ public sealed class SchedulerWorker(
     [
         ["tiered_alert_escalation", "maintenance_expiry", "resource_off_duty_expiry", "rss_fetch", "nws_alerts"],
         ["cisa_kev", "regional_hazards", "cloud_outages"],
-        ["telemetry_sync", "elastic_sync", "crime_fetch", "internal_risk"],
+        ["telemetry_sync", "crime_fetch", "internal_risk"],
         ["unified_brief", "global_brief", "internal_brief"],
     ];
     private readonly ConcurrentDictionary<string, Task> _running = new(StringComparer.Ordinal);

@@ -67,8 +67,8 @@ public sealed class CrimeDataSyncClientTests
             using var httpClient = new HttpClient(handler);
             var sender = new StubEmailSender();
             var settings = new StubIntegrationSettingsStore(new OperationalIntegrationSettings(
-                "", "", "", "", "", "", false, true, "", 15, 500,
-                "sms@example.test", "email@example.test", "", new Dictionary<string, string>()));
+                "", "", "", "", "", "sms@example.test", "email@example.test", "",
+                new Dictionary<string, string>()));
             var logger = new CapturingLogger<CrimeDataSyncClient>();
             var client = new CrimeDataSyncClient(
                 httpClient, new SqliteCrimeDataSyncStore(connections), settings, sender, logger);
@@ -136,8 +136,8 @@ public sealed class CrimeDataSyncClientTests
         var databasePath = Path.Combine(Path.GetTempPath(), "nocifc-crime-sync-log-test.sqlite");
         var connections = new SqliteConnectionFactory($"sqlite:///{databasePath}");
         var settings = new StubIntegrationSettingsStore(new OperationalIntegrationSettings(
-            "", "", "", "", "", "", false, true, "", 15, 500,
-            "", "", "", new Dictionary<string, string>()));
+            "", "", "", "", "", "", "", "",
+            new Dictionary<string, string>()));
         var client = new CrimeDataSyncClient(
             httpClient, new SqliteCrimeDataSyncStore(connections), settings, new StubEmailSender(), logger);
 
@@ -213,8 +213,6 @@ public sealed class CrimeDataSyncClientTests
     private sealed class StubIntegrationSettingsStore(OperationalIntegrationSettings settings) : IOperationalIntegrationSettingsStore
     {
         public Task<OperationalIntegrationSettings> GetAsync(CancellationToken cancellationToken) => Task.FromResult(settings);
-        public Task<ElasticClientSettings> GetElasticClientSettingsAsync(CancellationToken cancellationToken) =>
-            Task.FromResult(new ElasticClientSettings("", "", true, "", 15, 500));
         public Task SaveAsync(OperationalIntegrationSettingsUpdate update, int actorUserId, CancellationToken cancellationToken) =>
             Task.CompletedTask;
 

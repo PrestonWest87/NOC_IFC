@@ -51,10 +51,6 @@ Geocoding errors are non-fatal and use an approximate headquarters-proximate coo
 
 The API, Worker, Webhook, and Migrator redact structured `ILogger` fields before rendering them, then redact direct console output at the process boundary. The React app applies the same protections to browser console methods. Redaction covers IP/MAC addresses, common credential and token formats, credential-like fields and URL parameters, email addresses, phone numbers, and precise coordinate pairs. The web Nginx access log records only timestamp, method, status, response size, and duration; its built-in unsanitizable error format is disabled. Use the stage, status, duration, and aggregate counters for diagnosis rather than adding raw provider data to logs.
 
-## Elastic Sync Endpoint Returns an Error
-
-Use `POST /api/v1/hunting/sync-elastic-cache?hours_back=24` from the Threat Hunting workspace. A blank effective Elastic URL disables scheduled sync; the manual endpoint reports that configuration state. Check Settings > Application Settings > Notification destinations and Elastic integration first, including whether each value comes from the database or environment. The worker runs a sync every six minutes and logs the endpoint host, page counts, and request errors (never the API key). Check `./compose-main.sh logs --tail=300 worker` for connection, authentication, mapping, or database details. In Docker, `localhost` points to the API/worker container, so configure an Elastic URL reachable from both containers. Verify the API key, TLS/CA settings, and network reachability. The sync uses scroll pagination and does not sort on `_id`.
-
 ## Scores Are Zero or Unexpected
 
 Open the article's Unscored or score-assessment details first. `unscored` means usable title/summary evidence was unavailable or scoring failed; `uncertain` means relevance/evidence was insufficient for a confident independent risk contribution. Check the article text, source tier, and per-source freshness shown in Global assessment evidence. Keyword weights are one contextual input, not the complete score. Keyword changes affect new assessments; they do not recalculate history at startup.

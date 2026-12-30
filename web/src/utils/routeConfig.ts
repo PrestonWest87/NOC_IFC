@@ -1,5 +1,5 @@
 import {
-  BookOpen, Boxes, Cable, ChartLine, FileText, Globe, LayoutDashboard, Mail, Map, Radio, Settings, ShieldCheck,
+  BookOpen, Boxes, Cable, ChartLine, FileText, Globe, LayoutDashboard, Mail, Map, Radio, Settings,
   type LucideIcon,
 } from "lucide-react";
 
@@ -37,7 +37,6 @@ export const NAV_GROUPS: { label: string; brandingKey: BrandingDepartmentKey; ro
     label: "Operations",
     brandingKey: "operations",
     routes: [
-      { path: "/threat-hunting", page: "Threat Hunting & IOCs", brandingKey: "threat_hunting", icon: ShieldCheck, load: () => import("../pages/ThreatHuntingPage").then(m => ({ default: m.ThreatHuntingPage })) },
       { path: "/aiops-rca", page: "AIOps RCA", brandingKey: "aiops_rca", icon: Radio, load: () => import("../pages/AiopsRcaPage").then(m => ({ default: m.AiopsRcaPage })) },
       { path: "/fiber-incidents", page: "Fiber Incident Console", brandingKey: "fiber_incidents", icon: Cable, load: () => import("../pages/FiberIncidentPage").then(m => ({ default: m.FiberIncidentPage })) },
       { path: "/shift-logbook", page: "Shift Logbook", brandingKey: "shift_logbook", icon: BookOpen, load: () => import("../pages/ShiftLogbookPage").then(m => ({ default: m.ShiftLogbookPage })) },

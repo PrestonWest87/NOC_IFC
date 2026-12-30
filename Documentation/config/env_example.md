@@ -15,12 +15,7 @@ This is the single reference for every variable in the environment template for 
 | `NOC_NOTIFY_EMAIL` | For after-hours | empty | C# runtime settings | Fallback NOC notification destination |
 | `NOC_ONPAGE_EMAIL` | For after-hours | empty | C# runtime settings | Fallback NOC on-page destination |
 | `ITNETWORK_ONPAGE_EMAIL` | For after-hours | empty | C# runtime settings | Fallback IT/network on-page destination |
-| `ELASTIC_URL`, `ELASTIC_API_KEY` | Optional | empty | C# runtime settings | Elastic endpoint and credential; blank URL disables sync |
 | `SMTP_TLS_VALIDATION` | No | `strict` | API and Worker `SqliteEmailSender` | SMTP relay certificate check: `strict` (trusted chain, host name, and online revocation), `no-revocation` (skip revocation checks the server cannot reach), or `none` (accept any certificate, as the retired Python mailer did). Other values stop the host at startup. |
-| `ELASTIC_VERIFY_CERTS` | No | `true` | C# runtime settings | Fallback TLS certificate verification setting |
-| `ELASTIC_CA_CERTS` | No | empty | C# runtime settings | Fallback CA bundle path |
-| `ELASTIC_REQUEST_TIMEOUT` | No | `15` | C# runtime settings | Fallback Elasticsearch request timeout in seconds |
-| `ELASTIC_MAX_RESULTS` | No | `500` | C# runtime settings | Fallback maximum results per Elastic query page |
 | `CRIME_ALERT_SMS`, `CRIME_ALERT_EMAIL` | For crime alerts | empty | C# runtime settings | Fallback crime alert destinations |
 | `SAP_STATUS_FEED_URL` | For SAP status | empty | C# runtime settings | SAP tenant RSS/Atom status feed polled by Cloud services; blank shows SAP as not configured |
 | `WEBHOOK_HMAC_SECRET` | Optional | empty | C# Webhook | Shared SolarWinds signing secret |
@@ -55,10 +50,10 @@ These choose the main production stack. Compose defaults to project `noc_ifc`, d
 | `NOC_MAIN_CORS_ORIGINS` | `http://localhost:8501,http://localhost:5173` | Comma-separated browser origin allowlist |
 | `NOC_MAIN_PUBLIC_APP_URL` | `http://localhost:8501` | Base URL used for registration links |
 
-Variables marked *runtime settings* are fallbacks: a value saved in **Settings > Application Settings > Notification destinations and Elastic integration** takes precedence, an explicit blank disables that destination, and **Reset to environment** returns to the `.env` value. The API and Worker read the saved values on each use, so no restart is needed. Other variables are read at startup; recreate the container after changing them (for example `CORS_ORIGINS`, which must list the browser's exact origin with scheme and port).
+Variables marked *runtime settings* are fallbacks: a value saved in **Settings > Application Settings** takes precedence, an explicit blank disables that destination, and **Reset to environment** returns to the `.env` value. The API and Worker read the saved values on each use, so no restart is needed. Other variables are read at startup; recreate the container after changing them (for example `CORS_ORIGINS`, which must list the browser's exact origin with scheme and port).
 
 Create a backup key with `openssl rand -hex 32` and set `BACKUP_ENCRYPTION_KEYS` to a JSON object such as `{"primary":"<64-hex-character-key>"}`.
 
 ## Security
 
-Never commit `.env`. Replace all development defaults before production deployment. SMTP, LLM provider, and Elastic API credentials may be stored as ordinary fields in `SystemConfig`; the live SQLite database does not apply field-level encryption. The UI never returns stored API keys. Encrypted backup packages protect their database snapshot, while `.env` and environment-only secrets remain external. Keep backup encryption keys separate from the database volume and retain old key IDs until backups using them are retired. Saved operational integration settings are shared dynamically by the C# API and Worker; null database overrides use the environment value.
+Never commit `.env`. Replace all development defaults before production deployment. SMTP and LLM provider credentials may be stored as ordinary fields in `SystemConfig`; the live SQLite database does not apply field-level encryption. The UI never returns stored API keys. Encrypted backup packages protect their database snapshot, while `.env` and environment-only secrets remain external. Keep backup encryption keys separate from the database volume and retain old key IDs until backups using them are retired. Saved operational integration settings are shared dynamically by the C# API and Worker; null database overrides use the environment value.

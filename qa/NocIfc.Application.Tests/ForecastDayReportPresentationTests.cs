@@ -37,6 +37,46 @@ public sealed class ForecastDayReportPresentationTests
     }
 
     [Fact]
+    public async Task ExecutiveWeatherReportUsesPlainLanguageAggregatesWithoutSiteDetails()
+    {
+        using var analytics = JsonDocument.Parse("""
+            {
+              "total_sites": 12,
+              "at_risk_sites": 4,
+              "highest_risk": "Tornado Warning",
+              "nws_distribution": [
+                { "NWS Alert": "WARNING", "count": 1 },
+                { "NWS Alert": "WATCH", "count": 2 },
+                { "NWS Alert": "None", "count": 9 }
+              ],
+              "district_distribution": [{ "District": "North", "Count": 3 }]
+            }
+            """);
+        using var forecast = ForecastMetrics(includeSelectedType: true);
+        var llm = new StubLlm();
+        var command = new ExecutiveWeatherBriefCommands(new StubSettingsStore(), llm);
+
+        await command.GenerateAsync(
+            analytics.RootElement,
+            1,
+            CancellationToken.None,
+            "2026-07-12",
+            forecast.RootElement);
+
+        var prompt = Assert.IsType<string>(llm.Messages![1].Content);
+        Assert.Contains("## Key message", prompt);
+        Assert.Contains("plain language", prompt, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Facilities with forecast data: 1 of 1", prompt);
+        Assert.Contains("35%", prompt);
+        Assert.Contains("National Weather Service warnings: 1", prompt);
+        Assert.Contains("keyword indicators", prompt, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("SCADA", prompt);
+        Assert.DoesNotContain("North", prompt);
+        Assert.DoesNotContain("site_type", prompt);
+        Assert.DoesNotContain("district_distribution", prompt);
+    }
+
+    [Fact]
     public async Task LabelsUnfilteredSitrepAsAllAuthorizedSiteTypes()
     {
         var sender = new StubEmailSender();

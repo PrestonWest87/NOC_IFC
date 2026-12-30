@@ -24,7 +24,7 @@ The table inventory and column names reflect the shared SQLite schema used by th
 
 Most operational relationships are logical rather than enforced foreign keys. The account-session, recovery-request/token, account-audit, Operational Email, site-contact, role-assignment (`role_permissions`, `role_site_types`, `user_roles`), Resource Management (`equipment`, `equipment_categories`, `personnel`, `resource_site_statuses`), and Fiber Incident child-snapshot, staffing-configuration, delivery, and artifact tables declare database foreign keys; `scheduler_job_config` and legacy name-based relationships do not. The bundled SQLite library enforces declared foreign keys on the C# connections (see Section 6); application deletion/import paths still check and clean dependent rows themselves so callers get clear errors.
 
-The legacy ER diagram is conceptual: its `(FK→)` labels do not distinguish enforced constraints from logical joins. In particular, `user_weather_prefs.username`, and `extracted_iocs.article_id` are not SQL-enforced foreign keys; Section 6 lists the actual constraints.
+The legacy ER diagram is conceptual: its `(FK→)` labels do not distinguish enforced constraints from logical joins. In particular, `user_weather_prefs.username` is not a SQL-enforced foreign key; Section 6 lists the actual constraints.
 
 ```
 ┌─────────────────────┐       ┌─────────────────────┐
@@ -60,22 +60,22 @@ The legacy ER diagram is conceptual: its `(FK→)` labels do not distinguish enf
          └──── node_aliases.mapped_location_name
               (logical — node name → site)
 
-┌─────────────────────┐       ┌─────────────────────┐
-│     articles         │       │   extracted_iocs     │
-│─────────────────────│       │─────────────────────│
-│ id            (PK)  │◄─ ─ ─ │ article_id (logical)│
-│ title               │       │ indicator_type       │
-│ link          (UQ)  │       │ indicator_value      │
-│ summary             │       │ context              │
-│ published_date      │       │ detected_at          │
-│ source              │       └─────────────────────┘
+┌─────────────────────┐
+│     articles         │
+│─────────────────────│
+│ id            (PK)  │
+│ title               │
+│ link          (UQ)  │
+│ summary             │
+│ published_date      │
+│ source              │
 │ score               │
-│ category            │       ┌─────────────────────┐
-│ keywords_found(JSON)│       │   keyword_scoring     │
-│ is_bubbled          │       │─────────────────────│
-│ story_group         │       │ articles.score ←    │
-│ human_feedback(legacy)│      │   keyword.weight     │
-│ ai_bluf             │       └─────────────────────┘
+│ category            │
+│ keywords_found(JSON)│
+│ is_bubbled          │
+│ story_group         │
+│ human_feedback(legacy)│
+│ ai_bluf             │
 │ is_pinned           │
 └─────────────────────┘
 
@@ -168,35 +168,32 @@ The legacy ER diagram is conceptual: its `(FK→)` labels do not distinguish enf
 ┌─────────────────────┐       │ risk_score          │    │
 │  cloud_outages       │       │ *_vulnerabilities   │    │
 │─────────────────────│       └─────────────────────┘    │
-│ id            (PK)  │                                  │
-│ provider            │       ┌─────────────────────┐    │
-│ is_resolved         │       │   elastic_events     │    │
-│ updated_at          │       │─────────────────────│    │
-└─────────────────────┘       │ id            (PK)  │ ← String PK!
-                              │ timestamp           │    │
-┌─────────────────────┐       │ severity            │    │
-│  bgp_anomalies       │       │ source_ip           │    │
-│─────────────────────│       └─────────────────────┘    │
-│ id            (PK)  │                                  │
-│ asn                 │       ┌─────────────────────┐    │
-│ is_resolved         │       │   feed_sources       │    │
-└─────────────────────┘       │─────────────────────│    │
-                              │ id            (PK)  │    │
-┌─────────────────────┐       │ url           (UQ)  │    │
-│    saved_reports     │       │ is_active           │    │
-│─────────────────────│       └─────────────────────┘    │
-│ id            (PK)  │                                  │
-│ author              │       ┌─────────────────────┐    │
-│ created_at          │       │   geojson_cache      │    │
-└─────────────────────┘       │─────────────────────│    │
-                              │ feed_name     (PK)  │ ← String PK!
-┌─────────────────────┐       │ data          (JSON)│    │
-│     keywords         │       └─────────────────────┘    │
-│─────────────────────│                                  │
-│ id            (PK)  │                                  │
-│ word          (UQ)  │                                  │
-│ weight              │                                  │
-└─────────────────────┘                                  │
+│ id            (PK)  │
+│ provider            │
+│ is_resolved         │
+│ updated_at          │
+└─────────────────────┘
+┌─────────────────────┐       ┌─────────────────────┐
+│  bgp_anomalies       │       │   feed_sources       │
+│─────────────────────│       │─────────────────────│
+│ id            (PK)  │       │ id            (PK)  │
+│ asn                 │       │ url           (UQ)  │
+│ is_resolved         │       │ is_active           │
+└─────────────────────┘       └─────────────────────┘
+┌─────────────────────┐       ┌─────────────────────┐
+│    saved_reports     │       │   geojson_cache      │
+│─────────────────────│       │─────────────────────│
+│ id            (PK)  │       │ feed_name     (PK)  │ ← String PK!
+│ author              │       │ data          (JSON)│
+│ created_at          │       └─────────────────────┘
+└─────────────────────┘
+┌─────────────────────┐
+│     keywords         │
+│─────────────────────│
+│ id            (PK)  │
+│ word          (UQ)  │
+│ weight              │
+└─────────────────────┘
 ```
 
 ### Relationship Summary
@@ -209,7 +206,6 @@ The legacy ER diagram is conceptual: its `(FK→)` labels do not distinguish enf
 | `shift_logs` | `analyst` | → | `users` | `username` | Author tracking |
 | `shift_logs` | `author_role` | → | `roles` | `name` | Role attribution |
 | `saved_reports` | `author` | → | `users` | `username` | Author tracking |
-| `extracted_iocs` | `article_id` | → | `articles` | `id` | IOC-to-article link |
 | `solarwinds_alerts` | `mapped_location` | → | `monitored_locations` | `name` | Alert-to-site mapping |
 | `node_aliases` | `mapped_location_name` | → | `monitored_locations` | `name` | Node name resolution |
 | `user_weather_prefs` | `username` | → | `users` | `username` | Per-user preferences |
@@ -221,7 +217,7 @@ The legacy ER diagram is conceptual: its `(FK→)` labels do not distinguish enf
 | `personnel` | `site_id` | → | `monitored_locations` | `id` | Enforced FK (`RESTRICT`); tech's current site |
 | `resource_site_statuses` | `site_id` | → | `monitored_locations` | `id` | Enforced FK (`CASCADE`); Resource Allocation status of a fiber site |
 
-> `monitored_location_contacts.monitored_location_id` declares `ON DELETE CASCADE`; services also remove child rows explicitly. Site replace imports keep site IDs stable by name. Removing a site that `equipment` or `personnel` reference (by import or Danger Zone) first returns those rows to the Resource Management home base. Orphaned `extracted_iocs` are cleaned up by the hourly DB maintenance job.
+> `monitored_location_contacts.monitored_location_id` declares `ON DELETE CASCADE`; services also remove child rows explicitly. Site replace imports keep site IDs stable by name. Removing a site that `equipment` or `personnel` reference (by import or Danger Zone) first returns those rows to the Resource Management home base.
 
 ---
 
@@ -367,12 +363,6 @@ A user's effective access is the union across their `user_roles`. Written by [`S
 | `noc_notify_email` | Text | YES | NULL | — | Database override; NULL uses `NOC_NOTIFY_EMAIL` |
 | `noc_onpage_email` | Text | YES | NULL | — | Database override; NULL uses `NOC_ONPAGE_EMAIL` |
 | `itnetwork_onpage_email` | Text | YES | NULL | — | Database override; NULL uses `ITNETWORK_ONPAGE_EMAIL` |
-| `elastic_url` | Text | YES | NULL | — | Database override; NULL uses `ELASTIC_URL`; blank disables sync |
-| `elastic_api_key` | Text | YES | NULL | — | Database override; NULL uses `ELASTIC_API_KEY`; not returned by the API |
-| `elastic_verify_certs` | Boolean | YES | NULL | — | Database override; NULL uses `ELASTIC_VERIFY_CERTS` |
-| `elastic_ca_certs` | Text | YES | NULL | — | Database override; NULL uses `ELASTIC_CA_CERTS` |
-| `elastic_request_timeout` | Float | YES | NULL | — | Database override; NULL uses `ELASTIC_REQUEST_TIMEOUT` |
-| `elastic_max_results` | Integer | YES | NULL | — | Database override; NULL uses `ELASTIC_MAX_RESULTS` |
 | `crime_alert_sms` | Text | YES | NULL | — | Database override; NULL uses `CRIME_ALERT_SMS` |
 | `crime_alert_email` | Text | YES | NULL | — | Database override; NULL uses `CRIME_ALERT_EMAIL` |
 | `sap_status_feed_url` | Text | YES | NULL | — | Database override; NULL uses `SAP_STATUS_FEED_URL`. SAP tenant RSS/Atom status feed |
@@ -513,17 +503,6 @@ Priority bands are derived from the effective score: Low 0–39, Watch 40–49, 
 
 Freshness is derived at read time: a healthy empty poll is `empty`, a recent success followed by a failure is `degraded`, and a success older than twice the configured job interval is `stale`. The table stores the latest outcome only and has no article/CVE/crime foreign keys.
 
-### 2.12 `extracted_iocs` — Indicators of Compromise
-
-| Column | Type | Nullable | Default | Index | Constraints |
-|---|---|---|---|---|---|
-| `id` | Integer | NO | autoincrement | PK | PRIMARY KEY |
-| `article_id` | Integer | YES | — | YES | Logical reference to `articles.id`; no SQL foreign key |
-| `indicator_type` | String | YES | — | YES | IP/Domain/Hash/URL/CVE |
-| `indicator_value` | String | YES | — | YES | The IOC string |
-| `context` | Text | YES | NULL | — | Surrounding text |
-| `detected_at` | DateTime | YES | `utcnow` | YES | Extraction timestamp |
-
 ### 2.13 `cve_items` — CISA KEV Catalog
 
 | Column | Type | Nullable | Default | Index | Constraints |
@@ -537,18 +516,6 @@ Freshness is derived at read time: a healthy empty poll is `empty`, a recent suc
 | `description` | Text | YES | — | — | — |
 | `required_action` | Text | YES | — | — | — |
 | `due_date` | String | YES | — | — | Remediation deadline |
-
-### 2.14 `elastic_events` — SIEM Telemetry Cache
-
-| Column | Type | Nullable | Default | Index | Constraints |
-|---|---|---|---|---|---|
-| `id` | **String** | NO | — | PK | **String PK** (not Integer) |
-| `timestamp` | DateTime | YES | — | YES | Event time |
-| `index_name` | String | YES | — | — | ES index |
-| `severity` | String | YES | — | YES | Critical/High/Medium/Low |
-| `message` | String | YES | — | — | Event message |
-| `source_ip` | String | YES | NULL | — | Source IP |
-| `event_category` | String | YES | NULL | — | Event type |
 
 ### 2.15 `daily_briefings` — Generated Daily Reports
 
@@ -1517,16 +1484,9 @@ Entries may group independent indexes for brevity; a grouped row does not imply 
 | `articles` | `category` | B-tree | Category filtering |
 | `articles` | `is_pinned` | B-tree | Pinned filter |
 | `articles` | `ingested_at`, `enrichment_status` | B-tree | Ingestion/enrichment queue filtering |
-| `extracted_iocs` | `article_id` | B-tree | Orphan cleanup join |
-| `extracted_iocs` | `indicator_type` | B-tree | Type filtering |
-| `extracted_iocs` | `indicator_value` | B-tree | IOC search |
-| `extracted_iocs` | `detected_at` | B-tree | Time-range queries |
 | `cve_items` | `cve_id` | UNIQUE | CVE lookup |
 | `cve_items` | `vendor`, `product` | B-tree | Vendor/product filtering |
 | `cve_items` | `date_added` | B-tree | Time-range queries |
-| `elastic_events` | `id` (String) | PK | Event lookup |
-| `elastic_events` | `timestamp` | B-tree | Time-range queries |
-| `elastic_events` | `severity` | B-tree | Severity filtering |
 | `solarwinds_alerts` | `event_type` | B-tree | Alert classification |
 | `solarwinds_alerts` | `node_name` | B-tree | Node lookup |
 | `solarwinds_alerts` | `status` | B-tree | Active/resolved filter |
@@ -1679,7 +1639,7 @@ The schema declares foreign keys for independently revocable sessions, account-r
 - Fiber Incident circuit snapshots, sections, routes, route points, legacy crew assignments, counted crew groups, timeline rows, communications, and artifacts reference `fiber_incidents.id` with `ON DELETE CASCADE`.
 - `fiber_incident_route_spans.route_snapshot_id` → `fiber_incident_routes.id` and `incident_section_id` → `fiber_incident_sections.id` (both cascade); legacy `fiber_incident_crews.crew_identity_id` → `fiber_incident_crew_identities.id` (`RESTRICT`); `fiber_incident_crew_types.company_id` → `fiber_incident_companies.id` (`RESTRICT`); `fiber_incident_crew_groups.crew_type_id` → `fiber_incident_crew_types.id` (`RESTRICT`); `fiber_incident_communication_deliveries.communication_id` → `fiber_incident_communications.id` (cascade).
 
-The bundled native SQLite library (`e_sqlite3`) enables `PRAGMA foreign_keys` by default and the connection setup does not turn it off, so these declarations are enforced on the raw-SQL connections (`SqliteResourceStoreTests.ForeignKeysAreEnforcedOnRawConnections` pins this). Stores still handle references themselves (returning Resource Management rows to the home base, or a clear 422 for an unknown site/tech) instead of surfacing a constraint error; backup restore switches enforcement off only around its bulk copy. Other relationships—including `user_weather_prefs.username`, `extracted_iocs.article_id`, and alert/site-name mappings—are logical joins without declared foreign keys. Hourly maintenance removes orphaned IOC rows.
+The bundled native SQLite library (`e_sqlite3`) enables `PRAGMA foreign_keys` by default and the connection setup does not turn it off, so these declarations are enforced on the raw-SQL connections (`SqliteResourceStoreTests.ForeignKeysAreEnforcedOnRawConnections` pins this). Stores still handle references themselves (returning Resource Management rows to the home base, or a clear 422 for an unknown site/tech) instead of surfacing a constraint error; backup restore switches enforcement off only around its bulk copy. Other relationships—including `user_weather_prefs.username` and alert/site-name mappings—are logical joins without declared foreign keys.
 
 ### JSON Columns for Flexible Data
 
@@ -1710,7 +1670,6 @@ Two tables use String PKs instead of autoincrement Integer:
 
 | Table | PK | Source |
 |---|---|---|
-| `elastic_events` | `id` (String) | Elasticsearch document `_id` |
 | `crime_incidents` | `id` (String) | External API incident ID |
 | `geojson_cache` | `feed_name` (String) | Feed identifier (singleton per feed) |
 
@@ -1747,10 +1706,8 @@ Centralized retention is enforced by the hourly **`database_maintenance` C# Work
 | `cloud_outages` | **Resolved > 24 hours:** delete | `WHERE is_resolved=True AND updated_at < now()-24h` |
 | `cloud_outages` | **Unresolved > 14 days:** delete | `WHERE is_resolved=False AND updated_at < now()-14d` |
 | `crime_incidents` | **> 7 days:** delete | `WHERE timestamp < now()-7d` |
-| `extracted_iocs` | **Orphaned (no parent article):** delete | `WHERE article_id NOT IN (SELECT id FROM articles)` |
 | `internal_risk_snapshots` | **> 90 days:** delete | `WHERE timestamp < now()-90d` |
 | `timeline_events` | **> 90 days:** delete | `WHERE timestamp < now()-90d` |
-| `elastic_events` | **> 72 hours:** delete | `WHERE timestamp < now()-72h` |
 | `failed_login_attempts` | **> 24 hours:** delete | `WHERE attempted_at < now()-24h` |
 | `password_reset_tokens` | Expired/used tokens older than 30 days | `expires_at < now() OR used_at IS NOT NULL`, and `created_at < now()-30d` |
 | `password_reset_requests` | Pending > 30 days becomes expired; terminal/unmatched rows > 90 days are deleted | Status and `requested_at` filters |

@@ -157,6 +157,9 @@ public sealed class ShiftLogbookCommandsTests
         Assert.Contains("BEGIN_UNTRUSTED_MAP_OUTPUT", llm.Calls[2].UserPrompt, StringComparison.Ordinal);
         Assert.Contains("BEGIN_UNTRUSTED_SHIFT_LOG_DIGEST", llm.Calls[3].UserPrompt, StringComparison.Ordinal);
         Assert.Contains("Prepared by", llm.Calls[^1].SystemPrompt, StringComparison.Ordinal);
+        PlainLanguagePromptAssertions.AssertApplied(llm.Calls[^1].SystemPrompt);
+        PlainLanguagePromptAssertions.AssertNotApplied(llm.Calls[0].SystemPrompt);
+        PlainLanguagePromptAssertions.AssertNotApplied(llm.Calls[2].SystemPrompt);
     }
 
     [Fact]

@@ -10,7 +10,7 @@ namespace NocIfc.Application.Tests;
 public sealed class RssFeedFetchCommandsTests
 {
     [Fact]
-    public async Task FetchesOnlyActiveFeedsSkipsKnownLinksAndScoresExtractsAndPersistsNewArticles()
+    public async Task FetchesOnlyActiveFeedsSkipsKnownLinksAndScoresAndPersistsNewArticles()
     {
         var published = DateTimeOffset.UtcNow.ToString("r", CultureInfo.InvariantCulture);
         var feed = Encoding.UTF8.GetBytes($"""
@@ -59,8 +59,6 @@ public sealed class RssFeedFetchCommandsTests
         Assert.Equal("high", article.ScoreAssessment.SourceQuality);
         Assert.Equal("Cyber: Exploits & Vulns", article.Category);
         Assert.Equal(new[] { "cve", "ransomware" }, article.KeywordsFound);
-        Assert.Contains(article.Iocs, ioc => ioc.Type == "CVE" && ioc.Indicator == "CVE-2026-12345");
-        Assert.Contains(article.Iocs, ioc => ioc.Type == "IPv4" && ioc.Indicator == "1.2.3.4");
         var second = Assert.Single(store.Inserted, item => item.Link == "https://second.example.test/new");
         Assert.Equal("Second article", second.Title);
         Assert.Equal("Patch now", second.Summary);

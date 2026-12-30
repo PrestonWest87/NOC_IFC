@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using NocIfc.Application.Abstractions.Threat;
 using NocIfc.Domain.Threat;
 
@@ -6,6 +7,7 @@ namespace NocIfc.Application.Features.Threat;
 public sealed class ThreatArticleQueries(IThreatArticleStore articles)
 {
     private static readonly HashSet<string> Categories = new(["live", "pinned", "low", "search", "unscored"], StringComparer.Ordinal);
+    private static readonly Regex SearchRegex = new("\"([^\"\\r\\n]+)\"|([^,;\\s]+)", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     public Task<IReadOnlyList<ThreatArticle>> GetPinnedAsync(CancellationToken cancellationToken) =>
         articles.GetPinnedAsync(cancellationToken);
@@ -48,13 +50,57 @@ public sealed class ThreatArticleQueries(IThreatArticleStore articles)
             category, categoryFilter, page, pageSize, searchTerm, minimumScore, cancellationToken);
     }
 
-    public async Task<ThreatArticleDetail?> GetDetailAsync(int articleId, CancellationToken cancellationToken)
+    public Task<ThreatArticleDetail?> GetDetailAsync(int articleId, CancellationToken cancellationToken) =>
+        articles.GetDetailAsync(articleId, cancellationToken);
+
+    public async Task<IReadOnlyList<ThreatArticle>> SearchArticlesAsync(
+        string target,
+        int daysBack,
+        CancellationToken cancellationToken)
     {
-        var detail = await articles.GetDetailAsync(articleId, cancellationToken);
-        return detail is null ? null : detail with
+        if (daysBack is < 1 or > 30)
         {
-            Iocs = detail.Iocs.Select(ioc => ioc with { Context = IocContextText.Normalize(ioc.Context) }).ToArray(),
-        };
+            throw new ArgumentOutOfRangeException(nameof(daysBack), "days_back must be between 1 and 30.");
+        }
+        var terms = ParseSearchTerms(target);
+        if (terms.Count == 0)
+        {
+            return [];
+        }
+        return await articles.SearchArticlesAsync(
+            DateTime.UtcNow.AddDays(-daysBack), terms, 30, cancellationToken);
+    }
+
+    public static IReadOnlyList<string> ParseSearchTerms(string? target)
+    {
+        var value = (target ?? "").Trim();
+        if (value.Length == 0)
+        {
+            return [];
+        }
+        if (value.Length > 500)
+        {
+            throw new ArgumentException("Search input must be 500 characters or fewer.");
+        }
+        if (value.Count(character => character == '"') % 2 != 0)
+        {
+            throw new ArgumentException("Search phrases must use balanced quotation marks.");
+        }
+        var terms = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (Match match in SearchRegex.Matches(value))
+        {
+            var term = (match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value).Trim();
+            if (term.Length > 0 && seen.Add(term))
+            {
+                terms.Add(term);
+                if (terms.Count == 50)
+                {
+                    break;
+                }
+            }
+        }
+        return terms;
     }
 
     public Task<IReadOnlyList<ThreatArticle>> GetByIdsAsync(

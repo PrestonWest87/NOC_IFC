@@ -19,7 +19,7 @@ internal static class ScheduledJobExecutor
     private static readonly HashSet<string> SupportedJobs =
     [
         "operational_email_queue", "database_backup", "rss_fetch", "cisa_kev", "nws_alerts",
-        "regional_hazards", "telemetry_sync", "cloud_outages", "crime_fetch", "elastic_sync", "database_maintenance",
+        "regional_hazards", "telemetry_sync", "cloud_outages", "crime_fetch", "database_maintenance",
         "maintenance_expiry", "resource_off_duty_expiry", "internal_risk", "rolling_summary", "internal_brief", "unified_brief",
         "global_brief", "daily_fusion_report", "daily_email_brief", "article_enrichment",
         "tiered_alert_escalation", "dashboard_metric_history",
@@ -74,9 +74,6 @@ internal static class ScheduledJobExecutor
             }
             case "crime_fetch":
                 await services.GetRequiredService<CrimeDataSyncCommands>().ExecuteAsync(cancellationToken);
-                return;
-            case "elastic_sync":
-                await services.GetRequiredService<ThreatHuntingCommands>().SyncElasticCacheAsync(24, cancellationToken);
                 return;
             case "dashboard_metric_history":
                 await services.GetRequiredService<DashboardQueries>().RecordMetricSampleAsync(cancellationToken);

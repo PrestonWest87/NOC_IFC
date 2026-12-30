@@ -389,10 +389,7 @@ public sealed class CloudStatusSyncClientTests
     {
         public Task<OperationalIntegrationSettings> GetAsync(CancellationToken cancellationToken) =>
             Task.FromResult(new OperationalIntegrationSettings(
-                "", "", "", "", "", "", false, true, "", 15, 500, "", "", sapFeedUrl, new Dictionary<string, string>()));
-
-        public Task<ElasticClientSettings> GetElasticClientSettingsAsync(CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
+                "", "", "", "", "", "", "", sapFeedUrl, new Dictionary<string, string>()));
 
         public Task SaveAsync(OperationalIntegrationSettingsUpdate update, int actorUserId, CancellationToken cancellationToken) =>
             throw new NotSupportedException();

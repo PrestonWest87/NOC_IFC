@@ -37,6 +37,8 @@ public sealed class DailyFusionCommandsTests
         Assert.Equal(result.Content, store.SavedContent);
         Assert.Equal(expectedDate.ToDateTime(TimeOnly.MinValue), store.SavedReportDate);
         Assert.Equal(5, llm.Calls.Count);
+        PlainLanguagePromptAssertions.AssertApplied(llm.Calls[^1].Messages[0].Content);
+        PlainLanguagePromptAssertions.AssertNotApplied(llm.Calls[0].Messages[0].Content);
         Assert.Contains("Router outage", llm.Calls[0].Messages[1].Content);
         Assert.Contains("CVE-2026-0001", llm.Calls[1].Messages[1].Content);
         Assert.Equal(0.2, llm.Calls[^1].Temperature);

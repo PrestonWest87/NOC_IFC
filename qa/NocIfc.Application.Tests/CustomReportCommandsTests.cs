@@ -16,12 +16,10 @@ public sealed class CustomReportCommandsTests
     {
         var article = Article(7, new string('x', 2001));
         var articleStore = new StubArticleStore { Articles = [article] };
-        var huntingStore = new StubHuntingStore();
         var settingsStore = new StubSettingsStore(ActiveSettings() with { LlmProvider = "ollama_native" });
         var llm = new StubLlm("Evidence digest", "## Executive Assessment\nOperational risk is elevated🚨.");
         var command = new CustomReportCommands(
             new ThreatArticleQueries(articleStore),
-            new ThreatHuntingQueries(huntingStore),
             settingsStore,
             llm);
         var progress = new List<CustomReportProgress>();
@@ -39,7 +37,7 @@ public sealed class CustomReportCommandsTests
         Assert.Contains("**Analyst:** Analyst One", result.Content);
         Assert.Matches(@"\*\*Date:\*\* .* (CST|CDT)", result.Content);
         Assert.Equal(new[] { 7 }, articleStore.RequestedIds);
-        Assert.False(huntingStore.SearchCalled);
+        Assert.False(articleStore.SearchCalled);
         Assert.Equal("ollama_native", settingsStore.RequestedProvider);
         Assert.Equal(2, llm.Calls.Count);
         Assert.Contains("User objective: Assess operational significance.", llm.Calls[0].Messages[0].Content);
@@ -49,6 +47,8 @@ public sealed class CustomReportCommandsTests
         Assert.Contains("Source titles: Source title 7", llm.Calls[0].Messages[1].Content);
         Assert.DoesNotContain(new string('x', 2001), llm.Calls[0].Messages[1].Content);
         Assert.Contains("Evidence digest", llm.Calls[1].Messages[1].Content);
+        PlainLanguagePromptAssertions.AssertApplied(llm.Calls[1].Messages[0].Content);
+        PlainLanguagePromptAssertions.AssertNotApplied(llm.Calls[0].Messages[0].Content);
         Assert.Equal(0.1, llm.Calls[0].Temperature);
         Assert.Equal(0.2, llm.Calls[1].Temperature);
         Assert.All(llm.Calls, call => Assert.Equal(TimeSpan.FromSeconds(300), call.Timeout));
@@ -60,11 +60,10 @@ public sealed class CustomReportCommandsTests
     public async Task SearchesWhenNoArticleIdsAreSelectedAndReturnsCompatibleGenerationErrors()
     {
         var article = Article(3, "Article evidence");
-        var huntingStore = new StubHuntingStore { Articles = [article] };
+        var articleStore = new StubArticleStore { Articles = [article] };
         var llm = new StubLlm("Evidence digest", "Finished assessment");
         var command = new CustomReportCommands(
-            new ThreatArticleQueries(new StubArticleStore()),
-            new ThreatHuntingQueries(huntingStore),
+            new ThreatArticleQueries(articleStore),
             new StubSettingsStore(ActiveSettings()),
             llm);
 
@@ -74,12 +73,11 @@ public sealed class CustomReportCommandsTests
             CancellationToken.None);
 
         Assert.True(searched.Success);
-        Assert.True(huntingStore.SearchCalled);
-        Assert.Equal(14, huntingStore.SearchDaysBack);
+        Assert.True(articleStore.SearchCalled);
+        Assert.Equal(14, articleStore.SearchDaysBack);
 
         var empty = await new CustomReportCommands(
                 new ThreatArticleQueries(new StubArticleStore()),
-                new ThreatHuntingQueries(new StubHuntingStore()),
                 new StubSettingsStore(ActiveSettings()),
                 llm)
             .GenerateAsync(
@@ -91,7 +89,6 @@ public sealed class CustomReportCommandsTests
 
         var disabled = await new CustomReportCommands(
                 new ThreatArticleQueries(new StubArticleStore { Articles = [article] }),
-                new ThreatHuntingQueries(new StubHuntingStore()),
                 new StubSettingsStore(ActiveSettings() with { IsActive = false }),
                 llm)
             .GenerateAsync(
@@ -108,7 +105,6 @@ public sealed class CustomReportCommandsTests
         var llm = new StubLlm(new string?[] { null });
         var command = new CustomReportCommands(
             new ThreatArticleQueries(new StubArticleStore { Articles = [Article(9, "Evidence")] }),
-            new ThreatHuntingQueries(new StubHuntingStore()),
             new StubSettingsStore(ActiveSettings()),
             llm);
         var progress = new List<CustomReportProgress>();
@@ -130,7 +126,6 @@ public sealed class CustomReportCommandsTests
         var llm = new StubLlm();
         var command = new CustomReportCommands(
             new ThreatArticleQueries(new StubArticleStore()),
-            new ThreatHuntingQueries(new StubHuntingStore()),
             new StubSettingsStore(ActiveSettings()),
             llm);
 
@@ -155,7 +150,6 @@ public sealed class CustomReportCommandsTests
             {
                 Articles = articleIds.Select(id => Article(id, $"Distinct evidence {id}")).ToArray(),
             }),
-            new ThreatHuntingQueries(new StubHuntingStore()),
             new StubSettingsStore(ActiveSettings()),
             llm);
         var progress = new List<CustomReportProgress>();
@@ -185,6 +179,8 @@ public sealed class CustomReportCommandsTests
     {
         public IReadOnlyList<ThreatArticle> Articles { get; init; } = [];
         public IReadOnlyList<int> RequestedIds { get; private set; } = [];
+        public bool SearchCalled { get; private set; }
+        public int SearchDaysBack { get; private set; }
         public Task<IReadOnlyList<ThreatArticle>> GetPinnedAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ThreatArticle>>([]);
         public Task<IReadOnlyList<ThreatArticle>> GetLiveAsync(int limit, DateTime publishedAfterUtc, CancellationToken cancellationToken) =>
@@ -198,6 +194,13 @@ public sealed class CustomReportCommandsTests
             Task.FromResult(new ThreatArticlePage([], 0, 1, 1));
         public Task<ThreatArticleDetail?> GetDetailAsync(int articleId, CancellationToken cancellationToken) =>
             Task.FromResult<ThreatArticleDetail?>(null);
+        public Task<IReadOnlyList<ThreatArticle>> SearchArticlesAsync(
+            DateTime publishedAfterUtc, IReadOnlyList<string> terms, int limit, CancellationToken cancellationToken)
+        {
+            SearchCalled = true;
+            SearchDaysBack = (int)Math.Round((DateTime.UtcNow - publishedAfterUtc).TotalDays);
+            return Task.FromResult(Articles);
+        }
         public Task<IReadOnlyList<ThreatArticle>> GetByIdsAsync(
             IReadOnlyList<int> articleIds, CancellationToken cancellationToken)
         {
@@ -209,28 +212,6 @@ public sealed class CustomReportCommandsTests
             Task.FromResult(true);
         public Task TogglePinAsync(int articleId, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task BoostScoreAsync(int articleId, int amount, CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-    private sealed class StubHuntingStore : IThreatHuntingStore
-    {
-        public IReadOnlyList<ThreatArticle> Articles { get; init; } = [];
-        public bool SearchCalled { get; private set; }
-        public int SearchDaysBack { get; private set; }
-        public Task<IReadOnlyList<ExtractedIocEntry>> GetRecentIocsAsync(
-            DateTime detectedAfterUtc, int limit, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<ExtractedIocEntry>>([]);
-        public Task<IReadOnlyList<ThreatArticle>> SearchArticlesAsync(
-            DateTime publishedAfterUtc, IReadOnlyList<string> terms, int limit, CancellationToken cancellationToken)
-        {
-            SearchCalled = true;
-            SearchDaysBack = (int)Math.Round((DateTime.UtcNow - publishedAfterUtc).TotalDays);
-            return Task.FromResult(Articles);
-        }
-        public Task<PagedElasticEvents> GetElasticEventsAsync(
-            DateTime createdAfterUtc, int page, int pageSize, int hoursBack, CancellationToken cancellationToken) =>
-            Task.FromResult(new PagedElasticEvents([], 0, page, pageSize, hoursBack));
-        public Task<int> AddElasticEventsAsync(IReadOnlyList<ElasticEventEntry> events, CancellationToken cancellationToken) =>
-            Task.FromResult(0);
     }
 
     private sealed class StubSettingsStore(AiSmtpSettings? settings) : IAiSmtpSettingsStore

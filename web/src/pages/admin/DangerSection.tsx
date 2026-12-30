@@ -35,7 +35,6 @@ const ACTIONS: Action[] = [
 /** Tables the server allows clearing in bulk, by model name. */
 const CLEARABLE_MODELS: { model: string; label: string; note?: string }[] = [
   { model: "Article", label: "Articles" },
-  { model: "ExtractedIOC", label: "Extracted IOCs" },
   { model: "CloudOutage", label: "Cloud outages" },
   { model: "FeedSource", label: "RSS feeds" },
   { model: "Keyword", label: "Scoring keywords" },

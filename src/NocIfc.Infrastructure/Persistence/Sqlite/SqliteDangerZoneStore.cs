@@ -10,7 +10,7 @@ public sealed class SqliteDangerZoneStore(SqliteConnectionFactory connections) :
     private static readonly HashSet<string> DeleteRecordTables =
         ["keywords", "feed_sources", "users", "roles", "saved_reports"];
     private static readonly HashSet<string> ClearableTables =
-        ["cloud_outages", "monitored_locations", "articles", "extracted_iocs", "feed_sources", "keywords"];
+        ["cloud_outages", "monitored_locations", "articles", "feed_sources", "keywords"];
 
     public async Task DeleteRecordAsync(string tableName, int recordId, CancellationToken cancellationToken)
     {
@@ -92,7 +92,6 @@ public sealed class SqliteDangerZoneStore(SqliteConnectionFactory connections) :
         var hours12 = FormatDate(nowUtc.AddHours(-12));
         var hours24 = FormatDate(nowUtc.AddHours(-24));
         var hours48 = FormatDate(nowUtc.AddHours(-48));
-        var hours72 = FormatDate(nowUtc.AddHours(-72));
         var days3 = FormatDate(nowUtc.AddDays(-3));
         var days7 = FormatDate(nowUtc.AddDays(-7));
         var days14 = FormatDate(nowUtc.AddDays(-14));
@@ -133,8 +132,6 @@ public sealed class SqliteDangerZoneStore(SqliteConnectionFactory connections) :
             cancellationToken, ("$cutoff", days90));
         await ExecuteAsync(connection, transaction, "DELETE FROM timeline_events WHERE timestamp < $cutoff",
             cancellationToken, ("$cutoff", days90));
-        await ExecuteAsync(connection, transaction, "DELETE FROM elastic_events WHERE timestamp < $cutoff",
-            cancellationToken, ("$cutoff", hours72));
         await ExecuteAsync(connection, transaction,
             "DELETE FROM user_sessions WHERE created_at IS NULL OR created_at < $cutoff",
             cancellationToken, ("$cutoff", FormatDate(nowUtc - SqliteUserSessionResolver.SessionLifetime)));
@@ -155,9 +152,6 @@ public sealed class SqliteDangerZoneStore(SqliteConnectionFactory connections) :
         await ExecuteAsync(connection, transaction,
             "DELETE FROM email_change_requests WHERE status IN ('denied', 'completed', 'expired', 'conflict') AND requested_at < $cutoff",
             cancellationToken, ("$cutoff", days90));
-        await ExecuteAsync(connection, transaction,
-            "DELETE FROM extracted_iocs WHERE article_id NOT IN (SELECT id FROM articles)",
-            cancellationToken);
         transaction.Commit();
         await using var optimize = connection.CreateCommand();
         optimize.CommandText = "PRAGMA optimize; PRAGMA wal_checkpoint(PASSIVE);";

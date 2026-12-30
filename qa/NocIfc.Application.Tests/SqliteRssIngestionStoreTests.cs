@@ -9,7 +9,7 @@ namespace NocIfc.Application.Tests;
 public sealed class SqliteRssIngestionStoreTests
 {
     [Fact]
-    public async Task InsertsIndicatorsAndGroupsRelatedStoriesWithoutDeletingTheirArticles()
+    public async Task InsertsArticlesAndGroupsRelatedStoriesWithoutDeletingThem()
     {
         var databasePath = Path.Combine(Path.GetTempPath(), $"nocifc-rss-ingestion-{Guid.NewGuid():N}.sqlite");
         using (File.Create(databasePath)) { }
@@ -31,10 +31,6 @@ public sealed class SqliteRssIngestionStoreTests
                         legacy_score REAL, score_status TEXT NOT NULL DEFAULT 'legacy',
                         score_method_version INTEGER, score_assessed_at DATETIME, score_details_json TEXT
                     );
-                    CREATE TABLE extracted_iocs (
-                        id INTEGER PRIMARY KEY, article_id INTEGER, indicator_type TEXT,
-                        indicator_value TEXT, context TEXT, detected_at DATETIME
-                    );
                     """;
                 await setup.ExecuteNonQueryAsync();
             }
@@ -42,32 +38,31 @@ public sealed class SqliteRssIngestionStoreTests
             var now = DateTime.UtcNow.Date.AddDays(-4).AddHours(12);
             var original = Article(
                 "Ransomware attack disrupts utility control systems",
-                "https://source.example.test/1", now,
-                [new RssArticleIoc("Taxonomy", "CVE", "CVE-2026-1234", "...incident context...")]);
-            var duplicateLink = Article("Different title", original.Link, now.AddMinutes(1), []);
+                "https://source.example.test/1", now);
+            var duplicateLink = Article("Different title", original.Link, now.AddMinutes(1));
             var similarTitle = Article(
                 "Ransomware attack disrupts utility control system",
-                "https://source.example.test/2", now.AddMinutes(2), []);
+                "https://source.example.test/2", now.AddMinutes(2));
             var longTitle = new string('x', 4_097);
-            var longTitleFirst = Article(longTitle, "https://source.example.test/3", now.AddMinutes(3), []);
-            var longTitleSecond = Article(longTitle, "https://source.example.test/4", now.AddMinutes(4), []);
+            var longTitleFirst = Article(longTitle, "https://source.example.test/3", now.AddMinutes(3));
+            var longTitleSecond = Article(longTitle, "https://source.example.test/4", now.AddMinutes(4));
             var longSimilarTitle = new string('y', 200);
-            var longSimilarFirst = Article(longSimilarTitle + "a", "https://source.example.test/5", now.AddMinutes(5), []);
-            var longSimilarSecond = Article(longSimilarTitle + "b", "https://source.example.test/6", now.AddMinutes(6), []);
-            var oldCveArticle = Article("Older vendor advisory", "https://source.example.test/7", now.AddDays(-2), [],
+            var longSimilarFirst = Article(longSimilarTitle + "a", "https://source.example.test/5", now.AddMinutes(5));
+            var longSimilarSecond = Article(longSimilarTitle + "b", "https://source.example.test/6", now.AddMinutes(6));
+            var oldCveArticle = Article("Older vendor advisory", "https://source.example.test/7", now.AddDays(-2),
                 "CVE-2026-5555 affects a deployed product");
-            var recentCveArticle = Article("Utility event report", "https://source.example.test/8", now, [],
+            var recentCveArticle = Article("Utility event report", "https://source.example.test/8", now,
                 "CVE-2026-5555 is being exploited", "Physical Security & Crime");
             var titleBase = new string('x', 100);
-            var titleAtNinetyPercent = Article(titleBase, "https://source.example.test/9", now.AddMinutes(7), []);
-            var belowBase = Article(new string('a', 100), "https://source.example.test/10", now.AddMinutes(8), [], "", "Physical Security & Crime");
-            var titleJustBelowNinety = Article(new string('a', 89) + new string('b', 11), "https://source.example.test/11", now.AddMinutes(9), [], "", "Physical Security & Crime");
-            var titleRatioBoundary = Article(new string('x', 90) + new string('y', 10), "https://source.example.test/12", now.AddMinutes(10), []);
+            var titleAtNinetyPercent = Article(titleBase, "https://source.example.test/9", now.AddMinutes(7));
+            var belowBase = Article(new string('a', 100), "https://source.example.test/10", now.AddMinutes(8), "", "Physical Security & Crime");
+            var titleJustBelowNinety = Article(new string('a', 89) + new string('b', 11), "https://source.example.test/11", now.AddMinutes(9), "", "Physical Security & Crime");
+            var titleRatioBoundary = Article(new string('x', 90) + new string('y', 10), "https://source.example.test/12", now.AddMinutes(10));
             var repeatedEventTitle = "Utility operations resume after outage";
-            var firstRepeatedEvent = Article(repeatedEventTitle, "https://source.example.test/13", now.AddMinutes(11), []);
-            var firstRepeatedEventCopy = Article(repeatedEventTitle, "https://source.example.test/14", now.AddMinutes(12), []);
-            var secondRepeatedEvent = Article(repeatedEventTitle, "https://source.example.test/15", now.AddDays(2).AddMinutes(11), []);
-            var secondRepeatedEventCopy = Article(repeatedEventTitle, "https://source.example.test/16", now.AddDays(2).AddMinutes(12), []);
+            var firstRepeatedEvent = Article(repeatedEventTitle, "https://source.example.test/13", now.AddMinutes(11));
+            var firstRepeatedEventCopy = Article(repeatedEventTitle, "https://source.example.test/14", now.AddMinutes(12));
+            var secondRepeatedEvent = Article(repeatedEventTitle, "https://source.example.test/15", now.AddDays(2).AddMinutes(11));
+            var secondRepeatedEventCopy = Article(repeatedEventTitle, "https://source.example.test/16", now.AddDays(2).AddMinutes(12));
             var store = new SqliteRssIngestionStore(connections);
 
             var inserted = await store.InsertArticlesAsync(
@@ -119,9 +114,6 @@ public sealed class SqliteRssIngestionStoreTests
                 await using var secondRepeatedTitle = connection.CreateCommand();
                 secondRepeatedTitle.CommandText = "SELECT COUNT(DISTINCT story_group) FROM articles WHERE id IN (15, 16)";
                 Assert.Equal(1L, await secondRepeatedTitle.ExecuteScalarAsync());
-                await using var iocCount = connection.CreateCommand();
-                iocCount.CommandText = "SELECT COUNT(*) FROM extracted_iocs";
-                Assert.Equal(1L, await iocCount.ExecuteScalarAsync());
                 await using var stored = connection.CreateCommand();
                 stored.CommandText = "SELECT enrichment_status, is_bubbled, keywords_found, score_base, manual_score_boost, score_status, score_method_version, score_details_json FROM articles LIMIT 1";
                 await using var reader = await stored.ExecuteReaderAsync();
@@ -166,10 +158,6 @@ public sealed class SqliteRssIngestionStoreTests
                         legacy_score REAL, score_status TEXT NOT NULL DEFAULT 'legacy',
                         score_method_version INTEGER, score_assessed_at DATETIME, score_details_json TEXT
                     );
-                    CREATE TABLE extracted_iocs (
-                        id INTEGER PRIMARY KEY, article_id INTEGER, indicator_type TEXT,
-                        indicator_value TEXT, context TEXT, detected_at DATETIME
-                    );
                     """;
                 await setup.ExecuteNonQueryAsync();
             }
@@ -192,7 +180,7 @@ public sealed class SqliteRssIngestionStoreTests
                 .Concat([similarBase[..^1] + '\uE080', similarBase[..^1] + '\uE081'])
                 .ToArray();
             var articles = titles.Select((title, index) => Article(
-                title, $"https://source.example.test/{index}", now.AddSeconds(index), [])).ToArray();
+                title, $"https://source.example.test/{index}", now.AddSeconds(index))).ToArray();
             var store = new SqliteRssIngestionStore(connections);
 
             Assert.Equal(64, await store.InsertArticlesAsync(articles, CancellationToken.None));
@@ -213,7 +201,6 @@ public sealed class SqliteRssIngestionStoreTests
         string title,
         string link,
         DateTime publishedAt,
-        IReadOnlyList<RssArticleIoc> iocs,
         string? summary = null,
         string category = "Cyber: Malware & Threats") => new(
         title,
@@ -223,7 +210,6 @@ public sealed class SqliteRssIngestionStoreTests
         publishedAt,
         category,
         ["cve"],
-        iocs,
         new ArticleScoreAssessment(90, 0, null, ArticleScoreBands.Critical, ArticleScoreStatuses.Scored,
             ArticleScoreConfidenceLevels.High, "unknown", ArticleScorer.MethodVersion, publishedAt, [], ["source.example.test"]));
 }

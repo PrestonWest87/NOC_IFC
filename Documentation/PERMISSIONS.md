@@ -22,7 +22,6 @@ A page permission opens the page and its read-only content. State-changing opera
 | `page.dashboards` | Global Dashboards | `/` | Operational and risk dashboards. |
 | `page.threat-telemetry` | Threat Telemetry | `/threat-telemetry` | RSS, vulnerabilities, cloud outages, and crime. |
 | `page.regional-grid` | Regional Grid | `/regional-grid` | Geospatial site and hazard information. |
-| `page.threat-hunting` | Threat Hunting & IOCs | `/threat-hunting` | IOC search, pivots, and Elastic events. |
 | `page.aiops-rca` | AIOps RCA | `/aiops-rca` | Operational alerts, correlation, and RCA. |
 | `page.shift-logbook` | Shift Logbook | `/shift-logbook` | Shift notes and handoff history. |
 | `page.reporting` | Reporting & Briefings | `/reporting` | Reports, briefings, and shared reports. |
@@ -53,9 +52,6 @@ The Administration page appears in navigation only with at least one `tab.admin.
 | Regional Grid | `tab.regional-grid.matrix` | Tab: Regional Grid -> Location Matrix | `matrix` |
 | Regional Grid | `tab.regional-grid.alerts` | Tab: Regional Grid -> Weather Alerts Log | `alerts` |
 | Regional Grid | `tab.regional-grid.atmos` | Tab: Regional Grid -> Atmos Weather | `atmos` |
-| Threat Hunting | `tab.threat-hunting.ioc` | Tab: Threat Hunting -> Global IOC Matrix | `ioc` |
-| Threat Hunting | `tab.threat-hunting.hunt` | Tab: Threat Hunting -> Deep Hunt Builder | `hunt` |
-| Threat Hunting | `tab.threat-hunting.siem` | Tab: Reporting -> Elastic SIEM Report | `siem` |
 | AIOps RCA | `tab.aiops-rca.board` | Tab: AIOps RCA -> Active Board | `0` |
 | AIOps RCA | `tab.aiops-rca.predictive` | Tab: AIOps RCA -> Predictive Analytics | `1` |
 | AIOps RCA | `tab.aiops-rca.correlation` | Tab: AIOps RCA -> Global Correlation | `2` |

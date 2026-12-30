@@ -51,11 +51,11 @@ The fiber network database editor is in Administration → ArcGIS integration. E
 
 ## Environment Variables
 
-Every variable, its default, its reader, and when it takes effect are in [the environment reference](config/env_example.md). Notification-destination, crime, SAP, and Elastic variables are fallbacks: a value saved in Settings > Application Settings > Notification destinations and Elastic integration takes precedence until **Reset to environment**. Replace the `.env.example` change-me placeholder for `DEFAULT_ADMIN_PASSWORD` before first startup.
+Every variable, its default, its reader, and when it takes effect are in [the environment reference](config/env_example.md). Notification-destination, crime, and SAP variables are fallbacks: a value saved in Settings > Application Settings takes precedence until **Reset to environment**. Replace the `.env.example` change-me placeholder for `DEFAULT_ADMIN_PASSWORD` before first startup.
 
 ## Frequency Controls
 
-The C# registry in `SchedulerSettingsCommands.Registry` defines these 21 defaults; a user with scheduler-management permission may save a different validated value in Settings > Application Settings. NWS alert polling and the operational email queue are fixed at one minute and cannot be disabled.
+The C# registry in `SchedulerSettingsCommands.Registry` defines these 22 defaults; a user with scheduler-management permission may save a different validated value in Settings > Application Settings. NWS alert polling and the operational email queue are fixed at one minute and cannot be disabled.
 
 | Behavior | C# registry key | Current value |
 |---|---|---:|
@@ -67,7 +67,6 @@ The C# registry in `SchedulerSettingsCommands.Registry` defines these 21 default
 | Crime | `crime_fetch` | 10 minutes |
 | Cloud | `cloud_outages` | 8 minutes |
 | Telemetry | `telemetry_sync` | 6 minutes |
-| Elastic cache sync | `elastic_sync` | 6 minutes |
 | Escalation | `tiered_alert_escalation` | 1 minute (cannot be disabled; 1–5 minute bound) |
 | Database maintenance | `database_maintenance` | 60 minutes |
 | Internal risk | `internal_risk` | 2 hours |
@@ -92,7 +91,7 @@ These persisted controls are managed through Settings.
 - Feed reliability: `FeedSource.ReliabilityTier` is `unknown`, `low`, `medium`, or `high`; unknown is neutral.
 - CIS scoring mode and overrides: `scoring_mode`, criticality/lethality overrides, countermeasures, and risk offsets. Global Risk and Internal Risk expose score, level, status, evidence, components, and adjustments. Unified uses its calculated assessment internally for qualitative posture and narrative validation; the saved brief omits raw component scores, settings, and source-sync details.
 - LLM provider/model/context: `SystemConfig` LLM fields; the provider-aware client discovers model metadata from Ollama `/api/show` or compatible `/v1/models` responses, honors published output maximums without a fixed application ceiling, and clamps requests to remaining context and the safety reserve. Large-brief workflows use the provider maximum (16,384-token fallback when unavailable); other workflows may retain smaller task budgets. Output-limit continuations are stitched. Offline `o200k_base`/`cl100k_base` tokenization adds an 8% margin (the conservative legacy fallback adds 25%). For vLLM, Administration → AI & integrations offers a shared Provider default / Enable / Disable reasoning mode plus saved per-brief overrides for Regional Grid weather, Global, Unified, Internal, Resource Readiness, and Infrastructure Stability. Per-brief Inherit uses the shared mode/provider default. Effective choices are sent as `chat_template_kwargs.enable_thinking`; Global Brief Qwen3.8 map/reduction defaults off only when both modes inherit. API and Worker inference calls share an application-level file admission gate: one active request and a one-second idle interval, without changing vLLM server settings; queue wait does not consume the inference HTTP timeout. Structured logs report estimated/actual prompt and completion tokens, cached tokens when exposed by the provider, queue wait, duration, and finish reason; prompts and responses are not logged. Successful, complete responses may be reused from the SQLite cache for six hours (maximum 512 entries); cache keys do not store prompt text or raw API keys. If limits are unpublished or discovery fails, the client uses 245,760 input and 16,384 output tokens; the configured context preference can be lower. See [LLM Pipeline](LLM_PIPELINE.md).
-- Notification destinations and Elastic URL/key/TLS/query bounds: Settings > Application Settings; null overrides use the matching environment value.
+- Notification destinations and cloud status feed: Settings > Application Settings; null overrides use the matching environment value.
 - SMTP host, port, credentials, sender, and recipients: `SystemConfig`; the C# email sender delivers messages.
 - SMTP relay settings: `SystemConfig`; the C# email sender reads them for every message.
 - RSS sources: `FeedSource` rows managed from Settings; latest RSS/CISA/crime poll outcomes are stored in `threat_source_sync_state` and freshness is derived from the scheduled job interval.

@@ -62,6 +62,7 @@ If the legacy crime-dispatch column is missing, adoption adds it, marks existing
 | `AddLlmThinkingMode` | Adds nullable `system_config.llm_enable_thinking` (BOOLEAN). | Additive only; existing deployments retain provider-default reasoning behavior until an administrator selects Enable or Disable. |
 | `AddRemotePersonnelSiteKind` | Widens `ck_personnel_site_kind` to include `REMOTE` (SQLite rebuilds `personnel`, copying existing records). | Existing personnel and site assignments are preserved. `REMOTE` has no `site_id`; `Down` maps remote technicians to `CAMPUS` before narrowing the CHECK. |
 | `AddBriefLlmThinkingOverrides` | Adds five nullable per-brief vLLM reasoning overrides to `system_config`; existing global reasoning is unchanged. | Additive only. NULL means inherit the shared reasoning mode (which may itself use the provider default); brief-specific true/false overrides it. |
+| `RetireThreatHuntingAndElastic` | Removes the retired `elastic_events` and `extracted_iocs` tables, six Elastic columns from `system_config`, Threat Hunting page/tab grants, and the `elastic_sync` scheduler row. | Destructive and forward-only: retired event/indicator rows, saved Elastic values, grants, and scheduler override are deleted. Articles, CISA KEV rows, and Reporting article search remain. `Down` throws; restore a verified pre-migration backup to roll back. |
 
 A test pins the fresh schema to the Alembic baseline plus exactly the changes in this table.
 

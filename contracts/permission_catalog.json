@@ -63,13 +63,6 @@
       "area": "regional"
     },
     {
-      "id": "page.threat-hunting",
-      "key": "Threat Hunting & IOCs",
-      "route": "/threat-hunting",
-      "description": "IOC search, pivots, and Elastic events.",
-      "area": "threat"
-    },
-    {
       "id": "page.aiops-rca",
       "key": "AIOps RCA",
       "route": "/aiops-rca",
@@ -605,29 +598,6 @@
         "tab": "atmos",
         "label": "Atmos Weather",
         "area": "regional"
-      }
-    ],
-    "threatHunting": [
-      {
-        "id": "tab.threat-hunting.ioc",
-        "key": "Tab: Threat Hunting -> Global IOC Matrix",
-        "tab": "ioc",
-        "label": "Global IOC Matrix",
-        "area": "threat"
-      },
-      {
-        "id": "tab.threat-hunting.hunt",
-        "key": "Tab: Threat Hunting -> Deep Hunt Builder",
-        "tab": "hunt",
-        "label": "Deep Hunt Builder",
-        "area": "threat"
-      },
-      {
-        "id": "tab.threat-hunting.siem",
-        "key": "Tab: Reporting -> Elastic SIEM Report",
-        "tab": "siem",
-        "label": "Elastic SIEM Report",
-        "area": "threat"
       }
     ],
     "aiopsRca": [

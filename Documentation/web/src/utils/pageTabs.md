@@ -15,7 +15,7 @@ Tab and settings-section definitions for every tabbed page, kept outside the laz
 | Source | Page | Rule |
 |---|---|---|
 | `DASHBOARD_TABS`, `THREAT_TELEMETRY_TABS`, `AIOPS_RCA_TABS` | Global Dashboards, Threat Telemetry, AIOps RCA | Numbered tab grants |
-| `REGIONAL_GRID_TABS`, `SHIFT_LOGBOOK_TABS`, `REPORTING_TABS`, `THREAT_HUNTING_TABS` | Regional Grid, Shift Logbook, Reporting, Threat Hunting | Explicit per-tab grants |
+| `REGIONAL_GRID_TABS`, `SHIFT_LOGBOOK_TABS`, `REPORTING_TABS` | Regional Grid, Shift Logbook, Reporting | Explicit per-tab grants |
 | `KEYWORD_ANALYSIS_TABS` | Keyword Analysis | No tab grants |
 | `RESOURCES_TABS` | Resource Allocation | No tab grants |
 | `OPERATIONAL_EMAIL_TABS` | Operational Email | Template defaults and Signatures need `email.templates.manage` (`when`) |

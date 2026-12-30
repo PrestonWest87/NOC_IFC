@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
@@ -6,7 +5,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NocIfc.Api.Authorization;
 using NocIfc.Api.Validation;
-using NocIfc.Application.Abstractions.Elastic;
 using NocIfc.Application.Abstractions.FiberIncidents;
 using NocIfc.Application.Abstractions.AIOps;
 using NocIfc.Application.Abstractions.BackupRestore;
@@ -39,7 +37,6 @@ using NocIfc.Application.Intelligence.Preprocessing;
 using NocIfc.Domain.BackupRestore;
 using NocIfc.Infrastructure.BackupRestore;
 using NocIfc.Infrastructure.Email;
-using NocIfc.Infrastructure.Integrations.Elastic;
 using NocIfc.Infrastructure.Integrations.FiberIncidents;
 using NocIfc.Infrastructure.Integrations.Llm;
 using NocIfc.Infrastructure.Integrations.Threat;
@@ -89,12 +86,6 @@ var integrationEnvironment = new IntegrationEnvironmentSettings(
     builder.Configuration["noc_notify_email"] ?? "",
     builder.Configuration["noc_onpage_email"] ?? "",
     builder.Configuration["itnetwork_onpage_email"] ?? "",
-    builder.Configuration["elastic_url"] ?? "",
-    builder.Configuration["elastic_api_key"] ?? "",
-    ReadEnvironmentBoolean(builder.Configuration["elastic_verify_certs"], true, "ELASTIC_VERIFY_CERTS"),
-    builder.Configuration["elastic_ca_certs"],
-    ReadEnvironmentDouble(builder.Configuration["elastic_request_timeout"], 15, "ELASTIC_REQUEST_TIMEOUT"),
-    ReadEnvironmentInteger(builder.Configuration["elastic_max_results"], 500, "ELASTIC_MAX_RESULTS"),
     builder.Configuration["crime_alert_sms"],
     builder.Configuration["crime_alert_email"],
     builder.Configuration["sap_status_feed_url"] ?? "");
@@ -230,9 +221,6 @@ builder.Services.AddScoped<KeywordAnalysisCommands>();
 builder.Services.AddScoped<GenerateArticleBlufCommands>();
 builder.Services.AddScoped<IThreatStatusStore, SqliteThreatStatusStore>();
 builder.Services.AddScoped<ThreatStatusQueries>();
-builder.Services.AddScoped<IThreatHuntingStore, SqliteThreatHuntingStore>();
-builder.Services.AddScoped<ThreatHuntingQueries>();
-builder.Services.AddScoped<ThreatHuntingCommands>();
 builder.Services.AddScoped<IRegionalPreferenceStore, SqliteRegionalPreferenceStore>();
 builder.Services.AddScoped<RegionalWeatherPreferenceCommands>();
 builder.Services.AddScoped<IRegionalDataStore, SqliteRegionalDataStore>();
@@ -293,7 +281,6 @@ builder.Services.AddHttpClient<WfcaWildfireClient>(client => client.Timeout = Ti
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<IRegionalWildfireProvider>(services => services.GetRequiredService<WfcaWildfireClient>());
 builder.Services.AddScoped<RegionalWildfireQueries>();
-builder.Services.AddScoped<IElasticEventSource>(_ => new ElasticSearchClient());
 builder.Services.AddScoped<IFailedLoginAlertStore, SqliteFailedLoginAlertStore>();
 builder.Services.AddSingleton(SmtpTlsOptions.Parse(builder.Configuration["SMTP_TLS_VALIDATION"]));
 builder.Services.AddScoped<SqliteEmailSender>();
@@ -342,34 +329,6 @@ static bool ReadEnvironmentBoolean(string? value, bool fallback, string name)
     return bool.TryParse(value, out var parsed)
         ? parsed
         : throw new InvalidOperationException($"{name} must be true or false.");
-}
-
-static double ReadEnvironmentDouble(string? value, double fallback, string name)
-{
-    if (value is null)
-    {
-        return fallback;
-    }
-    if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
-        || !double.IsFinite(parsed)
-        || parsed <= 0
-        || parsed > 120)
-    {
-        throw new InvalidOperationException($"{name} must be greater than 0 and at most 120.");
-    }
-    return parsed;
-}
-
-static int ReadEnvironmentInteger(string? value, int fallback, string name)
-{
-    if (value is null)
-    {
-        return fallback;
-    }
-    return int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
-        && parsed is >= 1 and <= 5000
-        ? parsed
-        : throw new InvalidOperationException($"{name} must be an integer between 1 and 5000.");
 }
 
 public partial class Program { }

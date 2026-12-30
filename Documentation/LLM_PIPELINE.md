@@ -2,9 +2,15 @@
 
 The application uses language models to summarize supplied evidence, not to calculate operational scores or independently establish that an environment is clear. CIS/readiness scoring, fiber length aggregation, record counts, date bounds, and structured KEV coverage are computed and validated in C#. Each workflow owns its source scope and failure policy; an incomplete pass is never silently represented as a complete assessment.
 
+## Reader-facing report language
+
+Final narrative prompts across the dashboard, Regional Grid forecast and hazard reports, reporting, readiness, fiber incidents, threat intelligence, AIOps, and Shift Logbook append shared plain-language guidance aligned with [ISO 24495-1:2023](https://www.iso.org/standard/78907.html). The previously adjusted Executive Weather Report retains its own equivalent guidance. It directs the model to write for the stated audience, lead with the key message, use familiar words and direct sentences, explain necessary terms, distinguish source claims from analysis and uncertainty, and preserve the required structure and all material details. It sets no word limit and does not permit omission just to shorten a report.
+
+This guidance applies to final reader-facing prose. Evidence extraction and map/reduce prompts and strict structured-output contracts remain task-specific so they can preserve source fidelity and validate machine-readable results.
+
 ## Deterministic evidence preparation
 
-Time-window queries exclude future-dated records and use stable tie-break ordering before applying result limits. The covered Daily Fusion, rolling AIOps, Executive Intel, KEV, threat-hunting, and active-hazard reads therefore select the same records for the same stored state.
+Time-window queries exclude future-dated records and use stable tie-break ordering before applying result limits. The covered Daily Fusion, rolling AIOps, Executive Intel, KEV, and active-hazard reads therefore select the same records for the same stored state.
 
 Global Brief and Custom Report use the local-only `IntelPreprocessor`: it normalizes records, globally deduplicates exact/syndicated and high-similarity copies while retaining contributing source/domain metadata, extracts stable entity identifiers, clusters related items within each domain, compresses over-budget article text, and applies query relevance plus maximal marginal relevance (MMR). Available selection floors protect at least one OT/ICS, Arkansas hazard, KEV, and cloud item each when such evidence exists and fits the budget. The default fuzzy duplicate threshold is 96/100. Preprocessing is deterministic, performs no I/O, and does not mutate its inputs.
 

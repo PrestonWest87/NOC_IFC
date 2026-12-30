@@ -21,11 +21,6 @@ export const TAB_PERMISSION_MAP: Record<string, Record<string, string>> = {
     "tab.regional-grid.alerts": "alerts",
     "tab.regional-grid.atmos": "atmos",
   },
-  threatHunting: {
-    "tab.threat-hunting.ioc": "ioc",
-    "tab.threat-hunting.hunt": "hunt",
-    "tab.threat-hunting.siem": "siem",
-  },
   aiopsRca: {
     "tab.aiops-rca.board": "0",
     "tab.aiops-rca.predictive": "1",
@@ -69,7 +64,6 @@ export const PAGE_PERMISSION_IDS: Record<string, string> = {
   "Global Dashboards": "page.dashboards",
   "Threat Telemetry": "page.threat-telemetry",
   "Regional Grid": "page.regional-grid",
-  "Threat Hunting & IOCs": "page.threat-hunting",
   "AIOps RCA": "page.aiops-rca",
   "Shift Logbook": "page.shift-logbook",
   "Reporting & Briefings": "page.reporting",

@@ -16,7 +16,6 @@ Defines the canonical job registry, returns persisted/default schedule snapshots
 | `maintenance_expiry` | 5 minutes | 1–30 minutes | Yes | Yes |
 | `resource_off_duty_expiry` | 1 minute | fixed at 1 minute | No | Yes |
 | `telemetry_sync` | 6 minutes | 3–60 minutes | Yes | Yes |
-| `elastic_sync` | 6 minutes | 5–120 minutes | Yes | Yes |
 | `nws_alerts` | 1 minute | fixed at 1 minute | No | Yes |
 | `regional_hazards` | 7 minutes | 5–60 minutes | Yes | Yes |
 | `cloud_outages` | 8 minutes | 5–60 minutes | Yes | Yes |

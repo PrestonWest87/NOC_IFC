@@ -147,7 +147,7 @@ public sealed class UnifiedBriefGenerationCommands(
             --- DEDUPLICATED VULNERABILITY REFERENCES ---
             {UntrustedPromptData.Wrap("INTERNAL_CVE_FACTS", internalData.VulnerabilityReferences)}
             """;
-        var masterPrompt = $"""
+        var masterPrompt = PlainLanguageBriefPromptGuidance.Apply($"""
             You are an intelligence analyst preparing a Unified OSINT Risk Digest for executive leadership.
 
             FORMATTING & TONE DIRECTIVES:
@@ -173,7 +173,7 @@ public sealed class UnifiedBriefGenerationCommands(
 
             ## Strategic Recommendations
             Provide 3-5 recommended next steps.
-            """;
+            """);
 
         Report("synthesizing", "Synthesizing executive brief...", 99);
         var final = await CompleteAsync(llmSettings,

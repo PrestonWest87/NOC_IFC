@@ -34,7 +34,6 @@ public sealed class SqliteDangerZoneStoreTests
                     CREATE TABLE account_audit_events (id INTEGER PRIMARY KEY, actor_user_id INTEGER, subject_user_id INTEGER,
                         event_type TEXT, event_detail TEXT, created_at DATETIME);
                     CREATE TABLE articles (id INTEGER PRIMARY KEY);
-                    CREATE TABLE extracted_iocs (id INTEGER PRIMARY KEY);
                     CREATE TABLE feed_sources (id INTEGER PRIMARY KEY);
                     CREATE TABLE keywords (id INTEGER PRIMARY KEY);
                     CREATE TABLE cloud_outages (id INTEGER PRIMARY KEY);
@@ -46,7 +45,6 @@ public sealed class SqliteDangerZoneStoreTests
                     INSERT INTO monitored_locations VALUES (1, 'High');
                     INSERT INTO monitored_location_contacts VALUES (1, 1);
                     INSERT INTO articles VALUES (1);
-                    INSERT INTO extracted_iocs VALUES (1);
                     INSERT INTO feed_sources VALUES (1);
                     INSERT INTO keywords VALUES (1);
                     INSERT INTO cloud_outages VALUES (1);
@@ -64,7 +62,6 @@ public sealed class SqliteDangerZoneStoreTests
             Assert.Equal(0, await CountAsync(connections, "monitored_locations"));
             Assert.Equal(0, await CountAsync(connections, "monitored_location_contacts"));
             Assert.Equal(0, await CountAsync(connections, "articles"));
-            Assert.Equal(1, await CountAsync(connections, "extracted_iocs"));
             Assert.Equal(1, await CountAsync(connections, "cloud_outages"));
             await commands.DeleteRecordAsync("Keyword", 1, CancellationToken.None);
             Assert.Equal(0, await CountAsync(connections, "keywords"));
@@ -126,13 +123,11 @@ public sealed class SqliteDangerZoneStoreTests
                     CREATE TABLE crime_incidents (id INTEGER PRIMARY KEY, timestamp DATETIME);
                     CREATE TABLE internal_risk_snapshots (id INTEGER PRIMARY KEY, timestamp DATETIME);
                     CREATE TABLE timeline_events (id INTEGER PRIMARY KEY, timestamp DATETIME);
-                    CREATE TABLE elastic_events (id INTEGER PRIMARY KEY, timestamp DATETIME);
                     CREATE TABLE failed_login_attempts (id INTEGER PRIMARY KEY, attempted_at DATETIME);
                     CREATE TABLE user_sessions (id INTEGER PRIMARY KEY, user_id INTEGER, token TEXT, created_at DATETIME);
                     CREATE TABLE password_reset_tokens (id INTEGER PRIMARY KEY, expires_at DATETIME, used_at DATETIME, created_at DATETIME);
                     CREATE TABLE password_reset_requests (id INTEGER PRIMARY KEY, status TEXT, requested_at DATETIME);
                     CREATE TABLE email_change_requests (id INTEGER PRIMARY KEY, status TEXT, verification_expires_at DATETIME, requested_at DATETIME);
-                    CREATE TABLE extracted_iocs (id INTEGER PRIMARY KEY, article_id INTEGER);
                     CREATE TABLE dashboard_metric_history (id INTEGER PRIMARY KEY, recorded_hour DATETIME);
                     """;
                 await setup.ExecuteNonQueryAsync();
@@ -151,7 +146,6 @@ public sealed class SqliteDangerZoneStoreTests
                     INSERT INTO password_reset_requests VALUES (1, 'pending_review', '2026-10-01 00:00:00');
                     INSERT INTO password_reset_requests VALUES (2, 'completed', '2026-08-01 00:00:00');
                     INSERT INTO email_change_requests VALUES (1, 'pending_verification', NULL, '2026-11-01 00:00:00');
-                    INSERT INTO extracted_iocs VALUES (1, 999);
                     INSERT INTO user_sessions VALUES (1, 1, 'expired', '2026-11-26 11:59:59.000000');
                     INSERT INTO user_sessions VALUES (2, 1, 'current', '2026-11-27 01:00:00.000000');
                     INSERT INTO user_sessions VALUES (3, 1, 'undated', NULL);
@@ -171,7 +165,6 @@ public sealed class SqliteDangerZoneStoreTests
             Assert.Equal("legacy", await ScalarAsync(connections, "SELECT score_status FROM articles WHERE id = 4"));
             Assert.Equal("expired", await ScalarAsync(connections, "SELECT status FROM password_reset_requests WHERE id = 1"));
             Assert.Equal(0, await CountAsync(connections, "password_reset_requests WHERE status = 'completed'"));
-            Assert.Equal(0, await CountAsync(connections, "extracted_iocs"));
             Assert.Equal("current", await ScalarAsync(connections, "SELECT group_concat(token) FROM user_sessions"));
             Assert.Equal(1, await CountAsync(connections, "dashboard_metric_history WHERE id = 2"));
             Assert.Equal(1, await CountAsync(connections, "dashboard_metric_history"));

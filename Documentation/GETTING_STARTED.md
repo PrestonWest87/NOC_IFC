@@ -119,7 +119,7 @@ Configure SMTP and LLM settings in the Settings page (AI & SMTP tab). Choose an 
 
 The SMTP Broadcast panel configures the SMTP relay used for all IFC email. Enable it, save, and send a test email.
 
-Configure alert destinations and Elastic settings in Settings > Application Settings > Notification destinations and Elastic integration. These values are stored in the shared `SystemConfig` row and apply to the API and worker without a restart. The environment variables listed above remain supported as defaults until a database override is saved; “Reset to environment” removes overrides. The Elastic API key is write-only in the UI. SMTP and LLM settings remain application settings in `SystemConfig`:
+Configure alert destinations, crime alert contacts, and the SAP tenant feed in Settings > Application Settings. These values are stored in the shared `SystemConfig` row and apply to the API and worker without a restart. The environment variables listed above remain supported as defaults until a database override is saved; “Reset to environment” removes overrides. SMTP and LLM settings remain application settings in `SystemConfig`:
 
 | Field | Example |
 |-------|---------|

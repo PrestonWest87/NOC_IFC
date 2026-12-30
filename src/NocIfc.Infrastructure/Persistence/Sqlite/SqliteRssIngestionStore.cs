@@ -92,26 +92,6 @@ public sealed class SqliteRssIngestionStore(SqliteConnectionFactory connections)
             AddNullableDate(insert, "$score_assessed_at", assessment.AssessedAt);
             AddNullable(insert, "$score_details_json", detailsJson);
             if (await insert.ExecuteNonQueryAsync(cancellationToken) == 0) continue;
-
-            await using var idCommand = connection.CreateCommand();
-            idCommand.Transaction = transaction;
-            idCommand.CommandText = "SELECT last_insert_rowid()";
-            var articleId = Convert.ToInt32(await idCommand.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
-            foreach (var ioc in article.Iocs)
-            {
-                await using var insertIoc = connection.CreateCommand();
-                insertIoc.Transaction = transaction;
-                insertIoc.CommandText = """
-                    INSERT INTO extracted_iocs (article_id, indicator_type, indicator_value, context, detected_at)
-                    VALUES ($article_id, $type, $indicator, $context, $detected_at)
-                    """;
-                insertIoc.Parameters.AddWithValue("$article_id", articleId);
-                insertIoc.Parameters.AddWithValue("$type", ioc.Type);
-                insertIoc.Parameters.AddWithValue("$indicator", ioc.Indicator);
-                insertIoc.Parameters.AddWithValue("$context", ioc.Context);
-                insertIoc.Parameters.AddWithValue("$detected_at", FormatDate(ingestedAt));
-                await insertIoc.ExecuteNonQueryAsync(cancellationToken);
-            }
             added++;
         }
         transaction.Commit();

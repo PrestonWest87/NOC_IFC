@@ -102,7 +102,7 @@ public sealed class DailyFusionCommands(
             --- CLOUD SERVICES ---
             {UntrustedPromptData.Wrap("CLOUD_FACT_CARD", cloudSummary)}
             """;
-        var masterPrompt = $"""
+        var masterPrompt = PlainLanguageBriefPromptGuidance.Apply($"""
             You are the Senior Director of a Network Operations Center (NOC).
             Take the provided domain summaries and weave them into a single, seamless, and highly professional 'Daily Fusion Report' formatted in Markdown.
 
@@ -114,7 +114,7 @@ public sealed class DailyFusionCommands(
             5. Do not hallucinate or add external information.
 
             Title the report: #  NOC Daily Fusion Report: {dateLabel}
-            """;
+            """);
         var report = await CompleteAsync(llmSettings,
             [new LlmChatMessage("system", masterPrompt), new LlmChatMessage("user", compiledDomains)],
             0.2, maxTokens, cancellationToken);

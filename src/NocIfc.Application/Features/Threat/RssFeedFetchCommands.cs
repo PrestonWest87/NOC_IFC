@@ -155,11 +155,6 @@ public sealed class RssFeedFetchCommands(
                     ArticleScoreConfidenceLevels.Unknown, "unknown", null, null, []);
                 keywords = [];
             }
-            var iocs = assessment.Status == ArticleScoreStatuses.Scored
-                && assessment.PriorityBand is (ArticleScoreBands.High or ArticleScoreBands.Critical)
-                && category.StartsWith("Cyber", StringComparison.Ordinal)
-                    ? EnterpriseIocExtractor.Extract(text)
-                    : [];
             candidates.Add(new RssArticleIngestCandidate(
                 title,
                 link,
@@ -168,7 +163,6 @@ public sealed class RssFeedFetchCommands(
                 publishedAt,
                 category,
                 keywords,
-                iocs,
                 assessment));
         }
         return new RssFeedParseResult(itemsSeen, candidates);

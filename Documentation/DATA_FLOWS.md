@@ -7,8 +7,8 @@ The one-shot `migrate` service applies EF Core migrations (adopting a Python-era
 ## RSS ingestion and article enrichment
 
 1. The Worker reads active feed/keyword settings and links already published in the previous seven days. Each feed's configured reliability tier is kept separate from evidence confidence; historical articles whose display source cannot be mapped to one feed use `unknown` on rescore.
-2. `RssFeedClient` downloads feeds in groups of five and rejects responses above 8 MiB. `RssFeedFetchCommands` prohibits XML DTD resolution, parses item/entry nodes, and uses `ArticleScorer` on bounded title/summary text. A scoring failure leaves the accepted article in the database as `unscored`; it does not discard the rest of the feed. High-priority cyber articles can produce IOCs.
-3. Each feed's candidate batch is inserted before moving to later feeds. `SqliteRssIngestionStore` persists the score explanation and records each feed's latest sync outcome. After ingestion, it assigns non-destructive event groups for shared CVEs or qualifying same-category titles within 24 hours; one event counts once, and only distinct publisher hosts corroborate it.
+2. `RssFeedClient` downloads feeds in groups of five and rejects responses above 8 MiB. `RssFeedFetchCommands` prohibits XML DTD resolution, parses item/entry nodes, and uses `ArticleScorer` on bounded title/summary text. A scoring failure leaves the accepted article in the database as `unscored`; it does not discard the rest of the feed.
+3. Each feed's candidate batch is inserted before moving to later feeds. `SqliteRssIngestionStore` persists article score explanations and records each feed's latest sync outcome. After ingestion, it assigns non-destructive event groups for shared CVEs or qualifying same-category titles within 24 hours; one event counts once, and only distinct publisher hosts corroborate it.
 4. The separate enrichment job claims bounded high-score articles, fetches public article content with redirect/address/size checks, saves at most 200,000 characters, and records failures for retry. Enrichment does not rewrite the score assessment.
 
 ## CISA, cloud, crime, and telemetry

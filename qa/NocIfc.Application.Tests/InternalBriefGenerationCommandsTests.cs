@@ -44,6 +44,8 @@ public sealed class InternalBriefGenerationCommandsTests
         Assert.Contains("Total Assets Monitored: 2", llm.Calls[1].Messages[0].Content);
         Assert.Contains("Internal risk posture: Elevated", llm.Calls[1].Messages[0].Content);
         Assert.DoesNotContain("Internal CIS Risk Level", llm.Calls[1].Messages[0].Content);
+        PlainLanguagePromptAssertions.AssertApplied(llm.Calls[1].Messages[0].Content);
+        PlainLanguagePromptAssertions.AssertNotApplied(llm.Calls[0].Messages[0].Content);
         Assert.DoesNotContain("Internal CIS Assessment", result.Brief);
         Assert.DoesNotContain("Applied scoring settings", result.Brief);
         Assert.DoesNotContain("Source status and evidence", result.Brief);

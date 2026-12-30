@@ -83,11 +83,8 @@ public sealed class AiopsTicketCommandsTests
     {
         public Task<OperationalIntegrationSettings> GetAsync(CancellationToken cancellationToken) =>
             Task.FromResult(new OperationalIntegrationSettings(
-                "", ticketEmail, "", "", "", "", false, true, "", 15, 500, "", "", "",
+                "", ticketEmail, "", "", "", "", "", "",
                 new Dictionary<string, string>()));
-
-        public Task<ElasticClientSettings> GetElasticClientSettingsAsync(CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
 
         public Task SaveAsync(OperationalIntegrationSettingsUpdate update, int actorUserId, CancellationToken cancellationToken) =>
             throw new NotSupportedException();

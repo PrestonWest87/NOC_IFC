@@ -13,8 +13,6 @@ public sealed record RssSettingsCatalog(
     IReadOnlyList<KeywordDirectoryEntry> Keywords,
     IReadOnlyList<FeedSourceEntry> Feeds);
 
-public sealed record RssArticleIoc(string Category, string Type, string Indicator, string Context);
-
 public sealed record RssArticleIngestCandidate(
     string? Title,
     string Link,
@@ -23,5 +21,4 @@ public sealed record RssArticleIngestCandidate(
     DateTime? PublishedDateUtc,
     string Category,
     IReadOnlyList<string> KeywordsFound,
-    IReadOnlyList<RssArticleIoc> Iocs,
     ArticleScoreAssessment ScoreAssessment);

@@ -19,7 +19,6 @@ public sealed class DangerZoneCommands(IDangerZoneStore store)
             ["CloudOutage"] = "cloud_outages",
             ["MonitoredLocation"] = "monitored_locations",
             ["Article"] = "articles",
-            ["ExtractedIOC"] = "extracted_iocs",
             ["FeedSource"] = "feed_sources",
             ["Keyword"] = "keywords",
         };

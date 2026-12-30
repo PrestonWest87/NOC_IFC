@@ -12,8 +12,8 @@ public sealed class SqliteBackupDataStore(SqliteConnectionFactory connections) :
     private static readonly string[] ModelTables =
     [
         "users", "roles", "saved_reports", "feed_sources", "keywords", "system_config", "shift_logs",
-        "software_assets", "hardware_assets", "internal_risk_snapshots", "articles", "extracted_iocs",
-        "cve_items", "elastic_events", "daily_briefings", "daily_threat_scores", "regional_hazards",
+        "software_assets", "hardware_assets", "internal_risk_snapshots", "articles", "cve_items",
+        "daily_briefings", "daily_threat_scores", "regional_hazards",
         "regional_outages", "cloud_outages", "bgp_anomalies", "solarwinds_alerts", "timeline_events",
         "monitored_locations", "monitored_location_contacts", "crime_incidents", "geojson_cache",
         "user_weather_prefs", "node_aliases",

@@ -79,10 +79,23 @@ export function ExecutiveTab({
   const riskKeys = useMemo(() => [...new Set(districtRisk.flatMap(row => Object.keys(row).filter(key => key !== "name")))], [districtRisk]);
 
   const reportInput = useMemo(() => ({
-    analytics,
+    analytics: analytics ? {
+      total_sites: analytics.total_sites,
+      at_risk_sites: analytics.at_risk_sites,
+      highest_risk: analytics.highest_risk,
+      nws_distribution: analytics.nws_distribution,
+    } : null,
     p1_at_risk: p1AtRisk,
     forecast_date: forecastContext?.date ?? null,
-    forecast_data: forecastContext?.metrics ?? null,
+    forecast_data: forecastContext ? {
+      site_count: forecastContext.metrics.site_count,
+      forecasted_site_count: forecastContext.metrics.forecasted_site_count,
+      precipitation_site_count: forecastContext.metrics.precipitation_site_count,
+      average_peak_precipitation: forecastContext.metrics.average_peak_precipitation,
+      priority_breakdown: forecastContext.metrics.priority_breakdown,
+      condition_mentions: forecastContext.metrics.condition_mentions,
+      spc: forecastContext.metrics.spc,
+    } : null,
   }), [analytics, forecastContext, p1AtRisk]);
   const scopeKey = useMemo(() => inputScopeKey({
     forecast_date: forecastState.selectedDate || forecastContext?.date || null,
@@ -107,8 +120,8 @@ export function ExecutiveTab({
   const generate = useMutation({
     mutationFn: () => api.post<{ brief?: string }>("/llm/executive-weather-brief", reportInput)
       .then(response => ({ ...response.data, scopeKey })),
-    onSuccess: result => setBriefing({ scopeKey: result.scopeKey, content: result.brief || "Brief generated." }),
-    onError: error => toast({ tone: "danger", title: "Briefing not generated", message: getApiErrorMessage(error, "Check the AI configuration.") }),
+    onSuccess: result => setBriefing({ scopeKey: result.scopeKey, content: result.brief || "Report generated." }),
+    onError: error => toast({ tone: "danger", title: "Report not generated", message: getApiErrorMessage(error, "Check the AI configuration.") }),
   });
 
   if (!analytics) {
@@ -167,28 +180,28 @@ export function ExecutiveTab({
         onExecutiveReportChange={setForecastReport}
       />
 
-      <Panel title={<span className="inline-flex items-center gap-2"><Sparkles className="size-4 text-accent-cyan" aria-hidden />AI executive weather briefing</span>}
+      <Panel title={<span className="inline-flex items-center gap-2"><Sparkles className="size-4 text-accent-cyan" aria-hidden />Executive weather report</span>}
         description={forecastContext
-          ? `Current exposure and selected-day forecast are limited to ${forecastContext.siteTypes.length ? forecastContext.siteTypes.join(", ") : "all authorized site types"}. Current hazards are present-time status; forecast evidence is for ${forecastContext.date}.`
-          : "The selected-day forecast is unavailable. You can still generate a current-exposure brief; forecast conditions will not be inferred."}
+          ? `Summarizes current exposure and the outlook for ${forecastContext.date} across facilities in the current report scope.`
+          : "No selected-day forecast is available. You can still generate a current-exposure report; it will not infer future conditions."}
         action={<div className="flex flex-wrap gap-2">
           <Button size="sm" icon={FileDown} disabled={!currentBrief}
-            title={!currentBrief ? "Generate an executive briefing for the current date and site-type scope before exporting." : undefined}
-            onClick={() => printRegionalReport(`NOC IFC Regional Executive Weather Brief${forecastContext?.date ? ` ${forecastContext.date}` : ""}`)}>
+            title={!currentBrief ? "Generate a report for the current reporting scope before exporting." : undefined}
+            onClick={() => printRegionalReport(`NOC IFC Executive Weather Report${forecastContext?.date ? ` ${forecastContext.date}` : ""}`)}>
             Export PDF
           </Button>
           {canGenerate && <Button size="sm" icon={Sparkles} loading={generate.isPending} disabled={!ai || data.forecastLoading}
             title={!ai ? AI_OFF : data.forecastLoading ? "Waiting for the selected-day forecast data." : undefined}
             onClick={() => generate.mutate()}>
-            {currentBrief ? "Regenerate" : "Generate briefing"}
+            {currentBrief ? "Regenerate report" : "Generate report"}
           </Button>}
         </div>}>
         {currentBrief
           ? <div className="max-w-[900px] text-[13px] leading-6 text-fg-secondary [&_h2]:text-fg [&_h3]:text-fg [&_strong]:text-fg"><MarkdownContent content={currentBrief} /></div>
           : !ai ? <AiOffState inline />
           : !forecastContext
-            ? <p className="text-xs text-fg-muted">No selected-day forecast is available. A current-exposure-only brief can still be generated.</p>
-            : <p className="text-xs text-fg-muted">{canGenerate ? "Generate a briefing for the current exposure and selected forecast date/site types." : "No briefing has been generated for this scope in this session."}</p>}
+            ? <p className="text-xs text-fg-muted">No selected-day forecast is available. A current-exposure report can still be generated; it will not infer future conditions.</p>
+            : <p className="text-xs text-fg-muted">{canGenerate ? "Generate a report for the current exposure and selected forecast date." : "No report has been generated for this scope in this session."}</p>}
         {currentBrief && <ExecutiveBriefPrintDocument data={scopedData} briefing={currentBrief} forecastReport={forecastReport} />}
       </Panel>
 

@@ -39,6 +39,72 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
     }
 
     [Fact]
+    public void RetiredThreatHuntingAndElasticStateIsRemovedWithoutAffectingArticlesOrKev()
+    {
+        var path = NewPath();
+        using (var context = NocIfcDbContext.Create(path))
+        {
+            context.GetService<IMigrator>().Migrate("20261229201511_AddInfrastructureStabilityDevices");
+        }
+
+        Execute(path, """
+            INSERT INTO articles (id, title, link, score_status)
+            VALUES (1, 'Retained article', 'https://example.invalid/article', 'legacy');
+            INSERT INTO cve_items (id, cve_id, vendor, product, vulnerability_name, date_added, description, required_action, due_date)
+            VALUES (1, 'CVE-2026-1234', 'Vendor', 'Product', 'Vulnerability', '2026-12-01',
+                    'Description', 'Apply the fix', '2026-12-30');
+            INSERT INTO elastic_events (id, severity) VALUES ('event-1', 'High');
+            INSERT INTO extracted_iocs (article_id, indicator_type, indicator_value)
+            VALUES (1, 'Domain', 'example.invalid');
+            INSERT INTO roles (id, name) VALUES (1, 'analyst');
+            INSERT INTO role_permissions (role_id, permission_id) VALUES
+                (1, 'page.threat-hunting'),
+                (1, 'tab.threat-hunting.ioc'),
+                (1, 'tab.threat-hunting.hunt'),
+                (1, 'tab.threat-hunting.siem'),
+                (1, 'page.threat-telemetry');
+            INSERT INTO scheduler_job_config
+                (id, job_key, schedule_type, every_value, unit, timezone, enabled, updated_at)
+            VALUES
+                (1, 'elastic_sync', 'interval', 6, 'minutes', 'America/Chicago', 1, '2026-12-30 00:00:00'),
+                (2, 'rss_fetch', 'interval', 5, 'minutes', 'America/Chicago', 1, '2026-12-30 00:00:00');
+            """);
+
+        DatabaseMigrator.Migrate(path);
+
+        Assert.Equal(0L, Scalar(path, """
+            SELECT count(*) FROM sqlite_master
+            WHERE type = 'table' AND name IN ('elastic_events', 'extracted_iocs')
+            """));
+        Assert.Equal(0L, Scalar(path, """
+            SELECT count(*) FROM pragma_table_info('system_config')
+            WHERE name IN (
+                'elastic_api_key', 'elastic_ca_certs', 'elastic_max_results',
+                'elastic_request_timeout', 'elastic_url', 'elastic_verify_certs')
+            """));
+        Assert.Equal(0L, Scalar(path, """
+            SELECT count(*) FROM role_permissions
+            WHERE permission_id IN (
+                'page.threat-hunting', 'tab.threat-hunting.ioc',
+                'tab.threat-hunting.hunt', 'tab.threat-hunting.siem')
+            """));
+        Assert.Equal(0L, Scalar(path, "SELECT count(*) FROM scheduler_job_config WHERE job_key = 'elastic_sync'"));
+        Assert.Equal(1L, Scalar(path, "SELECT count(*) FROM role_permissions WHERE permission_id = 'page.threat-telemetry'"));
+        Assert.Equal(1L, Scalar(path, "SELECT count(*) FROM scheduler_job_config WHERE job_key = 'rss_fetch'"));
+        Assert.Equal("Retained article", Scalar(path, "SELECT title FROM articles WHERE id = 1"));
+        Assert.Equal("CVE-2026-1234", Scalar(path, "SELECT cve_id FROM cve_items WHERE id = 1"));
+
+        using (var context = NocIfcDbContext.Create(path))
+        {
+            var migrator = context.GetService<IMigrator>();
+            Assert.Throws<NotSupportedException>(() =>
+                migrator.Migrate("20261229201511_AddInfrastructureStabilityDevices"));
+        }
+        Assert.Equal("Retained article", Scalar(path, "SELECT title FROM articles WHERE id = 1"));
+        Assert.Equal("CVE-2026-1234", Scalar(path, "SELECT cve_id FROM cve_items WHERE id = 1"));
+    }
+
+    [Fact]
     public void AddRemotePersonnelSiteKindPreservesRowsAndEquipmentReferencesAndDownMapsToCampus()
     {
         var path = NewPath();
@@ -55,7 +121,10 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
                 VALUES ('Radio', 'MOBILE_GENERATOR', 'DEPLOYED', 'With tech', 'TECH', 1, '2026-12-01', '2026-12-01');
             """);
 
-        DatabaseMigrator.Migrate(path);
+        using (var context = NocIfcDbContext.Create(path))
+        {
+            context.GetService<IMigrator>().Migrate("20261229201511_AddInfrastructureStabilityDevices");
+        }
 
         Assert.Equal("SITE|1", Scalar(path, "SELECT site_kind || '|' || site_id FROM personnel WHERE id = 1"));
         Assert.Equal(1L, Scalar(path, "SELECT count(*) FROM equipment WHERE tech_id = 1"));
@@ -77,7 +146,10 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
     public async Task BriefThinkingOverridesAreNullableReversibleAndPreserveTheGlobalMode()
     {
         var path = NewPath();
-        DatabaseMigrator.Migrate(path);
+        using (var context = NocIfcDbContext.Create(path))
+        {
+            context.GetService<IMigrator>().Migrate("20261229201511_AddInfrastructureStabilityDevices");
+        }
 
         var settings = new SqliteAiSmtpSettingsStore(new SqliteConnectionFactory($"sqlite:///{path}"));
         await settings.SaveAsync(
@@ -187,6 +259,12 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
     [
         "active_smtp_provider", "gmail_smtp_client_id", "gmail_smtp_client_secret", "gmail_smtp_enabled",
         "gmail_smtp_password", "gmail_smtp_refresh_token", "gmail_smtp_sender", "gmail_smtp_username",
+    ];
+
+    private static readonly string[] RetiredElasticColumns =
+    [
+        "elastic_api_key", "elastic_ca_certs", "elastic_max_results",
+        "elastic_request_timeout", "elastic_url", "elastic_verify_certs",
     ];
 
     // AddResourceManagement: equipment and personnel with RESTRICT foreign keys to sites and techs.
@@ -752,6 +830,9 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
 
     private static IReadOnlyList<string> LatestSchema() => SchemaSnapshot.AlembicBaseline()
         .Where(line => !RemovedGmailColumns.Any(column => line.StartsWith($"column system_config.{column} ", StringComparison.Ordinal)))
+        .Where(line => !RetiredElasticColumns.Any(column => line.StartsWith($"column system_config.{column} ", StringComparison.Ordinal)))
+        .Where(line => !line.Contains("elastic_events", StringComparison.Ordinal))
+        .Where(line => !line.Contains("extracted_iocs", StringComparison.Ordinal))
         .Except(RemovedRoleLines, StringComparer.Ordinal)
         .Concat(RoleBasedAccessLines)
         .Concat(ResourceManagementLines)
@@ -782,6 +863,7 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         .Concat(InfrastructureStabilityLines)
         .Concat(InfrastructureChangeRequestLines)
         .Concat(InfrastructureMopLines)
+        .Append("autoincrement system_config")
         .Order(StringComparer.Ordinal)
         .ToArray();
 
