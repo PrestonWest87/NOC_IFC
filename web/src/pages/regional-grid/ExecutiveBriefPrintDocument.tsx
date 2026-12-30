@@ -5,9 +5,8 @@ import { BrandMark } from "../../components/BrandMark";
 import { DEFAULT_BRANDING, useBranding } from "../../utils/branding";
 import { stripReportEmojis } from "../../utils/reportText";
 import { formatDt, p1SiteCount } from "./geo";
-import { ForecastPrintCharts } from "./ForecastPrintCharts";
 import type { ExecutiveForecastReportSnapshot, HazardForecastContext } from "./ForecastOutlook";
-import type { RegionalData, RegionalSiteForecast } from "./useRegionalData";
+import type { RegionalData } from "./useRegionalData";
 
 type DistributionItem = { label: string; value: number };
 
@@ -20,23 +19,31 @@ export function ExecutiveBriefPrintDocument({ data, briefing, forecastReport }: 
   const analytics = asRecord(data.analytics) ?? {};
   const forecast = forecastReport?.context ?? null;
   const nwsDistribution = distributionItems(analytics.nws_distribution, ["NWS Alert", "nws_alert", "label", "name"]);
-  const spcDistribution = distributionItems(analytics.spc_distribution, ["SPC Risk", "spc_risk", "label", "name"]);
-  const districtDistribution = distributionItems(analytics.district_distribution, ["District", "district", "label", "name"]);
+  const nwsCountsAvailable = nwsDistribution.length > 0;
   const warningSites = findCount(nwsDistribution, "WARNING");
   const watchSites = findCount(nwsDistribution, "WATCH");
   const trackedSites = readCount(analytics.total_sites, data.sites.length);
   const atRiskSites = readCount(analytics.at_risk_sites);
+  const atRiskPercentage = trackedSites > 0 && atRiskSites <= trackedSites
+    ? ` (${(atRiskSites * 100 / trackedSites).toFixed(1)}%)`
+    : "";
   const p1Sites = p1SiteCount(data.affectedSites);
-  const highestRisk = String(analytics.highest_risk || "None");
+  const highestRisk = plainRiskLabel(String(analytics.highest_risk || "Not reported"));
+  const p1Forecast = forecast?.metrics.priority_breakdown.find(item => item.priority === "P1");
+  const forecastSignals = forecast
+    ? forecast.metrics.condition_mentions
+      .filter(item => item.count > 0)
+      .map(item => `${conditionLabel(item.label)}: ${item.count}`)
+      .join("; ") || "No tracked weather terms found in the supplied descriptions."
+    : "";
   const generatedAt = formatDt(new Date().toISOString());
-  const forecastSites = forecast ? selectedDaySites(forecast) : [];
   const printStyle = {
     "--report-primary": branding.primary_color,
     "--report-accent": branding.accent_color,
   } as CSSProperties;
 
   return createPortal(
-    <article className="regional-brief-print" style={printStyle} aria-label="Executive weather briefing print report">
+    <article className="regional-brief-print" style={printStyle} aria-label="Executive weather report">
       <header className="hazard-print-cover">
         <div className="hazard-print-brand">
           <span className="hazard-print-mark" aria-hidden="true">
@@ -47,128 +54,70 @@ export function ExecutiveBriefPrintDocument({ data, briefing, forecastReport }: 
         </div>
         <div className="hazard-print-title">
           <p>REGIONAL GRID · EXECUTIVE WEATHER</p>
-          <h1>Executive Weather Brief</h1>
-          <span>Current exposure assessment and selected-day forecast outlook</span>
+          <h1>Executive Weather Report</h1>
+          <span>{forecast ? `Current exposure and forecast for ${forecast.date}` : "Current exposure; no selected-day forecast was supplied"}</span>
         </div>
       </header>
 
       <div className="hazard-print-metadata">
-        <div><span>Prepared</span><strong>{generatedAt} · America/Chicago</strong></div>
-        <div><span>Current site-type scope</span><strong>{forecast ? scopeLabel(forecast) : "Active facility-filter scope"}</strong></div>
-        <div><span>Forecast date</span><strong>{forecast?.date ?? "No selected day loaded"}</strong></div>
-        <div><span>Forecast scope / freshness</span><strong>{forecast
-          ? `${scopeLabel(forecast)} · ${forecast.status} · ${formatDt(forecast.generatedAtUtc)}`
-          : "No selected-day forecast snapshot"}</strong></div>
+        <div><span>Prepared</span><strong>{generatedAt}</strong></div>
+        <div><span>Reporting scope</span><strong>Facilities in the current Regional Grid selection</strong></div>
+        <div><span>Forecast date</span><strong>{forecast?.date ?? "Not supplied"}</strong></div>
       </div>
 
-      <section className="hazard-print-kpis" aria-label="Executive exposure indicators">
-        <div><span>Tracked sites</span><strong>{trackedSites}</strong></div>
-        <div><span>Sites at risk</span><strong>{atRiskSites}</strong></div>
-        <div><span>P1 sites exposed</span><strong>{p1Sites}</strong></div>
-        <div><span>Under warnings</span><strong>{warningSites}</strong></div>
-        <div><span>Under watches</span><strong>{watchSites}</strong></div>
-        <div><span>Highest current risk</span><strong>{highestRisk}</strong></div>
-      </section>
-
-      <section className="hazard-print-section hazard-print-narrative">
-        <div className="hazard-print-section-heading"><span>01</span><h2>AI executive weather briefing</h2></div>
+      <section className="hazard-print-section hazard-print-narrative" aria-label="Executive assessment">
         <div className="hazard-print-markdown"><MarkdownContent content={stripReportEmojis(briefing)} /></div>
       </section>
 
-      <section className="hazard-print-section">
-        <div className="hazard-print-section-heading"><span>02</span><h2>Current exposure profile</h2></div>
-        <div className="hazard-print-chart-grid">
-          <DistributionCard title="Sites by NWS alert class" items={nwsDistribution} />
-          <DistributionCard title="Sites by SPC risk category" items={spcDistribution} />
-          <DistributionCard title="Sites by district" items={districtDistribution} />
-        </div>
+      <section className="hazard-print-section" aria-label="Current exposure summary">
+        <div className="hazard-print-section-heading"><h2>Current exposure at a glance</h2></div>
+        <section className="hazard-print-kpis">
+          <div><span>Facilities in scope</span><strong>{trackedSites}</strong></div>
+          <div><span>With current exposure</span><strong>{atRiskSites}{atRiskPercentage}</strong></div>
+          <div><span>Highest-priority facilities exposed</span><strong>{p1Sites}</strong></div>
+          <div><span>Under National Weather Service warnings</span><strong>{nwsCountsAvailable ? warningSites : "Not supplied"}</strong></div>
+          <div><span>Under National Weather Service watches</span><strong>{nwsCountsAvailable ? watchSites : "Not supplied"}</strong></div>
+          <div><span>Highest reported risk</span><strong>{highestRisk}</strong></div>
+        </section>
         <p className="hazard-print-caption">
-          Counts reflect the signed-in user’s authorized Regional Grid scope. IFC priority is operational priority, not meteorological severity.
+          Current exposure means a mapped overlap. It does not confirm damage, an outage, or a service impact.
         </p>
       </section>
 
       {forecast ? (
-        <section className="hazard-print-section">
-          <div className="hazard-print-section-heading"><span>03</span><h2>Selected-day forecast outlook</h2></div>
+        <section className="hazard-print-section" aria-label={`Forecast summary for ${forecast.date}`}>
+          <div className="hazard-print-section-heading"><h2>Forecast for {forecast.date}</h2></div>
           <div className="hazard-print-forecast-summary">
-            <div><span>Valid date</span><strong>{forecast.date}</strong></div>
-            <div><span>Forecast coverage</span><strong>{forecast.metrics.forecasted_site_count} of {forecast.metrics.site_count} sites</strong></div>
-            <div><span>Sites with precipitation chance</span><strong>{forecast.metrics.precipitation_site_count}</strong></div>
-            <div><span>SPC outlook</span><strong>{forecast.metrics.spc
-              ? `Day ${forecast.metrics.spc.day_index} · ${forecast.metrics.spc.status}`
-              : "Not available for this date"}</strong></div>
+            <div><span>Forecast coverage</span><strong>{forecast.metrics.forecasted_site_count} of {forecast.metrics.site_count} facilities</strong></div>
+            <div><span>With a chance of precipitation</span><strong>{forecast.metrics.precipitation_site_count}</strong></div>
+            <div><span>Highest-priority forecast coverage</span><strong>{p1Forecast ? `${p1Forecast.forecasted_site_count} of ${p1Forecast.site_count} facilities` : "Not available"}</strong></div>
+            <div><span>Average highest precipitation chance</span><strong>{forecast.metrics.average_peak_precipitation === null
+              ? "Not available" : `${formatPercent(forecast.metrics.average_peak_precipitation)}`}</strong></div>
+            <div className="executive-weather-signals"><span>Weather terms in forecast descriptions</span><strong>{forecastSignals}</strong></div>
           </div>
           <p className="hazard-print-caption">
-            Scope: {scopeLabel(forecast)}. NWS point forecasts describe expected conditions, not active alerts or site impacts. SPC probabilities are outlook context, not facility-specific odds.
+            Weather terms are keyword counts from National Weather Service descriptions. They are not alerts or measures of severity.
           </p>
-          <ForecastPrintCharts metrics={forecast.metrics} />
-
-          {forecastReport?.briefing && (
-            <section className="hazard-print-section">
-              <div className="hazard-print-section-heading"><span>04</span><h2>Selected-day AI forecast brief</h2></div>
-              <div className="hazard-print-markdown"><MarkdownContent content={forecastReport.briefing} /></div>
-            </section>
-          )}
-
-          <div className="hazard-print-table-heading">
-            <h3>Priority-ranked site forecasts</h3>
-            <span>{forecastSites.length} of {forecast.sites.length} sites shown</span>
-          </div>
-          <table className="hazard-print-table">
-            <thead><tr><th>Site</th><th>Priority</th><th>Type / district</th><th>Status</th><th>Expected conditions</th></tr></thead>
-            <tbody>
-              {forecastSites.length > 0
-                ? forecastSites.map(site => (
-                  <tr key={site.site_id}>
-                    <td>{site.site}</td><td>{site.priority}</td><td>{site.siteType} / {site.district}</td>
-                    <td>{site.status}</td><td>{site.conditions}</td>
-                  </tr>
-                ))
-                : <tr><td colSpan={5}>No selected-day site forecast details are available.</td></tr>}
-            </tbody>
-          </table>
-          {forecast.sites.length > forecastSites.length && (
-            <p className="hazard-print-caption">Site details are priority-ranked and truncated; the forecast charts reflect the full selected scope.</p>
-          )}
+          <p className="hazard-print-caption">
+            <strong>Regional severe-weather outlook:</strong> {forecast.metrics.spc
+              ? describeSpc(forecast.metrics.spc)
+              : "Not available for this date."} Outlook areas show broad regional risk, not the chance of impact at an individual facility.
+          </p>
         </section>
       ) : (
-        <section className="hazard-print-section">
-          <div className="hazard-print-section-heading"><span>03</span><h2>Selected-day forecast outlook</h2></div>
-          <p className="hazard-print-empty">No selected-day forecast snapshot was available when this report was prepared.</p>
+        <section className="hazard-print-section" aria-label="Selected-day forecast">
+          <div className="hazard-print-section-heading"><h2>Selected-day forecast</h2></div>
+          <p className="hazard-print-empty">No selected-day forecast data was available when this report was prepared.</p>
         </section>
       )}
 
       <footer className="hazard-print-footer">
-        <strong>Interpretation and data limits</strong>
-        <p>NWS point forecasts describe expected weather conditions and do not establish active alerts, facility impacts, outages, or damage.</p>
-        <p>SPC outlook probabilities and geometry matches are situational awareness, not facility-specific probabilities. Missing or stale source data is not a zero-risk finding.</p>
-        <span>Prepared from the {branding.module_labels.regional_grid} data and generated briefs available in this session.</span>
+        <strong>How to read this report</strong>
+        <p>Current exposure and selected-day forecasts describe different time periods. A zero count or missing data does not establish an all-clear.</p>
         {branding.pdf_footer && <span>{branding.pdf_footer}</span>}
       </footer>
     </article>,
     document.body,
-  );
-}
-
-function DistributionCard({ title, items }: { title: string; items: DistributionItem[] }) {
-  const ranked = [...items].sort((left, right) => right.value - left.value || left.label.localeCompare(right.label)).slice(0, 10);
-  const maximum = Math.max(1, ...ranked.map(item => item.value));
-
-  return (
-    <div className="hazard-print-chart-card">
-      <h3>{title}</h3>
-      {ranked.length === 0
-        ? <p className="hazard-print-empty">No matching records.</p>
-        : <div className="hazard-print-bars">
-          {ranked.map(item => (
-            <div className="hazard-print-bar-row hazard-print-bar-row-wide" key={item.label}>
-              <span>{item.label}</span>
-              <div className="hazard-print-bar-track"><i style={{ width: `${Math.max(3, item.value / maximum * 100)}%` }} /></div>
-              <strong>{item.value}</strong>
-            </div>
-          ))}
-        </div>}
-    </div>
   );
 }
 
@@ -188,41 +137,104 @@ function distributionItems(value: unknown, labelKeys: string[]): DistributionIte
       label: String(label ?? `Category ${index + 1}`),
       value: readCount(countValue),
     };
-  }).filter(item => item.value > 0);
-}
-
-function selectedDaySites(context: HazardForecastContext) {
-  return context.sites.map((site: RegionalSiteForecast) => {
-    const periods = (site.forecast_periods ?? []).filter(period => period.start_time?.slice(0, 10) === context.date);
-    const conditions = [...new Set(periods
-      .map(period => String(period.detailed_forecast || period.short_forecast || "").replace(/\s+/g, " ").trim())
-      .filter(Boolean))].join(" · ").slice(0, 600);
-    return {
-      site_id: site.site_id,
-      site: site.site || `Site ${site.site_id}`,
-      priority: site.priority || "Unknown",
-      siteType: site.site_type || "Unspecified",
-      district: site.district || "Unknown",
-      status: periods.length > 0 ? site.status : site.status === "ok" ? "no_periods" : site.status,
-      conditions: conditions || "No period detail available.",
-      priorityRank: priorityRank(site.priority),
-    };
-  })
-    .sort((left, right) => left.priorityRank - right.priorityRank || left.site.localeCompare(right.site))
-    .slice(0, 25);
+  });
 }
 
 function findCount(items: DistributionItem[], query: string) {
   return items.find(item => item.label.trim().toUpperCase() === query)?.value ?? 0;
 }
 
-function scopeLabel(context: HazardForecastContext) {
-  return context.siteTypes.length > 0 ? context.siteTypes.join(", ") : "All authorized site types";
+function plainRiskLabel(value: string) {
+  const normalized = value.trim().toUpperCase();
+  const labels: Record<string, string> = {
+    HIGH: "High risk",
+    MDT: "Moderate risk",
+    ENH: "Enhanced risk",
+    SLGT: "Slight risk",
+    MRGL: "Marginal risk",
+    TSTM: "Thunderstorm",
+    WARNING: "Warning",
+    WATCH: "Watch",
+    ADVISORY: "Advisory",
+    STATEMENT: "Statement",
+    OTHER: "Other or not specified",
+    NONE: "Not reported",
+    "": "Not reported",
+  };
+  return labels[normalized] ?? value.trim();
 }
 
-function priorityRank(value: unknown) {
-  const match = String(value ?? "").match(/\d+/);
-  return match ? Number(match[0]) : 99;
+function conditionLabel(label: string) {
+  const labels: Record<string, string> = {
+    "Storm mentions": "Storm-related wording",
+    "Rain/flood mentions": "Rain or flooding wording",
+    "Snow/ice mentions": "Snow or ice wording",
+    "Wind mentions": "Wind-related wording",
+    "Heat/cold mentions": "Heat or cold wording",
+    "Fire-weather mentions": "Fire-weather wording",
+  };
+  return labels[label] ?? "Other weather wording";
+}
+
+function describeSpc(spc: NonNullable<HazardForecastContext["metrics"]["spc"]>) {
+  const categories = spc.categorical
+    .filter(item => item.site_count > 0 && item.category !== "None")
+    .map(item => `${plainSpcCategory(item.category)}: ${item.site_count}`);
+  const hazards = spc.hazards
+    .filter(item => item.probability_site_count > 0 || item.significant_hatch_site_count > 0)
+    .map(item => {
+      const details: string[] = [];
+      if (item.probability_site_count > 0) details.push(`${item.probability_site_count} locations in broad risk areas`);
+      if (item.maximum_probability !== null) details.push(`highest listed chance ${formatPercent(item.maximum_probability)}`);
+      if (item.significant_hatch_site_count > 0) details.push(`${item.significant_hatch_site_count} locations in higher-impact risk areas`);
+      return `${plainSpcHazardName(item.name)}: ${details.join(", ")}`;
+    });
+  const findings = [...categories, ...hazards].join("; ");
+  const productStatuses = [spc.categorical_status, ...spc.hazards.map(item => item.status)];
+  const problemStatuses = [...new Set([spc.status, ...productStatuses])]
+    .filter(status => status === "stale" || status === "partial" || status === "unavailable");
+  const statusSummary = problemStatuses.length > 0
+    ? problemStatuses.map(plainOutlookStatus).join("; ")
+    : "available and current";
+
+  if (findings) return `${findings}. Outlook data are ${statusSummary}.`;
+  if (problemStatuses.length === 0) {
+    return "No severe-weather outlook areas matched the facilities in this report.";
+  }
+
+  const availableProducts = productStatuses.some(status => status === "current" || status === "empty");
+  return `No matches were reported${availableProducts ? " in available outlook products" : ""}; some outlook data are ${statusSummary}.`;
+}
+
+function plainSpcCategory(category: string) {
+  const labels: Record<string, string> = {
+    HIGH: "High risk",
+    MDT: "Moderate risk",
+    ENH: "Enhanced risk",
+    SLGT: "Slight risk",
+    MRGL: "Marginal risk",
+    TSTM: "Thunderstorm area",
+  };
+  return labels[category] ?? category;
+}
+
+function plainSpcHazardName(name: string) {
+  return name === "All severe" ? "Combined severe-weather outlook" : name;
+}
+
+function plainOutlookStatus(status: string) {
+  const labels: Record<string, string> = {
+    current: "available and current",
+    empty: "available with no matching areas",
+    stale: "possibly out of date",
+    partial: "incomplete",
+    unavailable: "unavailable",
+  };
+  return labels[status] ?? "unknown";
+}
+
+function formatPercent(value: number) {
+  return `${Number.isInteger(value) ? value : value.toFixed(1)}%`;
 }
 
 function readCount(value: unknown, fallback = 0) {

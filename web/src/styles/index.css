@@ -166,7 +166,7 @@
   z-index: -1;
   top: 0;
   left: -10000px;
-  width: 960px;
+  width: 7.5in;
   visibility: hidden;
   background: #ffffff;
   color: #14283f;
@@ -256,6 +256,11 @@
 .forecast-print-spc-list { display: grid; gap: 8px; }
 .hazard-print-caption { margin: 7px 0 0; color: #56677a; font-size: 7.5pt; line-height: 1.45; }
 .hazard-print-forecast-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.regional-brief-print .hazard-print-metadata { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.regional-brief-print .hazard-print-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.regional-brief-print .hazard-print-forecast-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.executive-weather-signals { grid-column: 1 / -1; }
+.executive-weather-signals strong { font-size: 8pt; font-weight: 500; line-height: 1.4; }
 .hazard-print-table-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 12px 0 7px; }
 .hazard-print-table-heading span { color: #56677a; font-size: 7.5pt; }
 .hazard-print-table { width: 100%; border-collapse: collapse; table-layout: auto; color: #24384d; font-size: 7.2pt; line-height: 1.35; }
@@ -275,7 +280,7 @@
 .hazard-print-footer > span { display: block; margin-top: 7px; color: #56677a; font-size: 7pt; }
 
 @page report-document { size: letter portrait; margin: 0.52in; }
-@page regional-report { size: letter landscape; margin: 0.42in 0.48in 0.5in; }
+@page regional-report { size: letter portrait; margin: 0.52in; }
 @media print {
   body.report-printing { width: auto !important; height: auto !important; overflow: visible !important; background: #ffffff !important; color: #14283f !important; }
   body.report-printing #root { display: none !important; }
