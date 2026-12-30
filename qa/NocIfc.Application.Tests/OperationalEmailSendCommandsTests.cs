@@ -412,6 +412,118 @@ public sealed class OperationalEmailSendCommandsTests
     }
 
     [Fact]
+    public async Task CancellationOfSingleMaintenanceNoticeInheritsSourceRecipientsAndDefaultCc()
+    {
+        var store = new TestEmailStore([])
+        {
+            SourceMessages = [Source(305, "maintenance_notice", MaintenanceFields(),
+                ["ops@example.com"], ["source-cc@example.com"], ["source-bcc@example.com"])],
+            RecipientDefaults = new Dictionary<string, (string To, string Cc, string Bcc)>
+            {
+                [OperationalEmailTemplateCatalog.MaintenanceCancelledKey] = ("", "default-cc@example.com", ""),
+            },
+        };
+
+        await Send(store, OperationalEmailTemplateCatalog.MaintenanceCancelledKey, null, null, null,
+            new Dictionary<string, string>
+            {
+                ["cancellation_reason"] = "The replacement equipment is not available.",
+            }, sourceEmailId: 305);
+
+        var email = Assert.Single(store.Emails);
+        AssertRecipients(email, ["ops@example.com"],
+            ["source-cc@example.com", "default-cc@example.com"], ["source-bcc@example.com"]);
+        Assert.Equal(305, email.ParentEmailId);
+        Assert.Equal("Switch upgrade", email.Fields["ticket_title"]);
+        Assert.Equal("North facility", email.Fields["site"]);
+        Assert.Equal("The replacement equipment is not available.", email.Fields["cancellation_reason"]);
+        Assert.Contains("MAINTENANCE CANCELLED", email.Body, StringComparison.Ordinal);
+        Assert.Contains("The replacement equipment is not available.", email.Body, StringComparison.Ordinal);
+        Assert.Contains("Replace the core switch", email.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CancellationOfMaintenanceNoticeRequiresAReason()
+    {
+        var store = new TestEmailStore([])
+        {
+            SourceMessages = [Source(306, "maintenance_notice", MaintenanceFields(),
+                ["ops@example.com"], [], [])],
+        };
+
+        var error = await Assert.ThrowsAsync<ArgumentException>(() =>
+            Send(store, OperationalEmailTemplateCatalog.MaintenanceCancelledKey, null, null, null,
+                new Dictionary<string, string>(), sourceEmailId: 306));
+
+        Assert.Contains("Reason for cancellation is required", error.Message, StringComparison.Ordinal);
+        Assert.Empty(store.Emails);
+    }
+
+    [Fact]
+    public async Task CancellationOfGroupedFiberMaintenanceInheritsCompanyDetailsAndOnlyEditsReason()
+    {
+        var providerAFields = new Dictionary<string, string>
+        {
+            ["ticket_title"] = "Fiber window",
+            ["work_scope"] = "Replace the north span",
+            ["network_orders"] = "CIR-A — A: North → Z: West",
+            ["a_location"] = "North",
+            ["z_location"] = "West",
+            ["start_time"] = "2026-11-28T08:30",
+            ["end_time"] = "2026-11-28T10:30",
+            ["impact"] = "Low",
+            ["disruption"] = "Non-Disruptive",
+            ["mop_type"] = "Standard",
+        };
+        var providerBFields = new Dictionary<string, string>(providerAFields)
+        {
+            ["work_scope"] = "Replace the south span",
+            ["network_orders"] = "CIR-B — A: East → Z: South",
+            ["a_location"] = "East",
+            ["z_location"] = "South",
+        };
+        var store = new TestEmailStore([])
+        {
+            SourceMessages =
+            [
+                new OperationalEmailSourceMessage(
+                    310, OperationalEmailTemplateCatalog.FiberMaintenanceKey, "fiber-batch", "Provider A", false,
+                    "Provider A notice", "Source body", providerAFields,
+                    ["fiber-a@example.com"], ["global-from@example.com"], [], null, null, null),
+                new OperationalEmailSourceMessage(
+                    311, OperationalEmailTemplateCatalog.FiberMaintenanceKey, "fiber-batch", "Provider B", false,
+                    "Provider B notice", "Source body", providerBFields,
+                    ["fiber-b@example.com"], ["global-from@example.com"], [], null, null, null),
+            ],
+        };
+
+        await Send(store, OperationalEmailTemplateCatalog.MaintenanceCancelledKey, null, null, null,
+            new Dictionary<string, string>
+            {
+                ["cancellation_reason"] = "The work is no longer needed.",
+                ["site"] = "Incorrect shared site",
+                ["work_scope"] = "Incorrect shared work",
+            }, sourceEmailId: 310);
+
+        var emails = store.Emails.OrderBy(email => email.GroupCompany, StringComparer.Ordinal).ToArray();
+        Assert.Equal(2, emails.Length);
+        AssertRecipients(emails[0], ["fiber-a@example.com"], ["global-from@example.com"], []);
+        AssertRecipients(emails[1], ["fiber-b@example.com"], ["global-from@example.com"], []);
+        Assert.Equal("Provider A", emails[0].GroupCompany);
+        Assert.Equal("Provider B", emails[1].GroupCompany);
+        Assert.Equal("North to West", emails[0].Fields["site"]);
+        Assert.Equal("East to South", emails[1].Fields["site"]);
+        Assert.Equal("Replace the north span", emails[0].Fields["work_scope"]);
+        Assert.Equal("Replace the south span", emails[1].Fields["work_scope"]);
+        Assert.Equal("The work is no longer needed.", emails[0].Fields["cancellation_reason"]);
+        Assert.Equal("The work is no longer needed.", emails[1].Fields["cancellation_reason"]);
+        Assert.Contains("CIR-A — A: North → Z: West", emails[0].Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("CIR-B", emails[0].Body, StringComparison.Ordinal);
+        Assert.Contains("CIR-B — A: East → Z: South", emails[1].Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("CIR-A", emails[1].Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task SingleMessageBccIsSplitByEachRecipientsCircuitCompany()
     {
         var directories = new TestDirectories

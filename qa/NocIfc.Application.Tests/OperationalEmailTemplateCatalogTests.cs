@@ -8,7 +8,7 @@ public sealed class OperationalEmailTemplateCatalogTests
     [Fact]
     public void ContainsTheComposeTemplatesAndSpecialRoutingCapabilities()
     {
-        Assert.Equal(12, OperationalEmailTemplateCatalog.All.Count);
+        Assert.Equal(13, OperationalEmailTemplateCatalog.All.Count);
         var templates = OperationalEmailTemplateCatalog.All.ToDictionary(template => template.Key, StringComparer.Ordinal);
         Assert.Equal(OperationalEmailRouting.ToOnly, templates["after_hours_onpage"].Routing);
         Assert.False(templates["after_hours_onpage"].AllowsCc);
@@ -19,6 +19,12 @@ public sealed class OperationalEmailTemplateCatalogTests
         Assert.Contains(templates["fiber_outage_onpage"].Fields, field => field.Key == "closest_hand_hole");
         Assert.Equal(new[] { "maintenance_notice", "fiber_maintenance_notice" },
             templates["maintenance_complete"].SourceTemplateKeys);
+        Assert.Equal(new[] { "maintenance_notice", "fiber_maintenance_notice" },
+            templates[OperationalEmailTemplateCatalog.MaintenanceCancelledKey].SourceTemplateKeys);
+        Assert.Contains(templates[OperationalEmailTemplateCatalog.MaintenanceCancelledKey].Fields,
+            field => field.Key == "cancellation_reason" && field.Required);
+        Assert.Equal(new[] { "cancellation_reason" },
+            templates[OperationalEmailTemplateCatalog.MaintenanceCancelledKey].LinkedEditableFields);
     }
 
     [Fact]
@@ -49,6 +55,7 @@ public sealed class OperationalEmailTemplateCatalogTests
             ["fiber_outage_resolution"] = (OperationalEmailRouting.FiberFollowUp, true),
             ["maintenance_start"] = (OperationalEmailRouting.MaintenanceFollowUp, true),
             ["maintenance_complete"] = (OperationalEmailRouting.MaintenanceFollowUp, true),
+            [OperationalEmailTemplateCatalog.MaintenanceCancelledKey] = (OperationalEmailRouting.MaintenanceFollowUp, true),
         };
 
         Assert.Equal(expected, OperationalEmailTemplateCatalog.All.ToDictionary(

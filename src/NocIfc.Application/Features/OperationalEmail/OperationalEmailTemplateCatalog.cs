@@ -53,6 +53,7 @@ public static class OperationalEmailTemplateCatalog
     public const string FiberMaintenanceKey = "fiber_maintenance_notice";
     public const string FiberOnpageKey = "fiber_outage_onpage";
     public const string MaintenanceStartKey = "maintenance_start";
+    public const string MaintenanceCancelledKey = "maintenance_cancelled";
     public static readonly string[] MaintenanceSourceKeys = ["maintenance_notice", FiberMaintenanceKey];
     // Fiber Outage ONPAGE is a one-shot page: outage updates and resolutions follow only Fiber Outage.
     public static readonly string[] FiberOutageSourceKeys = ["fiber_outage"];
@@ -144,6 +145,35 @@ public static class OperationalEmailTemplateCatalog
             routing: OperationalEmailRouting.MaintenanceFollowUp,
             circuitScopedBcc: true,
             networkOrderAutofill: true),
+
+        Template(MaintenanceCancelledKey, "Maintenance Cancelled",
+            "Notify recipients that a previously announced maintenance or Fiber Maintenance window will not take place.",
+            true, true, false,
+            [
+                Field("ticket_title", "Ticket title", false, 250),
+                Field("site", "Site / service", false, 200),
+                Field("work_scope", "Planned work", false, 2000),
+                Field("network_orders", "Network Orders/Circuit IDs and A/Z locations", false, 70000, multiline: true),
+                Field("start_time", "Original maintenance start", false, 120, pickerType: "datetime-local"),
+                Field("end_time", "Original expected completion", false, 120, pickerType: "datetime-local"),
+                Field("timezone", "Application time zone", false, 80, visible: false),
+                Field("impact", "Original risk", false, 2000),
+                Field("disruption", "Disruption", false, 40),
+                Field("change_department", "Department performing the change", false, 80),
+                Field("mop_type", "MOP Type", false, 80),
+                Field("expected_impact", "Expected impact", false, 4096, multiline: true),
+                Field("operational_impact", "Legacy operational impact", false, 4096, multiline: true, visible: false),
+                Field("departmental_impact", "Legacy departmental impact", false, 4096, multiline: true, visible: false),
+                Field("contact", "Operations/Fiber contact", false, 2000, multiline: true),
+                Field("reference", "Ticket / change reference", false, 200),
+                Field("cancellation_reason", "Reason for cancellation", true, 2000, multiline: true),
+            ],
+            "MAINTENANCE CANCELLED — {{ticket_title}}",
+            "MAINTENANCE CANCELLED\n\nTicket title: {{ticket_title}}\nSite / service: {{site}}\nPlanned work: {{work_scope}}\nOriginal maintenance window: {{start_time}} to {{end_time}} {{timezone}}\nNetwork Orders/Circuit IDs and A/Z locations:\n{{network_orders}}\nRisk: {{impact}}\nDisruption: {{disruption}}\nDepartment performing the change: {{change_department}}\nMOP Type: {{mop_type}}\nExpected impact: {{expected_impact}}\nReason for cancellation: {{cancellation_reason}}\nContact: {{contact}}\nTicket / change reference: {{reference}}\n\nThe previously announced maintenance has been cancelled and will not take place during this window.",
+            MaintenanceSourceKeys,
+            routing: OperationalEmailRouting.MaintenanceFollowUp,
+            circuitScopedBcc: true,
+            linkedEditableFields: ["cancellation_reason"]),
 
         Template("maintenance_complete", "Maintenance Complete",
             "Close out a previously sent maintenance notification.",

@@ -22,7 +22,7 @@ import {
 import { EMAIL_OFF, useIntegrations } from "../../hooks/useSystemStatus";
 
 const FIBER_BCC_TEMPLATE_KEYS = new Set(["fiber_outage", "fiber_outage_resolution"]);
-const MAINTENANCE_FOLLOW_UPS = ["maintenance_start", "maintenance_complete"];
+const MAINTENANCE_FOLLOW_UPS = ["maintenance_start", "maintenance_cancelled", "maintenance_complete"];
 const FIBER_FOLLOW_UPS = ["fiber_outage_update", "fiber_outage_resolution"];
 /** Read-only controls keep their value readable but look inert. */
 const READ_ONLY = "read-only:bg-surface-raised/40 read-only:text-fg-secondary";
@@ -201,7 +201,7 @@ function Composer({ template: selectedTemplate, templates, catalog, onSelectTemp
           : { signature_id: Number(signatureChoice), use_default_signature: false }),
       attachments: attachments.map(({ filename, content_type, content_base64 }) => ({ filename, content_type, content_base64 })),
       ...(selectedKey === "maintenance_complete" ? { maintenance_notice_id: Number(maintenanceNoticeId) } : {}),
-      ...(selectedKey === "maintenance_start" ? { source_email_id: Number(maintenanceNoticeId) } : {}),
+      ...(selectedKey === "maintenance_start" || selectedKey === "maintenance_cancelled" ? { source_email_id: Number(maintenanceNoticeId) } : {}),
       ...(FIBER_FOLLOW_UPS.includes(selectedKey) ? { source_email_id: Number(fiberOutageId) } : {}),
     };
   };
@@ -433,6 +433,7 @@ function Composer({ template: selectedTemplate, templates, catalog, onSelectTemp
   const isFieldReadOnly = (key: string) => key === "timezone"
     || (fiberOutageCompanyRouted && key === "network_orders")
     || (groupedMaintenanceSource && selectedKey === "maintenance_start")
+    || (selectedKey === "maintenance_cancelled" && Boolean(maintenanceNoticeId) && key !== "cancellation_reason")
     || (selectedKey === "maintenance_complete" && Boolean(maintenanceNoticeId) && !["completion_time", "work_performed", "service_status", "follow_up"].includes(key))
     || (FIBER_FOLLOW_UPS.includes(selectedKey) && Boolean(fiberOutageId)
       && !(selectedKey === "fiber_outage_update"
