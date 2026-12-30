@@ -92,6 +92,9 @@ public sealed class GenerateArticleBlufCommandsTests
             Task.FromResult(new ThreatArticlePage([], 0, 1, 1));
         public Task<ThreatArticleDetail?> GetDetailAsync(int articleId, CancellationToken cancellationToken) =>
             Task.FromResult<ThreatArticleDetail?>(null);
+        public Task<IReadOnlyList<ThreatArticle>> SearchArticlesAsync(
+            DateTime publishedAfterUtc, IReadOnlyList<string> terms, int limit, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ThreatArticle>>([]);
         public Task<IReadOnlyList<ThreatArticle>> GetByIdsAsync(
             IReadOnlyList<int> articleIds, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ThreatArticle>>(

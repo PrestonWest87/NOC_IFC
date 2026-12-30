@@ -117,10 +117,7 @@ public sealed class GisLinkSettingsCommandsTests
         public string[] ChangedFields { get; private set; } = [];
 
         public Task<OperationalIntegrationSettings> GetAsync(CancellationToken cancellationToken) =>
-            Task.FromResult(new OperationalIntegrationSettings("", "", "", "", "", "", false, true, "", 15, 500, "", "", "", new Dictionary<string, string>()));
-
-        public Task<ElasticClientSettings> GetElasticClientSettingsAsync(CancellationToken cancellationToken) =>
-            Task.FromResult(new ElasticClientSettings("", "", true, "", 15, 500));
+            Task.FromResult(new OperationalIntegrationSettings("", "", "", "", "", "", "", "", new Dictionary<string, string>()));
 
         public Task SaveAsync(OperationalIntegrationSettingsUpdate update, int actorUserId, CancellationToken cancellationToken) =>
             Task.CompletedTask;

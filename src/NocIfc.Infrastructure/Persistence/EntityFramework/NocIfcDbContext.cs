@@ -38,11 +38,7 @@ public partial class NocIfcDbContext : DbContext
 
     public virtual DbSet<InfrastructureMop> InfrastructureMops { get; set; }
 
-    public virtual DbSet<ElasticEvent> ElasticEvents { get; set; }
-
     public virtual DbSet<EmailChangeRequest> EmailChangeRequests { get; set; }
-
-    public virtual DbSet<ExtractedIoc> ExtractedIocs { get; set; }
 
     public virtual DbSet<FailedLoginAttempt> FailedLoginAttempts { get; set; }
 
@@ -583,37 +579,6 @@ public partial class NocIfcDbContext : DbContext
                 .HasColumnName("record_date");
         });
 
-        modelBuilder.Entity<ElasticEvent>(entity =>
-        {
-            entity.ToTable("elastic_events");
-
-            entity.HasIndex(e => e.Severity, "ix_elastic_events_severity");
-
-            entity.HasIndex(e => e.Timestamp, "ix_elastic_events_timestamp");
-
-            entity.Property(e => e.Id)
-                .HasColumnType("VARCHAR")
-                .HasColumnName("id");
-            entity.Property(e => e.EventCategory)
-                .HasColumnType("VARCHAR")
-                .HasColumnName("event_category");
-            entity.Property(e => e.IndexName)
-                .HasColumnType("VARCHAR")
-                .HasColumnName("index_name");
-            entity.Property(e => e.Message)
-                .HasColumnType("VARCHAR")
-                .HasColumnName("message");
-            entity.Property(e => e.Severity)
-                .HasColumnType("VARCHAR")
-                .HasColumnName("severity");
-            entity.Property(e => e.SourceIp)
-                .HasColumnType("VARCHAR")
-                .HasColumnName("source_ip");
-            entity.Property(e => e.Timestamp)
-                .HasColumnType("DATETIME")
-                .HasColumnName("timestamp");
-        });
-
         modelBuilder.Entity<EmailChangeRequest>(entity =>
         {
             entity.ToTable("email_change_requests");
@@ -668,36 +633,6 @@ public partial class NocIfcDbContext : DbContext
             entity.HasOne(d => d.User).WithMany(p => p.EmailChangeRequestUsers)
                 .HasForeignKey(d => d.UserId)
                 .OnDelete(DeleteBehavior.ClientSetNull);
-        });
-
-        modelBuilder.Entity<ExtractedIoc>(entity =>
-        {
-            entity.ToTable("extracted_iocs");
-
-            entity.HasIndex(e => e.ArticleId, "ix_extracted_iocs_article_id");
-
-            entity.HasIndex(e => e.DetectedAt, "ix_extracted_iocs_detected_at");
-
-            entity.HasIndex(e => e.Id, "ix_extracted_iocs_id");
-
-            entity.HasIndex(e => e.IndicatorType, "ix_extracted_iocs_indicator_type");
-
-            entity.HasIndex(e => e.IndicatorValue, "ix_extracted_iocs_indicator_value");
-
-            entity.Property(e => e.Id)
-                .ValueGeneratedNever()
-                .HasColumnName("id");
-            entity.Property(e => e.ArticleId).HasColumnName("article_id");
-            entity.Property(e => e.Context).HasColumnName("context");
-            entity.Property(e => e.DetectedAt)
-                .HasColumnType("DATETIME")
-                .HasColumnName("detected_at");
-            entity.Property(e => e.IndicatorType)
-                .HasColumnType("VARCHAR")
-                .HasColumnName("indicator_type");
-            entity.Property(e => e.IndicatorValue)
-                .HasColumnType("VARCHAR")
-                .HasColumnName("indicator_value");
         });
 
         modelBuilder.Entity<FailedLoginAttempt>(entity =>
@@ -2086,17 +2021,7 @@ public partial class NocIfcDbContext : DbContext
             entity.Property(e => e.CrimeAlertSms).HasColumnName("crime_alert_sms");
             entity.Property(e => e.CyberCriticalityOverride).HasColumnName("cyber_criticality_override");
             entity.Property(e => e.CyberLethalityOverride).HasColumnName("cyber_lethality_override");
-            entity.Property(e => e.ElasticApiKey).HasColumnName("elastic_api_key");
-            entity.Property(e => e.ElasticCaCerts).HasColumnName("elastic_ca_certs");
-            entity.Property(e => e.ElasticMaxResults).HasColumnName("elastic_max_results");
-            entity.Property(e => e.ElasticRequestTimeout)
-                .HasColumnType("FLOAT")
-                .HasColumnName("elastic_request_timeout");
-            entity.Property(e => e.ElasticUrl).HasColumnName("elastic_url");
             entity.Property(e => e.SapStatusFeedUrl).HasColumnName("sap_status_feed_url");
-            entity.Property(e => e.ElasticVerifyCerts)
-                .HasColumnType("BOOLEAN")
-                .HasColumnName("elastic_verify_certs");
             entity.Property(e => e.FailedLoginAlertEnabled)
                 .HasColumnType("BOOLEAN")
                 .HasColumnName("failed_login_alert_enabled");

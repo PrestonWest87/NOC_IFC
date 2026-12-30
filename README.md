@@ -37,10 +37,6 @@ Collects and organizes RSS and OSINT articles, CISA Known Exploited Vulnerabilit
 
 Maps monitored sites against weather and environmental conditions. It combines National Weather Service alerts, NOAA/SPC outlooks, USGS earthquakes, wildfire information, and other regional hazard data with site locations and districts.
 
-### Threat Hunting
-
-Provides an IOC matrix, article search, OSINT pivots, a hunt builder, and Elastic SIEM support. Extracted indicators can be reviewed in context and used to pivot into additional intelligence sources.
-
 ### Keyword Analysis
 
 Explains how the intelligence corpus is being scored and categorized. Operators can review keyword weights, trigger frequency, score contribution, article categories, score distributions, keyword timelines, category/keyword relationships, and the articles behind a match. Authorized users can also recategorize the stored article corpus.
@@ -104,7 +100,6 @@ The system can use the following source categories:
 - Wildfire and regional geospatial sources.
 - Cloud provider status pages.
 - BGP, routing, and network telemetry sources.
-- Elasticsearch events for SIEM-oriented workflows.
 - Little Rock police CAD incidents, geocoded and measured from the configured Little Rock headquarters point; proximity notifications use the configured headquarters distance, not each monitored site's coordinates.
 - Hardware and software asset inventories.
 - OpenAI-compatible or local LLM providers configured in Settings.
@@ -205,14 +200,11 @@ The complete environment template is [`.env.example`](./.env.example). The most 
 | `NOC_ONPAGE_EMAIL` | Receives after-hours paging for NOC/SWF device categories. |
 | `ITNETWORK_ONPAGE_EMAIL` | Receives after-hours paging for network and other device categories. |
 | `WEBHOOK_HMAC_SECRET` | Enables signed SolarWinds webhook validation when configured. |
-| `ELASTIC_URL`, `ELASTIC_API_KEY` | Enable Elastic-backed telemetry workflows. |
-| `ELASTIC_VERIFY_CERTS`, `ELASTIC_CA_CERTS` | Configure Elasticsearch TLS verification and an optional CA bundle. |
-| `ELASTIC_REQUEST_TIMEOUT`, `ELASTIC_MAX_RESULTS` | Bound Elasticsearch request duration and result volume. |
 | `DEMO_SEED_DATA` | Adds synthetic assets for disposable demonstrations. Keep false in production. |
 
 SMTP and LLM provider details are configured in the Settings page under the AI & SMTP area and stored in the application configuration. They are not additional `SMTP_*` or `LLM_API_URL` environment variables in the current runtime.
 
-Alert destinations and Elastic connection settings can also be edited in Settings > Application Settings > Notification destinations and Elastic integration. The values above remain environment fallbacks; saved database overrides apply to API and worker processes without a restart. The AI provider selector supports OpenAI-compatible endpoints, Ollama’s OpenAI-compatible and native APIs, and vLLM. Local endpoints must be reachable from the API container.
+Alert destinations and the SAP tenant status feed can also be edited in Settings > Application Settings. The values above remain environment fallbacks; saved database overrides apply to API and worker processes without a restart. The AI provider selector supports OpenAI-compatible endpoints, Ollama’s OpenAI-compatible and native APIs, and vLLM. Local endpoints must be reachable from the API container.
 
 ## Automated Operations
 
@@ -324,7 +316,7 @@ Before database maintenance or a reset, create a verified backup. Do not remove 
 - Use HTTPS through a reverse proxy for production access.
 - Keep the API, worker, and webhook on the same host with access to the shared SQLite data directory.
 - Back up the database before migrations, restores, or destructive administrative actions.
-- Treat LLM, SMTP, Elastic, and webhook credentials as operational secrets.
+- Treat LLM, SMTP, and webhook credentials as operational secrets.
 
 ## Documentation Map
 

@@ -9,7 +9,7 @@ namespace NocIfc.Application.Tests;
 public sealed class SqliteThreatArticleStoreTests
 {
     [Fact]
-    public async Task PagesArticlesAndReturnsDetailWithKeywordWeightsAndIocs()
+    public async Task PagesArticlesSearchesAndReturnsDetailWithKeywordWeights()
     {
         var databasePath = Path.Combine(Path.GetTempPath(), $"nocifc-threat-articles-{Guid.NewGuid():N}.sqlite");
         using (File.Create(databasePath)) { }
@@ -34,10 +34,6 @@ public sealed class SqliteThreatArticleStoreTests
                         score_method_version INTEGER, score_assessed_at DATETIME, score_details_json TEXT
                     );
                     CREATE TABLE keywords (id INTEGER PRIMARY KEY, word TEXT, weight INTEGER);
-                    CREATE TABLE extracted_iocs (
-                        id INTEGER PRIMARY KEY, article_id INTEGER, indicator_type TEXT,
-                        indicator_value TEXT, context TEXT
-                    );
                     """;
                 await setup.ExecuteNonQueryAsync();
                 await InsertArticleAsync(connection, 1, "Router outage report", "Router service is disrupted", 90, "Infrastructure", false,
@@ -64,10 +60,7 @@ public sealed class SqliteThreatArticleStoreTests
                 insertUnscored.Parameters.AddWithValue("$published", now.AddMinutes(-5).ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture));
                 await insertUnscored.ExecuteNonQueryAsync();
                 await using var keywordSetup = connection.CreateCommand();
-                keywordSetup.CommandText = """
-                    INSERT INTO keywords VALUES (1, 'router', 5), (2, 'cve-2026-0001', 12);
-                    INSERT INTO extracted_iocs VALUES (1, 1, 'CVE', 'CVE-2026-0001', 'Exploit reference');
-                    """;
+                keywordSetup.CommandText = "INSERT INTO keywords VALUES (1, 'router', 5), (2, 'cve-2026-0001', 12)";
                 await keywordSetup.ExecuteNonQueryAsync();
             }
 
@@ -82,6 +75,10 @@ public sealed class SqliteThreatArticleStoreTests
             Assert.Equal(2, search.Total);
             Assert.Equal(new[] { 1, 4 }, search.Items.Select(article => article.Id));
 
+            var reportSearch = await store.SearchArticlesAsync(
+                now.AddHours(-2.5), ["router", "boundary"], 30, CancellationToken.None);
+            Assert.Equal(new[] { 7, 8, 9, 10, 11, 12, 1 }, reportSearch.Select(article => article.Id));
+
             var low = await store.GetPageAsync("low", "All", 9, 5, null, 0, CancellationToken.None);
             Assert.Equal(4, low.Total);
             Assert.Equal(1, low.Page);
@@ -93,14 +90,27 @@ public sealed class SqliteThreatArticleStoreTests
             Assert.Equal(99, unscored.Items.Single(article => article.Id == 6).ScoreAssessment?.LegacyScore);
             Assert.Null(unscored.Items.Single(article => article.Id == 5).Score);
 
+            await using (var connection = connections.Create())
+            {
+                await connection.OpenAsync();
+                await InsertArticleAsync(connection, 13, "Literal 100%_marker", "Special search token", 30,
+                    "Cyber", false, [], now.AddMinutes(-1));
+                await InsertArticleAsync(connection, 14, "Future marker", "Not yet published", 30,
+                    "Cyber", false, [], now.AddMinutes(1));
+            }
+
+            var escapedLikeSearch = await store.SearchArticlesAsync(
+                now.AddHours(-2.5), ["100%_marker"], 10, CancellationToken.None);
+            Assert.Equal(13, Assert.Single(escapedLikeSearch).Id);
+            Assert.Equal(14, Assert.Single(await store.GetByIdsAsync([14], CancellationToken.None)).Id);
+            Assert.Empty(await store.SearchArticlesAsync(
+                now.AddMinutes(-1), ["Future marker"], 10, CancellationToken.None));
+
             var detail = Assert.IsType<NocIfc.Domain.Threat.ThreatArticleDetail>(
                 await store.GetDetailAsync(1, CancellationToken.None));
             Assert.Equal(17, detail.TotalKeywordScore);
             Assert.Equal(new[] { ("Router", 5), ("CVE-2026-0001", 12) },
                 detail.KeywordsWithWeights.Select(keyword => (keyword.Word, keyword.Weight)));
-            var ioc = Assert.Single(detail.Iocs);
-            Assert.Equal("CVE", ioc.IndicatorType);
-            Assert.Equal("CVE-2026-0001", ioc.IndicatorValue);
             Assert.Null(await store.GetDetailAsync(999, CancellationToken.None));
 
             var selected = await store.GetByIdsAsync([4, 1, 999, 4], CancellationToken.None);

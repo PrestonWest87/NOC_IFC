@@ -116,15 +116,6 @@ export const REPORTING_TABS = source({
   ],
 });
 
-export const THREAT_HUNTING_TABS = source({
-  grants: "threatHunting",
-  tabs: [
-    { id: "ioc", label: "Global IOC matrix" },
-    { id: "hunt", label: "Deep hunt" },
-    { id: "siem", label: "Elastic SIEM" },
-  ],
-});
-
 export const KEYWORD_ANALYSIS_TABS = source({
   tabs: [
     { id: "overview", label: "Overview" },
@@ -183,7 +174,6 @@ export const PAGE_TABS: Record<string, TabSource> = {
   "/threat-telemetry": THREAT_TELEMETRY_TABS,
   "/regional-grid": REGIONAL_GRID_TABS,
   "/resources": RESOURCES_TABS,
-  "/threat-hunting": THREAT_HUNTING_TABS,
   "/aiops-rca": AIOPS_RCA_TABS,
   "/shift-logbook": SHIFT_LOGBOOK_TABS,
   "/reporting": REPORTING_TABS,

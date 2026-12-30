@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Turns feed HTML into plain text for display and for AI prompts. Shared by IOC contexts ([`IocContextText`](IocContextText.md)) and cloud provider incidents.
+Turns cloud-status feed HTML into plain text for display.
 
 ## Behavior
 
@@ -16,8 +16,7 @@ Turns feed HTML into plain text for display and for AI prompts. Shared by IOC co
 
 ## Callers
 
-- `IocContextText.Normalize`, which adds the `...` markers and the `Context unavailable.` fallback.
 - `CloudStatusSyncClient` stores cleaned descriptions for every provider except Microsoft 365 (which keeps its own line-preserving cleanup).
 - `ThreatStatusQueries.GetCloudOutagesAsync` cleans titles and descriptions on read, covering rows stored as raw feed HTML. Statuspage feeds (Atlassian, Zoom, Cisco, and others) send `<p>`, `<small>`, `<var data-var>`, and `&nbsp;` markup.
 
-Tests: `qa/NocIfc.Application.Tests/IocContextTextTests.cs`, `qa/NocIfc.Application.Tests/ThreatStatusQueriesTests.cs`.
+Tests: `qa/NocIfc.Application.Tests/ThreatStatusQueriesTests.cs`.

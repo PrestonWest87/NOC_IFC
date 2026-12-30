@@ -76,7 +76,6 @@ public sealed class SchedulerSettingsCommands(ISchedulerSettingsStore settings)
         new("maintenance_expiry", "Maintenance expiry", "Clear site maintenance after its ETR.", Interval(5, "minutes"), 1, 30, true, true),
         new("resource_off_duty_expiry", "Resource Allocation off-duty expiry", "Return techs to Available when their scheduled OFF_DUTY end time is reached.", Interval(1, "minutes"), 1, 1, false, true),
         new("telemetry_sync", "Telemetry sync", "Synchronize telemetry and BGP data.", Interval(6, "minutes"), 3, 60, true, true),
-        new("elastic_sync", "Elastic cache sync", "Refresh high-severity Elastic events.", Interval(6, "minutes"), 5, 120, true, true),
         new("nws_alerts", "NWS active alerts", "Refresh Arkansas and the 50-mile border corridor in neighboring states.", Interval(1, "minutes"), 1, 1, false, true),
         new("regional_hazards", "Regional hazards", "Refresh SPC, USGS, and wildfire hazards.", Interval(7, "minutes"), 5, 60, true, true),
         new("cloud_outages", "Cloud status", "Refresh cloud provider outage status.", Interval(8, "minutes"), 5, 60, true, true),

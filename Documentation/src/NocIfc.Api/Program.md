@@ -22,7 +22,7 @@ The host registers feature commands/queries as scoped services with their SQLite
 
 ## Environment parsing and configuration boundary
 
-Integration destinations and Elastic options are captured as environment fallbacks and then resolved dynamically against database overrides. `ALLOW_PRIVATE_LLM_ENDPOINTS` is a startup-snapshotted boolean and defaults false. Elastic request timeout must be finite `(0,120]`; max results must be 1–5,000; malformed values fail startup. OpenAPI is available at `/openapi/v1.json` for route-contract checks.
+Notification destinations, crime alert contacts, and the SAP status feed are captured as environment fallbacks and resolved dynamically against database overrides. `ALLOW_PRIVATE_LLM_ENDPOINTS` is a startup-snapshotted boolean and defaults false. OpenAPI is available at `/openapi/v1.json` for route-contract checks.
 
 ## Adding a route or service
 

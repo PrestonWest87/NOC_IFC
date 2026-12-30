@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Brain, ExternalLink, Pin, PinOff, TrendingUp, X } from "lucide-react";
 import { Button } from "../../components/ui/Button";
 import { Badge, Notice } from "../../components/ui/Badge";
-import { Skeleton, Table, Td, Th } from "../../components/ui/Data";
+import { Skeleton } from "../../components/ui/Data";
 import type { Tone } from "../../components/ui/tones";
 import api, { getApiErrorMessage } from "../../utils/api";
 import { formatInChicago } from "../../utils/timezone";
@@ -18,7 +18,6 @@ import { MarkdownContent } from "../../components/MarkdownContent";
 type Detail = Article & {
   keywords_with_weights?: { word: string; weight: number }[];
   total_keyword_score?: number;
-  iocs?: { indicator_type?: string; indicator_value?: string; context?: string }[];
 };
 
 const SCORE_BAR: Record<Tone, string> = {
@@ -30,14 +29,10 @@ function weightTone(weight: number): Tone {
   return weight >= 80 ? "danger" : weight >= 50 ? "warning" : weight >= 25 ? "info" : "neutral";
 }
 
-function iocTone(type = ""): Tone {
-  return type.includes("IP") ? "danger" : type.includes("DOMAIN") ? "alert" : type.includes("CVE") ? "violet" : "info";
-}
-
 /** Query keys refreshed after an article action, here and on the dashboard. */
 const ARTICLE_KEYS = [["articles"], ["article-detail"], ["live-articles"], ["pinned-articles"]];
 
-/** Score breakdown, IOCs, content preview, and pin / boost / BLUF actions for one article. */
+/** Score breakdown, content preview, and pin / boost / BLUF actions for one article. */
 export function ArticleDetail({ article, actions, onClose }: { article: Article; actions: ArticleActions; onClose?: () => void }) {
   const { ai } = useIntegrations();
   const queryClient = useQueryClient();
@@ -73,7 +68,7 @@ export function ArticleDetail({ article, actions, onClose }: { article: Article;
   const content = detail?.full_content || article.summary;
 
   return (
-    // minmax(0,1fr): wide children (the IOC table) scroll inside instead of widening the panel.
+    // Keep wide article content inside the detail panel.
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
@@ -134,26 +129,6 @@ export function ArticleDetail({ article, actions, onClose }: { article: Article;
       </section>
 
       {detailQuery.isError && <Notice tone="danger">{getApiErrorMessage(detailQuery.error, "Article details could not be loaded.")}</Notice>}
-
-      {(detail?.iocs?.length ?? 0) > 0 && (
-        <section aria-label="Indicators of compromise">
-          <h4 className="mb-2 text-[10px] font-semibold tracking-[.12em] text-fg-muted uppercase">Indicators of compromise · {detail!.iocs!.length}</h4>
-          <div className="max-h-64 overflow-y-auto rounded-sm border border-line">
-            <Table minWidth={420} compact>
-              <thead><tr><Th>Type</Th><Th>Value</Th><Th>Context</Th></tr></thead>
-              <tbody>
-                {detail!.iocs!.map((ioc, index) => (
-                  <tr key={`${ioc.indicator_type}-${ioc.indicator_value}-${index}`}>
-                    <Td><Badge tone={iocTone(ioc.indicator_type)}>{ioc.indicator_type}</Badge></Td>
-                    <Td className="font-mono text-[11px] break-all text-accent-cyan">{ioc.indicator_value}</Td>
-                    <Td className="max-w-[260px] truncate" title={ioc.context}>{ioc.context || "—"}</Td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          </div>
-        </section>
-      )}
 
       {content && (
         <section aria-label={detail?.full_content ? "Content preview" : "Summary"}>

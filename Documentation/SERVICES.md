@@ -22,7 +22,7 @@ Hosts bind HTTP, Worker jobs, and Webhook input to application use cases. Applic
 |---|---|---|
 | Identity and recovery | `Features/Identity/` | Session/authentication stores, password verifier/hasher, role/user directories, reviewer email |
 | Settings and administration | `Features/Settings/` | Validated settings/reference imports, scheduler revisions, asset/site writes, database maintenance |
-| Threat ingestion | `Features/Threat/` | RSS/CISA/cloud/crime providers, SQLite article/IOC/outage stores, optional LLM BLUF |
+| Threat ingestion | `Features/Threat/` | RSS/CISA/cloud/crime providers, SQLite article/CISA KEV/outage stores, optional LLM BLUF |
 | Regional data | `Features/Regional/` | NWS/GeoJSON/WFCA/telemetry providers, cache/filter/coverage logic, email alerts |
 | AIOps/RCA | `Features/AIOps/` | Alert/site-scoped queries, RCA analysis, ticket/page delivery, webhook normalization |
 | Dashboards and briefs | `Features/Dashboard/` | Executive/Internal scoring and provider-aware brief generation/persistence |

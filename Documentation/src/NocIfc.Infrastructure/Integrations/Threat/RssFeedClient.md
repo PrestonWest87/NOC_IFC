@@ -12,4 +12,4 @@ Both declared and streamed response size are capped at 8 MiB. Non-success HTTP r
 
 ## Call chain
 
-[`RssFeedFetchCommands`](../../../NocIfc.Application/Features/Threat/RssFeedFetchCommands.md) requests each configured feed, parses returned bytes, applies scoring/categorization/IOC extraction, and persists records through `IRssIngestionStore`.
+[`RssFeedFetchCommands`](../../../NocIfc.Application/Features/Threat/RssFeedFetchCommands.md) requests each configured feed, parses returned bytes, scores and categorizes articles, and persists them through `IRssIngestionStore`.

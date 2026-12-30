@@ -73,7 +73,7 @@ $ du -sh data 2>/dev/null || true
 ## Monthly Checklist
 
 1. Perform and test a restore into an isolated database or disposable environment.
-2. Rotate SMTP, LLM, Elastic, webhook, and administrator credentials according to organizational policy.
+2. Rotate SMTP, LLM, webhook, and administrator credentials according to organizational policy.
 3. Review `NOC_MAIN_CORS_ORIGINS` (passed to the API as `CORS_ORIGINS`), firewall rules, reverse-proxy TLS certificates, and exposed ports.
 4. Review database retention volume and SQLite file capacity.
 5. Review the current release notes and compare deployed commit with `origin/main`.
@@ -98,10 +98,8 @@ The C# Worker registry runs `database_maintenance` every 60 minutes. `DangerZone
 | Crime incidents | Deletes records older than 7 days |
 | Internal risk snapshots | Deletes records older than 90 days |
 | Timeline events | Deletes records older than 90 days |
-| Elastic events | Deletes records older than 72 hours |
 | Failed-login attempts | Deletes records older than 24 hours |
 | User sessions | Deletes sessions older than the 24-hour session lifetime |
-| Orphaned IOCs | Deletes IOC rows whose article no longer exists |
 | Password-reset tokens | Deletes expired or used tokens older than 30 days |
 | Password-reset requests | Marks pending requests older than 30 days expired; deletes terminal/unmatched requests older than 90 days |
 | Email-change requests | Marks expired verification requests; deletes terminal requests older than 90 days |

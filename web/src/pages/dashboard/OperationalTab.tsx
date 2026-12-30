@@ -14,7 +14,7 @@ import { toast } from "../../utils/toast";
 import { cx } from "../../utils/cx";
 import { scoreTone } from "../../utils/score";
 import { BRIEFS_KEY, type Briefs } from "./briefs";
-import { safeUrl } from "../threat-hunting/iocs";
+import { safeUrl } from "../../utils/safeUrl";
 import { MetricSparkline } from "./MetricSparkline";
 import { activeIncidents, useActiveCloudOutages } from "../threat-telemetry/cloud";
 import { markdownPlainText } from "../../utils/markdown";

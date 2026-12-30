@@ -14,7 +14,6 @@ The active scheduler is `SchedulerWorker` in `src/NocIfc.Worker/`. Job definitio
 | `maintenance_expiry` | 5 min | 1–30 min | Yes | Yes | Clear expired site maintenance |
 | `resource_off_duty_expiry` | 1 min | fixed 1 min | No | Yes | Return techs to AVAILABLE after their scheduled OFF_DUTY end |
 | `telemetry_sync` | 6 min | 3–60 min | Yes | Yes | Power/BGP/IODA telemetry |
-| `elastic_sync` | 6 min | 5–120 min | Yes | Yes | Refresh high-severity Elastic events |
 | `nws_alerts` | 1 min | fixed 1 min | No | Yes | Combined Arkansas/border NWS alerts |
 | `regional_hazards` | 7 min | 5–60 min | Yes | Yes | SPC, USGS, wildfire feeds |
 | `cloud_outages` | 8 min | 5–60 min | Yes | Yes | U.S.-scoped cloud/Microsoft 365 status; purge out-of-scope rows and exact duplicates each run |

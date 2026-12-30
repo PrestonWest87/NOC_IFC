@@ -5,7 +5,7 @@ namespace NocIfc.Application.Features.Threat;
 
 /// <summary>
 /// Plain text from feed HTML: removes script/style blocks, tags, and tags cut off at either end, then decodes
-/// entities and collapses whitespace. Shared by IOC contexts and cloud provider incidents.
+/// entities and collapses whitespace. Shared by RSS articles and cloud provider incidents.
 /// </summary>
 public static class FeedText
 {

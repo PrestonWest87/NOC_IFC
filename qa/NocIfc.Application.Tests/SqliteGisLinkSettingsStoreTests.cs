@@ -81,7 +81,7 @@ public sealed class SqliteGisLinkSettingsStoreTests
     }
 
     private static IntegrationEnvironmentSettings EnvironmentSettings() => new(
-        "", "", "", "", "", "", "", true, "", 15, 500, null, null, "");
+        "", "", "", "", "", null, null, "");
 
     private static async Task<(string Path, SqliteConnectionFactory Connections)> CreateDatabaseAsync(
         string linksJson,

@@ -36,9 +36,24 @@ public sealed class PermissionCatalogTests
     }
 
     [Fact]
-    public void FrozenLegacyMapTargetsExistAndCoversEveryLegacyLabel()
+    public void FrozenLegacyMapRetainsRetiredIdsAndCoversEveryActiveLegacyLabel()
     {
-        Assert.All(RbacLegacyPermissionMap.Rows, row => Assert.True(PermissionCatalog.ContainsId(row.PermissionId), row.PermissionId));
+        var retiredPermissionIds = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "page.threat-hunting",
+            "tab.threat-hunting.ioc",
+            "tab.threat-hunting.hunt",
+            "tab.threat-hunting.siem"
+        };
+        var mappedRetiredIds = RbacLegacyPermissionMap.Rows
+            .Where(row => retiredPermissionIds.Contains(row.PermissionId))
+            .Select(row => row.PermissionId)
+            .ToHashSet(StringComparer.Ordinal);
+        Assert.True(retiredPermissionIds.SetEquals(mappedRetiredIds));
+
+        Assert.All(
+            RbacLegacyPermissionMap.Rows.Where(row => !retiredPermissionIds.Contains(row.PermissionId)),
+            row => Assert.True(PermissionCatalog.ContainsId(row.PermissionId), row.PermissionId));
 
         var mapped = RbacLegacyPermissionMap.Rows.Select(row => row.LegacyKey).ToHashSet(StringComparer.Ordinal);
         var legacyLabels = PermissionCatalog.AllIds

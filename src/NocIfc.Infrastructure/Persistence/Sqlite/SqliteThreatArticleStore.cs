@@ -83,6 +83,49 @@ public sealed class SqliteThreatArticleStore(SqliteConnectionFactory connections
         return new ThreatArticlePage(items, total, totalPages, currentPage);
     }
 
+    public async Task<IReadOnlyList<ThreatArticle>> SearchArticlesAsync(
+        DateTime publishedAfterUtc,
+        IReadOnlyList<string> terms,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        if (terms.Count == 0)
+        {
+            return [];
+        }
+        await using var connection = connections.Create();
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        var termFilters = new List<string>();
+        for (var index = 0; index < terms.Count; index++)
+        {
+            var parameter = $"$term{index}";
+            var escaped = terms[index].Replace("\\", "\\\\", StringComparison.Ordinal)
+                .Replace("%", "\\%", StringComparison.Ordinal)
+                .Replace("_", "\\_", StringComparison.Ordinal);
+            termFilters.Add($"(title LIKE {parameter} ESCAPE '\\' OR summary LIKE {parameter} ESCAPE '\\' OR full_content LIKE {parameter} ESCAPE '\\')");
+            command.Parameters.AddWithValue(parameter, $"%{escaped}%");
+        }
+        command.CommandText = $"""
+            SELECT {ArticleColumns}
+            FROM articles
+            WHERE published_date >= $published_after AND published_date <= $published_before
+              AND ({string.Join(" OR ", termFilters)})
+            ORDER BY published_date DESC, id DESC
+            LIMIT $limit
+            """;
+        command.Parameters.AddWithValue("$published_after", FormatDate(publishedAfterUtc));
+        command.Parameters.AddWithValue("$published_before", FormatDate(DateTime.UtcNow));
+        command.Parameters.AddWithValue("$limit", limit);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var articles = new List<ThreatArticle>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            articles.Add(ReadArticle(reader));
+        }
+        return articles;
+    }
+
     public async Task<ThreatArticleDetail?> GetDetailAsync(int articleId, CancellationToken cancellationToken)
     {
         await using var connection = connections.Create();
@@ -124,19 +167,7 @@ public sealed class SqliteThreatArticleStore(SqliteConnectionFactory connections
             totalKeywordScore += weight;
         }
 
-        var iocs = new List<ThreatArticleIoc>();
-        await using (var command = connection.CreateCommand())
-        {
-            command.CommandText = "SELECT indicator_type, indicator_value, context FROM extracted_iocs WHERE article_id = $article_id";
-            command.Parameters.AddWithValue("$article_id", article.Id);
-            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-            while (await reader.ReadAsync(cancellationToken))
-            {
-                iocs.Add(new ThreatArticleIoc(
-                    ReadString(reader, 0), ReadString(reader, 1), ReadString(reader, 2)));
-            }
-        }
-        return new ThreatArticleDetail(article, matchedKeywords, totalKeywordScore, iocs);
+        return new ThreatArticleDetail(article, matchedKeywords, totalKeywordScore);
     }
 
     public async Task<IReadOnlyList<ThreatArticle>> GetByIdsAsync(

@@ -1,6 +1,6 @@
 # Module: `web/src/utils/csv.ts`
 
-Creates browser CSV downloads for Settings reference directories, IOC hunt targets, and shift-log exports, and parses CSV text chosen in the browser for imports that the page validates itself.
+Creates browser CSV downloads for Settings reference directories and shift-log exports, and parses CSV text chosen in the browser for imports that the page validates itself.
 
 ## Exports
 

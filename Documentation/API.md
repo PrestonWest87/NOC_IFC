@@ -257,18 +257,6 @@ Manually triggers RSS feed fetch cycle.
 
 ### POST /threat/fetch-crime-data
 
-### POST /hunting/sync-elastic-cache?hours_back=24
-
-Requires `page.threat-hunting`, `tab.threat-hunting.siem`, and `data.sync`. Returns a success result with the imported-event count; returns HTTP 502 for a sync failure and HTTP 503 when sync is skipped because Elastic is not configured. The Threat Hunting UI uses `/hunting/sync-elastic-cache`.
-
-### GET /hunting/elastic-status
-
-Requires `page.threat-hunting` and `tab.threat-hunting.siem`. Returns `{"configured": bool}`: whether an Elasticsearch server address is set (Administration override or environment fallback). The Elastic SIEM tab uses it to show a "not set up" state and disable Sync.
-
-### POST /hunting/generate-siem-triage
-
-Requires `page.threat-hunting`, `tab.threat-hunting.siem`, and `ai.functions.trigger`. Body `{events:[...]}` accepts 1–50 bounded SIEM events. Returns an AI-generated triage summary; oversized payloads return **413**.
-
 ## Keyword Analysis Endpoints (`/keyword-analysis`)
 
 All keyword-analysis endpoints require the exact page permission `Keyword Analysis`. `POST /keyword-analysis/recategorize` also requires `ai.functions.trigger`. The C# implementation on `dev` reads persisted SQLite analytics through `KeywordAnalysisController`; recategorization uses the shared C# article categorizer.
@@ -357,26 +345,6 @@ Manually triggers one centralized NWS alert poll and the slower regional hazard 
 ### GET /maps/high-alert-weather-warnings
 
 Requires any page used by a map: Threat Telemetry, Regional Grid, AIOps RCA, Resource Allocation, or Settings & Admin. Returns a GeoJSON FeatureCollection of current Tornado Warning, Severe Thunderstorm Warning, Tornado Watch, and Severe Thunderstorm Watch polygons across Arkansas and the 50-mile border corridor. Missing CAP geometry is reconstructed from county geocodes. The shared `ConusMap` overlay refreshes every 30 seconds and splits features by `properties.event` (ending in `Warning` or `Watch`) for the map's **Show warnings** and **Show watches** toggles.
-
-## Hunting Endpoints (/hunting)
-
-### GET /hunting/iocs?days_back=3
-Returns list of extracted IOCs with source article links.
-
-### GET /hunting/osint-pivot?ioc_type=&ioc_value=
-Returns external pivot URL (VirusTotal, Shodan, NVD, MITRE).
-
-### GET /hunting/search-articles?target=&days_back=3
-Searches article title, summary, and full content by target string. Results are deterministically ordered and capped at 30 articles.
-
-### GET /hunting/elastic-events?hours_back=24&page=1&page_size=100
-Returns a paginated view of locally cached high-severity Elastic events. Requires the Threat Hunting page and Elastic SIEM tab permission.
-
-### POST /hunting/sync-elastic-cache?hours_back=24
-Synchronizes high-severity Elastic events into the local cache. Requires the Threat Hunting page, the SIEM tab, and manual sync action permission. Returns HTTP 502 for a sync failure and HTTP 503 when sync is skipped because Elastic is not configured.
-
-### POST /hunting/generate-siem-triage
-Generates an AI triage summary from up to 50 bounded, flat SIEM events. Requires the Threat Hunting page and AI action permission.
 
 ## RCA Endpoints (/rca)
 
@@ -524,8 +492,8 @@ Associated circuit IDs must reference one existing Network Orders & Circuits row
 ## Application Settings (`/application-settings`)
 
 - `GET /application-settings` and `PUT /application-settings` — global application defaults and failed-login alert settings.
-- `GET /application-settings/integrations` — requires `settings.application.manage`; returns effective notification, Elastic, and SAP status feed (`sap_status_feed_url`) settings plus environment/database source markers. The Elastic API key value is never returned.
-- `PUT /application-settings/integrations` — saves alert destinations, Elastic settings, and the SAP status feed URL (HTTP(S), no credentials or fragment; a query string such as a tenant token is kept); writes require `settings.application.manage`. Explicit `null` resets a field to its environment value, while blank optional values disable that override.
+- `GET /application-settings/integrations` — requires `settings.application.manage`; returns effective notification destinations, crime alert contacts, and SAP status feed (`sap_status_feed_url`) settings plus environment/database source markers.
+- `PUT /application-settings/integrations` — saves alert destinations, crime alert contacts, and the SAP status feed URL (HTTP(S), no credentials or fragment; a query string such as a tenant token is kept); writes require `settings.application.manage`. Explicit `null` resets a field to its environment value, while blank optional values disable that override.
 - `GET /application-settings/fiber-network-database` — returns the SQL Server target, configured point/cable tables, and `passwordConfigured`; never returns the password.
 - `PUT /application-settings/fiber-network-database/connection` — saves server name, IP, instance, optional TCP port/catalog, username, and optional write-only password; omission retains a saved password and `clearPassword` clears it.
 - `POST /application-settings/fiber-network-database/test-connection` — tests the saved SQL login with `SELECT 1`; requires `settings.application.manage`.
@@ -698,7 +666,7 @@ Accepts a `.db` upload and imports table rows into the current database. It does
 Generic record deletion.
 
 ### POST /admin/nuke
-Body: `{tables: ["CloudOutage", "MonitoredLocation", "Article", "ExtractedIOC", "FeedSource", "Keyword"]}`. Other names are ignored by the service. This is a limited table-clear helper, not a full database reset. Clearing `MonitoredLocation` returns Resource Management equipment and techs at those sites to the home base and resets the home base to LR Campus, as for a replace import.
+Body: `{tables: ["CloudOutage", "MonitoredLocation", "Article", "FeedSource", "Keyword"]}`. Other names are ignored by the service. This is a limited table-clear helper, not a full database reset. Clearing `MonitoredLocation` returns Resource Management equipment and techs at those sites to the home base and resets the home base to LR Campus, as for a replace import.
 
 ### POST /admin/nuke/crime
 Deletes all crime data.

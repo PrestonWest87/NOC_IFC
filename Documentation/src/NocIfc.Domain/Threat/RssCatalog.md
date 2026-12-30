@@ -10,5 +10,4 @@ Defines the feed/keyword settings catalog and the article candidate shape passed
 
 - `KeywordDirectoryEntry` and `FeedSourceEntry` are editable settings rows; nullable fields reflect the imported legacy schema.
 - `RssSettingsCatalog` groups the ordered keyword and feed lists.
-- `RssArticleIoc` carries category, indicator type/value, and source context.
-- `RssArticleIngestCandidate` carries article content, source/date, score/category/reasons, bubble flag, and extracted indicators before a database ID exists.
+- `RssArticleIngestCandidate` carries article title/link/summary, source/date, category, matched keywords, and its contextual score assessment before a database ID exists.

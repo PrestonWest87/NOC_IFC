@@ -12,7 +12,6 @@ public static class PermissionCatalog
         ["dashboard"] = "page.dashboards",
         ["threatTelemetry"] = "page.threat-telemetry",
         ["regionalGrid"] = "page.regional-grid",
-        ["threatHunting"] = "page.threat-hunting",
         ["aiopsRca"] = "page.aiops-rca",
         ["shiftLogbook"] = "page.shift-logbook",
         ["reporting"] = "page.reporting",

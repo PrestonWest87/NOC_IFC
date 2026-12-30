@@ -15,7 +15,6 @@ This internal dispatcher maps the persisted scheduler registry key to one applic
 | `rss_fetch`, `article_enrichment` | Ingest feeds and enrich up to 25 articles. |
 | `cisa_kev`, `cloud_outages`, `crime_fetch` | Synchronize the CISA KEV catalog, U.S.-scoped cloud-status feeds (and log any out-of-scope/duplicate cleanup), or perimeter incidents. |
 | `nws_alerts`, `regional_hazards`, `telemetry_sync` | Poll NWS alerts, other regional hazards, or power/BGP/IODA telemetry. |
-| `elastic_sync` | Refresh the Elastic event cache over a 24-hour window. |
 | `dashboard_metric_history` | Store the current Operational metrics in this hour's history row (`DashboardQueries.RecordMetricSampleAsync`). |
 | `database_maintenance`, `maintenance_expiry` | Apply bounded retention/maintenance cleanup or clear expired site maintenance. |
 | `resource_off_duty_expiry` | Return due OFF_DUTY technicians to AVAILABLE and audit the system change. |

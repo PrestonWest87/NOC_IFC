@@ -7,7 +7,7 @@ namespace NocIfc.Application.Tests;
 public sealed class SqliteOperationalIntegrationSettingsStoreTests
 {
     [Fact]
-    public async Task MergesEnvironmentAndDatabaseValuesWithoutReturningElasticSecret()
+    public async Task MergesEnvironmentAndDatabaseNotificationValues()
     {
         var (databasePath, connections) = await CreateDatabaseAsync();
         try
@@ -18,25 +18,10 @@ public sealed class SqliteOperationalIntegrationSettingsStoreTests
 
             Assert.Equal("environment-risk@example.com", settings.RiskAlertRecipients);
             Assert.Equal("database-ticket@example.com", settings.RemedyforceTicketEmail);
-            Assert.Equal("", settings.ElasticUrl);
-            Assert.False(settings.ElasticApiKeyConfigured);
-            Assert.False(settings.ElasticVerifyCerts);
-            Assert.Equal("/environment/ca.pem", settings.ElasticCaCerts);
-            Assert.Equal(30d, settings.ElasticRequestTimeout);
-            Assert.Equal(1000, settings.ElasticMaxResults);
             Assert.Equal("", settings.CrimeAlertSms);
             Assert.Equal("environment-crime@example.com", settings.CrimeAlertEmail);
             Assert.Equal("environment", settings.Sources["risk_alert_recipients"]);
-            Assert.Equal("database", settings.Sources["elastic_url"]);
-            Assert.Equal("database", settings.Sources["elastic_api_key"]);
-
-            var clientSettings = await store.GetElasticClientSettingsAsync(CancellationToken.None);
-            Assert.Equal("", clientSettings.Endpoint);
-            Assert.Equal("", clientSettings.ApiKey);
-            Assert.False(clientSettings.VerifyCertificates);
-            Assert.Equal("/environment/ca.pem", clientSettings.CaCertificates);
-            Assert.Equal(30d, clientSettings.RequestTimeoutSeconds);
-            Assert.Equal(1000, clientSettings.MaxResults);
+            Assert.Equal("database", settings.Sources["remedyforce_ticket_email"]);
         }
         finally
         {
@@ -45,24 +30,20 @@ public sealed class SqliteOperationalIntegrationSettingsStoreTests
     }
 
     [Fact]
-    public async Task SavesExplicitEnvironmentResetAndAuditsFieldNamesWithoutSecretValues()
+    public async Task SavesExplicitEnvironmentResetAndAuditsFieldNamesWithoutValues()
     {
         var (databasePath, connections) = await CreateDatabaseAsync();
         try
         {
             var store = new SqliteOperationalIntegrationSettingsStore(connections, EnvironmentSettings());
             var update = new OperationalIntegrationSettingsUpdate(
-                null, null, null, null, null, null, "sensitive-elastic-key", null, null, null, null, null, null, null,
-                new HashSet<string>(["elastic_api_key", "elastic_url"], StringComparer.Ordinal));
+                null, null, null, null, null, null, null, null,
+                new HashSet<string>(["remedyforce_ticket_email"], StringComparer.Ordinal));
             await store.SaveAsync(update, 17, CancellationToken.None);
 
             var effective = await store.GetAsync(CancellationToken.None);
-            Assert.Equal("https://environment-elastic.example.com", effective.ElasticUrl);
-            Assert.Equal("environment", effective.Sources["elastic_url"]);
-            Assert.True(effective.ElasticApiKeyConfigured);
-            var clientSettings = await store.GetElasticClientSettingsAsync(CancellationToken.None);
-            Assert.Equal("https://environment-elastic.example.com", clientSettings.Endpoint);
-            Assert.Equal("sensitive-elastic-key", clientSettings.ApiKey);
+            Assert.Equal("environment-ticket@example.com", effective.RemedyforceTicketEmail);
+            Assert.Equal("environment", effective.Sources["remedyforce_ticket_email"]);
 
             await using var connection = connections.Create();
             await connection.OpenAsync();
@@ -73,9 +54,8 @@ public sealed class SqliteOperationalIntegrationSettingsStoreTests
             Assert.Equal(17, reader.GetInt32(0));
             Assert.Equal("operational_settings_changed", reader.GetString(1));
             var details = reader.GetString(2);
-            Assert.Contains("elastic_api_key", details, StringComparison.Ordinal);
-            Assert.Contains("elastic_url", details, StringComparison.Ordinal);
-            Assert.DoesNotContain("sensitive-elastic-key", details, StringComparison.Ordinal);
+            Assert.Contains("remedyforce_ticket_email", details, StringComparison.Ordinal);
+            Assert.DoesNotContain("environment-ticket@example.com", details, StringComparison.Ordinal);
         }
         finally
         {
@@ -89,12 +69,6 @@ public sealed class SqliteOperationalIntegrationSettingsStoreTests
         "environment-noc@example.com",
         "environment-onpage@example.com",
         "environment-itnetwork@example.com",
-        "https://environment-elastic.example.com",
-        "environment-elastic-key",
-        true,
-        "/environment/ca.pem",
-        15,
-        500,
         "environment-sms@example.com",
         "environment-crime@example.com",
         "");
@@ -126,12 +100,6 @@ public sealed class SqliteOperationalIntegrationSettingsStoreTests
                 noc_notify_email TEXT,
                 noc_onpage_email TEXT,
                 itnetwork_onpage_email TEXT,
-                elastic_url TEXT,
-                elastic_api_key TEXT,
-                elastic_verify_certs INTEGER,
-                elastic_ca_certs TEXT,
-                elastic_request_timeout REAL,
-                elastic_max_results INTEGER,
                 crime_alert_sms TEXT,
                 crime_alert_email TEXT,
                 sap_status_feed_url TEXT
@@ -141,11 +109,10 @@ public sealed class SqliteOperationalIntegrationSettingsStoreTests
                 failed_login_alert_enabled, failed_login_alert_recipients,
                 failed_login_alert_threshold, failed_login_alert_window_minutes,
                 permission_catalog_version, scheduler_revision, scheduler_applied_revision,
-                remedyforce_ticket_email, elastic_url, elastic_api_key, elastic_verify_certs,
-                elastic_request_timeout, elastic_max_results, crime_alert_sms
+                remedyforce_ticket_email, crime_alert_sms
             ) VALUES (
                 'openai_compatible', 0, '', 5, 5, 0, 0, 0,
-                'database-ticket@example.com', '', '', 0, 30, 1000, ''
+                'database-ticket@example.com', ''
             );
             CREATE TABLE account_audit_events (
                 id INTEGER PRIMARY KEY, actor_user_id INTEGER, subject_user_id INTEGER,

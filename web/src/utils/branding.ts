@@ -18,7 +18,6 @@ export const BRANDING_MODULES = [
   { key: "threat_telemetry", label: "Threat Telemetry", icon: "globe" },
   { key: "regional_grid", label: "Regional Grid", icon: "map" },
   { key: "resources", label: "Resource Allocation", icon: "boxes" },
-  { key: "threat_hunting", label: "Threat Hunting & IOCs", icon: "shield-check" },
   { key: "aiops_rca", label: "AIOps RCA", icon: "radio" },
   { key: "fiber_incidents", label: "Fiber Incident Console", icon: "cable" },
   { key: "shift_logbook", label: "Shift Logbook", icon: "book-open" },

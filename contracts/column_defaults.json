@@ -162,13 +162,6 @@
       }
     }
   },
-  "extracted_iocs": {
-    "detected_at": {
-      "insert": {
-        "kind": "utcnow"
-      }
-    }
-  },
   "failed_login_attempts": {
     "attempted_at": {
       "insert": {

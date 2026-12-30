@@ -10,7 +10,7 @@ This guidance applies to final reader-facing prose. Evidence extraction and map/
 
 ## Deterministic evidence preparation
 
-Time-window queries exclude future-dated records and use stable tie-break ordering before applying result limits. The covered Daily Fusion, rolling AIOps, Executive Intel, KEV, threat-hunting, and active-hazard reads therefore select the same records for the same stored state.
+Time-window queries exclude future-dated records and use stable tie-break ordering before applying result limits. The covered Daily Fusion, rolling AIOps, Executive Intel, KEV, and active-hazard reads therefore select the same records for the same stored state.
 
 Global Brief and Custom Report use the local-only `IntelPreprocessor`: it normalizes records, globally deduplicates exact/syndicated and high-similarity copies while retaining contributing source/domain metadata, extracts stable entity identifiers, clusters related items within each domain, compresses over-budget article text, and applies query relevance plus maximal marginal relevance (MMR). Available selection floors protect at least one OT/ICS, Arkansas hazard, KEV, and cloud item each when such evidence exists and fits the budget. The default fuzzy duplicate threshold is 96/100. Preprocessing is deterministic, performs no I/O, and does not mutate its inputs.
 

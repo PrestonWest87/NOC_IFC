@@ -12,7 +12,7 @@ This guide explains the current browser workspace. Available pages, tabs, site t
 
 ## Navigation
 
-The sidebar lists the workspace pages granted to your account, including Global Dashboards, Threat Telemetry, Regional Grid, Threat Hunting & IOCs, AIOps RCA, Fiber Incident Console, Resource Allocation, Shift Logbook, Reporting & Briefings, Operational Email, Keyword Analysis, and Settings & Admin. Pages can also contain tabs that are separately permissioned.
+The sidebar lists the workspace pages granted to your account, including Global Dashboards, Threat Telemetry, Regional Grid, AIOps RCA, Fiber Incident Console, Resource Allocation, Shift Logbook, Reporting & Briefings, Operational Email, Keyword Analysis, and Settings & Admin. Pages can also contain tabs that are separately permissioned.
 
 Select the star beside the page title to add the current page or tab to **Starred** at the top of the sidebar; select it again to remove it. Starred views are saved on your account. To reorder them, open **Starred** and drag a star onto another, or highlight one with the arrow keys and press Alt+↑ or Alt+↓. Press **Ctrl+K** (**⌘K** on a Mac) anywhere to open quick search: type part of a page, tab, or starred view name (for example `grid haz` or `users`), use the arrow keys, and press Enter to go there. It lists only the pages and tabs your account can open.
 
@@ -46,7 +46,7 @@ Risk-scoring controls are in **Administration > Application settings**, not on t
 
 ### RSS Triage
 
-Choose Live, Pinned, Low score, or Unscored; filter by category, or search all articles with an optional minimum score. Priority bands are Low 0–39, Watch 40–49, High 50–79, and Critical 80–100. Select an article to see its status, confidence, source tier, factor explanations/evidence, legacy score, boost, BLUF, matched keyword weights, IOCs, and content; on wide screens this opens beside the list. Pin (`threat.articles.pin`), Boost +15 (`threat.articles.boost`), and Generate BLUF (`ai.functions.trigger`) need their own action grants plus Global Dashboards Operational access. **Fetch feeds** requires `data.sync`.
+Choose Live, Pinned, Low score, or Unscored; filter by category, or search all articles with an optional minimum score. Priority bands are Low 0–39, Watch 40–49, High 50–79, and Critical 80–100. Select an article to see its status, confidence, source tier, factor explanations/evidence, legacy score, boost, BLUF, matched keyword weights, and content; on wide screens this opens beside the list. Pin (`threat.articles.pin`), Boost +15 (`threat.articles.boost`), and Generate BLUF (`ai.functions.trigger`) need their own action grants plus Global Dashboards Operational access. **Fetch feeds** requires `data.sync`.
 
 The category dropdown uses the same labels as the backend categorizer, including `Cloud & IT Infrastructure`, `Physical Security & Crime`, `Severe Weather & Natural Hazards`, and `Data Breach & Privacy`.
 
@@ -82,20 +82,6 @@ Active NWS messages automatically leave active views at their CAP `Expires` time
 - **Sync hazards** appears on the Geospatial, Executive, and Hazard tabs and requires `data.sync`.
 
 The map compiler returns a six-position response consumed by index. See [Architecture](ARCHITECTURE.md) before changing map integrations.
-
-## Threat Hunting & IOCs (`#/threat-hunting`)
-
-### Global IOC matrix
-
-Shows extracted IPs, domains, URLs, hashes, CVEs, MITRE ATT&CK IDs, and other supported indicators from recent articles. Choose a time window, search, or click a type in **Indicator mix** to hide or show it. Select an indicator to see its source articles and open a supported external lookup. **Export CSV** saves the visible rows.
-
-### Deep hunt
-
-Enter a search target and lookback range to search up to 30 stored articles. The page lists the matches and builds a template detection package containing article excerpts, CVE-shaped strings, generic Splunk/Elastic query patterns, and a YARA stub. This package is generated in frontend code; it is not an LLM-authored or validated production detection rule. Review and test any query/rule in the target SIEM before operational use.
-
-### Elastic SIEM
-
-Displays locally cached high-severity Elasticsearch events. The AI triage summary appears above the event table. Manual cache sync requires `data.sync`; AI triage requires the legacy `ai.functions.trigger` grant and sends at most 50 bounded event records.
 
 ## AIOps RCA (`#/aiops-rca`)
 
@@ -263,7 +249,7 @@ Administrators can view all retained audit events. Other users need `page.admin`
 
 ### Application Settings
 
-The page separates global URL/technology/ASN and failed-login alert settings, notification destinations and Elastic integration settings, risk scoring, and the dynamic scheduler. Application defaults and integration settings use `settings.application.manage`; risk scoring and scheduler timing retain their separate grants. Environment values are fallbacks until a database override is saved. A blank destination disables it, and “Reset to environment” removes saved overrides. Elastic API keys are write-only in the UI. The SAP tenant status feed URL (SAP has no public status feed) is set under Cloud status; until it is set, SAP shows as unknown in the top bar's Services list beside AWS and Azure. Scheduler edits are range/type validated and the worker applies saved revisions within 30 seconds. Escalation and encrypted backup cannot be disabled.
+The page separates global URL/technology/ASN and failed-login alert settings, notification destinations and cloud status, risk scoring, and the dynamic scheduler. Application defaults and integration settings use `settings.application.manage`; risk scoring and scheduler timing retain their separate grants. Environment values are fallbacks until a database override is saved. A blank destination disables it, and “Reset to environment” removes saved overrides. The SAP tenant status feed URL (SAP has no public status feed) is set under Cloud status; until it is set, SAP shows as unknown in the top bar's Services list beside AWS and Azure. Scheduler edits are range/type validated and the worker applies saved revisions within 30 seconds. Escalation and encrypted backup cannot be disabled.
 
 Users with `settings.application.manage` can also edit **Branding** in this section: organization/application names, separate logos for dark and light backgrounds, a favicon, curated navigation icons and labels, department names, primary/accent brand colors, and optional PDF cover classification/footer. PNG, JPEG, WebP, and SVG uploads are supported; each image is limited to 512 KiB, and SVG must contain static, local-only content. The favicon appears in the browser tab and as the clickable top-left mark: clicking it opens Global Dashboards when allowed, otherwise the first available permitted page (or Account settings if no workspace page is granted). Branding colors do not change themes or risk/status colors. Branding is stored with the application database and included in backups.
 

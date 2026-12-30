@@ -12,7 +12,7 @@ Implements `IThreatArticleStore` and defines the canonical article column orderi
 - `GetLiveAsync` returns unpinned `scored` HIGH/CRITICAL rows since a caller cutoff, score descending, with caller limit.
 - `GetRecentForInternalRiskAsync` returns WATCH-or-higher scored/eligible-uncertain rows, all categories, newest first, bounded by limit.
 - `GetPageAsync` filters `pinned/live/low/search/unscored`, optional exact category and title/summary LIKE search, and minimum score, then returns ordered rows. Unscored/legacy rows are explicitly queryable and are not given a new-method band. Application code validates page size/score/category; LIKE wildcards in search are not escaped here.
-- `GetDetailAsync` loads the article, current keyword weights, and associated IOCs. It maps matched stored words to current weights, calculates their unbounded summed total, and returns IOC type/value/context.
+- `GetDetailAsync` loads the article and current keyword weights. It maps matched stored words to current weights and calculates their summed total.
 - `GetByIdsAsync` accepts 0–100 IDs, deduplicates them, and returns ID-sorted rows.
 
 `SaveAiBlufAsync` updates one BLUF and returns whether a row existed. `TogglePinAsync` toggles the boolean; `BoostScoreAsync` updates the separate manual boost and effective score, capped at 100. Authorization and request bounds are in `ThreatArticleQueries`/API.

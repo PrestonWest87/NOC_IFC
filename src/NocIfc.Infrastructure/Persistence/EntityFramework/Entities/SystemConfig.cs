@@ -140,19 +140,7 @@ public partial class SystemConfig
 
     public string? ItnetworkOnpageEmail { get; set; }
 
-    public string? ElasticUrl { get; set; }
-
     public string? SapStatusFeedUrl { get; set; }
-
-    public string? ElasticApiKey { get; set; }
-
-    public bool? ElasticVerifyCerts { get; set; }
-
-    public string? ElasticCaCerts { get; set; }
-
-    public double? ElasticRequestTimeout { get; set; }
-
-    public int? ElasticMaxResults { get; set; }
 
     public string? CrimeAlertSms { get; set; }
 

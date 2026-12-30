@@ -531,45 +531,6 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                     b.ToTable("dashboard_metric_history", (string)null);
                 });
 
-            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.ElasticEvent", b =>
-                {
-                    b.Property<string>("Id")
-                        .HasColumnType("VARCHAR")
-                        .HasColumnName("id");
-
-                    b.Property<string>("EventCategory")
-                        .HasColumnType("VARCHAR")
-                        .HasColumnName("event_category");
-
-                    b.Property<string>("IndexName")
-                        .HasColumnType("VARCHAR")
-                        .HasColumnName("index_name");
-
-                    b.Property<string>("Message")
-                        .HasColumnType("VARCHAR")
-                        .HasColumnName("message");
-
-                    b.Property<string>("Severity")
-                        .HasColumnType("VARCHAR")
-                        .HasColumnName("severity");
-
-                    b.Property<string>("SourceIp")
-                        .HasColumnType("VARCHAR")
-                        .HasColumnName("source_ip");
-
-                    b.Property<string>("Timestamp")
-                        .HasColumnType("DATETIME")
-                        .HasColumnName("timestamp");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex(new[] { "Severity" }, "ix_elastic_events_severity");
-
-                    b.HasIndex(new[] { "Timestamp" }, "ix_elastic_events_timestamp");
-
-                    b.ToTable("elastic_events", (string)null);
-                });
-
             modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.EmailChangeRequest", b =>
                 {
                     b.Property<int>("Id")
@@ -752,48 +713,6 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                     b.HasKey("Key");
 
                     b.ToTable("equipment_categories", (string)null);
-                });
-
-            modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.ExtractedIoc", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("id");
-
-                    b.Property<int?>("ArticleId")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("article_id");
-
-                    b.Property<string>("Context")
-                        .HasColumnType("TEXT")
-                        .HasColumnName("context");
-
-                    b.Property<string>("DetectedAt")
-                        .HasColumnType("DATETIME")
-                        .HasColumnName("detected_at");
-
-                    b.Property<string>("IndicatorType")
-                        .HasColumnType("VARCHAR")
-                        .HasColumnName("indicator_type");
-
-                    b.Property<string>("IndicatorValue")
-                        .HasColumnType("VARCHAR")
-                        .HasColumnName("indicator_value");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex(new[] { "ArticleId" }, "ix_extracted_iocs_article_id");
-
-                    b.HasIndex(new[] { "DetectedAt" }, "ix_extracted_iocs_detected_at");
-
-                    b.HasIndex(new[] { "Id" }, "ix_extracted_iocs_id");
-
-                    b.HasIndex(new[] { "IndicatorType" }, "ix_extracted_iocs_indicator_type");
-
-                    b.HasIndex(new[] { "IndicatorValue" }, "ix_extracted_iocs_indicator_value");
-
-                    b.ToTable("extracted_iocs", (string)null);
                 });
 
             modelBuilder.Entity("NocIfc.Infrastructure.Persistence.EntityFramework.Entities.FailedLoginAttempt", b =>
@@ -3782,30 +3701,6 @@ namespace NocIfc.Infrastructure.Persistence.EntityFramework.Migrations
                     b.Property<int?>("CyberLethalityOverride")
                         .HasColumnType("INTEGER")
                         .HasColumnName("cyber_lethality_override");
-
-                    b.Property<string>("ElasticApiKey")
-                        .HasColumnType("TEXT")
-                        .HasColumnName("elastic_api_key");
-
-                    b.Property<string>("ElasticCaCerts")
-                        .HasColumnType("TEXT")
-                        .HasColumnName("elastic_ca_certs");
-
-                    b.Property<int?>("ElasticMaxResults")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("elastic_max_results");
-
-                    b.Property<double?>("ElasticRequestTimeout")
-                        .HasColumnType("FLOAT")
-                        .HasColumnName("elastic_request_timeout");
-
-                    b.Property<string>("ElasticUrl")
-                        .HasColumnType("TEXT")
-                        .HasColumnName("elastic_url");
-
-                    b.Property<bool?>("ElasticVerifyCerts")
-                        .HasColumnType("BOOLEAN")
-                        .HasColumnName("elastic_verify_certs");
 
                     b.Property<bool>("FailedLoginAlertEnabled")
                         .HasColumnType("BOOLEAN")

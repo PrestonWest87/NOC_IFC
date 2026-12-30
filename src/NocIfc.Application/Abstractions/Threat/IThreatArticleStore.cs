@@ -18,6 +18,11 @@ public interface IThreatArticleStore
         string? searchTerm,
         int minimumScore,
         CancellationToken cancellationToken);
+    Task<IReadOnlyList<ThreatArticle>> SearchArticlesAsync(
+        DateTime publishedAfterUtc,
+        IReadOnlyList<string> terms,
+        int limit,
+        CancellationToken cancellationToken);
     Task<ThreatArticleDetail?> GetDetailAsync(int articleId, CancellationToken cancellationToken);
     Task<IReadOnlyList<ThreatArticle>> GetByIdsAsync(IReadOnlyList<int> articleIds, CancellationToken cancellationToken);
     Task<bool> SaveAiBlufAsync(int articleId, string bluf, CancellationToken cancellationToken);

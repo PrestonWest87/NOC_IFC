@@ -12,7 +12,6 @@ Defines the protected pages: route, backend page-permission key, stable branding
 | | `/threat-telemetry` | `Threat Telemetry` | `Globe` |
 | | `/regional-grid` | `Regional Grid` | `Map` |
 | | `/resources` | `Resource Allocation` | `Boxes` |
-| Operations | `/threat-hunting` | `Threat Hunting & IOCs` | `ShieldCheck` |
 | | `/aiops-rca` | `AIOps RCA` | `Radio` |
 | | `/fiber-incidents` | `Fiber Incident Console` | `Cable` |
 | | `/shift-logbook` | `Shift Logbook` | `BookOpen` |

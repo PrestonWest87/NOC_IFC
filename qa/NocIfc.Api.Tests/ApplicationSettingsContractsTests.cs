@@ -9,31 +9,31 @@ public sealed class ApplicationSettingsContractsTests
     private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
 
     [Fact]
-    public void IntegrationPatchDistinguishesAnExplicitNullResetFromOmittedFields()
+    public void IntegrationPatchDistinguishesExplicitNullFromOmittedFields()
     {
         var request = JsonSerializer.Deserialize<IntegrationSettingsUpdateRequest>(
-            """{"elastic_api_key":null,"elastic_url":"https://elastic.example.com"}""",
+            """{"risk_alert_recipients":null,"sap_status_feed_url":"https://tenant.example.com/rss?token=abc"}""",
             WebJson)!;
 
         var update = request.ToUpdate();
 
-        Assert.Contains("elastic_api_key", update.ProvidedFields);
-        Assert.Contains("elastic_url", update.ProvidedFields);
-        Assert.DoesNotContain("risk_alert_recipients", update.ProvidedFields);
-        Assert.Null(update.ElasticApiKey);
-        Assert.Equal("https://elastic.example.com", update.ElasticUrl);
+        Assert.Contains("risk_alert_recipients", update.ProvidedFields);
+        Assert.Contains("sap_status_feed_url", update.ProvidedFields);
+        Assert.DoesNotContain("remedyforce_ticket_email", update.ProvidedFields);
+        Assert.Null(update.RiskAlertRecipients);
+        Assert.Equal("https://tenant.example.com/rss?token=abc", update.SapStatusFeedUrl);
     }
 
     [Fact]
     public void IntegrationPatchRejectsUnknownSettingsAndWrongJsonTypes()
     {
         var unknown = JsonSerializer.Deserialize<IntegrationSettingsUpdateRequest>(
-            """{"smtp_password":"must-not-be-accepted"}""",
+            """{"elastic_api_key":"must-not-be-accepted"}""",
             WebJson)!;
         Assert.Throws<ArgumentException>(() => unknown.ToUpdate());
 
         var wrongType = JsonSerializer.Deserialize<IntegrationSettingsUpdateRequest>(
-            """{"elastic_verify_certs":"yes"}""",
+            """{"risk_alert_recipients":false}""",
             WebJson)!;
         Assert.Throws<ArgumentException>(() => wrongType.ToUpdate());
     }

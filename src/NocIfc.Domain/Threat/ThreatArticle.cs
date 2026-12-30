@@ -30,10 +30,7 @@ public sealed record ThreatArticlePage(
 
 public sealed record ThreatArticleKeyword(string Word, int Weight);
 
-public sealed record ThreatArticleIoc(string? IndicatorType, string? IndicatorValue, string? Context);
-
 public sealed record ThreatArticleDetail(
     ThreatArticle Article,
     IReadOnlyList<ThreatArticleKeyword> KeywordsWithWeights,
-    int TotalKeywordScore,
-    IReadOnlyList<ThreatArticleIoc> Iocs);
+    int TotalKeywordScore);
