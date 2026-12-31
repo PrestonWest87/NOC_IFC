@@ -38,3 +38,6 @@ web/public/maps/*-v1.geojson
 
 # Automated test suites are maintained locally and intentionally not tracked.
 **/tests/
+
+# Ignore untracked Pages source copies; tracked main files remain tracked.
+/site/
