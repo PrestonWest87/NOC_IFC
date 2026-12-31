@@ -2,4 +2,24 @@
 
 **Source:** [`web/src/pages/fiber-incidents/AddIncidentDialog.tsx`](../../../../../web/src/pages/fiber-incidents/AddIncidentDialog.tsx)
 
-Five-step wizard (outage endpoints, on-site contact, circuits, initial staffing, review) in the shared Headless UI dialog. Staffing groups select from the Companies & Crew Types configuration and include a crew count (1–500), one to 20 unique roster lead names, and a primary lead contact; the contact name may be blank but a valid phone or single email is required. A crew type can appear only once per incident. The form is `noValidate`: `stepErrors` checks the current step in code (start time, A/Z locations, distinct start/end stations, a route the picker has not confirmed INVALID; contact name plus phone or email and email format; configured crew type, count, roster, and lead contact). Pressing Next shows each error under its field through `Field`'s `error`, moves focus to the first invalid field, and the errors then update as fields are fixed; Enter advances. The endpoints step uses [`FiberRouteEndpointPicker`](FiberRouteEndpointPicker.md) in its wide layout. A route rejection on **Create incident** returns to the endpoints step with the server's message. The dialog is not `dismissible`, so Escape or a backdrop click cannot discard the entered steps; **Cancel** and the close button still close it. Circuits use `SearchableMultiSelect`; initial staffing is optional and repeatable by distinct crew type. Nothing is posted until **Create incident** on the review step. Local `datetime-local` input is converted to an explicit UTC ISO timestamp before posting; server contact-validation errors map back to the affected group fields and leave entered values intact.
+This shared Headless UI dialog uses a five-step wizard: outage endpoints, on-site contact, circuits, initial staffing, and review.
+
+### Initial staffing
+
+Staffing groups use the Companies & Crew Types configuration. Each group has a crew count from 1–500, one to 20 unique roster lead names, and a primary lead contact. The contact name may be blank, but a valid phone number or one email address is required. A crew type can appear only once per incident. Initial staffing is optional.
+
+### Validation and navigation
+
+The form uses `noValidate`. `stepErrors` validates the current step in code:
+
+- start time, A/Z locations, distinct start/end stations, and a route the picker has not confirmed as `INVALID`;
+- contact name, phone or email, and email format;
+- configured crew type, count, roster, and primary lead contact.
+
+Pressing **Next** shows each error under its field through `Field`'s `error` prop and moves focus to the first invalid field. Errors update as fields are corrected. Enter advances to the next step.
+
+The endpoints step uses [`FiberRouteEndpointPicker`](FiberRouteEndpointPicker.md) in its wide layout. If **Create incident** rejects a route, the dialog returns to the endpoints step and shows the server's message.
+
+The dialog is not `dismissible`, so Escape and backdrop clicks cannot discard entered values. **Cancel** and the close button still close it. Circuits use `SearchableMultiSelect`.
+
+Nothing is posted until the user selects **Create incident** on the review step. The dialog converts the local `datetime-local` value to an explicit UTC ISO timestamp before posting. Server contact-validation errors map to the affected group fields and leave entered values intact.

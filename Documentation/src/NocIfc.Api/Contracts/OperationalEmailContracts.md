@@ -8,4 +8,4 @@
 
 `OperationalEmailReferenceDataResponse` combines Fiber contacts, ONPAGE department contacts, and Network Order/Circuit rows (A/Z/company/associated IDs) for composer autofill and recipient routing. `OperationalEmailSignatureResponse` exposes signature content, active/default flags, and created/updated times for the authorized page; it contains no user credential data.
 
-Date formatting here is contract-specific: template `updated_at` has no explicit `Z`; latest shift analysis time and signature times use UTC formatting. Application catalog commands own `include_onpage` behavior and list availability. See [Operational Email API](../../../API.md).
+Date formatting here is contract-specific: template `updated_at` has no explicit `Z`; latest shift analysis time and signature times use UTC formatting. Application catalog commands own `include_onpage` behavior and list availability. See [Operational Email API](../../../reference/API.md).

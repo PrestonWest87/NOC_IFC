@@ -33,4 +33,4 @@ Requires a signed-in session (enforced by [`SessionAuthenticationMiddleware`](..
 
 Staleness is checked first, so a process that stopped while paused reports `stale`, not `paused`.
 
-See [API: system status](../../../API.md#get-apiv1systemstatus).
+See [API: system status](../../../reference/API.md#get-apiv1systemstatus).

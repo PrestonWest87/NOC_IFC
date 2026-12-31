@@ -44,7 +44,7 @@ The IFC is a NOC operations workspace for threat intelligence, infrastructure al
 
 ## Open work and settled decisions
 
-- **RBAC:** The `dev-perms` work is integrated into `dev`. An operator-run production cutover rehearsal remains open; see `Documentation/MAINTENANCE.md#role-based-access-cutover-rehearsal`. The `dev-db-opt` merge also remains open; review its migration and Administration Retention permission before any merge.
+- **RBAC:** The `dev-perms` work is integrated into `dev`. An operator-run production cutover rehearsal remains open; see `Documentation/operations/MAINTENANCE.md#role-based-access-cutover-rehearsal`. The `dev-db-opt` merge also remains open; review its migration and Administration Retention permission before any merge.
 - **Operational Email issue #3:** Keep all 11 templates; Fiber Maintenance stays separate from Maintenance Notice; Fiber Outage ONPAGE is a one-shot page outside the outage thread; recipients stay uncapped. Gmail sending is removed. Keep `NocOnpageEmail`, `ItnetworkOnpageEmail`, and the `SmtpRecipient` fallback.
 - **Operational Email phase 6 is blocked:** It needs an authorized, read-only production check of `operational_emails.fields_json` before migrating legacy fields. Local databases have no linked history; do not infer production data from them.
 - Linked follow-up fields are template-owned. Keep the two source-list endpoints separate; they already share a store query. Extract the composer follow-up hook only if there is a clear need and browser verification.
@@ -57,6 +57,6 @@ dotnet test NocIfc.sln
 cd web && npm run build
 ```
 
-- Start with `Documentation/README.md` for current C# documentation and `Documentation/CODE_REFERENCE.md` for source ownership.
-- See `Documentation/MAINTENANCE.md`, `Documentation/MIGRATION_COMPATIBILITY.md`, and `Documentation/PERMISSIONS.md` for release/data safety, migrations, and access rules.
+- Start with `Documentation/README.md` for current C# documentation and `Documentation/engineering/CODE_REFERENCE.md` for source ownership.
+- See `Documentation/operations/MAINTENANCE.md`, `Documentation/reference/MIGRATION_COMPATIBILITY.md`, and `Documentation/administration/PERMISSIONS.md` for release/data safety, migrations, and access rules.
 - See `README_DEV_C.md` for the C# conversion record. Use `.env.example` as the environment-variable source.

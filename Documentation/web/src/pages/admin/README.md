@@ -6,7 +6,16 @@ One file per Administration section, built from the shared UI kit ([components/u
 
 - `GET /settings/facilities` (retried twice, refetched on mount). Map of sites with coordinates on `ConusMap` (deck.gl scatterplot), full panel width at a responsive height; selecting a marker opens a details dialog.
 - Viewers see a read-only directory (name, site type, district).
-- With `settings.facilities.manage`: CSV or JSON import (`POST /admin/location/import?mode=add|upsert|replace`; a `.csv` file is read in the browser with `parseCsvRecords` into rows of `name, loc_type, district, priority, lat, lon` — `name` required, blank cells left out so the server applies its defaults, unknown columns rejected — and posted like the JSON array; **Template** downloads those headers and **Export CSV** downloads every site with them; **Replace all** confirms first, since sites not in the file are removed with their contacts), and an editable table (name, site type, district, priority, latitude, longitude) saved with `PUT /admin/location`. The table has no pagination: a search box (name, type, district, priority, ID), site type / district / priority / coordinates filters, sortable column headings (`aria-sort`; priority sorts by tier, blanks last), a "Showing X of Y" count, and an unsaved-changes count with Revert and Save at the top. Save is enabled only with changes; changed rows are marked. The visible order is recomputed only when filters or sort change, so an edited row does not move or vanish while being edited. Clearing a coordinate sends it as empty, but the server retains the stored coordinate for an empty or zero value, so the UI currently cannot clear a saved coordinate (see [`SqliteFacilityDirectoryStore`](../../../../src/NocIfc.Infrastructure/Persistence/Sqlite/SqliteFacilityDirectoryStore.md)). Unknown fields returned by the API are kept and sent back.
+- With `settings.facilities.manage`, users can import CSV or JSON through `POST /admin/location/import?mode=add|upsert|replace`.
+  - The browser reads CSV with `parseCsvRecords` into rows of `name, loc_type, district, priority, lat, lon`. `name` is required. Blank cells are omitted so the server can apply defaults. Unknown columns are rejected. CSV rows are posted like the JSON array.
+  - **Template** downloads the headers. **Export CSV** downloads every site with those headers.
+  - **Replace all** asks for confirmation because sites omitted from the file and their contacts are removed.
+- The editable site table has columns for name, site type, district, priority, latitude, and longitude. `PUT /admin/location` saves changes.
+  - The table has no pagination. Search covers name, type, district, priority, and ID. Filters cover site type, district, priority, and coordinates. Column headings sort through `aria-sort`; priority sorts by tier, with blanks last.
+  - The table shows "Showing X of Y" and an unsaved-changes count, with Revert and Save controls. Save is enabled only when there are changes, and changed rows are marked.
+  - The visible order changes only when filters or sorting change. An edited row does not move or disappear while it is being edited.
+  - Clearing a coordinate sends an empty value, but the server keeps the saved coordinate for empty or zero values. The UI cannot clear a saved coordinate; see [`SqliteFacilityDirectoryStore`](../../../../src/NocIfc.Infrastructure/Persistence/Sqlite/SqliteFacilityDirectoryStore.md).
+  - Unknown fields returned by the API are retained and sent back.
 - **Manage** opens `SiteContactsDialog.tsx`: reference contacts shown in automatic ONPAGE email bodies (IFC never emails them). `GET`/`PUT /admin/location/{id}/contacts`. Name, phone, and email are optional; empty rows are dropped on save; at most 50 contacts. Client validation mirrors the API: one email address up to 254 characters; phone with an optional leading `+`, common separators, balanced digit-only parentheses, 7–15 digits, and an optional extension (`ext`, `x`, `#`); no control characters. Errors show on the field.
 
 ## `ResourceAllocationSection.tsx`
@@ -15,7 +24,9 @@ Administration → Resource Allocation, shown for `resources.settings.manage` (i
 
 - **Resource home base** panel (`HomeBasePanel`): a site picker with "LR Campus (default)" that saves through `PUT /resources/home-base` and refreshes the Resource Allocation equipment/personnel queries, whose labels use the home base name.
 - **Equipment types** (`EquipmentTypesPanel`): each type with its item count, an inline rename (`PUT /resources/equipment-categories/{key}`; the key stays), and delete, which asks for confirmation and is disabled while equipment uses the type. **Add type** posts a label to `POST /resources/equipment-categories`. Changes refresh the type list and equipment.
-- **Resource Allocation data** (`ResourceCsvPanel`): for Techs and Equipment, **Export CSV** fetches every record and downloads it with the import columns (`exportPersonnelCsv`/`exportEquipmentCsv` in `pages/resources/resources.ts`), **Template** downloads the import columns, and **Import CSV** (shown with `page.resources` and `resources.manage`; [`CsvImportControl`](../../components/CsvImportControl.md), merge only) posts to `/resources/{personnel|equipment}/import` through `useCsvImport`, refreshes the Resource Allocation lists, and toasts the added/updated counts or the server's row error. See the [Resource Allocation import API](../../../../API.md).
+- **Resource Allocation data** (`ResourceCsvPanel`): For technicians and equipment, **Export CSV** fetches every record and downloads it with the import columns. `exportPersonnelCsv` and `exportEquipmentCsv` are in `pages/resources/resources.ts`.
+
+  **Template** downloads the import columns. **Import CSV** appears only with `page.resources` and `resources.manage`. It uses [`CsvImportControl`](../../components/CsvImportControl.md) in merge-only mode and posts through `useCsvImport` to `/resources/{personnel|equipment}/import`. The panel refreshes Resource Allocation lists and shows a toast with the added/updated counts or the server's row error. See the [Resource Allocation import API](../../../../reference/API.md).
 
 ## `EmailContactsSection.tsx`
 
@@ -27,11 +38,31 @@ A/Z circuit references (A location, Z location, circuit/network order ID, compan
 
 ## `AssetsSection.tsx`
 
-Inventories used by the Internal Risk brief. Everyone with the tab gets **Export CSV** (`GET /admin/assets/software|hardware`, downloaded with the import columns); with `settings.assets.manage`, each panel adds **Template** and **Import CSV**, which replaces that whole inventory: software (`POST /admin/assets/software`, requires a `name` column) and hardware (`POST /admin/assets/hardware`, requires an `IP Address` or `ip_address` column). The server checks the file and answers 422 with the reason, shown as an error.
+These inventories supply the Internal Risk brief. Everyone with the tab can use **Export CSV**. It calls `GET /admin/assets/software|hardware` and downloads the import columns.
+
+With `settings.assets.manage`, each panel also shows **Template** and **Import CSV**. Each import replaces that entire inventory:
+
+- Software uses `POST /admin/assets/software` and requires a `name` column.
+- Hardware uses `POST /admin/assets/hardware` and requires an `IP Address` or `ip_address` column.
+
+The server validates each file. A 422 response includes the reason, which the page shows as an error.
 
 ## `RssSection.tsx`
 
-Keywords and RSS feeds from `GET /settings/rss`; read-only without `settings.rss.manage`. With it, users export, download a template for, and import each list as CSV (keywords `word,weight` → `POST /admin/keywords/import`, adding words and updating existing weights; feeds `url,name,reliability_tier` → `POST /admin/feeds/import`, adding URLs, updating names, and preserving omitted tiers for existing feeds; nothing is deleted), bulk-add keywords (`word, weight` per line; `POST /admin/keywords/bulk`) and feeds (`URL, Name` per line; `POST /admin/feeds/bulk`), delete either, edit feed reliability tiers (`unknown`, `low`, `medium`, `high`) with `PATCH /admin/feeds/{id}`, and edit keyword weights inline (1–100; Enter saves, Escape cancels; `PATCH /admin/keywords/{id}`). **Recent articles** (independent of `settings.rss.manage`) appears for users with the Threat Telemetry page and `tab.threat-telemetry.rss`, which its list (`GET /threat/articles?category=live`, refreshed every minute) needs, and with `threat.articles.pin` or `threat.articles.boost`; **Pin** (`POST /dashboard/articles/toggle-pin`) and **+15** (`POST /dashboard/articles/boost-score`) each show only with their permission. RSS triage also provides an Unscored view and assessment details.
+The section reads keywords and RSS feeds from `GET /settings/rss`. It is read-only without `settings.rss.manage`.
+
+With that permission, users can export, download templates, and import both lists as CSV:
+
+- Keywords use `word,weight` and `POST /admin/keywords/import`. The import adds words and updates existing weights.
+- Feeds use `url,name,reliability_tier` and `POST /admin/feeds/import`. The import adds URLs and updates names. If a feed's tier is omitted, its existing tier is kept.
+
+Imports never delete records. Users can also bulk-add keywords (`word, weight` per line through `POST /admin/keywords/bulk`) and feeds (`URL, Name` per line through `POST /admin/feeds/bulk`), delete either kind of record, edit feed reliability tiers (`unknown`, `low`, `medium`, `high`) through `PATCH /admin/feeds/{id}`, and edit keyword weights inline.
+
+Keyword weights range from 1–100. Enter saves; Escape cancels. The page uses `PATCH /admin/keywords/{id}`.
+
+**Recent articles** does not require `settings.rss.manage`. It appears for users with the Threat Telemetry page and `tab.threat-telemetry.rss`. The list reads `GET /threat/articles?category=live` every minute. Pinning or boosting also needs `threat.articles.pin` or `threat.articles.boost`.
+
+**Pin** calls `POST /dashboard/articles/toggle-pin`; **+15** calls `POST /dashboard/articles/boost-score`. Each control appears only with its permission. RSS triage also has an Unscored view and assessment details.
 
 ## `IntegrationsSection.tsx`
 
@@ -59,13 +90,21 @@ Each panel checks its own action grant; without any of them the section is view-
 - **Risk-scoring overrides** (`risk.scoring.manage`): scoring mode, baselines, criticality/lethality overrides, offsets, countermeasures. `GET`/`PUT /application-settings/risk-scoring`.
 - **Scheduler timing** (`settings.scheduler.manage`): every registry job with its interval, daily, or weekly schedule, bounds, and enabled state; refreshed every 30 seconds. Edited jobs are marked **Unsaved** and saved one at a time (`PATCH /application-settings/scheduler/jobs/{key}`); unedited jobs keep following the server. A status dot shows whether the worker has applied the latest revision. Escalation cannot be disabled.
 
-**Risk-scoring overrides** and **Scheduler timing** also have **Export CSV**, **Template**, and **Import CSV**. Risk scoring uses `setting,value` rows (the template lists every setting with a blank value; blank values keep the saved setting); filled rows are checked in the browser (known setting, mode, range) and saved with one `PUT /application-settings/risk-scoring` over the current values. Scheduler timing uses `key,label,schedule_type,every_value,unit,run_at,weekday,enabled` (the template lists every job key; `label` is ignored); blank cells keep the current value, unknown keys or malformed values are rejected before saving, and each changed job is saved in turn with `PATCH /application-settings/scheduler/jobs/{key}` (the server checks bounds; a rejected job stops the import and names it, and earlier jobs stay saved).
+**Risk-scoring overrides** and **Scheduler timing** also provide **Export CSV**, **Template**, and **Import CSV**.
+
+Risk scoring uses `setting,value` rows. The template includes every setting with a blank value; a blank value keeps the saved setting. The browser checks filled rows for a known setting, mode, and range, then sends one `PUT /application-settings/risk-scoring` with the current values.
+
+Scheduler timing uses `key,label,schedule_type,every_value,unit,run_at,weekday,enabled`. The template lists every job key; `label` is ignored. Blank cells keep current values. The importer rejects unknown keys and malformed values before saving.
+
+The importer saves each changed job in turn with `PATCH /application-settings/scheduler/jobs/{key}`. The server checks bounds. If a job is rejected, the import stops and names it; earlier jobs remain saved.
 
 Saving application or risk settings also refreshes the dashboard queries that read them.
 
 ## `ArcgisIntegrationSection.tsx`
 
-ArcGIS integration tab (same tab grant as Application settings; editing needs `settings.application.manage`): the fiber network's SQL Server target and write-only SQL password, connection test, manually entered point/cable schema/table names, column discovery, required ICM role mappings, and optional field selection. All SQL Server queries run in the fiber-gateway service. See [`ArcgisIntegrationSection`](ArcgisIntegrationSection.md).
+The ArcGIS integration tab uses the Application Settings tab grant. Editing also requires `settings.application.manage`.
+
+It configures the fiber network's SQL Server target and write-only SQL password, tests the connection, accepts point/cable schema and table names, discovers columns, maps required ICM roles, and selects optional fields. All SQL Server queries run in the Fiber Gateway service. See [`ArcgisIntegrationSection`](ArcgisIntegrationSection.md).
 
 ## `UsersSection.tsx`, `RoleEditor.tsx`, `RoleWizard.tsx`, and `RoleGrants.tsx`
 
@@ -76,13 +115,28 @@ Capabilities are checked separately: `identity.users.manage`, `identity.roles.ma
 - **Pending invitations:** resend or revoke (confirmed).
 - **Account security requests:** password-reset and recovery-email change reviews. Approving a reset needs a verified email on an individual account; denying needs a reason; nobody can review their own request.
 - **Role & permission editor** (`RoleEditor`): edit an existing role (with no role selected it shows a prompt). Page, tab, action, and site-type permissions are chosen by ID (labels and IDs shown) per category with counts and a filter, from `/permissions/catalog` and `/user-admin/site-types`. Site types no longer in the catalog stay listed so they can be removed; stored permission IDs the catalog no longer has are shown in a notice and kept. The backend rejects permission escalation. With `identity.roles.delete`, a confirmed **Delete role** button appears for custom roles; the server refuses roles still assigned or named by pending invitations, and built-in roles show no button.
-- **New role wizard** (`RoleWizard`, opened by **New role**): a dialog that creates a role step by step — name (1–64 characters, unique ignoring case), pages, one step per selected page with that page's tabs and the actions that act on it (for example AIOps RCA shows Run RCA Analysis and Dispatch RCA Tickets; Operational Email shows send, schedule, and template management), remaining permissions grouped by catalog group, site types, and a summary. The summary lists each page's tabs and actions, other permissions, and site types, and warns about pages with tabs but none selected, a role with no pages, and full administrative access. Nothing is saved until **Create role** (`POST /user-admin/roles`); **Cancel**, Escape, or closing discards the draft, and **Back** keeps choices. Unselecting a page also drops its tabs and page actions. After creation the editor selects the new role.
+- **New role wizard** (`RoleWizard`, opened by **New role**): The dialog gathers role details in steps.
+  1. Enter a name of 1–64 characters. Names must be unique, ignoring case.
+  2. Choose pages.
+  3. For each page, choose its tabs and page actions. For example, AIOps RCA offers Run RCA Analysis and Dispatch RCA Tickets. Operational Email offers send, schedule, and template management.
+  4. Choose other permissions, grouped by catalog group, and site types.
+  5. Review the summary. It lists each page's tabs and actions, other permissions, and site types. It warns about pages with tabs but none selected, roles with no pages, and full administrative access.
+
+  The wizard saves nothing until **Create role** calls `POST /user-admin/roles`. **Cancel**, Escape, or closing the dialog discards the draft. **Back** keeps the choices. Removing a page also removes its tabs and page actions. After creation, the editor selects the new role.
 - Permissions and site types the current user does not hold are shown disabled in both the wizard and the editor (administrators can grant everything); the server enforces the same rule.
 - `RoleGrants.tsx` holds the shared `RoleRecord`/`Catalog` types, tab-group maps, and the `GrantGrid`/`GrantGroup`/`GrantOption` checkbox components. The wizard maps catalog action groups to pages in `GROUP_PAGES` (plus `ABILITY_PAGES` overrides); an action in no mapped group appears under Other permissions.
 
 ## `AuditLogSection.tsx`
 
-Loads the newest `account_audit_events` records from `GET /audit-log` in 100-event cursor pages. Category chips (Account, Settings, Resources, Email, Page views; Page views off by default) and a user select filter on the server, so paging skips hidden events; the user list comes from loaded events and is held while a user is selected. Search covers actor, page/tab, event type, and details of loaded events. Consecutive events by the same user and of the same type within 30 minutes collapse into one expandable row showing the count, time range, and up to three pages. A disclosure shows each structured detail object without rendering it as HTML. Page/sub-tab visits are recorded by `Layout` through `POST /audit-log/access`; the API validates the authenticated user's page and restricted-tab grants. The section requires `page.admin` and `tab.admin.audit-log` or `system.admin`.
+Loads the newest `account_audit_events` from `GET /audit-log` in cursor pages of 100.
+
+Category chips filter Account, Settings, Resources, Email, and Page views. Page views are off by default. A user selector also filters on the server, so paging skips hidden events. The user list comes from loaded events and stays fixed while a user is selected.
+
+Search covers actor, page/tab, event type, and details for loaded events. Consecutive events by the same user and event type within 30 minutes collapse into one expandable row. It shows the count, time range, and up to three pages.
+
+A disclosure shows each structured detail object as text, not HTML. `Layout` records page/sub-tab visits through `POST /audit-log/access`; the API checks the authenticated user's page and restricted-tab grants.
+
+The section requires `page.admin` and `tab.admin.audit-log` or `system.admin`.
 
 ## `BackupSection.tsx`
 

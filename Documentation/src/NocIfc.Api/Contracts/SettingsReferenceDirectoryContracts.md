@@ -8,4 +8,4 @@ Fiber contact, ONPAGE contact, network-order record, and all corresponding colle
 
 `SettingsDirectoryCsvImportRequest` accepts `csv_text` and mode (default `merge`); the command normalizes/validates the supported `merge`/`replace` policy. Response types include ordered rows, association IDs, and import counts (`imported_rows`, added, updated, total). They do not expose an audit detail with row values; storage audit records count only.
 
-The request shapes are shared by Fiber/ONPAGE/network-order replace and CSV import endpoints. Use the same `Response.From` mappers for post-save results to preserve display order and exact snake_case. See [Settings reference-directory API](../../../API.md).
+The request shapes are shared by Fiber/ONPAGE/network-order replace and CSV import endpoints. Use the same `Response.From` mappers for post-save results to preserve display order and exact snake_case. See [Settings reference-directory API](../../../reference/API.md).

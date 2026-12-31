@@ -14,4 +14,16 @@ The only place Resource Allocation readiness is computed: the Allocation board s
 
 ## Facts
 
-`Build` also writes `Facts`, the plain-text input for the LLM. It lists the home base; the scoring and site rules, generated from `ResourceRules`; deployable and site scores; equipment, weighted tech, site, and permanent-install scores with status counts; movable `FAILED` totals (counted at 0) and `UNAVAILABLE` totals (excluded); ready, deployed, in-maintenance, and failed counts for each equipment type in admin list order (including types with no movable items), with unavailable counts and how many permanent installs are ready; each down or degraded site (down first) with its status, whether an operator set it (with who and the quoted comment) or its equipment degrades it, and onsite techs and equipment, or `NO RESOURCES ASSIGNED`; good sites that still hold movable resources; every movable item that is not ready with location and status description; every permanent install that is not ready (including deployed installs in use), with its site; and every tech with status and location. Remote techs and equipment they carry are labeled `Remote` and are not attributed to the home base or a fiber site.
+`Build` also writes `Facts`, the plain-text input for the LLM. The facts include:
+
+- the home base and scoring/site rules generated from `ResourceRules`;
+- deployable and site scores;
+- equipment, weighted technician, site, and permanent-install scores with status counts;
+- movable `FAILED` totals, counted at 0, and `UNAVAILABLE` totals, which are excluded;
+- ready, deployed, in-maintenance, and failed counts for each equipment type in Admin list order, including types with no movable items; unavailable counts; and the number of permanent installs that are ready.
+
+For sites, the facts list each Down or Degraded site, with Down sites first. They include the status, whether an operator set it (with the operator and quoted comment) or equipment caused the degradation, and the on-site technicians and equipment. If there are none, the facts say `NO RESOURCES ASSIGNED`. They also list Good sites that still have movable resources.
+
+The facts list every movable item that is not Ready, with its location and status description. They also list every permanent install that is not Ready, including deployed installs in use, with its site. Each technician appears with status and location.
+
+Remote technicians and equipment they carry are labeled `Remote`. They are not attributed to the home base or a fiber site.

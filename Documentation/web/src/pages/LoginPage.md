@@ -6,7 +6,9 @@ Sign-in page at `#/login`, outside the app shell. `#/forgot-password` renders th
 
 ## Layout
 
-The page renders inside [`AuthLayout`](../components/AuthLayout.md), the shared signed-out frame (brand, form panel, and the restricted-system notice over a decorative backdrop). The form panel holds the "Sign in to your workspace" heading, username and password fields (`Field`/`Input`), a **Forgot password?** link that swaps the panel to the reset request (below), and a full-width **Sign in** button with a loading state. When `GET /auth/microsoft/status` reports SSO enabled, it also shows **Continue with Microsoft**.
+The page uses [`AuthLayout`](../components/AuthLayout.md), the shared signed-out frame with branding, a form panel, and a restricted-system notice over a decorative backdrop.
+
+The form panel shows "Sign in to your workspace", username and password fields (`Field`/`Input`), a **Forgot password?** link, and a full-width **Sign in** button with a loading state. The link replaces the form with the password-reset request. If `GET /auth/microsoft/status` reports SSO enabled, the panel also shows **Continue with Microsoft**.
 
 ## Sign-in flow
 
@@ -22,6 +24,6 @@ The page renders inside [`AuthLayout`](../components/AuthLayout.md), the shared 
 
 1. **Back to sign in**, the "Reset your password" heading, and one **Username or recovery email** field (prefilled, at most 254 characters), with a note that accounts without an approved recovery email, including display accounts, are reset by an administrator.
 2. **Request reset** posts `{ identifier }` to `POST /auth/request-password-reset`. Errors show as an inline danger `Notice`.
-3. On success the form is replaced by a **Request received** confirmation (`role="status"`): the server's generic message, which never reveals whether the account exists, and the next steps: administrator review, a single-use emailed link valid for 60 minutes if approved, and assisted recovery otherwise.
+3. On success, the form is replaced by a **Request received** confirmation (`role="status"`). The server's generic message never reveals whether the account exists. The confirmation explains that an administrator will review the request. If approved, the user gets a single-use email link that is valid for 60 minutes. Otherwise, recovery requires administrator assistance.
 
 Sets `document.title` to "IFC · Sign in", or "IFC · Reset password" in the reset view.

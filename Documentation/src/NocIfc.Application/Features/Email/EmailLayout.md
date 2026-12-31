@@ -4,7 +4,9 @@
 
 ## Purpose
 
-`EmailLayout.Card(title, generatedAt, headerColor, subtitleColor, bodyHtml)` returns the branded HTML card shared by the Unified, Global, and Internal brief emails ([`BriefBroadcastCommands`](BriefBroadcastCommands.md)) and custom report emails ([`ReportingBroadcastCommands`](../Reporting/ReportingBroadcastCommands.md)): a grey frame, a coloured header with the title and "Generated" time, the body, and the "Internal Use Only" footer.
+`EmailLayout.Card(title, generatedAt, headerColor, subtitleColor, bodyHtml)` returns a branded HTML card. [`BriefBroadcastCommands`](BriefBroadcastCommands.md) uses it for Unified, Global, and Internal brief emails. [`ReportingBroadcastCommands`](../Reporting/ReportingBroadcastCommands.md) uses it for custom report emails.
+
+The card has a grey frame, a coloured header with the title and "Generated" time, the body, and an "Internal Use Only" footer.
 
 The title and generation time are HTML-encoded. `bodyHtml` is inserted as-is, so callers pass HTML they built from encoded values or the safe Markdown renderer.
 

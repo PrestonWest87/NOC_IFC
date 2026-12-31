@@ -8,4 +8,12 @@ Application-facing port for encrypted full SQLite snapshots, asynchronous staged
 
 ## Contract
 
-Operations report status and the backup currently being written by any process (`GetActiveBackup`), create/list/open/delete backups, queue uploaded packages, wait for shared file operations to finish, list/delete/validate staged packages, and install only a ready database after maintenance confirmation. `StageUpload` accepts an optional diagnostic operation ID for correlating request logs; it is not stored in the package. Package format, preparation, integrity checks, encryption, key rotation, file permissions, rollback, and retention are implemented by `SqliteBackupManager` and the migrator worker.
+The port supports these operations:
+
+- Report status and identify the backup currently being written by any process with `GetActiveBackup`.
+- Create, list, open, and delete backups.
+- Queue uploaded packages and wait for shared file operations to finish.
+- List, delete, and validate staged packages.
+- Install a ready database after maintenance is confirmed.
+
+`StageUpload` accepts an optional diagnostic operation ID for correlating request logs. It is not stored in the package. `SqliteBackupManager` and the migrator worker implement package format, preparation, integrity checks, encryption, key rotation, file permissions, rollback, and retention.

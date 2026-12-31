@@ -2,4 +2,10 @@
 
 **Source:** [`web/src/pages/fiber-incidents/IncidentDetailDialog.tsx`](../../../../../web/src/pages/fiber-incidents/IncidentDetailDialog.tsx)
 
-Loads one persisted incident snapshot on demand and opens with a figure strip (status and age, affected and restored fiber in miles/kilometers, counted crews), then shows endpoints, contact, circuits, a collapsible Affected spans list with 25 rows per page, company/type group counts, retained roster names, each group's primary lead contact, and Central-time milestones, followed by timeline, factual closure brief/reason, and artifact state. Users with `fiber.incidents.manage` can append configured Network Orders/Circuits to active incidents from this detail view; each addition is snapshotted and the saved response refreshes the dialog. Group/restoration controls or company-group email tools also require their separate action grants. Detail mutations cancel an older in-flight read, apply the server-returned snapshot immediately, and invalidate/refetch the exact detail query; new damage therefore appears in Affected spans while the dialog remains open. Ready KMZ downloads are no-store; retry is Close-action gated.
+Loads one persisted incident snapshot on demand. A figure strip shows status and age, affected/restored fiber in miles/kilometers, and counted crews.
+
+The dialog also shows endpoints, contact, circuits, and company/type group counts. Its collapsible Affected spans list has 25 rows per page. Groups include retained roster names, each primary lead contact, and Central-time milestones. The dialog ends with the timeline, factual closure brief/reason, and artifact state.
+
+Users with `fiber.incidents.manage` can add configured Network Orders/Circuits to an active incident. Each addition is saved as a snapshot, and the dialog refreshes from the saved response. Group/restoration controls and company-group email tools need their separate action grants.
+
+After a detail mutation, the page cancels any older in-flight read, applies the server-returned snapshot, and invalidates/refetches the exact detail query. New damage then appears in Affected spans while the dialog stays open. Ready KMZ downloads use `no-store`; retry requires the Close action grant.

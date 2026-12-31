@@ -21,4 +21,4 @@ Timestamped successful signatures are recorded by signature alone in a lock-prot
 
 - [`WebhookSecurityOptions`](WebhookSecurityOptions.md) parses bounds and defaults.
 - [`Program`](Program.md) invokes verification before JSON parsing and maps rejections to HTTP responses.
-- [Webhook guide](../../WEBHOOK.md) describes signing configuration for SolarWinds senders.
+- [Webhook guide](../../operations/WEBHOOK.md) describes signing configuration for SolarWinds senders.

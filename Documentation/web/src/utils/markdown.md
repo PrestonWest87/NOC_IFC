@@ -10,4 +10,4 @@ Defines discriminated node types for safe inline text/strong/emphasis/code/links
 
 `markdownPlainText(content)` flattens parsed Markdown to one line of plain text (markers removed, blocks and table cells joined with spaces) for clamped previews such as article BLUF lines on the Operational dashboard and the RSS tab.
 
-[`MarkdownContent`](../components/MarkdownContent.md) renders the parsed nodes as React elements, so extending syntax must preserve escaped text and URL checks. Email HTML is rendered on the server by `ReportingBroadcastCommands.RenderMarkdown`; see [reporting data flow](../../../DATA_FLOWS.md).
+[`MarkdownContent`](../components/MarkdownContent.md) renders the parsed nodes as React elements, so extending syntax must preserve escaped text and URL checks. Email HTML is rendered on the server by `ReportingBroadcastCommands.RenderMarkdown`; see [reporting data flow](../../../architecture/DATA_FLOWS.md).

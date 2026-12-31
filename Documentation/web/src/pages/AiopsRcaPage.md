@@ -1,6 +1,6 @@
 # AiopsRcaPage.tsx
 
-**Source:** [`web/src/pages/AiopsRcaPage.tsx`](../../../../web/src/pages/AiopsRcaPage.tsx) and [`web/src/pages/aiops-rca/`](../../../../web/src/pages/aiops-rca/)
+**Source:** [`web/src/pages/AiopsRcaPage.tsx`](../../../../web/src/pages/AiopsRcaPage.tsx) and [`web/src/pages/aiops-rca/`](../../../../web/src/pages/aiops-rca/). The grouped files include `IncidentCard.tsx` and `SiteDialog.tsx`.
 
 AIOps RCA page at `#/aiops-rca` (page permission `AIOps RCA`): live correlation of SolarWinds alerts with site, carrier, and regional context.
 

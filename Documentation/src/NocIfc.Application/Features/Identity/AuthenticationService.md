@@ -8,7 +8,16 @@ Coordinates credential verification, session issuance/revocation, profile/theme/
 
 ## Authentication and registration flow
 
-`AuthenticateAsync` loads active credentials, verifies the stored hash, creates a 32-byte random session token with `CapabilityTokenHash.CreateToken()`, passes only its SHA-256 hash to the store to atomically persist login/activity and session data, then applies full catalog grants to administrator roles. `CompleteRegistrationAsync` validates the invitation token hash before hashing the new password and atomically consuming the invite/creating the user/session (also stored as a hash). `RevokeSessionAsync` hashes the presented token before deleting it. Sessions issued before hashing no longer match and are purged by database maintenance.
+`AuthenticateAsync` follows these steps:
+
+1. Load active credentials and verify the stored password hash.
+2. Create a 32-byte random session token with `CapabilityTokenHash.CreateToken()`.
+3. Send only the token's SHA-256 hash to the store. The store atomically saves login/activity and session data.
+4. Apply full catalog grants to administrator roles.
+
+`CompleteRegistrationAsync` validates the invitation token hash before hashing the new password. It then atomically consumes the invitation and creates the user and session. The session is stored as a hash.
+
+`RevokeSessionAsync` hashes the presented token before deleting it. Sessions issued before hashing no longer match and are purged by database maintenance.
 
 ## Profile invariants
 

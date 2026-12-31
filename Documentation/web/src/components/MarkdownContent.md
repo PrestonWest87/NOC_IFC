@@ -12,4 +12,4 @@ Parses content into blocks and inline nodes, then renders semantic React element
 
 ## `MarkdownPreview({ content })`
 
-Renders the same Markdown as one run of inline text for a clamped preview inside a clickable row (Shift Logbook entry list): bold, italics, and code are kept, blocks are joined with spaces, and links render as plain text because a nested link inside a clickable row is invalid.
+Renders Markdown as one run of inline text for a clamped preview in a clickable Shift Logbook row. Bold, italics, and code formatting remain. Blocks are joined with spaces. Links become plain text because a clickable row cannot contain a nested link.

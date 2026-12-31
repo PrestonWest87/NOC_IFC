@@ -16,4 +16,4 @@ Implements `ITelemetrySyncProvider.SyncAsync`. It reads and normalizes monitored
 
 `monitored_asns` is comma-separated. Optional `AS` prefixes are removed; only 1–10 ASCII digits survive, then values are normalized to `AS<number>` and deduplicated case-insensitively. ORNL/IODA replacement deletes only rows with the same provider name and inserts the new snapshot within one transaction, so the delete is rolled back if an insert fails. BGP anomaly creation uses a separate transaction.
 
-The returned `TelemetrySyncResult` contains the three provider counts. [`TelemetrySyncCommands`](../../../NocIfc.Application/Features/Regional/TelemetrySyncCommands.md) handles job-level reporting; [regional data flows](../../../../DATA_FLOWS.md) describes where records appear.
+The returned `TelemetrySyncResult` contains the three provider counts. [`TelemetrySyncCommands`](../../../NocIfc.Application/Features/Regional/TelemetrySyncCommands.md) handles job-level reporting; [regional data flows](../../../../architecture/DATA_FLOWS.md) describes where records appear.

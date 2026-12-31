@@ -19,4 +19,4 @@ Base `/api/v1/regional`; class requires Regional Grid page. Location reads and m
 - `GET site-types`: page permission only.
 - `GET/POST weather-prefs`: Atmos Weather; preferences are keyed to the authenticated username and POST rejects null/non-string list values.
 
-Argument/bounds errors use 400 or 422 according to the existing endpoint contract. Feed polling/freshness, CAP lifecycle, geometry filtering, and six-position map response details are described in [Regional API](../../../../API.md) and [map architecture](../../../../ARCHITECTURE.md).
+Argument/bounds errors use 400 or 422 according to the existing endpoint contract. Feed polling/freshness, CAP lifecycle, geometry filtering, and six-position map response details are described in [Regional API](../../../../reference/API.md) and [map architecture](../../../../architecture/ARCHITECTURE.md).

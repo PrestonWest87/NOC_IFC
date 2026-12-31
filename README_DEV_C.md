@@ -1,12 +1,21 @@
 # NOC IFC C# Conversion Record
 
-> **Current status — 2026-12-15:** The C# API, Worker, SolarWinds Webhook, and existing React frontend run on `dev`; the user-directed `feature/ef-core-persistence` merge promoted the runtime there. `dev` uses project `noc-ifc-dev`, `./data-dev`, and ports 8102/8099/8503/5174. The conversion was developed on a `dev-c` branch that has since been retired; the sections below are the dated record of that work, and mentions of `dev-c` in them are historical. EF Core migrations own the SQLite schema, and the repository contains no Python; the one-shot `migrate` service adopts existing Alembic `20261125_0025` databases in place (see [EF Core schema ownership](#ef-core-schema-ownership-2026-12-01)). The optional C++ benchmark gate remains open; no C++ project is present. For current endpoint, schema, permission, scheduling, and per-file behavior, start at [`Documentation/README.md`](Documentation/README.md) and [`Documentation/src/README.md`](Documentation/src/README.md). Historical design/progress sections below are retained as a conversion record; current source and the Documentation guides are authoritative when an earlier checkpoint says work was pending.
+> **Current status — 2026-12-31**
+>
+> - The active `dev` stack uses the C# API, Worker, SolarWinds Webhook, Fiber Gateway, and one-shot Migrator with the existing React frontend. The user-directed `feature/ef-core-persistence` merge promoted the runtime to `dev`.
+> - `dev` uses project `noc-ifc-dev`, storage `./data-dev`, and ports 8102/8099/8503/5174.
+> - Conversion work happened on the now-retired `dev-c` branch. References to `dev-c` below describe that historical work.
+> - EF Core migrations own the SQLite schema. The repository contains no Python. The one-shot `migrate` service adopts existing Alembic `20261125_0025` databases in place. See [EF Core schema ownership](#ef-core-schema-ownership-2026-12-01).
+> - The optional C++ benchmark gate remains open. No C++ project is present.
+> - For current endpoint, schema, permission, scheduling, and per-file behavior, start with [`Documentation/README.md`](Documentation/README.md) and [`Documentation/src/README.md`](Documentation/src/README.md).
+>
+> This file preserves the conversion's dated design and progress record. Current source and the Documentation guides take precedence over earlier plans and checkpoint notes.
 
-## Purpose and decisions
+## Conversion purpose and decisions (historical)
 
-This branch contains the completed replacement of the running Python backend with C#. C++ remains optional and may be added only if profiling justifies a native implementation. The React frontend remains React and uses the existing HTTP and WebSocket contracts.
+The conversion replaced the Python backend with C# while retaining the React frontend and its HTTP and WebSocket contracts. C++ remained optional and would be considered only if profiling justified native code.
 
-Confirmed direction:
+Decisions recorded during the conversion:
 
 - C# owns the running API, worker, webhook, persistence, integrations, and application workflows.
 - C++ is an optional native compute library for measured CPU bottlenecks, not a second general-purpose backend.
@@ -17,13 +26,13 @@ Confirmed direction:
 - Keep the existing frontend architecture and public API behavior. Removing the classifier and feedback controls is a focused feature removal, not a frontend rewrite.
 - The conversion work began from `dev` and was developed on the isolated `dev-c` branch. The completed C# runtime was merged into `dev` at the user's request on 2026-12-01; future `dev-c`-specific changes still require a separate request before synchronization. Documentation checkpoint commits and pushes to `dev-c` were authorized during conversion.
 
-The GitHub tracking issue is [#1 — Re-architect and rebuild the back end in a C lang. C++ and C#](https://github.com/PrestonWest87/NOC_IFC/issues/1). Use it as the project checklist and status log.
+The conversion used GitHub issue [#1 — Re-architect and rebuild the back end in a C lang. C++ and C#](https://github.com/PrestonWest87/NOC_IFC/issues/1) as its checklist and status log.
 
-## Current architecture and constraints
+## Conversion baseline and compatibility constraints (historical)
 
-The original migration baseline was a Python 3.11 FastAPI API, scheduler worker, and SolarWinds webhook sharing SQLite. The active `dev-c` backend is C#; the Python runtime, root Python image, Compose stack, and runtime dependency manifests have been removed from this branch. Python remains only in host-side database migration/bootstrap, encrypted-backup maintenance, and route-contract comparison tools.
+The conversion started from a Python 3.11 FastAPI API, scheduler worker, and SolarWinds webhook that shared SQLite. An intermediate conversion checkpoint had replaced the runtime with C# but retained Python tools for host-side database migration/bootstrap, encrypted-backup maintenance, and route-contract comparison. The 2026-12-01 EF Core work removed those tools; the current repository contains no Python.
 
-The original Python source and checked-in documentation established these compatibility areas; use them as historical migration references because Python runtime source is no longer present on `dev-c`:
+The original Python source and checked-in documentation established these compatibility requirements. The conversion used them as migration references; the Python runtime source is no longer present in the repository:
 
 - 18 API routers and a documented inventory of 203 paths / 219 HTTP operations.
 - 45 SQLAlchemy models and SQLite migration head `20261123_0023`.
@@ -33,7 +42,7 @@ The original Python source and checked-in documentation established these compat
 - SolarWinds webhook signing, validation, payload normalization, and accepted-response behavior.
 - Operational Email snapshots, scheduling, attachments, recipient routing, and backup/restore behavior.
 
-Original Python-to-C# source boundaries:
+The table records the Python-to-C# source mapping used during conversion. It is not a current file inventory:
 
 | Original Python source | Responsibility | C# target / retained tool |
 |---|---|---|
@@ -48,26 +57,26 @@ Original Python-to-C# source boundaries:
 | `web/` | React, Vite, Nginx, frontend assets | Retained unchanged |
 | Root Python `Dockerfile`, `docker-compose.yml`, and `requirements*.txt` | Retired Python runtime image/configuration | Removed from `dev-c`; C# uses `deploy/Dockerfile.backend` and `compose.yaml` |
 
-The original `src/services.py` and `src/scheduler.py` cross-cutting modules and their compatibility shims were replaced by feature-scoped C# application use cases and removed from this branch. Python source retained under `src/core/` and `src/models/` exists only for the host-side database and backup tools.
+The conversion replaced `src/services.py`, `src/scheduler.py`, and their compatibility shims with feature-scoped C# application use cases. An intermediate checkpoint retained Python under `src/core/` and `src/models/` for host-side database and backup tools. The 2026-12-01 EF Core work removed those tools.
 
-## Model and feedback retirement
+## Model and feedback retirement (historical)
 
 There is no neural-network implementation in the repository. The local model is a scikit-learn TF-IDF plus logistic-regression article classifier. Its artifact was absent from the inspected mounted data directories, but the code supports inference when an artifact exists and includes scheduled/manual training, Settings UI, permissions, and backup integration. The separately configured OpenAI-compatible, Ollama, and vLLM integrations are used for briefs and reports and remain in scope for the C# port.
 
-Retire the complete local classifier and feedback feature:
+The conversion retired the local classifier and feedback feature:
 
-- Remove model inference and the `joblib` artifact path from article scoring.
-- Remove `src/train_model.py`, weekly retraining, manual retraining/count endpoints, and the ML Settings tab/actions.
-- Remove classifier-specific permissions, `scikit-learn`/`joblib` runtime dependencies, tests, and documentation.
-- Remove Keep/Dismiss controls, request paths, feedback-label behavior, and feedback-driven keyword-weight mutation.
-- Keep deterministic keyword scoring and explicit administrator/operator keyword-weight editing.
-- Do not silently reset current keyword weights: feedback-derived and manually edited weights cannot be reliably distinguished. Preserve existing weights unless a separate data correction is approved.
-- Do not delete historical feedback columns or rows as part of the first behavior-removal step. Stop reading/writing them, then assess a later additive/cleanup migration with backup and rollback coverage.
-- Keep old backup packages readable and integrity-checked. Do not restore or use a retired classifier artifact from a legacy package.
+- Removed model inference and the `joblib` artifact path from article scoring.
+- Removed `src/train_model.py`, weekly retraining, manual retraining/count endpoints, and the ML Settings tab/actions.
+- Removed classifier-specific permissions, `scikit-learn`/`joblib` runtime dependencies, tests, and documentation.
+- Removed Keep/Dismiss controls, request paths, feedback-label behavior, and feedback-driven keyword-weight changes.
+- Retained deterministic keyword scoring and explicit administrator/operator keyword-weight editing.
+- Preserved existing keyword weights. Feedback-derived and manually edited weights could not be distinguished reliably, so they were not reset without a separate approved data correction.
+- Kept historical feedback columns and rows inert during the initial behavior removal. Any later cleanup requires an additive migration with backup and rollback coverage.
+- Kept old backup packages readable and integrity-checked. Restore does not reinstate a retired classifier artifact from a legacy package.
 
-## Target architecture
+## Target architecture (conversion design)
 
-Use a modular monolith with three separately deployable C# process hosts. The hosts share application and infrastructure libraries; they do not call one another over the network. Keep SQLite and its shared volume initially. Splitting the database or creating per-feature microservices would introduce distributed transaction, migration, backup, and restore work without first removing the current code duplication.
+The initial design was a modular monolith with three separately deployable C# process hosts. Those three shared application and infrastructure libraries and did not call one another over the network. Later work added the Fiber Gateway and Migrator hosts. See the current architecture documentation for the active host boundaries. The design kept SQLite and its shared volume. Splitting the database or creating per-feature microservices would add distributed transaction, migration, backup, and restore work before removing the existing code duplication.
 
 Dependency direction:
 
@@ -456,7 +465,7 @@ The `native/` project and `NocIfc.Infrastructure/NativeCompute/` adapter remain 
 - CI should build/test .NET, run contract and persistence checks, build the unchanged frontend, exercise offline migration compatibility on disposable SQLite databases, build Compose targets, and inspect backend images for Python executables/packages.
 - If C++ is introduced, build it with CMake and run native tests as a separate optional CI stage. Only backend images that call the native library should include it.
 
-### Isolated dev-c Compose
+### Isolated `dev-c` Compose setup (historical)
 
 `compose.yaml` is the only application stack and includes `compose.dev-c.yaml`. The C# project uses Docker's built-in `bridge` network and matches main's host ports: API 8101, webhook 8100, production UI 8501, and optional Vite HMR 5173 are published on host interfaces. Nginx reaches the API through the Docker host-gateway alias. Backend containers run as the host UID/GID so their shared `./data-dev-c` bind mount remains writable by the host migration tool. Set `DEV_C_UID`/`DEV_C_GID` if the host account is not 1000:1000.
 
@@ -573,9 +582,9 @@ Issue #1 was used as the master checklist. The latest status is recorded on GitH
 - [x] Verify React/Vite/Nginx contract compatibility, rollback-capable restore, and Python-free runtime images.
 - [x] Update current architecture, API, schema, deployment, and operations references; label retained Python material as historical or host-only.
 
-## Current status
+## Conversion checkpoint before EF Core persistence (2026-11-30)
 
-The C# runtime conversion is implemented on `dev-c`; optional C++ profiling is still pending. The issue #1 progress checklist was refreshed on 2026-11-30.
+At this checkpoint, the C# runtime conversion was implemented on `dev-c`; optional C++ profiling remained pending. The issue #1 progress checklist was refreshed on 2026-11-30. The entries below record the state at that time, not the current runtime.
 
 - Removed the local scikit-learn classifier, training routes/job/permission, Keep/Dismiss actions, and related UI controls. Keyword weights and scoring remain; historical `human_feedback` column values remain inert and are no longer exposed by the service serializer.
 - New backups omit the retired classifier. Legacy encrypted packages remain verifiable, but restore ignores model payloads and does not overwrite an existing stale artifact.
@@ -590,11 +599,33 @@ The C# runtime conversion is implemented on `dev-c`; optional C++ profiling is s
 - Ported the Settings AI/SMTP tab read/write path with write-only secret handling, provider-change key clearing, test email through the saved active profile, and provider-aware LLM connection testing with private-endpoint policy.
 - Ported Facilities site-type-scoped reads, admin location edit/import, site-contact validation/replace, and contact preservation for same-name sites on replace imports. Added administrator-only software and hardware asset CSV replacement endpoints for the existing Internal Assets tab.
 - Ported Global Risk executive intelligence using persisted OSINT, CISA, crime, hazard, history, and scoring settings, including CIS thresholds, manual/hybrid overrides, output annotations, and daily score persistence.
-- Ported Regional Grid site-scoped location reads, site-type catalog, per-user weather preferences, cached GeoJSON layer selection/summary, current-alert filtering, WGS84 viewport filtering, feed freshness and active-event metadata, weather-alert logs, cached NWS forecasts, and six-position map compilation with NWS overlays, county-code fallback, site/hazard intersections, viewport filtering, analytics, and a 120-second versioned result cache. Map compilation rebuilds submitted rows from the caller's authorized database locations. Added permissioned manual hazard sync for combined NWS alerts, SPC outlooks, and filtered USGS feeds, including the shared 60-second NWS lease, conditional requests, CAP lifecycle reconciliation, last-good cache retention, and earthquake/wildfire proximity email delivery through the active sender. NWS alert geometry is intersected against the projected Arkansas county boundary and its 50-mile buffer; missing/invalid geometries retain county/state fallback precision. Also ported WFCA wildfire incidents/perimeters/FIRMS footprints with 50-mile Arkansas coverage, small-fire site proximity, viewport filtering, five-minute caching, and last-good fallback. WFCA perimeter shards are grouped as MultiPolygon rather than topologically dissolved.
-- Ported permissioned, site-scoped AIOps board/site reads, process-local investigation state, and `/api/v1/rca/analyze` with patient-zero/domain clustering, fleet-provider detection, cloud/BGP/weather correlations, and chronic insights restricted to users with all site-type grants. `/api/v1/rca/acknowledge` and `/api/v1/rca/dispatch` validate complete alert sets before atomically recording workflow and site-modification metadata; `/api/v1/rca/needs-dispatch` updates only active uncorrelated site alerts and enforces its active-alert precondition; `/api/v1/rca/site-maintenance` validates ETR dates, tracks operator metadata, and clears stale maintenance values on clear; `/api/v1/rca/resolve-site` and `/api/v1/rca/resolve-alert` resolve alerts transactionally and append site-scoped timeline events; `/api/v1/rca/generate-ticket` retains the existing Central-time/plain-text ticket format; `/api/v1/rca/send-ticket` sends plain-text tickets through the active email sender and marks alerts dispatched only after successful delivery; `/api/v1/rca/sitrep` returns the deterministic global correlation report and optionally prepends the configured LLM executive summary for all-site users. POST `/api/v1/rca/sitrep` preserves per-action grants and all-site checks for rolling-summary refresh, scoring rationale, and KEV security audit.
+- Ported Regional Grid site-scoped location reads, the site-type catalog, per-user weather preferences, cached GeoJSON layer selection/summary, current-alert filtering, WGS84 viewport filtering, feed freshness and active-event metadata, weather-alert logs, and cached NWS forecasts.
+  - Six-position map compilation added NWS overlays, county-code fallback, site/hazard intersections, viewport filtering, analytics, and a 120-second versioned result cache. It rebuilds submitted rows from the caller's authorized database locations.
+  - Permissioned manual hazard sync combines NWS alerts, SPC outlooks, and filtered USGS feeds. It uses a shared 60-second NWS lease, conditional requests, CAP lifecycle reconciliation, last-good cache retention, and the active sender for earthquake/wildfire proximity email.
+  - NWS alert geometry is intersected with the projected Arkansas county boundary and its 50-mile buffer. Missing or invalid geometry retains county/state fallback precision.
+  - WFCA support covers wildfire incidents, perimeters, and FIRMS footprints within 50 miles of Arkansas. It includes small-fire site proximity, viewport filtering, five-minute caching, and last-good fallback. WFCA perimeter shards are grouped as MultiPolygon, not topologically dissolved.
+- Ported permissioned, site-scoped AIOps board/site reads, process-local investigation state, and `/api/v1/rca/analyze`. Analysis uses patient-zero/domain clustering, fleet-provider detection, cloud/BGP/weather correlations, and chronic insights restricted to users with all site-type grants.
+  - `/api/v1/rca/acknowledge` and `/api/v1/rca/dispatch` validate complete alert sets before atomically recording workflow and site-modification metadata.
+  - `/api/v1/rca/needs-dispatch` updates only active, uncorrelated site alerts and enforces the active-alert precondition.
+  - `/api/v1/rca/site-maintenance` validates ETR dates, tracks operator metadata, and clears stale maintenance values when maintenance is cleared.
+  - `/api/v1/rca/resolve-site` and `/api/v1/rca/resolve-alert` resolve alerts transactionally and append site-scoped timeline events.
+  - `/api/v1/rca/generate-ticket` retains the Central-time, plain-text ticket format. `/api/v1/rca/send-ticket` sends through the active email sender and marks alerts dispatched only after successful delivery.
+  - `/api/v1/rca/sitrep` returns a deterministic global correlation report and can prepend the configured LLM executive summary for users with access to all sites. Its POST actions preserve their individual grants and all-site checks for rolling-summary refresh, scoring rationale, and KEV security audit.
 - Ported Shift Logbook role/date-scoped reads, role catalog, authenticated-author entry creation, ownership/manager-checked soft delete and restore, plus handoff-summary generation with bounded map/reduce, source-fidelity prompts, a 30-second timeout, deterministic fallback, and optional auto-append.
 - Ported Threat Hunting IOC listing and repeated-CVE grouping, validated OSINT pivots, bounded quoted-term article search, paginated Elastic-cache reads, manual Elastic sync, and bounded SIEM triage across both `/api/v1/hunting` and the legacy `/api/v1/threat` aliases. Manual sync and triage retain their page/tab/action authorization and compatible skip/error/payload-size responses.
-- The no-cache C# Docker build and all 163 C# tests pass (139 application, 24 API). Isolated HTTP smoke checks cover authentication, settings, read-only Threat Telemetry GETs, Regional Grid locations, site types, weather preferences, GeoJSON layer/viewport/lifecycle filtering, weather-alert log, six-position map compilation/site scoping/permission checks, wildfire bounds/permissions, manual hazard-sync action authorization, Shift Logbook read/create/soft-delete/restore/summary/ownership checks, AIOps board/sites/investigation and analysis scope, RCA-analysis action denial, admin/full-site chronic insights, acknowledgement/dispatch permission/site-scope/atomic-update checks, needs-dispatch validation/scope/precondition behavior, maintenance permission/scope/date/clear checks, site-resolution and single-alert resolution permission/scope/idempotence checks, ticket-render/send authorization/scope/disabled-SMTP failure behavior, and SITREP authorization, action grants, full-site denial, and deterministic output; RSS management, Facilities edits/import/site contacts, Internal Assets imports, operational dashboard reads and article actions, Internal Risk history, Global Risk scoring, Threat Hunting and both sync/triage route prefixes, payload bounds, and page/tab/action permissions. NWS, SPC, USGS, WFCA, LLM, and SMTP integrations use test doubles or disabled settings; no live provider credentials were used and no SMTP delivery was attempted. The C# API is not yet wired into Compose, and the existing Python API/worker/webhook continue serving scheduled operations. Remaining work includes other backend slices; Backup & Restore and Danger Zone settings; dashboard/internal risk and brief generation; other manual syncs; full LLM/email/Operational Email workflows; WebSockets, scheduled C# worker jobs, webhook, and Compose cutover.
+- The no-cache C# Docker build passed all 163 tests (139 application, 24 API). Isolated HTTP smoke checks covered:
+  - Authentication and settings, plus read-only Threat Telemetry GETs.
+  - Regional Grid locations, site types, weather preferences, GeoJSON layer/viewport/lifecycle filtering, weather-alert logs, six-position map compilation and its site-scope/permission checks, wildfire bounds/permissions, and manual hazard-sync action authorization.
+  - Shift Logbook reads, creation, soft delete, restore, summaries, and ownership checks.
+  - AIOps board/site reads, investigation and analysis scope, RCA-analysis denial, and admin/full-site chronic insights.
+  - Acknowledgement/dispatch permission, site-scope, and atomic-update checks; needs-dispatch validation/scope/preconditions; and maintenance permission/scope/date/clear behavior.
+  - Site/alert resolution permission/scope/idempotence, ticket render/send authorization/scope, and disabled-SMTP failure checks.
+  - SITREP authorization/actions, full-site denial, and deterministic output.
+  - RSS management; Facilities edits/import/site contacts; Internal Assets imports; operational dashboard reads and article actions; Internal Risk history; Global Risk scoring; Threat Hunting and both sync/triage route prefixes; payload bounds; and page/tab/action permissions.
+
+  NWS, SPC, USGS, WFCA, LLM, and SMTP integrations used test doubles or disabled settings. No live provider credentials were used, and no SMTP delivery was attempted.
+
+  At this checkpoint, the C# API was not yet wired into Compose. The Python API/Worker/Webhook still served scheduled operations. Remaining work included other backend slices; Backup & Restore and Danger Zone settings; dashboard/internal risk and brief generation; other manual syncs; full LLM/email/Operational Email workflows; WebSockets; scheduled C# Worker jobs; the webhook; and Compose cutover.
 
 - Added the POST `/api/v1/rca/sitrep` action dispatcher. `refresh_briefing`, `scoring_rationale`, and `security_audit` each enforce their own action grant; scoring rationale and security audit also require access to every site type. Rolling summaries are persisted only after successful LLM output, and the KEV audit uses configured tech-stack context.
 - Latest no-cache C# Docker build passes all 164 tests (140 application, 24 API). Isolated smoke checks cover the three POST SITREP actions, including full-site denial and deterministic disabled-AI results; no live LLM or SMTP credentials were used.
@@ -666,7 +697,13 @@ The C# runtime conversion is implemented on `dev-c`; optional C++ profiling is s
 - The C# API publishes OpenAPI at `/openapi/v1.json`; `tools/offline-python/compare_api_routes.py` compares HTTP method/path shapes against a saved Python OpenAPI schema from `origin/dev`. The last comparison found 219 Python operations, 214 C# operations, and no route gaps after the five intentionally retired ML/feedback operations. Placeholder parameter names are normalized during this comparison.
 - The Worker started public-feed/telemetry jobs; IODA timed out while retaining existing data. No SMTP, LLM, or Elastic credentials/destinations were configured in the fresh database or local environment.
 - The C# stack is the only Compose project on `dev-c`. The Python API, scheduler, webhook, worker/service modules, root runtime image, and runtime dependencies are removed; only host-side migration/bootstrap and backup-maintenance support remains. Manual frontend/workflow review and broader production cutover remain separate gates.
-- Commit [`fad0e93`](https://github.com/PrestonWest87/NOC_IFC/commit/fad0e9367a949a3b6d0cc32d5d62204bffee21ed) raises new BCrypt hashes to work factor 13 while retaining BCrypt's per-hash salt, prevents negated SolarWinds status text from resolving alerts, records interrupted unattempted Operational Email deliveries, streams legacy SQLite imports, batches RSS persistence per feed with bounded fuzzy deduplication, and removes duplicate DI registrations.
+- Commit [`fad0e93`](https://github.com/PrestonWest87/NOC_IFC/commit/fad0e9367a949a3b6d0cc32d5d62204bffee21ed) made these changes:
+  - Raised new BCrypt hashes to work factor 13 while retaining BCrypt's per-hash salt.
+  - Prevented negated SolarWinds status text from resolving alerts.
+  - Recorded interrupted, unattempted Operational Email deliveries.
+  - Streamed legacy SQLite imports.
+  - Batched RSS persistence per feed with bounded fuzzy deduplication.
+  - Removed duplicate DI registrations.
 - `docker compose -f compose.dev-c.yaml build api worker webhook` passes with 294 backend tests, and `git diff --check` passes. These images were built but the running containers were not recreated.
 - Per owner direction, authentication/session, recovery-link, network-access, webhook-security, data-export, and retention changes remain paused pending policy decisions.
 

@@ -22,8 +22,14 @@ Shift Logbook page at `#/shift-logbook` (page permission `Shift Logbook`).
 ## Active shift
 
 - **Summary strip**: entries today, distinct analysts, and the last entry's time and author.
-- **New entry** (`logbook.entries.submit`; otherwise an info notice): shift (Morning, Afternoon, Evening, or No shift with a date up to today), **Log as role** for holders of `logbook.roles.all` (any role) and for users with several roles (their own roles), and notes (20,000-character limit, enforced by the server; a counter appears near the limit). Ctrl/⌘+Enter or **Add to log** sends `POST /logbook/entries` with query parameters `role`, `shift_period`, `content`, and `custom_date` (No shift only). The shift defaults to the user's profile default shift.
-- **Draft from AIOps** (`page.aiops-rca`, `aiops.rca.run`, and the Active Board or Predictive Analytics tab): `POST /rca/analyze`, then appends one line per correlated site with priority, origin node, time down (alert times are parsed as UTC with `ensureUtcDate`), and the likely root cause. With no clusters it appends "No active AIOps infrastructure incidents."
+- **New entry** requires `logbook.entries.submit`; otherwise the page shows an information notice.
+  - Choose Morning, Afternoon, Evening, or No shift. No shift allows a date up to today.
+  - Users with `logbook.roles.all` can choose any **Log as role** value. Users with several roles can choose one of their own roles.
+  - Notes are limited to 20,000 characters by the server. A counter appears near the limit.
+  - Ctrl/⌘+Enter or **Add to log** sends `POST /logbook/entries` with `role`, `shift_period`, `content`, and `custom_date` (No shift only). The shift defaults to the user's profile default.
+- **Draft from AIOps** requires `page.aiops-rca`, `aiops.rca.run`, and the Active Board or Predictive Analytics tab.
+  - The page calls `POST /rca/analyze`, then adds one line per correlated site with priority, origin node, time down, and likely root cause. Alert times are parsed as UTC with `ensureUtcDate`.
+  - If there are no clusters, it adds "No active AIOps infrastructure incidents."
 - **Today's log**: today's entries as a timeline (`EntryList`); selecting one opens `EntryDialog`.
 - **Today's log**: today's entries as a timeline (`EntryList`); each row's two-line preview renders inline Markdown with `MarkdownPreview` (bold, italics, code; links as plain text, since the row is a button). Selecting one opens `EntryDialog`, which renders the full Markdown.
 - **Handoff report** (`reports.generate`): scope Shift, End of day, or Week. `POST /logbook/generate-summary` with `role_filter`, `shift_period`, `timeframe` (`shift`/`fullday`/`week`), `timeframe_label`, and `auto_append: true`, so the report is also added to the log. Users with `logbook.roles.all` can select roles for Shift and Week; End of day uses the caller's role. The result renders as Markdown; a source-only fallback (`used_fallback`) shows a warning notice with the server's message. The LLM pipeline has a five-minute total budget and the dedicated Nginx route permits six minutes. Provider failure details are included with the fallback message; other errors show toasts.

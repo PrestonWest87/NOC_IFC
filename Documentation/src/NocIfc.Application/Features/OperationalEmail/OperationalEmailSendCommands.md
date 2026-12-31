@@ -8,7 +8,16 @@ Validates, renders, groups, snapshots, sends, and schedules all Operational Emai
 
 ## Composition flow
 
-`ComposeAsync` checks request bounds/template key, seeds and reads defaults, resolves the SMTP sender, loads only required Fiber/ONPAGE/Network Order directories, chooses the signature, validates attachments, resolves linked source messages, prepares recipient-specific messages, and collapses duplicate circuit-free BCC copies. All messages are fully prepared before persistence/delivery.
+`ComposeAsync` prepares messages in this order:
+
+1. Check request bounds and template key.
+2. Seed and read defaults, then resolve the SMTP sender.
+3. Load only the required Fiber, ONPAGE, and Network Order directories.
+4. Choose the signature and validate attachments.
+5. Resolve linked source messages.
+6. Prepare recipient-specific messages and collapse duplicate circuit-free BCC copies.
+
+The command prepares every message before it persists or sends any message.
 
 ## Template/source behavior
 
@@ -16,7 +25,9 @@ Validates, renders, groups, snapshots, sends, and schedules all Operational Emai
 - `ResolveRecipients` switches on the template's `Routing` value; each case is pinned by routing tests in `OperationalEmailSendCommandsTests`.
 - Fiber Outage groups selected records by company. Network Order/A/Z details are kept within the matching company's message. Circuit-bearing BCC copies are split by recipient association; unmatched recipients receive circuit-free copies.
 - Fiber Outage ONPAGE validates To against the ONPAGE directory and uses Global From in Cc. After-Hours ONPAGE rejects Cc/Bcc and uses To-only mode.
-- Maintenance Start/Cancelled/Complete and Fiber Outage Update/Resolution require a successfully sent compatible source. When the source is a grouped send, the follow-up fans out to every message in the group; each keeps its source company's data, and the operator may change only the fields in the template definition's `LinkedEditableFields` (none for Maintenance Start; Maintenance Cancelled permits only its required reason).
+- Maintenance Start/Cancelled/Complete and Fiber Outage Update/Resolution require a successfully sent compatible source.
+  - If the source is a grouped send, the follow-up is sent for each message in that group. Each follow-up keeps its source company's data.
+  - The operator can change only fields in the template definition's `LinkedEditableFields`. Maintenance Start has no editable fields. Maintenance Cancelled allows only its required reason.
 - Morning Report uses the latest Global Dashboard shift analysis after emoji cleanup; queued delivery refreshes and sanitizes it at send time. Signatures and message fields are snapshotted for schedules.
 
 ## Validation and side effects

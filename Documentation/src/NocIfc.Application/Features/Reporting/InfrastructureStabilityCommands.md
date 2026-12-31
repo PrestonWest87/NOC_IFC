@@ -8,5 +8,13 @@ Imports the SolarWinds stability workbook and summarizes stored samples for the 
 
 ## Contract
 
-- `ImportAsync` parses with [`InfrastructureStabilityWorkbook`](InfrastructureStabilityWorkbook.md) in Central time (`SchedulerScheduleClock.CentralTimeZone`; the SolarWinds server is assumed to report Central wall time), then upserts all samples in one store call, deleting samples older than `RetentionDays` (90) before `nowUtc`. Nothing is written if parsing fails. Returns the sample count, the distinct device count, and the metric ids present.
-- `GetAsync(nowUtc)` reads hourly averages across devices from the last `HistoryDays` (30) Central calendar days and returns, per metric in `Metrics` order and only when it has samples: `Current`, the averages of samples in the 24 hours ending at the newest sample (exclusive start); `LatestUtc`; and `Daily`, the averages per Central day, oldest first. Each average set (`InfrastructureStabilityValues`) has availability plus response time, packet loss, and percent down; a detail average skips missing values and is null when no sample has it. Averages are not rounded; each hour counts equally. Each metric also carries `Devices`, the devices that reported in its 24-hour window, and `Lowest`, up to `MaxLowestDevices` (10) of them below 100% there, lowest first (one `GetDevicesAsync` call per metric).
+- `ImportAsync` parses the workbook with [`InfrastructureStabilityWorkbook`](InfrastructureStabilityWorkbook.md) in Central time (`SchedulerScheduleClock.CentralTimeZone`). The SolarWinds server is assumed to report Central wall time.
+
+  The command upserts all samples in one store call and deletes samples older than `RetentionDays` (90) before `nowUtc`. It writes nothing if parsing fails. The result includes the sample count, distinct device count, and metric IDs present.
+- `GetAsync(nowUtc)` reads hourly averages across devices from the last `HistoryDays` (30) Central calendar days. It returns metrics in `Metrics` order and omits metrics with no samples.
+
+  For each metric, `Current` contains averages from the 24 hours ending at the newest sample; the start of that window is exclusive. `LatestUtc` gives the newest sample time. `Daily` contains averages per Central day, oldest first.
+
+  Each `InfrastructureStabilityValues` set contains availability, response time, packet loss, and percent down. Averages skip missing detail values; a detail average is null if no sample has that value. Averages are not rounded, and each hour counts equally.
+
+  `Devices` lists devices that reported in the metric's 24-hour window. `Lowest` lists up to `MaxLowestDevices` (10) of those devices with availability below 100%, lowest first. The command makes one `GetDevicesAsync` call per metric.

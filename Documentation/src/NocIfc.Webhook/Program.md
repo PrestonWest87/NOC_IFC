@@ -29,4 +29,4 @@ The file also contains the empty `WebhookBodyTooLargeException` signal and `part
 - [`WebhookSignatureVerifier`](WebhookSignatureVerifier.md) defines exact HMAC and replay checks.
 - [`SolarWindsWebhookQueue`](SolarWindsWebhookQueue.md) bounds accepted in-memory work and tracks restore-visible pending messages.
 - [`SolarWindsWebhookProcessor`](SolarWindsWebhookProcessor.md) consumes queued payloads and publishes process status.
-- [Webhook operations](../../WEBHOOK.md) documents the sender contract, configuration, readiness, and troubleshooting.
+- [Webhook operations](../../operations/WEBHOOK.md) documents the sender contract, configuration, readiness, and troubleshooting.

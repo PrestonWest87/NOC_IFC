@@ -1,6 +1,6 @@
 # RegionalGridPage.tsx
 
-**Source:** [`web/src/pages/RegionalGridPage.tsx`](../../../../web/src/pages/RegionalGridPage.tsx) and [`web/src/pages/regional-grid/`](../../../../web/src/pages/regional-grid/)
+**Source:** [`web/src/pages/RegionalGridPage.tsx`](../../../../web/src/pages/RegionalGridPage.tsx) and [`web/src/pages/regional-grid/`](../../../../web/src/pages/regional-grid/). The grouped files include `ExecutiveBriefPrintDocument.tsx`, `FeedNotices.tsx`, `ForecastPrintCharts.tsx`, `executiveScope.ts`, `hazardAnalytics.ts`, `printRegionalReport.ts`, and `useRegionalData.ts`.
 
 Regional Grid page at `#/regional-grid` (page permission `Regional Grid`). Covers Arkansas and the 50-mile outward border strip in its six neighboring states.
 
@@ -19,7 +19,12 @@ Regional Grid page at `#/regional-grid` (page permission `Regional Grid`). Cover
 
 **Sync hazards** (header) posts `/regional/sync-hazards`. It appears on the Geospatial, Executive, and Hazard tabs (the grants that endpoint accepts) with `data.sync`, and refreshes every `regional-*` query.
 
-`FeedNotices` states feed problems above every tab so a failed or stale feed never reads as "no alerts": NWS feed stale/error/missing (with last success, latest error, and retry time), NWS or SPC/USGS request failures, NWS and USGS coverage fallbacks, and on the Geospatial tab stale non-NWS feeds, WFCA wildfire status or request failure, compile failure (with retry), and alerts without a drawable boundary.
+`FeedNotices` shows feed problems above every tab. A failed or stale feed is never presented as "no alerts." Notices cover:
+
+- missing, stale, or failed NWS feeds, with last success, latest error, and retry time;
+- NWS, SPC, or USGS request failures;
+- NWS and USGS coverage fallbacks;
+- on the Geospatial tab, stale non-NWS feeds, WFCA wildfire status/failure, compile failure with retry, and alerts without drawable boundaries.
 
 ## Data (`useRegionalData`)
 
@@ -36,12 +41,24 @@ One hook owns the shared queries, layer toggles, filters, and derived data. Quer
 
 - GeoJSON, wildfire, and compile requests are not scoped to the map viewport (no `bbox` / `viewport_bounds`), so every layer and impacted site stays in view-independent results.
 - The compile response is positional: `[processedGeo, {}, diagnostics, toggledSites, masterAffectedSites, analytics]`. The page reads positions 0, 2, 4, and 5 and derives the visible-site list itself.
-- Expiry: CAP messages that are cancellations, expired, or not yet effective are dropped from processed geometry, affected sites, the log, and watched alerts. "Now" is the server time from the NWS response plus local elapsed time, ticking every 10 s.
+- **Expiry:** The page drops cancelled, expired, or not-yet-effective CAP messages from processed geometry, affected sites, the log, and watched alerts.
+
+  "Now" is the server time from the NWS response plus local elapsed time. It updates every 10 seconds.
 - Filters (hazard event types, facility types, priorities) are stored as exclusions, so newly appearing values start selected. The site filter feeds the compile request, the map, the matrix, and the Atmos site list.
 
 ## Geospatial overlay
 
-- Above the map, a collapsible **Layers and filters** panel (chevron in its header; collapsed it lists the layers that are on, and the state is remembered per browser): layer switches grouped as weather (AR warnings, AR watches/advisories, out-of-state strip, SPC Day 1), fire and geologic (WFCA wildfires, USGS earthquakes M2+),, then hazard-type, facility-type, and priority filter chips in three columns. Each switch shows a color swatch approximating the layer on the map and a one-line description; the panel header holds the RainViewer precipitation-loop switch and counts the map layers switched on. Layers start off on first visit; the switches are remembered per browser (`localStorage` key `regional-grid-layers`). The AR warnings and watches switches are instead the shared map **Show warnings** / **Show watches** state (`useMapWeather`), so the panel and the map's buttons always agree and the choice carries to other maps. Hazard labels show the server's `[OOS]` / `EQ (OOS)` tags as "Out of state" (`hazardText` in `geo.ts`); the tags stay in the data, where layer filtering matches them. The Iowa Mesonet radar overlay is the map's **Show radar** control (`MapControls`), top right beside Fullscreen. This map passes `sharedAlerts={false}` to [`ConusMap`](../components/ConusMap.md): it draws its own full NWS warning and watch layers, so the shared Tornado/Severe Thunderstorm overlay would only draw them twice.
+- Above the map, the collapsible **Layers and filters** panel has a chevron in its header. When collapsed, it lists the layers that are on. Its state is remembered per browser.
+
+  Layer switches are grouped by weather (AR warnings, AR watches/advisories, out-of-state strip, SPC Day 1) and fire/geology (WFCA wildfires, USGS earthquakes M2+). Hazard-type, facility-type, and priority filter chips appear in three columns.
+
+  Each switch shows a color swatch that approximates the map layer and a one-line description. The panel header contains the RainViewer precipitation-loop switch and a count of enabled map layers. Layers start off on the first visit. The browser saves layer selections in `localStorage` under `regional-grid-layers`.
+
+  The AR warnings/watches switches use the shared **Show warnings** / **Show watches** state from `useMapWeather`. The panel and map buttons stay in sync, and the setting carries to other maps.
+
+  Hazard labels display server tags `[OOS]` and `EQ (OOS)` as "Out of state" through `hazardText` in `geo.ts`. The tags remain in the data so layer filtering can match them.
+
+  **Show radar** in `MapControls`, at the top right beside Fullscreen, controls the Iowa Mesonet radar overlay. This map passes `sharedAlerts={false}` to [`ConusMap`](../components/ConusMap.md) because it draws its own full NWS warning/watch layers. The shared Tornado/Severe Thunderstorm overlay would otherwise draw them twice.
 - Map: `ConusMap` in `MapContainer`, including the shared local Arkansas road overlay. Official fire perimeters and estimated satellite footprints are drawn as areas; fires with neither appear as points. Hovering lists the picked feature plus every visible NWS polygon under the cursor (bounding-box index plus point-in-polygon test).
 - **Impacted sites**: one row per site for the layers switched on, sorted by priority. From `xl` it sits beside the map at the same height (wider at `3xl`) and scrolls its own list; below that it follows the map. The map fills the viewport below the status bar (at least 460px), so scrolling past the controls leaves only the map and impacted sites in view.
 

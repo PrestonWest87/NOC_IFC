@@ -22,4 +22,4 @@ The only copy of the Resource Allocation rules; the API serves them (`GET /resou
 - Readiness points: `MovableScores` (`READY` 1, others 0; `UNAVAILABLE` is absent, so not counted), `InstallScores` (`READY` 1, others 0), `PersonnelScores` (`AVAILABLE` 1, `EN_ROUTE` 0.5, others 0), and `SiteScores` (`GOOD` 1, `DEGRADED` 0.5, `DOWN` 0).
 - `DegradingMovableStatuses` (`FAILED`) and `DegradingInstallStatuses` (`DEPLOYED`, `MAINTENANCE`, `FAILED`): `EquipmentStatus` is `DEGRADED` when any item at the site, including items a tech carries there (`EquipmentSiteId`), has one of these; equipment never makes a site `DOWN`. `Worst` picks the more severe status.
 
-Resource timestamps are UTC. The API accepts/displays the optional OFF_DUTY end as an America/Chicago wall time and converts it to/from UTC storage. See [Database Schema §2.46–2.47](../../../DATABASE_SCHEMA.md).
+Resource timestamps are UTC. The API accepts/displays the optional OFF_DUTY end as an America/Chicago wall time and converts it to/from UTC storage. See [Database Schema §2.46–2.47](../../../reference/DATABASE_SCHEMA.md).

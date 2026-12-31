@@ -33,4 +33,11 @@ Other response errors are rethrown without local session cleanup.
 
 ## `getApiErrorMessage(error, fallback)`
 
-Operator-facing text for a failed request: 401 → session expired; 403 → the structured permission message; a string or `{ message }` `detail` from the response; an Axios error with no response → "Unable to reach the server"; a browser-side `SyntaxError` (e.g. an uploaded file that is not JSON) → "The file is not valid JSON."; any other non-network error → its own message, else `fallback`.
+Returns operator-facing text for a failed request:
+
+- `401`: session expired.
+- `403`: the structured permission message.
+- A string or `{ message }` in the response's `detail`: that message.
+- An Axios error without a response: "Unable to reach the server".
+- A browser-side `SyntaxError`, such as an uploaded file that is not JSON: "The file is not valid JSON."
+- Any other non-network error: its own message, or `fallback` if no message exists.

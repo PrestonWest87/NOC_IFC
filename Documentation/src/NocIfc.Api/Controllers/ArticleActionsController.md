@@ -10,4 +10,4 @@ Base route `/api/v1/dashboard` (the original paths, kept for compatibility). The
 - `POST articles/boost-score?article_id=&amount=15` needs `threat.articles.boost`; an out-of-range amount returns 422.
 - `POST articles/generate-bluf?article_id=` needs `ai.functions.trigger`; returns `{status:"ok", bluf}` or HTTP 200 `{status:"error", message}`.
 
-Pin and boost call [`ThreatArticleQueries`](../../NocIfc.Application/Features/Threat/ThreatArticleQueries.md); BLUF calls [`GenerateArticleBlufCommands`](../../NocIfc.Application/Features/Threat/GenerateArticleBlufCommands.md). See [Permissions](../../../PERMISSIONS.md).
+Pin and boost call [`ThreatArticleQueries`](../../NocIfc.Application/Features/Threat/ThreatArticleQueries.md); BLUF calls [`GenerateArticleBlufCommands`](../../NocIfc.Application/Features/Threat/GenerateArticleBlufCommands.md). See [Permissions](../../../administration/PERMISSIONS.md).

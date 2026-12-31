@@ -8,4 +8,14 @@ Applies administrator template-default edits while protecting routing rules enco
 
 ## Validation and persistence
 
-The command accepts only subject/body/To/Cc/Bcc keys, rejects empty updates and unknown templates, validates placeholders/text lengths, and seeds missing defaults before saving. Recipient rules come from the template definition, not template keys: a `ToIsGlobalSender` template (Fiber Outage and follow-ups) or a `CompanyContacts` template (Fiber Maintenance) rejects a `default_to` edit; an `OnpageDirectory` template (Fiber Outage ONPAGE) rejects `default_to` and `default_cc`; a `CompanyContacts` `default_cc` is validated as an address list; After-Hours ONPAGE is To-only; Morning Report body must remain `{{shift_analysis}}` with a static subject. Successful changes are audited with the actor ID.
+The command accepts only subject, body, To, Cc, and Bcc keys. It rejects empty updates and unknown templates, validates placeholders and text lengths, and seeds missing defaults before saving.
+
+Recipient rules come from each template definition:
+
+- `ToIsGlobalSender` templates (Fiber Outage and follow-ups) and `CompanyContacts` templates (Fiber Maintenance) reject edits to `default_to`.
+- `OnpageDirectory` templates (Fiber Outage ONPAGE) reject edits to `default_to` and `default_cc`.
+- `CompanyContacts` `default_cc` must be a valid address list.
+- After-Hours ONPAGE supports To only.
+- Morning Report's body must remain `{{shift_analysis}}`, and its subject must remain static.
+
+The command audits successful changes with the actor ID.

@@ -4,7 +4,20 @@
 
 ## Inputs and options
 
-`RawIntelItem` is a source-shaped record containing source/domain identity, text, URL/time, tags, CVEs/entity tags, corroboration, metadata, optional location/region, source flags, and an optional relevance score. The preprocessor copies and normalizes collections before use. `IntelPreprocessorOptions` defaults to 6,000 total output tokens, 320 tokens per item, 100 selected items, 96/100 fuzzy similarity, 0.32 topic similarity, 12 members per topic cluster, MMR lambda 0.72, and one item for each available OT/ICS, Arkansas-hazard, KEV, and cloud floor. The optional token counter must be stable and nonnegative; when absent, the fallback is `ceil(UTF-8 bytes / 4)`.
+`RawIntelItem` is a source-shaped record. It contains source/domain identity, text, URL/time, tags, CVEs/entity tags, corroboration, metadata, optional location/region, source flags, and an optional relevance score. The preprocessor copies and normalizes collections before use.
+
+`IntelPreprocessorOptions` defaults:
+
+- 6,000 total output tokens;
+- 320 tokens per item;
+- 100 selected items;
+- fuzzy similarity of 96/100;
+- topic similarity of 0.32;
+- 12 members per topic cluster;
+- MMR lambda of 0.72;
+- one item for each available OT/ICS, Arkansas-hazard, KEV, and cloud floor.
+
+The optional token counter must be stable and return nonnegative values. If it is absent, the fallback estimate is `ceil(UTF-8 bytes / 4)`.
 
 ## Results
 

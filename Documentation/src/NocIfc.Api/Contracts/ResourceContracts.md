@@ -4,7 +4,16 @@
 
 ## Requests
 
-`EquipmentRequest` (`name`, `category`, `status`, `status_description`, `location_kind`, `site_id`, `tech_id`, `offsite_custodian`, `is_permanent`), `PersonnelRequest` (`name`, `email`, `phone`, `status`, `site_kind`, `site_id`, `off_duty_until`), `ResourceCsvImportRequest` (`csv_text`), `EquipmentAssignmentRequest` (`status`, `status_description`, `location_kind`, `site_id`, `tech_id`, `offsite_custodian`), `PersonnelAssignmentRequest` (`status`, `site_kind`, `site_id`, `off_duty_until`), and `HomeBaseRequest` (`site_id`, nullable) reject unknown JSON members. All validation happens in [`ResourceCommands`](../../NocIfc.Application/Features/Resources/ResourceCommands.md).
+These request contracts reject unknown JSON members:
+
+- `EquipmentRequest`: `name`, `category`, `status`, `status_description`, `location_kind`, `site_id`, `tech_id`, `offsite_custodian`, `is_permanent`.
+- `PersonnelRequest`: `name`, `email`, `phone`, `status`, `site_kind`, `site_id`, `off_duty_until`.
+- `ResourceCsvImportRequest`: `csv_text`.
+- `EquipmentAssignmentRequest`: `status`, `status_description`, `location_kind`, `site_id`, `tech_id`, `offsite_custodian`.
+- `PersonnelAssignmentRequest`: `status`, `site_kind`, `site_id`, `off_duty_until`.
+- `HomeBaseRequest`: nullable `site_id`.
+
+[`ResourceCommands`](../../NocIfc.Application/Features/Resources/ResourceCommands.md) performs validation.
 
 ## Responses
 
@@ -21,4 +30,4 @@ Responses take the current `HomeBase`, because `CAMPUS` means the home base.
 - `EquipmentCategoryResponse` is `{key, label, sort_order, item_count}`; `EquipmentCategoryRequest` is `{label}`.
 - `ResourceSiteStatusRequest` is `{status, note}` for `PUT /sites/{id}/status` (`note` optional); unknown members are rejected.
 
-Other timestamps serialize as UTC ISO-8601 with `Z`. See [Resource Allocation API](../../../API.md).
+Other timestamps serialize as UTC ISO-8601 with `Z`. See [Resource Allocation API](../../../reference/API.md).

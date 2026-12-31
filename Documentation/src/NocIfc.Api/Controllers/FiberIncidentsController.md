@@ -2,4 +2,10 @@
 
 **Source:** [`src/NocIfc.Api/Controllers/FiberIncidentsController.cs`](../../../../src/NocIfc.Api/Controllers/FiberIncidentsController.cs)
 
-Feature REST adapter for active-board, company/type configuration, counted crew groups and milestones, network-layer/reference reads, the write-free `route-preview` trace, create/detail/history, per-incident AI brief read/generate/status (manual generate also needs `reports.generate`), circuit/route/restoration/timeline mutations, company-group email, close, KMZ download, and retry. Circuit additions use reference-directory row IDs and return a refreshed incident snapshot. After `CloseAsync` commits, it starts the AI brief through `IFiberIncidentBriefGenerationTrigger` and returns the generation ID; this background start is covered by the close grant and does not block closure. The class requires `page.fiber-incidents`; mutations add `fiber.incidents.create`, `fiber.incidents.manage`, `fiber.incidents.communications.send`, or `fiber.incidents.close`. It maps invalid input to 422, lifecycle/configuration/released-group conflicts to 409, missing records to 404, and unavailable source data to 503 without leaking source response bodies.
+This controller exposes the Fiber Incident Console REST API. It handles the active board, company/type configuration, crew groups and milestones, network layers and reference data, route preview, incident create/detail/history, AI briefs, circuit and route changes, restoration, timeline, company-group email, closure, and KMZ artifacts.
+
+Circuit additions use row IDs from the reference directory and return a refreshed incident snapshot. After `CloseAsync` commits, the controller starts the AI brief through `IFiberIncidentBriefGenerationTrigger` and returns its generation ID. This background work is covered by the close grant and does not delay closure.
+
+Every route requires `page.fiber-incidents`. Mutations also require `fiber.incidents.create`, `fiber.incidents.manage`, `fiber.incidents.communications.send`, or `fiber.incidents.close`.
+
+The controller maps invalid input to 422, lifecycle/configuration/released-group conflicts to 409, missing records to 404, and unavailable source data to 503. It does not expose source response bodies.

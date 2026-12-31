@@ -17,4 +17,4 @@ Base route `/api/v1/user-admin`; class requires `page.admin` and `tab.admin.user
 
 User actions map not-found to 404 and command errors to their status. Permission-denied application exceptions return structured 403 detail; role-command permission denials preserve the `identity.roles.manage` key. Body validation for nullable fields is controller-local where compatibility requires it; general binding errors are produced by `FastApiValidationResponseFactory`.
 
-Recovery queues and invitation lifecycle have dedicated controllers. See [User Administration API](../../../API.md), [`UserAdminCommands`](../../NocIfc.Application/Features/Identity/UserAdminCommands.md), and [`RoleCommands`](../../NocIfc.Application/Features/Identity/RoleCommands.md).
+Recovery queues and invitation lifecycle have dedicated controllers. See [User Administration API](../../../reference/API.md), [`UserAdminCommands`](../../NocIfc.Application/Features/Identity/UserAdminCommands.md), and [`RoleCommands`](../../NocIfc.Application/Features/Identity/RoleCommands.md).

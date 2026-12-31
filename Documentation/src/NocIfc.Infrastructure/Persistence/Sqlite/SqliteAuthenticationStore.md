@@ -22,4 +22,4 @@ Registration completion assigns the invitation's role through `user_roles`. `Rea
 
 - [`AuthenticationService`](../../../NocIfc.Application/Features/Identity/AuthenticationService.md) verifies hashes and owns token generation/policy.
 - [`SqliteUserSessionResolver`](SqliteUserSessionResolver.md) resolves every API request against current persisted grants.
-- [Authentication endpoints](../../../../API.md) document public/protected routes and responses.
+- [Authentication endpoints](../../../../reference/API.md) document public/protected routes and responses.

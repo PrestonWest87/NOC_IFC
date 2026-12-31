@@ -24,4 +24,4 @@ Controller base `/api/v1/application-settings`; all actions require the Settings
 
 The API maps records to explicit DTOs rather than returning storage objects. Update routes map argument/range errors to 400; schedule changes include actor username/ID from the authenticated request. Empty Global/Risk records use compatibility-shaped empty objects. Missing user context is defensively mapped to structured 401, though middleware normally intercepts it first.
 
-See [Application Settings API](../../../API.md), [permissions](../../../PERMISSIONS.md), and [`SchedulerSettingsCommands`](../../NocIfc.Application/Features/Settings/SchedulerSettingsCommands.md).
+See [Application Settings API](../../../reference/API.md), [permissions](../../../administration/PERMISSIONS.md), and [`SchedulerSettingsCommands`](../../NocIfc.Application/Features/Settings/SchedulerSettingsCommands.md).

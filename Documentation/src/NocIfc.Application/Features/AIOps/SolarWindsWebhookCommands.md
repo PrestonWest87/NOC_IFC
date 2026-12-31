@@ -14,4 +14,4 @@ Device type first uses `AiopsRcaAnalysisEngine.NormalizeDomainHint` on the expli
 
 ## Persistence command
 
-`SolarWindsWebhookCommands.ExecuteAsync` parses queued bytes, requires a non-empty object, normalizes it, adds the normalized alert level to the raw stored copy, and calls `ISolarWindsWebhookStore.PersistAsync` with current UTC receive time. HMAC/body-size/queue/readiness checks are in the standalone webhook host; database/timeline writes are in `SqliteSolarWindsWebhookStore`. Parse/store errors propagate to the background processor for logging. See [Webhook flow](../../../../WEBHOOK.md).
+`SolarWindsWebhookCommands.ExecuteAsync` parses queued bytes, requires a non-empty object, normalizes it, adds the normalized alert level to the raw stored copy, and calls `ISolarWindsWebhookStore.PersistAsync` with current UTC receive time. HMAC/body-size/queue/readiness checks are in the standalone webhook host; database/timeline writes are in `SqliteSolarWindsWebhookStore`. Parse/store errors propagate to the background processor for logging. See [Webhook flow](../../../../operations/WEBHOOK.md).

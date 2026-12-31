@@ -12,7 +12,11 @@ Implements `IArticleContentFetcher` for full-text enrichment of public article l
 
 ## Fetch and extraction
 
-Requests have a ten-second client timeout and `NOC-Fusion/2.0` User-Agent. Only successful `text/*` or `application/xhtml+xml` responses are read. Both `Content-Length` and streaming reads are capped at 5 MiB. Extraction uses the longest `<article>` element (else the longest `<main>`, else the whole page), strips common non-content elements (`script`, `style`, `nav`, `aside`, etc.) and remaining tags, decodes HTML entities, removes private-use icon-font glyphs, normalizes whitespace, and truncates output to 200,000 characters. This deliberately lightweight regex extraction is not a full DOM/article parser; the source has a `shortcut:` comment describing that limitation.
+Requests use a ten-second timeout and the `NOC-Fusion/2.0` User-Agent. The client reads only successful `text/*` or `application/xhtml+xml` responses. It caps both `Content-Length` and streaming reads at 5 MiB.
+
+Extraction chooses the longest `<article>` element, or the longest `<main>` if there is no article, or the whole page if neither exists. It removes common non-content elements (`script`, `style`, `nav`, `aside`, and others) and remaining tags. It decodes HTML entities, removes private-use icon-font glyphs, normalizes whitespace, and truncates output to 200,000 characters.
+
+This lightweight regex extraction is not a full DOM/article parser. The source has a `shortcut:` comment describing that limitation.
 
 Caller cancellation propagates; disallowed URLs, redirects, content types, network errors, and empty extracted text produce `null` or a failed enrichment through the calling feature. `Dispose` releases the dedicated client/handler.
 

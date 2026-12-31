@@ -19,7 +19,13 @@
 
 `useResourceData()` loads `GET /resources/home-base` and `GET /resources/equipment-categories` (`categories` in list order and `categoryLabels` by key, used by every type picker, filter, label, and breakdown), plus `GET /resources/sites`, `GET /resources/equipment`, and `GET /resources/personnel`, which poll every 30 seconds. Only fiber sites (location type containing "fiber") come back from `/resources/sites`, so the map and every site picker list fiber sites only. Each site's `status` comes from the server: the more severe of `manual_status` (an allocator's) and `equipment_status` (derived from the equipment there), with the allocator's `status_note`. `SITE_STATUS` gives a status its label, map color, and badge tone, `byUrgency` orders by status, and `useSetSiteStatus()` sends a status and comment through `PUT /resources/sites/{id}/status`.
 
-The page keeps no copy of the Resource Allocation rules. `useResourceRules()` loads `GET /resources/rules` once (status/location rules, scores, degrading statuses, comment length); `statusAllowed()` and `scoreLabel()` read it. The page header's circled question mark (shown when a board or record tab is visible, since the route needs one) opens `RulesDialog` in `resources/RulesDialog.tsx`, which renders those rules as the site-status rules, an equipment status/location/score table, and the site and tech score tables. `useReadiness(data)` loads `GET /resources/readiness`; its query key includes the newest fetch time of sites, equipment, and techs, so the scores refetch whenever those do. The file also holds category labels and `useAssign()`, which sends allocation or equipment-status changes to the `/assignment` routes one record at a time and refreshes equipment, personnel, and sites afterwards. The calls are not atomic; a mid-batch failure is reported as a toast and leaves earlier changes in place.
+The page does not keep its own copy of the Resource Allocation rules. `useResourceRules()` loads `GET /resources/rules` once. The result includes status/location rules, scores, degrading statuses, and comment length. `statusAllowed()` and `scoreLabel()` use those rules.
+
+The page header's circled question mark opens `RulesDialog` in `resources/RulesDialog.tsx`. It appears when a board or record tab is visible; the route requires one of those grants. The dialog shows site-status rules, an equipment status/location/score table, and site and technician score tables.
+
+`useReadiness(data)` loads `GET /resources/readiness`. Its query key includes the newest fetch time for sites, equipment, and technicians, so readiness refreshes when any of those queries refresh.
+
+The file also holds category labels and `useAssign()`. That hook sends allocation or equipment-status changes to the `/assignment` routes one record at a time, then refreshes equipment, personnel, and sites. The calls are not atomic. A mid-batch failure shows a toast, and earlier changes remain in place.
 
 ## Allocation board
 
@@ -45,9 +51,23 @@ Dialog descriptions name the degrading and uncounted statuses from the rules rat
 
 **Map.** `ConusMap` opens on Arkansas (zoom 6.7) beside the roster, with the shared local primary-highway and secondary-route overlay for Arkansas. The `resource-sites` layer colors each fiber site by its single current status (red, yellow, or green; degraded/down sites draw larger). `resource-assigned` adds an orange ring at sites with movable assignments. Hovering shows the status, any allocator comment, techs, permanent installs, and onsite equipment with each item's status. Clicking a site opens the site dialog. A legend sits in the lower left.
 
-**Roster.** Beside the map, the same height, for everyone: **Techs** (every tech with a status badge and location, including Remote techs who are not assigned to a fiber-site marker; available first, off-duty dimmed; the header counts available and on-duty techs; with Allocate or Manage Resources the badge is a menu (`TechStatusMenu`) that sets any status through `PUT /resources/personnel/{id}/assignment`, keeping the tech's current `site_kind`/`site_id`), **Ready equipment** (movable, with category and location), and **Deployed equipment** (movable, with location). With Allocate or Manage Resources, clicking a Ready or Deployed equipment row opens `EquipmentAssignRow` with on-duty techs; selecting one sends `PUT /resources/equipment/{id}/assignment`, sets the item to `DEPLOYED` at `TECH`, and lets it follow the tech's site. If the item is already at `TECH`, **Unassign** sends the same route to leave it at the tech's fiber site or return it `READY` to the home base when the tech is not at a monitored site. Each section scrolls on its own.
+**Roster.** Sits beside the map at the same height and is visible to everyone. It has three sections:
 
-**Active assignments.** A card per fiber site, most urgent first, shows the site's status and lists its techs and non-permanent equipment; equipment carried by a tech counts at that tech's site. The site name opens the site dialog, where allocators can dispatch techs and equipment to that site. Each row shows the name, a status badge, a note (what a tech carries, who carries an item, or "Awaiting pickup"), the tech's email and phone as the row tooltip, and a **⋯** menu (`RowMenu`, a Headless UI `Menu`: arrow keys move through actions; Escape, an outside click, or a choice closes it). With Allocate or Manage Resources, the equipment menu also lets the operator change its status without changing its location. Cards for good sites get a green border: the site is good but resources are still there. Actions (allocators only), each sent through the `/assignment` routes:
+- **Techs** lists every technician with status and location, including Remote technicians who have no fiber-site marker. Available technicians appear first; off-duty rows are dimmed. The header counts available and on-duty technicians.
+- With Allocate or Manage Resources, a technician's status badge opens `TechStatusMenu`. It calls `PUT /resources/personnel/{id}/assignment` and keeps the technician's current `site_kind`/`site_id`.
+- **Ready equipment** lists movable equipment with category and location. **Deployed equipment** lists movable equipment with location.
+- With Allocate or Manage Resources, selecting a Ready or Deployed equipment row opens `EquipmentAssignRow` with on-duty technicians. Selecting a technician calls `PUT /resources/equipment/{id}/assignment`, sets the item to `DEPLOYED` at `TECH`, and makes it follow that technician's site.
+- If an item is already at `TECH`, **Unassign** calls the same route. The item stays at the technician's fiber site, or returns `READY` to the home base if the technician is not at a monitored site.
+
+Each section scrolls independently.
+
+**Active assignments.** Shows one card per fiber site, most urgent first. Each card shows site status and lists its technicians and non-permanent equipment. Equipment carried by a technician counts at that technician's site.
+
+The site name opens the site dialog. Allocators can dispatch technicians and equipment there. Each row shows a name, status badge, and a note about what a technician carries, who carries an item, or "Awaiting pickup." A technician's email and phone appear in the row tooltip.
+
+The **⋯** menu (`RowMenu`, a Headless UI `Menu`) supports keyboard navigation. Arrow keys move through actions. Escape, an outside click, or a choice closes the menu. With Allocate or Manage Resources, the equipment menu also lets the operator change status without changing location.
+
+Good sites with resources still there have a green border. Allocator-only actions use the `/assignment` routes:
 
 | Action | Changes |
 |---|---|
@@ -77,4 +97,4 @@ With `resources.manage` (`system.admin` holders have every permission), **Add** 
 
 CSV import and export live in Administration → Resource Allocation (see [admin sections](admin/README.md)). Delete confirms in a dialog; for a tech carrying equipment it says how many items return to the home base and that deployed items go into Maintenance.
 
-**Home base.** The `CAMPUS` location kind stands for the home base, shown read-only in the tab row. Holders of `resources.settings.manage` change it in Administration → Resource Allocation (`HomeBasePanel` in `pages/admin/ResourceAllocationSection.tsx`). Location options and filters read "Home base (<name>)". See [Resource Allocation API](../../../API.md).
+**Home base.** The `CAMPUS` location kind stands for the home base, shown read-only in the tab row. Holders of `resources.settings.manage` change it in Administration → Resource Allocation (`HomeBasePanel` in `pages/admin/ResourceAllocationSection.tsx`). Location options and filters read "Home base (<name>)". See [Resource Allocation API](../../../reference/API.md).

@@ -4,7 +4,11 @@ Application root for the React SPA. It provides React Query, hash routing, authe
 
 ## `ProtectedLayout()`
 
-Layout route for every protected page. Redirects to `/login` without a user; otherwise renders `Layout` once, with an `ErrorBoundary` showing `PageErrorPage` (keyed by path, so an error clears on navigation) and a `Suspense` fallback (`PageLoading`, a thin indeterminate bar) around the `Outlet`, which is wrapped in `animate-page-in` so each page fades up on entry. The shell stays mounted while a lazy page loads or fails.
+This is the layout route for every protected page. Without a user, it redirects to `/login`.
+
+For signed-in users, it renders `Layout` once. An `ErrorBoundary` shows `PageErrorPage` and is keyed by path, so an error clears on navigation. `Suspense` shows `PageLoading`, a thin indeterminate bar, while the `Outlet` loads. The outlet uses `animate-page-in` so each page fades up on entry.
+
+The shell stays mounted while a lazy page loads or fails.
 
 ## `PageGuard({ page, children })`
 

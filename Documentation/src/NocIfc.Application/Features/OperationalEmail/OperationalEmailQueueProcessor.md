@@ -8,4 +8,13 @@ Processes due persisted Operational Email sends in the C# Worker.
 
 ## Delivery flow
 
-`ProcessDueAsync` atomically claims 1–25 rows and passes a 20-minute stale threshold. Each claim reloads its immutable message/attachments, validates recurrence fields, refreshes and emoji-cleans Morning Report text from the latest rolling summary, snapshots the sender (provider is always `smtp`) and rendered message, sends text/HTML plus attachments, then records outcome and next recurrence. Provider/settings/content errors become failed delivery records; recurring rows advance only after result recording. SMTP exceptions are converted to a safe failure message.
+`ProcessDueAsync` atomically claims 1–25 rows with a 20-minute stale threshold. For each claim, it:
+
+1. Reloads the immutable message and attachments.
+2. Validates recurrence fields.
+3. Refreshes Morning Report text from the latest rolling summary and removes emoji.
+4. Snapshots the sender (the provider is always `smtp`) and rendered message.
+5. Sends text, HTML, and attachments.
+6. Records the outcome and next recurrence.
+
+Provider, settings, or content errors become failed delivery records. Recurring rows advance only after the outcome is recorded. SMTP exceptions become safe failure messages.

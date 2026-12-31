@@ -27,4 +27,4 @@ The host reads environment configuration using .NET's configuration provider. `D
 
 - [`SchedulerWorker`](SchedulerWorker.md) handles database readiness, persisted settings reload, startup groups, non-overlap, and restore drain status.
 - [`ScheduledJobExecutor`](ScheduledJobExecutor.md) maps registry keys to application use cases.
-- [Scheduler operations](../../SCHEDULER.md) documents job timing and startup policy.
+- [Scheduler operations](../../reference/SCHEDULER.md) documents job timing and startup policy.

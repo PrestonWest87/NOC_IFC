@@ -20,4 +20,4 @@ Every ten seconds, while clients exist and no restore is active, the hub obtains
 
 `CloseAllAsync` is used by restore before writer quiescence. It closes registered sockets and removes them; unregistered/failed sockets are aborted. The hub's client registry, active sockets, and broadcast state are process-local.
 
-See [WebSocket API contract](../../../API.md) and [`AiopsDashboardQueries`](../../NocIfc.Application/Features/AIOps/AiopsDashboardQueries.md).
+See [WebSocket API contract](../../../reference/API.md) and [`AiopsDashboardQueries`](../../NocIfc.Application/Features/AIOps/AiopsDashboardQueries.md).

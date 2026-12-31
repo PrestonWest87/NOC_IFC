@@ -10,7 +10,11 @@ Implements `IFacilityDirectoryStore` for `monitored_locations` and `monitored_lo
 
 ## Site removal
 
-`DeleteSiteAsync` is shared by the editor's `removeIds` and `replace` imports. It skips IDs that no longer exist, calls `SqliteResourceStore.ReturnSiteReferencesToHomeBaseAsync` (equipment and techs at the site go back to the home base, audited under the acting user, and the home base resets if it was that site), then deletes the site's contacts, Resource Allocation status, and row.
+`DeleteSiteAsync` is shared by the editor's `removeIds` and `replace` imports. It skips IDs that no longer exist.
+
+For each remaining site, it calls `SqliteResourceStore.ReturnSiteReferencesToHomeBaseAsync`. That method returns equipment and technicians to the home base and audits the changes under the acting user. If the deleted site was the home base, the home-base setting is reset.
+
+The method then deletes the site's contacts, Resource Allocation status, and row.
 
 ## Site contacts
 
@@ -20,4 +24,4 @@ Implements `IFacilityDirectoryStore` for `monitored_locations` and `monitored_lo
 
 `ImportLocationsAsync` matches sites by exact name in one transaction and takes the acting user for audit rows. `add` inserts new names only. `upsert` also updates coordinates, type, district, and priority of matching sites, leaving unmentioned sites intact. `replace` upserts the same way and then deletes only the sites whose names are missing from the file, through `DeleteSiteAsync`, so surviving sites keep their IDs, contacts, maintenance state, and Resource Allocation links. A renamed site counts as removed plus added. Rows with empty names or missing coordinates are skipped; type/district/priority default to `General`, `Central`, and `P3-Moderate`. Site inserts initialize risk to `None`, timestamp, and `under_maintenance=0`.
 
-All location/contact mutations are transaction-scoped. [`FacilityDirectoryCommands`](../../../NocIfc.Application/Features/Settings/FacilityDirectoryCommands.md) validates mode, coordinates, and priority before calling this store. See [Facilities operations](../../../../USER_GUIDE.md).
+All location/contact mutations are transaction-scoped. [`FacilityDirectoryCommands`](../../../NocIfc.Application/Features/Settings/FacilityDirectoryCommands.md) validates mode, coordinates, and priority before calling this store. See [Facilities operations](../../../../reference/WORKSPACE_BEHAVIOR.md).

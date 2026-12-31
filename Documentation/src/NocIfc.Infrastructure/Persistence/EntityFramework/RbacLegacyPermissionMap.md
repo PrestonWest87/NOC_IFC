@@ -13,4 +13,4 @@ The frozen conversion from pre-RBAC grant strings to permission IDs used by the 
 - `AdministratorRoleNames`: `admin`, `administrator` (case-insensitive) — roles that carried full access by name.
 - `ToSqlValues`, `ToSqlList`: render rows for the migration SQL with single quotes escaped.
 
-`PermissionCatalogTests` verify every target exists in the catalog and every legacy label is mapped. See [Migration Compatibility](../../../../MIGRATION_COMPATIBILITY.md#role-based-access-conversion).
+`PermissionCatalogTests` verify every target exists in the catalog and every legacy label is mapped. See [Migration Compatibility](../../../../reference/MIGRATION_COMPATIBILITY.md#role-based-access-conversion).

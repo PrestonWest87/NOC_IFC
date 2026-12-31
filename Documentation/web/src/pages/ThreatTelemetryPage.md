@@ -1,6 +1,6 @@
 # ThreatTelemetryPage.tsx
 
-**Source:** [`web/src/pages/ThreatTelemetryPage.tsx`](../../../../web/src/pages/ThreatTelemetryPage.tsx) and [`web/src/pages/threat-telemetry/`](../../../../web/src/pages/threat-telemetry/)
+**Source:** [`web/src/pages/ThreatTelemetryPage.tsx`](../../../../web/src/pages/ThreatTelemetryPage.tsx) and [`web/src/pages/threat-telemetry/`](../../../../web/src/pages/threat-telemetry/). The grouped files include `ArticleDetail.tsx` and `cloud.ts`.
 
 Threat Telemetry page at `#/threat-telemetry` (page permission `Threat Telemetry`).
 
@@ -44,6 +44,8 @@ Shared types live in `threat-telemetry/types.ts`: the `Article` row from `/threa
 ## Perimeter crime
 
 - `GET /threat/crime-incidents?hours_back=168&max_distance=<radius>` (3 min) for a 1, 3, 5, or 10 mile radius around the Little Rock headquarters point.
-- Map (`ConusMap` in `MapContainer`): local Arkansas primary/secondary roads, geofence circle, campus boundary, HQ marker, and incidents colored by category group (violent, property, disorder, other; legend below). Its height and the incident panel respond to viewport height, with the incident list scrolling independently. The camera zooms to fit the geofence, and selecting an incident (map click or list) flies to it through `ConusMap`'s `focus` prop (no closer than zoom 13, keeping streets around it in view) and opens a MapLibre `Popup` with its category, title, time, and distance from HQ; closing the popup clears the selection.
+- **Map** (`ConusMap` in `MapContainer`): Shows local Arkansas primary/secondary roads, the geofence circle, campus boundary, HQ marker, and incidents colored by category group (violent, property, disorder, other). The legend is below the map.
+
+  Map height and the incident panel respond to viewport height. The incident list scrolls independently. The camera zooms to fit the geofence. Selecting an incident from the map or list focuses it through `ConusMap`'s `focus` prop, never closer than zoom 13, and opens a MapLibre `Popup` with category, title, time, and distance from HQ. Closing the popup clears the selection.
 - **Refresh crime data** (tooltip names LRPD, the Little Rock Police Department source) calls `/threat/fetch-crime-data`.
 - Incident list sorted newest first (ties by distance), with category, severity, time, and a note when an incident has no coordinates. Selecting a row continues to fly the map to that incident; hovering a map marker shows its title, category, distance, and time.

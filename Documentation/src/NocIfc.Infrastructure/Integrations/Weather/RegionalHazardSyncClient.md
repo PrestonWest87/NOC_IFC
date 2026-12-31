@@ -12,7 +12,13 @@ Implements `IRegionalHazardSyncProvider` for the one-minute NWS active-alert pol
 
 A 304 updates successful freshness while retaining the last response; a 304 without cached content is recorded as failure and validators are cleared. Non-200 results record HTTP status, duration, and optional Retry-After. A valid FeatureCollection is split into Arkansas and 50-mile-border snapshots and persisted with provider freshness, feature counts, CAP lifecycle rows, and validators.
 
-`SplitAlerts` omits expired alerts and cancel messages from active snapshots. It records references to superseded/cancelled CAP identifiers, normalizes alert geometry with `noc_coverage_scope` and precision metadata, and creates stable hazard rows for non-cancel messages. Scope precision prefers polygon/line geometry; if absent/invalid, county SAME/UGC geocodes are mapped through the bundled counties, and a neighboring-state county counts only if its shape falls within the 50-mile buffer (the bundled file holds every county in those states; results are cached per county). An alert that names counties, none of them in Arkansas or the strip, is dropped; state fallback applies only to alerts without county codes. Valid geometry outside coverage is not promoted by a broader state label. Expiration uses the feed's `expires`; active/display consumers must enforce it independently as it advances.
+`SplitAlerts` omits expired alerts and cancel messages from active snapshots. It records references to superseded/cancelled CAP identifiers, normalizes alert geometry with `noc_coverage_scope` and precision metadata, and creates stable hazard rows for non-cancel messages.
+
+For coverage, the client prefers polygon/line geometry. If that geometry is missing or invalid, it maps county SAME/UGC codes through the bundled counties. A neighboring-state county counts only when its shape falls within the 50-mile buffer. The bundled file contains every county in those states, and results are cached by county.
+
+The client drops an alert that names counties when none are in Arkansas or the border strip. It uses state fallback only when an alert has no county codes. Valid geometry outside the coverage area is not included just because a broader state label covers it.
+
+Expiration comes from the feed's `expires` field. Active/display consumers must enforce it as time advances.
 
 ## Regional feeds
 
@@ -26,4 +32,4 @@ The method invalidates the five-minute WFCA cache after the regional sync and re
 
 The remaining helpers parse GeoJSON/USGS coordinates, CAP references/geocodes, numeric/time values, retry headers, and safe bounded provider responses. Date labels in notification bodies are rendered in `America/Chicago` with `CST`/`CDT`. Alert messages use settings from `IFacilityDirectoryStore` and `IOperationalIntegrationSettingsStore`; the administrator email is added to the NWS User-Agent only when present and not already included.
 
-See [regional hazard data flow](../../../../DATA_FLOWS.md), [scheduler policy](../../../../SCHEDULER.md), and [`RegionalHazardSyncCommands`](../../../NocIfc.Application/Features/Regional/RegionalHazardSyncCommands.md).
+See [regional hazard data flow](../../../../architecture/DATA_FLOWS.md), [scheduler policy](../../../../reference/SCHEDULER.md), and [`RegionalHazardSyncCommands`](../../../NocIfc.Application/Features/Regional/RegionalHazardSyncCommands.md).

@@ -4,7 +4,13 @@
 
 ## Purpose
 
-Generates the Resource Allocation readiness brief. It reads equipment, equipment types, techs, fiber sites, and the home base from [`IResourceStore`](../../Abstractions/Resources/IResourceStore.md), builds [`ResourceReadiness`](ResourceReadiness.md), and sends its facts to the configured LLM in one request (no map-reduce; the input is small). Facts are marked as untrusted data. The system prompt requires these Markdown sections: Readiness Summary (BLUF), Readiness Scores, Fiber Site Status, Equipment, Field Technicians, Recommended Actions, and an AI-generated-content footer. It tells the model to quote the precomputed scores exactly and use only the named resources. The prompt does not restate the scoring: the facts begin with the rules, generated from `ResourceRules`, and the prompt says there is no single overall score and that a quoted operator comment is the reason a site was set by hand. The Readiness Scores section lists deployable, site, equipment, tech, fiber-site, and permanent-install scores with counts, and Fiber Site Status also calls out permanent installs that are not working. Temperature 0.3 and a 300-second timeout; the request uses the provider maximum output (245,760 input/16,384 output fallback when limits are unavailable), bounded by remaining context. The saved Resource Readiness reasoning override (null inherits the shared mode) is applied to the call, and the provider adapter stitches output-limit continuations.
+The command reads equipment, equipment types, technicians, fiber sites, and the home base from [`IResourceStore`](../../Abstractions/Resources/IResourceStore.md). It builds [`ResourceReadiness`](ResourceReadiness.md) facts and sends them to the configured LLM in one request. The input is small, so the command does not use map/reduce. It marks the facts as untrusted data.
+
+The prompt requires these Markdown sections: Readiness Summary (BLUF), Readiness Scores, Fiber Site Status, Equipment, Field Technicians, Recommended Actions, and an AI-generated-content footer. It tells the model to quote precomputed scores exactly and use only the named resources.
+
+The facts include the scoring rules generated from `ResourceRules`; the prompt does not restate them. The prompt says there is no single overall score. It also says that a quoted operator comment explains why a site was set manually. Readiness Scores lists deployable, site, equipment, technician, fiber-site, and permanent-install scores with counts. Fiber Site Status also calls out permanent installs that are not working.
+
+The request uses temperature 0.3 and a 300-second timeout. It requests the provider's maximum output within the remaining context. If limits are unavailable, it uses 245,760 input and 16,384 output tokens. The saved Resource Readiness reasoning override applies; null inherits the shared mode. The provider adapter stitches output-limit continuations.
 
 ## Behavior
 

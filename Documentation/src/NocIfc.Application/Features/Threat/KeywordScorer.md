@@ -8,4 +8,10 @@ Deterministically scores article text against configured keyword weights. RSS in
 
 ## Algorithm
 
-Text and keyword are lowercased invariantly; each keyword contributes its weight once when it occurs as a whole word. A match may carry a plain `s`, `es`, `ed`, or `ing` suffix (`exploit` matches `exploited`), but must not touch another letter or digit on either side, so short keywords such as `ai` or `rce` do not match inside `said` or `source`. Empty keywords never match. Each compiled regex is cached in a process-wide `ConcurrentDictionary`. Matched normalized words are returned as reasons, and the sum is capped at 100. Updating a configured weight affects new assessments only; historical scores change only through the explicit Migrator rescore operation.
+The scorer lowercases text and keywords invariantly. Each keyword contributes its weight once when it appears as a whole word.
+
+A match may end with `s`, `es`, `ed`, or `ing`; for example, `exploit` matches `exploited`. The match cannot touch another letter or digit on either side. As a result, `ai` and `rce` do not match inside `said` or `source`. Empty keywords never match.
+
+The scorer caches each compiled regex in a process-wide `ConcurrentDictionary`. It returns matched normalized words as reasons and caps the total at 100.
+
+Changing a configured weight affects new assessments only. Historical scores change only through the explicit Migrator rescore operation.

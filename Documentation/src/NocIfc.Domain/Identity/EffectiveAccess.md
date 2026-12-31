@@ -17,4 +17,4 @@ The single authorization decision point. HTTP permission filters, the AIOps WebS
 | `IsAdministrator` | Holds `system.admin` (`SystemAdmin` constant). |
 | `None` | No permissions and no site types (users with no roles). |
 
-Full administrative access is expanded before construction (`PermissionCatalog.ExpandAdministrator`), so callers never special-case administrators. See [Permissions](../../../PERMISSIONS.md).
+Full administrative access is expanded before construction (`PermissionCatalog.ExpandAdministrator`), so callers never special-case administrators. See [Permissions](../../../administration/PERMISSIONS.md).

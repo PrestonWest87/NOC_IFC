@@ -32,4 +32,4 @@ The final `NotSupportedException` is a defensive guard. A missing handler is als
 ## Related code
 
 - [`SchedulerWorker`](SchedulerWorker.md) supplies a scoped service provider for each execution and enforces per-key single-flight behavior.
-- [Scheduler guide](../../SCHEDULER.md) records schedule defaults, time zones, startup policy, and non-disableable jobs.
+- [Scheduler guide](../../reference/SCHEDULER.md) records schedule defaults, time zones, startup policy, and non-disableable jobs.

@@ -28,4 +28,4 @@ Notification destinations, crime alert contacts, and the SAP status feed are cap
 
 ## Adding a route or service
 
-Keep controller actions thin: bind/validate HTTP inputs, apply page/action/admin attributes, call one application use case, and map a DTO result. New persistence or provider behavior belongs in a port plus infrastructure adapter; add the DI registration here and update the matching API/page reference. [API inventory](../../API.md), [permissions](../../PERMISSIONS.md), and [architecture](../../ARCHITECTURE.md) are the cross-feature references.
+Keep controller actions thin: bind/validate HTTP inputs, apply page/action/admin attributes, call one application use case, and map a DTO result. New persistence or provider behavior belongs in a port plus infrastructure adapter; add the DI registration here and update the matching API/page reference. [API inventory](../../reference/API.md), [permissions](../../administration/PERMISSIONS.md), and [architecture](../../architecture/ARCHITECTURE.md) are the cross-feature references.

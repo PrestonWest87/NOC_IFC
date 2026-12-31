@@ -2,6 +2,8 @@
 
 **Source:** [`src/NocIfc.Application/Abstractions/FiberIncidents/IFiberNetworkProvider.cs`](../../../../../src/NocIfc.Application/Abstractions/FiberIncidents/IFiberNetworkProvider.cs)
 
-Read-only network-source port for endpoint trace, viewport layer, and transient source status. Application creation accepts an unverified/unavailable trace as pending and rejects only source-confirmed invalid, disconnected, or ambiguous topology. The SQL Server adapter traces the shortest path between the endpoints, weighted by cable geometry length in the source SRID, and reports `fiber_route_multiple_paths` only when the best path that avoids any one of its cables is within 10% of that length.
+This read-only port provides endpoint traces, viewport layers, and transient source status. Incident creation accepts an unverified or unavailable trace as pending. It rejects only topology that the source confirms is invalid, disconnected, or ambiguous.
+
+The SQL Server adapter finds the shortest path between the endpoints. It weights cables by geometry length in the source SRID. It reports `fiber_route_multiple_paths` only when the best path that avoids any one cable is within 10% of the shortest-path length.
 
 The API registers [`FiberGatewayClient`](../../../NocIfc.Infrastructure/Integrations/FiberIncidents/FiberGatewayClient.md), which forwards to [`SqlServerFiberNetworkProvider`](../../../NocIfc.FiberGateway/SqlServer/SqlServerFiberNetworkProvider.md) in the fiber gateway.

@@ -8,18 +8,48 @@
 
 ## Endpoint policy
 
-`TryBuildChatUri` requires an absolute HTTP(S) URL with no user-info, query, or fragment and constructs the correct `/chat/completions` or Ollama `/api/chat` path. Before sending, DNS is resolved; unless `AllowPrivateEndpoints` is set, public-compatible providers may not target private/loopback addresses. The three explicit local providers may target private/loopback addresses but still reject reserved/unsafe ranges. This is a preflight DNS policy; the `HttpClient` transport is separately composed by the Worker/API host and does not pin the resolved address.
+`TryBuildChatUri` requires an absolute HTTP(S) URL. The URL cannot contain user-info, a query, or a fragment. The method builds the correct `/chat/completions` or Ollama `/api/chat` path.
+
+Before sending, the client resolves DNS. Unless `AllowPrivateEndpoints` is set, public-compatible providers cannot target private or loopback addresses. The three explicit local providers may target private or loopback addresses, but still reject reserved or unsafe ranges.
+
+This is a preflight DNS policy. The Worker/API host separately composes the `HttpClient` transport, which does not pin the resolved address.
 
 ## Request, response, and failure handling
 
-Before generation, model limits are resolved from Ollama `POST /api/show` or compatible `GET /v1/models` metadata and cached briefly per provider/endpoint/model. Actual inference requests acquire the shared SQLite-data-directory admission gate; API and Worker processes therefore run one inference request at a time with a one-second idle interval after each request. The gate stores no prompt content and its exclusive file handle is released automatically if a process exits. Only metadata for the exact configured model is used. Missing, unavailable, unsafe, or unrecognized metadata falls back to 245,760 input and 16,384 output tokens. Provider-published output maximums are honored without a fixed application ceiling; a published shared-context limit bounds both input and output, and every request is further clamped to the context remaining after its estimated prompt and safety reserve. Each call uses the shared application [`LlmPromptTokenEstimator`](../../../NocIfc.Application/Abstractions/Llm/LlmPromptTokenEstimator.md), backed by model-aware offline tokenization with an 8% margin and 25% legacy fallback; it clamps its task output ceiling, rejects input that exceeds the model limit, and reserves output plus a safety margin when input/output share a context window. Native Ollama receives a per-request `num_ctx` sized to the prompt, output, and margin.
+Before generation, the client reads model limits from Ollama `POST /api/show` or compatible `GET /v1/models` metadata. It caches the result briefly by provider, endpoint, and model.
 
-Requests otherwise require endpoint, model name, at least one message, positive `maxTokens`, and positive timeout. OpenAI-compatible protocols use `max_tokens`; native Ollama uses `options.num_predict` and `stream:false`. An optional API key is sent as Bearer authorization. The cumulative inference timeout counts provider-call time across output continuations but excludes time waiting for shared-gate admission; model-limit metadata discovery has its own short timeout. Responses are capped at 1 MiB and parsed according to the selected provider. Empty output is a failure. For vLLM requests, the effective shared or per-brief reasoning setting is sent as `chat_template_kwargs.enable_thinking` when explicitly true/false; null omits the field. A per-brief value overrides the shared mode. Global Brief mapping/reduction default Qwen3.8 reasoning off only when both settings inherit; explicit choices also apply to final synthesis. On an output-token-limit finish reason, the adapter makes up to eight bounded continuation requests and stitches non-repeated segments. It reports success only after a continuation completes normally; no-progress, timeout, context exhaustion, or the continuation cap returns failure with the partial text and limit reason. Regional Grid visibly labels unresolved partial text; other LLM callers reject it.
+Inference requests acquire the shared SQLite-data-directory admission gate. API and Worker processes therefore run one inference request at a time, with a one-second idle interval after each request. The gate stores no prompt content. Its exclusive file handle is released automatically if a process exits.
 
-Provider HTTP errors, DNS/connection errors, timeouts, empty output, malformed JSON/protocol responses, and unexpected failures become `LlmChatCompletionResult(false, ..., safeMessage)` instead of leaking exception detail. When present, `finish_reason` (`done_reason` for native Ollama) is retained on the result. A successful stitched response carries the final segment's finish reason; a response that remains truncated preserves the output-limit reason and partial text for caller-specific failure handling. Provider usage parsing carries prompt/completion/total counts, optional reasoning-token counts from compatible usage details, and cached-prompt counts; native Ollama prompt/evaluation counts are combined when available. Caller cancellation is distinguished from timeout and is not converted into a normal provider failure. Structured request logs record estimated and provider-reported prompt/completion/total/reasoning/cached token counts, queue wait, duration, and finish reason, without logging prompt, response, or reasoning text. The adapter obtains each inference lease from [`ILlmRequestAdmissionGate`](ILlmRequestAdmissionGate.md), implemented by [`SharedFileLlmRequestAdmissionGate`](SharedFileLlmRequestAdmissionGate.md). `TestAsync` uses a fixed `CONNECTION_OK` prompt with a 30-second timeout and limits echoed model output to 240 characters; its result also reports the effective model limits.
+The client uses metadata only for the exact configured model. Missing, unavailable, unsafe, or unrecognized metadata falls back to 245,760 input and 16,384 output tokens.
 
-The API and Worker expose `CachedLlmChatCompletionClient` as the chat port around this provider client; `GetModelTokenLimitsAsync` and `TestAsync` remain uncached. See [LLM Pipeline](../../../../LLM_PIPELINE.md) for cache lifetime, completeness, and key behavior.
+The client honors provider-published output maximums; there is no fixed application ceiling. A published shared-context limit bounds input and output. Each request is further limited to the context remaining after the estimated prompt and safety reserve.
+
+Each call uses the shared application [`LlmPromptTokenEstimator`](../../../NocIfc.Application/Abstractions/Llm/LlmPromptTokenEstimator.md). It uses model-aware offline tokenization with an 8% margin and a 25% legacy fallback. The adapter clamps the task's output ceiling, rejects input above the model limit, and reserves output plus a safety margin when input and output share a context window.
+
+Native Ollama receives a per-request `num_ctx` sized for the prompt, output, and margin.
+
+Requests require an endpoint, model name, at least one message, positive `maxTokens`, and a positive timeout. OpenAI-compatible protocols use `max_tokens`. Native Ollama uses `options.num_predict` and `stream:false`. The client sends an optional API key as Bearer authorization.
+
+The cumulative inference timeout counts provider-call time across output continuations. It does not count time waiting for the shared gate. Model-limit metadata discovery has a separate short timeout.
+
+Responses are capped at 1 MiB and parsed according to the selected provider. Empty output is a failure.
+
+For vLLM, the client sends the effective shared or per-brief reasoning setting as `chat_template_kwargs.enable_thinking` when the setting is explicitly true or false. A null setting omits the field. A per-brief setting overrides the shared mode. For Global Brief, Qwen3.8 mapping/reduction defaults reasoning off only when both settings inherit. Explicit choices also apply to final synthesis.
+
+When a response ends at the output-token limit, the adapter makes up to eight bounded continuation requests and joins non-repeated segments. It reports success only after a continuation completes normally. No progress, timeout, context exhaustion, or reaching the continuation cap returns failure with partial text and the limit reason. Regional Grid labels unresolved partial text. Other LLM callers reject it.
+
+Provider HTTP errors, DNS/connection errors, timeouts, empty output, malformed JSON/protocol responses, and unexpected failures become `LlmChatCompletionResult(false, ..., safeMessage)`. The result does not expose exception details.
+
+When available, the result retains `finish_reason`; native Ollama uses `done_reason`. A successful stitched response carries the final segment's finish reason. A response that remains truncated preserves the output-limit reason and partial text for caller-specific failure handling.
+
+Usage parsing returns prompt, completion, and total counts; optional reasoning-token counts from compatible usage details; and cached-prompt counts. For native Ollama, prompt/evaluation counts are combined when available.
+
+Caller cancellation is distinguished from timeout and is not converted into a normal provider failure. Structured request logs include estimated and provider-reported token counts, queue wait, duration, and finish reason. Logs do not include prompt, response, or reasoning text.
+
+The adapter obtains each inference lease from [`ILlmRequestAdmissionGate`](ILlmRequestAdmissionGate.md), implemented by [`SharedFileLlmRequestAdmissionGate`](SharedFileLlmRequestAdmissionGate.md). `TestAsync` uses a fixed `CONNECTION_OK` prompt and a 30-second timeout. It limits echoed model output to 240 characters and reports the effective model limits.
+
+The API and Worker expose `CachedLlmChatCompletionClient` as the chat port around this provider client; `GetModelTokenLimitsAsync` and `TestAsync` remain uncached. See [LLM Pipeline](../../../../architecture/LLM_PIPELINE.md) for cache lifetime, completeness, and key behavior.
 
 ## Callers
 
-The API host uses this for saved-configuration connection tests; the Worker uses it for scheduled brief/report generation. [`LlmConnectionTestCommands`](../../../NocIfc.Application/Features/Settings/LlmConnectionTestCommands.md) supplies validation and UI result mapping. [LLM operations](../../../../OPERATIONS_REFERENCE.md) documents supported providers and endpoint setup.
+The API host uses this for saved-configuration connection tests; the Worker uses it for scheduled brief/report generation. [`LlmConnectionTestCommands`](../../../NocIfc.Application/Features/Settings/LlmConnectionTestCommands.md) supplies validation and UI result mapping. [LLM operations](../../../../operations/OPERATIONS_REFERENCE.md) documents supported providers and endpoint setup.

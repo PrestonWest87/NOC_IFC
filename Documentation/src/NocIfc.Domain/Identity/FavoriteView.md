@@ -15,4 +15,4 @@ The record carries no validation. [`AuthenticationService.UpdateFavoritesAsync`]
 - `To` is at most 300 characters and equals `Path` or starts with `Path?`.
 - `Tab` is at most 100 characters.
 
-Any violation, or an inactive/missing user, raises `ArgumentException`, which [`POST /auth/update-favorites`](../../../API.md#post-authupdate-favorites) returns as 400 with the saved list unchanged. The frontend side is [`utils/favorites.ts`](../../../web/src/utils/favorites.md).
+Any violation, or an inactive/missing user, raises `ArgumentException`, which [`POST /auth/update-favorites`](../../../reference/API.md#post-authupdate-favorites) returns as 400 with the saved list unchanged. The frontend side is [`utils/favorites.ts`](../../../web/src/utils/favorites.md).

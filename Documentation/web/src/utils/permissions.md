@@ -4,7 +4,7 @@
 
 ## Overview
 
-Frontend visibility checks over the session user's `permissions` (effective permission IDs from `/auth/me` and the login response). The server is authoritative; these helpers only hide controls the API would refuse. See [Permissions](../../../PERMISSIONS.md).
+Frontend visibility checks over the session user's `permissions` (effective permission IDs from `/auth/me` and the login response). The server is authoritative; these helpers only hide controls the API would refuse. See [Permissions](../../../administration/PERMISSIONS.md).
 
 ## Constants
 

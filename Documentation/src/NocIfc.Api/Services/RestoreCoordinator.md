@@ -22,4 +22,4 @@ After drain, it calls `RestoreStagedBackup(..., maintenanceConfirmed:true)` with
 
 ## Concurrency and lifetime
 
-`running` is a process-local concurrent map keyed by restore ID. The durable marker/status files provide restart recovery and cross-process observation; the coordinator itself does not cancel restore after it starts. The Settings UI persists the restore ID and resumes polling this status after navigation or reload. See [restore operations](../../../MAINTENANCE.md#restore-and-disaster-recovery) for the operator flow.
+`running` is a process-local concurrent map keyed by restore ID. The durable marker/status files provide restart recovery and cross-process observation; the coordinator itself does not cancel restore after it starts. The Settings UI persists the restore ID and resumes polling this status after navigation or reload. See [restore operations](../../../operations/MAINTENANCE.md#restore-and-disaster-recovery) for the operator flow.

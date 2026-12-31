@@ -2,4 +2,13 @@
 
 **Source:** [`src/NocIfc.Application/Abstractions/Reporting/IIntrusiveMopStore.cs`](../../../../../src/NocIfc.Application/Abstractions/Reporting/IIntrusiveMopStore.cs)
 
-Port for the Intrusive MOPs. `AddAsync(mop)` saves one and returns it with its new id; `DeleteAsync(id)` returns false when it does not exist; `ListAsync(fromDate, limit)` returns MOPs dated on or after `fromDate` (all when null), newest date first. `AddAsync` throws `InvalidOperationException` when a MOP already has the same `SourceEmailId`. `GetFiberMaintenanceSourcesAsync(sinceUtc, limit)` returns `MopSuggestionSource` records (email id, status, subject, string composer fields, sent and scheduled times) for `fiber_maintenance_notice` emails created since `sinceUtc` that are sent, partial, processing, or scheduled, one per fan-out group, never BCC copies, with no MOP added from them, newest first. Implemented by [`SqliteIntrusiveMopStore`](../../../NocIfc.Infrastructure/Persistence/Sqlite/SqliteIntrusiveMopStore.md).
+This port manages Intrusive MOP records:
+
+- `AddAsync(mop)` saves a MOP and returns it with its new ID. It throws `InvalidOperationException` if another MOP has the same `SourceEmailId`.
+- `DeleteAsync(id)` returns `false` when the MOP does not exist.
+- `ListAsync(fromDate, limit)` returns MOPs dated on or after `fromDate`, newest first. A null date includes all records.
+- `GetFiberMaintenanceSourcesAsync(sinceUtc, limit)` returns `MopSuggestionSource` records for qualifying `fiber_maintenance_notice` messages created since `sinceUtc`.
+
+The suggestion records include email ID, status, subject, string composer fields, and sent/scheduled times. Results include sent, partial, processing, or scheduled messages; there is one result per fan-out group, not per BCC copy. Messages that already have a MOP are excluded. Results are newest first.
+
+[`SqliteIntrusiveMopStore`](../../../NocIfc.Infrastructure/Persistence/Sqlite/SqliteIntrusiveMopStore.md) implements this port.

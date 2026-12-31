@@ -30,13 +30,35 @@ Shared MapLibre and deck.gl map component for all operational map surfaces. It u
 | `roadless` | `boolean` | Optional; removes only the explicit Arkansas road layers for the Fiber Incident Console. Existing callers keep the road default. |
 | `onViewportChange` | `(bounds: [west, south, east, north]) => void` | Optional WGS 84 bbox emitted at mount and after `moveend` for viewport-scoped queries. |
 
-The style paints a dark background, contiguous-US states and boundaries, muted lavender dashed county lines once zoomed in, and Arkansas roads. The dashed county lines remain distinct from solid steel-blue secondary routes and gold primary highways, which appear at regional and closer zoom levels respectively. The shared component passes map layers to `MapLibreOverlay` with `interleaved: true` and no `beforeId`, so deck.gl markers and hazard polygons draw above the basemap inside MapLibre's own WebGL context rather than opening a second context per map. `reuseMaps` keeps one MapLibre instance and moves it between pages; a removed map otherwise stayed in memory and the basemap GeoJSON was re-parsed on every visit. The deck.gl overlay is created once per MapLibre instance and stays attached; each page sets its layers and handlers and clears them on unmount. (A new overlay on a reused map read a stale canvas size, because luma caches its canvas context on the WebGL context, and drew markers offset from the basemap.) luma attaches to MapLibre's context with `autoResize` off and can record the canvas size before MapLibre resizes it, so the overlay re-syncs the deck drawing buffer to the canvas on every MapLibre `resize` event (otherwise layers drew scaled into a corner after moving to a larger map). Inside a `<MapContainer weather>`, it reads `MapWeatherContext` and, while **Show radar** is on, draws NOAA MRMS base-reflectivity WMS tiles (`opengeo.ncep.noaa.gov`, ~1 km, updated about every 2 minutes) as a MapLibre layer inserted beneath the invisible `noc-radar-slot` style layer, so it stays under every deck.gl layer. Tiles load at the viewed zoom (requested up to zoom 8, over-zoomed beyond), refresh every minute with a cache-busting query, and keep the previous frame drawn beneath until the new frame's tiles have loaded. Dynamic hazard data is not baked into the map files. `setWorkerUrl` points MapLibre at Vite's emitted worker asset.
+The style paints a dark background, contiguous-US states and boundaries, muted lavender dashed county lines at closer zoom levels, and Arkansas roads. Dashed county lines remain distinct from solid steel-blue secondary routes and gold primary highways. The roads appear at regional and closer zoom levels, respectively.
+
+The shared component passes layers to `MapLibreOverlay` with `interleaved: true` and no `beforeId`. Deck.gl markers and hazard polygons then draw above the basemap inside MapLibre's WebGL context. This avoids creating a second context per map.
+
+`reuseMaps` keeps one MapLibre instance and moves it between pages. Without it, a removed map stayed in memory and the basemap GeoJSON was parsed again on each visit.
+
+The component creates one deck.gl overlay per MapLibre instance and keeps it attached. Each page sets its layers and handlers, then clears them on unmount.
+
+A new overlay on a reused map once read a stale canvas size and drew markers offset from the basemap. luma caches its canvas context on the WebGL context. It can record the canvas size before MapLibre resizes it. To prevent this, luma attaches to MapLibre's context with `autoResize` off, and the overlay resynchronizes the deck drawing buffer on every MapLibre `resize` event. Without that sync, layers draw scaled into a corner after the map grows.
+
+Inside `<MapContainer weather>`, the component reads `MapWeatherContext`. When **Show radar** is on, it draws NOAA MRMS base-reflectivity WMS tiles from `opengeo.ncep.noaa.gov`. Tiles are about 1 km and update about every two minutes. A MapLibre layer sits beneath the invisible `noc-radar-slot` style layer, below every deck.gl layer.
+
+Tiles load at the viewed zoom. Requests go up to zoom 8 and over-zoom beyond that. The map refreshes them every minute with a cache-busting query. It keeps the previous frame visible until the new frame's tiles load.
+
+Dynamic hazard data is not stored in the map files. `setWorkerUrl` points MapLibre to Vite's emitted worker asset.
 
 The component observes its map element and calls MapLibre's `resize()` when its dimensions change, keeping the basemap and deck.gl canvas aligned across responsive layouts and window-fill expansion.
 
-Fiber Incident Console passes `roadless`, renders its API-provided fiber network and saved incident span snapshots as independent Deck.gl layers, and uses `onViewportChange` to request the view widened by a quarter on each side, keeping that area while the view stays inside it so zooming in and small pans do not refetch. Scrolling over any of these maps, including the endpoint picker inside the incident wizard, zooms the map rather than scrolling the surrounding dialog. Its page-local light/dark toggle changes the background paint only, so red/yellow/green repair colors remain stable. Other map pages omit these props and retain the shared roadway view.
+Fiber Incident Console passes `roadless` and renders the API-provided fiber network and saved incident span snapshots as separate deck.gl layers.
 
-Every shared map polls `/maps/high-alert-weather-warnings` every 30 seconds and draws current Tornado and Severe Thunderstorm Warning and Watch polygons above radar (watches beneath warnings) and below page-specific symbols, as the enclosing `MapContainer`'s **Show warnings** / **Show watches** toggles allow; with both off it does not poll. Maps without the weather toggles draw warnings only. `sharedAlerts={false}` turns the overlay off for a map that draws its own NWS layers (the Regional Grid). All maps share one query (`map-high-alert-weather-warnings`), so several maps on screen make one request per interval. The layer is not pickable, uses each feature's `fill_color`/`line_color` (defaults: translucent red fill, white outline), and is independent of page layer switches. The server compiler reconstructs polygons from county geocodes when NWS CAP geometry is absent.
+It uses `onViewportChange` to request a view widened by one quarter on each side. The map keeps that area while the view stays inside it, so zooming in or making small pans does not trigger a new request.
+
+Scrolling over any of these maps, including the endpoint picker in the incident wizard, zooms the map instead of scrolling the surrounding dialog. The page-local light/dark toggle changes only the background paint; red/yellow/green repair colors stay the same. Other map pages omit these props and keep the shared road overlay.
+
+Every shared map polls `/maps/high-alert-weather-warnings` every 30 seconds. It draws current Tornado and Severe Thunderstorm Warning/Watch polygons above radar and below page-specific symbols. Watches draw beneath warnings.
+
+The enclosing `MapContainer`'s **Show warnings** and **Show watches** toggles control these layers. If both are off, the map does not poll. Maps without weather toggles draw warnings only. `sharedAlerts={false}` disables the overlay for maps, such as Regional Grid, that draw their own NWS layers.
+
+All maps share the `map-high-alert-weather-warnings` query. Multiple maps on screen therefore make one request per interval. The layer is not pickable and uses each feature's `fill_color`/`line_color` (default: translucent red fill and white outline). It is independent of page layer switches. If NWS CAP geometry is absent, the server compiler reconstructs polygons from county geocodes.
 
 ## Dependencies
 

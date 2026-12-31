@@ -8,6 +8,13 @@ Defines the persisted `BrandingSettings` contract and defaults for dark-/light-b
 
 ## Save validation
 
-`SaveAsync` normalizes before calling [`IApplicationBrandingStore`](../../Abstractions/Settings/IApplicationBrandingStore.md). Organization and application names are required (120/60 characters); department/module labels are catalog-keyed and required (80 characters each). Only cataloged icon IDs and six-digit hex colors are accepted. Optional PDF classification/footer are capped at 64/500 characters. Each logo/favicon must use PNG/JPEG/WebP/SVG and decode to at most 512 KiB; raster signatures are checked and SVG is parsed with DTD/entity resolution disabled and an allowlist that rejects scripts, event handlers, foreign content, and external resource references. Required text rejects control characters; optional footer text permits line breaks and tabs.
+`SaveAsync` normalizes values before calling [`IApplicationBrandingStore`](../../Abstractions/Settings/IApplicationBrandingStore.md). It applies these rules:
+
+- Organization and application names are required and limited to 120 and 60 characters.
+- Department and module labels are required, use catalog keys, and are limited to 80 characters each.
+- Icon IDs must be in the catalog. Colors must use six-digit hex values.
+- Optional PDF classification and footer text are limited to 64 and 500 characters.
+- Each logo or favicon must use PNG, JPEG, WebP, or SVG and decode to no more than 512 KiB. The command checks raster signatures. It parses SVG with DTD/entity resolution disabled and rejects scripts, event handlers, foreign content, and external resource references.
+- Required text cannot contain control characters. Optional footer text may contain line breaks and tabs.
 
 The command has no authorization or HTTP behavior; [`BrandingController`](../../../NocIfc.Api/Controllers/BrandingController.md) enforces the page, tab, and action grants.

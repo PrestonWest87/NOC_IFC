@@ -4,7 +4,15 @@
 
 ## Transactional provider reconciliation
 
-`ReconcileAsync` stores the Microsoft 365 feed-attempt state and reconciles provider incidents within one transaction. Incidents with `ExternalId` match by provider/external ID; other providers use provider/title/update timestamp. AWS RSS item IDs and Microsoft 365 incident IDs use the external-ID path. New rows are inserted with `INSERT OR IGNORE`. Existing Microsoft 365 rows and AWS rows with an external ID refresh service/title/description/link/status/resolution/timestamp only when the incoming timestamp is at least as recent as the stored one. For other existing non-Microsoft rows without an external ID, the maintenance flag/window are rewritten from the incoming item and the row moves from active to resolved when the source reports resolution; other metadata is not rewritten on that path. New rows store `is_maintenance`, `window_start`, and `window_end`.
+`ReconcileAsync` stores Microsoft 365 feed-attempt state and reconciles provider incidents in one transaction.
+
+Incidents with `ExternalId` match by provider/external ID. Other providers match by provider/title/update timestamp. AWS RSS item IDs and Microsoft 365 incident IDs use the external-ID path. New rows are inserted with `INSERT OR IGNORE`.
+
+Existing Microsoft 365 rows and AWS rows with an external ID update service, title, description, link, status, resolution, and timestamp only when the incoming timestamp is at least as recent as the stored timestamp.
+
+For other existing non-Microsoft rows without an external ID, the store updates the maintenance flag/window from the incoming item. It marks an active row resolved when the source reports resolution. It does not update other metadata on this path.
+
+New rows store `is_maintenance`, `window_start`, and `window_end`.
 
 Every reconciliation, including a poll with no usable feed entries, applies the shared U.S.-location rule to all stored providers and removes rows without explicit U.S. location evidence. It then removes exact duplicate unkeyed rows: provider, title, description, link, resolution/status, and maintenance-window fields must match, while `updated_at` and the derived service label may differ. The newest timestamp/ID is retained. An unkeyed row matching a keyed row on those source/status fields is removed, but rows with distinct non-empty source IDs are never merged. The returned counts distinguish out-of-scope removals from duplicate removals. Because this runs inside the `cloud_outages` job, cleanup occurs on every normal cloud poll (default interval: eight minutes).
 

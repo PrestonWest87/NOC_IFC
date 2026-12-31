@@ -12,4 +12,4 @@ Implements `ISchedulerSettingsStore`. `GetAsync` reads `scheduler_revision`/`sch
 
 `MarkAppliedAsync(revision)` monotonically advances `scheduler_applied_revision` using `MAX`, but only while the stored revision is at least the supplied one. The worker polls every 30 seconds, applies the new snapshot, then marks it applied. This separates requested schedule revision from runtime adoption and supports diagnostics without claiming a stale revision is active.
 
-See [`SchedulerSettingsCommands`](../../../NocIfc.Application/Features/Settings/SchedulerSettingsCommands.md), [`SchedulerWorker`](../../../NocIfc.Worker/SchedulerWorker.md), and [scheduler operations](../../../../SCHEDULER.md).
+See [`SchedulerSettingsCommands`](../../../NocIfc.Application/Features/Settings/SchedulerSettingsCommands.md), [`SchedulerWorker`](../../../NocIfc.Worker/SchedulerWorker.md), and [scheduler operations](../../../../reference/SCHEDULER.md).

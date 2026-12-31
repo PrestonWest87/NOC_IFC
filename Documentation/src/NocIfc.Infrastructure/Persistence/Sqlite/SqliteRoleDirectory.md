@@ -6,4 +6,12 @@
 
 One adapter implements `IRoleDirectory` and `IRoleWriter` over `roles`, `role_permissions`, and `role_site_types`. `GetAllAsync` returns roles in ID order with their permission IDs and site types. `CreateAsync` inserts only if no role has the same name case-insensitively. `UpdateAsync` replaces a role's grants by exact name.
 
-Both writes run in one transaction with an `account_audit_events` row (`role_created`/`role_updated`, actor, role, permissions added and removed, site types). `UpdateAsync` also checks that an active `system.admin` holder remains (`SqliteRoleAssignments.EnsureAdministratorRemainsAsync`) and otherwise throws `LastAdministratorException` before committing. `DeleteAsync` counts `user_roles` assignments and pending (unused, unrevoked, unexpired) `registration_invites` naming the role and returns `InUse` with both counts if either is non-zero; otherwise it deletes the role's permissions, site types, and row, re-checks the last-administrator floor, and audits `role_deleted` with the removed permissions, all in one transaction. Permission validation and delegation live in [`RoleCommands`](../../../NocIfc.Application/Features/Identity/RoleCommands.md).
+`CreateAsync` and `UpdateAsync` run in one transaction. Each writes an `account_audit_events` row with event type `role_created` or `role_updated`, actor, role, permissions added/removed, and site types.
+
+`UpdateAsync` checks that an active `system.admin` holder remains by calling `SqliteRoleAssignments.EnsureAdministratorRemainsAsync`. If not, it throws `LastAdministratorException` before commit.
+
+`DeleteAsync` counts assignments in `user_roles` and pending invitations in `registration_invites`. A pending invitation is unused, unrevoked, and unexpired. If either count is non-zero, the method returns `InUse` with both counts.
+
+Otherwise, `DeleteAsync` removes the role's permissions, site types, and row. It re-checks the last-administrator floor and writes a `role_deleted` audit event with the removed permissions. These operations run in one transaction.
+
+[`RoleCommands`](../../../NocIfc.Application/Features/Identity/RoleCommands.md) handles permission validation and delegation.

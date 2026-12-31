@@ -17,4 +17,4 @@ This file defines the explicit JSON-boundary models for login/theme/profile/pass
 | `PasswordResetCompletionRequest` | `token`, `new_password` | Public one-time reset capability completion. |
 | `RecoveryEmailRequest` | `email` | Authenticated pending recovery-address request. |
 
-`JsonPropertyName` locks the snake_case wire names independently of global serializer settings. These DTOs do not enforce minimum password/email rules; `AuthenticationService`/recovery commands do. See [authentication API](../../../API.md).
+`JsonPropertyName` locks the snake_case wire names independently of global serializer settings. These DTOs do not enforce minimum password/email rules; `AuthenticationService`/recovery commands do. See [authentication API](../../../reference/API.md).
