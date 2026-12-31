@@ -86,6 +86,27 @@ public sealed class SessionAuthenticationMiddlewareTests
         Assert.Null(resolver.LastToken);
     }
 
+    [Theory]
+    [InlineData("/api/v1/auth/microsoft/status")]
+    [InlineData("/api/v1/auth/microsoft/start")]
+    [InlineData("/api/v1/auth/microsoft/exchange")]
+    [InlineData("/api/v1/auth/microsoft/link")]
+    [InlineData("/api/v1/auth/microsoft/callback")]
+    public async Task PublicMicrosoftSsoRoutesBypassSessionResolution(string path)
+    {
+        var context = CreateContext(path);
+        var resolver = new StubSessionResolver(null);
+        var nextCalled = false;
+        var middleware = new SessionAuthenticationMiddleware(
+            _ => { nextCalled = true; return Task.CompletedTask; },
+            NullLogger<SessionAuthenticationMiddleware>.Instance);
+
+        await middleware.InvokeAsync(context, resolver);
+
+        Assert.True(nextCalled);
+        Assert.Null(resolver.LastToken);
+    }
+
     [Fact]
     public async Task PublicBrandingReadBypassesSessionResolution()
     {

@@ -649,11 +649,11 @@ public sealed class SqliteBackupManager(
         var invalidateTimer = Stopwatch.StartNew();
         var invalidated = InvalidateRestoredCredentials(package.DatabasePath);
         logger.LogInformation(
-            "Prepared restore credentials invalidated operation_id={OperationId} stage_id={StageId} elapsed_ms={ElapsedMs} legacy_sessions={LegacySessions} sessions={Sessions} registration_invites={RegistrationInvites} password_reset_tokens={PasswordResetTokens} recovery_email_tokens={RecoveryEmailTokens}",
+            "Prepared restore credentials invalidated operation_id={OperationId} stage_id={StageId} elapsed_ms={ElapsedMs} legacy_sessions={LegacySessions} sessions={Sessions} registration_invites={RegistrationInvites} password_reset_tokens={PasswordResetTokens} recovery_email_tokens={RecoveryEmailTokens} microsoft_sso_flows={MicrosoftSsoFlows}",
             operationId, stageId, invalidateTimer.ElapsedMilliseconds,
             invalidated.GetValueOrDefault("legacy_sessions"), invalidated.GetValueOrDefault("sessions"),
             invalidated.GetValueOrDefault("registration_invites"), invalidated.GetValueOrDefault("password_reset_tokens"),
-            invalidated.GetValueOrDefault("recovery_email_tokens"));
+            invalidated.GetValueOrDefault("recovery_email_tokens"), invalidated.GetValueOrDefault("microsoft_sso_flows"));
         UpdatePreparationStatus(stagedPath, stageCreatedAt, "preparing", "Finalizing the prepared database.", 95);
         File.Move(package.DatabasePath, PreparedDatabasePath(stagedPath), true);
         var prepared = new PreparedStage(
@@ -1412,6 +1412,8 @@ public sealed class SqliteBackupManager(
             "UPDATE password_reset_tokens SET used_at = $now WHERE used_at IS NULL", ("$now", now));
         counts["recovery_email_tokens"] = ExecuteCount(connection, transaction,
             "UPDATE email_change_requests SET status = 'invalidated', verification_token_hash = NULL, verification_expires_at = NULL WHERE status = 'pending_verification' AND verification_token_hash IS NOT NULL");
+        counts["microsoft_sso_flows"] = ExecuteCount(connection, transaction,
+            "UPDATE microsoft_sso_flows SET consumed_at = $now WHERE consumed_at IS NULL", ("$now", now));
         transaction.Commit();
         return counts;
     }

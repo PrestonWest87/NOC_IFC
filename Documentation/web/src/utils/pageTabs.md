@@ -19,5 +19,5 @@ Tab and settings-section definitions for every tabbed page, kept outside the laz
 | `KEYWORD_ANALYSIS_TABS` | Keyword Analysis | No tab grants |
 | `RESOURCES_TABS` | Resource Allocation | No tab grants |
 | `OPERATIONAL_EMAIL_TABS` | Operational Email | Template defaults and Signatures need `email.templates.manage` (`when`) |
-| `ADMIN_SECTIONS` | Administration | `tab.admin.*` permissions; Resource Allocation opens with `resources.settings.manage`; Audit Log has a dedicated tab |
+| `ADMIN_SECTIONS` | Administration | `tab.admin.*` permissions; Resource Allocation opens with `resources.settings.manage`; Auth and Audit Log have dedicated tabs |
 | `ACCOUNT_SECTIONS` | Account settings | Recovery email hidden for display accounts (`when`) |

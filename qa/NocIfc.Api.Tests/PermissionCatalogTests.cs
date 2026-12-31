@@ -19,6 +19,8 @@ public sealed class PermissionCatalogTests
         Assert.Equal("Action: Manage Users", PermissionCatalog.LabelFor("identity.users.manage"));
         Assert.Equal("/admin", PermissionCatalog.RouteForPage("page.admin"));
         Assert.True(PermissionCatalog.ContainsTabForPage("page.admin", "tab.admin.audit-log"));
+        Assert.True(PermissionCatalog.IsElevated("settings.auth.manage"));
+        Assert.True(PermissionCatalog.IsElevated("tab.admin.auth"));
         Assert.False(PermissionCatalog.ContainsTabForPage("page.dashboards", "tab.admin.audit-log"));
     }
 
@@ -29,7 +31,8 @@ public sealed class PermissionCatalogTests
         [
             "system.admin", "email.operational.send", "email.operational.schedule", "email.templates.manage",
             "settings.facilities.manage", "settings.email-contacts.manage", "settings.network-orders.manage",
-            "settings.assets.manage", "settings.rss.manage", "resources.settings.manage", "settings.ai-smtp.manage", "backup.manage",
+            "settings.assets.manage", "settings.rss.manage", "resources.settings.manage", "settings.ai-smtp.manage",
+            "settings.auth.manage", "backup.manage",
             "danger-zone.execute", "admin.legacy-api",
         ];
         Assert.All(expected, id => Assert.True(PermissionCatalog.ContainsId(id), id));
@@ -63,7 +66,8 @@ public sealed class PermissionCatalogTests
             .Where(label => label is not ("Action: Send Operational Email" or "Action: Schedule Operational Email" or "Action: Delete Roles"
                 or "Action: Manage Report Library" or "Action: View All Shift Log Roles" or "Tab: Dashboards -> Infrastructure" or "Action: Manage Infrastructure Data"))
             // Added after the conversion, granted by GrantRbacFollowUpPermissions instead of the frozen map.
-            .Where(label => !label.StartsWith("Tab: Resource Allocation -> ", StringComparison.Ordinal));
+            .Where(label => !label.StartsWith("Tab: Resource Allocation -> ", StringComparison.Ordinal))
+            .Where(label => label != "Tab: Settings -> Auth");
         Assert.All(legacyLabels, label => Assert.Contains(label, mapped));
         Assert.Contains("Resource Management", mapped);
         Assert.Empty(RbacLegacyPermissionMap.RetiredLegacyKeys.Intersect(mapped));

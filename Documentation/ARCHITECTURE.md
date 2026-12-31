@@ -46,7 +46,7 @@ All C# hosts use `SqliteConnectionFactory` with the same `DATABASE_URL`. Full da
 
 ## API and authorization
 
-The API uses MVC controllers grouped by feature and `[ApiController]` validation adapted to the legacy 422 response shape. `SessionAuthenticationMiddleware` resolves database-backed session tokens before protected `/api/v1` routes. Controller filters enforce page, tab, action, and site-type permissions; the shared catalog is `contracts/permission_catalog.json`.
+The API uses MVC controllers grouped by feature and `[ApiController]` validation adapted to the legacy 422 response shape. `SessionAuthenticationMiddleware` resolves database-backed session tokens before protected `/api/v1` routes. Optional single-tenant Microsoft Entra sign-in uses the ASP.NET OpenID Connect authorization-code flow; a short-lived hashed handoff plus a per-browser HttpOnly cookie is exchanged for the same database-backed session, and first-time links require the existing local password. Entra configuration is read at API startup from the Auth settings row or environment fallbacks; database-managed values require an API restart after edits. Controller filters enforce page, tab, action, and site-type permissions; the shared catalog is `contracts/permission_catalog.json`.
 
 The authenticated WebSocket is `/ws`. It checks AIOps Active Board permission at connection time and revalidates the session and grants while connected. The browser currently passes its session token in the query string for the WebSocket handshake; operators must account for URL logging in the surrounding proxy configuration.
 

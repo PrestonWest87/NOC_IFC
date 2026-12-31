@@ -70,6 +70,7 @@ The Administration page appears in navigation only with at least one `tab.admin.
 | Administration | `tab.admin.assets` | Tab: Settings -> Internal Assets | `assets` |
 | Administration | `tab.admin.rss` | Tab: Settings -> RSS Sources | `rss` |
 | Administration | `tab.admin.ai-smtp` | Tab: Settings -> AI & SMTP | `ai-smtp` |
+| Administration | `tab.admin.auth` | Tab: Settings -> Auth | `auth` |
 | Administration | `tab.admin.application` | Tab: Settings -> Application Settings | `application` |
 | Administration | `tab.admin.users` | Tab: Settings -> Users & Roles | `users` |
 | Administration | `tab.admin.audit-log` | Tab: Settings -> Audit Log | `audit-log` |
@@ -124,6 +125,7 @@ Operational Email's Template defaults and Signatures tabs and the Administration
 | `resources.settings.manage` | Admin: Manage Resource Allocation Settings | Administration | Change the resource home base and equipment categories. |
 | `settings.rss.manage` | Admin: Manage RSS Sources & Keywords | Administration | Bulk edit, import, and delete RSS feeds and keyword weights. |
 | `settings.ai-smtp.manage` | Admin: Manage AI, SMTP & LLM Settings | Administration | Change AI provider, SMTP, and LLM connection settings. |
+| `settings.auth.manage` | Admin: Manage Authentication Settings | Administration | Change Microsoft Entra sign-in configuration; elevated and not granted by default. |
 | `backup.manage` | Admin: Backup & Restore | Administration | Create, download, delete, stage, and restore backups. |
 | `danger-zone.execute` | Admin: Danger Zone Operations | Administration | Delete records, clear tables, and run database maintenance. |
 | `admin.legacy-api` | Admin: Legacy Administrator API | Administration | Use the retained /api/v1/admin/* compatibility routes. |
@@ -133,7 +135,7 @@ Operational Email's Template defaults and Signatures tabs and the Administration
 
 ### Administration areas
 
-The eleven `Admin:` abilities replace the former administrator-only routes, one per functional area, so each area can be delegated without full administrative access: email template defaults and signatures, facility locations, email contacts, network orders and circuits, internal assets, RSS sources and keywords, resource allocation settings (home base and equipment categories), AI/SMTP and LLM settings, backup and restore, danger zone, and the legacy `/api/v1/admin/*` API. They are granted to no role by default; administrators hold them through `system.admin`.
+The twelve `Admin:` abilities replace the former administrator-only routes, one per functional area, so each area can be delegated without full administrative access: email template defaults and signatures, facility locations, email contacts, network orders and circuits, internal assets, RSS sources and keywords, resource allocation settings (home base and equipment categories), AI/SMTP and LLM settings, Microsoft Entra authentication, backup and restore, danger zone, and the legacy `/api/v1/admin/*` API. They are granted to no role by default; administrators hold them through `system.admin`. `settings.auth.manage` is elevated, so only a full administrator can grant it.
 
 Operations that stay `system.admin`-only: granting `system.admin` or any other elevated permission (see below), editing a role that holds `system.admin`, assigning or managing accounts that hold an elevated role, deleting a role that holds `system.admin`, and administrator-assisted resets of individual accounts.
 
@@ -182,7 +184,7 @@ Role writes validate newly added permission IDs against the catalog. IDs a role 
 
 | Boundary | Enforcement |
 |---|---|
-| HTTP authentication | Middleware authenticates protected `/api/v1/*` requests from a Bearer token; sessions expire 24 hours after sign-in. Public auth/recovery, health/readiness, and restore-status routes are explicit exceptions. |
+| HTTP authentication | Middleware authenticates protected `/api/v1/*` requests from a Bearer token; sessions expire 24 hours after sign-in. Public auth/recovery and Microsoft SSO flow routes, health/readiness, and restore-status routes are explicit exceptions. |
 | HTTP authorization | `[RequirePage]`, `[RequireAction]`, `[RequireAnyPage]`, `[RequireAnyAction]`, and `[RequireAny]` (any of a mix of pages, tabs, and abilities) check permission IDs through `EffectiveAccess`. A 401 means no valid session; a 403 keeps the session and names the missing permission `id` and `label`. Each denial is logged at Warning (user, permission, route) and never written to the audit log. |
 | Operational Email | Every route needs `page.operational-email`. `POST /send` needs `email.operational.send`; `POST /schedule` and `DELETE /scheduled/{id}` need `email.operational.schedule`; template-default and signature management need `email.templates.manage`. |
 | Resource Allocation | Sites, equipment, and techs (shared by the board and both record tabs) need `page.resources` with `tab.resources.board`, `tab.resources.equipment`, or `tab.resources.personnel`; equipment categories need the board or equipment tab; the home base read opens with any tab. Each of these reads also accepts `resources.settings.manage` alone, for Administration -> Resource Allocation. The readiness brief needs `page.resources` and `tab.resources.brief`; generating it also needs `reports.generate`. Record edits need `page.resources` and `resources.manage`; assignments need `page.resources` and `resources.allocate` or `resources.manage`; home base and equipment category changes need `resources.settings.manage`. |

@@ -40,6 +40,19 @@ function SignIn({ username, setUsername }: { username: string; setUsername: (val
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [microsoftEnabled, setMicrosoftEnabled] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    api.get<{ enabled: boolean }>("/auth/microsoft/status")
+      .then(({ data }) => {
+        if (active) setMicrosoftEnabled(data.enabled === true);
+      })
+      .catch(() => {
+        if (active) setMicrosoftEnabled(false);
+      });
+    return () => { active = false; };
+  }, []);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -73,6 +86,25 @@ function SignIn({ username, setUsername }: { username: string; setUsername: (val
           {loading ? "Signing in..." : "Sign in"}
         </Button>
       </form>
+
+      {microsoftEnabled && (
+        <>
+          <div className="my-5 flex items-center gap-3 text-[10px] font-semibold uppercase tracking-wider text-fg-muted">
+            <span className="h-px flex-1 bg-line" />
+            <span>or</span>
+            <span className="h-px flex-1 bg-line" />
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            icon={LogIn}
+            className="h-11 w-full"
+            onClick={() => window.location.assign("/api/v1/auth/microsoft/start")}
+          >
+            Continue with Microsoft
+          </Button>
+        </>
+      )}
     </>
   );
 }

@@ -148,6 +148,7 @@ export const ADMIN_SECTIONS = source({
     { id: "assets", label: "Internal assets", icon: Server, group: "Operations" },
     { id: "rss", label: "RSS sources", icon: Rss, group: "Operations" },
     { id: "ai-smtp", label: "AI & integrations", icon: Bot, group: "Platform & access" },
+    { id: "auth", label: "Auth", icon: KeyRound, group: "Platform & access" },
     { id: "application", label: "Application settings", icon: SlidersHorizontal, group: "Platform & access" },
     // Same grant as Application settings: its API routes are under /application-settings/fiber-network-database.
     { id: "arcgis", label: "ArcGIS integration", icon: Waypoints, group: "Platform & access", grant: "application" },

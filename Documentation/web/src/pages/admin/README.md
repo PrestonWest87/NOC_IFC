@@ -41,6 +41,14 @@ AI and SMTP configuration from `GET /settings/config` (refreshed every minute; t
 - **SMTP relay:** server, port, username, password (blank keeps the saved one), sender, fallback recipient, **Enable SMTP**, and a test email to the saved settings (`POST /admin/config/test-email`).
 - **Save configuration** posts `POST /admin/config`, omitting a blank API key or SMTP password.
 
+## `AuthSection.tsx`
+
+The **Auth** section reads `GET /settings/auth/microsoft` and is limited to `tab.admin.auth`; saving requires `settings.auth.manage`.
+
+- Edit the enabled state, tenant GUID, application/client GUID, client secret, and exact registered callback URI. A blank secret keeps the currently selected secret; the secret is never returned in API responses. The server validates the tenant/client GUIDs and callback scheme/path.
+- Database-managed settings override `MICROSOFT_ENTRA_*` environment values. **Use environment settings** removes that override. Either change requires an API restart; the UI shows the pending-restart state.
+- The live SQLite database does not field-encrypt the saved client secret. Restrict the data volume and use encrypted IFC backups.
+
 ## `ApplicationSection.tsx` and `NotificationSettingsPanel.tsx`
 
 Each panel checks its own action grant; without any of them the section is view-only.

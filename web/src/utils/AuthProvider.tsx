@@ -12,16 +12,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   });
   const [token, setToken] = useState(sessionStorage.getItem("noc_token") ?? "");
 
+  /** Store a server-issued session, whether it came from password login or Microsoft SSO. */
+  const acceptSession = useCallback((sessionUser: User, sessionToken: string) => {
+    clearShadow();
+    sessionStorage.setItem("noc_token", sessionToken);
+    sessionStorage.setItem("noc_user", JSON.stringify(sessionUser));
+    setUser(sessionUser);
+    setToken(sessionToken);
+  }, []);
+
   /** Exchange credentials for a server session and cache the public user/token for this tab. */
   const login = useCallback(async (username: string, password: string) => {
     clearShadow();
     const { data } = await api.post("/auth/login", { username, password });
-    sessionStorage.setItem("noc_token", data.token);
-    sessionStorage.setItem("noc_user", JSON.stringify(data.user));
-    setUser(data.user);
-    setToken(data.token);
+    acceptSession(data.user, data.token);
     return data.user;
-  }, []);
+  }, [acceptSession]);
 
   /** Refresh grants/profile; only an explicit 401 clears the local session. */
   const refreshUser = useCallback(async () => {
@@ -75,7 +81,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, token, login, logout, refreshUser }}>
+    <AuthContext.Provider value={{ user, token, acceptSession, login, logout, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );

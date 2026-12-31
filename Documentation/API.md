@@ -10,7 +10,7 @@ The active C# OpenAPI schema is generated from the currently registered MVC cont
 
 ## Authentication
 
-The API installs `authentication_middleware` for `/api/v1/*`. Login, invitation validation/registration, password-reset request/completion, and recovery-email verification are public. Protected routes require `Authorization: Bearer <session-token>`; query-string tokens are rejected. Sessions expire 24 hours after sign-in. Route dependencies enforce page, tab, action, role, and site-type permissions.
+The API installs session authentication for `/api/v1/*`. Login, invitation validation/registration, password-reset request/completion, recovery-email verification, and the Microsoft SSO endpoints are public. Protected routes require `Authorization: Bearer <session-token>`; query-string tokens are rejected. Sessions expire 24 hours after sign-in. Route dependencies enforce page, tab, action, role, and site-type permissions.
 
 401 responses mean the session is missing, invalid, revoked, or belongs to an inactive account; 403 responses preserve the session and return a structured permission error, for example `detail.code = "permission_denied"` with the missing `permission`. Site-scope denials use `detail.code = "site_scope_denied"`. Request binding/validation failures return HTTP 422 with a FastAPI-style `detail` error list.
 
@@ -32,6 +32,20 @@ Response (200):
 ```
 
 When failed-login alerts are enabled in Settings > Application Settings, validly configured failed credentials are counted across users. Reaching the configured threshold in its 1–60 minute window claims one alert and queues a background email. Login failures return the generic `401` body `{detail:{code:"invalid_credentials",message:"Invalid credentials"}}`. More than 10 login requests per minute from one client IP return `429` with `{detail:{code:"rate_limited",message}}`.
+
+### Microsoft Entra sign-in
+
+Microsoft SSO is optional. Configure it under **Settings > Administration > Auth**, or provide `MICROSOFT_ENTRA_TENANT_ID`, `MICROSOFT_ENTRA_CLIENT_ID`, `MICROSOFT_ENTRA_CLIENT_SECRET`, and `MICROSOFT_ENTRA_REDIRECT_URI` together as environment fallbacks. Saved Auth settings override environment values until reset. The redirect URI must exactly match the single-tenant app registration and end in `/api/v1/auth/microsoft/callback`; production uses HTTPS. The API reads settings at startup, so changes require an API restart. If no complete configuration is enabled, local sign-in stays available and the Microsoft button is hidden. The client secret is never returned by the settings API; database-managed secrets are stored with the IFC SQLite settings and are not field-encrypted.
+
+- `GET /settings/auth/microsoft` — requires `page.admin` and `tab.admin.auth`; returns safe configuration fields, source, and a configured-secret flag.
+- `POST /admin/auth/microsoft` — requires `page.admin`, `tab.admin.auth`, and `settings.auth.manage`; saves validated settings, accepts a blank secret to keep the current value, supports explicit secret clearing, or removes the database override to return to environment settings. The response sets `restart_required` when the saved values differ from the API's startup configuration.
+
+- `GET /auth/microsoft/status` — public `{enabled}` capability check for the sign-in page.
+- `GET /auth/microsoft/start` — starts the Entra authorization-code flow with state, nonce, and PKCE; redirects to Microsoft.
+- `POST /auth/microsoft/exchange` — public body `{code}`. Redeems a linked identity's five-minute, single-use handoff code and returns the same `{user, token}` response as local login.
+- `POST /auth/microsoft/link` — public body `{code, username, password}`. For an unlinked Entra identity, confirms an existing active NOC account's local password, records the tenant/object-ID link, and returns a database-backed session. A flow allows at most five failed link attempts.
+
+Only the validated Entra `tid` and `oid` claims identify the Microsoft account. Email claims do not match or create NOC users. Linking is one-to-one, recorded in the account audit log, and does not change locally assigned roles or permissions. Handoff codes and browser-binding proofs are stored as hashes. The SPA receives the code in the URL fragment (not the callback HTTP request); the matching proof is delivered only in a five-minute, host-only, HttpOnly, SameSite=Strict cookie. Both are required to exchange or link, so a copied callback URL cannot sign another browser into the account. Invalid or expired exchange/link requests return a generic `400`; more than 10 sign-in-start, exchange, or link requests per minute from one client IP return `429`.
 
 ### GET /auth/register/validate?token=
 

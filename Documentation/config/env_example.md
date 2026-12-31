@@ -10,6 +10,10 @@ This is the single reference for every variable in the environment template for 
 | `DEMO_SEED_DATA` | No | `false` | C# `DatabaseSeeder` | Enable synthetic assets, resources, and dashboard trend history only for disposable databases |
 | `DEFAULT_ADMIN_PASSWORD` | First boot | change-me placeholder | C# `DatabaseSeeder` | Initial admin password when preparing a fresh database |
 | `DEFAULT_ADMIN_EMAIL` | Optional | empty | C# `DatabaseSeeder` | Trusted verified mailbox for the initial administrator |
+| `MICROSOFT_ENTRA_TENANT_ID` | Optional fallback for Microsoft SSO | empty | C# API | Single Entra tenant GUID; all four `MICROSOFT_ENTRA_*` settings must be supplied together. Settings > Administration > Auth can override these values. |
+| `MICROSOFT_ENTRA_CLIENT_ID` | Optional fallback for Microsoft SSO | empty | C# API | Entra app-registration application/client GUID; the saved Auth settings take precedence until reset. |
+| `MICROSOFT_ENTRA_CLIENT_SECRET` | Optional fallback for Microsoft SSO | empty | C# API | Secret for the Entra app registration; keep it out of source control and use `.env`, an external secret store, or the protected Administration > Auth route. |
+| `MICROSOFT_ENTRA_REDIRECT_URI` | Optional fallback for Microsoft SSO | empty | C# API | Exact absolute callback URI `/api/v1/auth/microsoft/callback`; HTTPS except localhost development. The API reads settings at startup. |
 | `RISK_ALERT_RECIPIENTS` | For alerts | empty | C# runtime settings | Fallback for risk and daily brief recipients; database override takes precedence |
 | `REMEDYFORCE_TICKET_EMAIL` | For RCA | empty | C# runtime settings | Fallback ticket destination for escalation |
 | `NOC_NOTIFY_EMAIL` | For after-hours | empty | C# runtime settings | Fallback NOC notification destination |

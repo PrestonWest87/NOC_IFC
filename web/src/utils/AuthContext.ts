@@ -33,6 +33,7 @@ export interface User {
 export interface AuthContextType {
   user: User | null;
   token: string;
+  acceptSession: (user: User, token: string) => void;
   login: (username: string, password: string) => Promise<User>;
   logout: () => void;
   refreshUser: () => Promise<void>;

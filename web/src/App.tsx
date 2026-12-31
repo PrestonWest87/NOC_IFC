@@ -7,6 +7,7 @@ import { Layout } from "./components/Layout";
 import { Toaster } from "./components/ui/Toaster";
 import { dismissToast, toast } from "./utils/toast";
 import { LoginPage } from "./pages/LoginPage";
+import { MicrosoftSsoCallbackPage } from "./pages/MicrosoftSsoCallbackPage";
 import { RegistrationPage } from "./pages/RegistrationPage";
 import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 import { VerifyRecoveryEmailPage } from "./pages/VerifyRecoveryEmailPage";
@@ -101,7 +102,7 @@ function SettingsRedirect() {
 
 const RESTORE_TOAST = "restore-maintenance";
 /** Routes rendered without the app layout, so without the system marquee. */
-const PUBLIC_PATHS = new Set(["/login", "/register", "/forgot-password", "/reset-password", "/verify-email"]);
+const PUBLIC_PATHS = new Set(["/login", "/register", "/forgot-password", "/reset-password", "/verify-email", "/sso/callback"]);
 
 /**
  * Restore warning toast for public routes (login, recovery). Pages inside the app layout show the restore in the
@@ -142,6 +143,7 @@ function AppRoutes() {
         <Route path="/forgot-password" element={<LoginPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
       </Route>
+      <Route path="/sso/callback" element={<MicrosoftSsoCallbackPage />} />
       <Route path="/verify-email" element={<VerifyRecoveryEmailPage />} />
       <Route element={<ProtectedLayout />}>
         {LAZY_PAGES.map(({ path, page, Component }) => (

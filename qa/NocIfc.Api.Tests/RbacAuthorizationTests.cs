@@ -27,7 +27,8 @@ public sealed class RbacAuthorizationTests
     [
         "email.templates.manage", "settings.facilities.manage", "settings.email-contacts.manage",
         "settings.network-orders.manage", "settings.assets.manage", "settings.rss.manage",
-        "resources.settings.manage", "settings.ai-smtp.manage", "backup.manage", "danger-zone.execute",
+        "resources.settings.manage", "settings.ai-smtp.manage", "settings.auth.manage",
+        "backup.manage", "danger-zone.execute",
         "admin.legacy-api",
     ];
 

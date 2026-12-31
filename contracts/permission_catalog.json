@@ -404,6 +404,13 @@
       "description": "Change AI provider, SMTP, and LLM connection settings."
     },
     {
+      "id": "settings.auth.manage",
+      "key": "Admin: Manage Authentication Settings",
+      "group": "Administration",
+      "description": "Change Microsoft Entra sign-in configuration.",
+      "elevated": true
+    },
+    {
       "id": "backup.manage",
       "key": "Admin: Backup & Restore",
       "group": "Administration",
@@ -732,6 +739,13 @@
         "key": "Tab: Settings -> AI & SMTP",
         "tab": "ai-smtp",
         "label": "AI & SMTP"
+      },
+      {
+        "id": "tab.admin.auth",
+        "key": "Tab: Settings -> Auth",
+        "tab": "auth",
+        "label": "Auth",
+        "elevated": true
       },
       {
         "id": "tab.admin.application",

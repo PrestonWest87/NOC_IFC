@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using NocIfc.Api.Authentication;
 using NocIfc.Api.Authorization;
 using NocIfc.Api.Validation;
 using NocIfc.Application.Abstractions.FiberIncidents;
@@ -47,6 +48,14 @@ using NocIfc.Infrastructure.Security;
 
 SensitiveDataLogSanitizer.InstallConsoleRedaction();
 var builder = WebApplication.CreateBuilder(args);
+var databaseUrl = builder.Configuration["DATABASE_URL"]
+    ?? throw new InvalidOperationException("DATABASE_URL is required.");
+var sqliteConnections = new SqliteConnectionFactory(databaseUrl);
+var environmentMicrosoftEntraSettings = MicrosoftEntraSettings.FromConfiguration(builder.Configuration);
+var savedMicrosoftEntraSettings = await new SqliteMicrosoftEntraSettingsStore(sqliteConnections)
+    .GetAsync(CancellationToken.None);
+var microsoftEntraSettings = MicrosoftEntraSettings.FromStoredConfiguration(
+    savedMicrosoftEntraSettings ?? environmentMicrosoftEntraSettings.ToConfiguration());
 builder.Logging.ClearProviders();
 builder.Logging.AddProvider(new SanitizingConsoleLoggerProvider());
 builder.Services.AddControllers(options => options.Filters.Add<LastAdministratorExceptionFilter>());
@@ -80,6 +89,9 @@ var corsOrigins = (builder.Configuration["CORS_ORIGINS"]
     .ToArray();
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
     policy.WithOrigins(corsOrigins).AllowAnyMethod().AllowAnyHeader().AllowCredentials()));
+builder.Services.AddMicrosoftEntraAuthentication(microsoftEntraSettings);
+builder.Services.AddSingleton(new MicrosoftEntraActiveConfiguration(microsoftEntraSettings.ToConfiguration()));
+builder.Services.AddSingleton(environmentMicrosoftEntraSettings.ToConfiguration());
 var integrationEnvironment = new IntegrationEnvironmentSettings(
     builder.Configuration["risk_alert_recipients"] ?? "",
     builder.Configuration["remedyforce_ticket_email"] ?? "",
@@ -92,9 +104,7 @@ var integrationEnvironment = new IntegrationEnvironmentSettings(
 builder.Services.AddSingleton(integrationEnvironment);
 builder.Services.AddSingleton(new LlmEndpointPolicy(
     ReadEnvironmentBoolean(builder.Configuration["allow_private_llm_endpoints"], false, "ALLOW_PRIVATE_LLM_ENDPOINTS")));
-var databaseUrl = builder.Configuration["DATABASE_URL"]
-    ?? throw new InvalidOperationException("DATABASE_URL is required.");
-builder.Services.AddSingleton(new SqliteConnectionFactory(databaseUrl));
+builder.Services.AddSingleton(sqliteConnections);
 builder.Services.AddSingleton<ILlmRequestAdmissionGate>(services =>
     new SharedFileLlmRequestAdmissionGate(services.GetRequiredService<SqliteConnectionFactory>()));
 builder.Services.AddSingleton(new BackupEncryptionSettings(
@@ -112,9 +122,13 @@ builder.Services.AddScoped<IAuditLogStore, SqliteAuditLogStore>();
 builder.Services.AddScoped<AuditLogCommands>();
 builder.Services.AddScoped<AuditLogQueries>();
 builder.Services.AddScoped<IAuthenticationStore, SqliteAuthenticationStore>();
+builder.Services.AddScoped<IMicrosoftSsoStore, SqliteMicrosoftSsoStore>();
+builder.Services.AddScoped<IMicrosoftEntraSettingsStore, SqliteMicrosoftEntraSettingsStore>();
 builder.Services.AddScoped<IPasswordVerifier, BCryptPasswordVerifier>();
 builder.Services.AddScoped<IPasswordHasher, BCryptPasswordHasher>();
 builder.Services.AddScoped<AuthenticationService>();
+builder.Services.AddScoped<MicrosoftSsoService>();
+builder.Services.AddScoped<MicrosoftEntraSettingsCommands>();
 builder.Services.AddScoped<IAccountRecoveryStore, SqliteAccountRecoveryStore>();
 builder.Services.AddScoped<IRecoveryEmailStore, SqliteRecoveryEmailStore>();
 builder.Services.AddScoped<RecoveryReviewerQueries>();
@@ -314,6 +328,8 @@ app.UseRouting();
 app.UseRateLimiter();
 app.UseCors();
 app.UseMiddleware<SessionAuthenticationMiddleware>();
+// The custom session gate runs first so OIDC callbacks stay covered by restore maintenance and request tracking.
+app.UseAuthentication();
 app.MapControllers();
 app.MapGet("/ws", (HttpContext context, AiopsWebSocketHub websockets) => websockets.HandleAsync(context));
 app.MapOpenApi();

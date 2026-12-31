@@ -217,6 +217,11 @@ public sealed class SqliteBackupManagerTests
         Assert.Null(Scalar(preparedDatabase, "SELECT session_token FROM users WHERE id = 1"));
         Assert.Equal(0L, Scalar(preparedDatabase, "SELECT COUNT(*) FROM user_sessions"));
         Assert.NotNull(Scalar(preparedDatabase, "SELECT revoked_at FROM registration_invites WHERE id = 1"));
+        if (alembicRevision is null)
+        {
+            Assert.NotNull(Scalar(preparedDatabase,
+                "SELECT consumed_at FROM microsoft_sso_flows WHERE code_hash = lower(hex(zeroblob(32)))"));
+        }
 
         var progress = new List<(string Message, int Percent)>();
         var result = manager.RestoreStagedBackup(staged.StageId, maintenanceConfirmed: true,
@@ -248,6 +253,11 @@ public sealed class SqliteBackupManagerTests
         Assert.NotNull(Scalar(databasePath, "SELECT revoked_at FROM registration_invites WHERE id = 1"));
         Assert.NotNull(Scalar(databasePath, "SELECT used_at FROM password_reset_tokens WHERE id = 1"));
         Assert.Equal("invalidated", Scalar(databasePath, "SELECT status FROM email_change_requests WHERE id = 1"));
+        if (alembicRevision is null)
+        {
+            Assert.NotNull(Scalar(databasePath,
+                "SELECT consumed_at FROM microsoft_sso_flows WHERE code_hash = lower(hex(zeroblob(32)))"));
+        }
         Assert.Contains(manager.ListBackups(), item => item.Kind == "pre-restore");
         Assert.Empty(Directory.EnumerateFiles(workspace.Path, "*.restore-tmp"));
         Assert.Empty(Directory.EnumerateFiles(workspace.Path, "*.rollback-tmp*"));
@@ -280,6 +290,16 @@ public sealed class SqliteBackupManagerTests
                       VALUES (1, 1, 1, 'hash', '2026-11-30 00:00:00.000000', '2026-12-30 00:00:00.000000');
                   INSERT INTO email_change_requests (id, user_id, requested_email, requested_email_normalized, status, requested_at, verification_token_hash, verification_expires_at)
                       VALUES (1, 1, 'n@example.com', 'n@example.com', 'pending_verification', '2026-11-30 00:00:00.000000', 'token', '2026-11-30 00:00:00.000000');
+                  """
+                : "")
+            + (alembicRevision is null && includeRestoreTables
+                ? """
+                  INSERT INTO microsoft_sso_flows
+                      (code_hash, binding_hash, tenant_id, object_id, created_at, expires_at, failed_link_attempts)
+                  VALUES (lower(hex(zeroblob(32))), lower(hex(zeroblob(32))),
+                          '11111111-1111-4111-8111-111111111111',
+                          '22222222-2222-4222-8222-222222222222',
+                          '2026-11-30 00:00:00.000000', '2026-12-30 00:00:00.000000', 0);
                   """
                 : "")
             + (alembicRevision is null

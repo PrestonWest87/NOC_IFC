@@ -84,7 +84,7 @@ public sealed class EntityFrameworkSchemaCompatibilityTests(ITestOutputHelper ou
 
         using var connection = new SqliteConnection(connectionString);
         connection.Open();
-        // The external JMS table and infrastructure-only LLM cache are intentionally not EF entity sets.
+        // External JMS, the LLM cache, and SQLite-owned Microsoft SSO state are intentionally not EF entity sets.
         var dbTables = Strings(connection, """
             SELECT name
             FROM sqlite_master
@@ -95,7 +95,10 @@ public sealed class EntityFrameworkSchemaCompatibilityTests(ITestOutputHelper ou
                   '__EFMigrationsHistory',
                   '__EFMigrationsLock',
                   'jms_crime_incidents',
-                  'llm_completion_cache')
+                  'llm_completion_cache',
+                  'microsoft_sso_flows',
+                  'microsoft_sso_identities',
+                  'microsoft_sso_settings')
             """);
         var entityTypes = context.Model.GetEntityTypes().ToList();
 

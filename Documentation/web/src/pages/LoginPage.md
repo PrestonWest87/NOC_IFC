@@ -6,7 +6,7 @@ Sign-in page at `#/login`, outside the app shell. `#/forgot-password` renders th
 
 ## Layout
 
-The page renders inside [`AuthLayout`](../components/AuthLayout.md), the shared signed-out frame (brand, form panel, and the restricted-system notice over a decorative backdrop). The form panel holds the "Sign in to your workspace" heading, username and password fields (`Field`/`Input`), a **Forgot password?** link that swaps the panel to the reset request (below), and a full-width **Sign in** button with a loading state.
+The page renders inside [`AuthLayout`](../components/AuthLayout.md), the shared signed-out frame (brand, form panel, and the restricted-system notice over a decorative backdrop). The form panel holds the "Sign in to your workspace" heading, username and password fields (`Field`/`Input`), a **Forgot password?** link that swaps the panel to the reset request (below), and a full-width **Sign in** button with a loading state. When `GET /auth/microsoft/status` reports SSO enabled, it also shows **Continue with Microsoft**.
 
 ## Sign-in flow
 
@@ -14,6 +14,7 @@ The page renders inside [`AuthLayout`](../components/AuthLayout.md), the shared 
 2. Submitting calls `login(username, password)` from `AuthContext`.
 3. On success, navigates to `homePath(user)`: the first navigation route whose page permission the user holds, or `/account` when none.
 4. On failure, shows an inline danger `Notice`: "Invalid credentials" for a 401, otherwise `getApiErrorMessage`. A form error stays inline next to the fields rather than as a toast.
+5. Microsoft sign-in navigates to `/api/v1/auth/microsoft/start`. The public `/sso/callback` page exchanges a linked user's short-lived code with its browser-binding cookie or asks the user to confirm an existing NOC username/password once. It stores the normal NOC API session and routes to `homePath`; Microsoft email is not used for account lookup.
 
 ## Password-reset request
 

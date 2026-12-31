@@ -828,6 +828,36 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         "table infrastructure_mops",
     ];
 
+    private static readonly string[] MicrosoftSsoLines =
+    [
+        "column microsoft_sso_flows.code_hash type=TEXT notnull=1 default=null pk=1",
+        "column microsoft_sso_flows.binding_hash type=TEXT notnull=1 default=null pk=0",
+        "column microsoft_sso_flows.consumed_at type=TEXT notnull=0 default=null pk=0",
+        "column microsoft_sso_flows.created_at type=TEXT notnull=1 default=null pk=0",
+        "column microsoft_sso_flows.expires_at type=TEXT notnull=1 default=null pk=0",
+        "column microsoft_sso_flows.failed_link_attempts type=INTEGER notnull=1 default=0 pk=0",
+        "column microsoft_sso_flows.object_id type=TEXT notnull=1 default=null pk=0",
+        "column microsoft_sso_flows.tenant_id type=TEXT notnull=1 default=null pk=0",
+        "index microsoft_sso_flows(code_hash) unique=1 origin=pk",
+        "index microsoft_sso_flows(expires_at) unique=0 origin=c",
+        "table microsoft_sso_flows",
+        "column microsoft_sso_identities.linked_at type=TEXT notnull=1 default=null pk=0",
+        "column microsoft_sso_identities.object_id type=TEXT notnull=1 default=null pk=0",
+        "column microsoft_sso_identities.tenant_id type=TEXT notnull=1 default=null pk=0",
+        "column microsoft_sso_identities.user_id type=INTEGER notnull=1 default=null pk=1",
+        "fk microsoft_sso_identities(user_id) -> users(id) on_update=NO ACTION on_delete=CASCADE",
+        "index microsoft_sso_identities(tenant_id,object_id) unique=1 origin=c",
+        "table microsoft_sso_identities",
+        "column microsoft_sso_settings.client_id type=TEXT notnull=1 default=null pk=0",
+        "column microsoft_sso_settings.client_secret type=TEXT notnull=1 default=null pk=0",
+        "column microsoft_sso_settings.enabled type=INTEGER notnull=1 default=null pk=0",
+        "column microsoft_sso_settings.id type=INTEGER notnull=1 default=null pk=1",
+        "column microsoft_sso_settings.redirect_uri type=TEXT notnull=1 default=null pk=0",
+        "column microsoft_sso_settings.tenant_id type=TEXT notnull=1 default=null pk=0",
+        "column microsoft_sso_settings.updated_at type=TEXT notnull=1 default=null pk=0",
+        "table microsoft_sso_settings",
+    ];
+
     private static IReadOnlyList<string> LatestSchema() => SchemaSnapshot.AlembicBaseline()
         .Where(line => !RemovedGmailColumns.Any(column => line.StartsWith($"column system_config.{column} ", StringComparison.Ordinal)))
         .Where(line => !RetiredElasticColumns.Any(column => line.StartsWith($"column system_config.{column} ", StringComparison.Ordinal)))
@@ -863,6 +893,7 @@ public sealed class EntityFrameworkMigrationTests : IDisposable
         .Concat(InfrastructureStabilityLines)
         .Concat(InfrastructureChangeRequestLines)
         .Concat(InfrastructureMopLines)
+        .Concat(MicrosoftSsoLines)
         .Append("autoincrement system_config")
         .Order(StringComparer.Ordinal)
         .ToArray();
