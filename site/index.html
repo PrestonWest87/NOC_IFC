@@ -3,15 +3,25 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#f2f4f0" />
+    <meta name="theme-color" content="#0b1117" />
+    <script>
+      try {
+        if (localStorage.getItem("noc-ifc-theme") === "light") {
+          document.documentElement.dataset.theme = "light";
+          document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#f0f3f6");
+        }
+      } catch {
+        // Keep the dark default when saved preferences are unavailable.
+      }
+    </script>
     <meta
       name="description"
-      content="NOC IFC is a self-hosted operations workspace connecting infrastructure alerts, threat intelligence, regional hazards, sites, assets, and response."
+      content="NOC IFC brings network alerts, security reports, weather, site records, and equipment inventories together to help operators investigate incidents and coordinate response."
     />
     <meta property="og:title" content="NOC IFC — NOC Operations & Intelligence" />
     <meta
       property="og:description"
-      content="Connect operational signals to sites, assets, investigation, field response, and shift handoff."
+      content="See how NOC IFC connects network alerts to site impact, investigation, field response, and shift handoff."
     />
     <meta property="og:type" content="website" />
     <title>NOC IFC — NOC Operations &amp; Intelligence</title>
@@ -37,14 +47,21 @@
           <a href="#interface">Interface</a>
           <a href="#architecture">Deployment</a>
         </nav>
-        <a
-          class="header-link"
-          href="https://github.com/PrestonWest87/NOC_IFC"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Source repository <span aria-hidden="true">↗</span>
-        </a>
+        <div class="header-actions">
+          <label class="theme-switch">
+            <input id="theme-toggle" type="checkbox" role="switch" aria-label="Use light theme" />
+            <span class="theme-switch-track" aria-hidden="true"><span class="theme-switch-thumb"></span></span>
+            <span class="theme-label"><span class="theme-label-full">Light theme</span><span class="theme-label-short">Light</span></span>
+          </label>
+          <a
+            class="header-link"
+            href="https://github.com/PrestonWest87/NOC_IFC"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Source repository <span aria-hidden="true">↗</span>
+          </a>
+        </div>
         <details class="mobile-nav">
           <summary aria-label="Open navigation menu">Menu</summary>
           <nav aria-label="Mobile navigation">
@@ -61,15 +78,17 @@
     <main id="main">
       <section class="hero shell" aria-labelledby="hero-title">
         <div class="hero-copy">
-          <p class="eyebrow"><span class="eyebrow-rule" aria-hidden="true"></span>NOC OPERATIONS / INTELLIGENCE / RESPONSE</p>
+          <p class="eyebrow"><span class="eyebrow-rule" aria-hidden="true"></span>NETWORK OPERATIONS / INTELLIGENCE / RESPONSE</p>
           <h1 id="hero-title">See the signal.<br /><em>Know its impact.</em></h1>
           <p class="hero-lede">
-            NOC IFC connects infrastructure alerts, threat intelligence, regional conditions, and internal
-            assets around the sites and services your team operates.
+            The NOC Intelligence Fusion Center (IFC) is a self-hosted workspace for teams in a network operations
+            center (NOC). It brings network alerts, security reports, weather warnings, and equipment records
+            together around the sites your team operates. Operators can see what may be affected, investigate why,
+            and respond.
           </p>
           <p class="hero-support">
-            Investigate patterns, coordinate field response, and carry useful context into the next shift—in
-            one self-hosted workspace.
+            Use IFC to manage incidents, coordinate fiber repairs, track equipment and field technicians,
+            record shift handoffs, and prepare reports.
           </p>
           <div class="hero-actions">
             <a class="button button-primary" href="#capabilities">Explore capabilities <span aria-hidden="true">↓</span></a>
@@ -79,47 +98,47 @@
           </div>
           <ul class="hero-facts" aria-label="Deployment characteristics">
             <li><span>DEPLOYMENT</span><strong>Self-hosted</strong></li>
-            <li><span>ACCESS</span><strong>Enforced by the API</strong></li>
-            <li><span>THIS PAGE</span><strong>Static showcase</strong></li>
+            <li><span>ACCESS CONTROL</span><strong>Checked by the server</strong></li>
+            <li><span>THIS PAGE</span><strong>Overview only</strong></li>
           </ul>
         </div>
 
         <figure class="signal-map" aria-labelledby="map-title">
           <div class="map-heading">
             <div>
-              <p class="map-kicker">HOW THE WORKSPACE CONNECTS</p>
-              <h2 id="map-title">Connect signals to the operation.</h2>
+              <p class="map-kicker">FROM SOURCE TO RESPONSE</p>
+              <h2 id="map-title">How information becomes a response.</h2>
             </div>
-            <span class="map-reference">SYSTEM VIEW / 01</span>
+            <span class="map-reference">OVERVIEW</span>
           </div>
           <div class="map-flow">
             <div class="flow-group">
-              <p class="flow-label">INPUTS</p>
+              <p class="flow-label">INFORMATION SOURCES</p>
               <ul class="flow-list">
-                <li class="flow-row"><span class="flow-mark mark-network" aria-hidden="true"></span><span><strong>Infrastructure</strong><small>SolarWinds · network telemetry</small></span></li>
-                <li class="flow-row"><span class="flow-mark mark-threat" aria-hidden="true"></span><span><strong>Threat &amp; exposure</strong><small>RSS / OSINT · CISA KEV · cloud status</small></span></li>
-                <li class="flow-row"><span class="flow-mark mark-region" aria-hidden="true"></span><span><strong>Regional conditions</strong><small>NWS / NOAA · USGS · wildfire</small></span></li>
-                <li class="flow-row"><span class="flow-mark mark-assets" aria-hidden="true"></span><span><strong>Your environment</strong><small>Sites · devices · asset inventories</small></span></li>
+                <li class="flow-row"><span class="flow-mark mark-network" aria-hidden="true"></span><span><strong>Network alerts</strong><small>SolarWinds · routing events</small></span></li>
+                <li class="flow-row"><span class="flow-mark mark-threat" aria-hidden="true"></span><span><strong>Security information</strong><small>Public reports · known software flaws</small></span></li>
+                <li class="flow-row"><span class="flow-mark mark-region" aria-hidden="true"></span><span><strong>Weather and hazards</strong><small>Warnings · earthquakes · wildfire</small></span></li>
+                <li class="flow-row"><span class="flow-mark mark-assets" aria-hidden="true"></span><span><strong>Your network</strong><small>Monitored sites · systems · equipment</small></span></li>
               </ul>
             </div>
             <span class="flow-arrow" aria-hidden="true">›</span>
             <div class="flow-core">
               <span class="core-mark" aria-hidden="true">IFC</span>
-              <strong>Operational context</strong>
-              <small>Site · device · asset · time</small>
+              <strong>Match each event</strong>
+              <small>Site · device · service · asset</small>
             </div>
             <span class="flow-arrow" aria-hidden="true">›</span>
             <div class="flow-group">
-              <p class="flow-label">OPERATOR WORK</p>
+              <p class="flow-label">WHAT OPERATORS DO</p>
               <ul class="flow-list flow-outcomes">
-                <li><span>01</span><strong>Risk &amp; priority</strong></li>
-                <li><span>02</span><strong>Investigation &amp; RCA</strong></li>
-                <li><span>03</span><strong>Dispatch &amp; restoration</strong></li>
-                <li><span>04</span><strong>Briefs &amp; shift handoff</strong></li>
+                <li><span>01</span><strong>Check impact and urgency</strong></li>
+                <li><span>02</span><strong>Investigate alerts</strong></li>
+                <li><span>03</span><strong>Dispatch field teams</strong></li>
+                <li><span>04</span><strong>Brief the next shift</strong></li>
               </ul>
             </div>
           </div>
-          <figcaption>Conceptual data flow. Integrations and source availability are configured per deployment.</figcaption>
+          <figcaption>IFC links events to available site, service, and equipment records. This helps operators judge impact and choose a response. Each installation controls which sources are connected.</figcaption>
         </figure>
       </section>
 
@@ -127,61 +146,66 @@
         <div class="shell">
           <div class="section-heading">
             <div>
-              <p class="eyebrow"><span class="section-number">01</span> OPERATIONAL CAPABILITIES</p>
-              <h2 id="capabilities-title">From incoming signal to work operators can move forward.</h2>
+              <p class="eyebrow"><span class="section-number">01</span> WHAT THE WORKSPACE DOES</p>
+              <h2 id="capabilities-title">Help operators answer three questions.</h2>
             </div>
             <p>
-              The value is not another consolidated feed. It is keeping the relationship between an event,
-              a location, affected infrastructure, and the response close together.
+              What happened? What could be affected? What should happen next? IFC connects an event to its
+              location and equipment, then keeps investigation and response tools close by.
             </p>
           </div>
 
           <div class="capability-list">
             <article class="capability-row">
               <span class="row-number">01</span>
-              <h3>Collect and review signals across domains</h3>
+              <h3>Collect information from many sources</h3>
               <div class="row-detail">
                 <p>
-                  Bring configured threat feeds, exploited-vulnerability data, cloud service conditions,
-                  network alerts, weather, and geologic or wildfire information into focused operator views.
+                  Collect security articles, known software flaws used in attacks, cloud service outages, network alerts,
+                  weather warnings, earthquakes, and wildfire information. Analysts can search and filter
+                  articles, review their scores, and pin items for follow-up.
                 </p>
-                <p class="row-sources">RSS / OSINT · CISA KEV · SOLARWINDS · NWS / NOAA · USGS</p>
+                <p class="row-sources">
+                  Sources can include news and threat reports, SolarWinds alerts, and the U.S. Cybersecurity and
+                  Infrastructure Security Agency's (CISA) Known Exploited Vulnerabilities (KEV) list.
+                  </p>
               </div>
             </article>
             <article class="capability-row">
               <span class="row-number">02</span>
-              <h3>Relate symptoms to infrastructure impact</h3>
+              <h3>Find alerts that may share a cause</h3>
               <div class="row-detail">
                 <p>
-                  AIOps RCA correlates SolarWinds and operational alerts by site and device type to surface
-                  likely root causes, patient-zero candidates, fleet outages, cascades, chronic patterns, and
-                  P1–P5 response priorities.
+                  Root-cause analysis groups SolarWinds and other alerts by site and device type. It helps
+                  operators find the first likely affected device, see whether a fault reaches several sites
+                  or causes other failures, and find problems that happen repeatedly.
                 </p>
-                <p class="row-sources">INVESTIGATE · ACKNOWLEDGE · DISPATCH · MAINTENANCE · TICKETS</p>
+                <p class="row-sources">Operators can review urgency levels (P1 is highest and P5 is lowest), acknowledge alerts, dispatch responders, record maintenance, and prepare tickets.</p>
               </div>
             </article>
             <article class="capability-row">
               <span class="row-number">03</span>
-              <h3>Coordinate fiber incidents and field resources</h3>
+              <h3>Coordinate fiber repairs and field resources</h3>
               <div class="row-detail">
                 <p>
-                  The Fiber Incident Console records routes and affected spans, coordinates crews and
-                  company-scoped updates, and preserves restoration history. Resource Allocation tracks
-                  equipment and technician readiness at fiber sites.
+                  The Fiber Incident Console records where a route starts and ends, which circuits are affected,
+                  and which fiber sections need repair. Teams can assign crews, send updates to the right company
+                  contacts, and record repairs. Resource Allocation shows equipment and technician status at each
+                  fiber site, so staff can plan where to send them.
                 </p>
-                <p class="row-sources">ROUTES &amp; CIRCUITS · CREWS · EQUIPMENT · RESTORATION RECORDS</p>
+                <p class="row-sources">The incident history keeps the route, crew assignments, messages, and repairs together.</p>
               </div>
             </article>
             <article class="capability-row">
               <span class="row-number">04</span>
-              <h3>Carry context across shifts and reports</h3>
+              <h3>Keep shifts informed and decisions recorded</h3>
               <div class="row-detail">
                 <p>
-                  Capture handoffs in the Shift Logbook, produce operational and intelligence briefs, and
-                  manage templated or scheduled communications. Optional AI-generated summaries use the
-                  provider configured by the deployment.
+                  The Shift Logbook records work and notes for the next team. Reports combine threat,
+                  infrastructure, and equipment information. Operational Email sends or schedules notices from
+                  managed templates. Optional AI summaries require a configured provider.
                 </p>
-                <p class="row-sources">SHIFT LOGBOOK · FUSION REPORTS · BRIEFINGS · OPERATIONAL EMAIL</p>
+                <p class="row-sources">These records support shift handoffs, reports, and notices to staff.</p>
               </div>
             </article>
           </div>
@@ -192,40 +216,73 @@
         <div class="shell">
           <div class="section-heading">
             <div>
-              <p class="eyebrow"><span class="section-number">02</span> PURPOSE-BUILT WORKSPACES</p>
-              <h2 id="workspaces-title">A distinct view for each part of the shift.</h2>
+              <p class="eyebrow"><span class="section-number">02</span> WORKSPACES</p>
+              <h2 id="workspaces-title">What each part of the application does.</h2>
             </div>
             <p>
-              Analysts, incident responders, shift leads, and administrators work from the same operational
-              context, with access controlled for their role and site scope.
+              These sections group tools by the work they support. Each person can use only the pages and
+              site information allowed by their account.
             </p>
           </div>
 
           <div class="workspace-grid">
             <section class="workspace-group" aria-labelledby="awareness-title">
-              <h3 id="awareness-title">Situational awareness</h3>
+              <h3 id="awareness-title">Monitor services, threats, and hazards</h3>
               <dl class="workspace-list">
-                <div><dt>Global Dashboards</dt><dd>Operational trends, global and internal asset risk, and unified briefs.</dd></div>
-                <div><dt>Threat Telemetry</dt><dd>Review scored RSS and OSINT, CISA vulnerabilities, cloud status, and regional incidents.</dd></div>
-                <div><dt>Regional Grid</dt><dd>View monitored locations alongside weather and environmental hazards.</dd></div>
-                <div><dt>Keyword Analysis</dt><dd>Inspect article categories, score contributions, and the terms behind a match.</dd></div>
+                <div>
+                  <dt>Global Dashboards</dt>
+                  <dd>See service and infrastructure measures, risk, and trends. The Unified Brief brings updates from several workspaces into one shift-level view.</dd>
+                </div>
+                <div>
+                  <dt>Threat Telemetry</dt>
+                  <dd>Review security articles, reports of software flaws used in attacks, cloud service outages, and local incidents. Search and filter reports, check priority scores, and pin items to follow up.</dd>
+                </div>
+                <div>
+                  <dt>Regional Grid</dt>
+                  <dd>See monitored sites on a map with weather warnings, earthquakes, and wildfire information. Check which locations may be affected.</dd>
+                </div>
+                <div>
+                  <dt>Keyword Analysis</dt>
+                  <dd>See which words and categories affect an article's score. Review score trends and source articles. Administrators can adjust how much each keyword affects the score.</dd>
+                </div>
               </dl>
             </section>
             <section class="workspace-group" aria-labelledby="response-title">
-              <h3 id="response-title">Investigation &amp; response</h3>
+              <h3 id="response-title">Investigate incidents and coordinate response</h3>
               <dl class="workspace-list">
-                <div><dt>AIOps RCA</dt><dd>Correlate operational alerts, investigate patterns, dispatch, and track maintenance.</dd></div>
-                <div><dt>Fiber Incident Console</dt><dd>Map outage routes, coordinate crews, communicate updates, and record restoration.</dd></div>
-                <div><dt>Resource Allocation</dt><dd>Assign equipment and field technicians; review readiness at fiber sites.</dd></div>
+                <div>
+                  <dt>Root-cause analysis (AIOps RCA)</dt>
+                  <dd>Groups alerts by site and device type to find likely causes, earliest affected devices, outages across sites, and recurring failures. Acknowledge alerts, dispatch responders, record maintenance, and prepare service tickets.</dd>
+                </div>
+                <div>
+                  <dt>Fiber Incident Console</dt>
+                  <dd>Record a fiber outage, map its route, and list affected network circuits and fiber sections. Assign crews, send updates to company contacts, record repairs, and review incident history.</dd>
+                </div>
+                <div>
+                  <dt>Resource Allocation</dt>
+                  <dd>Assign mobile or fixed generators, replacement equipment, and field technicians to fiber sites. Check their status and location, then see what is ready to deploy.</dd>
+                </div>
               </dl>
             </section>
             <section class="workspace-group" aria-labelledby="continuity-title">
-              <h3 id="continuity-title">Continuity &amp; control</h3>
+              <h3 id="continuity-title">Record work and manage the application</h3>
               <dl class="workspace-list">
-                <div><dt>Shift Logbook</dt><dd>Keep shift activity and handoff notes in an operational record.</dd></div>
-                <div><dt>Reporting &amp; Briefings</dt><dd>Generate daily fusion, threat, asset-risk, and infrastructure reports.</dd></div>
-                <div><dt>Operational Email</dt><dd>Compose and schedule notices using managed templates and sender settings.</dd></div>
-                <div><dt>Administration</dt><dd>Manage roles, permissions, sites, sources, inventories, and audit records.</dd></div>
+                <div>
+                  <dt>Shift Logbook</dt>
+                  <dd>Record what happened during the shift and leave notes for the next team. Review entries by date. Optional AI summaries need a configured provider.</dd>
+                </div>
+                <div>
+                  <dt>Reporting &amp; Briefings</dt>
+                  <dd>Create daily and custom reports. Global Threat summarizes outside security and safety information; Internal Asset Risk checks for threats that match your equipment records. The Unified Brief combines these and other updates for a shift handoff.</dd>
+                </div>
+                <div>
+                  <dt>Operational Email</dt>
+                  <dd>Send or schedule maintenance notices, dispatch requests, fiber outage updates, and after-hours messages. Templates, recipients, and sender settings are managed centrally.</dd>
+                </div>
+                <div>
+                  <dt>Settings &amp; Admin</dt>
+                  <dd>Add users and assign roles. Choose which pages and actions each role can use, and which types of sites they can access. Manage sites, information feeds, equipment and software records, email and AI connections, backups, and audit history.</dd>
+                </div>
               </dl>
             </section>
           </div>
@@ -240,14 +297,22 @@
               <h2 id="interface-title">Real interface captures. Synthetic records.</h2>
             </div>
             <p>
-              These still images show two operator workflows. They are not a live demo and do not connect
-              to the IFC application.
+              These images show two parts of the application. They use generated example records, not live
+              operations data, and they do not connect to a running IFC installation.
             </p>
           </div>
 
           <div class="screen-grid">
             <figure class="screen-figure">
-              <a class="screen-image" href="./assets/screenshots/resources.webp" target="_blank" rel="noopener noreferrer" aria-label="Open the Resource Allocation screenshot at full size">
+              <a
+                class="screen-image"
+                href="./assets/screenshots/resources.webp"
+                data-lightbox-title="Resource Allocation"
+                data-lightbox-description="Example equipment records. All records shown are synthetic."
+                aria-label="View a larger image of the Resource Allocation screen"
+                aria-haspopup="dialog"
+                aria-controls="image-lightbox"
+              >
                 <img
                   src="./assets/screenshots/resources.webp"
                   width="1600"
@@ -256,15 +321,23 @@
                   loading="lazy"
                   decoding="async"
                 />
-                <span class="image-open" aria-hidden="true">Open full size ↗</span>
+                <span class="image-open" aria-hidden="true">View larger image</span>
               </a>
               <figcaption class="screen-caption">
                 <div><span class="screen-label">FIELD OPERATIONS / 01</span><h3>Resource Allocation</h3></div>
-                <p>Track equipment status, assignment, location, and readiness for fiber-site response.</p>
+                <p>See equipment by status and location. The full workspace also supports assignments and a readiness summary.</p>
               </figcaption>
             </figure>
             <figure class="screen-figure">
-              <a class="screen-image" href="./assets/screenshots/assets.webp" target="_blank" rel="noopener noreferrer" aria-label="Open the internal asset inventory screenshot at full size">
+              <a
+                class="screen-image"
+                href="./assets/screenshots/assets.webp"
+                data-lightbox-title="Internal asset inventory"
+                data-lightbox-description="Example hardware and software records. All records shown are synthetic."
+                aria-label="View a larger image of the internal asset inventory screen"
+                aria-haspopup="dialog"
+                aria-controls="image-lightbox"
+              >
                 <img
                   src="./assets/screenshots/assets.webp"
                   width="1600"
@@ -273,30 +346,51 @@
                   loading="lazy"
                   decoding="async"
                 />
-                <span class="image-open" aria-hidden="true">Open full size ↗</span>
+                <span class="image-open" aria-hidden="true">View larger image</span>
               </a>
               <figcaption class="screen-caption">
                 <div><span class="screen-label">PLATFORM CONTEXT / 02</span><h3>Internal asset inventory</h3></div>
-                <p>Maintain hardware and software records used by operations and internal-risk analysis.</p>
+                <p>Import and export hardware and software lists. The Internal Asset Risk brief compares this inventory with security information.</p>
               </figcaption>
             </figure>
           </div>
-          <p class="data-note"><span class="data-note-mark" aria-hidden="true">i</span> Names, locations, equipment, and inventory shown above are synthetic demonstration data.</p>
+          <p class="data-note"><span class="data-note-mark" aria-hidden="true">i</span> Names, locations, equipment, and records shown above are generated examples. They are not live operational data.</p>
         </div>
       </section>
+
+      <dialog
+        class="image-lightbox"
+        id="image-lightbox"
+        aria-labelledby="lightbox-title"
+        aria-describedby="lightbox-description"
+      >
+        <div class="lightbox-frame">
+          <div class="lightbox-heading">
+            <div>
+              <p class="lightbox-overline">IFC WORKSPACE IMAGE</p>
+              <h2 id="lightbox-title">Workspace screenshot</h2>
+            </div>
+            <button class="lightbox-close" type="button">
+              <span>Close</span><span class="lightbox-close-mark" aria-hidden="true">×</span>
+            </button>
+          </div>
+          <img class="lightbox-image" id="lightbox-image" alt="" />
+          <p class="lightbox-description" id="lightbox-description">This enlarged image uses synthetic example records.</p>
+        </div>
+      </dialog>
 
       <section class="architecture-section" id="architecture" aria-labelledby="architecture-title">
         <div class="shell architecture-layout">
           <div class="architecture-intro">
-            <p class="eyebrow"><span class="section-number">04</span> DEPLOYMENT &amp; CONTROL</p>
-            <h2 id="architecture-title">Operate on infrastructure you control.</h2>
+            <p class="eyebrow"><span class="section-number">04</span> DEPLOYMENT &amp; ACCESS</p>
+            <h2 id="architecture-title">What runs in your environment.</h2>
             <p>
-              The IFC application is self-hosted. This GitHub Pages site is a static showcase; it does not
-              host the API, authenticate users, or receive operational data.
+              Your team runs the IFC application on its own infrastructure. This GitHub Pages site is only
+              an overview. It does not host the application, sign users in, or receive operational data.
             </p>
             <p>
-              Separate services handle the operator workspace, scheduled work, incoming SolarWinds alerts,
-              and private fiber-network data access.
+              The application uses separate services. One serves the web page. Others check access, run
+              scheduled work, receive SolarWinds alerts, and connect to fiber records.
             </p>
           </div>
 
@@ -304,29 +398,29 @@
             <div class="runtime-grid">
               <article class="runtime-item">
                 <span class="runtime-number">01</span>
-                <div><h3>Web workspace</h3><p>React interface served to signed-in operators.</p></div>
+                <div><h3>Web workspace</h3><p>Shows the application in a browser after sign-in. The pages shown depend on the user's assigned role.</p></div>
               </article>
               <article class="runtime-item">
                 <span class="runtime-number">02</span>
-                <div><h3>API &amp; data store</h3><p>Identity, REST operations, live updates, and SQLite persistence.</p></div>
+               <div><h3>API and database</h3><p>The application programming interface (API) checks each request and access rights, then sends live updates. It saves records in a local database file using SQLite.</p></div>
               </article>
               <article class="runtime-item">
                 <span class="runtime-number">03</span>
-                <div><h3>Background Worker</h3><p>Scheduled collection, enrichment, scoring, briefs, and escalation.</p></div>
+                <div><h3>Background Worker</h3><p>Runs scheduled jobs. It collects information, updates scores and summaries, and checks for alerts that need more urgent attention.</p></div>
               </article>
               <article class="runtime-item">
                 <span class="runtime-number">04</span>
-                <div><h3>SolarWinds Webhook</h3><p>Validates and processes incoming infrastructure alerts.</p></div>
+                <div><h3>SolarWinds alert receiver</h3><p>Receives SolarWinds alert messages and checks each request before the application processes it.</p></div>
               </article>
               <article class="runtime-item">
                 <span class="runtime-number">05</span>
-                <div><h3>Fiber Gateway</h3><p>Dedicated boundary for querying the ArcGIS fiber SQL Server.</p></div>
+                <div><h3>Fiber Gateway</h3><p>Keeps the fiber database connection separate from the main API. It is the only service that reads fiber-network records from the ArcGIS SQL Server database.</p></div>
               </article>
             </div>
             <p class="architecture-note">
-              Access is enforced by the server: roles, page and action permissions, and site-type scope are
-              checked at protected endpoints. Integrations, credentials, and source availability remain
-              under each deployment’s control.
+              The server checks each person's role, allowed actions, and access to site categories before it
+              returns data or saves a change. Each installation controls its own data sources, credentials, and
+              provider connections.
             </p>
           </div>
         </div>
@@ -336,8 +430,8 @@
         <div class="shell closing-panel">
           <div>
             <p class="eyebrow"><span class="section-number">NEXT</span> EXPLORE THE PROJECT</p>
-            <h2 id="closing-title">Review the implementation and operating guidance.</h2>
-            <p>See the source, deployment requirements, workspace guides, and API boundaries.</p>
+            <h2 id="closing-title">Find setup steps and technical details.</h2>
+            <p>The project documentation explains installation, configuration, permissions, and each workspace.</p>
           </div>
           <div class="closing-actions">
             <a class="button button-primary" href="https://github.com/PrestonWest87/NOC_IFC" target="_blank" rel="noopener noreferrer">Open the repository <span aria-hidden="true">↗</span></a>
