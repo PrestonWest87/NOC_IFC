@@ -46,5 +46,5 @@ web/public/maps/*-v1.geojson
 # Local-only fiber topology diagnostic query.
 /fiber_network_topology_diagnostic.sql
 
-# Ignore untracked Pages source copies; tracked main files remain tracked.
+# Ignore local copies of the separate Pages source branch.
 /site/
