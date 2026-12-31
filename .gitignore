@@ -17,3 +17,6 @@ __pycache__/
 # OS files
 .DS_Store
 Thumbs.db
+
+# Ignore untracked Pages source copies; tracked main files remain tracked.
+/site/
