@@ -48,6 +48,7 @@ export const TAB_PERMISSION_MAP: Record<string, Record<string, string>> = {
     "tab.admin.assets": "assets",
     "tab.admin.rss": "rss",
     "tab.admin.ai-smtp": "ai-smtp",
+    "tab.admin.auth": "auth",
     "tab.admin.application": "application",
     "tab.admin.users": "users",
     "tab.admin.audit-log": "audit-log",

@@ -19,6 +19,7 @@ Routes are hash-based (for example `/#/regional-grid`). Permission keys come fro
 | `#/forgot-password` | Password reset request (the sign-in page's reset view) | Public |
 | `#/reset-password` | Password reset completion | Public token flow |
 | `#/verify-email` | Recovery-email verification | Public token flow |
+| `#/sso/callback` | Microsoft SSO handoff and explicit account-link confirmation | Public one-time flow |
 | `#/` | Global Dashboards | `Global Dashboards` |
 | `#/threat-telemetry` | Threat Telemetry | `Threat Telemetry` |
 | `#/regional-grid` | Regional Grid | `Regional Grid` |
@@ -49,7 +50,9 @@ Settings & Admin includes Email Contacts and Network Orders & Circuits tabs. The
 
 ## Authentication and REST client
 
-`AuthContext` keeps the opaque API session token and public user object in `sessionStorage` (`noc_token`, `noc_user`). It refreshes with `GET /auth/me`; a transient network/API error retains the session, while an explicit 401 clears it. Logout requests server revocation and clears the browser state immediately. Recovery-email verification signals a user refresh in the current tab and same-origin tabs.
+`AuthContext` keeps the opaque API session token and public user object in `sessionStorage` (`noc_token`, `noc_user`). Both password login and Microsoft SSO use `acceptSession` to store the same server-issued session. The sign-in page shows Microsoft only when `GET /auth/microsoft/status` reports it enabled. The callback page immediately removes the handoff code from the hash URL, then either exchanges it for a session or asks for the existing NOC username/password to link the identity; exchange and link also require the short-lived HttpOnly browser-binding cookie set by the API callback. It refreshes with `GET /auth/me`; a transient network/API error retains the session, while an explicit 401 clears it. Logout requests server revocation and clears the browser state immediately. Recovery-email verification signals a user refresh in the current tab and same-origin tabs.
+
+The Administration > Auth section reads and edits Microsoft Entra settings through protected endpoints. It never receives the client secret; blank secret input keeps the saved value. Database overrides take precedence over `.env` and require an API restart.
 
 `web/src/utils/api.ts` creates an Axios client with relative base URL `/api/v1`. Its request interceptor attaches `Authorization: Bearer ...` from session storage. Its response interceptor:
 

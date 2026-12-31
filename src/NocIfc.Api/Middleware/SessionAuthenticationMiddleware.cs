@@ -18,6 +18,11 @@ public sealed class SessionAuthenticationMiddleware(
         "/api/v1/auth/request-password-reset",
         "/api/v1/auth/reset-password",
         "/api/v1/auth/verify-recovery-email",
+        "/api/v1/auth/microsoft/status",
+        "/api/v1/auth/microsoft/start",
+        "/api/v1/auth/microsoft/exchange",
+        "/api/v1/auth/microsoft/link",
+        "/api/v1/auth/microsoft/callback",
         "/api/v1/restore-status",
         "/api/v1/restore-status/active",
     };

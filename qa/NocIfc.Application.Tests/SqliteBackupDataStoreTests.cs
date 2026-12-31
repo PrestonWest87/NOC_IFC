@@ -56,6 +56,7 @@ public sealed class SqliteBackupDataStoreTests
         Assert.True(backup["aliases"]![0]!["ver"]!.GetValue<bool>());
         Assert.Equal(2, export["keywords"]!.AsArray().Count);
         Assert.False(export.ContainsKey("user_sessions"));
+        Assert.False(export.ContainsKey("microsoft_sso_settings"));
     }
 
     [Fact]

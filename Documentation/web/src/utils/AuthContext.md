@@ -12,6 +12,7 @@ Optional identity fields include `id`, `full_name`, `job_title`, `contact_info`,
 {
   user: User | null;
   token: string;
+  acceptSession(user: User, token: string): void;
   login(username: string, password: string): Promise<User>;
   logout(): void;
   refreshUser(): Promise<void>;
@@ -24,7 +25,11 @@ Initializes `user` from `sessionStorage.noc_user` and `token` from `sessionStora
 
 ### `login(username, password)`
 
-Posts credentials to `/auth/login`. On success it stores the returned token and user under `noc_token` and `noc_user`, updates React state, and returns the user object.
+Posts credentials to `/auth/login`. On success it passes the returned user/token to `acceptSession` and returns the user object.
+
+### `acceptSession(user, token)`
+
+Clears role-shadow state, stores a server-issued token/user under `noc_token` and `noc_user`, and updates React state. The Microsoft SSO callback uses the same operation after the API exchanges its single-use handoff code.
 
 ### `refreshUser()`
 

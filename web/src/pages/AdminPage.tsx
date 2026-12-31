@@ -15,6 +15,7 @@ import { NetworkOrdersSection } from "./admin/NetworkOrdersSection";
 import { AssetsSection } from "./admin/AssetsSection";
 import { RssSection } from "./admin/RssSection";
 import { IntegrationsSection } from "./admin/IntegrationsSection";
+import { AuthSection } from "./admin/AuthSection";
 import { ApplicationSection } from "./admin/ApplicationSection";
 import { ArcgisIntegrationSection } from "./admin/ArcgisIntegrationSection";
 import { UsersSection } from "./admin/UsersSection";
@@ -69,6 +70,7 @@ function Sections({ groups }: { groups: SectionGroup<SectionId>[] }) {
       {section === "assets" && <AssetsSection canManage={can("settings.assets.manage")} />}
       {section === "rss" && <RssSection canManage={can("settings.rss.manage")} />}
       {section === "ai-smtp" && <IntegrationsSection readOnly={!can("settings.ai-smtp.manage")} />}
+      {section === "auth" && <AuthSection canManage={can("settings.auth.manage")} />}
       {section === "application" && <ApplicationSection user={user} />}
       {section === "arcgis" && <ArcgisIntegrationSection user={user} />}
       {section === "users" && <UsersSection user={user} />}
