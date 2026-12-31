@@ -6,6 +6,7 @@ This documentation describes the C# runtime on `dev`. The active application is 
 
 | Need | Document |
 |---|---|
+| Understand the static GitHub Pages showcase and its deployment | [GitHub Pages Showcase](GITHUB_PAGES_SHOWCASE.md) |
 | Understand the active architecture and the C# conversion history | [Architecture](ARCHITECTURE.md), [conversion record](../README_DEV_C.md) |
 | Install and prepare the isolated dev database | [Getting Started](GETTING_STARTED.md), [Deployment](DEPLOYMENT.md) |
 | Operate the workspace | [User Guide](USER_GUIDE.md), [Operations Reference](OPERATIONS_REFERENCE.md) |

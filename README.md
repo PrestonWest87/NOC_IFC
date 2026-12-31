@@ -4,6 +4,8 @@ The NOC Intelligence Fusion Center (IFC) is an operations and intelligence works
 
 The project is designed for teams that need more than a feed reader or a monitoring console. It connects outside intelligence to the organization’s own sites and assets, correlates related alerts, calculates risk, produces operational briefings, and supports the handoff from detection to investigation, dispatch, and reporting.
 
+[View the GitHub Pages showcase](https://prestonwest87.github.io/NOC_IFC/) · [Read the documentation](Documentation/README.md)
+
 ## What It Does
 
 The IFC continuously follows an ingest, analyze, respond, and communicate workflow:
