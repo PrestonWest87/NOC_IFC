@@ -1,6 +1,6 @@
 # NOC Intelligence Fusion Center — User Guide
 
-This guide explains the current browser workspace. Available pages, tabs, site types, and actions depend on your assigned roles; you get everything any of your roles allows. The API enforces those permissions even when a control is visible in a stale browser session. See [Permissions](PERMISSIONS.md) for the exact keys.
+This guide explains the browser workspace. Your permissions decide which pages, tabs, site types, and actions you can use. If you have more than one role, you get the permissions granted by all of them. The server checks protected requests even if an old browser screen still shows a control. See [Permissions](PERMISSIONS.md) for the permission list.
 
 ## Sign in and account recovery
 
@@ -8,7 +8,7 @@ This guide explains the current browser workspace. Available pages, tabs, site t
 - Individual accounts are created by email invitation; the invitee sets their password. Display accounts are administrator-created and may have no email.
 - Password-reset requests are reviewed by a permitted user administrator. A reset email is sent only after approval and only when the account has a verified recovery address. Display and email-less accounts use administrator-assisted recovery.
 - Recovery-email changes are reviewed first and then require mailbox verification. Individual accounts without a verified recovery email see a persistent prompt; display accounts are exempt.
-- A `401` means the session is no longer valid and returns you to sign-in. A `403` means the session is still valid but the specific permission is missing (the message names it); ask a user administrator to update your roles. If you have no roles, only Account settings opens.
+- A `401` means your sign-in has expired, so you must sign in again. A `403` means you are still signed in but do not have permission for that action; ask an administrator to review your access. If you have no page permissions, only Account settings opens.
 
 ## Navigation
 
@@ -17,6 +17,12 @@ The sidebar lists the workspace pages granted to your account, including Global 
 Select the star beside the page title to add the current page or tab to **Starred** at the top of the sidebar; select it again to remove it. Starred views are saved on your account. To reorder them, open **Starred** and drag a star onto another, or highlight one with the arrow keys and press Alt+↑ or Alt+↓. Press **Ctrl+K** (**⌘K** on a Mac) anywhere to open quick search: type part of a page, tab, or starred view name (for example `grid haz` or `users`), use the arrow keys, and press Enter to go there. It lists only the pages and tabs your account can open.
 
 The status bar at the top shows two health metrics. **Cloud** (if you can see Threat Telemetry's Cloud services tab) counts active cloud provider incidents; hover it for the list, or select it to open Cloud services. **Services** shows how many platform services are healthy (API, database, worker, webhook, and the AIOps live feed if you have AIOps); hover it for each one's status. Its dot takes the worst state: red down, yellow degraded, gray unknown, green OK.
+
+## Page help and tooltips
+
+Select the question-mark button in the top bar, or beside the sign-in form, to open help for the current screen. Choose a page part to read what it does and what it does not do. The list shows only pages, tabs, and actions allowed by your current permissions. Display accounts do not see recovery-email help when that section is unavailable.
+
+Buttons and other controls show a short tooltip when you point to them or move keyboard focus to them. Tooltips explain the control; they do not grant access. The server still checks permissions when you run an action.
 
 ## Global Dashboards (`#/`)
 
@@ -162,7 +168,7 @@ For company-grouped sends and schedules, circuit-free copies are consolidated so
 
 Every message is sent through the SMTP relay configured in Settings > AI & SMTP. Structured Network Orders/Circuit IDs are bold in the HTML alternative; the plain-text message remains available. Fiber Maintenance and selected-circuit Fiber Outage use company-specific To recipients and always include Global From in Cc. Fiber Outage and its linked updates/resolutions scope circuit details per BCC recipient company and preserve the remaining message for mismatched contacts. ONPAGE contacts appear in To only for After-Hours ONPAGE and Fiber Outage ONPAGE. Fiber contact name/phone details are not autofilled into message text. Contact directories load from Settings reference data. Administrators can edit shared template wording/recipient defaults and manage reusable signatures, including an optional default. Senders can choose that default, another active signature, or no signature. Signature content is snapshotted with sent and scheduled emails. Scheduled messages preserve their content and attachments; Morning Report alone refreshes its shift-analysis source at delivery. Delivery status and message details, including sender profile and hidden BCC recipients, are available in History (select a subject to open the full message). Switching to Scheduled or History keeps your unsent draft; changing the template starts a new one.
 
-The page is not part of the default analyst role. Ask an administrator for the `page.operational-email` permission to open it; sending (`email.operational.send`) and scheduling or cancelling (`email.operational.schedule`) are separate permissions, so a role can read history without being able to send.
+The page is not part of the default analyst role. Ask an administrator for the `page.operational-email` permission to open it; sending (`email.operational.send`) and scheduling or cancelling (`email.operational.schedule`) are separate permissions, so a user can read history without being able to send.
 
 ## Resource Allocation (`#/resources`)
 

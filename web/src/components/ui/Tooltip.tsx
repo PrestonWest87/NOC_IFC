@@ -9,8 +9,8 @@ const EDGE = 8;
 /**
  * Small label (or, with `wide`, a short wrapped list) shown above (or below, near the top edge) its trigger on mouse hover after a short delay,
  * and immediately on keyboard focus. Rendered with the Popover API, so it sits in the top layer and is
- * never clipped by scrolling containers. It repeats the trigger's accessible name, so it is hidden from
- * assistive technology (`aria-hidden`); the trigger must carry its own `aria-label`. With `interactive`, the pointer
+ * never clipped by scrolling containers. The tooltip is hidden from assistive technology (`aria-hidden`), so the
+ * trigger must carry its own accessible name. With `interactive`, the pointer
  * can move into the tooltip (to read a long list or select its text) and it stays open until the pointer leaves both.
  */
 export function Tooltip({ content, wide = false, side = "top", interactive = false, children }: {
@@ -55,6 +55,7 @@ export function Tooltip({ content, wide = false, side = "top", interactive = fal
     <span
       ref={triggerRef}
       className="contents"
+      data-tooltip-managed="true"
       // The tooltip is a DOM child of this wrapper, so entering it counts as entering the wrapper.
       onPointerEnter={event => {
         if (event.pointerType !== "mouse") return;

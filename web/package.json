@@ -10,6 +10,7 @@
     "prebuild": "node scripts/build-basemap.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
+    "test:page-help": "node scripts/test-page-help.mjs",
     "lint": "oxlint"
   },
   "dependencies": {

@@ -12,26 +12,24 @@ import { fiberLength, formatAge, formatFiberLength, type FiberIncident, type Fib
 import { Button } from "../components/ui/Button";
 import { Badge, Notice } from "../components/ui/Badge";
 import { EmptyState, Skeleton, Stat } from "../components/ui/Data";
-import { PageShell, Panel, type PageTab } from "../components/ui/PageShell";
+import { PageShell, Panel } from "../components/ui/PageShell";
 import type { Tone } from "../components/ui/tones";
 import { useTabParam } from "../hooks/useTabParam";
 import { formatInChicago } from "../utils/timezone";
 import { hasActionPermission } from "../utils/permissions";
 import { useAuth } from "../utils/AuthContext";
+import { FIBER_INCIDENT_TABS, type TabIdOf } from "../utils/pageTabs";
 import { cx } from "../utils/cx";
 import { getApiErrorMessage } from "../utils/api";
 import api from "../utils/api";
 
-const TABS: readonly PageTab<"active" | "history" | "companies">[] = [
-  { id: "active", label: "Active Incidents" },
-  { id: "history", label: "Incident History" },
-  { id: "companies", label: "Companies & Crew Types" },
-];
+type TabId = TabIdOf<typeof FIBER_INCIDENT_TABS>;
+const TABS = FIBER_INCIDENT_TABS.tabs;
 const EMPTY_INCIDENTS: FiberIncidentBoardIncident[] = [];
 
 export function FiberIncidentPage() {
   const { user } = useAuth();
-  const [tab, setTab] = useTabParam(TABS);
+  const [tab, setTab] = useTabParam<TabId>(TABS);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [selectedIncidentId, setSelectedIncidentId] = useState<number | null>(null);
   const [detailIncidentId, setDetailIncidentId] = useState<number | null>(null);

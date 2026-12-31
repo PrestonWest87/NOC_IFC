@@ -37,7 +37,7 @@ export function RegionalGridPage() {
 
   return tabs.length === 0 ? (
     <PageShell title="Regional Grid">
-      <EmptyState icon={ShieldOff} title="No Regional Grid tabs" description="Your role does not include any Regional Grid tabs. Contact an administrator to request access." />
+      <EmptyState icon={ShieldOff} title="No Regional Grid tabs" description="You don't currently have access to any Regional Grid tabs. Ask an administrator to review your permissions." />
     </PageShell>
   ) : <RegionalGrid tabs={tabs} />;
 }

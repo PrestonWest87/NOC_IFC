@@ -90,7 +90,7 @@ export function UsersSection({ user }: { user: AdminUser | null }) {
     return (
       <div className="grid gap-5">
         <SectionHeader title="Users & roles" />
-        <Notice>Your role does not include user-management access.</Notice>
+        <Notice>Your current permissions do not allow you to manage users. Ask an administrator to review your access.</Notice>
       </div>
     );
   }

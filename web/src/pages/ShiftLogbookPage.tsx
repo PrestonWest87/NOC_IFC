@@ -17,7 +17,7 @@ export function ShiftLogbookPage() {
 
   return tabs.length === 0 ? (
     <PageShell title="Shift Logbook">
-      <EmptyState icon={ShieldOff} title="No logbook tabs" description="Your role does not include any Shift Logbook tabs. Contact an administrator to request access." />
+      <EmptyState icon={ShieldOff} title="No logbook tabs" description="You don't currently have access to any Shift Logbook tabs. Ask an administrator to review your permissions." />
     </PageShell>
   ) : <Logbook tabs={tabs} />;
 }

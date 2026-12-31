@@ -102,7 +102,7 @@ export function MicrosoftSsoCallbackPage() {
             </Link>
             <AuthHeading
               title="Link your Microsoft account"
-              description="Confirm your assigned NOC account once. Your NOC roles and permissions remain managed here."
+              description="Confirm your NOC account once. Your NOC administrator manages your workspace permissions."
             />
             {error && <Notice tone="danger">{error}</Notice>}
             <form onSubmit={submitLink} className="mt-4 grid gap-4">

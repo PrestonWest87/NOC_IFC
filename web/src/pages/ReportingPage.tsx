@@ -18,7 +18,7 @@ export function ReportingPage() {
 
   return tabs.length === 0 ? (
     <PageShell title="Reporting & Briefings">
-      <EmptyState icon={ShieldOff} title="No reporting tabs" description="Your role does not include any Reporting tabs. Contact an administrator to request access." />
+      <EmptyState icon={ShieldOff} title="No reporting tabs" description="You don't currently have access to any Reporting tabs. Ask an administrator to review your permissions." />
     </PageShell>
   ) : <Reporting tabs={tabs} />;
 }

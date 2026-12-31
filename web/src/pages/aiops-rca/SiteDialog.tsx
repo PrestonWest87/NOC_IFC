@@ -127,7 +127,7 @@ export function SiteDialog({ site, data, permissions, onClose }: {
           </div>
         )}
 
-        {options.length === 0 && !permissions.acknowledge && <Notice>Your role can view this site but not change its status.</Notice>}
+        {options.length === 0 && !permissions.acknowledge && <Notice>Your current access lets you view this site but not change its status.</Notice>}
         {site.status_modified_by && (
           <p className="text-[11px] text-fg-muted">
             Last changed by <strong className="font-semibold text-fg-secondary">{site.status_modified_by}</strong>

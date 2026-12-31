@@ -25,7 +25,7 @@ export function AiopsRcaPage() {
 
   return tabs.length === 0 ? (
     <PageShell title="AIOps RCA">
-      <EmptyState icon={ShieldOff} title="No AIOps RCA tabs" description="Your role does not include any AIOps RCA tabs. Contact an administrator to request access." />
+      <EmptyState icon={ShieldOff} title="No AIOps RCA tabs" description="You don't currently have access to any AIOps RCA tabs. Ask an administrator to review your permissions." />
     </PageShell>
   ) : <Rca tabs={tabs} />;
 }

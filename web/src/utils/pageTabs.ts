@@ -68,6 +68,14 @@ export const THREAT_TELEMETRY_TABS = source({
   ],
 });
 
+export const FIBER_INCIDENT_TABS = source({
+  tabs: [
+    { id: "active", label: "Active Incidents" },
+    { id: "history", label: "Incident History" },
+    { id: "companies", label: "Companies & Crew Types" },
+  ],
+});
+
 export const REGIONAL_GRID_TABS = source({
   grants: "regionalGrid",
   tabs: [
@@ -175,6 +183,7 @@ export const PAGE_TABS: Record<string, TabSource> = {
   "/threat-telemetry": THREAT_TELEMETRY_TABS,
   "/regional-grid": REGIONAL_GRID_TABS,
   "/resources": RESOURCES_TABS,
+  "/fiber-incidents": FIBER_INCIDENT_TABS,
   "/aiops-rca": AIOPS_RCA_TABS,
   "/shift-logbook": SHIFT_LOGBOOK_TABS,
   "/reporting": REPORTING_TABS,

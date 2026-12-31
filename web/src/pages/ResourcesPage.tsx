@@ -25,7 +25,7 @@ export function ResourcesPage() {
   const tabs = visibleTabs(user, RESOURCES_TABS);
   return tabs.length === 0 ? (
     <PageShell title="Resource Allocation">
-      <EmptyState icon={ShieldOff} title="No Resource Allocation tabs" description="Your role does not include any Resource Allocation tabs. Contact an administrator to request access." />
+      <EmptyState icon={ShieldOff} title="No Resource Allocation tabs" description="You don't currently have access to any Resource Allocation tabs. Ask an administrator to review your permissions." />
     </PageShell>
   ) : <Resources tabs={tabs} />;
 }

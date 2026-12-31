@@ -21,6 +21,7 @@ import { dismissToast, toast } from "../utils/toast";
 import { getShadowRoles, stopShadow } from "../utils/shadow";
 import { DEFAULT_BRANDING, getBrandIcon, useBranding } from "../utils/branding";
 import { BrandMark } from "./BrandMark";
+import { PageHelp } from "./PageHelp";
 
 const RECOVERY_PROMPT_STATES = ["missing", "unverified", "pending_approval", "pending_verification"];
 
@@ -360,6 +361,7 @@ export function Layout({ children }: { children: ReactNode }) {
             <span className="hidden text-fg-muted sm:inline">{branding.application_name}</span>
             <span className="hidden text-line sm:inline" aria-hidden>/</span>
             <strong key={pageTitle} className="animate-fade-in truncate font-semibold text-fg">{pageTitle}</strong>
+            <PageHelp pageTitle={pageTitle} />
             {canStar && (
               <Button variant="ghost" size="icon-sm" onClick={toggleStar} aria-pressed={starred}
                 aria-label={starred ? "Remove from Starred" : "Add to Starred"}>

@@ -173,7 +173,7 @@ export function RoleWizard({ open, onClose, onCreated, catalog, siteTypes, exist
 
       {step.kind === "sites" && (
         <div className="grid gap-3">
-          <p className="text-xs text-fg-muted">Site types scope the facility data and site actions available to this role. Users get the site types of all their roles.</p>
+          <p className="text-xs text-fg-muted">Site types limit which facilities and site actions this role grants. A user with several roles gets the site types granted by all of them.</p>
           <GrantGrid>
             {siteTypes.map(site => (
               <GrantOption key={site} checked={draft.site_types.includes(site)} label={site} permissionKey={site} description=""

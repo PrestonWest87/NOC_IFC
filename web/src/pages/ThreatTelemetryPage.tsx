@@ -22,7 +22,7 @@ export function ThreatTelemetryPage() {
 
   return tabs.length === 0 ? (
     <PageShell title="Threat Telemetry">
-      <EmptyState icon={ShieldOff} title="No telemetry tabs" description="Your role does not include any Threat Telemetry tabs. Contact an administrator to request access." />
+      <EmptyState icon={ShieldOff} title="No telemetry tabs" description="You don't currently have access to any Threat Telemetry tabs. Ask an administrator to review your permissions." />
     </PageShell>
   ) : <Telemetry tabs={tabs} />;
 }

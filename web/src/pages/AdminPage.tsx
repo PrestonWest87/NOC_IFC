@@ -38,7 +38,7 @@ export function AdminPage() {
   return (
     <PageShell title="Administration">
       {groups.length === 0 ? (
-        <EmptyState icon={ShieldOff} title="No admin sections" description="Your role does not include any admin sections. Personal settings are under Account settings in the sidebar." />
+        <EmptyState icon={ShieldOff} title="No admin sections" description="You don't currently have access to any administration sections. Personal settings are under Account settings in the sidebar." />
       ) : (
         <Sections groups={groups} />
       )}

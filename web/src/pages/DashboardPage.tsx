@@ -24,7 +24,7 @@ export function DashboardPage() {
 
   return tabs.length === 0 ? (
     <PageShell title="Global Dashboards">
-      <EmptyState icon={ShieldOff} title="No dashboard tabs" description="Your role does not include any Global Dashboards tabs. Contact an administrator to request access." />
+      <EmptyState icon={ShieldOff} title="No dashboard tabs" description="You don't currently have access to any Global Dashboards tabs. Ask an administrator to review your permissions." />
     </PageShell>
   ) : <Dashboards tabs={tabs} />;
 }

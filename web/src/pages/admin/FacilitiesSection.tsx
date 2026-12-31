@@ -132,7 +132,7 @@ function FacilityMap({ locations, loading }: { locations: Location[]; loading: b
 
 function Directory({ locations }: { locations: Location[] }) {
   return (
-    <Panel flush title="Facility directory" description="Read-only for your role. Imports and edits need Manage Facility Locations.">
+    <Panel flush title="Facility directory" description="This section is read-only with your current access. Importing or editing locations needs Manage Facility Locations permission.">
       {locations.length === 0 ? <EmptyState title="No locations" description="No locations are available for your assigned site types." /> : (
         <div className="max-h-96 overflow-y-auto">
           <Table minWidth={480}>

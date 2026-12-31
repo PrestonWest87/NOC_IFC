@@ -16,6 +16,7 @@ import { ACCOUNT_PATH, PAGE_ROUTES, homePath } from "./utils/routeConfig";
 import { useAIOpsWebSocket } from "./hooks/useAIOpsWebSocket";
 import { useRestoreNotice } from "./hooks/useRestoreNotice";
 import { ThemeSync } from "./components/ThemeSync";
+import { InteractiveTooltipLayer } from "./components/InteractiveTooltipLayer";
 import { canOpenAdmin, hasPagePermission } from "./utils/permissions";
 import { useBranding } from "./utils/branding";
 
@@ -208,6 +209,7 @@ export default function App() {
       <Toaster />
       <HashRouter>
         <AuthProvider>
+          <InteractiveTooltipLayer />
           <ThemeSync />
           <RestoreMaintenanceNoticeHost />
           <RealtimeBridge />

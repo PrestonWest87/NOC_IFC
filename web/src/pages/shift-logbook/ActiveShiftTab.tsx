@@ -64,7 +64,7 @@ export function ActiveShiftTab({ canSubmit, canDraft, canGenerate }: { canSubmit
         <div className="grid gap-5">
           {canSubmit
             ? <Composer canAllRoles={canAllRoles} canDraft={canDraft} />
-            : <Notice tone="info">Your role can read the logbook but cannot add entries.</Notice>}
+            : <Notice tone="info">Your current access lets you read the logbook but not add entries.</Notice>}
 
           <Panel flush title="Today's log" description="Newest first · select an entry to read it in full"
             action={<span className="text-fg-muted">{new Date(`${today}T12:00:00`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</span>}>

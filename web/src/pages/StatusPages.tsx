@@ -8,6 +8,7 @@ import { homePath, PAGE_ROUTES, ROUTE_TITLES } from "../utils/routeConfig";
 import { formatInChicago } from "../utils/timezone";
 import { toast } from "../utils/toast";
 import { cx } from "../utils/cx";
+import { PageHelp } from "../components/PageHelp";
 
 const TONES = {
   accent: "border-accent-cyan/40 text-accent-cyan",
@@ -76,19 +77,19 @@ export function NotFoundPage() {
   return (
     <PageShell title="Page not found">
       <StatusView icon={Compass} tone="accent" code="404 · Not found" title="This page doesn't exist"
-        description={<>Nothing is at <code className="font-mono text-fg">#{pathname}</code>. The link may be mistyped, or the page may have moved. Use the navigation, or go back to where you were.</>}
+        description={<>There is no page at <code className="font-mono text-fg">#{pathname}</code>. The address may be wrong, or the page may have moved. Use the navigation or go back.</>}
         actions={<><HomeButton /><BackButton /></>} />
     </PageShell>
   );
 }
 
-/** 403 for a page the user's role does not include. The session stays active. */
+/** 403 for a page the user's permissions do not allow. The session stays active. */
 export function AccessDeniedPage({ page }: { page: string }) {
   return (
     <div role="alert">
       <PageShell title={page}>
         <StatusView icon={ShieldOff} tone="warning" code="403 · Access denied" title={`You don't have access to ${PAGE_ROUTES.find(route => route.page === page)?.label ?? page}`}
-          description={<>Your role does not include the <strong className="text-fg">{page}</strong> page. Ask an administrator to add it to your role. You are still signed in.</>}
+          description={<>Your current access does not include <strong className="text-fg">{page}</strong>. Ask an administrator to review your permissions. You are still signed in.</>}
           actions={<><HomeButton /><BackButton /></>} />
       </PageShell>
     </div>
@@ -116,7 +117,7 @@ export function PageErrorPage({ error }: { error: Error }) {
     return (
       <PageShell title="Update available">
         <StatusView icon={RefreshCw} tone="accent" code="Update available" title="A newer version is available"
-          description="The application was updated while this tab was open, so this page can't load. Reload to get the latest version."
+          description="The application changed while this tab was open, so this page can't load. Reload to get the latest version."
           actions={<Button variant="primary" icon={RotateCw} onClick={reload}>Reload</Button>} />
       </PageShell>
     );
@@ -124,7 +125,7 @@ export function PageErrorPage({ error }: { error: Error }) {
   return (
     <PageShell title="Something went wrong">
       <StatusView icon={TriangleAlert} tone="danger" code="Error · Page failed" title="This page ran into a problem"
-        description="Something went wrong while showing this page. Reloading usually fixes it. If it keeps happening, copy the technical details below and send them to an administrator."
+        description="This page ran into a problem. Reload to try again. If it keeps happening, copy the details below and send them to an administrator."
         actions={<><Button variant="primary" icon={RotateCw} onClick={reload}>Reload page</Button><HomeButton /></>}
         details={diagnostics(error)} />
     </PageShell>
@@ -133,7 +134,7 @@ export function PageErrorPage({ error }: { error: Error }) {
 
 /**
  * Last-resort full-screen error for a failure outside the app shell (sign-in, recovery pages, or the shell itself).
- * Uses no auth or router state, which may be what broke.
+ * The help button uses the router and current session only to show safe, generic error guidance.
  */
 export function AppCrashScreen({ error }: { error: Error }) {
   const stale = isStaleChunk(error);
@@ -148,10 +149,11 @@ export function AppCrashScreen({ error }: { error: Error }) {
             <strong className="block text-[11px] tracking-[.1em]">NOC INTELLIGENCE</strong>
             <span className="text-[10px] tracking-[.13em] text-fg-muted">FUSION CENTER</span>
           </span>
+          <PageHelp pageTitle="Application error" helpPath="/application-error" />
         </div>
         {stale ? (
           <StatusView heading="h1" icon={RefreshCw} tone="accent" code="Update available" title="A newer version is available"
-            description="The application was updated while this tab was open. Reload to get the latest version."
+            description="The application changed while this tab was open. Reload to get the latest version."
             actions={<Button variant="primary" icon={RotateCw} onClick={reload}>Reload</Button>} />
         ) : (
           <StatusView heading="h1" icon={TriangleAlert} tone="danger" code="Error · Application" title="The application stopped unexpectedly"

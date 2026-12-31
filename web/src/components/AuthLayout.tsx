@@ -4,6 +4,7 @@ import { Field, Input } from "./ui/Form";
 import { cx } from "../utils/cx";
 import { DEFAULT_BRANDING, useBranding } from "../utils/branding";
 import { BrandMark } from "./BrandMark";
+import { PageHelp } from "./PageHelp";
 
 /** Accent text link used on the sign-in and account-setup screens (Back to sign in, Forgot password?). */
 export const AUTH_LINK = "inline-flex items-center gap-1.5 text-[11px] font-semibold text-accent-cyan hover:underline";
@@ -22,14 +23,17 @@ export function AuthLayout({ children }: { children: ReactNode }) {
         {/* Form panel: first on desktop; below the notice on phones so the notice is read before signing in. */}
         <section className="order-2 flex flex-col justify-center-safe p-6 sm:p-10 lg:order-1 lg:overflow-y-auto lg:px-12 xl:px-16">
           <div className="mb-10 flex items-center gap-3">
-            <span className="grid size-10 shrink-0 place-items-center overflow-hidden border"
-              style={{ borderColor: `${branding.accent_color}80`, backgroundColor: branding.primary_color, color: "#ffffff" }}>
-              <BrandMark branding={branding} variant="favicon" className="size-5 max-h-8 max-w-8 object-contain" />
-            </span>
-            <span className="leading-tight">
-              <strong className="block text-xs tracking-[.05em]">{branding.organization_name}</strong>
-              <span className="text-[10px] tracking-[.08em] text-fg-muted">{branding.application_name}</span>
-            </span>
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <span className="grid size-10 shrink-0 place-items-center overflow-hidden border"
+                style={{ borderColor: `${branding.accent_color}80`, backgroundColor: branding.primary_color, color: "#ffffff" }}>
+                <BrandMark branding={branding} variant="favicon" className="size-5 max-h-8 max-w-8 object-contain" />
+              </span>
+              <span className="min-w-0 leading-tight">
+                <strong className="block truncate text-xs tracking-[.05em]">{branding.organization_name}</strong>
+                <span className="block truncate text-[10px] tracking-[.08em] text-fg-muted">{branding.application_name}</span>
+              </span>
+            </div>
+            <PageHelp />
           </div>
           {children}
         </section>

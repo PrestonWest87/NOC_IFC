@@ -204,7 +204,7 @@ function Builder({ canGenerate, onFinished }: { canGenerate: boolean; onFinished
                 {selected.size ? `Generate from ${selected.size} ${selected.size === 1 ? "article" : "articles"}` : "Select articles to generate"}
               </Button>
             )
-            : <Notice tone="info">Your role can search articles but cannot generate reports.</Notice>}
+            : <Notice tone="info">Your current access lets you search articles but not generate reports.</Notice>}
         </form>
       </Panel>
     </div>

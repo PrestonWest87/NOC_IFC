@@ -93,7 +93,7 @@ export function KevTab({ canSync }: { canSync: boolean }) {
       </section>
 
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(320px,.7fr)]">
-        <Panel flush title="Known exploited vulnerabilities" description="Federal due dates from the CISA catalog · select a row for details"
+        <Panel flush title="Known exploited vulnerabilities" description="Federal due dates from the CISA catalog · select the arrow beside a row for details"
           action={
             <label className="relative">
               <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-fg-muted" aria-hidden />
@@ -112,9 +112,9 @@ export function KevTab({ canSync }: { canSync: boolean }) {
                     const due = dueLabel(daysFromToday(kev.due_date, today));
                     return (
                       <Fragment key={kev.cve_id}>
-                        <tr onClick={() => setOpenId(open ? null : kev.cve_id)} className={cx("cursor-pointer transition-colors hover:bg-surface-raised/60", open && "bg-surface-raised")}>
+                        <tr className={cx("transition-colors hover:bg-surface-raised/60", open && "bg-surface-raised")}>
                           <Td>
-                            <button type="button" aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} details for ${kev.cve_id}`} onClick={event => { event.stopPropagation(); setOpenId(open ? null : kev.cve_id); }}
+                            <button type="button" aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} details for ${kev.cve_id}`} onClick={() => setOpenId(open ? null : kev.cve_id)}
                               className="grid size-6 place-items-center rounded-sm text-fg-muted hover:text-fg">
                               <ChevronDown className={cx("size-4 transition-transform", open && "rotate-180")} aria-hidden />
                             </button>
