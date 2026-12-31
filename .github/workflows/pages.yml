@@ -28,9 +28,16 @@ jobs:
         run: |
           test -s site/index.html
           test -s site/styles.css
+          test -s site/script.js
           test -s site/assets/brand.svg
           test -s site/assets/screenshots/overview.webp
+          test -s site/assets/screenshots/dashboard.webp
+          test -s site/assets/screenshots/threat.webp
+          test -s site/assets/screenshots/regional-weather.webp
+          test -s site/assets/screenshots/aiops.webp
+          test -s site/assets/screenshots/fiber.webp
           test -s site/assets/screenshots/resources.webp
+          test -s site/assets/screenshots/shift-logbook.webp
           test -s site/assets/screenshots/assets.webp
       - name: Configure Pages
         uses: actions/configure-pages@v5

@@ -297,15 +297,48 @@ h1 em { color: var(--signal-strong); font-weight: 400; }
 .row-detail .row-sources { margin-top: 10px; color: var(--quiet); font-size: 12px; font-weight: 550; letter-spacing: 0; line-height: 1.7; }
 
 .workspace-section { padding: 82px 0 92px; border-top: 1px solid var(--line); background: var(--surface-muted); }
-.workspace-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; border-top: 1px solid var(--workspace-line); }
-.workspace-group { min-width: 0; padding: 22px 26px 0; border-right: 1px solid var(--workspace-line); }
-.workspace-group:first-child { padding-left: 0; }
-.workspace-group:last-child { padding-right: 0; border-right: 0; }
-.workspace-group > h3 { margin: 0 0 10px; color: var(--signal-strong); font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: 10px; font-weight: 750; letter-spacing: 0.07em; text-transform: uppercase; }
-.workspace-list { margin: 0; }
-.workspace-list > div { padding: 13px 0 14px; border-top: 1px solid var(--workspace-line); }
-.workspace-list dt { margin-bottom: 4px; color: var(--ink); font-size: 14px; font-weight: 730; letter-spacing: -0.01em; }
-.workspace-list dd { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.7; }
+.workspace-grid { display: grid; grid-template-columns: 1fr; border-top: 1px solid var(--workspace-line); }
+.workspace-group { display: grid; min-width: 0; grid-template-columns: minmax(170px, 0.27fr) minmax(0, 1fr); gap: 30px; padding: 22px 0 24px; border-bottom: 1px solid var(--workspace-line); }
+.workspace-group:last-child { border-bottom: 0; }
+.workspace-group > h3 { margin: 4px 0 0; color: var(--signal-strong); font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: 10px; font-weight: 750; letter-spacing: 0.07em; line-height: 1.7; text-transform: uppercase; }
+.workspace-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 26px; }
+.workspace-card { min-width: 0; padding: 17px 0 18px; border-top: 1px solid var(--workspace-line); }
+.workspace-card h4 { margin: 0 0 6px; color: var(--ink); font-size: 15px; font-weight: 740; letter-spacing: -0.01em; line-height: 1.4; }
+.workspace-card p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.72; }
+.workspace-card ul { display: grid; gap: 5px; margin: 9px 0 0; padding-left: 17px; color: var(--muted); font-size: 11px; line-height: 1.65; }
+.workspace-card li::marker { color: var(--signal-strong); }
+.card-link { display: inline-flex; align-items: center; gap: 7px; margin-top: 10px; color: var(--signal-strong); font-size: 11px; font-weight: 720; }
+.card-link:hover { color: var(--ink); }
+.workspace-access-note { margin: 22px 0 0; padding: 13px 16px; border-left: 2px solid var(--signal); background: var(--white); color: var(--muted); font-size: 12px; line-height: 1.7; }
+
+.workflow-section { padding: 82px 0 86px; border-top: 1px solid var(--line); }
+.workflow-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 0; padding: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); list-style: none; }
+.workflow-steps li { min-width: 0; min-height: 180px; padding: 18px 17px 20px; border-right: 1px solid var(--line); }
+.workflow-steps li:first-child { padding-left: 0; }
+.workflow-steps li:last-child { padding-right: 0; border-right: 0; }
+.workflow-number { display: block; margin-bottom: 15px; color: var(--signal-strong); font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: 10px; font-weight: 750; }
+.workflow-steps h3 { margin: 0 0 7px; color: var(--ink); font-size: 14px; font-weight: 740; }
+.workflow-steps p { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.72; }
+.workflow-example { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 22px; margin-top: 25px; padding: 17px 20px; border-left: 2px solid var(--signal); background: var(--surface-muted); }
+.workflow-example-label { padding-top: 2px; color: var(--signal-strong); font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: 9px; font-weight: 750; letter-spacing: 0.08em; }
+.workflow-example p { max-width: 890px; margin: 0; color: var(--muted); font-size: 12px; line-height: 1.8; }
+
+.weather-section { padding: 84px 0 90px; border-top: 1px solid var(--line); background: var(--surface-muted); }
+.weather-sources { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.weather-source { min-width: 0; padding: 21px 21px 22px; border: 1px solid var(--line); background: var(--paper); }
+.weather-source-label { display: block; margin-bottom: 10px; color: var(--signal-strong); font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: 9px; font-weight: 750; letter-spacing: 0.08em; }
+.weather-source h3 { margin: 0 0 9px; color: var(--ink); font-size: 15px; font-weight: 740; line-height: 1.45; }
+.weather-source p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.76; }
+.weather-tab-list { display: grid; gap: 7px; margin: 0; padding-left: 17px; color: var(--muted); font-size: 10px; line-height: 1.62; }
+.weather-tab-list li::marker { color: var(--signal-strong); }
+.weather-tab-list strong { color: var(--ink); font-weight: 700; }
+.weather-reading { margin-top: 42px; padding-top: 25px; border-top: 1px solid var(--workspace-line); }
+.weather-reading > h3 { margin: 0 0 17px; color: var(--ink); font-size: 16px; font-weight: 730; }
+.weather-reading-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+.weather-reading-grid article { padding-top: 13px; border-top: 1px solid var(--workspace-line); }
+.weather-reading-grid h4 { margin: 0 0 6px; color: var(--ink); font-size: 13px; font-weight: 730; }
+.weather-reading-grid p { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.75; }
+.weather-boundary { margin: 23px 0 0; padding: 13px 16px; border-left: 2px solid var(--signal); background: var(--paper); color: var(--muted); font-size: 11px; line-height: 1.72; }
 
 .interface-section { background: var(--white); }
 .screen-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
@@ -387,6 +420,9 @@ h1 em { color: var(--signal-strong); font-weight: 400; }
   .hero-copy { max-width: 760px; }
   .signal-map { width: 100%; }
   .section-heading { gap: 36px; }
+  .workspace-group { grid-template-columns: minmax(150px, 0.25fr) minmax(0, 1fr); gap: 22px; }
+  .weather-sources { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .weather-source:last-child { grid-column: 1 / -1; }
   .architecture-layout { grid-template-columns: 1fr; gap: 35px; }
   .architecture-intro { max-width: 750px; }
 }
@@ -419,18 +455,23 @@ h1 em { color: var(--signal-strong); font-weight: 400; }
   .flow-arrow { width: 30px; height: 22px; justify-self: center; transform: rotate(90deg); line-height: 1; }
   .flow-core { min-height: 118px; }
   .flow-outcomes li { min-height: 40px; }
-  .content-section, .workspace-section, .architecture-section { padding-block: 62px 68px; }
+  .content-section, .workspace-section, .workflow-section, .weather-section, .architecture-section { padding-block: 62px 68px; }
   .section-heading { grid-template-columns: 1fr; gap: 16px; margin-bottom: 25px; }
   .section-heading h2, .architecture-intro h2 { font-size: clamp(35px, 8vw, 50px); }
   .section-heading > p { max-width: 600px; font-size: 13px; }
   .capability-row { grid-template-columns: 34px minmax(0, 1fr); gap: 9px 12px; padding-block: 20px 22px; }
   .capability-row h3 { max-width: none; }
   .row-detail { grid-column: 2; }
-  .workspace-grid { grid-template-columns: 1fr 1fr; }
-  .workspace-group { padding: 20px 18px 0; border-bottom: 1px solid var(--workspace-line); }
-  .workspace-group:first-child { padding-left: 0; }
-  .workspace-group:nth-child(2) { border-right: 0; }
-  .workspace-group:last-child { grid-column: 1 / -1; padding: 20px 0 0; border-right: 0; border-bottom: 0; }
+  .workspace-group { grid-template-columns: 1fr; gap: 9px; padding-block: 20px 21px; }
+  .workspace-group > h3 { max-width: 700px; }
+  .workflow-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workflow-steps li { min-height: 145px; border-bottom: 1px solid var(--line); }
+  .workflow-steps li:nth-child(2n) { border-right: 0; }
+  .workflow-steps li:first-child { padding-left: 17px; }
+  .workflow-steps li:nth-child(odd) { padding-left: 0; }
+  .workflow-steps li:last-child { grid-column: 1 / -1; min-height: 0; padding-right: 17px; border-bottom: 0; }
+  .workflow-example { grid-template-columns: 145px minmax(0, 1fr); gap: 16px; }
+  .weather-reading-grid { gap: 18px; }
   .screen-grid { gap: 15px; }
   .screen-caption { grid-template-columns: 1fr; gap: 8px; padding: 15px; }
   .runtime-grid { column-gap: 18px; }
@@ -456,10 +497,17 @@ h1 em { color: var(--signal-strong); font-weight: 400; }
   .map-reference { font-size: 8px; }
   .flow-list { grid-template-columns: 1fr; }
   .flow-row { min-height: 50px; }
-  .content-section, .workspace-section, .architecture-section { padding-block: 53px 58px; }
-  .workspace-grid { grid-template-columns: 1fr; }
-  .workspace-group, .workspace-group:first-child, .workspace-group:nth-child(2), .workspace-group:last-child { grid-column: auto; padding: 18px 0 0; border-right: 0; border-bottom: 1px solid var(--workspace-line); }
-  .workspace-group:last-child { border-bottom: 0; }
+  .content-section, .workspace-section, .workflow-section, .weather-section, .architecture-section { padding-block: 53px 58px; }
+  .workspace-cards { grid-template-columns: 1fr; }
+  .workspace-group { padding-block: 18px; }
+  .workflow-steps { grid-template-columns: 1fr; }
+  .workflow-steps li, .workflow-steps li:nth-child(2n), .workflow-steps li:last-child { min-height: 0; grid-column: auto; padding: 15px 0; border-right: 0; border-bottom: 1px solid var(--line); }
+  .workflow-steps li:first-child { padding-left: 0; }
+  .workflow-steps li:last-child { border-bottom: 0; }
+  .workflow-number { margin-bottom: 8px; }
+  .workflow-example { grid-template-columns: 1fr; gap: 8px; padding-inline: 14px; }
+  .weather-sources, .weather-reading-grid { grid-template-columns: 1fr; }
+  .weather-source:last-child { grid-column: auto; }
   .screen-grid { grid-template-columns: 1fr; }
   .runtime-grid { grid-template-columns: 1fr; }
   .runtime-item { min-height: 0; }

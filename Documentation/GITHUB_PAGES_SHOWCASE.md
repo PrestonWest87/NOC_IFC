@@ -1,6 +1,6 @@
 # GitHub Pages showcase
 
-The default project Pages URL is <https://prestonwest87.github.io/NOC_IFC/> after Pages is enabled and the `main` deployment succeeds. The static showcase presents the project and selected interface screenshots; it is not a hosted IFC application and does not provide an API, sign-in, or operational data.
+The default project Pages URL is <https://prestonwest87.github.io/NOC_IFC/> after Pages is enabled and the `main` deployment succeeds. The static showcase is a public guide to IFC workflows and workspaces with selected interface screenshots. It is not a hosted IFC application and does not provide an API, sign-in, or operational data.
 
 ## Publishing
 
@@ -10,6 +10,8 @@ The showcase uses relative asset paths so it works at the repository's default p
 
 ## Screenshots and data safety
 
-Screenshots in `site/assets/screenshots/` are illustrative captures from a disposable local database initialized with `DEMO_SEED_DATA=true`. Before replacing them, confirm that every visible name, identifier, address, location, and message is synthetic; do not capture production systems or include secrets, browser credentials, or live operational records.
+Screenshots in `site/assets/screenshots/` are illustrative captures from an isolated, disposable local database initialized with `DEMO_SEED_DATA=true`. Add only clearly synthetic fixtures. Keep the Worker and live-feed collection stopped, use loopback-only local services, and capture with a temporary Chromium profile rather than a shared or operational browser. Do not connect the demo UI to a production API, database, mail relay, fiber source, or live alert feed.
 
-The Pages artifact contains only the static showcase, its stylesheet and script, the brand mark, and the reviewed screenshots. Do not copy `.env` files, database files, API responses, logs, or other runtime data into `site/`.
+Review every full-size capture before publishing. Check visible text, names, identifiers, contact details, map locations and overlays, alert messages, and anything revealed by scrolling or opening a panel. Synthetic weather-shaped examples are not official alerts and must be labeled as such. Add useful alt text, keep the gallery references and `.github/workflows/pages.yml` file checks in sync, and run `git diff --check`.
+
+The current gallery covers Global Dashboards, Threat Telemetry, Regional Grid weather, AIOps RCA, Fiber Incident Console, Resource Allocation, Shift Logbook, and Internal Asset inventory. The Pages artifact contains only the static guide, its stylesheet and script, the brand mark, and reviewed screenshots. Do not copy `.env` files, database files, API responses, logs, session tokens, or other runtime data into `site/`.
